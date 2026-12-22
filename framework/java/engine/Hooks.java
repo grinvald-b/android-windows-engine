@@ -44,6 +44,8 @@ final class Hooks {
         Native.replaceAll(android.view.InputEventReceiver.class, Map.of(
                 "nativeInit", "inputReceiver", "nativeDispose", "inputDisposed"));
         Native.replaceAll(InputChannel.class, Map.of("nativeIsValid", "One", "nativeDup", "NewId"));
+        // A computer has no sensors that a phone's app would want.
+        Native.replaceAll(android.hardware.SystemSensorManager.class, Map.of("nativeCreate", "NewId"));
         // TODO: surfaces that are not made for a window, as of a TextureView.
         Native.replaceAll(Surface.class, Map.of(
                 "nativeLockCanvas", "lockCanvas", "nativeUnlockCanvasAndPost", "unlockCanvas",

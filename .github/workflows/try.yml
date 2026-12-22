@@ -45,7 +45,7 @@ jobs:
             [ -f "root/data/apps/$app.apk" ] || continue
             sudo rm -f root/dev/socket/logdw
             sudo python3 tools/logd.py root/dev/socket/logdw > log.txt 2>&1 & sleep 0.7
-            LIMIT_SIGNAL=SEGV LIMIT=25 bash tools/run_on_linux.sh root /apex/com.android.art/bin/dalvikvm64 "-Xbootclasspath:$boot" "-Xbootclasspath-locations:$boot" -Xusejit:false -Ximage:/none -Xmx512m engine.Main --verbose /data/apps/$app.apk shot=/data/$app.png quit > out.txt 2>&1 && code=0 || code=$?
+            LIMIT_SIGNAL=SEGV LIMIT=25 bash tools/run_on_linux.sh root /apex/com.android.art/bin/dalvikvm64 "-Xbootclasspath:$boot" "-Xbootclasspath-locations:$boot" -Xusejit:false -Ximage:/none -Xmx512m engine.Main --verbose /data/apps/$app.apk shot=/data/$app.png tap=200,400 shot=/data/$app-2.png quit > out.txt 2>&1 && code=0 || code=$?
             echo "######## $app: exit $code"
             grep -v '^$\|not done' out.txt | cut -c1-300 | head -45
             echo "==== not done"; grep -o 'not done: .*' out.txt | cut -c11- | sort -u | tr '\n' ' '

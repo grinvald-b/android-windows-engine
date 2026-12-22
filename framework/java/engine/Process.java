@@ -1,0 +1,58 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+package engine;
+
+import android.app.ActivityManager;
+import android.app.ApplicationErrorReport;
+import android.os.IBinder;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** The part of IActivityManager about the process of the app. */
+final class Process {
+    private final Packages mPackages;
+
+    Process(Packages packages) {
+        mPackages = packages;
+    }
+
+    List<ActivityManager.RunningAppProcessInfo> getRunningAppProcesses() {
+        ActivityManager.RunningAppProcessInfo info = new ActivityManager.RunningAppProcessInfo(
+                mPackages.mApp.processName, android.os.Process.myPid(), new String[] {mPackages.mApp.packageName});
+        getMyMemoryState(info);
+        List<ActivityManager.RunningAppProcessInfo> result = new ArrayList<>();
+        result.add(info);
+        return result;
+    }
+
+    void getMyMemoryState(ActivityManager.RunningAppProcessInfo out) {
+        out.importance = ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND;
+        out.uid = mPackages.mApp.uid;
+    }
+
+    void getMemoryInfo(ActivityManager.MemoryInfo out) {
+        out.totalMem = out.advertisedMem = android.os.Process.getTotalMemory();
+        out.availMem = android.os.Process.getFreeMemory();
+        out.threshold = 200L << 20;
+        out.lowMemory = out.availMem < out.threshold;
+    }
+
+    int checkPermission(String permission, int pid, int uid) {
+        return Permissions.check(permission);
+    }
+
+    int checkPermissionForDevice(String permission, int pid, int uid, int device) {
+        return Permissions.check(permission);
+    }
+
+    boolean handleApplicationWtf(IBinder app, String tag, boolean system,
+            ApplicationErrorReport.ParcelableCrashInfo crash, int pid) {
+        System.err.println("engine: wtf " + tag + ": " + crash.exceptionMessage);
+        return false;
+    }
+
+    void handleApplicationCrash(IBinder app, ApplicationErrorReport.ParcelableCrashInfo crash) {
+        System.err.println("engine: the app crashed: " + crash.stackTrace);
+    }
+}

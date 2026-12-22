@@ -1,0 +1,167 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+package engine;
+
+import android.app.IApplicationThread;
+import android.app.IServiceConnection;
+import android.app.Notification;
+import android.app.ServiceStartArgs;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ParceledListSlice;
+import android.content.pm.ResolveInfo;
+import android.content.pm.ServiceInfo;
+import android.content.res.CompatibilityInfo;
+import android.os.Binder;
+import android.os.IBinder;
+import android.os.RemoteException;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/** The services of the app: the part of IActivityManager that starts, binds and stops them. */
+final class Workers {
+    private static final class Bond {  // one intent by which others are bound to a service
+        final Binder token = new Binder();
+        Intent intent;
+        IBinder service;
+        boolean published;
+        final List<IServiceConnection> connections = new ArrayList<>();
+    }
+
+    private static final class Worker {
+        final Binder token = new Binder();
+        ServiceInfo info;
+        ComponentName name;
+        boolean started;
+        int lastStart;
+        final Map<Intent.FilterComparison, Bond> bonds = new HashMap<>();
+    }
+
+    static Workers sThis;
+    private final Packages mPackages;
+    private final Map<ComponentName, Worker> mWorkers = new HashMap<>();
+    private long mBinds;
+
+    Workers(Packages packages) {
+        mPackages = packages;
+        sThis = this;
+    }
+
+    private Worker get(Intent intent, String type, boolean create) throws RemoteException {
+        ResolveInfo found = mPackages.first(Packages.SERVICE, intent, type, 0);
+        if (found == null) return null;
+        ComponentName name = new ComponentName(found.serviceInfo.packageName, found.serviceInfo.name);
+        Worker worker = mWorkers.get(name);
+        if (worker == null && create) {
+            worker = new Worker();
+            worker.info = found.serviceInfo;
+            worker.name = name;
+            mWorkers.put(name, worker);
+            Activities.app().scheduleCreateService(worker.token, worker.info,
+                    CompatibilityInfo.DEFAULT_COMPATIBILITY_INFO, Activities.TOP);
+        }
+        return worker;
+    }
+
+    private Worker byToken(IBinder token) {
+        for (Worker w : mWorkers.values()) if (w.token == token) return w;
+        return null;
+    }
+
+    private void stopIfIdle(Worker worker) throws RemoteException {
+        if (worker.started) return;
+        for (Bond bond : worker.bonds.values()) if (!bond.connections.isEmpty()) return;
+        mWorkers.remove(worker.name);
+        Activities.app().scheduleStopService(worker.token);
+    }
+
+    // What follows are methods of IActivityManager.
+
+    synchronized ComponentName startService(IApplicationThread caller, Intent intent, String type, boolean foreground,
+            String name, String feature, int user) throws RemoteException {
+        Worker worker = get(intent, type, true);
+        if (worker == null) return null;
+        worker.started = true;
+        List<ServiceStartArgs> list = new ArrayList<>();
+        list.add(new ServiceStartArgs(false, ++worker.lastStart, 0, new Intent(intent)));
+        Activities.app().scheduleServiceArgs(worker.token, new ParceledListSlice<>(list));
+        return worker.name;
+    }
+
+    synchronized int stopService(IApplicationThread caller, Intent intent, String type, int user)
+            throws RemoteException {
+        Worker worker = get(intent, type, false);
+        if (worker == null) return 0;
+        worker.started = false;
+        stopIfIdle(worker);
+        return 1;
+    }
+
+    synchronized boolean stopServiceToken(ComponentName name, IBinder token, int start) throws RemoteException {
+        Worker worker = byToken(token);
+        if (worker == null || start >= 0 && start != worker.lastStart) return false;
+        worker.started = false;
+        stopIfIdle(worker);
+        return true;
+    }
+
+    int bindService(IApplicationThread caller, IBinder token, Intent intent, String type,
+            IServiceConnection connection, long flags, String name, int user) throws RemoteException {
+        return bindServiceInstance(caller, token, intent, type, connection, flags, null, name, user);
+    }
+
+    synchronized int bindServiceInstance(IApplicationThread caller, IBinder token, Intent intent, String type,
+            IServiceConnection connection, long flags, String instance, String name, int user)
+            throws RemoteException {
+        Worker worker = get(intent, type, (flags & Context.BIND_AUTO_CREATE) != 0);
+        if (worker == null) {
+            return mPackages.first(Packages.SERVICE, intent, type, 0) == null ? 0 : 1;
+        }
+        Bond bond = worker.bonds.computeIfAbsent(new Intent.FilterComparison(intent), i -> new Bond());
+        boolean first = bond.intent == null, again = !first && bond.connections.isEmpty();
+        bond.intent = new Intent(intent);
+        bond.connections.add(connection);
+        if (first || again) {
+            Activities.app().scheduleBindService(worker.token, bond.token, bond.intent, again, Activities.TOP,
+                    ++mBinds);
+        }
+        if (bond.published && bond.service != null) connection.connected(worker.name, bond.service, null, false);
+        return 1;
+    }
+
+    synchronized void publishService(IBinder token, IBinder bind, IBinder service) throws RemoteException {
+        Worker worker = byToken(token);
+        if (worker == null) return;
+        for (Bond bond : worker.bonds.values()) {
+            if (bond.token != bind || bond.published) continue;
+            bond.published = true;
+            bond.service = service;
+            for (IServiceConnection c : bond.connections) c.connected(worker.name, service, null, false);
+        }
+    }
+
+    synchronized boolean unbindService(IServiceConnection connection) throws RemoteException {
+        boolean found = false;
+        for (Worker worker : new ArrayList<>(mWorkers.values())) {
+            boolean here = false;
+            for (Bond bond : worker.bonds.values()) {
+                if (!bond.connections.removeIf(c -> c.asBinder() == connection.asBinder())) continue;
+                here = true;
+                if (bond.connections.isEmpty()) {
+                    Activities.app().scheduleUnbindService(worker.token, bond.token, bond.intent);
+                }
+            }
+            if (here) stopIfIdle(worker);
+            found |= here;
+        }
+        return found;
+    }
+
+    void setServiceForeground(ComponentName name, IBinder token, int id, Notification notice, int flags, int type) {
+        if (notice != null && id != 0) Notices.post(null, id, notice);
+    }
+}

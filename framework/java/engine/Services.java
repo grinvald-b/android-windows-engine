@@ -31,14 +31,14 @@ final class Services {
     /** Services that are better missing: code that asks for them can do without. */
     private static final Set<String> sMissing = Set.of("content_capture", "autofill",
             "game", "credential", "role", "search_ui", "app_prediction", "ambient_context");
-    private static final Map<String, Object> sWork = new HashMap<>();
+    private static final Map<String, List<Object>> sWork = new HashMap<>();
     private static final Map<String, IBinder> sBinders = new HashMap<>();
     private static final Map<Class<?>, Object> sInterfaces = new HashMap<>();
     private static final Set<String> sReported = new HashSet<>();
 
-    /** Makes `work` do the methods of an interface. */
+    /** Makes `work` do methods of an interface.  Several objects can share one interface. */
     static void add(String descriptor, Object work) {
-        sWork.put(descriptor, work);
+        sWork.computeIfAbsent(descriptor, d -> new ArrayList<>()).add(work);
     }
 
     /** Asked only for the services of sMissing. */
@@ -105,7 +105,7 @@ final class Services {
         synchronized IInterface as(Class<?> type) {
             IInterface side = mSides.get(type);
             if (side == null) {
-                Object work = mWork != null ? mWork : sWork.get(type.getName());
+                List<Object> work = mWork != null ? List.of(mWork) : sWork.get(type.getName());
                 side = (IInterface) Proxy.newProxyInstance(null, new Class<?>[] {type},
                         new Side(this, type, work));
                 mSides.put(type, side);
@@ -117,17 +117,20 @@ final class Services {
     private static final class Side implements InvocationHandler {
         private final Service mBinder;
         private final Class<?> mType;
-        private final Object mWork;
         private final Map<String, Method> mMethods = new HashMap<>();
+        private final Map<Method, Object> mWorkers = new HashMap<>();
 
-        Side(Service binder, Class<?> type, Object work) {
+        Side(Service binder, Class<?> type, List<Object> work) {
             mBinder = binder;
             mType = type;
-            mWork = work;
             if (work == null) return;
-            for (Method method : work.getClass().getDeclaredMethods()) {
-                method.setAccessible(true);
-                mMethods.put(method.getName() + '/' + method.getParameterCount(), method);
+            for (Object worker : work) {
+                for (Method method : worker.getClass().getDeclaredMethods()) {
+                    if (java.lang.reflect.Modifier.isStatic(method.getModifiers())) continue;
+                    method.setAccessible(true);
+                    mMethods.put(method.getName() + '/' + method.getParameterCount(), method);
+                    mWorkers.put(method, worker);
+                }
             }
         }
 
@@ -143,7 +146,7 @@ final class Services {
             Method work = mMethods.get(name + '/' + count);
             if (work != null) {
                 try {
-                    return work.invoke(mWork, values);
+                    return work.invoke(mWorkers.get(work), values);
                 } catch (InvocationTargetException e) {
                     throw e.getCause();
                 }

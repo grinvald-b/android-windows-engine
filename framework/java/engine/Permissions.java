@@ -1,0 +1,194 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+package engine;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.pm.PackageManager;
+import android.content.pm.PackageParser;
+import android.content.pm.PermissionInfo;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.Consumer;
+
+/**
+ * IPermissionManager: what the app may do.
+ *
+ * As on a phone, small things that an app names in its manifest are allowed,
+ * and things that touch the person's life are allowed once the person says so.
+ */
+final class Permissions {
+    private static final String ANDROID = "android.permission.";
+    /** Permissions that the person decides on, by the group in which they are asked. */
+    private static final Map<String, List<String>> sAsked = Map.of(
+            "location", List.of("ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "ACCESS_BACKGROUND_LOCATION",
+                    "ACCESS_MEDIA_LOCATION"),
+            "camera", List.of("CAMERA"),
+            "microphone", List.of("RECORD_AUDIO"),
+            "contacts", List.of("READ_CONTACTS", "WRITE_CONTACTS", "GET_ACCOUNTS"),
+            "calendar", List.of("READ_CALENDAR", "WRITE_CALENDAR"),
+            "phone", List.of("READ_PHONE_STATE", "READ_PHONE_NUMBERS", "CALL_PHONE", "ANSWER_PHONE_CALLS",
+                    "READ_CALL_LOG", "WRITE_CALL_LOG", "PROCESS_OUTGOING_CALLS", "SEND_SMS", "RECEIVE_SMS",
+                    "READ_SMS", "RECEIVE_MMS", "RECEIVE_WAP_PUSH"),
+            "files", List.of("READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE", "READ_MEDIA_IMAGES",
+                    "READ_MEDIA_VIDEO", "READ_MEDIA_AUDIO", "READ_MEDIA_VISUAL_USER_SELECTED"),
+            "notifications", List.of("POST_NOTIFICATIONS"),
+            "nearby", List.of("BLUETOOTH_SCAN", "BLUETOOTH_CONNECT", "BLUETOOTH_ADVERTISE", "NEARBY_WIFI_DEVICES",
+                    "UWB_RANGING", "ACCESS_LOCAL_NETWORK"),
+            "body", List.of("BODY_SENSORS", "BODY_SENSORS_BACKGROUND", "ACTIVITY_RECOGNITION"));
+    /** What the dialog says, in Hebrew and in English. */
+    private static final Map<String, String[]> sWords = Map.of(
+            "location", new String[] {"לדעת איפה המחשב נמצא", "access this device's location"},
+            "camera", new String[] {"לצלם תמונות ולהקליט וידאו", "take pictures and record video"},
+            "microphone", new String[] {"להקליט קול", "record audio"},
+            "contacts", new String[] {"לראות את אנשי הקשר", "access your contacts"},
+            "calendar", new String[] {"לראות את היומן", "access your calendar"},
+            "phone", new String[] {"להשתמש בטלפון ובהודעות", "use the phone and messages"},
+            "files", new String[] {"לראות את התמונות והקבצים", "access photos and files"},
+            "notifications", new String[] {"לשלוח התראות", "send you notifications"},
+            "nearby", new String[] {"למצוא מכשירים קרובים ולהתחבר אליהם", "find and connect to nearby devices"},
+            "body", new String[] {"לקבל נתונים על הפעילות הגופנית", "access your physical activity"});
+    /** Not for apps, or given on a page of the settings. */
+    private static final Set<String> sNever = Set.of("MANAGE_EXTERNAL_STORAGE", "SYSTEM_ALERT_WINDOW",
+            "WRITE_SETTINGS", "WRITE_SECURE_SETTINGS", "REQUEST_INSTALL_PACKAGES", "INSTALL_PACKAGES",
+            "DELETE_PACKAGES", "PACKAGE_USAGE_STATS", "SCHEDULE_EXACT_ALARM", "READ_LOGS", "DUMP",
+            "INTERACT_ACROSS_USERS", "INTERACT_ACROSS_USERS_FULL", "MANAGE_USERS", "READ_PRIVILEGED_PHONE_STATE",
+            "UPDATE_DEVICE_STATS", "BATTERY_STATS", "MANAGE_MEDIA", "ACCESS_NOTIFICATIONS", "REBOOT");
+
+    private static PackageParser.Package sPackage;
+    private static File sFile;
+    /** What the person said: true or false by group. */
+    private static final Map<String, Boolean> sAnswers = new TreeMap<>();
+
+    static synchronized void start(Packages packages) throws IOException {
+        sPackage = packages.mPackage;
+        File folder = new File("/data/system/permissions");
+        folder.mkdirs();
+        sFile = new File(folder, sPackage.packageName);
+        if (!sFile.exists()) return;
+        for (String line : Files.readAllLines(sFile.toPath(), StandardCharsets.UTF_8)) {
+            String[] parts = line.split("=", 2);
+            if (parts.length == 2) sAnswers.put(parts[0], parts[1].equals("true"));
+        }
+    }
+
+    private static synchronized void answer(String group, boolean yes) {
+        sAnswers.put(group, yes);
+        StringBuilder text = new StringBuilder();
+        sAnswers.forEach((name, value) -> text.append(name).append('=').append(value).append('\n'));
+        try {
+            Files.write(sFile.toPath(), text.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            System.err.println("engine: the answer was not saved: " + e);
+        }
+    }
+
+    static String group(String permission) {
+        if (permission == null || !permission.startsWith(ANDROID)) return null;
+        String name = permission.substring(ANDROID.length());
+        for (Map.Entry<String, List<String>> group : sAsked.entrySet()) {
+            if (group.getValue().contains(name)) return group.getKey();
+        }
+        return null;
+    }
+
+    static synchronized int check(String permission) {
+        if (sPackage == null || permission == null) return PackageManager.PERMISSION_DENIED;
+        for (PackageParser.Permission own : (List<PackageParser.Permission>) sPackage.permissions) {
+            if (own.info.name.equals(permission)) return PackageManager.PERMISSION_GRANTED;
+        }
+        if (!sPackage.requestedPermissions.contains(permission)) return PackageManager.PERMISSION_DENIED;
+        String group = group(permission);
+        boolean yes = group != null ? sAnswers.getOrDefault(group, false)
+                : !permission.startsWith(ANDROID) || !sNever.contains(permission.substring(ANDROID.length()));
+        return yes ? PackageManager.PERMISSION_GRANTED : PackageManager.PERMISSION_DENIED;
+    }
+
+    static Set<String> granted() {
+        Set<String> result = new HashSet<>();
+        for (String name : (List<String>) sPackage.requestedPermissions) {
+            if (check(name) == PackageManager.PERMISSION_GRANTED) result.add(name);
+        }
+        return result;
+    }
+
+    /** An app asks for permissions: the person is asked once for each group.  On the main thread. */
+    static void ask(Activity activity, String[] names, Consumer<int[]> done) {
+        LinkedHashMap<String, Boolean> groups = new LinkedHashMap<>();
+        for (String name : names) {
+            String group = group(name);
+            if (group != null && sPackage.requestedPermissions.contains(name)
+                    && check(name) != PackageManager.PERMISSION_GRANTED) groups.put(group, true);
+        }
+        askNext(activity, new ArrayList<>(groups.keySet()), () ->
+                done.accept(Arrays.stream(names).mapToInt(Permissions::check).toArray()));
+    }
+
+    private static void askNext(Activity activity, List<String> groups, Runnable done) {
+        if (groups.isEmpty() || activity == null || activity.isFinishing()) {
+            done.run();
+            return;
+        }
+        String group = groups.remove(0);
+        boolean hebrew = activity.getResources().getConfiguration().getLocales().get(0).getLanguage().equals("iw");
+        CharSequence app = activity.getApplicationInfo().loadLabel(activity.getPackageManager());
+        boolean[] said = new boolean[1];
+        boolean dark = (activity.getResources().getConfiguration().uiMode & 0x30) == 0x20;
+        new AlertDialog.Builder(activity, dark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setMessage(hebrew ? "לאפשר לאפליקציה \u2068" + app + "\u2069 " + sWords.get(group)[0] + "?"
+                        : "Allow " + app + " to " + sWords.get(group)[1] + "?")
+                .setPositiveButton(hebrew ? "אישור" : "Allow", (dialog, which) -> said[0] = true)
+                .setNegativeButton(hebrew ? "לא" : "Don't allow", null)
+                .setOnDismissListener(dialog -> {
+                    answer(group, said[0]);
+                    askNext(activity, groups, done);
+                })
+                .show();
+    }
+
+    // What follows are methods of IPermissionManager.
+
+    int checkPermission(String name, String permission, String device, int user) {
+        return check(permission);
+    }
+
+    int checkUidPermission(int uid, String permission, int device) {
+        return check(permission);
+    }
+
+    boolean shouldShowRequestPermissionRationale(String name, String permission, int device, int user) {
+        String group = group(permission);
+        synchronized (Permissions.class) {
+            return group != null && Boolean.FALSE.equals(sAnswers.get(group));
+        }
+    }
+
+    PermissionInfo getPermissionInfo(String permission, String caller, int flags) {
+        for (PackageParser.Permission own : (List<PackageParser.Permission>) sPackage.permissions) {
+            if (own.info.name.equals(permission)) return PackageParser.generatePermissionInfo(own, flags);
+        }
+        if (permission == null || !permission.startsWith(ANDROID)) return null;
+        PermissionInfo info = new PermissionInfo();
+        info.name = permission;
+        info.packageName = "android";
+        info.protectionLevel = group(permission) != null ? PermissionInfo.PROTECTION_DANGEROUS
+                : PermissionInfo.PROTECTION_NORMAL;
+        return info;
+    }
+
+    boolean isAutoRevokeExempted(String name, int user) {
+        return true;
+    }
+}

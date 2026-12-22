@@ -10,7 +10,10 @@ import android.content.pm.FeatureInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageParser;
+import android.content.pm.ParceledListSlice;
 import android.content.pm.ProviderInfo;
+import android.content.pm.ResolveInfo;
+import android.content.pm.ServiceInfo;
 import android.content.pm.SigningDetails;
 import android.content.pm.parsing.result.ParseInput;
 import android.content.pm.parsing.result.ParseResult;
@@ -20,8 +23,9 @@ import android.util.apk.ApkSignatureVerifier;
 
 import java.io.File;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** The package manager, for one app. */
@@ -54,6 +58,9 @@ final class Packages {
             a.info.applicationInfo = app;
             a.info.flags &= ~ActivityInfo.FLAG_HARDWARE_ACCELERATED;
         }
+        for (PackageParser.Activity a : (List<PackageParser.Activity>) mPackage.receivers) a.info.applicationInfo = app;
+        for (PackageParser.Service a : (List<PackageParser.Service>) mPackage.services) a.info.applicationInfo = app;
+        for (PackageParser.Provider a : (List<PackageParser.Provider>) mPackage.providers) a.info.applicationInfo = app;
         for (String dir : new String[] {app.dataDir, app.deviceProtectedDataDir, app.nativeLibraryDir}) {
             new File(dir).mkdirs();
         }
@@ -87,23 +94,119 @@ final class Packages {
 
     /** The activity that the home screen opens. */
     ActivityInfo launcher() {
-        for (PackageParser.Activity a : (List<PackageParser.Activity>) mPackage.activities) {
-            for (PackageParser.ActivityIntentInfo filter : (List<PackageParser.ActivityIntentInfo>) a.intents) {
-                if (filter.hasAction(Intent.ACTION_MAIN) && filter.hasCategory(Intent.CATEGORY_LAUNCHER)) {
-                    return PackageParser.generateActivityInfo(a, EVERYTHING, FrameworkPackageUserState.DEFAULT, 0);
-                }
-            }
-        }
-        return null;
+        List<ResolveInfo> found = find(ACTIVITY, new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
+                null, 0);
+        return found.isEmpty() ? null : found.get(0).activityInfo;
     }
 
     List<ProviderInfo> providers() {
         List<ProviderInfo> result = new ArrayList<>();
         for (PackageParser.Provider p : (List<PackageParser.Provider>) mPackage.providers) {
-            p.info.applicationInfo = mApp;
-            result.add(PackageParser.generateProviderInfo(p, EVERYTHING, FrameworkPackageUserState.DEFAULT, 0));
+            if (enabled(p, p.info.enabled)) result.add((ProviderInfo) info(PROVIDER, p, EVERYTHING));
         }
         return result;
+    }
+
+    // ---------------------------------------------------------------- the parts of the app
+    static final int ACTIVITY = 0, RECEIVER = 1, SERVICE = 2, PROVIDER = 3;
+    /** Parts that the app itself switched on or off. */
+    private final Map<String, Integer> mSwitched = new HashMap<>();
+
+    private List<? extends PackageParser.Component> parts(int kind) {
+        switch (kind) {
+            case ACTIVITY: return mPackage.activities;
+            case RECEIVER: return mPackage.receivers;
+            case SERVICE: return mPackage.services;
+            default: return mPackage.providers;
+        }
+    }
+
+    private Object info(int kind, PackageParser.Component part, long flags) {
+        int all = (int) flags | EVERYTHING;
+        switch (kind) {
+            case ACTIVITY:
+            case RECEIVER:
+                return PackageParser.generateActivityInfo((PackageParser.Activity) part, all,
+                        FrameworkPackageUserState.DEFAULT, 0);
+            case SERVICE:
+                return PackageParser.generateServiceInfo((PackageParser.Service) part, all,
+                        FrameworkPackageUserState.DEFAULT, 0);
+            default:
+                return PackageParser.generateProviderInfo((PackageParser.Provider) part, all,
+                        FrameworkPackageUserState.DEFAULT, 0);
+        }
+    }
+
+    private static boolean manifestEnabled(int kind, PackageParser.Component part) {
+        switch (kind) {
+            case ACTIVITY:
+            case RECEIVER: return ((PackageParser.Activity) part).info.enabled;
+            case SERVICE: return ((PackageParser.Service) part).info.enabled;
+            default: return ((PackageParser.Provider) part).info.enabled;
+        }
+    }
+
+    private synchronized boolean enabled(PackageParser.Component part, boolean manifest) {
+        int state = mSwitched.getOrDefault(part.className, 0);
+        return state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT ? manifest
+                : state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+    }
+
+    private Object part(int kind, ComponentName name, long flags) {
+        if (name == null || !mPackage.packageName.equals(name.getPackageName())) return null;
+        for (PackageParser.Component part : parts(kind)) {
+            if (part.className.equals(name.getClassName())) return info(kind, part, flags);
+        }
+        return null;
+    }
+
+    /** The parts of the app that an intent means, the best first. */
+    List<ResolveInfo> find(int kind, Intent intent, String type, long flags) {
+        List<ResolveInfo> result = new ArrayList<>();
+        Intent wanted = intent.getSelector() == null ? intent : intent.getSelector();
+        ComponentName name = wanted.getComponent();
+        String only = wanted.getPackage();
+        if (only != null && !only.equals(mPackage.packageName)) return result;
+        for (PackageParser.Component part : parts(kind)) {
+            boolean off = !enabled(part, manifestEnabled(kind, part));
+            if (off && (flags & PackageManager.MATCH_DISABLED_COMPONENTS) == 0) continue;
+            ResolveInfo found = null;
+            if (name != null) {
+                if (!name.getPackageName().equals(mPackage.packageName) || !name.getClassName().equals(part.className)) {
+                    continue;
+                }
+                found = new ResolveInfo();
+            } else {
+                for (PackageParser.IntentInfo filter : (List<PackageParser.IntentInfo>) part.intents) {
+                    if ((flags & PackageManager.MATCH_DEFAULT_ONLY) != 0
+                            && !filter.hasCategory(Intent.CATEGORY_DEFAULT)) continue;
+                    int match = filter.match(wanted.getAction(), type, wanted.getScheme(), wanted.getData(),
+                            wanted.getCategories(), "engine");
+                    if (match < 0 || found != null && found.match >= match) continue;
+                    found = new ResolveInfo();
+                    found.match = match;
+                    found.priority = filter.getPriority();
+                    found.filter = filter;
+                    found.isDefault = filter.hasCategory(Intent.CATEGORY_DEFAULT);
+                    found.labelRes = filter.labelRes;
+                    found.nonLocalizedLabel = filter.nonLocalizedLabel;
+                    found.icon = filter.icon;
+                }
+            }
+            if (found == null) continue;
+            Object info = info(kind, part, flags);
+            if (info instanceof ActivityInfo) found.activityInfo = (ActivityInfo) info;
+            if (info instanceof ServiceInfo) found.serviceInfo = (ServiceInfo) info;
+            if (info instanceof ProviderInfo) found.providerInfo = (ProviderInfo) info;
+            result.add(found);
+        }
+        result.sort((a, b) -> a.priority != b.priority ? b.priority - a.priority : b.match - a.match);
+        return result;
+    }
+
+    ResolveInfo first(int kind, Intent intent, String type, long flags) {
+        List<ResolveInfo> found = find(kind, intent, type, flags);
+        return found.isEmpty() ? null : found.get(0);
     }
 
     // What follows are methods of IPackageManager.
@@ -117,17 +220,88 @@ final class Packages {
     PackageInfo getPackageInfo(String name, long flags, int user) {
         if (!mPackage.packageName.equals(name)) return null;
         return PackageParser.generatePackageInfo(mPackage, new int[0], (int) flags, 0, 0,
-                Collections.emptySet(), FrameworkPackageUserState.DEFAULT, 0);
+                Permissions.granted(), FrameworkPackageUserState.DEFAULT, 0);
     }
 
     ActivityInfo getActivityInfo(ComponentName name, long flags, int user) {
-        for (PackageParser.Activity a : (List<PackageParser.Activity>) mPackage.activities) {
-            if (a.info.name.equals(name.getClassName())) {
-                return PackageParser.generateActivityInfo(a, (int) flags | EVERYTHING,
-                        FrameworkPackageUserState.DEFAULT, 0);
+        return (ActivityInfo) part(ACTIVITY, name, flags);
+    }
+
+    ActivityInfo getReceiverInfo(ComponentName name, long flags, int user) {
+        return (ActivityInfo) part(RECEIVER, name, flags);
+    }
+
+    ServiceInfo getServiceInfo(ComponentName name, long flags, int user) {
+        return (ServiceInfo) part(SERVICE, name, flags);
+    }
+
+    ProviderInfo getProviderInfo(ComponentName name, long flags, int user) {
+        return (ProviderInfo) part(PROVIDER, name, flags);
+    }
+
+    ProviderInfo resolveContentProvider(String authority, long flags, int user) {
+        for (PackageParser.Provider p : (List<PackageParser.Provider>) mPackage.providers) {
+            for (String one : p.info.authority.split(";")) {
+                if (one.equals(authority)) return (ProviderInfo) info(PROVIDER, p, flags);
             }
         }
         return null;
+    }
+
+    ParceledListSlice queryContentProviders(String process, int uid, long flags, String key) {
+        return new ParceledListSlice(providers());
+    }
+
+    ResolveInfo resolveIntent(Intent intent, String type, long flags, int user) {
+        return first(ACTIVITY, intent, type, flags);
+    }
+
+    ResolveInfo resolveService(Intent intent, String type, long flags, int user) {
+        return first(SERVICE, intent, type, flags);
+    }
+
+    ParceledListSlice queryIntentActivities(Intent intent, String type, long flags, int user) {
+        return new ParceledListSlice(find(ACTIVITY, intent, type, flags));
+    }
+
+    ParceledListSlice queryIntentReceivers(Intent intent, String type, long flags, int user) {
+        return new ParceledListSlice(find(RECEIVER, intent, type, flags));
+    }
+
+    ParceledListSlice queryIntentServices(Intent intent, String type, long flags, int user) {
+        return new ParceledListSlice(find(SERVICE, intent, type, flags));
+    }
+
+    ParceledListSlice queryIntentContentProviders(Intent intent, String type, long flags, int user) {
+        return new ParceledListSlice(find(PROVIDER, intent, type, flags));
+    }
+
+    ParceledListSlice getInstalledApplications(long flags, int user) {
+        return new ParceledListSlice(List.of(getApplicationInfo(mPackage.packageName, flags, user)));
+    }
+
+    android.content.pm.PackageInfoList getInstalledPackages(long flags, int user) {
+        return new android.content.pm.PackageInfoList(List.of(getPackageInfo(mPackage.packageName, flags, user)));
+    }
+
+    boolean isPackageAvailable(String name, int user) {
+        return mPackage.packageName.equals(name);
+    }
+
+    int getTargetSdkVersion(String name) {
+        return mPackage.packageName.equals(name) ? mApp.targetSdkVersion : -1;
+    }
+
+    synchronized void setComponentEnabledSetting(ComponentName name, int state, int flags, int user, String caller) {
+        mSwitched.put(name.getClassName(), state);
+    }
+
+    synchronized int getComponentEnabledSetting(ComponentName name, int user) {
+        return mSwitched.getOrDefault(name.getClassName(), 0);
+    }
+
+    int getApplicationEnabledSetting(String name, int user) {
+        return 0;
     }
 
     int getPackageUid(String name, long flags, int user) {
@@ -139,7 +313,7 @@ final class Packages {
     }
 
     int checkPermission(String permission, String name, int user) {
-        return PackageManager.PERMISSION_DENIED;
+        return Permissions.check(permission);
     }
 
     boolean hasSystemFeature(String name, int version) {

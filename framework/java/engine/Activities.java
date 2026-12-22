@@ -2,15 +2,24 @@
 // SPDX-License-Identifier: Apache-2.0
 package engine;
 
+import android.app.Activity;
+import android.app.ActivityManager;
+import android.app.ActivityThread;
 import android.app.IApplicationThread;
 import android.app.IActivityClientController;
 import android.app.IRequestFinishCallback;
+import android.app.ProfilerInfo;
+import android.app.ResultInfo;
 import android.app.servertransaction.ActivityConfigurationChangeItem;
 import android.app.servertransaction.ActivityRelaunchItem;
+import android.app.servertransaction.ActivityResultItem;
 import android.app.servertransaction.ClientTransaction;
+import android.app.servertransaction.ClientTransactionItem;
 import android.app.servertransaction.ConfigurationChangeItem;
 import android.app.servertransaction.DestroyActivityItem;
 import android.app.servertransaction.LaunchActivityItem;
+import android.app.servertransaction.NewIntentItem;
+import android.app.servertransaction.PauseActivityItem;
 import android.app.servertransaction.ResumeActivityItem;
 import android.app.servertransaction.StopActivityItem;
 import android.app.ContentProviderHolder;
@@ -18,8 +27,10 @@ import android.content.ComponentName;
 import android.content.IContentProvider;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
 import android.content.pm.ProviderInfoList;
+import android.content.pm.ResolveInfo;
 import android.content.pm.SystemFeaturesCache;
 import android.content.res.CompatibilityInfo;
 import android.content.res.Configuration;
@@ -33,6 +44,7 @@ import android.view.Display;
 import android.window.ActivityWindowInfo;
 import android.window.SizeConfigurationBuckets;
 
+import com.android.internal.content.ReferrerIntent;
 import com.android.internal.os.ApplicationSharedMemory;
 
 import java.util.ArrayList;
@@ -42,7 +54,7 @@ import java.util.Map;
 
 /** The activity manager: starts the app and its activities. */
 final class Activities {
-    private static final int TOP = 2;  // the process state of the app in front
+    static final int TOP = 2;  // the process state of the app in front
     private final Packages mPackages;
     private IApplicationThread mApp;
     private final Map<String, IContentProvider> mProviders =
@@ -55,6 +67,10 @@ final class Activities {
         sThis = this;
         mShared.writeSystemFeaturesCache(new SystemFeaturesCache(Packages.features()).getSdkFeatureVersions());
         mShared.setCurrentAnimatorScale(1);
+    }
+
+    static IApplicationThread app() {
+        return sThis.mApp;
     }
 
     // IActivityManager
@@ -72,7 +88,7 @@ final class Activities {
         Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .setComponent(new ComponentName(first.packageName, first.name));
-        launch(first, intent);
+        launch(record(first, intent));
     }
 
     ContentProviderHolder getContentProvider(IApplicationThread app, String caller, String name, int user,
@@ -94,81 +110,257 @@ final class Activities {
     private static final class Record {
         final Binder token = new Binder();
         ActivityInfo info;
+        Intent intent;
         SizeConfigurationBuckets sizes;
+        Configuration config;  // the one it was last told
+        Record caller;         // gets the result
+        String who;
+        int request = -1;
+        final List<ResultInfo> results = new ArrayList<>();
+        final List<ReferrerIntent> intents = new ArrayList<>();
+        boolean finishing, stopped;
     }
 
     static Activities sThis;
     private final List<Record> mRecords = new ArrayList<>();  // the last one is in front
-    private boolean mClosing;
+    private int mClosing;
 
     private Record find(IBinder token) {
         for (Record r : mRecords) if (r.token == token) return r;
         return null;
     }
 
-    private void launch(ActivityInfo activity, Intent intent) throws Exception {
+    private Record top() {
+        for (int i = mRecords.size() - 1; i >= 0; i--) if (!mRecords.get(i).finishing) return mRecords.get(i);
+        return null;
+    }
+
+    private static Record record(ActivityInfo activity, Intent intent) {
         Record r = new Record();
         r.info = activity;
-        mRecords.add(r);
+        r.intent = intent;
+        return r;
+    }
+
+    private void send(List<ClientTransactionItem> items) {
+        if (items.isEmpty()) return;
         ClientTransaction transaction = new ClientTransaction(mApp);
-        transaction.addTransactionItem(new LaunchActivityItem(r.token, intent, System.identityHashCode(r.token),
-                activity, Screen.configuration(), new Configuration(), 0, null, null, TOP, null, null, null, null,
+        for (ClientTransactionItem item : items) transaction.addTransactionItem(item);
+        try {
+            mApp.scheduleTransaction(transaction);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);  // the app is in this process
+        }
+    }
+
+    private void send(ClientTransactionItem... items) {
+        send(List.of(items));
+    }
+
+    private void launch(Record r) {
+        mRecords.add(r);
+        r.config = Screen.configuration();
+        send(new LaunchActivityItem(r.token, r.intent, System.identityHashCode(r.token),
+                r.info, r.config, new Configuration(), 0, null, null, TOP, null, null, null, null,
                 null, true, null, new Binder(), Services.of(IActivityClientController.class), new Binder(), false,
-                new Binder(), new Binder(), new ActivityWindowInfo(), Display.DEFAULT_DISPLAY));
-        transaction.addTransactionItem(new ResumeActivityItem(r.token, true, false));
-        mApp.scheduleTransaction(transaction);
+                new Binder(), new Binder(), new ActivityWindowInfo(), Display.DEFAULT_DISPLAY),
+                new ResumeActivityItem(r.token, true, false));
+    }
+
+    /** Shows a screen that was there before, with all that waited for it. */
+    private void resume(Record r) {
+        List<ClientTransactionItem> items = new ArrayList<>();
+        configure(r, items);
+        if (!r.results.isEmpty()) items.add(new ActivityResultItem(r.token, r.results));
+        if (!r.intents.isEmpty()) items.add(new NewIntentItem(r.token, r.intents, true));
+        r.results.clear();
+        r.intents.clear();
+        r.stopped = false;
+        items.add(new ResumeActivityItem(r.token, true, false));
+        send(items);
+    }
+
+    /** Tells a screen the size of the window, if that changed. */
+    private void configure(Record r, List<ClientTransactionItem> items) {
+        Configuration before = r.config, now = Screen.configuration();
+        int diff = before.diffPublicOnly(now);
+        r.config = now;
+        if (diff == 0) return;
+        int changes = SizeConfigurationBuckets.filterDiff(diff, before, now, r.sizes);
+        if ((changes & ~r.info.getRealConfigChanged()) != 0) {
+            items.add(new ActivityRelaunchItem(r.token, null, null, changes,
+                    new MergedConfiguration(now, new Configuration()), false, new ActivityWindowInfo(),
+                    Display.DEFAULT_DISPLAY));
+        } else {
+            items.add(new ActivityConfigurationChangeItem(r.token, new Configuration(),
+                    new ActivityWindowInfo(), Display.DEFAULT_DISPLAY));
+        }
     }
 
     /** The window has another size: the app gets it as a phone's app does when the phone is turned. */
     void resize(int width, int height, int density) {
         if (width == Screen.sWidth && height == Screen.sHeight && density == Screen.sDensity) return;
-        Configuration before = Screen.configuration();
         Screen.sWidth = width;
         Screen.sHeight = height;
         Screen.sDensity = density;
-        Configuration now = Screen.configuration();
         Windows.resized();
         Screen.changed();
         if (mApp == null || mRecords.isEmpty()) return;
-        try {
-            ClientTransaction transaction = new ClientTransaction(mApp);
-            transaction.addTransactionItem(new ConfigurationChangeItem(now, 0));
-            mApp.scheduleTransaction(transaction);
-            for (Record r : mRecords) {
-                int changes = SizeConfigurationBuckets.filterDiff(before.diffPublicOnly(now), before, now, r.sizes);
-                transaction = new ClientTransaction(mApp);
-                if ((changes & ~r.info.getRealConfigChanged()) != 0) {
-                    transaction.addTransactionItem(new ActivityRelaunchItem(r.token, null, null, changes,
-                            new MergedConfiguration(now, new Configuration()), false, new ActivityWindowInfo(),
-                            Display.DEFAULT_DISPLAY));
-                    transaction.addTransactionItem(new ResumeActivityItem(r.token, true, false));
-                } else {
-                    transaction.addTransactionItem(new ActivityConfigurationChangeItem(r.token,
-                            new Configuration(), new ActivityWindowInfo(), Display.DEFAULT_DISPLAY));
-                }
-                mApp.scheduleTransaction(transaction);
-            }
-        } catch (Exception e) {
-            throw new IllegalStateException(e);  // the app is in this process
+        send(new ConfigurationChangeItem(Screen.configuration(), 0));
+        // A screen that is not seen hears of it when it is seen again.
+        for (Record r : mRecords) if (!r.stopped && !r.finishing && r != top()) {
+            List<ClientTransactionItem> items = new ArrayList<>();
+            configure(r, items);
+            if (items.isEmpty()) continue;
+            items.add(new PauseActivityItem(r.token));
+            send(items);
         }
+        if (top() != null) resume(top());
         Main.post(Windows::tellSize);
     }
 
+    // ---------------------------------------------------------------- one screen opens another
+    /** Opens what an intent means.  The result is one of the START codes of ActivityManager. */
+    int start(Record from, Intent wanted, String type, Record caller, String who, int request) {
+        Intent intent = new Intent(wanted);
+        String action = String.valueOf(intent.getAction());
+        if (action.equals(PackageManager.ACTION_REQUEST_PERMISSIONS)) {
+            String[] names = intent.getStringArrayExtra(PackageManager.EXTRA_REQUEST_PERMISSIONS_NAMES);
+            Main.post(() -> Permissions.ask(from == null ? null : activity(from), names, results ->
+                    giveResult(caller, who, request, Activity.RESULT_OK, new Intent(action)
+                            .putExtra(PackageManager.EXTRA_REQUEST_PERMISSIONS_NAMES, names)
+                            .putExtra(PackageManager.EXTRA_REQUEST_PERMISSIONS_RESULTS, results))));
+            return ActivityManager.START_SUCCESS;
+        }
+        ResolveInfo found = mPackages.first(Packages.ACTIVITY, intent, type, PackageManager.MATCH_DEFAULT_ONLY);
+        if (found == null) {
+            Main.step("nothing opens " + intent);
+            return intent.getComponent() != null ? ActivityManager.START_CLASS_NOT_FOUND
+                    : ActivityManager.START_INTENT_NOT_RESOLVED;
+        }
+        ActivityInfo info = found.activityInfo;
+        ComponentName name = new ComponentName(info.packageName, info.name);
+        intent.setComponent(name);
+        int flags = intent.getFlags();
+        boolean single = info.launchMode >= ActivityInfo.LAUNCH_SINGLE_TASK;
+        boolean singleTop = info.launchMode != ActivityInfo.LAUNCH_MULTIPLE
+                || (flags & Intent.FLAG_ACTIVITY_SINGLE_TOP) != 0;
+        Record top = top();
+        if ((flags & Intent.FLAG_ACTIVITY_CLEAR_TASK) != 0 && (flags & Intent.FLAG_ACTIVITY_NEW_TASK) != 0) {
+            for (Record r : new ArrayList<>(mRecords)) if (r != top) drop(r);
+        } else if (request < 0 && (single || (flags & Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0)) {
+            Record old = null;
+            for (Record r : mRecords) if (!r.finishing && r.info.name.equals(info.name)) old = r;
+            if (old != null && singleTop) {
+                old.intents.add(new ReferrerIntent(intent, info.packageName));
+                for (int i = mRecords.size() - 1; mRecords.get(i) != old; i--) drop(mRecords.get(i));
+                resume(old);
+                return ActivityManager.START_DELIVERED_TO_TOP;
+            } else if (old != null) {
+                for (int i = mRecords.size() - 1; i >= 0 && mRecords.get(i) != old; i--) {
+                    if (mRecords.get(i) != top) drop(mRecords.get(i));
+                }
+                if (old != top) drop(old);
+                Record r = record(info, intent);
+                open(r, top, true);
+                return ActivityManager.START_SUCCESS;
+            }
+        } else if (singleTop && top != null && top.info.name.equals(info.name) && request < 0) {
+            top.intents.add(new ReferrerIntent(intent, info.packageName));
+            resume(top);
+            return ActivityManager.START_DELIVERED_TO_TOP;
+        }
+        Record r = record(info, intent);
+        if ((flags & Intent.FLAG_ACTIVITY_FORWARD_RESULT) != 0 && from != null) {
+            r.caller = from.caller;
+            r.who = from.who;
+            r.request = from.request;
+            from.caller = null;
+        } else if (request >= 0) {
+            r.caller = caller;
+            r.who = who;
+            r.request = request;
+        }
+        open(r, top, (flags & Intent.FLAG_ACTIVITY_CLEAR_TASK) != 0);
+        return ActivityManager.START_SUCCESS;
+    }
+
+    private void open(Record r, Record before, boolean instead) {
+        if (before != null) {
+            send(new PauseActivityItem(before.token, false, true, true, false));
+            if (instead || (before.info.flags & ActivityInfo.FLAG_NO_HISTORY) != 0
+                    || (before.intent.getFlags() & Intent.FLAG_ACTIVITY_NO_HISTORY) != 0) before.finishing = true;
+        }
+        launch(r);
+    }
+
+    /** Ends a screen that is not in front. */
+    private void drop(Record r) {
+        if (r.finishing) return;
+        r.finishing = true;
+        send(new DestroyActivityItem(r.token, true));
+    }
+
+    static Activity activity(Record r) {
+        return ActivityThread.currentActivityThread().getActivity(r.token);
+    }
+
+    void giveResult(IBinder token, String who, int request, int code, Intent data) {
+        giveResult(find(token), who, request, code, data);
+    }
+
+    private void giveResult(Record to, String who, int request, int code, Intent data) {
+        if (to == null || to.finishing || request < 0) return;
+        ResultInfo result = new ResultInfo(who, request, code, data);
+        if (to == top() && !to.stopped) {
+            send(new ActivityResultItem(to.token, List.of(result)), new ResumeActivityItem(to.token, true, false));
+        } else {
+            to.results.add(result);
+        }
+    }
+
+    // IActivityTaskManager
+    int startActivity(IApplicationThread app, String name, String feature, Intent intent, String type, IBinder from,
+            String who, int request, int flags, ProfilerInfo profiler, Bundle options) {
+        Record r = find(from);
+        return start(r, intent, type, r, who, request);
+    }
+
+    int startActivityAsUser(IApplicationThread app, String name, String feature, Intent intent, String type,
+            IBinder from, String who, int request, int flags, ProfilerInfo profiler, Bundle options, int user) {
+        return startActivity(app, name, feature, intent, type, from, who, request, flags, profiler, options);
+    }
+
+    int startActivities(IApplicationThread app, String name, String feature, Intent[] intents, String[] types,
+            IBinder from, Bundle options, int user) {
+        int result = ActivityManager.START_SUCCESS;
+        for (int i = 0; i < intents.length && result >= 0; i++) {
+            result = start(find(from), intents[i], types == null ? null : types[i], null, null, -1);
+        }
+        return result;
+    }
+
+    int startActivityIntentSender(IApplicationThread app, android.content.IIntentSender target, IBinder token,
+            Intent more, String type, IBinder from, String who, int request, int mask, int values, Bundle options) {
+        ActivityManager.PendingIntentInfo info = Broadcasts.sThis.getInfoForIntentSender(target);
+        if (info.getCreatorPackage() == null) return ActivityManager.START_CANCELED;
+        Intent intent = Broadcasts.sThis.intent(target);
+        Record r = find(from);
+        return intent == null ? ActivityManager.START_CANCELED : start(r, intent, type, r, who, request);
+    }
+
+    boolean startNextMatchingActivity(IBinder from, Intent intent, Bundle options) {
+        return false;
+    }
+
+    // ---------------------------------------------------------------- the end of a screen
     /** The person closed the window: the app stops, which saves its data, and then the process ends. */
     void close() {
-        if (mClosing) return;
-        mClosing = true;
+        if (mClosing > 0) return;
         Main.step("close");
-        if (mRecords.isEmpty()) {
-            System.exit(0);
-        }
-        try {
-            ClientTransaction transaction = new ClientTransaction(mApp);
-            transaction.addTransactionItem(new StopActivityItem(mRecords.get(mRecords.size() - 1).token));
-            mApp.scheduleTransaction(transaction);
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
+        for (Record r : mRecords) if (!r.stopped && !r.finishing) mClosing++;
+        if (mClosing == 0) System.exit(0);
+        for (Record r : mRecords) if (!r.stopped && !r.finishing) send(new StopActivityItem(r.token));
     }
 
     // IActivityClientController
@@ -177,27 +369,81 @@ final class Activities {
         if (r != null) r.sizes = sizes;
     }
 
-    void activityStopped(IBinder token, Bundle state, PersistableBundle persistent,
-            android.app.HandoffActivityData handoff, CharSequence description) {
-        if (mClosing) Main.post(() -> System.exit(0));
+    /** The screens behind an opaque one stop. */
+    void activityResumed(IBinder token, boolean splash) {
+        Main.post(() -> {
+            Record front = find(token);
+            if (front == null || front != top()) return;
+            Activity activity = activity(front);
+            boolean see = activity == null || activity.getWindow() == null || activity.getWindow().isFloating()
+                    || activity.getWindow().getWindowStyle().getBoolean(
+                            com.android.internal.R.styleable.Window_windowIsTranslucent, false);
+            for (Record r : new ArrayList<>(mRecords)) {
+                if (r == front || mRecords.indexOf(r) > mRecords.indexOf(front)) continue;
+                if (r.finishing) {
+                    send(new DestroyActivityItem(r.token, true));
+                } else if (!see && !r.stopped) {
+                    r.stopped = true;
+                    send(new StopActivityItem(r.token));
+                }
+            }
+        });
     }
 
-    boolean finishActivity(IBinder token, int code, Intent data, int task) throws Exception {
+    void activityStopped(IBinder token, Bundle state, PersistableBundle persistent,
+            android.app.HandoffActivityData handoff, CharSequence description) {
+        if (mClosing > 0 && --mClosing == 0) Main.post(() -> System.exit(0));
+    }
+
+    boolean finishActivity(IBinder token, int code, Intent data, int task) {
         Record r = find(token);
-        if (r == null) return false;
-        ClientTransaction transaction = new ClientTransaction(mApp);
-        transaction.addTransactionItem(new DestroyActivityItem(token, true));
-        mApp.scheduleTransaction(transaction);
+        if (r == null || r.finishing) return false;
+        if (task != Activity.DONT_FINISH_TASK_WITH_ACTIVITY
+                && (task == Activity.FINISH_TASK_WITH_ACTIVITY || r == mRecords.get(0))) {
+            for (Record other : new ArrayList<>(mRecords)) if (other != r) drop(other);
+        }
+        boolean front = r == top();
+        r.finishing = true;
+        giveResult(r.caller, r.who, r.request, code, data);
+        Record next = top();
+        if (front) send(new PauseActivityItem(r.token, true, false, true, false));
+        if (front && next != null) resume(next);
+        send(new DestroyActivityItem(token, true));
         return true;
     }
 
-    boolean finishActivityAffinity(IBinder token) throws Exception {
-        return finishActivity(token, 0, null, 0);
+    boolean finishActivityAffinity(IBinder token) {
+        for (Record r : new ArrayList<>(mRecords)) if (r.token != token) drop(r);
+        return finishActivity(token, Activity.RESULT_CANCELED, null, 0);
+    }
+
+    void finishSubActivity(IBinder token, String who, int request) {
+        for (Record r : new ArrayList<>(mRecords)) {
+            if (r.caller != null && r.caller.token == token && r.request == request
+                    && java.util.Objects.equals(r.who, who)) finishActivity(r.token, Activity.RESULT_CANCELED, null, 0);
+        }
     }
 
     void activityDestroyed(IBinder token) {
         mRecords.remove(find(token));
-        if (mRecords.isEmpty()) Main.post(() -> System.exit(0));
+        if (mRecords.isEmpty()) Main.post(() -> {
+            if (mRecords.isEmpty()) System.exit(0);
+        });
+    }
+
+    /** The arrow of the title bar: back to a screen that is below this one. */
+    boolean navigateUpTo(IBinder token, Intent target, String type, int code, Intent data) {
+        Record r = find(token), to = null;
+        if (r == null || target.getComponent() == null) return false;
+        for (Record other : mRecords) {
+            if (other == r) break;
+            if (!other.finishing && other.info.name.equals(target.getComponent().getClassName())) to = other;
+        }
+        if (to == null) return false;
+        for (Record other : new ArrayList<>(mRecords)) {
+            if (other != r && mRecords.indexOf(other) > mRecords.indexOf(to)) drop(other);
+        }
+        return finishActivity(token, code, data, 0);
     }
 
     /** Back on the first screen shows the home screen, and the app stays. */
@@ -206,7 +452,43 @@ final class Activities {
         return true;
     }
 
-    void onBackPressed(IBinder token, IRequestFinishCallback callback) {
-        Desktop.minimize();
+    void onBackPressed(IBinder token, IRequestFinishCallback callback) throws Exception {
+        if (mRecords.size() > 1 && find(token) != mRecords.get(0)) {
+            callback.requestFinish();
+        } else {
+            Desktop.minimize();
+        }
+    }
+
+    // ---------------------------------------------------------------- questions
+    int getTaskForActivity(IBinder token, boolean root) {
+        return root && (mRecords.isEmpty() || mRecords.get(0).token != token) ? -1 : 1;
+    }
+
+    boolean isTopOfTask(IBinder token) {
+        return top() != null && top().token == token;
+    }
+
+    boolean willActivityBeVisible(IBinder token) {
+        Record r = find(token);
+        return r != null && !r.stopped;
+    }
+
+    String getCallingPackage(IBinder token) {
+        Record r = find(token);
+        return r == null || r.caller == null ? null : r.info.packageName;
+    }
+
+    ComponentName getCallingActivity(IBinder token) {
+        Record r = find(token);
+        return r == null || r.caller == null ? null : new ComponentName(r.info.packageName, r.caller.info.name);
+    }
+
+    int getLaunchedFromUid(IBinder token) {
+        return mPackages.mApp.uid;
+    }
+
+    int getRequestedOrientation(IBinder token) {
+        return ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
     }
 }

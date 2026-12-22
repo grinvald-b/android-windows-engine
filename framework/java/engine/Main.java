@@ -52,9 +52,17 @@ public final class Main {
         Services.install();
         Packages packages = new Packages(words[at++]);
         step("package " + packages.mPackage.packageName);
+        Permissions.start(packages);
         Activities activities = new Activities(packages);
         Services.add("android.content.pm.IPackageManager", packages);
         Services.add("android.app.IActivityManager", activities);
+        Services.add("android.app.IActivityManager", new Workers(packages));
+        Services.add("android.app.IActivityManager", new Broadcasts(packages));
+        Services.add("android.app.IActivityManager", new Process(packages));
+        Services.add("android.app.IActivityTaskManager", activities);
+        Services.add("android.app.IAlarmManager", new Broadcasts.Alarms());
+        Services.add("android.app.INotificationManager", new Notices());
+        Services.add("android.permission.IPermissionManager", new Permissions());
         Services.add("android.app.IActivityClientController", activities);
         Services.add("android.hardware.input.IInputManager", new Inputs());
         Services.add("android.os.IUserManager", new Users());
