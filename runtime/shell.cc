@@ -4,7 +4,7 @@
 // /dev/engine/shell: opens things in Windows.  One write is one request, words
 // with a zero byte between them:
 //   app <package> [options]   another app, in a process of its own
-//   web <address>             a page or a mail address, in the program for it
+//   web <address>             a page, a mail address or a page of the settings of Windows
 // framework/java/engine/Shell.java is the other side.
 #include "engine.h"
 
@@ -72,9 +72,10 @@ int64_t OpenApp(const std::vector<std::string>& request) {
 }
 
 int64_t OpenAddress(const std::string& address) {
-  // Only what a web browser or a mail program opens: never a program or a file.
+  // Only what a web browser, a mail program or the settings of Windows open: never
+  // a program or a file.
   bool good = false;
-  for (const char* scheme : {"http://", "https://", "mailto:"}) {
+  for (const char* scheme : {"http://", "https://", "mailto:", "ms-settings:"}) {
     good |= _strnicmp(address.c_str(), scheme, strlen(scheme)) == 0;
   }
   for (unsigned char c : address) good &= c > ' ' && c != '"';

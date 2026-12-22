@@ -27,6 +27,9 @@ enum : uint32_t { kFifo = 0010000, kChr = 0020000, kDirMode = 0040000, kReg = 01
                   kLnk = 0120000 };
 
 std::wstring g_root;
+// Folders that are somewhere else in Windows, such as the person's downloads:
+// the path here and there.  From mounts.txt, next to links.txt; the setup makes it.
+std::vector<std::pair<std::string, std::wstring>> g_mounts;
 std::map<std::string, std::string> g_links;  // symbolic links: path -> target
 SRWLOCK g_lock = SRWLOCK_INIT;               // descriptors, links, folder
 struct Descriptor {
@@ -81,7 +84,15 @@ std::string Narrow(const wchar_t* s) {
 
 // Characters that Windows does not allow in names go to a private range.
 std::wstring HostPath(const std::string& path) {
-  std::wstring w = Wide(path);
+  const std::pair<std::string, std::wstring>* mount = nullptr;
+  for (const auto& m : g_mounts) {
+    const size_t n = m.first.size();
+    if (path.compare(0, n, m.first) == 0 && (path.size() == n || path[n] == '/') &&
+        (!mount || n > mount->first.size())) {
+      mount = &m;
+    }
+  }
+  std::wstring w = Wide(mount ? path.substr(mount->first.size()) : path);
   for (size_t i = 0; i < w.size(); i++) {
     const wchar_t c = w[i];
     const bool ends = i + 1 == w.size() || w[i + 1] == L'/';
@@ -92,7 +103,7 @@ std::wstring HostPath(const std::string& path) {
     }
   }
   while (!w.empty() && w.back() == L'\\') w.pop_back();
-  return g_root + w;
+  return (mount ? mount->second : g_root) + w;
 }
 
 uint64_t UnixTime(const FILETIME& t, uint64_t* ns) {
@@ -773,6 +784,24 @@ void FilesInit(const std::wstring& root) {
     const size_t tab = text.find('\t', at);
     if (tab < end) g_links[text.substr(at, tab - at)] = text.substr(tab + 1, end - tab - 1);
     at = end + 1;
+  }
+  h = CreateFileW((g_root + L"\\mounts.txt").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                  0, nullptr);
+  if (h != INVALID_HANDLE_VALUE) {
+    text.resize(GetFileSize(h, nullptr));
+    ReadFile(h, text.data(), static_cast<DWORD>(text.size()), &n, nullptr);
+    CloseHandle(h);
+    for (size_t at = 0; at < text.size();) {
+      size_t end = text.find('\n', at);
+      if (end == std::string::npos) end = text.size();
+      const size_t tab = text.find('\t', at);
+      if (tab < end) {
+        std::wstring place = Wide(text.substr(tab + 1, end - tab - 1));
+        while (!place.empty() && (place.back() == L'\r' || place.back() == L'\\')) place.pop_back();
+        g_mounts.emplace_back(text.substr(at, tab - at), L"\\\\?\\" + place);
+      }
+      at = end + 1;
+    }
   }
   const DWORD kStd[] = {STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE};
   for (DWORD id : kStd) {

@@ -1,0 +1,43 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+package engine;
+
+import android.app.UiModeManager;
+import android.content.res.Configuration;
+
+/** IUiModeManager: light or dark. */
+final class Look {
+    /** As the person chose in the settings, or else as Windows is. */
+    static int night() {
+        String chosen = Store.get("secure", "ui_night_mode");
+        boolean dark = "2".equals(chosen) || !"1".equals(chosen) && "1".equals(System.getenv("WINDOWS_DARK"));
+        return dark ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO;
+    }
+
+    static float text() {
+        try {
+            return Math.max(0.7f, Math.min(2, Float.parseFloat(String.valueOf(Store.get("system", "font_scale")))));
+        } catch (NumberFormatException e) {
+            return 1;
+        }
+    }
+
+    int getNightMode() {
+        String chosen = Store.get("secure", "ui_night_mode");
+        return "2".equals(chosen) ? UiModeManager.MODE_NIGHT_YES : "1".equals(chosen) ? UiModeManager.MODE_NIGHT_NO
+                : UiModeManager.MODE_NIGHT_AUTO;
+    }
+
+    void setNightMode(int mode) {
+        Store.set("secure", "ui_night_mode", String.valueOf(mode));
+        Activities.configure();
+    }
+
+    int getCurrentModeType() {
+        return Configuration.UI_MODE_TYPE_NORMAL;
+    }
+
+    float getContrast() {
+        return 0;
+    }
+}

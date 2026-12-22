@@ -38,7 +38,7 @@ final class Shell {
     /** Opens a page or an address in the program that Windows has for it. */
     static boolean web(Uri address) {
         String scheme = String.valueOf(address.getScheme()).toLowerCase(java.util.Locale.ROOT);
-        return java.util.Set.of("http", "https", "mailto").contains(scheme) && send("web", address.toString());
+        return java.util.Set.of("http", "https", "mailto", "ms-settings").contains(scheme) && send("web", address.toString());
     }
 
     private Shell() {}

@@ -120,6 +120,11 @@ std::vector<std::string> Environment() {
   } else if (GetDynamicTimeZoneInformation(&z) != TIME_ZONE_ID_INVALID) {
     out.push_back("WINDOWS_TIMEZONE=" + Utf8(z.TimeZoneKeyName));
   }
+  // Whether apps are light or dark in Windows.
+  DWORD light = 1, size = sizeof light;
+  RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+               L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &size);
+  if (!light) out.push_back("WINDOWS_DARK=1");
   return out;
 }
 

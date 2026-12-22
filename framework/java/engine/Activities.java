@@ -209,6 +209,16 @@ final class Activities {
         Screen.sDensity = density;
         Windows.resized();
         Screen.changed();
+        tellAll();
+        Main.post(Windows::tellSize);
+    }
+
+    /** The app gets what changed in Screen.configuration(). */
+    static void configure() {
+        Main.post(() -> sThis.tellAll());
+    }
+
+    private void tellAll() {
         if (mApp == null || mRecords.isEmpty()) return;
         send(new ConfigurationChangeItem(Screen.configuration(), 0));
         // A screen that is not seen hears of it when it is seen again.
@@ -220,7 +230,6 @@ final class Activities {
             send(items);
         }
         if (top() != null) resume(top());
-        Main.post(Windows::tellSize);
     }
 
     // ---------------------------------------------------------------- one screen opens another

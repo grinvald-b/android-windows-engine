@@ -80,6 +80,7 @@ public final class Main {
         Services.add("android.app.IActivityManager", new Process(packages));
         Services.add("android.app.job.IJobScheduler", new Jobs(packages));
         Services.add("android.app.IActivityTaskManager", activities);
+        Services.add("android.app.IUiModeManager", new Look());
         Services.add("android.app.IAlarmManager", new Broadcasts.Alarms());
         Services.add("android.app.INotificationManager", new Notices());
         Services.add("android.net.IConnectivityManager", new Connection());
