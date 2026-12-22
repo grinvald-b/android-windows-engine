@@ -92,7 +92,7 @@ final class Jobs {
                 job.info.isExpedited(), job.info.isUserInitiated(), null, null, Connection.current());
         job.connection = new IServiceConnection.Stub() {
             @Override public void connected(ComponentName name, IBinder service, android.app.IBinderSession session,
-                    boolean dead) throws RemoteException {
+                    boolean dead) {
                 synchronized (Jobs.this) {
                     if (job.service != null || job.connection != this || service == null) return;
                     job.service = IJobService.Stub.asInterface(service);
@@ -225,11 +225,7 @@ final class Jobs {
         job.gone = true;
         mJobs.remove(job);
         if (job.service == null) return;
-        try {
-            job.service.stopJob(job.parameters);
-        } catch (RemoteException e) {
-            throw new IllegalStateException(e);
-        }
+        job.service.stopJob(job.parameters);
     }
 
     synchronized void cancelAll() {
