@@ -1,0 +1,95 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+//
+// The way between Android code and ours.  Offsets are those of struct Thread.
+
+        .text
+        .globl  SyscallEntry
+        .globl  EnterGuest
+
+// From a "syscall": %rcx is the Thread and %r11 the return address, both of
+// which the instruction itself would change.  Our side runs on the Windows
+// stack of the thread, and every register is kept, as Linux does.
+        .p2align 4
+SyscallEntry:
+        movq    %rax, 32(%rcx)
+        movq    %rbx, 40(%rcx)
+        movq    %r11, 48(%rcx)
+        movq    %rdx, 56(%rcx)
+        movq    %rsi, 64(%rcx)
+        movq    %rdi, 72(%rcx)
+        movq    %rbp, 80(%rcx)
+        movq    %rsp, 88(%rcx)
+        movq    %r8, 96(%rcx)
+        movq    %r9, 104(%rcx)
+        movq    %r10, 112(%rcx)
+        movq    %r12, 128(%rcx)
+        movq    %r13, 136(%rcx)
+        movq    %r14, 144(%rcx)
+        movq    %r15, 152(%rcx)
+        movq    %r11, 160(%rcx)
+        fxsave64 192(%rcx)
+        movq    8(%rcx), %rsp
+        pushfq
+        popq    168(%rcx)
+        cld
+        movq    168(%rcx), %rax
+        movq    %rax, 120(%rcx)
+        movq    %rcx, %rbx
+        subq    $32, %rsp
+        callq   HandleSyscall
+
+RestoreGuest:                           // %rbx is the Thread
+        movq    %rbx, %rcx
+        fxrstor64 192(%rcx)
+        movq    16(%rcx), %rax
+        wrfsbase %rax
+        cmpq    $0, 176(%rcx)
+        jne     1f
+        movq    32(%rcx), %rax
+        movq    40(%rcx), %rbx
+        movq    56(%rcx), %rdx
+        movq    64(%rcx), %rsi
+        movq    72(%rcx), %rdi
+        movq    80(%rcx), %rbp
+        movq    96(%rcx), %r8
+        movq    104(%rcx), %r9
+        movq    112(%rcx), %r10
+        movq    128(%rcx), %r12
+        movq    136(%rcx), %r13
+        movq    144(%rcx), %r14
+        movq    152(%rcx), %r15
+        movq    160(%rcx), %r11
+        movq    88(%rcx), %rsp
+        jmpq    *%r11
+1:      movq    $0, 176(%rcx)
+        pushq   168(%rcx)
+        popfq                           // only "mov" from here
+        movq    160(%rcx), %r11
+        movq    %r11, %gs:0x1480+8*63
+        movq    32(%rcx), %rax
+        movq    40(%rcx), %rbx
+        movq    56(%rcx), %rdx
+        movq    64(%rcx), %rsi
+        movq    72(%rcx), %rdi
+        movq    80(%rcx), %rbp
+        movq    96(%rcx), %r8
+        movq    104(%rcx), %r9
+        movq    112(%rcx), %r10
+        movq    120(%rcx), %r11
+        movq    128(%rcx), %r12
+        movq    136(%rcx), %r13
+        movq    144(%rcx), %r14
+        movq    152(%rcx), %r15
+        movq    88(%rcx), %rsp
+        movq    48(%rcx), %rcx
+        jmpq    *%gs:0x1480+8*63
+
+// void EnterGuest(Thread*): starts Android code, and never returns.
+        .p2align 4
+EnterGuest:
+        movq    %rcx, %rbx
+        andq    $-16, %rsp
+        movq    %rsp, 8(%rcx)
+        movq    $1, 176(%rcx)
+        jmp     RestoreGuest

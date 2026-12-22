@@ -1,0 +1,16 @@
+# android-run: runs Android's own x86-64 programs on Windows.
+cmake_minimum_required(VERSION 3.24)
+project(android_run C CXX ASM RC)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+add_executable(android-run enter.S file.cc futex.cc log.cc main.cc memory.cc patch.cc signal.cc
+               syscall.cc thread.cc x86.cc ../compat/utf8.rc)
+target_compile_definitions(android-run PRIVATE UNICODE _UNICODE _WIN32_WINNT=0x0A00)
+target_compile_options(android-run PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra -Wno-format
+    -Wno-missing-field-initializers -g -fno-exceptions -mfsgsbase -mfxsr -mno-avx>)
+target_link_options(android-run PRIVATE -static)
+target_link_libraries(android-run PRIVATE advapi32 shell32)

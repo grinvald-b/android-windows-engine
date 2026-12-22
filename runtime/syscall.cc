@@ -1,0 +1,571 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+//
+// The Linux system calls (x86-64 numbers).  A call that is not here returns
+// ENOSYS, as an older kernel would, and is reported once.
+
+#include <stdio.h>
+#include <string.h>
+
+#include <algorithm>
+
+#include "engine.h"
+
+extern "C" BOOLEAN NTAPI SystemFunction036(PVOID, ULONG);  // RtlGenRandom
+
+uint64_t Nanoseconds(int clock) {
+  if (clock == 0 || clock == 5 || clock == 11) {  // REALTIME, _COARSE, TAI
+    FILETIME t;
+    GetSystemTimePreciseAsFileTime(&t);
+    const uint64_t v = static_cast<uint64_t>(t.dwHighDateTime) << 32 | t.dwLowDateTime;
+    return (v - 116444736000000000ull) * 100;
+  }
+  if (clock == 2 || clock == 3 || clock < 0) {  // CPU time of the process, of a thread
+    FILETIME a, b, kernel, user;
+    if (clock == 2) {
+      GetProcessTimes(GetCurrentProcess(), &a, &b, &kernel, &user);
+    } else {
+      GetThreadTimes(GetCurrentThread(), &a, &b, &kernel, &user);
+    }
+    auto value = [](const FILETIME& t) {
+      return static_cast<uint64_t>(t.dwHighDateTime) << 32 | t.dwLowDateTime;
+    };
+    return (value(kernel) + value(user)) * 100;
+  }
+  static const uint64_t frequency = [] {
+    LARGE_INTEGER f;
+    QueryPerformanceFrequency(&f);
+    return static_cast<uint64_t>(f.QuadPart);
+  }();
+  LARGE_INTEGER now;
+  QueryPerformanceCounter(&now);
+  const uint64_t n = now.QuadPart;
+  return n / frequency * 1000000000 + n % frequency * 1000000000 / frequency;
+}
+
+namespace {
+
+struct Iov {
+  uint64_t base, size;
+};
+
+int64_t Transfer(int fd, uint64_t data, uint64_t size, int64_t offset, bool write) {
+  FileRef f = GetFile(fd);
+  if (f == nullptr) return -kEBADF;
+  if (!Usable(data, size, write ? kProtRead : kProtWrite)) return -kEFAULT;
+  void* p = reinterpret_cast<void*>(data);
+  return write ? f->Write(p, size, offset) : f->Read(p, size, offset);
+}
+
+int64_t TransferV(int fd, uint64_t list, uint64_t count, int64_t offset, bool write) {
+  if (count > 1024) return -kEINVAL;
+  if (!Usable(list, count * sizeof(Iov), kProtRead)) return -kEFAULT;
+  const Iov* v = reinterpret_cast<const Iov*>(list);
+  if (write) {  // in one piece, which a log message needs
+    std::string all;
+    for (uint64_t i = 0; i < count; i++) {
+      if (!Usable(v[i].base, v[i].size, kProtRead)) return -kEFAULT;
+      all.append(reinterpret_cast<const char*>(v[i].base), v[i].size);
+    }
+    FileRef f = GetFile(fd);
+    return f ? f->Write(all.data(), all.size(), offset) : -kEBADF;
+  }
+  int64_t done = 0;
+  for (uint64_t i = 0; i < count; i++) {
+    if (v[i].size == 0) continue;
+    const int64_t n =
+        Transfer(fd, v[i].base, v[i].size, offset < 0 ? offset : offset + done, false);
+    if (n < 0) return done ? done : n;
+    done += n;
+    if (n < static_cast<int64_t>(v[i].size)) break;
+  }
+  return done;
+}
+
+int64_t Fcntl(int fd, int command, uint64_t argument) {
+  FileRef f = GetFile(fd);
+  if (f == nullptr) return -kEBADF;
+  switch (command) {
+    case 0: return AddFile(f, false, static_cast<int>(argument));
+    case 1030: return AddFile(f, true, static_cast<int>(argument));
+    case 1: return GetFdFlags(fd);
+    case 2: SetFdFlags(fd, static_cast<int>(argument)); return 0;
+    case 3: return f->flags;
+    case 4: f->flags = (f->flags & ~06000) | (argument & 06000); return 0;
+    case 5: case 6: case 7: case 36: case 37: case 38: return 0;  // locks: one process
+    case 1033: case 1034: return 0;                               // memfd seals
+    case 1031: return argument;                                   // size of a pipe
+    case 1032: return 65536;
+    default: return -kEINVAL;
+  }
+}
+
+int64_t Sleep(Thread* t, uint64_t deadline) {
+  for (;;) {
+    const uint64_t now = Nanoseconds(1);
+    if (now >= deadline) return 0;
+    if (t->pending & ~t->signal_mask) return -kEINTR;
+    WaitForSingleObject(t->event, static_cast<DWORD>(std::min<uint64_t>(
+                                      (deadline - now + 999999) / 1000000, 1000000)));
+  }
+}
+
+int64_t Nanosleep(Thread* t, int clock, bool absolute, uint64_t request) {
+  int64_t ts[2];
+  if (!ReadGuest(request, &ts)) return -kEFAULT;
+  if (ts[0] < 0 || ts[1] < 0 || ts[1] >= 1000000000) return -kEINVAL;
+  uint64_t ns = std::min<uint64_t>(ts[0], 4000000000) * 1000000000 + ts[1];
+  if (absolute) {
+    const uint64_t now = Nanoseconds(clock);
+    ns = ns > now ? ns - now : 0;
+  }
+  return Sleep(t, Nanoseconds(1) + ns);
+}
+
+int64_t Poll(Thread* t, uint64_t list, uint64_t count, uint64_t deadline) {
+  struct PollFd {
+    int fd;
+    short events, revents;
+  };
+  if (!Usable(list, count * sizeof(PollFd), kProtRead | kProtWrite)) return -kEFAULT;
+  PollFd* p = reinterpret_cast<PollFd*>(list);
+  for (;;) {
+    int ready = 0;
+    for (uint64_t i = 0; i < count; i++) {
+      p[i].revents = 0;
+      if (p[i].fd < 0) continue;
+      FileRef f = GetFile(p[i].fd);
+      p[i].revents = f ? static_cast<short>(f->Poll(p[i].events)) : 0x20;
+      ready += p[i].revents != 0;
+    }
+    const uint64_t now = Nanoseconds(1);
+    if (ready || now >= deadline) return ready;
+    if (t->pending & ~t->signal_mask) return -kEINTR;
+    WaitForSingleObject(t->event, 1);
+  }
+}
+
+int64_t Prctl(Thread* t, int option, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
+  switch (option) {
+    case 15: {  // PR_SET_NAME
+      std::string name;
+      if (!ReadString(a, &name)) return -kEFAULT;
+      snprintf(t->name, sizeof t->name, "%s", name.c_str());
+      return 0;
+    }
+    case 16: return WriteGuest(a, t->name) ? 0 : -kEFAULT;
+    case 0x53564D41: {  // PR_SET_VMA
+      std::string name;
+      if (d != 0 && ReadString(d, &name)) NameMemory(b, c, name);
+      return 0;
+    }
+    case 3: return 1;  // PR_GET_DUMPABLE
+    case 1: case 4: case 29: case 38: case 0x59616D61: return 0;
+    default: return -kEINVAL;
+  }
+}
+
+int64_t RLimit(int resource, uint64_t old) {
+  uint64_t v[2] = {UINT64_MAX, UINT64_MAX};
+  if (resource == 3) v[0] = 8 << 20;           // stack
+  if (resource == 7) v[0] = v[1] = 32768;      // files
+  if (resource == 4) v[0] = 0;                 // core
+  return old == 0 || WriteGuest(old, v) ? 0 : -kEFAULT;
+}
+
+int64_t Uname(uint64_t out) {
+  char u[6][65] = {"Linux", "localhost", "6.12.0-android", "#1 SMP", "x86_64", "(none)"};
+  return WriteGuest(out, u) ? 0 : -kEFAULT;
+}
+
+int64_t SysInfo(uint64_t out) {
+  MEMORYSTATUSEX m = {sizeof m};
+  GlobalMemoryStatusEx(&m);
+  uint64_t v[14] = {};
+  v[0] = GetTickCount64() / 1000;
+  v[4] = m.ullTotalPhys;
+  v[5] = m.ullAvailPhys;
+  v[10] = ThreadIds().size();
+  v[13] = 1;
+  return WriteGuest(out, v) ? 0 : -kEFAULT;
+}
+
+int64_t StatFs(uint64_t out) {
+  uint64_t v[15] = {0xEF53, 4096, 1 << 24, 1 << 23, 1 << 23, 1 << 20, 1 << 19, 1, 255, 4096, 0};
+  return WriteGuest(out, v) ? 0 : -kEFAULT;
+}
+
+int64_t StatX(int dir, const std::string& path, int flags, uint64_t out) {
+  Stat s;
+  int64_t e;
+  if (path.empty() && (flags & 0x1000)) {
+    FileRef f = GetFile(dir);
+    if (f == nullptr) return -kEBADF;
+    e = f->GetStat(&s);
+  } else {
+    e = StatPath(dir, path, !(flags & 0x100), &s);
+  }
+  if (e != 0) return e;
+  uint8_t x[256] = {};
+  auto put = [&x](size_t at, uint64_t v, size_t size) { memcpy(x + at, &v, size); };
+  put(0, 0x7FF, 4);
+  put(4, 4096, 4);
+  put(16, s.nlink, 4);
+  put(20, s.uid, 4);
+  put(24, s.gid, 4);
+  put(28, s.mode, 2);
+  put(32, s.ino, 8);
+  put(40, s.size, 8);
+  put(48, s.blocks, 8);
+  put(64, s.atime, 8);
+  put(72, s.atime_ns, 4);
+  put(80, s.ctime, 8);
+  put(88, s.ctime_ns, 4);
+  put(96, s.ctime, 8);
+  put(104, s.ctime_ns, 4);
+  put(112, s.mtime, 8);
+  put(120, s.mtime_ns, 4);
+  put(136, s.dev >> 8, 4);
+  put(140, s.dev & 0xFF, 4);
+  return WriteGuest(out, x) ? 0 : -kEFAULT;
+}
+
+int64_t PutLink(int dir, const std::string& path, uint64_t out, uint64_t size) {
+  std::string target;
+  if (int64_t e = ReadLink(dir, path, &target)) return e;
+  const uint64_t n = std::min<uint64_t>(size, target.size());
+  if (!Usable(out, n, kProtWrite)) return -kEFAULT;
+  memcpy(reinterpret_cast<void*>(out), target.data(), n);
+  return n;
+}
+
+int64_t Open(int dir, const std::string& path, int flags, int mode) {
+  FileRef f;
+  if (int64_t e = OpenPath(dir, path, flags, mode, &f)) return e;
+  return AddFile(f, flags & 02000000);
+}
+
+int64_t PutStat(int64_t error, const Stat& s, uint64_t out) {
+  if (error != 0) return error;
+  return WriteGuest(out, s) ? 0 : -kEFAULT;
+}
+
+void ReportUnknown(int number, const Regs& r) {
+  static uint8_t seen[1024];
+  if (g_verbose == 0 || (number >= 0 && number < 1024 && seen[number]++)) return;
+  Log("system call %d(%llx, %llx, %llx) is not supported yet", number, r.rdi, r.rsi, r.rdx);
+}
+
+int64_t Dispatch(Thread* t) {
+  const Regs& r = t->r;
+  const uint64_t a = r.rdi, b = r.rsi, c = r.rdx, d = r.r10, e = r.r8, f = r.r9;
+  const int fd = static_cast<int>(a);
+  std::string path, path2;
+  Stat s;
+  FileRef file, file2;
+  switch (r.rax) {
+    case 0: return Transfer(fd, b, c, -1, false);
+    case 1: return Transfer(fd, b, c, -1, true);
+    case 2: return ReadString(a, &path) ? Open(-100, path, b, c) : -kEFAULT;
+    case 3: return CloseFile(fd);
+    case 4: return ReadString(a, &path) ? PutStat(StatPath(-100, path, true, &s), s, b) : -kEFAULT;
+    case 6: return ReadString(a, &path) ? PutStat(StatPath(-100, path, false, &s), s, b) : -kEFAULT;
+    case 5:
+      file = GetFile(fd);
+      return file ? PutStat(file->GetStat(&s), s, b) : -kEBADF;
+    case 7: {
+      const int ms = static_cast<int>(c);
+      return Poll(t, a, b, ms < 0 ? UINT64_MAX : Nanoseconds(1) + ms * 1000000ull);
+    }
+    case 271: {
+      int64_t ts[2];
+      if (c != 0 && !ReadGuest(c, &ts)) return -kEFAULT;
+      return Poll(t, a, b, c ? Nanoseconds(1) + ts[0] * 1000000000ull + ts[1] : UINT64_MAX);
+    }
+    case 8:
+      file = GetFile(fd);
+      return file ? file->Seek(b, static_cast<int>(c)) : -kEBADF;
+    case 9:
+      if (!(d & kMapAnonymous)) {
+        file = GetFile(static_cast<int>(e));
+        if (file == nullptr) return -kEBADF;
+      }
+      return Map(a, b, static_cast<int>(c), static_cast<int>(d), file.get(), f);
+    case 10: return Protect(a, b, static_cast<int>(c));
+    case 11: return Unmap(a, b);
+    case 12: return 0;  // brk: not used by Android's allocator
+    case 13: return SigAction(fd, b, c);
+    case 14: {
+      if (c != 0 && !WriteGuest(c, t->signal_mask)) return -kEFAULT;
+      if (b != 0) {
+        uint64_t set;
+        if (!ReadGuest(b, &set)) return -kEFAULT;
+        set &= ~(1ull << 8 | 1ull << 18);
+        if (a == 0) t->signal_mask |= set;
+        if (a == 1) t->signal_mask &= ~set;
+        if (a == 2) t->signal_mask = set;
+      }
+      return 0;
+    }
+    case 15: return SigReturn(t);
+    case 16:
+      file = GetFile(fd);
+      return file ? file->Ioctl(b, c) : -kEBADF;
+    case 17: return Transfer(fd, b, c, d, false);
+    case 18: return Transfer(fd, b, c, d, true);
+    case 19: return TransferV(fd, b, c, -1, false);
+    case 20: return TransferV(fd, b, c, -1, true);
+    case 295: return TransferV(fd, b, c, d, false);
+    case 296: return TransferV(fd, b, c, d, true);
+    case 21: return ReadString(a, &path) ? StatPath(-100, path, true, &s) : -kEFAULT;
+    case 269:
+    case 439: return ReadString(b, &path) ? StatPath(fd, path, true, &s) : -kEFAULT;
+    case 22:
+    case 293: {
+      file = NewPipeEnd(&file2);
+      const int flags = r.rax == 293 ? static_cast<int>(b) : 0;
+      file->flags = flags & 04000;
+      file2->flags = 1 | (flags & 04000);
+      int fds[2] = {AddFile(file, flags & 02000000), AddFile(file2, flags & 02000000)};
+      return WriteGuest(a, fds) ? 0 : -kEFAULT;
+    }
+    case 24: SwitchToThread(); return 0;
+    case 25: return Remap(a, b, c, static_cast<int>(d), e);
+    case 26: return IsMapped(a, b) ? 0 : -kENOMEM;  // ART looks for free places this way
+    case 27: {  // mincore
+      const uint64_t pages = PageUp(b) / kPage;
+      if (!IsGuest(a)) return -kENOMEM;
+      if (!Usable(c, pages, kProtWrite)) return -kEFAULT;
+      memset(reinterpret_cast<void*>(c), 1, pages);
+      return 0;
+    }
+    case 28: return Advise(a, b, static_cast<int>(c));
+    case 32:
+      file = GetFile(fd);
+      return file ? AddFile(file, false) : -kEBADF;
+    case 33: return fd == static_cast<int>(b) ? fd : DupFile(fd, static_cast<int>(b), false);
+    case 292: return DupFile(fd, static_cast<int>(b), c & 02000000);
+    case 35: return Nanosleep(t, 1, false, a);
+    case 230: return Nanosleep(t, fd, b & 1, c);
+    case 39: return g_pid;
+    case 110: return 1;
+    case 186: return t->tid;
+    case 41:
+      if (a != 1) return -kEAFNOSUPPORT;  // the network comes later
+      file = NewSocket();
+      file->flags = 2 | (b & 04000);
+      return AddFile(file, b & 02000000);
+    case 42: {
+      file = GetFile(fd);
+      if (file == nullptr) return -kEBADF;
+      if (c < 3 || c > 110 || !Usable(b, c, kProtRead)) return -kEINVAL;
+      const char* name = reinterpret_cast<const char*>(b) + 2;
+      return file->Connect(std::string(name, strnlen(name, c - 2)));
+    }
+    case 56: return Clone(t, a, b, c, d, e);
+    case 60: ExitThisThread(t);
+    case 231: ExitAll(static_cast<int>(a & 0xFF));
+    case 61: return -10;  // no child processes
+    case 62: {
+      if (static_cast<int>(a) != g_pid && a != 0) return -kESRCH;
+      Thread* main = FindThread(g_pid);
+      return SendSignal(main ? main : t, static_cast<int>(b), nullptr);
+    }
+    case 200:
+    case 234:
+    case 297: {
+      const int tid = static_cast<int>(r.rax == 200 ? a : b);
+      const int signal = static_cast<int>(r.rax == 200 ? b : c);
+      Thread* to = FindThread(tid);
+      if (to == nullptr) return -kESRCH;
+      uint8_t info[128];
+      if (r.rax == 297 && !ReadGuest(d, &info)) return -kEFAULT;
+      return SendSignal(to, signal, r.rax == 297 ? info : nullptr);
+    }
+    case 63: return Uname(a);
+    case 72: return Fcntl(fd, static_cast<int>(b), c);
+    case 73: case 74: case 75: return 0;
+    case 77:
+      file = GetFile(fd);
+      return file ? file->Truncate(b) : -kEBADF;
+    case 79: {
+      const std::string cwd = CurrentDir();
+      if (b < cwd.size() + 1) return -kERANGE;
+      if (!Usable(a, cwd.size() + 1, kProtWrite)) return -kEFAULT;
+      memcpy(reinterpret_cast<void*>(a), cwd.c_str(), cwd.size() + 1);
+      return cwd.size() + 1;
+    }
+    case 80: return ReadString(a, &path) ? ChangeDir(path) : -kEFAULT;
+    case 82:
+      return ReadString(a, &path) && ReadString(b, &path2) ? RenamePath(-100, path, -100, path2)
+                                                           : -kEFAULT;
+    case 264:
+    case 316:
+      return ReadString(b, &path) && ReadString(d, &path2)
+                 ? RenamePath(fd, path, static_cast<int>(c), path2)
+                 : -kEFAULT;
+    case 83: return ReadString(a, &path) ? MakeDir(-100, path) : -kEFAULT;
+    case 258: return ReadString(b, &path) ? MakeDir(fd, path) : -kEFAULT;
+    case 84: return ReadString(a, &path) ? RemovePath(-100, path, true) : -kEFAULT;
+    case 87: return ReadString(a, &path) ? RemovePath(-100, path, false) : -kEFAULT;
+    case 263: return ReadString(b, &path) ? RemovePath(fd, path, c & 0x200) : -kEFAULT;
+    case 89: return ReadString(a, &path) ? PutLink(-100, path, b, c) : -kEFAULT;
+    case 267: return ReadString(b, &path) ? PutLink(fd, path, c, d) : -kEFAULT;
+    case 90: case 91: case 92: case 93: case 94: case 260: case 268: case 280: return 0;
+    case 95: return 022;
+    case 96: {
+      const uint64_t now = Nanoseconds(0);
+      const uint64_t tv[2] = {now / 1000000000, now % 1000000000 / 1000};
+      return WriteGuest(a, tv) ? 0 : -kEFAULT;
+    }
+    case 97: return RLimit(fd, b);
+    case 160: return 0;
+    case 302: return RLimit(static_cast<int>(b), d);
+    case 98: {
+      uint64_t usage[18] = {};
+      const uint64_t cpu = Nanoseconds(a == 1 ? 3 : 2);
+      usage[0] = cpu / 1000000000;
+      usage[1] = cpu % 1000000000 / 1000;
+      return WriteGuest(b, usage) ? 0 : -kEFAULT;
+    }
+    case 99: return SysInfo(a);
+    case 102: case 104: case 107: case 108: return 0;
+    case 105: case 106: case 109: case 112: case 113: case 114: case 117: case 119: return 0;
+    case 111: case 121: case 124: return g_pid;
+    case 115: return 0;
+    case 118:
+    case 120: {
+      const int zero = 0;
+      return WriteGuest(a, zero) && WriteGuest(b, zero) && WriteGuest(c, zero) ? 0 : -kEFAULT;
+    }
+    case 125: {
+      const uint32_t all[6] = {~0u, ~0u, 0, ~0u, ~0u, 0};
+      return b == 0 || WriteGuest(b, all) ? 0 : -kEFAULT;
+    }
+    case 126: return 0;
+    case 127: return WriteGuest(a, t->pending) ? 0 : -kEFAULT;
+    case 128: return SigTimedWait(t, a, b, c);
+    case 130: {  // rt_sigsuspend
+      uint64_t set;
+      if (!ReadGuest(a, &set)) return -kEFAULT;
+      const uint64_t before = t->signal_mask;
+      t->signal_mask = set;
+      while (!(t->pending & ~t->signal_mask)) WaitForSingleObject(t->event, INFINITE);
+      t->r.rax = -kEINTR;
+      DeliverPending(t);
+      t->signal_mask |= before;
+      return t->r.rax;
+    }
+    case 131: {
+      const uint64_t old[3] = {t->alt_stack, static_cast<uint64_t>(t->alt_flags), t->alt_size};
+      if (a != 0) {
+        uint64_t v[3];
+        if (!ReadGuest(a, &v)) return -kEFAULT;
+        t->alt_stack = v[0];
+        t->alt_flags = static_cast<int>(v[1]) & 2;
+        t->alt_size = v[2];
+        if (t->alt_flags == 0) CommitMapping(v[0]);
+      }
+      return b == 0 || WriteGuest(b, old) ? 0 : -kEFAULT;
+    }
+    case 137:
+      if (!ReadString(a, &path)) return -kEFAULT;
+      if (int64_t error = StatPath(-100, path, true, &s)) return error;
+      return StatFs(b);
+    case 138: return GetFile(fd) ? StatFs(b) : -kEBADF;
+    case 140: return 20;  // priority 0
+    case 141: case 142: case 144: return 0;
+    case 143: {
+      const int zero = 0;
+      return WriteGuest(b, zero) ? 0 : -kEFAULT;
+    }
+    case 145: return 0;
+    case 146: return a == 1 || a == 2 ? 99 : 0;
+    case 147: return a == 1 || a == 2 ? 1 : 0;
+    case 149: case 150: case 151: case 152: return 0;
+    case 157: return Prctl(t, fd, b, c, d, e);
+    case 158:
+      switch (a) {
+        case 0x1001: SetGsBase(t, b); return 0;
+        case 0x1002: t->fs_base = b; return 0;
+        case 0x1003: return WriteGuest(b, t->fs_base) ? 0 : -kEFAULT;
+        case 0x1004: return WriteGuest(b, t->gs_base) ? 0 : -kEFAULT;
+        default: return -kEINVAL;
+      }
+    case 202: return Futex(t, a, static_cast<int>(b), static_cast<uint32_t>(c), d, e,
+                           static_cast<uint32_t>(f));
+    case 203: return 0;
+    case 204: {
+      DWORD_PTR mine, all;
+      GetProcessAffinityMask(GetCurrentProcess(), &mine, &all);
+      if (b < 8) return -kEINVAL;
+      return WriteGuest<uint64_t>(c, mine) ? 8 : -kEFAULT;
+    }
+    case 217:
+      file = GetFile(fd);
+      if (file == nullptr) return -kEBADF;
+      return Usable(b, c, kProtWrite) ? file->ReadDir(reinterpret_cast<void*>(b), c) : -kEFAULT;
+    case 218: t->clear_tid = a; return t->tid;
+    case 221: return 0;
+    case 285: {
+      file = GetFile(fd);
+      if (file == nullptr) return -kEBADF;
+      if (b != 0) return -95;
+      if (int64_t error = file->GetStat(&s)) return error;
+      return s.size >= c + d ? 0 : file->Truncate(c + d);
+    }
+    case 228: {
+      const uint64_t now = Nanoseconds(fd), ts[2] = {now / 1000000000, now % 1000000000};
+      return WriteGuest(b, ts) ? 0 : -kEFAULT;
+    }
+    case 229: {
+      const uint64_t ts[2] = {0, 100};
+      return b == 0 || WriteGuest(b, ts) ? 0 : -kEFAULT;
+    }
+    case 257: return ReadString(b, &path) ? Open(fd, path, static_cast<int>(c), d) : -kEFAULT;
+    case 262:
+      if (!ReadString(b, &path)) return -kEFAULT;
+      if (path.empty() && (d & 0x1000)) {
+        file = GetFile(fd);
+        return file ? PutStat(file->GetStat(&s), s, c) : -kEBADF;
+      }
+      return PutStat(StatPath(fd, path, !(d & 0x100), &s), s, c);
+    case 332: return ReadString(b, &path) ? StatX(fd, path, static_cast<int>(c), e) : -kEFAULT;
+    case 273: return 0;
+    case 284:
+    case 290:
+      file = NewEventFd(a, r.rax == 290 && (b & 1));
+      file->flags = 2 | (r.rax == 290 ? b & 04000 : 0);
+      return AddFile(file, r.rax == 290 && (b & 02000000));
+    case 318:
+      if (!Usable(a, b, kProtWrite)) return -kEFAULT;
+      return SystemFunction036(reinterpret_cast<void*>(a), static_cast<ULONG>(b)) ? b : -kEIO;
+    case 319:
+      if (!ReadString(a, &path)) return -kEFAULT;
+      return AddFile(NewMemoryFile(path), b & 1);
+    case 324:  // membarrier
+      if (a == 0) return 0x19;
+      if (a & (0x1 | 0x8)) FlushProcessWriteBuffers();
+      return 0;
+    default:
+      ReportUnknown(static_cast<int>(r.rax), r);
+      return -kENOSYS;
+  }
+}
+
+}  // namespace
+
+void HandleSyscall(Thread* t) {
+  const uint64_t number = t->r.rax;
+  const Regs before = t->r;
+  const int64_t result = Dispatch(t);
+  t->r.rax = result;
+  if (g_verbose > 1) {
+    std::string text;
+    uint64_t p = number == 257 || number == 262 || number == 267 || number == 269 ? before.rsi : 0;
+    if (p != 0) ReadString(p, &text);
+    Log("%s: %lld(%llx, %llx, %llx, %llx, %llx, %llx) %s= %llx", t->name, number, before.rdi,
+        before.rsi, before.rdx, before.r10, before.r8, before.r9, text.c_str(), result);
+  }
+  if (__atomic_load_n(&t->pending, __ATOMIC_RELAXED) & ~t->signal_mask) DeliverPending(t);
+}

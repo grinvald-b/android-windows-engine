@@ -1,0 +1,100 @@
+name: runtime
+on:
+  push:
+    branches: [main]
+    paths: ['runtime/**', 'tools/**', 'tests/**', 'compat/utf8.*', '.github/workflows/runtime.yml']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: runtime-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  exe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: toolchain
+          key: toolchain-${{ hashFiles('tools/fetch_toolchain.sh') }}
+      - name: Build
+        run: |
+          [ -d toolchain ] || bash tools/fetch_toolchain.sh "$PWD/toolchain"
+          command -v ninja || sudo apt-get install -y ninja-build > /dev/null
+          LLVM_MINGW="$PWD/toolchain" cmake -S runtime -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/llvm-mingw.cmake" > /dev/null
+          cmake --build build -- -k 0
+          mkdir -p out; cp build/android-run.exe tests/run_android.ps1 out/
+      - uses: actions/upload-artifact@v7
+        with: {name: exe, path: out, retention-days: 1}
+  # The Android folder comes from Google's SDK.  It goes to the next job through
+  # the cache and not as an artifact, which anybody could download.
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      key: ${{ steps.done.outputs.cache-primary-key }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: done
+        uses: actions/cache/restore@v6
+        with:
+          path: android
+          key: android-${{ hashFiles('tools/**', 'tests/**', 'runtime/x86.*', '.github/workflows/runtime.yml') }}
+          enableCrossOsArchive: true
+          lookup-only: true
+      - uses: actions/cache@v6
+        if: steps.done.outputs.cache-hit != 'true'
+        with:
+          path: root
+          key: root-${{ hashFiles('tools/**') }}
+      - name: Android folder
+        if: steps.done.outputs.cache-hit != 'true'
+        run: |
+          [ -f root/links.txt ] || bash tools/make_root.sh root
+          bash tests/make_check.sh root/data/check.jar
+      - name: Decoder against llvm-objdump, and the same programs on Linux
+        if: steps.done.outputs.cache-hit != 'true'
+        run: |
+          bash tests/decode_test.sh root > decode.txt 2>&1 & decode=$!
+          bash tests/run_reference.sh root expected
+          wait $decode || { cat decode.txt; exit 1; }
+          cat decode.txt
+          sudo umount root/proc || true
+          mkdir -p android; mv expected android/
+          sudo tar -C root --exclude=./proc --exclude='./dev/*' --exclude=./bin --exclude=./etc -cf - . | gzip -1 > android/root.tar.gz
+          # (the folder is kept for the next run as it was made)
+          sudo rm -rf root/proc root/dev/* root/data/*; sudo chown -R "$(id -u)" root
+      - uses: actions/cache/save@v6
+        if: steps.done.outputs.cache-hit != 'true'
+        with:
+          path: android
+          key: ${{ steps.done.outputs.cache-primary-key }}
+          enableCrossOsArchive: true
+  windows:
+    needs: [exe, android]
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with: {name: exe}
+      - uses: actions/cache/restore@v6
+        with:
+          path: android
+          key: ${{ needs.android.outputs.key }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      # A folder name with Hebrew letters and a space, as people have.
+      - name: Unpack
+        run: |
+          mkdir -p 'תיקייה שלי/root'
+          tar -C 'תיקייה שלי/root' -xzf android/root.tar.gz 2> /dev/null || true
+          cp android-run.exe 'תיקייה שלי/'; ls 'תיקייה שלי/root'
+      - name: Run
+        shell: pwsh
+        run: ./run_android.ps1 -Exe './תיקייה שלי/android-run.exe' -Root './תיקייה שלי/root' -Expected ./android/expected
