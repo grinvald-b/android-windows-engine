@@ -1,0 +1,312 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+//
+// Linux signals, and Windows exceptions turned into them.
+
+#include <immintrin.h>
+#include <string.h>
+
+#include "engine.h"
+#include "x86.h"
+
+namespace {
+
+struct Action {
+  uint64_t handler;  // 0: default, 1: ignore
+  uint64_t flags;
+  uint64_t restorer;
+  uint64_t mask;
+};
+enum : uint64_t { kSaOnStack = 0x08000000, kSaNoDefer = 0x40000000, kSaResetHand = 0x80000000 };
+enum { kSigIll = 4, kSigTrap = 5, kSigAbrt = 6, kSigBus = 7, kSigFpe = 8, kSigKill = 9, kSigSegv = 11,
+       kSigStop = 19 };
+
+SRWLOCK g_lock = SRWLOCK_INIT;
+Action g_actions[65];
+
+struct SignalContext {
+  uint64_t r8, r9, r10, r11, r12, r13, r14, r15, rdi, rsi, rbp, rbx, rdx, rax, rcx, rsp, rip, flags;
+  uint16_t cs, gs, fs, ss;
+  uint64_t error, trap, old_mask, cr2, fpstate, reserved[8];
+};
+struct UserContext {
+  uint64_t flags, link;
+  uint64_t stack, stack_flags, stack_size;
+  SignalContext m;
+  uint64_t mask;
+};
+static_assert(sizeof(SignalContext) == 256 && sizeof(UserContext) == 304);
+struct Frame {
+  uint64_t restorer;
+  UserContext context;
+  uint8_t info[128];
+};
+
+uint64_t Bit(int signal) { return 1ull << (signal - 1); }
+
+bool IgnoredByDefault(int signal) { return signal == 17 || signal == 18 || signal == 23 || signal == 28; }
+
+[[noreturn]] void Fatal(Thread* t, int signal, uint64_t address) {
+  const Regs& r = t->r;
+  Log("thread %d (%s) ended by signal %d, address %llx", t->tid, t->name, signal, address);
+  Log("rip %llx %s", r.rip, Describe(r.rip).c_str());
+  Log("rax %llx rbx %llx rcx %llx rdx %llx rsi %llx rdi %llx rbp %llx rsp %llx", r.rax, r.rbx,
+      r.rcx, r.rdx, r.rsi, r.rdi, r.rbp, r.rsp);
+  Log("r8 %llx r9 %llx r10 %llx r11 %llx r12 %llx r13 %llx r14 %llx r15 %llx fs %llx gs %llx", r.r8,
+      r.r9, r.r10, r.r11, r.r12, r.r13, r.r14, r.r15, t->fs_base, t->gs_base);
+  uint8_t code[16];
+  if (ReadGuest(r.rip, &code)) {
+    char text[64];
+    for (int i = 0; i < 16; i++) snprintf(text + 3 * i, 4, "%02x ", code[i]);
+    Log("code %s", text);
+  }
+  int shown = 0;
+  for (int i = 0; i < 1024 && shown < 40; i++) {
+    uint64_t value;
+    if (!ReadGuest(r.rsp + 8 * i, &value)) break;
+    std::string where = Describe(value);
+    if (where.find("(x)") != std::string::npos) {
+      Log("  stack+%x: %s", 8 * i, where.c_str());
+      shown++;
+    }
+  }
+  ExitAll(128 + signal);
+}
+
+// Changes the registers so that the thread runs the handler.
+void Deliver(Thread* t, int signal, const uint8_t* info, uint64_t trap, uint64_t error,
+             uint64_t address, bool forced) {
+  Action a;
+  {
+    Lock lock(&g_lock);
+    a = g_actions[signal];
+    if (a.flags & kSaResetHand) g_actions[signal].handler = 0;
+  }
+  if (g_verbose) Log("signal %d at %s, handler %llx", signal, Describe(t->r.rip).c_str(), a.handler);
+  if (forced && (a.handler == 1 || (t->signal_mask & Bit(signal)))) a.handler = 0;
+  if (a.handler == 1 || (a.handler == 0 && IgnoredByDefault(signal))) return;
+  if (a.handler == 0) Fatal(t, signal, address);
+
+  uint64_t sp = t->r.rsp - 128;  // below the red zone
+  const bool on_alt = sp >= t->alt_stack && sp < t->alt_stack + t->alt_size;
+  if ((a.flags & kSaOnStack) && t->alt_flags == 0 && !on_alt) sp = t->alt_stack + t->alt_size;
+  const uint64_t fp = (sp - 512) & ~63ull;
+  const uint64_t frame_at = ((fp - sizeof(Frame)) & ~15ull) - 8;
+  if (!Usable(frame_at, sp - frame_at, kProtWrite)) Fatal(t, signal, address);
+  CommitMapping(frame_at);
+  memcpy(reinterpret_cast<void*>(fp), t->fx, 512);
+  Frame f = {};
+  f.restorer = a.restorer;
+  f.context.stack = t->alt_stack;
+  f.context.stack_flags = t->alt_flags;
+  f.context.stack_size = t->alt_size;
+  SignalContext& m = f.context.m;
+  const Regs& r = t->r;
+  m = {r.r8, r.r9, r.r10, r.r11, r.r12, r.r13, r.r14, r.r15, r.rdi, r.rsi, r.rbp, r.rbx,
+       r.rdx, r.rax, r.rcx, r.rsp, r.rip, r.flags, 0x33, 0, 0, 0x2B, error, trap,
+       t->signal_mask, address, fp, {}};
+  f.context.mask = t->signal_mask;
+  memcpy(f.info, info, 128);
+  memcpy(reinterpret_cast<void*>(frame_at), &f, sizeof f);
+  t->signal_mask |= a.mask;
+  if (!(a.flags & kSaNoDefer)) t->signal_mask |= Bit(signal);
+  t->signal_mask &= ~(Bit(kSigKill) | Bit(kSigStop));
+  t->r.rdi = signal;
+  t->r.rsi = frame_at + offsetof(Frame, info);
+  t->r.rdx = frame_at + offsetof(Frame, context);
+  t->r.rax = 0;
+  t->r.rsp = frame_at;
+  t->r.rip = a.handler;
+  t->r.flags &= ~0x400ull;
+  t->full = 1;
+}
+
+void FromContext(const CONTEXT* c, Thread* t) {
+  Regs& r = t->r;
+  r = {c->Rax, c->Rbx, c->Rcx, c->Rdx, c->Rsi, c->Rdi, c->Rbp, c->Rsp, c->R8,  c->R9,
+       c->R10, c->R11, c->R12, c->R13, c->R14, c->R15, c->Rip, c->EFlags};
+  memcpy(t->fx, &c->FltSave, 512);
+}
+
+void ToContext(const Thread* t, CONTEXT* c) {
+  const Regs& r = t->r;
+  c->Rax = r.rax; c->Rbx = r.rbx; c->Rcx = r.rcx; c->Rdx = r.rdx;
+  c->Rsi = r.rsi; c->Rdi = r.rdi; c->Rbp = r.rbp; c->Rsp = r.rsp;
+  c->R8 = r.r8; c->R9 = r.r9; c->R10 = r.r10; c->R11 = r.r11;
+  c->R12 = r.r12; c->R13 = r.r13; c->R14 = r.r14; c->R15 = r.r15;
+  c->Rip = r.rip;
+  c->EFlags = static_cast<DWORD>(r.flags);
+}
+
+LONG CALLBACK OnException(EXCEPTION_POINTERS* e) {
+  Thread* t = CurrentThread();
+  const EXCEPTION_RECORD* x = e->ExceptionRecord;
+  CONTEXT* c = e->ContextRecord;
+  if (t == nullptr || (x->ExceptionCode >> 30) != 3) {
+    if (t == nullptr || x->ExceptionCode != EXCEPTION_BREAKPOINT) return EXCEPTION_CONTINUE_SEARCH;
+  }
+  int signal = 0, code = 0;
+  uint64_t address = c->Rip, trap = 0, error = 0;
+  switch (x->ExceptionCode) {
+    case EXCEPTION_ACCESS_VIOLATION: {
+      address = x->ExceptionInformation[1];
+      const uint64_t kind = x->ExceptionInformation[0];
+      const int access = kind == 1 ? kProtWrite : kind == 8 ? kProtExec : kProtRead;
+      if (_readfsbase_u64() != t->fs_base) {
+        // Windows cleared it.  Our own code never uses it.
+        _writefsbase_u64(t->fs_base);
+        if (kind != 8 && IsGuest(c->Rip)) return EXCEPTION_CONTINUE_EXECUTION;
+      }
+      if (HandleFault(address, access)) return EXCEPTION_CONTINUE_EXECUTION;
+      signal = kSigSegv;
+      code = IsGuest(address) ? 2 : 1;  // SEGV_ACCERR, SEGV_MAPERR
+      trap = 14;
+      error = 4 | (kind == 1 ? 2 : 0) | (kind == 8 ? 16 : 0) | (code == 2 ? 1 : 0);
+      break;
+    }
+    case EXCEPTION_ILLEGAL_INSTRUCTION:
+    case EXCEPTION_PRIV_INSTRUCTION:
+      if (uint64_t stub = FindStub(c->Rip)) {
+        c->Rip = stub;
+        return EXCEPTION_CONTINUE_EXECUTION;
+      }
+      signal = x->ExceptionCode == EXCEPTION_ILLEGAL_INSTRUCTION ? kSigIll : kSigSegv;
+      code = 1;
+      trap = 6;
+      break;
+    case EXCEPTION_BREAKPOINT:
+      signal = kSigTrap;
+      code = 1;
+      trap = 3;
+      break;
+    case EXCEPTION_INT_DIVIDE_BY_ZERO:
+    case EXCEPTION_INT_OVERFLOW:
+      signal = kSigFpe;
+      code = 1;
+      break;
+    case EXCEPTION_DATATYPE_MISALIGNMENT:
+    case EXCEPTION_IN_PAGE_ERROR:
+      signal = kSigBus;
+      code = 1;
+      break;
+    default:
+      return EXCEPTION_CONTINUE_SEARCH;
+  }
+  if (!IsGuest(c->Rip) && !(signal == kSigSegv && address == c->Rip)) {
+    HMODULE self = GetModuleHandleW(nullptr);
+    Log("error %lx in the engine at exe+%llx, address %llx, registers rcx %llx rdx %llx rsp %llx",
+        x->ExceptionCode, c->Rip - reinterpret_cast<uint64_t>(self), address, c->Rcx, c->Rdx, c->Rsp);
+    FromContext(c, t);
+    Fatal(t, signal, address);
+  }
+  FromContext(c, t);
+  uint8_t info[128] = {};
+  memcpy(info, &signal, 4);
+  memcpy(info + 8, &code, 4);
+  memcpy(info + 16, &address, 8);
+  Deliver(t, signal, info, trap, error, address, true);
+  t->full = 0;
+  ToContext(t, c);
+  return EXCEPTION_CONTINUE_EXECUTION;
+}
+
+}  // namespace
+
+void SignalsInit() { AddVectoredExceptionHandler(1, OnException); }
+
+int64_t SigAction(int signal, uint64_t action, uint64_t old) {
+  if (signal < 1 || signal > 64) return -kEINVAL;
+  Action a, before;
+  if (action != 0) {
+    if (signal == kSigKill || signal == kSigStop) return -kEINVAL;
+    if (!ReadGuest(action, &a)) return -kEFAULT;
+  }
+  {
+    Lock lock(&g_lock);
+    before = g_actions[signal];
+    if (action != 0) g_actions[signal] = a;
+  }
+  if (old != 0 && !WriteGuest(old, before)) return -kEFAULT;
+  return 0;
+}
+
+int64_t SigReturn(Thread* t) {
+  UserContext u;
+  if (!ReadGuest(t->r.rsp, &u)) Die("bad signal frame");
+  const SignalContext& m = u.m;
+  t->r = {m.rax, m.rbx, m.rcx, m.rdx, m.rsi, m.rdi, m.rbp, m.rsp, m.r8, m.r9,
+          m.r10, m.r11, m.r12, m.r13, m.r14, m.r15, m.rip, m.flags};
+  if (m.fpstate != 0 && Usable(m.fpstate, 512, kProtRead)) {
+    memcpy(t->fx, reinterpret_cast<void*>(m.fpstate), 512);
+  }
+  t->signal_mask = u.mask;
+  t->full = 1;
+  return m.rax;
+}
+
+int64_t SendSignal(Thread* t, int signal, const void* info) {
+  if (signal < 0 || signal > 64) return -kEINVAL;
+  if (signal == 0) return 0;
+  uint8_t data[128] = {};
+  if (info != nullptr) {
+    memcpy(data, info, 128);
+  } else {
+    const int code = -6;  // SI_TKILL
+    memcpy(data + 8, &code, 4);
+    memcpy(data + 16, &g_pid, 4);
+  }
+  memcpy(data, &signal, 4);
+  Lock lock(&g_lock);
+  memcpy(t->pending_info[signal - 1], data, 128);
+  __atomic_or_fetch(&t->pending, Bit(signal), __ATOMIC_SEQ_CST);
+  if (t->event != nullptr) SetEvent(t->event);
+  return 0;
+}
+
+void DeliverPending(Thread* t) {
+  for (;;) {
+    const uint64_t ready = __atomic_load_n(&t->pending, __ATOMIC_SEQ_CST) & ~t->signal_mask;
+    if (ready == 0) return;
+    const int signal = __builtin_ctzll(ready) + 1;
+    uint8_t info[128];
+    {
+      Lock lock(&g_lock);
+      memcpy(info, t->pending_info[signal - 1], 128);
+      __atomic_and_fetch(&t->pending, ~Bit(signal), __ATOMIC_SEQ_CST);
+    }
+    Deliver(t, signal, info, 0, 0, 0, false);
+  }
+}
+
+int64_t SigTimedWait(Thread* t, uint64_t set, uint64_t info, uint64_t timeout) {
+  uint64_t wanted;
+  if (!ReadGuest(set, &wanted)) return -kEFAULT;
+  uint64_t deadline = UINT64_MAX;
+  if (timeout != 0) {
+    int64_t ts[2];
+    if (!ReadGuest(timeout, &ts)) return -kEFAULT;
+    deadline = Nanoseconds(1) + ts[0] * 1000000000ull + ts[1];
+  }
+  for (;;) {
+    const uint64_t pending = __atomic_load_n(&t->pending, __ATOMIC_SEQ_CST);
+    if (pending & wanted) {
+      const int signal = __builtin_ctzll(pending & wanted) + 1;
+      uint8_t data[128];
+      {
+        Lock lock(&g_lock);
+        memcpy(data, t->pending_info[signal - 1], 128);
+        __atomic_and_fetch(&t->pending, ~Bit(signal), __ATOMIC_SEQ_CST);
+      }
+      if (info != 0) WriteGuest(info, data);
+      return signal;
+    }
+    if (pending & ~t->signal_mask) return -kEINTR;
+    DWORD wait = INFINITE;
+    if (deadline != UINT64_MAX) {
+      const uint64_t now = Nanoseconds(1);
+      if (now >= deadline) return -kEAGAIN;
+      wait = static_cast<DWORD>((deadline - now + 999999) / 1000000);
+    }
+    WaitForSingleObject(t->event, wait);
+  }
+}

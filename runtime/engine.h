@@ -1,0 +1,228 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+//
+// Runs Android's own x86-64 programs inside a Windows process.
+//
+// The code runs directly on the processor.  Only two things in it cannot work
+// on Windows, and code pages are rewritten for them as they are mapped:
+//   - "syscall" instructions, which would reach the Windows kernel: they jump
+//     to our own implementation of the Linux calls;
+//   - "%gs:" operands, since Windows keeps its own thread data there: they use
+//     a base that is kept in a Windows thread slot.
+// "%fs:" is free on Windows, but is cleared whenever a thread is switched out.
+// The access then faults, and the exception handler puts the base back.
+
+#pragma once
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <stddef.h>
+#include <stdint.h>
+#include <windows.h>
+
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+constexpr uint64_t kPage = 4096;
+inline uint64_t PageDown(uint64_t v) { return v & ~(kPage - 1); }
+inline uint64_t PageUp(uint64_t v) { return (v + kPage - 1) & ~(kPage - 1); }
+
+// ---------------------------------------------------------------- log.cc
+extern int g_verbose;  // ANDROID_RUN_VERBOSE: 1 unknown calls, 2 every call
+void Log(const char* format, ...) __attribute__((format(printf, 1, 2)));
+[[noreturn]] void Die(const char* format, ...) __attribute__((format(printf, 1, 2)));
+
+class Lock {
+ public:
+  explicit Lock(SRWLOCK* lock) : lock_(lock) { AcquireSRWLockExclusive(lock); }
+  ~Lock() { ReleaseSRWLockExclusive(lock_); }
+  Lock(const Lock&) = delete;
+
+ private:
+  SRWLOCK* lock_;
+};
+
+// ---------------------------------------------------------------- thread.cc
+struct Regs {
+  uint64_t rax, rbx, rcx, rdx, rsi, rdi, rbp, rsp;
+  uint64_t r8, r9, r10, r11, r12, r13, r14, r15;
+  uint64_t rip, flags;
+};
+
+struct alignas(64) Thread {
+  // enter.S knows the offsets of these.
+  void* entry;          // 0
+  uint64_t host_stack;  // 8
+  uint64_t fs_base;     // 16
+  uint64_t gs_base;     // 24
+  Regs r;               // 32
+  uint64_t full;        // 176: restore rcx, r11 and the flags too
+  uint64_t unused;
+  alignas(16) uint8_t fx[512];  // 192
+
+  int tid;
+  HANDLE event;           // wakes the thread from a wait
+  uint64_t clear_tid;     // zeroed, with a futex wake, when the thread ends
+  uint64_t signal_mask;
+  uint64_t pending;       // signals waiting for delivery
+  uint8_t pending_info[64][128];
+  uint64_t alt_stack, alt_size;
+  int alt_flags;
+  char name[16];
+};
+static_assert(offsetof(Thread, r) == 32 && offsetof(Thread, full) == 176 &&
+              offsetof(Thread, fx) == 192);
+
+extern int g_pid;
+void ThreadsInit();
+Thread* CurrentThread();
+Thread* NewThread(int tid);
+Thread* FindThread(int tid);
+std::vector<int> ThreadIds();
+int64_t Clone(Thread* t, uint64_t flags, uint64_t stack, uint64_t parent_tid, uint64_t child_tid,
+              uint64_t tls);
+[[noreturn]] void ExitThisThread(Thread* t);
+[[noreturn]] void ExitAll(int code);
+void SetGsBase(Thread* t, uint64_t base);
+extern "C" [[noreturn]] void EnterGuest(Thread* t);
+
+// ---------------------------------------------------------------- memory.cc
+enum { kProtRead = 1, kProtWrite = 2, kProtExec = 4 };
+enum {
+  kMapShared = 1,
+  kMapPrivate = 2,
+  kMapFixed = 0x10,
+  kMapAnonymous = 0x20,
+  kMap32Bit = 0x40,
+  kMapNoReplace = 0x100000,
+};
+class File;
+void MemoryInit();
+int64_t Map(uint64_t hint, uint64_t size, int prot, int flags, File* file, uint64_t offset);
+int64_t Unmap(uint64_t address, uint64_t size);
+int64_t Protect(uint64_t address, uint64_t size, int prot);
+int64_t Advise(uint64_t address, uint64_t size, int advice);
+int64_t Remap(uint64_t old, uint64_t old_size, uint64_t new_size, int flags, uint64_t to);
+void NameMemory(uint64_t address, uint64_t size, const std::string& name);
+// Makes the page usable if the program may use it so.  access: kProt*.
+bool HandleFault(uint64_t address, int access);
+// Commits the whole mapping, since the kernel cannot do so by itself when it
+// needs the stack to report an exception.
+void CommitMapping(uint64_t address);
+// Whether the program may use the range so, and makes it usable by Windows
+// calls, which fail on memory that is not there yet.
+bool Usable(uint64_t address, uint64_t size, int access);
+bool IsGuest(uint64_t address);
+std::string MemoryMaps();
+std::string Describe(uint64_t address);  // "libc.so+0x1234"
+// Memory for our own code within reach of a 32-bit jump.
+uint8_t* AllocateNear(uint64_t near, uint64_t size);
+
+template <typename T>
+bool ReadGuest(uint64_t address, T* out) {
+  if (!Usable(address, sizeof(T), kProtRead)) return false;
+  memcpy(out, reinterpret_cast<void*>(address), sizeof(T));
+  return true;
+}
+template <typename T>
+bool WriteGuest(uint64_t address, const T& value) {
+  if (!Usable(address, sizeof(T), kProtWrite)) return false;
+  memcpy(reinterpret_cast<void*>(address), &value, sizeof(T));
+  return true;
+}
+bool ReadString(uint64_t address, std::string* out);
+
+// ---------------------------------------------------------------- patch.cc
+// Rewrites the instructions of [code, code + size), which is still writable.
+void PatchCode(uint8_t* code, uint64_t size);
+void ForgetPatches(uint64_t start, uint64_t end);
+// The replacement for an instruction that was too short for a jump, or 0.
+uint64_t FindStub(uint64_t address);
+
+// Thread slots that are used by generated code: gs:[0x1480 + 8 * index].
+enum { kSlotThread = 60, kSlotGsBase = 61, kSlotTemp1 = 62, kSlotTemp2 = 63 };
+constexpr uint32_t SlotOffset(int slot) { return 0x1480 + 8 * slot; }
+
+// ---------------------------------------------------------------- signal.cc
+void SignalsInit();
+int64_t SigAction(int signal, uint64_t action, uint64_t old);
+int64_t SigReturn(Thread* t);
+// Sends a signal to a thread of this process.  info: 128 bytes or null.
+int64_t SendSignal(Thread* t, int signal, const void* info);
+// Runs handlers of waiting signals.  Called when a system call is done.
+void DeliverPending(Thread* t);
+int64_t SigTimedWait(Thread* t, uint64_t set, uint64_t info, uint64_t timeout);
+
+// ---------------------------------------------------------------- futex.cc
+int64_t Futex(Thread* t, uint64_t address, int op, uint32_t value, uint64_t timeout,
+              uint64_t address2, uint32_t value3);
+int FutexWake(uint64_t address, int count, uint32_t bits);
+
+// ---------------------------------------------------------------- file.cc
+struct Stat {
+  uint64_t dev, ino, nlink;
+  uint32_t mode, uid, gid, pad;
+  uint64_t rdev, size, blksize, blocks;
+  uint64_t atime, atime_ns, mtime, mtime_ns, ctime, ctime_ns, unused[3];
+};
+static_assert(sizeof(Stat) == 144);
+
+class File {
+ public:
+  virtual ~File() {}
+  // offset -1: at the current position, which moves.
+  virtual int64_t Read(void* data, uint64_t size, int64_t offset) = 0;
+  virtual int64_t Write(const void* data, uint64_t size, int64_t offset) = 0;
+  virtual int64_t Seek(int64_t offset, int whence);
+  virtual int64_t GetStat(Stat* out) = 0;
+  virtual int64_t Truncate(uint64_t size);
+  virtual int64_t ReadDir(void* data, uint64_t size);
+  virtual int64_t Ioctl(uint64_t request, uint64_t argument);
+  virtual int64_t Connect(const std::string& name);
+  virtual int Poll(int events) { return events & 5; }
+  std::string path;  // as the program sees it
+  int flags = 0;     // O_*
+};
+using FileRef = std::shared_ptr<File>;
+
+void FilesInit(const std::wstring& root);
+int AddFile(FileRef file, bool close_on_exec, int lowest = 0);
+FileRef GetFile(int fd);
+int64_t CloseFile(int fd);
+int64_t DupFile(int fd, int to, bool close_on_exec);  // to: exact number
+int GetFdFlags(int fd);
+void SetFdFlags(int fd, int flags);
+std::vector<int> OpenFds();
+int64_t OpenPath(int dir, const std::string& path, int flags, int mode, FileRef* out);
+int64_t StatPath(int dir, const std::string& path, bool follow, Stat* out);
+int64_t ReadLink(int dir, const std::string& path, std::string* out);
+int64_t MakeDir(int dir, const std::string& path);
+int64_t RemovePath(int dir, const std::string& path, bool directory);
+int64_t RenamePath(int from_dir, const std::string& from, int to_dir, const std::string& to);
+int64_t ChangeDir(const std::string& path);
+std::string CurrentDir();
+FileRef NewPipeEnd(FileRef* other);
+FileRef NewSocket();
+FileRef NewEventFd(uint64_t value, bool semaphore);
+FileRef NewMemoryFile(const std::string& name);
+extern std::string g_command_line;  // for /proc/self/cmdline, with zero bytes
+extern std::string g_program;
+extern uint64_t g_stack_start;
+
+// ---------------------------------------------------------------- syscall.cc
+extern "C" void HandleSyscall(Thread* t);
+extern "C" void SyscallEntry();
+uint64_t Nanoseconds(int clock);
+
+enum {
+  kEPERM = 1, kENOENT = 2, kESRCH = 3, kEINTR = 4, kEIO = 5, kEBADF = 9, kEAGAIN = 11,
+  kENOMEM = 12, kEACCES = 13, kEFAULT = 14, kEEXIST = 17, kENOTDIR = 20, kEISDIR = 21,
+  kEINVAL = 22, kEMFILE = 24, kENOTTY = 25, kENOSPC = 28, kESPIPE = 29, kEROFS = 30, kEPIPE = 32,
+  kERANGE = 34, kENAMETOOLONG = 36, kENOSYS = 38, kENOTEMPTY = 39, kELOOP = 40,
+  kEAFNOSUPPORT = 97, kENOTSOCK = 88, kETIMEDOUT = 110,
+};

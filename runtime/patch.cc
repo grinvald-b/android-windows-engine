@@ -1,0 +1,236 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+
+#include <string.h>
+
+#include <map>
+
+#include "engine.h"
+#include "x86.h"
+
+namespace {
+
+SRWLOCK g_lock = SRWLOCK_INIT;
+std::map<uint64_t, uint64_t> g_sites;  // instruction -> its replacement
+
+struct Chunk {
+  uint8_t* data;
+  uint64_t size, used;
+};
+std::vector<Chunk> g_chunks;
+
+bool InReach(uint64_t a, uint64_t b) { return (a > b ? a - b : b - a) < 0x7F000000; }
+
+uint8_t* AllocateStub(uint64_t near, size_t size) {
+  for (Chunk& c : g_chunks) {
+    if (c.size - c.used >= size && InReach(reinterpret_cast<uint64_t>(c.data), near)) {
+      uint8_t* out = c.data + c.used;
+      c.used += (size + 15) & ~size_t{15};
+      if (c.used > c.size) c.used = c.size;
+      return out;
+    }
+  }
+  constexpr uint64_t kChunk = 256 << 10;
+  uint8_t* data = AllocateNear(near, kChunk);
+  if (data == nullptr) Die("no memory for generated code near %llx", near);
+  g_chunks.push_back({data, kChunk, 0});
+  return AllocateStub(near, size);
+}
+
+class Emitter {
+ public:
+  void Byte(uint8_t b) { code_[size_++] = b; }
+  void Bytes(const void* p, size_t n) {
+    memcpy(code_ + size_, p, n);
+    size_ += n;
+  }
+  void Word(uint32_t v) { Bytes(&v, 4); }
+  // mov between a register and gs:[slot]
+  void Slot(bool store, int reg, int slot) {
+    Byte(0x65);
+    Byte(0x48 | (reg >= 8 ? 4 : 0));
+    Byte(store ? 0x89 : 0x8B);
+    Byte(0x04 | (reg & 7) << 3);
+    Byte(0x25);
+    Word(SlotOffset(slot));
+  }
+  void JumpTo(uint64_t target) {  // jmp [rip+0]; address
+    static const uint8_t jump[] = {0xFF, 0x25, 0, 0, 0, 0};
+    Bytes(jump, 6);
+    Bytes(&target, 8);
+  }
+  uint8_t* Place(uint64_t near) {
+    uint8_t* out = AllocateStub(near, size_);
+    memcpy(out, code_, size_);
+    return out;
+  }
+
+ private:
+  uint8_t code_[128];
+  size_t size_ = 0;
+};
+
+uint8_t* SyscallStub(uint64_t after, bool has_number, uint32_t number) {
+  Emitter e;
+  if (has_number) {
+    e.Byte(0xB8);
+    e.Word(number);
+  }
+  e.Slot(false, 1, kSlotThread);  // rcx
+  e.Byte(0x49);                   // movabs r11
+  e.Byte(0xBB);
+  e.Bytes(&after, 8);
+  e.Byte(0xFF);  // jmp [rcx]: Thread::entry
+  e.Byte(0x21);
+  return e.Place(after);
+}
+
+// The same instruction with its gs: operand at [register + displacement].
+uint8_t* GsStub(const uint8_t* p, const Insn& in, uint64_t after) {
+  const uint8_t modrm = p[in.modrm_at], mod = modrm >> 6, rm = modrm & 7;
+  const int reg = (modrm >> 3 & 7) | (in.rex & 4) << 1;
+  int base = -1, index = -1;
+  bool absolute = false;
+  if (rm == 4) {
+    const uint8_t sib = p[in.modrm_at + 1];
+    index = (sib >> 3 & 7) | (in.rex & 2) << 2;
+    if (index == 4) index = -1;
+    base = (sib & 7) | (in.rex & 1) << 3;
+    if ((sib & 7) == 5 && mod == 0) base = -1;
+    absolute = base == -1 && index == -1;
+  } else if (rm == 5 && mod == 0) {
+    return nullptr;  // relative to rip: nobody does that with gs
+  } else {
+    base = rm | (in.rex & 1) << 3;
+  }
+  if (in.vex || in.modrm_at == 0 || mod == 3 || base == 4) return nullptr;
+  int temp[2], n = 0;
+  for (int r = 11; n < 2; r--) {
+    if (r != reg && r != base && r != index) temp[n++] = r;
+  }
+  if (temp[1] < 8) return nullptr;
+  Emitter e;
+  e.Slot(true, temp[0], kSlotTemp1);
+  if (absolute) {
+    e.Slot(false, temp[0], kSlotGsBase);
+  } else {
+    // temp0 = the operand's address without gs, then plus the gs base.
+    e.Slot(true, temp[1], kSlotTemp2);
+    e.Byte(0x48 | (temp[0] >= 8 ? 4 : 0) | (in.rex & 3));
+    e.Byte(0x8D);
+    e.Byte((modrm & 0xC7) | (temp[0] & 7) << 3);
+    e.Bytes(p + in.modrm_at + 1, in.disp_at + in.disp_size - in.modrm_at - 1);
+    e.Slot(false, temp[1], kSlotGsBase);
+    e.Byte(0x4F);  // lea temp0, [temp0 + temp1]
+    e.Byte(0x8D);
+    e.Byte(0x04 | (temp[0] & 7) << 3);
+    e.Byte((temp[1] & 7) << 3 | (temp[0] & 7));
+    e.Slot(false, temp[1], kSlotTemp2);
+  }
+  uint32_t disp = 0;
+  if (absolute) memcpy(&disp, p + in.disp_at, 4);
+  const bool is_call = in.map == 0 && in.opcode == 0xFF && (reg & 7) >= 2 && (reg & 7) <= 5;
+  if (is_call) {  // or jmp: fetch the target, put everything back, and go
+    if ((reg & 7) != 2 && (reg & 7) != 4) return nullptr;
+    e.Byte(0x4D);  // mov temp0, [temp0 + disp]
+    e.Byte(0x8B);
+    e.Byte(0x80 | (temp[0] & 7) << 3 | (temp[0] & 7));
+    e.Word(disp);
+    e.Slot(true, temp[0], kSlotTemp2);
+    e.Slot(false, temp[0], kSlotTemp1);
+    e.Byte(0x65);  // jmp gs:[slot]
+    e.Byte(0xFF);
+    e.Byte(0x24);
+    e.Byte(0x25);
+    e.Word(SlotOffset(kSlotTemp2));
+    return e.Place(after);
+  }
+  // Without REX, byte registers 4 to 7 mean ah to bh, which REX would change.
+  if (in.rex == 0 && (reg & 7) >= 4 &&
+      ((in.map == 0 && !(in.opcode & 1) && in.opcode < 0x8C && in.opcode != 0x80) ||
+       (in.map == 1 && (in.opcode == 0xB6 || in.opcode == 0xBE || in.opcode == 0xB0)))) {
+    const bool extend = in.map == 1 && in.opcode != 0xB0;
+    if (!extend) return nullptr;  // (for movzx and movsx, reg is wide)
+  }
+  for (int i = 0; i < in.opcode_at - (in.rex != 0); i++) {
+    if (p[i] != 0x65) e.Byte(p[i]);
+  }
+  e.Byte(0x41 | (in.rex & 0x0C));
+  e.Bytes(p + in.opcode_at, in.modrm_at - in.opcode_at);
+  e.Byte(0x80 | (modrm & 0x38) | (temp[0] & 7));
+  e.Word(disp);
+  e.Bytes(p + in.disp_at + in.disp_size, in.imm_size);
+  e.Slot(false, temp[0], kSlotTemp1);
+  e.JumpTo(after);
+  return e.Place(after);
+}
+
+void Jump(uint8_t* at, uint8_t opcode, const uint8_t* target) {
+  at[0] = opcode;
+  const int32_t relative = static_cast<int32_t>(target - (at + 5));
+  memcpy(at + 1, &relative, 4);
+}
+
+}  // namespace
+
+void PatchCode(uint8_t* code, uint64_t size) {
+  static const uint8_t kTrap[] = {0x0F, 0x0B};  // ud2
+  Lock lock(&g_lock);
+  unsigned syscalls = 0, gs = 0, failed = 0;
+  uint64_t previous_mov = 0;
+  for (uint64_t at = 0; at < size;) {
+    Insn in;
+    uint8_t* p = code + at;
+    if (!Decode(p, size - at, &in)) {
+      at++;
+      continue;
+    }
+    const uint64_t address = reinterpret_cast<uint64_t>(p), after = address + in.length;
+    if (in.map == 1 && !in.vex && in.opcode == 0x05 && in.length == 2) {
+      // Reached by a jump, or without a number before it: through a trap.
+      g_sites[address] = reinterpret_cast<uint64_t>(SyscallStub(after, false, 0));
+      memcpy(p, kTrap, 2);
+      if (previous_mov == address - 5) {
+        uint32_t number;
+        memcpy(&number, p - 4, 4);
+        Jump(p - 5, 0xE9, SyscallStub(after, true, number));
+      }
+      syscalls++;
+    } else if (in.segment == 0x65 && in.modrm_at != 0 && in.opcode != 0x8D) {
+      uint8_t* stub = GsStub(p, in, after);
+      if (stub == nullptr) {
+        failed++;
+      } else if (in.length >= 5) {
+        // At the end of the instruction, so that a call returns to the place
+        // that the program expects.
+        const uint8_t reg = p[in.modrm_at] >> 3 & 7;
+        const bool call = in.map == 0 && in.opcode == 0xFF && reg == 2;
+        const int pad = in.length - 5;
+        Jump(p + pad, call ? 0xE8 : 0xE9, stub);
+        for (int i = 0; i < pad; i++) p[i] = i == pad - 1 ? 0x90 : 0x66;
+        gs++;
+      } else {
+        g_sites[address] = reinterpret_cast<uint64_t>(stub);
+        memcpy(p, kTrap, 2);
+        gs++;
+      }
+    }
+    if (in.length == 5 && in.opcode == 0xB8 && in.map == 0) previous_mov = address;
+    at += in.length;
+  }
+  if (g_verbose > 1 || failed) {
+    Log("code at %p, %llu bytes: %u system calls, %u gs operands, %u not handled", code, size,
+        syscalls, gs, failed);
+  }
+}
+
+void ForgetPatches(uint64_t start, uint64_t end) {
+  Lock lock(&g_lock);
+  g_sites.erase(g_sites.lower_bound(start), g_sites.lower_bound(end));
+}
+
+uint64_t FindStub(uint64_t address) {
+  Lock lock(&g_lock);
+  auto it = g_sites.find(address);
+  return it == g_sites.end() ? 0 : it->second;
+}
