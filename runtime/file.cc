@@ -147,6 +147,7 @@ class HostFile : public File {
  public:
   explicit HostFile(HANDLE h) : handle_(h) {}
   ~HostFile() override { CloseHandle(handle_); }
+  HANDLE Handle() override { return handle_; }
   int64_t Read(void* data, uint64_t size, int64_t offset) override {
     Lock lock(&lock_);
     DWORD n = 0;

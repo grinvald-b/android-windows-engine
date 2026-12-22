@@ -8,9 +8,9 @@ errors	/apex/com.android.art/bin/dalvikvm64 @boot -Xusejit:false -Xint -Ximage:/
 threads	/apex/com.android.art/bin/dalvikvm64 @boot -Xusejit:false -Xint -Ximage:/none -cp /data/check.jar Check threads
 memory	/apex/com.android.art/bin/dalvikvm64 @boot -Xusejit:false -Xint -Ximage:/none -cp /data/check.jar Check memory
 files	/apex/com.android.art/bin/dalvikvm64 @boot -Xusejit:false -Xint -Ximage:/none -cp /data/check.jar Check files
-jit-hello	/apex/com.android.art/bin/dalvikvm64 @boot -Ximage:/none -cp /data/check.jar Hello
-jit-language	/apex/com.android.art/bin/dalvikvm64 @boot -Ximage:/none -cp /data/check.jar Check language
-jit-errors	/apex/com.android.art/bin/dalvikvm64 @boot -Ximage:/none -cp /data/check.jar Check errors
-jit-threads	/apex/com.android.art/bin/dalvikvm64 @boot -Ximage:/none -cp /data/check.jar Check threads
-jit-memory	/apex/com.android.art/bin/dalvikvm64 @boot -Ximage:/none -cp /data/check.jar Check memory
-jit-files	/apex/com.android.art/bin/dalvikvm64 @boot -Ximage:/none -cp /data/check.jar Check files
+nterp-hello	/apex/com.android.art/bin/dalvikvm64 @boot -Xusejit:false -Ximage:/none -cp /data/check.jar Hello
+nterp-language	/apex/com.android.art/bin/dalvikvm64 @boot -Xusejit:false -Ximage:/none -cp /data/check.jar Check language
+nterp-errors	/apex/com.android.art/bin/dalvikvm64 @boot -Xusejit:false -Ximage:/none -cp /data/check.jar Check errors
+nterp-threads	/apex/com.android.art/bin/dalvikvm64 @boot -Xusejit:false -Ximage:/none -cp /data/check.jar Check threads
+nterp-memory	/apex/com.android.art/bin/dalvikvm64 @boot -Xusejit:false -Ximage:/none -cp /data/check.jar Check memory
+nterp-files	/apex/com.android.art/bin/dalvikvm64 @boot -Xusejit:false -Ximage:/none -cp /data/check.jar Check files

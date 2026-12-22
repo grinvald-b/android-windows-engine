@@ -24,3 +24,22 @@ struct Insn {
 
 // False if the bytes are not a valid instruction, or more than `size` long.
 bool Decode(const uint8_t* code, size_t size, Insn* out);
+
+// Goes over code one instruction after the other.  Between functions there may
+// be zero bytes up to the next multiple of 16, which are not instructions:
+// taking them for one would lose the start of the function that follows.
+class CodeReader {
+ public:
+  // `address` is where the code runs, if it is not where it is now.
+  CodeReader(const uint8_t* code, uint64_t size, uint64_t address)
+      : code_(code), size_(size), address_(address) {}
+  bool Next();
+  uint64_t at = 0;  // offset of the instruction
+  bool ok = false;  // or else a byte that starts none
+  Insn insn;
+
+ private:
+  const uint8_t* code_;
+  uint64_t size_, address_;
+  bool started_ = false, ended_ = false;
+};

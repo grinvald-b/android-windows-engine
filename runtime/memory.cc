@@ -26,6 +26,10 @@ struct Mapping {
   bool file;
   bool engine;  // our own code, not the program's
   bool stack = false;  // always committed: see CommitMapping
+  // For a shared file: the start of the Windows view that this is part of.
+  // Views are outside the zones, where Windows chooses.
+  uint64_t view = 0;
+  bool view_writable = false;
 };
 
 SRWLOCK g_lock = SRWLOCK_INIT;
@@ -135,8 +139,16 @@ void Remove(uint64_t start, uint64_t end) {
   bool code = false;
   for (auto it = g_map.lower_bound(start); it != g_map.end() && it->first < end;) {
     code |= (it->second.prot & kProtExec) != 0;
-    Decommit(it->first, it->second.end);
+    const uint64_t view = it->second.view;
+    if (view == 0) Decommit(it->first, it->second.end);
+    if (view != 0) SetProt(it->first, it->second.end, 0);
     it = g_map.erase(it);
+    if (view != 0) {
+      auto rest = g_map.lower_bound(view);
+      if (rest == g_map.end() || rest->second.view != view) {
+        UnmapViewOfFile(reinterpret_cast<void*>(view));
+      }
+    }
   }
   if (code) ForgetPatches(start, end);
 }
@@ -144,6 +156,35 @@ void Remove(uint64_t start, uint64_t end) {
 bool Allows(int prot, int access) {
   if (access == kProtRead) return prot != 0;
   return (prot & access) != 0;
+}
+
+// A shared mapping of a file: the same memory as in Windows' own file cache, so
+// changes reach the file and whoever else has it.  0 if that is not possible.
+int64_t MapShared(uint64_t length, int prot, int flags, File* file, uint64_t offset) {
+  const bool writable = (file->flags & 3) != 0;
+  if ((prot & kProtWrite) && !writable) return -kEACCES;
+  LARGE_INTEGER size;
+  if (!GetFileSizeEx(file->Handle(), &size)) return 0;
+  const uint64_t file_size = size.QuadPart, base = offset & ~0xFFFFull;
+  if (offset >= file_size) return 0;
+  const uint64_t bytes = std::min(offset - base + length, file_size - base);
+  HANDLE section = CreateFileMappingW(file->Handle(), nullptr,
+                                      writable ? PAGE_READWRITE : PAGE_READONLY, 0, 0, nullptr);
+  if (section == nullptr) return 0;
+  const uint64_t view = reinterpret_cast<uint64_t>(
+      MapViewOfFile(section, writable ? FILE_MAP_WRITE : FILE_MAP_READ,
+                    static_cast<DWORD>(base >> 32), static_cast<DWORD>(base), bytes));
+  CloseHandle(section);
+  if (view == 0) return 0;
+  // (Linux gives the pages after the end of the file too, but not their use.)
+  const uint64_t at = view + (offset - base), end = view + PageUp(bytes);
+  Mapping m{end, prot, flags, file->path, offset, true, false};
+  m.view = view;
+  m.view_writable = writable;
+  Lock lock(&g_lock);
+  SetProt(at, end, prot);
+  g_map[at] = std::move(m);
+  return at;
 }
 
 }  // namespace
@@ -182,6 +223,10 @@ int64_t Map(uint64_t hint, uint64_t size, int prot, int flags, File* file, uint6
   const bool fixed = flags & (kMapFixed | kMapNoReplace);
   if (fixed && (hint & (kPage - 1))) return -kEINVAL;
   hint = PageDown(hint);
+  if (file != nullptr && (flags & kMapShared) && !(prot & kProtExec) && !fixed && file->Handle()) {
+    const int64_t at = MapShared(length, prot, flags, file, offset);
+    if (at != 0) return at;
+  }
   Lock lock(&g_lock);
   uint64_t at = 0;
   if (hint != 0 && ZoneOf(hint, hint + length)) {
@@ -211,7 +256,7 @@ int64_t Map(uint64_t hint, uint64_t size, int prot, int flags, File* file, uint6
   }
   Mapping m{at + length, prot, flags, file ? file->path : "", offset, file != nullptr, false};
   if (file != nullptr) {
-    // A private copy.  Changes to a shared mapping do not reach the file yet.
+    // A copy, even for the shared mappings that MapShared did not take.
     if ((flags & kMapShared) && (prot & kProtWrite)) Log("shared mapping of %s", file->path.c_str());
     if (!Commit(at, at + length, kProtRead | kProtWrite)) return -kENOMEM;
     uint8_t* data = reinterpret_cast<uint8_t*>(at);
@@ -240,7 +285,7 @@ int64_t Map(uint64_t hint, uint64_t size, int prot, int flags, File* file, uint6
 int64_t Unmap(uint64_t address, uint64_t size) {
   if ((address & (kPage - 1)) || size == 0) return -kEINVAL;
   Lock lock(&g_lock);
-  if (!ZoneOf(address, address + PageUp(size))) return 0;
+  if (!ZoneOf(address, address + PageUp(size)) && Find(address) == g_map.end()) return 0;
   Remove(address, address + PageUp(size));
   return 0;
 }
@@ -255,7 +300,11 @@ int64_t Protect(uint64_t address, uint64_t size, int prot) {
     for (uint64_t at = address; at < end;) {
       auto it = Find(at);
       if (it == g_map.end()) return -kENOMEM;
-      at = it->second.end;
+      const Mapping& m = it->second;
+      if (m.view != 0 && ((prot & kProtExec) || ((prot & kProtWrite) && !m.view_writable))) {
+        return -kEACCES;
+      }
+      at = m.end;
     }
     Split(address);
     Split(end);
@@ -313,6 +362,7 @@ int64_t Remap(uint64_t old, uint64_t old_size, uint64_t new_size, int flags, uin
       if (new_size < old_size) Remove(old + new_size, old + old_size);
       return old;
     }
+    if (it->second.view != 0) return -kENOMEM;
     if (it->second.end == old + old_size && ZoneOf(old, old + new_size) &&
         IsFree(old + old_size, old + new_size)) {
       it->second.end = old + new_size;
@@ -322,6 +372,7 @@ int64_t Remap(uint64_t old, uint64_t old_size, uint64_t new_size, int flags, uin
     to = FindFree(new_size >= kBig ? g_big : g_small, 0, new_size);
     if (to == 0) return -kENOMEM;
   } else {
+    if (it->second.view != 0) return -kENOMEM;
     if (!may_move || (to & (kPage - 1)) || !ZoneOf(to, to + new_size)) return -kEINVAL;
     if (to < old + old_size && old < to + new_size) return -kEINVAL;
     Remove(to, to + new_size);

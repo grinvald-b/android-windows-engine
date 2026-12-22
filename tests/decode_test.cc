@@ -20,16 +20,13 @@ int main(int, char** argv) {
   auto* s = reinterpret_cast<Elf64_Shdr*>(d.data() + e->e_shoff);
   for (int i = 0; i < e->e_shnum; i++) {
     if (!(s[i].sh_flags & SHF_EXECINSTR) || s[i].sh_type != SHT_PROGBITS) continue;
-    for (uint64_t at = 0; at < s[i].sh_size;) {
-      Insn insn;
-      const uint8_t* p = d.data() + s[i].sh_offset + at;
-      bool ok = Decode(p, s[i].sh_size - at, &insn);
-      const char* what = !ok ? "bad"
-                         : insn.map == 1 && !insn.vex && insn.opcode == 5 ? "syscall"
-                         : insn.segment == 0x65                          ? "gs"
-                                                                         : "";
-      printf("%llx %s\n", static_cast<unsigned long long>(s[i].sh_addr + at), what);
-      at += ok ? insn.length : 1;
+    CodeReader r(d.data() + s[i].sh_offset, s[i].sh_size, s[i].sh_addr);
+    while (r.Next()) {
+      const char* what = !r.ok ? "bad"
+                         : r.insn.map == 1 && !r.insn.vex && r.insn.opcode == 5 ? "syscall"
+                         : r.insn.segment == 0x65                              ? "gs"
+                                                                               : "";
+      printf("%llx %s\n", static_cast<unsigned long long>(s[i].sh_addr + r.at), what);
     }
   }
   return 0;

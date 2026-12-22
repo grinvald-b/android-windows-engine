@@ -15,10 +15,12 @@ for f in art/lib64/lib{art,c++,openjdk}.so runtime/lib64/bionic/lib{c,m}.so runt
   "$objdump" -d --no-show-raw-insn "$root/apex/com.android.$f" | grep -P '^ *[0-9a-f]+:' |
     awk -F'\t' '!skip{print} {skip = ($2 ~ /^(lock|rep|repne|data16|notrack|wait) *$/)}' |
     grep -v '<unknown>' > theirs
-  missed=$(comm -13 <(cut -d' ' -f1 ours | sort) <(grep -oP '^ *\K[0-9a-f]+(?=:)' theirs | sort) | wc -l)
+  comm -13 <(cut -d' ' -f1 ours | sort) <(grep -oP '^ *\K[0-9a-f]+(?=:)' theirs | sort) > missed
+  missed=$(wc -l < missed)
   a="$(grep -c ' syscall$' ours || true) $(grep -c ' gs$' ours || true)"
   b="$(grep -cP '\tsyscall' theirs || true) $(grep -c '%gs:' theirs || true)"
   echo "$f: $(wc -l < theirs) instructions, $missed missed; syscall and gs: $a, objdump $b"
+  for m in $(head -8 missed); do grep -m1 -B1 -P "^ *$m:" theirs; done
   [ "$missed" -le 20 ] || failed=1
 done
 exit $failed

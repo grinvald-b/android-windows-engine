@@ -182,13 +182,12 @@ void PatchCode(uint8_t* code, uint64_t size) {
   Lock lock(&g_lock);
   unsigned syscalls = 0, gs = 0, failed = 0;
   uint64_t previous_mov = 0;
-  for (uint64_t at = 0; at < size;) {
-    Insn in;
-    uint8_t* p = code + at;
-    if (!Decode(p, size - at, &in)) {
-      at++;
-      continue;
-    }
+  // (The reader is past an instruction before that is changed.)
+  CodeReader reader(code, size, reinterpret_cast<uint64_t>(code));
+  while (reader.Next()) {
+    if (!reader.ok) continue;
+    const Insn& in = reader.insn;
+    uint8_t* p = code + reader.at;
     const uint64_t address = reinterpret_cast<uint64_t>(p), after = address + in.length;
     if (in.map == 1 && !in.vex && in.opcode == 0x05 && in.length == 2) {
       // Reached by a jump, or without a number before it: through a trap.
@@ -220,7 +219,6 @@ void PatchCode(uint8_t* code, uint64_t size) {
       }
     }
     if (in.length == 5 && in.opcode == 0xB8 && in.map == 0) previous_mov = address;
-    at += in.length;
   }
   if (g_verbose > 1 || failed) {
     Log("code at %p, %llu bytes: %u system calls, %u gs operands, %u not handled", code, size,

@@ -171,3 +171,31 @@ bool Decode(const uint8_t* p, size_t size, Insn* out) {
   out->length = at;
   return true;
 }
+
+bool CodeReader::Next() {
+  if (started_) at += ok ? insn.length : 1;
+  started_ = true;
+  while (at < size_ && code_[at] == 0) {
+    uint64_t end = at + 16 - ((address_ + at) & 15);
+    if (end > size_) end = size_;
+    uint64_t zeros = 0;
+    while (at + zeros < end && code_[at + zeros] == 0) zeros++;
+    if (at + zeros != end || (!ended_ && zeros < 3)) break;
+    at = end;
+  }
+  if (at >= size_) return false;
+  insn = Insn();
+  ok = Decode(code_ + at, size_ - at, &insn);
+  // Whether the next instruction can only be reached by a jump.
+  ended_ = false;
+  if (ok && !insn.vex) {
+    const uint8_t op = insn.opcode;
+    if (insn.map == 0) {
+      ended_ = op == 0xC3 || op == 0xC2 || op == 0xE9 || op == 0xEB || op == 0xCC || op == 0xF4 ||
+               (op == 0xFF && (code_[at + insn.modrm_at] >> 3 & 7) == 4);
+    } else if (insn.map == 1) {
+      ended_ = op == 0x0B;
+    }
+  }
+  return true;
+}

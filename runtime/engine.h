@@ -176,6 +176,7 @@ static_assert(sizeof(Stat) == 144);
 class File {
  public:
   virtual ~File() {}
+  virtual HANDLE Handle() { return nullptr; }  // if Windows can map it
   // offset -1: at the current position, which moves.
   virtual int64_t Read(void* data, uint64_t size, int64_t offset) = 0;
   virtual int64_t Write(const void* data, uint64_t size, int64_t offset) = 0;
