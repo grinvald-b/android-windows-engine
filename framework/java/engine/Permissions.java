@@ -66,32 +66,70 @@ final class Permissions {
             "INTERACT_ACROSS_USERS", "INTERACT_ACROSS_USERS_FULL", "MANAGE_USERS", "READ_PRIVILEGED_PHONE_STATE",
             "UPDATE_DEVICE_STATS", "BATTERY_STATS", "MANAGE_MEDIA", "ACCESS_NOTIFICATIONS", "REBOOT");
 
-    private static PackageParser.Package sPackage;
-    private static File sFile;
-    /** What the person said: true or false by group. */
-    private static final Map<String, Boolean> sAnswers = new TreeMap<>();
+    /** What the person said about one app.  Its file is shared by all windows of the phone. */
+    private static final class Answers {
+        final PackageParser.Package pkg;
+        final Map<String, Boolean> said = new TreeMap<>();
+        private final File file;
+        private long stamp, looked;
 
-    static synchronized void start(Packages packages) throws IOException {
-        sPackage = packages.mPackage;
-        File folder = new File("/data/system/permissions");
-        folder.mkdirs();
-        sFile = new File(folder, sPackage.packageName);
-        if (!sFile.exists()) return;
-        for (String line : Files.readAllLines(sFile.toPath(), StandardCharsets.UTF_8)) {
-            String[] parts = line.split("=", 2);
-            if (parts.length == 2) sAnswers.put(parts[0], parts[1].equals("true"));
+        Answers(PackageParser.Package pkg) {
+            this.pkg = pkg;
+            file = new File("/data/system/permissions", pkg.packageName);
+        }
+
+        /** The settings may have changed it since; looks at most twice in a second. */
+        Answers load() {
+            long now = System.nanoTime();
+            if (looked != 0 && now - looked < 500_000_000) return this;
+            looked = now;
+            long is = file.lastModified() * 31 + file.length();
+            if (is == stamp) return this;
+            stamp = is;
+            said.clear();
+            if (!file.exists()) return this;
+            try {
+                for (String line : Files.readAllLines(file.toPath(), StandardCharsets.UTF_8)) {
+                    String[] parts = line.split("=", 2);
+                    if (parts.length == 2) said.put(parts[0], parts[1].equals("true"));
+                }
+            } catch (IOException e) {
+                System.err.println("engine: the permissions were not read: " + e);
+            }
+            return this;
+        }
+
+        void put(String group, boolean yes) {
+            load().said.put(group, yes);
+            StringBuilder text = new StringBuilder();
+            said.forEach((name, value) -> text.append(name).append('=').append(value).append('\n'));
+            try {
+                Files.write(file.toPath(), text.toString().getBytes(StandardCharsets.UTF_8));
+                stamp = file.lastModified() * 31 + file.length();
+            } catch (IOException e) {
+                System.err.println("engine: the answer was not saved: " + e);
+            }
         }
     }
 
-    private static synchronized void answer(String group, boolean yes) {
-        sAnswers.put(group, yes);
-        StringBuilder text = new StringBuilder();
-        sAnswers.forEach((name, value) -> text.append(name).append('=').append(value).append('\n'));
-        try {
-            Files.write(sFile.toPath(), text.toString().getBytes(StandardCharsets.UTF_8));
-        } catch (IOException e) {
-            System.err.println("engine: the answer was not saved: " + e);
-        }
+    private static final Map<String, Answers> sApps = new HashMap<>();
+    /** The app of this process. */
+    private static Answers sOwn;
+
+    static synchronized void start(Packages packages) {
+        new File("/data/system/permissions").mkdirs();
+        sOwn = new Answers(packages.mPackage);
+        sApps.put(sOwn.pkg.packageName, sOwn);
+    }
+
+    private static synchronized Answers of(String name) {
+        Answers known = sApps.get(name);
+        if (known != null) return known.load();
+        Installed app = Installed.get(name);
+        if (app == null) return null;
+        known = new Answers(app.pkg);
+        sApps.put(name, known);
+        return known.load();
     }
 
     static String group(String permission) {
@@ -103,22 +141,28 @@ final class Permissions {
         return null;
     }
 
-    static synchronized int check(String permission) {
-        if (sPackage == null || permission == null) return PackageManager.PERMISSION_DENIED;
-        for (PackageParser.Permission own : (List<PackageParser.Permission>) sPackage.permissions) {
+    static int check(String permission) {
+        return check(sOwn == null ? null : sOwn.load(), permission);
+    }
+
+    private static synchronized int check(Answers app, String permission) {
+        if (app == null || permission == null) return PackageManager.PERMISSION_DENIED;
+        for (PackageParser.Permission own : (List<PackageParser.Permission>) app.pkg.permissions) {
             if (own.info.name.equals(permission)) return PackageManager.PERMISSION_GRANTED;
         }
-        if (!sPackage.requestedPermissions.contains(permission)) return PackageManager.PERMISSION_DENIED;
+        if (!app.pkg.requestedPermissions.contains(permission)) return PackageManager.PERMISSION_DENIED;
         String group = group(permission);
-        boolean yes = group != null ? sAnswers.getOrDefault(group, false)
+        boolean yes = group != null ? app.said.getOrDefault(group, false)
                 : !permission.startsWith(ANDROID) || !sNever.contains(permission.substring(ANDROID.length()));
         return yes ? PackageManager.PERMISSION_GRANTED : PackageManager.PERMISSION_DENIED;
     }
 
-    static Set<String> granted() {
+    static Set<String> granted(String app) {
         Set<String> result = new HashSet<>();
-        for (String name : (List<String>) sPackage.requestedPermissions) {
-            if (check(name) == PackageManager.PERMISSION_GRANTED) result.add(name);
+        Answers answers = of(app);
+        if (answers == null) return result;
+        for (String name : (List<String>) answers.pkg.requestedPermissions) {
+            if (check(answers, name) == PackageManager.PERMISSION_GRANTED) result.add(name);
         }
         return result;
     }
@@ -128,7 +172,7 @@ final class Permissions {
         LinkedHashMap<String, Boolean> groups = new LinkedHashMap<>();
         for (String name : names) {
             String group = group(name);
-            if (group != null && sPackage.requestedPermissions.contains(name)
+            if (group != null && sOwn.pkg.requestedPermissions.contains(name)
                     && check(name) != PackageManager.PERMISSION_GRANTED) groups.put(group, true);
         }
         askNext(activity, new ArrayList<>(groups.keySet()), () ->
@@ -152,7 +196,7 @@ final class Permissions {
                 .setPositiveButton(hebrew ? "אישור" : "Allow", (dialog, which) -> said[0] = true)
                 .setNegativeButton(hebrew ? "לא" : "Don't allow", null)
                 .setOnDismissListener(dialog -> {
-                    answer(group, said[0]);
+                    sOwn.put(group, said[0]);
                     askNext(activity, groups, done);
                 })
                 .show();
@@ -161,7 +205,7 @@ final class Permissions {
     // What follows are methods of IPermissionManager.
 
     int checkPermission(String name, String permission, String device, int user) {
-        return check(permission);
+        return check(of(name), permission);
     }
 
     int checkUidPermission(int uid, String permission, int device) {
@@ -171,21 +215,41 @@ final class Permissions {
     boolean shouldShowRequestPermissionRationale(String name, String permission, int device, int user) {
         String group = group(permission);
         synchronized (Permissions.class) {
-            return group != null && Boolean.FALSE.equals(sAnswers.get(group));
+            return group != null && Boolean.FALSE.equals(of(name).said.get(group));
         }
     }
 
     PermissionInfo getPermissionInfo(String permission, String caller, int flags) {
-        for (PackageParser.Permission own : (List<PackageParser.Permission>) sPackage.permissions) {
+        for (PackageParser.Permission own : (List<PackageParser.Permission>) sOwn.pkg.permissions) {
             if (own.info.name.equals(permission)) return PackageParser.generatePermissionInfo(own, flags);
         }
         if (permission == null || !permission.startsWith(ANDROID)) return null;
         PermissionInfo info = new PermissionInfo();
         info.name = permission;
         info.packageName = "android";
+        if (group(permission) != null) info.group = "android.permission-group." + group(permission);
         info.protectionLevel = group(permission) != null ? PermissionInfo.PROTECTION_DANGEROUS
                 : PermissionInfo.PROTECTION_NORMAL;
         return info;
+    }
+
+    /** The settings of the phone change what other apps may do; other apps cannot. */
+    private static void change(String name, String permission, boolean yes) {
+        String group = group(permission);
+        Answers app = of(name);
+        if (group == null || app == null) throw new IllegalArgumentException(name + " " + permission);
+        if (!Installed.get(sOwn.pkg.packageName).system) throw new SecurityException("not a part of the system");
+        synchronized (Permissions.class) {
+            app.put(group, yes);
+        }
+    }
+
+    void grantRuntimePermission(String name, String permission, String device, int user) {
+        change(name, permission, true);
+    }
+
+    void revokeRuntimePermission(String name, String permission, String device, int user, String reason) {
+        change(name, permission, false);
     }
 
     boolean isAutoRevokeExempted(String name, int user) {

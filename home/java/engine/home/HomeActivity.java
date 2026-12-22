@@ -180,6 +180,27 @@ public final class HomeActivity extends Activity {
         mMain.removeCallbacks(mTick);
         mTick.run();
         mMain.post(mLook);
+        checkWindows();
+    }
+
+    /** Tells the person once when Windows blocks something, and again only if that changes. */
+    private void checkWindows() {
+        List<String> blocked = new ArrayList<>();
+        List<CharSequence> words = new ArrayList<>();
+        SettingsActivity.windowsAllows().forEach((group, yes) -> {
+            if (yes) return;
+            blocked.add(group);
+            words.add(getText(SettingsActivity.words(group)));
+        });
+        android.content.SharedPreferences told = getSharedPreferences("home", MODE_PRIVATE);
+        String now = String.join(",", blocked);
+        if (now.equals(told.getString("blocked", ""))) return;
+        told.edit().putString("blocked", now).apply();
+        if (blocked.isEmpty()) return;
+        new AlertDialog.Builder(this).setMessage(getString(R.string.blocked, String.join(", ", words)))
+                .setPositiveButton(R.string.settings, (d, which) -> startActivity(new Intent(
+                        android.provider.Settings.ACTION_PRIVACY_SETTINGS).setPackage(getPackageName())))
+                .setNegativeButton(R.string.later, null).show();
     }
 
     @Override protected void onPause() {

@@ -28,6 +28,44 @@ final class Shell {
         }
     }
 
+    /**
+     * This process becomes the app.  False: it is open already in another
+     * process, whose window came to the front and got the intent.
+     */
+    static boolean own(String name, Intent intent) {
+        byte[] bytes = ("own\0" + name + "\0" + (intent == null ? "" : intent.toUri(Intent.URI_INTENT_SCHEME)))
+                .getBytes(StandardCharsets.UTF_8);
+        try {
+            FileDescriptor shell = Os.open("/dev/engine/shell", OsConstants.O_WRONLY, 0);
+            try {
+                Os.write(shell, bytes, 0, bytes.length);
+            } finally {
+                Os.close(shell);
+            }
+            return true;
+        } catch (Exception e) {
+            return !String.valueOf(e.getMessage()).contains("EEXIST");
+        }
+    }
+
+    /** What another process asked this app to open, or null. */
+    static Intent asked() {
+        byte[] bytes = new byte[65536];
+        try {
+            FileDescriptor shell = Os.open("/dev/engine/shell", OsConstants.O_RDONLY, 0);
+            try {
+                int size = Os.read(shell, bytes, 0, bytes.length);
+                return size <= 0 ? null : Intent.parseUri(new String(bytes, 0, size, StandardCharsets.UTF_8),
+                        Intent.URI_INTENT_SCHEME);
+            } finally {
+                Os.close(shell);
+            }
+        } catch (Exception e) {
+            System.err.println("engine: a bad request: " + e);
+            return null;
+        }
+    }
+
     /** Opens another app in a process and a window of its own. */
     static boolean app(String name, Intent intent) {
         return intent == null ? send("app", name) : send("app", name, "--intent=" + intent.toUri(Intent.URI_INTENT_SCHEME));

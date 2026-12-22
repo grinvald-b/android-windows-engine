@@ -233,6 +233,12 @@ final class Activities {
     }
 
     // ---------------------------------------------------------------- one screen opens another
+    /** The app is open, and somebody opens it once more. */
+    static void asked(Intent intent) {
+        if (intent == null || intent.hasCategory(Intent.CATEGORY_LAUNCHER)) return;  // it is in front, and that is all
+        Main.post(() -> sThis.start(null, intent, null, null, null, -1));
+    }
+
     /** Opens what an intent means.  The result is one of the START codes of ActivityManager. */
     int start(Record from, Intent wanted, String type, Record caller, String who, int request) {
         Intent intent = new Intent(wanted);

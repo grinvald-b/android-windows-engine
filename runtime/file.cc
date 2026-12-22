@@ -673,6 +673,10 @@ bool SystemText(const std::string& path, std::string* out) {
            "Threads:\t" + std::to_string(ThreadIds().size()) + "\n";
     return true;
   }
+  if (path == "/sys/engine/allowed") {
+    *out = WindowsAllows();
+    return true;
+  }
   if (path == "/proc/meminfo") {
     MEMORYSTATUSEX m = {sizeof m};
     GlobalMemoryStatusEx(&m);
@@ -766,6 +770,8 @@ int64_t StatSpecial(uint32_t mode, Stat* s) {
 }
 
 int64_t File::Ioctl(uint64_t, uint64_t) { return -kENOTTY; }
+
+const std::wstring& HostRoot() { return g_root; }
 
 void FilesInit(const std::wstring& root) {
   wchar_t full[32768];

@@ -12,8 +12,14 @@ sudo chmod 666 /dev/binderfs/binder; sudo ln -sfn binderfs/binder "$root/dev/bin
 boot=$(cat "$root/system/etc/boot_class_path.txt"):/system/framework/engine.jar
 sudo python3 "$(dirname "$0")/dns_on_linux.py" "$root/dev/socket/dnsproxyd" > /dev/null 2>&1 &
 sed -n "${part/\//\~}p" "${APPS:-$(dirname "$0")/apps.txt}" | while read -r app steps; do
-  [ -f "$apks/$app.apk" ] || continue
-  cp "$apks/$app.apk" "$root/data/apps/"
+  # "engine.home:store": a part of the system, and a name for the pictures.
+  word=/data/apps/$app.apk
+  if [[ $app == engine.* ]]; then
+    word=${app%%:*}; app=${app/:/-}
+  else
+    [ -f "$apks/$app.apk" ] || continue
+    cp "$apks/$app.apk" "$root/data/apps/"
+  fi
   n=0; list=()
   for step in $steps; do
     [ "$step" != shot ] || { n=$((n + 1)); step=shot=/data/apps/$app-$n.png; }
@@ -22,9 +28,9 @@ sed -n "${part/\//\~}p" "${APPS:-$(dirname "$0")/apps.txt}" | while read -r app 
   sudo rm -f "$root/dev/socket/logdw"
   sudo python3 "$(dirname "$0")/../tools/logd.py" "$root/dev/socket/logdw" > log.txt 2>&1 & sleep 0.7
   code=0
-  LIMIT_SIGNAL=SEGV LIMIT=20 bash "$(dirname "$0")/../tools/run_on_linux.sh" "$root" \
+  LIMIT_SIGNAL=SEGV LIMIT=${LIMIT:-20} bash "$(dirname "$0")/../tools/run_on_linux.sh" "$root" \
     /apex/com.android.art/bin/dalvikvm64 "-Xbootclasspath:$boot" "-Xbootclasspath-locations:$boot" \
-    -Xusejit:false -Ximage:/none -Xmx512m engine.Main --verbose "/data/apps/$app.apk" "${list[@]}" quit \
+    -Xusejit:false -Ximage:/none -Xmx512m engine.Main --verbose "$word" "${list[@]}" quit \
     > out.txt 2>&1 < /dev/null || code=$?
   echo "######## $app: exit $code"
   grep -v '^$\|not done' out.txt | cut -c1-300 | head -45

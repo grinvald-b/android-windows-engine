@@ -12,4 +12,5 @@ for d in null zero urandom random; do [ -e "$root/dev/$d" ] || sudo cp -a "/dev/
 mkdir -p "$root/proc"; mountpoint -q "$root/proc" || sudo mount -t proc proc "$root/proc"
 mapfile -t env < <(grep -v '^#' "$(dirname "$0")/android.env")
 trace=(); [ -z "${TRACE:-}" ] || trace=(strace -f -s 400 -o "$TRACE")
-sudo env -i PATH="$PATH" "${env[@]}" timeout -k 10 -s "${LIMIT_SIGNAL:-TERM}" "${LIMIT:-60}" "${trace[@]}" chroot "$root" "$@"
+# (An app may give some of its threads more of the processor, as on a phone.)
+sudo prlimit --nice=40:40 env -i PATH="$PATH" "${env[@]}" timeout -k 10 -s "${LIMIT_SIGNAL:-TERM}" "${LIMIT:-60}" "${trace[@]}" chroot "$root" "$@"

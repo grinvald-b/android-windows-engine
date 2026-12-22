@@ -102,4 +102,7 @@
   <string name="about_phone">About the phone</string>
   <string name="android">Android %1$s</string>
   <string name="about_note">Runs the original Android system on Windows. Not made by Google or connected with it.</string>
+  <string name="no_app">No app</string>
+  <string name="blocked">Windows does not allow apps to use: %1$s. Apps on the phone will not get it either.</string>
+  <string name="later">Not now</string>
 </resources>

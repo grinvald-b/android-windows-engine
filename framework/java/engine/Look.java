@@ -22,6 +22,16 @@ final class Look {
         }
     }
 
+    private static float sBefore = night() + text();
+
+    /** The settings may have changed while the window was behind others. */
+    static void refresh() {
+        float now = night() + text();
+        if (now == sBefore) return;
+        sBefore = now;
+        Activities.configure();
+    }
+
     int getNightMode() {
         String chosen = Store.get("secure", "ui_night_mode");
         return "2".equals(chosen) ? UiModeManager.MODE_NIGHT_YES : "1".equals(chosen) ? UiModeManager.MODE_NIGHT_NO

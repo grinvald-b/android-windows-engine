@@ -4,6 +4,7 @@ package engine;
 
 import android.app.ActivityManager;
 import android.app.ApplicationErrorReport;
+import android.content.pm.IPackageDataObserver;
 import android.os.IBinder;
 
 import java.util.ArrayList;
@@ -44,6 +45,22 @@ final class Process {
 
     int checkPermissionForDevice(String permission, int pid, int uid, int device) {
         return Permissions.check(permission);
+    }
+
+    /** An app deletes all its own data, or the settings do it for the person. */
+    boolean clearApplicationUserData(String name, boolean keep, IPackageDataObserver observer, int user) {
+        boolean own = mPackages.mApp.packageName.equals(name);
+        if (!own && !Installed.get(mPackages.mApp.packageName).system) {
+            throw new SecurityException("not a part of the system");
+        }
+        boolean done = Installer.clear(name);
+        try {
+            if (observer != null) observer.onRemoveCompleted(name, done);
+        } catch (Exception e) {
+            System.err.println("engine: " + e);
+        }
+        if (own) Main.post(() -> System.exit(0));
+        return done;
     }
 
     boolean handleApplicationWtf(IBinder app, String tag, boolean system,

@@ -43,7 +43,8 @@ final class Packages {
     /** What this phone has.  Hardware that is not here must not be named. */
     private static final Set<String> sFeatures = Set.of(PackageManager.FEATURE_TOUCHSCREEN,
             PackageManager.FEATURE_FAKETOUCH, PackageManager.FEATURE_SCREEN_PORTRAIT,
-            PackageManager.FEATURE_SCREEN_LANDSCAPE, PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT);
+            PackageManager.FEATURE_SCREEN_LANDSCAPE, PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT,
+            PackageManager.FEATURE_WEBVIEW, PackageManager.FEATURE_WIFI);
     final PackageParser.Package mPackage;
     private final Installed mMain;
     final ApplicationInfo mApp;
@@ -238,7 +239,7 @@ final class Packages {
     PackageInfo getPackageInfo(String name, long flags, int user) {
         Installed app = get(name);
         return app == null ? null : PackageParser.generatePackageInfo(app.pkg, new int[0], (int) flags, app.time,
-                app.time, app == mMain ? Permissions.granted() : Set.of(), FrameworkPackageUserState.DEFAULT, 0);
+                app.time, Permissions.granted(app.app.packageName), FrameworkPackageUserState.DEFAULT, 0);
     }
 
     ActivityInfo getActivityInfo(ComponentName name, long flags, int user) {

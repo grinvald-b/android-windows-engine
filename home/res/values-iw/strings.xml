@@ -102,4 +102,7 @@
   <string name="about_phone">על הטלפון</string>
   <string name="android">אנדרואיד %1$s</string>
   <string name="about_note">מריץ את מערכת אנדרואיד המקורית על Windows. לא נוצר בידי Google ואינו קשור אליה.</string>
+  <string name="no_app">אף אפליקציה</string>
+  <string name="blocked">Windows לא מאפשר עכשיו לאפליקציות: %1$s. גם האפליקציות בטלפון לא יקבלו את זה.</string>
+  <string name="later">לא עכשיו</string>
 </resources>

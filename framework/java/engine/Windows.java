@@ -264,6 +264,7 @@ final class Windows {
     static void activate(boolean active) {
         sActive = active;
         focus();
+        if (active) Look.refresh();
     }
 
     private static boolean sActive = true;

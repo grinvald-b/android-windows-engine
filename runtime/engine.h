@@ -234,6 +234,10 @@ int64_t StatSpecial(uint32_t mode, Stat* out);  // of something that is not a fi
 FileRef NewBinder();  // binder.cc
 FileRef NewWindow();  // window.cc
 FileRef NewShell();   // shell.cc
+std::string WindowsAllows();                       // lines such as "camera=1"
+void ShellWindow(HWND window);                    // the window of this process
+bool ShellAsked(const COPYDATASTRUCT* data);     // another process sent an intent
+const std::wstring& HostRoot();                  // the Android folder
 extern uint32_t g_user, g_group;  // syscall.cc
 // Extended attributes: small named values that a program keeps with a file.
 int64_t SetAttribute(int dir, const std::string& path, bool follow, const std::string& name,

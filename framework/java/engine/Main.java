@@ -61,13 +61,18 @@ public final class Main {
         });
         sHandler = new Handler(Looper.getMainLooper());
         setTimeZone();
+        // An app that is open already comes to the front instead.
+        boolean named = !words[at].contains("/");
+        if (window && named && !Shell.own(words[at], sIntent)) Runtime.getRuntime().halt(0);
         if (window) Desktop.open();
         Hooks.install();
         Services.install();
         android.app.ActivityThread.initializeMainlineModules();
         becomeApp();
         Installer installer = new Installer();
-        Packages packages = new Packages(installer.find(words[at++]));
+        Installed app = installer.find(words[at++]);
+        if (window && !named && !Shell.own(app.app.packageName, sIntent)) Runtime.getRuntime().halt(0);
+        Packages packages = new Packages(app);
         step("package " + packages.mPackage.packageName);
         Permissions.start(packages);
         Activities activities = new Activities(packages);
@@ -158,6 +163,34 @@ public final class Main {
                         sHandler.postDelayed(
                                 () -> Windows.touch(MotionEvent.ACTION_UP, x, y, SystemClock.uptimeMillis()), 60);
                         break;
+                    case "long":
+                        String[] spot = step[1].split(",");
+                        float left = Float.parseFloat(spot[0]), top = Float.parseFloat(spot[1]);
+                        Windows.touch(MotionEvent.ACTION_DOWN, left, top, SystemClock.uptimeMillis());
+                        sHandler.postDelayed(
+                                () -> Windows.touch(MotionEvent.ACTION_UP, left, top, SystemClock.uptimeMillis()), 700);
+                        sHandler.postDelayed(Main::next, 1000);
+                        return;
+                    case "swipe":
+                        String[] way = step[1].split(",");
+                        float[] p = new float[4];
+                        for (int i = 0; i < 4; i++) p[i] = Float.parseFloat(way[i]);
+                        for (int i = 0; i <= 12; i++) {
+                            int n = i;
+                            sHandler.postDelayed(() -> Windows.touch(n == 0 ? MotionEvent.ACTION_DOWN : n == 12
+                                    ? MotionEvent.ACTION_UP : MotionEvent.ACTION_MOVE, p[0] + (p[2] - p[0]) * Math.min(n, 11) / 11,
+                                    p[1] + (p[3] - p[1]) * Math.min(n, 11) / 11, SystemClock.uptimeMillis()), 16 * i);
+                        }
+                        sHandler.postDelayed(Main::next, 700);
+                        return;
+                    case "key":
+                        for (int action = 0; action < 2; action++) {
+                            Windows.key(action, Integer.parseInt(step[1]), 0, 0, 0, SystemClock.uptimeMillis());
+                        }
+                        break;
+                    case "wait":
+                        sHandler.postDelayed(Main::next, Integer.parseInt(step[1]));
+                        return;
                     case "type":
                         for (int c : step[1].codePoints().toArray()) Windows.type(c, SystemClock.uptimeMillis());
                         break;

@@ -125,6 +125,18 @@ final class Installer {
         }
     }
 
+    /** Deletes everything an app has kept, and what the person allowed it. */
+    static boolean clear(String name) {
+        if (Installed.get(name) == null) return false;
+        boolean done = true;
+        for (String folder : new String[] {"/data/user/0/", "/data/user_de/0/", "/storage/emulated/0/Android/data/",
+                "/data/system/permissions/"}) {
+            remove(new File(folder + name));
+            done &= !new File(folder + name).exists();
+        }
+        return done;
+    }
+
     /** An app with code only for the processors of phones cannot run here. */
     private static void checkProcessor(PackageParser.Package app) throws Exception {
         Set<String> kinds = new HashSet<>();
