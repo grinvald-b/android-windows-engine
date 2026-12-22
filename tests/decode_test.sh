@@ -22,8 +22,8 @@ ours = {int(line.split()[0], 16) for line in open("ours")}
 skip = 0
 for line in open("theirs"):
     at = int(line.split(":")[0], 16)
-    if "addb\t%al, (%rax)" in line:
-        skip = at + 64
+    if "addb\t%al, (%rax)" in line or ("addb\t" in line and at % 16 == 15):
+        skip = max(skip, at + 64)
     if at >= skip and at not in ours:
         print(f"{at:x}")
 PY
