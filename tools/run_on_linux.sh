@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Copyright 2026 The android-windows-engine authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Runs an Android program from a make_root.sh folder on Linux itself, as the
+# reference for what the engine must do.  TRACE=<file> records system calls.
+#
+#   run_on_linux.sh <root> <program> [arguments]
+root=$1; shift
+for d in null zero urandom random; do [ -e "$root/dev/$d" ] || sudo cp -a "/dev/$d" "$root/dev/"; done
+mkdir -p "$root/proc"; mountpoint -q "$root/proc" || sudo mount -t proc proc "$root/proc"
+mapfile -t env < <(grep -v '^#' "$(dirname "$0")/android.env")
+trace=(); [ -z "${TRACE:-}" ] || trace=(strace -f -s 400 -o "$TRACE")
+sudo env -i PATH="$PATH" "${env[@]}" timeout "${LIMIT:-60}" "${trace[@]}" chroot "$root" "$@"
