@@ -24,7 +24,7 @@ python3 "$here/read_image.py" "$image" "$work/img"
 sudo mount -o loop,ro "$work/img/system.img" "$work/sys"
 s="$work/sys/system"
 mkdir -p "$out"/{system/bin,apex,data,dev,linkerconfig,tmp}
-sudo cp -a "$s"/{lib64,etc,fonts,framework,build.prop} "$out/system/"
+sudo cp -a "$s"/{lib64,etc,fonts,framework,usr,build.prop} "$out/system/"
 sudo cp -a "$s"/bin/{linker64,sh,toybox} "$out/system/bin/"
 sudo rm -rf "$out/system/lib64/bootstrap" "$out"/system/framework/{x86_64,x86,oat}
 apexes=()

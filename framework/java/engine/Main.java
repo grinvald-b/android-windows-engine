@@ -47,6 +47,7 @@ public final class Main {
         Activities activities = new Activities(packages);
         Services.add("android.content.pm.IPackageManager", packages);
         Services.add("android.app.IActivityManager", activities);
+        Services.add("android.hardware.input.IInputManager", new Inputs());
         Services.add("android.os.IUserManager", new Users());
         Services.add("android.view.IWindowManager", new Windows.Manager());
         Services.add("android.view.IWindowSession", new Windows.Session());
