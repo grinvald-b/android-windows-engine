@@ -228,6 +228,13 @@ uint32_t FileChanges();
 void FileChanged();
 void WaitForFileChange(uint32_t seen, uint64_t deadline);
 FileRef NewBinder();  // binder.cc
+FileRef NewWindow();  // window.cc
+// Extended attributes: small named values that a program keeps with a file.
+int64_t SetAttribute(int dir, const std::string& path, bool follow, const std::string& name,
+                     const std::string& value, int flags);
+int64_t GetAttribute(int dir, const std::string& path, bool follow, const std::string& name,
+                     std::string* value);
+int64_t RemoveAttribute(int dir, const std::string& path, bool follow, const std::string& name);
 extern std::string g_command_line;  // for /proc/self/cmdline, with zero bytes
 extern std::string g_program;
 extern uint64_t g_stack_start;
@@ -240,7 +247,7 @@ uint64_t Nanoseconds(int clock);
 enum {
   kEPERM = 1, kENOENT = 2, kESRCH = 3, kEINTR = 4, kEIO = 5, kEBADF = 9, kEAGAIN = 11,
   kENOMEM = 12, kEACCES = 13, kEFAULT = 14, kEEXIST = 17, kENOTDIR = 20, kEISDIR = 21,
-  kEINVAL = 22, kEMFILE = 24, kENOTTY = 25, kENOSPC = 28, kESPIPE = 29, kEROFS = 30, kEPIPE = 32,
+  kEINVAL = 22, kENODATA = 61, kEOPNOTSUPP = 95, kEMFILE = 24, kENOTTY = 25, kENOSPC = 28, kESPIPE = 29, kEROFS = 30, kEPIPE = 32,
   kERANGE = 34, kENAMETOOLONG = 36, kENOSYS = 38, kENOTEMPTY = 39, kELOOP = 40,
   kEAFNOSUPPORT = 97, kENOTSOCK = 88, kETIMEDOUT = 110,
 };

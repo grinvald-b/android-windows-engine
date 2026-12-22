@@ -6,12 +6,16 @@ import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Rect;
+import android.hardware.display.DisplayManagerGlobal;
+import android.hardware.display.IDisplayManagerCallback;
 import android.os.LocaleList;
 import android.view.Display;
 import android.view.DisplayInfo;
 import android.view.Surface;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /** The display, and the surfaces that windows draw on. */
@@ -100,6 +104,21 @@ final class Screen {
     }
 
     // What follows are methods of IDisplayManager.
+    private static final List<IDisplayManagerCallback> sWatchers = new ArrayList<>();
+
+    static void changed() {
+        for (IDisplayManagerCallback watcher : sWatchers) {
+            try {
+                watcher.onDisplayEvent(Display.DEFAULT_DISPLAY, DisplayManagerGlobal.EVENT_DISPLAY_BASIC_CHANGED);
+            } catch (android.os.RemoteException e) {
+                throw new IllegalStateException(e);  // it is in this process
+            }
+        }
+    }
+
+    void registerCallbackWithEventMask(IDisplayManagerCallback callback, long mask) {
+        if (!sWatchers.contains(callback)) sWatchers.add(callback);
+    }
 
     int[] getDisplayIds(boolean all) {
         return new int[] {Display.DEFAULT_DISPLAY};

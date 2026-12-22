@@ -4,6 +4,7 @@ package engine;
 
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.MotionEvent;
 
 import java.io.FileOutputStream;
@@ -14,15 +15,21 @@ public final class Main {
     static String sLocale = "he-IL";
     private static Handler sHandler;
 
+    static Handler handler() {
+        return sHandler;
+    }
+
     static void post(Runnable work) {
         sHandler.post(work);
     }
 
     public static void main(String[] words) throws Throwable {
         int at = 0;
+        boolean window = false;
         for (; at < words.length && words[at].startsWith("--"); at++) {
             String[] option = words[at].substring(2).split("=", 2);
             switch (option[0]) {
+                case "window": window = true; break;
                 case "verbose": sVerbose = true; break;
                 case "locale": sLocale = option[1]; break;
                 case "size":
@@ -40,6 +47,7 @@ public final class Main {
         step("native framework");
         Looper.prepareMainLooper();
         sHandler = new Handler(Looper.getMainLooper());
+        if (window) Desktop.open();
         Hooks.install();
         Services.install();
         Packages packages = new Packages(words[at++]);
@@ -47,6 +55,7 @@ public final class Main {
         Activities activities = new Activities(packages);
         Services.add("android.content.pm.IPackageManager", packages);
         Services.add("android.app.IActivityManager", activities);
+        Services.add("android.app.IActivityClientController", activities);
         Services.add("android.hardware.input.IInputManager", new Inputs());
         Services.add("android.os.IUserManager", new Users());
         Services.add("android.view.IWindowManager", new Windows.Manager());
@@ -87,8 +96,16 @@ public final class Main {
                     case "tap":
                         String[] place = step[1].split(",");
                         float x = Float.parseFloat(place[0]), y = Float.parseFloat(place[1]);
-                        Windows.touch(MotionEvent.ACTION_DOWN, x, y);
-                        sHandler.postDelayed(() -> Windows.touch(MotionEvent.ACTION_UP, x, y), 60);
+                        Windows.touch(MotionEvent.ACTION_DOWN, x, y, SystemClock.uptimeMillis());
+                        sHandler.postDelayed(
+                                () -> Windows.touch(MotionEvent.ACTION_UP, x, y, SystemClock.uptimeMillis()), 60);
+                        break;
+                    case "type":
+                        for (int c : step[1].codePoints().toArray()) Windows.type(c, SystemClock.uptimeMillis());
+                        break;
+                    case "size":
+                        String[] size = step[1].split("x");
+                        Activities.sThis.resize(Integer.parseInt(size[0]), Integer.parseInt(size[1]), Screen.sDensity);
                         break;
                     case "quit":
                         System.exit(0);

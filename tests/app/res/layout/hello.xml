@@ -8,5 +8,7 @@
       android:layout_marginTop="16dp" android:text="@string/press" />
   <Button android:id="@+id/ask" android:layout_width="match_parent" android:layout_height="wrap_content"
       android:text="@string/ask" />
+  <EditText android:id="@+id/name" android:layout_width="match_parent" android:layout_height="wrap_content"
+      android:hint="@string/field" android:inputType="text" android:cursorVisible="false" />
   <CheckBox android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/check" />
 </LinearLayout>

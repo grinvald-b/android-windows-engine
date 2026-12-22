@@ -11,7 +11,7 @@ defaults:
   run:
     shell: bash
 env:
-  STEPS: --verbose /data/hello.apk shot=/data/1.png tap=200,170 shot=/data/2.png tap=200,220 shot=/data/3.png quit
+  STEPS: --verbose /data/hello.apk shot=/data/1.png tap=200,177 shot=/data/2.png tap=200,245 type=שלום123 shot=/data/3.png size=640x480 shot=/data/4.png size=400x720 tap=200,222 shot=/data/5.png quit
 jobs:
   exe:
     runs-on: ubuntu-24.04
@@ -108,6 +108,7 @@ jobs:
       MSYS_NO_PATHCONV: 1
       MSYS2_ARG_CONV_EXCL: '*'
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/cache/restore@v6
         with:
           path: packed
@@ -131,3 +132,11 @@ jobs:
           time timeout -k 5 60 ./android-run.exe root /apex/com.android.art/bin/dalvikvm64 "-Xbootclasspath:$boot" "-Xbootclasspath-locations:$boot" -Xusejit:false -Ximage:/none -Xmx512m engine.Main $STEPS > ../out.txt 2>&1 || echo "exit $?"
           grep -v '^$' ../out.txt | grep -v '^[VD]/\|hiddenapi: \|setting boot class path' | cut -c1-500 | uniq | head -200
           for f in root/data/*.png; do echo "PNG $f $(base64 -w0 "$f")"; done
+      - name: Window
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Continue
+          ./tests/window.ps1 'תיקייה שלי/android-run.exe' 'תיקייה שלי/root' 'תיקייה שלי/root/data' pictures
+          $code = $LASTEXITCODE
+          Get-ChildItem pictures/*.png | ForEach-Object { "PNG root/$($_.Name) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($_)) }
+          exit $code

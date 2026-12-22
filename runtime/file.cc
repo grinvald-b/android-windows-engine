@@ -770,6 +770,7 @@ FileRef OpenDevice(const std::string& path) {
   if (path == "/dev/null") return std::make_shared<Device>(Device::kNull);
   if (path == "/dev/zero") return std::make_shared<Device>(Device::kZero);
   if (path == "/dev/binder") return NewBinder();
+  if (path == "/dev/engine/window") return NewWindow();
   if (path == "/dev/urandom" || path == "/dev/random") {
     return std::make_shared<Device>(Device::kRandom);
   }
@@ -1059,6 +1060,54 @@ FileRef NewMemoryFile(const std::string& name) {
   f->path = "/memfd:" + name + " (deleted)";
   f->flags = kRdWr;
   return f;
+}
+
+// In a second stream of the file, which NTFS has for such things.
+static int64_t AttributeStream(int dir, const std::string& name, bool follow, const std::string& key,
+                               std::wstring* out) {
+  if (key.empty() || key.find_first_of(":/\\") != std::string::npos) return -kEOPNOTSUPP;
+  std::string path;
+  if (int64_t e = Resolve(dir, name, follow, &path)) return e;
+  const std::wstring host = HostPath(path);
+  if (GetFileAttributesW(host.c_str()) == INVALID_FILE_ATTRIBUTES) return LastError();
+  *out = host + L":" + std::wstring(key.begin(), key.end());
+  return 0;
+}
+
+int64_t SetAttribute(int dir, const std::string& path, bool follow, const std::string& name,
+                     const std::string& value, int flags) {
+  std::wstring stream;
+  if (int64_t e = AttributeStream(dir, path, follow, name, &stream)) return e;
+  const DWORD how = flags & 1 ? CREATE_NEW : flags & 2 ? TRUNCATE_EXISTING : CREATE_ALWAYS;
+  HANDLE h = CreateFileW(stream.c_str(), GENERIC_WRITE, 7, nullptr, how, 0, nullptr);
+  if (h == INVALID_HANDLE_VALUE) {
+    if (flags & 2) return -kENODATA;
+    return flags & 1 && GetLastError() == ERROR_FILE_EXISTS ? -kEEXIST : -kEOPNOTSUPP;
+  }
+  DWORD n;
+  const bool good = WriteFile(h, value.data(), static_cast<DWORD>(value.size()), &n, nullptr);
+  CloseHandle(h);
+  return good ? 0 : -kENOSPC;
+}
+
+int64_t GetAttribute(int dir, const std::string& path, bool follow, const std::string& name,
+                     std::string* value) {
+  std::wstring stream;
+  if (int64_t e = AttributeStream(dir, path, follow, name, &stream)) return e == -kEOPNOTSUPP ? -kENODATA : e;
+  HANDLE h = CreateFileW(stream.c_str(), GENERIC_READ, 7, nullptr, OPEN_EXISTING, 0, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return -kENODATA;
+  value->resize(std::min<DWORD>(GetFileSize(h, nullptr), 65536));
+  DWORD n = 0;
+  ReadFile(h, value->data(), static_cast<DWORD>(value->size()), &n, nullptr);
+  value->resize(n);
+  CloseHandle(h);
+  return n;
+}
+
+int64_t RemoveAttribute(int dir, const std::string& path, bool follow, const std::string& name) {
+  std::wstring stream;
+  if (int64_t e = AttributeStream(dir, path, follow, name, &stream)) return e == -kEOPNOTSUPP ? -kENODATA : e;
+  return DeleteFileW(stream.c_str()) ? 0 : -kENODATA;
 }
 
 FileRef NewEpoll() { return std::make_shared<Epoll>(); }

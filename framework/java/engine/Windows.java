@@ -16,6 +16,7 @@ import android.view.InputEvent;
 import android.view.InputEventReceiver;
 import android.view.InsetsSourceControl;
 import android.view.InsetsState;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.SurfaceControl;
 import android.view.View;
@@ -40,6 +41,7 @@ final class Windows {
         long receiver;
         long control;
         boolean visible;
+        int width = -1, height = -1;  // what it asked for
     }
 
     private static final List<Window> sWindows = new ArrayList<>();
@@ -123,6 +125,8 @@ final class Windows {
             if (w == null) return 0;
             if (attrs != null) w.attrs.copyFrom(attrs);
             w.visible = visibility == View.VISIBLE;
+            w.width = width;
+            w.height = height;
             if (surface != null) w.control = surface.mNativeObject;
             fill(out, w, w.attrs, width, height, -1);
             focus();
@@ -177,7 +181,18 @@ final class Windows {
         synchronized (sWindows) {
             windows = new ArrayList<>(sWindows);
         }
-        Bitmap picture = Bitmap.createBitmap(Screen.sWidth, Screen.sHeight, Bitmap.Config.ARGB_8888);
+        // After a change of size, the old picture stays until the windows have the new one.
+        for (Window w : windows) {
+            Bitmap content = w.visible ? Screen.content(w.control) : null;
+            Rect outer = w.attrs.surfaceInsets;
+            if (content != null && SystemClock.uptimeMillis() - sResized < 700
+                    && (content.getWidth() != w.frame.width() + outer.left + outer.right
+                    || content.getHeight() != w.frame.height() + outer.top + outer.bottom)) return;
+        }
+        Bitmap picture = sPicture;
+        if (picture == null || picture.getWidth() != Screen.sWidth || picture.getHeight() != Screen.sHeight) {
+            picture = Bitmap.createBitmap(Screen.sWidth, Screen.sHeight, Bitmap.Config.ARGB_8888);
+        }
         Canvas canvas = new Canvas(picture);
         canvas.drawColor(0xff000000);
         for (Window w : windows) {
@@ -191,6 +206,31 @@ final class Windows {
         }
         canvas.setBitmap(null);
         sPicture = picture;
+        Desktop.show(picture);
+    }
+
+    private static long sResized;
+
+    static void resized() {
+        sResized = SystemClock.uptimeMillis();
+        Main.handler().postDelayed(Windows::compose, 750);
+    }
+
+    /** Tells every window its new place. */
+    static void tellSize() {
+        List<Window> windows;
+        synchronized (sWindows) {
+            windows = new ArrayList<>(sWindows);
+        }
+        for (Window w : windows) {
+            WindowRelayoutResult result = new WindowRelayoutResult();
+            fill(result, w, w.attrs, w.width, w.height, -1);
+            try {
+                w.window.resized(result, true, false, android.view.Display.DEFAULT_DISPLAY, false, false);
+            } catch (android.os.RemoteException e) {
+                throw new IllegalStateException(e);  // it is in this process
+            }
+        }
     }
 
     // ---------------------------------------------------------------- input
@@ -202,7 +242,7 @@ final class Windows {
     private static void focus() {
         Window front = null;
         synchronized (sWindows) {
-            for (Window w : sWindows) {
+            if (sActive) for (Window w : sWindows) {
                 if (w.visible && (w.attrs.flags & WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) == 0) front = w;
             }
         }
@@ -220,28 +260,87 @@ final class Windows {
         });
     }
 
-    /** A finger, or the mouse with its button down.  On the main thread. */
-    static void touch(int action, float x, float y) {
-        long now = SystemClock.uptimeMillis();
-        if (action == MotionEvent.ACTION_DOWN) {
-            sDown = now;
-            sTouched = null;
-            synchronized (sWindows) {
-                for (Window w : sWindows) {
-                    int flags = w.attrs.flags;
-                    if (!w.visible || (flags & WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) != 0) continue;
-                    boolean modal = (flags & (WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)) == 0;
-                    if (modal || w.frame.contains((int) x, (int) y)) sTouched = w;
-                }
+    /** Whether the person works with this window of Windows, or with another. */
+    static void activate(boolean active) {
+        sActive = active;
+        focus();
+    }
+
+    private static boolean sActive = true;
+
+    private static Window under(float x, float y) {
+        Window found = null;
+        synchronized (sWindows) {
+            for (Window w : sWindows) {
+                int flags = w.attrs.flags;
+                if (!w.visible || (flags & WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) != 0) continue;
+                boolean modal = (flags & (WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)) == 0;
+                if (modal || w.frame.contains((int) x, (int) y)) found = w;
             }
+        }
+        return found;
+    }
+
+    private static void dispatch(Window w, InputEvent event) {
+        InputEventReceiver receiver = w == null ? null : (InputEventReceiver) Hooks.receiver(w.receiver);
+        if (receiver != null) Native.call(sInput, receiver, ++sSequence, event);
+    }
+
+    /** A finger, or the mouse with its button down.  On the main thread. */
+    static void touch(int action, float x, float y, long time) {
+        if (action == MotionEvent.ACTION_DOWN) {
+            sDown = time;
+            sTouched = under(x, y);
         }
         Window w = sTouched;
         if (w == null) return;
-        MotionEvent event = MotionEvent.obtain(sDown, now, action, x - w.frame.left, y - w.frame.top, 0);
+        if (action != MotionEvent.ACTION_MOVE && action != MotionEvent.ACTION_DOWN) sTouched = null;
+        MotionEvent event = MotionEvent.obtain(sDown, time, action, x - w.frame.left, y - w.frame.top, 0);
         event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-        InputEventReceiver receiver = (InputEventReceiver) Hooks.receiver(w.receiver);
-        if (receiver != null) Native.call(sInput, receiver, ++sSequence, event);
+        dispatch(w, event);
+    }
+
+    static void wheel(float x, float y, float vertical, float horizontal, long time) {
+        Window w = under(x, y);
+        if (w == null) return;
+        MotionEvent.PointerProperties pointer = new MotionEvent.PointerProperties();
+        pointer.toolType = MotionEvent.TOOL_TYPE_MOUSE;
+        MotionEvent.PointerCoords place = new MotionEvent.PointerCoords();
+        place.x = x - w.frame.left;
+        place.y = y - w.frame.top;
+        place.setAxisValue(MotionEvent.AXIS_VSCROLL, vertical);
+        place.setAxisValue(MotionEvent.AXIS_HSCROLL, horizontal);
+        dispatch(w, MotionEvent.obtain(time, time, MotionEvent.ACTION_SCROLL, 1,
+                new MotionEvent.PointerProperties[] {pointer}, new MotionEvent.PointerCoords[] {place}, 0, 0, 1, 1, 0,
+                0, InputDevice.SOURCE_MOUSE, 0));
+    }
+
+    private static final java.util.Map<Integer, Long> sPressed = new java.util.HashMap<>();
+
+    /** A key.  typed: what it types in the keyboard language of Windows, or 0. */
+    static void key(int action, int code, int meta, int repeat, int typed, long time) {
+        if (action == KeyEvent.ACTION_DOWN) {
+            if (typed != 0) {
+                KeyEvent plain = new KeyEvent(time, time, action, code, repeat, meta);
+                if (plain.getUnicodeChar() != typed) {
+                    type(typed, time);
+                    return;
+                }
+            }
+            sPressed.putIfAbsent(code, time);
+        }
+        Long down = action == KeyEvent.ACTION_DOWN ? sPressed.get(code) : sPressed.remove(code);
+        if (down == null) return;  // its press was text, or belonged to another window
+        dispatch(sFocus, new KeyEvent(down, time, action, code, repeat, meta,
+                android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_FROM_SYSTEM,
+                InputDevice.SOURCE_KEYBOARD));
+    }
+
+    /** A letter that Android's own keyboard map does not have. */
+    static void type(int letter, long time) {
+        dispatch(sFocus, new KeyEvent(time, new String(Character.toChars(letter)),
+                android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, KeyEvent.FLAG_FROM_SYSTEM));
     }
 
     private Windows() {}

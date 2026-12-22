@@ -544,6 +544,36 @@ int64_t Dispatch(Thread* t) {
     case 319:
       if (!ReadString(a, &path)) return -kEFAULT;
       return AddFile(NewMemoryFile(path), b & 1);
+    case 188: case 189: case 190:    // setxattr, lsetxattr, fsetxattr
+    case 191: case 192: case 193:    // getxattr...
+    case 194: case 195: case 196:    // listxattr...
+    case 197: case 198: case 199: {  // removexattr...
+      const int kind = (static_cast<int>(r.rax) - 188) % 3;
+      if (kind == 2) {
+        file = GetFile(fd);
+        if (file == nullptr) return -kEBADF;
+        path = file->path;
+      } else if (!ReadString(a, &path)) {
+        return -kEFAULT;
+      }
+      if (r.rax >= 194 && r.rax <= 196) return 0;
+      std::string name, value;
+      if (!ReadString(b, &name)) return -kEFAULT;
+      const bool follow = kind != 1;
+      if (r.rax >= 197) return RemoveAttribute(-100, path, follow, name);
+      if (r.rax <= 190) {
+        if (d > 65536) return -kERANGE;
+        if (d != 0 && !Usable(c, d, kProtRead)) return -kEFAULT;
+        value.assign(reinterpret_cast<const char*>(c), d);
+        return SetAttribute(-100, path, follow, name, value, static_cast<int>(e));
+      }
+      const int64_t n = GetAttribute(-100, path, follow, name, &value);
+      if (n < 0 || d == 0) return n;
+      if (static_cast<uint64_t>(n) > d) return -kERANGE;
+      if (!Usable(c, n, kProtWrite)) return -kEFAULT;
+      memcpy(reinterpret_cast<void*>(c), value.data(), n);
+      return n;
+    }
     case 213:
     case 291:
       return AddFile(NewEpoll(), r.rax == 291 && (a & 02000000));

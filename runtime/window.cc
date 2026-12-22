@@ -1,0 +1,512 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+//
+// /dev/engine/window: a window of Windows, for the Android side.  Opening the
+// file opens the window.  Writing gives it a picture, a title or an icon, and
+// reading tells what the person did with it.  framework/java/engine/Desktop.java
+// is the other side and has the same numbers.
+//
+// The window has a thread of its own, so it can always be moved and closed,
+// even while the app is busy.
+#include <dwmapi.h>
+#include <windowsx.h>
+
+#include <algorithm>
+#include <deque>
+
+#include "engine.h"
+
+namespace {
+
+enum { kSize = 1, kTouch, kWheel, kKey, kText, kClose, kFocus };  // Event::kind
+enum { kPicture = 1, kTitle, kIcon, kMinimize };                  // Message::kind
+enum { kDown, kUp, kMove, kCancel };                              // MotionEvent.ACTION_*
+
+struct Event {
+  int32_t kind, a, b, c, d, e;
+  int64_t time;  // milliseconds, as SystemClock.uptimeMillis()
+};
+static_assert(sizeof(Event) == 32);
+
+struct Message {
+  int32_t kind, width, height, size;  // and then `size` bytes
+};
+
+constexpr int kFirstWidth = 400, kFirstHeight = 720, kLeast = 200;  // for 96 dots per inch
+constexpr UINT kNewTitle = WM_APP, kNewIcon = WM_APP + 1;
+constexpr UINT_PTR kCloseTimer = 1;
+
+class Window : public File {
+ public:
+  Window() {
+    ready_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    CloseHandle(CreateThread(nullptr, 1 << 20, Main, this, 0, nullptr));
+    WaitForSingleObject(ready_, INFINITE);
+  }
+
+  int64_t Read(void* data, uint64_t size, int64_t) override {
+    if (size < sizeof(Event)) return -kEINVAL;
+    Lock lock(&lock_);
+    while (events_.empty()) {
+      if (flags & 04000) return -kEAGAIN;
+      SleepConditionVariableSRW(&changed_, &lock_, INFINITE, 0);
+    }
+    const size_t n = std::min<uint64_t>(size / sizeof(Event), events_.size());
+    std::copy_n(events_.begin(), n, static_cast<Event*>(data));
+    events_.erase(events_.begin(), events_.begin() + n);
+    return n * sizeof(Event);
+  }
+
+  int64_t Write(const void* data, uint64_t size, int64_t) override {
+    Message m;
+    if (size < sizeof m) return -kEINVAL;
+    memcpy(&m, data, sizeof m);
+    if (m.size < 0 || size != sizeof m + m.size) return -kEINVAL;
+    const uint8_t* rest = static_cast<const uint8_t*>(data) + sizeof m;
+    const bool pixels = m.kind == kPicture || m.kind == kIcon;
+    if (pixels && (m.width <= 0 || m.height <= 0 || m.width > 16384 || m.height > 16384 ||
+                   m.size != static_cast<int64_t>(m.width) * m.height * 4)) {
+      return -kEINVAL;
+    }
+    if (m.kind == kPicture) {
+      {
+        Lock lock(&lock_);
+        picture_.resize(static_cast<size_t>(m.width) * m.height);
+        Swap(rest, picture_.data(), picture_.size());
+        width_ = m.width;
+        height_ = m.height;
+      }
+      InvalidateRect(window_, nullptr, FALSE);
+    } else if (m.kind == kIcon) {
+      std::vector<uint32_t> icon(static_cast<size_t>(m.width) * m.height);
+      Swap(rest, icon.data(), icon.size());
+      HBITMAP color = CreateBitmap(m.width, m.height, 1, 32, icon.data());
+      HBITMAP mask = CreateBitmap(m.width, m.height, 1, 1, nullptr);
+      ICONINFO info = {TRUE, 0, 0, mask, color};
+      PostMessageW(window_, kNewIcon, m.width > 32 ? ICON_BIG : ICON_SMALL,
+                   reinterpret_cast<LPARAM>(CreateIconIndirect(&info)));
+      DeleteObject(color);
+      DeleteObject(mask);
+    } else if (m.kind == kTitle) {
+      const char* text = reinterpret_cast<const char*>(rest);
+      const int n = MultiByteToWideChar(CP_UTF8, 0, text, m.size, nullptr, 0);
+      wchar_t* title = new wchar_t[n + 1];
+      MultiByteToWideChar(CP_UTF8, 0, text, m.size, title, n);
+      title[n] = 0;
+      PostMessageW(window_, kNewTitle, 0, reinterpret_cast<LPARAM>(title));
+    } else if (m.kind == kMinimize) {
+      ShowWindowAsync(window_, SW_MINIMIZE);
+    } else {
+      return -kEINVAL;
+    }
+    return size;
+  }
+
+  int64_t GetStat(Stat* out) override {
+    *out = {};
+    out->ino = 2;
+    out->nlink = 1;
+    out->mode = 0020666;
+    out->rdev = 0x0A00 | 200;
+    out->blksize = 4096;
+    return 0;
+  }
+
+  int Poll(int events) override {
+    Lock lock(&lock_);
+    return (events_.empty() ? 4 : 5) & events;
+  }
+
+ private:
+  static void Swap(const uint8_t* from, uint32_t* to, size_t count) {  // RGBA to BGRA
+    for (size_t i = 0; i < count; i++) {
+      uint32_t v;
+      memcpy(&v, from + 4 * i, 4);
+      to[i] = (v & 0xFF00FF00) | (v >> 16 & 0xFF) | (v & 0xFF) << 16;
+    }
+  }
+
+  void Tell(int kind, int a = 0, int b = 0, int c = 0, int d = 0, int e = 0) {
+    const Event event = {kind, a, b, c, d, e, static_cast<int64_t>(Nanoseconds(1) / 1000000)};
+    {
+      Lock lock(&lock_);
+      // A slow app gets the newest place, and not every one on the way.
+      if (!events_.empty() && events_.back().kind == kind &&
+          (kind == kSize || (kind == kTouch && a == kMove && events_.back().a == kMove))) {
+        events_.back() = event;
+      } else {
+        events_.push_back(event);
+      }
+    }
+    WakeAllConditionVariable(&changed_);
+    FileChanged();
+  }
+
+  void TellSize() {
+    RECT r;
+    GetClientRect(window_, &r);
+    if (r.right > 0 && r.bottom > 0) Tell(kSize, r.right, r.bottom, GetDpiForWindow(window_));
+  }
+
+  // ---- where the window is
+
+  // The same place, but all of the window on one screen and not behind the task bar.
+  RECT Inside(RECT r) {
+    // Windows counts an invisible border, which may be outside.
+    RECT whole, seen, border = {};
+    if (GetWindowRect(window_, &whole) &&
+        SUCCEEDED(DwmGetWindowAttribute(window_, DWMWA_EXTENDED_FRAME_BOUNDS, &seen, sizeof seen)) &&
+        seen.right > seen.left) {
+      border = {std::clamp<LONG>(seen.left - whole.left, 0, 30), std::clamp<LONG>(seen.top - whole.top, 0, 30),
+                std::clamp<LONG>(whole.right - seen.right, 0, 30),
+                std::clamp<LONG>(whole.bottom - seen.bottom, 0, 30)};
+    }
+    MONITORINFO info = {};
+    info.cbSize = sizeof info;
+    GetMonitorInfoW(MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST), &info);
+    const RECT work = {info.rcWork.left - border.left, info.rcWork.top - border.top,
+                       info.rcWork.right + border.right, info.rcWork.bottom + border.bottom};
+    const LONG width = std::min(r.right - r.left, work.right - work.left);
+    const LONG height = std::min(r.bottom - r.top, work.bottom - work.top);
+    r.left = std::clamp(r.left, work.left, work.right - width);
+    r.top = std::clamp(r.top, work.top, work.bottom - height);
+    r.right = r.left + width;
+    r.bottom = r.top + height;
+    return r;
+  }
+
+  void KeepInside() {
+    if (IsIconic(window_) || IsZoomed(window_)) return;
+    RECT now;
+    GetWindowRect(window_, &now);
+    const RECT r = Inside(now);
+    if (!EqualRect(&now, &r)) {
+      SetWindowPos(window_, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top,
+                   SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+  }
+
+  void FirstPlace() {
+    POINT mouse;
+    GetCursorPos(&mouse);
+    MONITORINFO info = {};
+    info.cbSize = sizeof info;
+    GetMonitorInfoW(MonitorFromPoint(mouse, MONITOR_DEFAULTTOPRIMARY), &info);
+    // On that screen first, for its number of dots per inch.
+    SetWindowPos(window_, nullptr, info.rcWork.left, info.rcWork.top, 100, 100, SWP_NOZORDER | SWP_NOACTIVATE);
+    const int dpi = GetDpiForWindow(window_);
+    RECT r = {0, 0, MulDiv(kFirstWidth, dpi, 96), MulDiv(kFirstHeight, dpi, 96)};
+    AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, FALSE, 0, dpi);
+    const LONG width = r.right - r.left, height = r.bottom - r.top;
+    OffsetRect(&r, (info.rcWork.left + info.rcWork.right - width) / 2 - r.left,
+               (info.rcWork.top + info.rcWork.bottom - height) / 2 - r.top);
+    r = Inside(r);
+    SetWindowPos(window_, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+  }
+
+  // ---- keys
+
+  static int KeyCode(int key, bool extended) {  // KeyEvent.KEYCODE_*
+    if (key >= 'A' && key <= 'Z') return 29 + key - 'A';
+    if (key >= '0' && key <= '9') return 7 + key - '0';
+    if (key >= VK_NUMPAD0 && key <= VK_NUMPAD9) return 144 + key - VK_NUMPAD0;
+    if (key >= VK_F1 && key <= VK_F12) return 131 + key - VK_F1;
+    switch (key) {
+      case VK_ESCAPE: case VK_BROWSER_BACK: return 4;  // back
+      case VK_UP: return 19;
+      case VK_DOWN: return 20;
+      case VK_LEFT: return 21;
+      case VK_RIGHT: return 22;
+      case VK_OEM_COMMA: return 55;
+      case VK_OEM_PERIOD: return 56;
+      case VK_MENU: return extended ? 58 : 57;
+      case VK_SHIFT: return 59;
+      case VK_TAB: return 61;
+      case VK_SPACE: return 62;
+      case VK_RETURN: return extended ? 160 : 66;
+      case VK_BACK: return 67;
+      case VK_OEM_3: return 68;
+      case VK_OEM_MINUS: return 69;
+      case VK_OEM_PLUS: return 70;
+      case VK_OEM_4: return 71;
+      case VK_OEM_6: return 72;
+      case VK_OEM_5: return 73;
+      case VK_OEM_1: return 74;
+      case VK_OEM_7: return 75;
+      case VK_OEM_2: return 76;
+      case VK_APPS: return 82;
+      case VK_PRIOR: return 92;
+      case VK_NEXT: return 93;
+      case VK_DELETE: return 112;
+      case VK_CONTROL: return extended ? 114 : 113;
+      case VK_CAPITAL: return 115;
+      case VK_HOME: return 122;
+      case VK_END: return 123;
+      case VK_INSERT: return 124;
+      case VK_NUMLOCK: return 143;
+      case VK_DIVIDE: return 154;
+      case VK_MULTIPLY: return 155;
+      case VK_SUBTRACT: return 156;
+      case VK_ADD: return 157;
+      case VK_DECIMAL: return 158;
+      default: return 0;
+    }
+  }
+
+  static int Meta() {  // KeyEvent.META_*
+    auto down = [](int key) { return GetKeyState(key) < 0; };
+    int meta = 0;
+    if (down(VK_LSHIFT)) meta |= 0x41;
+    if (down(VK_RSHIFT)) meta |= 0x81;
+    if (down(VK_LMENU)) meta |= 0x12;
+    if (down(VK_RMENU)) meta |= 0x22;
+    if (down(VK_LCONTROL)) meta |= 0x3000;
+    if (down(VK_RCONTROL)) meta |= 0x5000;
+    if (GetKeyState(VK_CAPITAL) & 1) meta |= 0x100000;
+    if (GetKeyState(VK_NUMLOCK) & 1) meta |= 0x200000;
+    return meta;
+  }
+
+  void Character(wchar_t c) {
+    if (c >= 0xD800 && c < 0xDC00) {
+      high_ = c;
+    } else if (c >= 0xDC00 && c < 0xE000) {
+      if (high_) Tell(kText, 0x10000 + ((high_ - 0xD800) << 10) + (c - 0xDC00));
+      high_ = 0;
+    } else if (c >= 32 && c != 127) {
+      Tell(kText, c);
+    }
+  }
+
+  void Key(bool down, WPARAM key, LPARAM info) {
+    const bool extended = info >> 24 & 1;
+    const int code = KeyCode(static_cast<int>(key), extended);
+    // What the key types in the person's keyboard language is the next message.
+    wchar_t typed = 0;
+    MSG next;
+    if (down && PeekMessageW(&next, window_, WM_CHAR, WM_CHAR, PM_REMOVE)) {
+      typed = static_cast<wchar_t>(next.wParam);
+      if (typed >= 0xD800 && typed < 0xE000) {
+        Character(typed);
+        return;
+      }
+      if (typed < 32 || typed == 127) typed = 0;
+    }
+    const int repeat = down && (info >> 30 & 1) ? (info & 0xFFFF) : 0;
+    if (code != 0) {
+      Tell(kKey, down ? 0 : 1, code, Meta(), repeat, typed);
+    } else if (typed) {
+      Tell(kText, typed);
+    }
+  }
+
+  // ---- messages
+
+  void Paint() {
+    PAINTSTRUCT p;
+    HDC dc = BeginPaint(window_, &p);
+    RECT r;
+    GetClientRect(window_, &r);
+    {
+      Lock lock(&lock_);
+      if (picture_.empty()) {
+        FillRect(dc, &r, static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH)));
+      } else {
+        BITMAPINFO info = {};
+        info.bmiHeader.biSize = sizeof info.bmiHeader;
+        info.bmiHeader.biWidth = width_;
+        info.bmiHeader.biHeight = -height_;  // from the top
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        SetStretchBltMode(dc, COLORONCOLOR);
+        // (Another size only until the app has drawn itself again.)
+        StretchDIBits(dc, 0, 0, r.right, r.bottom, 0, 0, width_, height_, picture_.data(), &info,
+                      DIB_RGB_COLORS, SRCCOPY);
+      }
+    }
+    EndPaint(window_, &p);
+  }
+
+  LRESULT Handle(UINT message, WPARAM w, LPARAM l) {
+    const int x = GET_X_LPARAM(l), y = GET_Y_LPARAM(l);
+    switch (message) {
+      case WM_PAINT: Paint(); return 0;
+      case WM_ERASEBKGND: return 1;
+      case WM_SIZE:
+        if (w != SIZE_MINIMIZED) TellSize();
+        return 0;
+      case WM_GETMINMAXINFO: {
+        const int dpi = GetDpiForWindow(window_);
+        MINMAXINFO* info = reinterpret_cast<MINMAXINFO*>(l);
+        RECT r = {0, 0, MulDiv(kLeast, dpi, 96), MulDiv(kLeast, dpi, 96)};
+        AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, FALSE, 0, dpi);
+        info->ptMinTrackSize = {r.right - r.left, r.bottom - r.top};
+        return 0;
+      }
+      case WM_ENTERSIZEMOVE: moving_ = true; return 0;
+      case WM_EXITSIZEMOVE:
+        moving_ = false;
+        KeepInside();
+        return 0;
+      case WM_WINDOWPOSCHANGING: {
+        // Another program, or Windows, moves it.  (0x8000: maximized, and the like.)
+        WINDOWPOS* p = reinterpret_cast<WINDOWPOS*>(l);
+        const UINT both = SWP_NOMOVE | SWP_NOSIZE;
+        if (placed_ && !moving_ && !IsIconic(window_) && !IsZoomed(window_) && !(p->flags & 0x8000) &&
+            (p->flags & both) != both) {
+          RECT now;
+          GetWindowRect(window_, &now);
+          const int left = p->flags & SWP_NOMOVE ? now.left : p->x, top = p->flags & SWP_NOMOVE ? now.top : p->y;
+          const int width = p->flags & SWP_NOSIZE ? now.right - now.left : p->cx;
+          const int height = p->flags & SWP_NOSIZE ? now.bottom - now.top : p->cy;
+          const RECT r = Inside({left, top, left + width, top + height});
+          p->x = r.left;
+          p->y = r.top;
+          p->cx = r.right - r.left;
+          p->cy = r.bottom - r.top;
+          p->flags &= ~both;
+        }
+        break;
+      }
+      case WM_DPICHANGED: {
+        const RECT* r = reinterpret_cast<const RECT*>(l);
+        SetWindowPos(window_, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top,
+                     SWP_NOZORDER | SWP_NOACTIVATE);
+        TellSize();
+        return 0;
+      }
+      case WM_DISPLAYCHANGE:
+      case WM_SETTINGCHANGE:
+        KeepInside();
+        break;
+      case WM_SETFOCUS: Tell(kFocus, 1); return 0;
+      case WM_KILLFOCUS: Tell(kFocus, 0); return 0;
+
+      case WM_LBUTTONDOWN:
+        SetCapture(window_);
+        touching_ = true;
+        Tell(kTouch, kDown, x, y);
+        return 0;
+      case WM_MOUSEMOVE:
+        if (touching_) Tell(kTouch, kMove, x, y);
+        return 0;
+      case WM_LBUTTONUP:
+        if (touching_) {
+          touching_ = false;
+          Tell(kTouch, kUp, x, y);
+          ReleaseCapture();
+        }
+        return 0;
+      case WM_CAPTURECHANGED:
+        if (touching_) {
+          touching_ = false;
+          Tell(kTouch, kCancel);
+        }
+        return 0;
+      case WM_MOUSEWHEEL:
+      case WM_MOUSEHWHEEL: {
+        POINT p = {x, y};
+        ScreenToClient(window_, &p);
+        const int by = GET_WHEEL_DELTA_WPARAM(w);
+        Tell(kWheel, p.x, p.y, message == WM_MOUSEWHEEL ? by : 0, message == WM_MOUSEHWHEEL ? by : 0);
+        return 0;
+      }
+      case WM_XBUTTONUP:
+        if (GET_XBUTTON_WPARAM(w) == XBUTTON1) {
+          Tell(kKey, 0, 4);
+          Tell(kKey, 1, 4);
+        }
+        return TRUE;
+
+      case WM_KEYDOWN:
+      case WM_KEYUP: Key(message == WM_KEYDOWN, w, l); return 0;
+      case WM_SYSKEYDOWN:
+      case WM_SYSKEYUP:
+        if (w != VK_F4 && w != VK_SPACE) Key(message == WM_SYSKEYDOWN, w, l);
+        break;  // Windows needs Alt too
+      case WM_CHAR: Character(static_cast<wchar_t>(w)); return 0;
+
+      case WM_CLOSE:
+        // The app saves what it has to and ends.  One that hangs is ended.
+        Tell(kClose);
+        SetTimer(window_, kCloseTimer, 4000, nullptr);
+        return 0;
+      case WM_TIMER:
+        if (w == kCloseTimer) TerminateProcess(GetCurrentProcess(), 1);
+        return 0;
+      case WM_QUERYENDSESSION: Tell(kClose); return TRUE;
+
+      case kNewTitle: {
+        wchar_t* title = reinterpret_cast<wchar_t*>(l);
+        SetWindowTextW(window_, title);
+        delete[] title;
+        return 0;
+      }
+      case kNewIcon: {
+        HICON old = reinterpret_cast<HICON>(SendMessageW(window_, WM_SETICON, w, l));
+        if (old) DestroyIcon(old);
+        return 0;
+      }
+    }
+    return DefWindowProcW(window_, message, w, l);
+  }
+
+  static LRESULT CALLBACK Procedure(HWND window, UINT message, WPARAM w, LPARAM l) {
+    if (message == WM_NCCREATE) {
+      Window* self = static_cast<Window*>(reinterpret_cast<CREATESTRUCTW*>(l)->lpCreateParams);
+      self->window_ = window;
+      SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
+    }
+    Window* self = reinterpret_cast<Window*>(GetWindowLongPtrW(window, GWLP_USERDATA));
+    return self ? self->Handle(message, w, l) : DefWindowProcW(window, message, w, l);
+  }
+
+  static DWORD WINAPI Main(void* argument) {
+    Window* self = static_cast<Window*>(argument);
+    SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    WNDCLASSEXW c = {};
+    c.cbSize = sizeof c;
+    c.lpfnWndProc = Procedure;
+    c.hInstance = GetModuleHandleW(nullptr);
+    c.hCursor = LoadCursorW(nullptr, reinterpret_cast<LPCWSTR>(IDC_ARROW));
+    c.lpszClassName = L"AndroidEngineWindow";
+    RegisterClassExW(&c);
+    if (!CreateWindowExW(0, c.lpszClassName, L"", WS_OVERLAPPEDWINDOW, 0, 0, 100, 100, nullptr, nullptr,
+                         c.hInstance, self)) {
+      Die("no window: error %lu", GetLastError());
+    }
+    self->FirstPlace();
+    ShowWindow(self->window_, SW_SHOW);
+    SetForegroundWindow(self->window_);
+    self->KeepInside();  // now the borders are known
+    self->placed_ = true;
+    self->TellSize();
+    SetEvent(self->ready_);
+    MSG m;
+    while (GetMessageW(&m, nullptr, 0, 0) > 0) {
+      TranslateMessage(&m);
+      DispatchMessageW(&m);
+    }
+    return 0;
+  }
+
+  HWND window_ = nullptr;
+  HANDLE ready_;
+  bool placed_ = false, moving_ = false, touching_ = false;
+  wchar_t high_ = 0;
+
+  SRWLOCK lock_ = SRWLOCK_INIT;  // for the rest
+  CONDITION_VARIABLE changed_ = CONDITION_VARIABLE_INIT;
+  std::deque<Event> events_;
+  std::vector<uint32_t> picture_;
+  int width_ = 0, height_ = 0;
+};
+
+}  // namespace
+
+FileRef NewWindow() {
+  // The window lives as long as the program, even if the file is closed.
+  static const FileRef window = std::make_shared<Window>();
+  return window;
+}

@@ -1,0 +1,140 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+package engine;
+
+import android.app.ActivityThread;
+import android.app.Application;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
+import android.os.Looper;
+import android.os.MessageQueue;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
+
+import java.io.FileDescriptor;
+import java.io.InterruptedIOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+
+/** The window of Windows that shows the app.  runtime/window.cc is its other side. */
+final class Desktop {
+    private static final int SIZE = 1, TOUCH = 2, WHEEL = 3, KEY = 4, TEXT = 5, CLOSE = 6, FOCUS = 7;
+    private static final int PICTURE = 1, TITLE = 2, ICON = 3, MINIMIZE = 4;
+    private static final int HEADER = 16, EVENT = 32;
+
+    private static FileDescriptor sWindow;
+    private static ByteBuffer sOut;
+    private static boolean sNamed;
+    private static int sWidth, sHeight, sDensity;
+    private static final Runnable sResize = () -> Activities.sThis.resize(sWidth, sHeight, sDensity);
+
+    /** Opens the window.  Its size becomes the size of the screen. */
+    static void open() throws Exception {
+        sWindow = Os.open("/dev/engine/window", OsConstants.O_RDWR, 0);
+        while (sWidth == 0) read();
+        Screen.sWidth = sWidth;
+        Screen.sHeight = sHeight;
+        Screen.sDensity = sDensity;
+        Looper.getMainLooper().getQueue().addOnFileDescriptorEventListener(sWindow,
+                MessageQueue.OnFileDescriptorEventListener.EVENT_INPUT, (fd, events) -> {
+                    try {
+                        read();
+                    } catch (ErrnoException | InterruptedIOException e) {
+                        throw new IllegalStateException(e);
+                    }
+                    return MessageQueue.OnFileDescriptorEventListener.EVENT_INPUT;
+                });
+    }
+
+    // ---------------------------------------------------------------- what the person does
+    private static void read() throws ErrnoException, InterruptedIOException {
+        byte[] bytes = new byte[EVENT * 64];
+        int size = Os.read(sWindow, bytes, 0, bytes.length);
+        ByteBuffer in = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        for (int at = 0; at + EVENT <= size; at += EVENT) {
+            in.position(at);
+            int kind = in.getInt(), a = in.getInt(), b = in.getInt(), c = in.getInt(), d = in.getInt(),
+                    e = in.getInt();
+            long time = in.getLong();
+            switch (kind) {
+                case SIZE:
+                    boolean first = sWidth == 0;
+                    sWidth = a;
+                    sHeight = b;
+                    sDensity = c * 160 / 96;
+                    if (first) break;
+                    Main.handler().removeCallbacks(sResize);
+                    Main.handler().postDelayed(sResize, 60);  // once the size stays for a moment
+                    break;
+                case TOUCH: Windows.touch(a, b, c, time); break;
+                case WHEEL: Windows.wheel(a, b, c / 120f, d / 120f, time); break;
+                case KEY: Windows.key(a, b, c, d, e, time); break;
+                case TEXT: Windows.type(a, time); break;
+                case FOCUS: Windows.activate(a != 0); break;
+                case CLOSE: Activities.sThis.close(); break;
+                default: break;
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- what the window shows
+    private static ByteBuffer message(int kind, int width, int height, int size) {
+        if (sOut == null || sOut.capacity() < HEADER + size) {
+            sOut = ByteBuffer.allocateDirect(HEADER + size).order(ByteOrder.LITTLE_ENDIAN);
+        }
+        sOut.clear();
+        sOut.putInt(kind).putInt(width).putInt(height).putInt(size);
+        return sOut;
+    }
+
+    private static void send() {
+        sOut.flip();
+        try {
+            Os.write(sWindow, sOut);
+        } catch (ErrnoException | InterruptedIOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    static void show(Bitmap picture) {
+        if (sWindow == null) return;
+        if (!sNamed) name();
+        picture.copyPixelsToBuffer(message(PICTURE, picture.getWidth(), picture.getHeight(),
+                picture.getByteCount()));
+        send();
+    }
+
+    static void minimize() {
+        if (sWindow == null) return;
+        message(MINIMIZE, 0, 0, 0);
+        send();
+    }
+
+    /** The app's name and picture, for the title and the task bar. */
+    private static void name() {
+        Application app = ActivityThread.currentApplication();
+        if (app == null) return;
+        sNamed = true;
+        PackageManager packages = app.getPackageManager();
+        ApplicationInfo info = app.getApplicationInfo();
+        byte[] title = info.loadLabel(packages).toString().getBytes(StandardCharsets.UTF_8);
+        message(TITLE, 0, 0, title.length).put(title);
+        send();
+        Drawable icon = info.loadIcon(packages);
+        if (icon == null) return;
+        for (int size : new int[] {32, 256}) {
+            Bitmap picture = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            icon.setBounds(0, 0, size, size);
+            icon.draw(new Canvas(picture));
+            picture.copyPixelsToBuffer(message(ICON, size, size, picture.getByteCount()));
+            send();
+        }
+    }
+
+    private Desktop() {}
+}
