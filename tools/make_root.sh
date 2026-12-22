@@ -39,6 +39,9 @@ sudo umount "$work/sys"
 sudo chown -R "$(id -u):$(id -g)" "$out"; chmod -R u+rwX "$out"; rm -rf "$out"/apex/*/lost+found
 sudo rm -rf "$work"
 cp "$here/ld.config.txt" "$out/linkerconfig/ld.config.txt"
+# The system libraries that programs may load.  The rest (graphics, media and so
+# on) need parts of Android that the engine does not have yet.
+cp "$here/public.libraries.txt" "$out/system/etc/public.libraries.txt"
 ln -s /system/bin "$out/bin"; ln -s /system/etc "$out/etc"
 (cd "$out"; find . -type l -printf '/%P\t%l\n' | sort > links.txt)
 du -sh "$out"

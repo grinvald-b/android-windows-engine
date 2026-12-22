@@ -14,6 +14,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: bash tools/make_root.sh root
+      - name: Decoder against llvm-objdump
+        run: |
+          g++ -O2 -o decode_test tests/decode_test.cc runtime/x86.cc
+          od=$(ls -d "$ANDROID_HOME"/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objdump | tail -1)
+          for f in com.android.art/lib64/{libart,libc++,libopenjdk}.so com.android.runtime/lib64/bionic/{libc,libm}.so com.android.runtime/bin/linker64 com.android.conscrypt/lib64/libcrypto.so com.android.i18n/lib64/libicui18n.so; do
+            ./decode_test root/apex/$f > ours
+            "$od" -d --no-show-raw-insn root/apex/$f | grep -P '^ *[0-9a-f]+:' > theirs
+            cut -d' ' -f1 ours | sort > a; grep -oP '^ *\K[0-9a-f]+(?=:)' theirs | sort > b
+            echo "$f: $(wc -l < b) instructions, not found $(comm -13 a b | wc -l), extra $(comm -23 a b | wc -l), bad $(grep -c bad ours); syscall $(grep -c syscall ours)/$(grep -cP '\tsyscall' theirs) gs $(grep -c gs ours)/$(grep -c '%gs:' theirs)"
+            comm -13 a b | head -3 | while read x; do grep -B2 -A1 -P "^ *$x:" theirs; echo; done
+          done
+          "$od" -d --no-show-raw-insn root/apex/com.android.art/lib64/libart.so | grep '%gs:' | sed 's/^[^\t]*\t//; s/0x[0-9a-f]*/N/g; s/%[re][a-ds][xipl]*\b/R/g; s/%r[0-9]*[dwb]*/R/g' | sort | uniq -c | sort -rn | head -40
       - name: Hello World on Linux
         run: |
           sudo apt-get install -y strace > /dev/null 2>&1
