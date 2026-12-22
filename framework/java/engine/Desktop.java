@@ -44,7 +44,7 @@ final class Desktop {
                 MessageQueue.OnFileDescriptorEventListener.EVENT_INPUT, (fd, events) -> {
                     try {
                         read();
-                    } catch (ErrnoException | InterruptedIOException e) {
+                    } catch (Exception e) {
                         throw new IllegalStateException(e);
                     }
                     return MessageQueue.OnFileDescriptorEventListener.EVENT_INPUT;
@@ -96,7 +96,7 @@ final class Desktop {
         sOut.flip();
         try {
             Os.write(sWindow, sOut);
-        } catch (ErrnoException | InterruptedIOException e) {
+        } catch (Exception e) {
             throw new IllegalStateException(e);
         }
     }
