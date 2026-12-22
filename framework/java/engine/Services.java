@@ -29,7 +29,7 @@ import java.util.Set;
  */
 final class Services {
     /** Services that are better missing: code that asks for them can do without. */
-    private static final Set<String> sMissing = Set.of("connectivity", "content_capture", "autofill",
+    private static final Set<String> sMissing = Set.of("content_capture", "autofill",
             "game", "credential", "role", "search_ui", "app_prediction", "ambient_context");
     private static final Map<String, Object> sWork = new HashMap<>();
     private static final Map<String, IBinder> sBinders = new HashMap<>();
@@ -41,7 +41,19 @@ final class Services {
         sWork.put(descriptor, work);
     }
 
+    /** Asked only for the services of sMissing. */
+    private static final class Missing {
+        Object getService2(String name) {
+            return android.os.Service.serviceWithMetadata(new android.os.ServiceWithMetadata());
+        }
+
+        Object checkService2(String name) {
+            return getService2(name);
+        }
+    }
+
     static void install() {
+        add("android.os.IServiceManager", new Missing());
         // ServiceManager looks in its cache first, so this one knows everything.
         Native.call(Native.method(java.lang.reflect.Field.class, "set", Object.class, Object.class),
                 Native.field(android.os.ServiceManager.class, "sCache"), null, new HashMap<String, IBinder>() {
