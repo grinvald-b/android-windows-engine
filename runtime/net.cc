@@ -642,7 +642,7 @@ class InetSocket : public SocketFile {
         return kUnknown;
       case 0:
         switch (name) {
-          case 1: case 8: case 10: case 11: case 12: case 13: case 24: return kIgnored;
+          case 1: case 8: case 10: case 11: case 12: case 13: case 24: case 49: return kIgnored;
           case 2: return is(IPPROTO_IP, IP_TTL);
           case 32: return is(IPPROTO_IP, IP_MULTICAST_IF);
           case 33: return is(IPPROTO_IP, IP_MULTICAST_TTL);
@@ -655,7 +655,7 @@ class InetSocket : public SocketFile {
         return kUnknown;
       case 41:
         switch (name) {
-          case 23: case 25: case 49: case 66: case 67: return kIgnored;
+          case 23: case 25: case 29: case 49: case 66: case 67: return kIgnored;
           case 16: return is(IPPROTO_IPV6, IPV6_UNICAST_HOPS);
           case 17: return is(IPPROTO_IPV6, IPV6_MULTICAST_IF);
           case 18: return is(IPPROTO_IPV6, IPV6_MULTICAST_HOPS);

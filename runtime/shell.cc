@@ -6,9 +6,9 @@
 //   app <package> [options]   another app, in a process of its own
 //   web <address>             a page or a mail address, in the program for it
 // framework/java/engine/Shell.java is the other side.
-#include <shellapi.h>
-
 #include "engine.h"
+
+#include <shellapi.h>
 
 namespace {
 
