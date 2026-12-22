@@ -1,0 +1,946 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+//
+// The files that Android programs see.  "/" is a Windows folder, plus the
+// parts of /dev, /proc and /sys that programs need, made here.
+
+#include <stdio.h>
+#include <string.h>
+
+#include <algorithm>
+#include <deque>
+#include <set>
+
+#include "engine.h"
+
+std::string g_command_line, g_program;
+uint64_t g_stack_start;
+
+namespace {
+
+enum {
+  kWrOnly = 1, kRdWr = 2, kCreat = 0100, kExcl = 0200, kTrunc = 01000, kAppend = 02000,
+  kNonBlock = 04000, kDirectory = 0200000, kNoFollow = 0400000, kPath = 010000000,
+  kTmpFile = 020000000,
+};
+enum : uint32_t { kFifo = 0010000, kChr = 0020000, kDirMode = 0040000, kReg = 0100000,
+                  kLnk = 0120000, kSock = 0140000 };
+
+std::wstring g_root;
+std::map<std::string, std::string> g_links;  // symbolic links: path -> target
+SRWLOCK g_lock = SRWLOCK_INIT;               // descriptors, links, folder
+struct Descriptor {
+  FileRef file;
+  int flags = 0;  // FD_CLOEXEC
+};
+std::vector<Descriptor> g_fds;
+std::string g_cwd = "/";
+
+int64_t LastError() {
+  switch (GetLastError()) {
+    case ERROR_FILE_NOT_FOUND:
+    case ERROR_PATH_NOT_FOUND:
+    case ERROR_INVALID_NAME:
+    case ERROR_BAD_PATHNAME: return -kENOENT;
+    case ERROR_ACCESS_DENIED:
+    case ERROR_SHARING_VIOLATION: return -kEACCES;
+    case ERROR_ALREADY_EXISTS:
+    case ERROR_FILE_EXISTS: return -kEEXIST;
+    case ERROR_DIR_NOT_EMPTY: return -kENOTEMPTY;
+    case ERROR_DISK_FULL: return -kENOSPC;
+    case ERROR_DIRECTORY: return -kENOTDIR;
+    case ERROR_BROKEN_PIPE:
+    case ERROR_NO_DATA: return -kEPIPE;
+    case ERROR_NOACCESS: return -kEFAULT;
+    case ERROR_FILENAME_EXCED_RANGE: return -kENAMETOOLONG;
+    default:
+      if (g_verbose) Log("Windows error %lu", GetLastError());
+      return -kEIO;
+  }
+}
+
+std::wstring Wide(const std::string& s) {
+  const int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
+  std::wstring out(n, 0);
+  MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), out.data(), n);
+  return out;
+}
+
+std::string Narrow(const wchar_t* s) {
+  std::wstring w = s;
+  for (wchar_t& c : w) {
+    if (c >= 0xF000 && c < 0xF080) c -= 0xF000;
+  }
+  const int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0,
+                                    nullptr, nullptr);
+  std::string out(n, 0);
+  WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), out.data(), n, nullptr,
+                      nullptr);
+  return out;
+}
+
+// Characters that Windows does not allow in names go to a private range.
+std::wstring HostPath(const std::string& path) {
+  std::wstring w = Wide(path);
+  for (size_t i = 0; i < w.size(); i++) {
+    const wchar_t c = w[i];
+    const bool ends = i + 1 == w.size() || w[i + 1] == L'/';
+    if (c == L'/') {
+      w[i] = L'\\';
+    } else if (c < 32 || wcschr(L"<>:\"|?*\\", c) || (ends && (c == L'.' || c == L' '))) {
+      w[i] = c + 0xF000;
+    }
+  }
+  while (!w.empty() && w.back() == L'\\') w.pop_back();
+  return g_root + w;
+}
+
+uint64_t UnixTime(const FILETIME& t, uint64_t* ns) {
+  const uint64_t v = (static_cast<uint64_t>(t.dwHighDateTime) << 32 | t.dwLowDateTime);
+  const uint64_t since = v > 116444736000000000ull ? v - 116444736000000000ull : 0;
+  *ns = since % 10000000 * 100;
+  return since / 10000000;
+}
+
+uint32_t ModeOf(const std::string& path, bool directory) {
+  if (directory) return kDirMode | 0755;
+  const bool program = path.find("/bin/") != std::string::npos;
+  const bool data = path.compare(0, 6, "/data/") == 0;
+  return kReg | (program ? 0755 : data ? 0600 : 0644);
+}
+
+int64_t StatHandle(HANDLE h, const std::string& path, Stat* s) {
+  BY_HANDLE_FILE_INFORMATION i;
+  if (!GetFileInformationByHandle(h, &i)) return LastError();
+  *s = Stat();
+  s->dev = 0xFD00;
+  s->ino = static_cast<uint64_t>(i.nFileIndexHigh) << 32 | i.nFileIndexLow;
+  s->nlink = 1;
+  const bool directory = i.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY;
+  s->mode = ModeOf(path, directory);
+  s->size = directory ? 4096 : static_cast<uint64_t>(i.nFileSizeHigh) << 32 | i.nFileSizeLow;
+  s->blksize = 4096;
+  s->blocks = (s->size + 511) / 512;
+  s->mtime = UnixTime(i.ftLastWriteTime, &s->mtime_ns);
+  s->atime = UnixTime(i.ftLastAccessTime, &s->atime_ns);
+  s->ctime = s->mtime;
+  s->ctime_ns = s->mtime_ns;
+  return 0;
+}
+
+int64_t StatSpecial(uint32_t mode, Stat* s) {
+  *s = Stat();
+  s->dev = 5;
+  s->ino = mode;
+  s->nlink = 1;
+  s->mode = mode;
+  s->blksize = 4096;
+  return 0;
+}
+
+struct DirEntry {
+  std::string name;
+  uint8_t type;
+};
+
+class HostFile : public File {
+ public:
+  explicit HostFile(HANDLE h) : handle_(h) {}
+  ~HostFile() override { CloseHandle(handle_); }
+  int64_t Read(void* data, uint64_t size, int64_t offset) override {
+    Lock lock(&lock_);
+    DWORD n = 0;
+    OVERLAPPED o = At(offset < 0 ? position_ : offset);
+    if (!ReadFile(handle_, data, Limit(size), &n, &o) && GetLastError() != ERROR_HANDLE_EOF) {
+      return LastError();
+    }
+    if (offset < 0) position_ += n;
+    return n;
+  }
+  int64_t Write(const void* data, uint64_t size, int64_t offset) override {
+    Lock lock(&lock_);
+    if (flags & kAppend) {
+      LARGE_INTEGER end;
+      GetFileSizeEx(handle_, &end);
+      position_ = end.QuadPart;
+      offset = -1;
+    }
+    DWORD n = 0;
+    OVERLAPPED o = At(offset < 0 ? position_ : offset);
+    if (!WriteFile(handle_, data, Limit(size), &n, &o)) {
+      return GetLastError() == ERROR_ACCESS_DENIED ? -kEBADF : LastError();
+    }
+    if (offset < 0) position_ += n;
+    return n;
+  }
+  int64_t Seek(int64_t offset, int whence) override {
+    Lock lock(&lock_);
+    int64_t base = whence == 1 ? position_ : 0;
+    LARGE_INTEGER end;
+    if (!GetFileSizeEx(handle_, &end)) return LastError();
+    if (whence == 2) base = end.QuadPart;
+    if (whence == 3 || whence == 4) {  // SEEK_DATA, SEEK_HOLE: no holes
+      if (offset >= end.QuadPart) return -6;
+      return position_ = whence == 3 ? offset : end.QuadPart;
+    }
+    if (whence > 4 || base + offset < 0) return -kEINVAL;
+    return position_ = base + offset;
+  }
+  int64_t GetStat(Stat* out) override { return StatHandle(handle_, path, out); }
+  int64_t Truncate(uint64_t size) override {
+    FILE_END_OF_FILE_INFO info;
+    info.EndOfFile.QuadPart = size;
+    if (!SetFileInformationByHandle(handle_, FileEndOfFileInfo, &info, sizeof info)) {
+      return LastError();
+    }
+    return 0;
+  }
+
+ private:
+  static DWORD Limit(uint64_t size) { return static_cast<DWORD>(std::min<uint64_t>(size, 1 << 30)); }
+  static OVERLAPPED At(uint64_t offset) {
+    OVERLAPPED o = {};
+    o.Offset = static_cast<DWORD>(offset);
+    o.OffsetHigh = static_cast<DWORD>(offset >> 32);
+    return o;
+  }
+  HANDLE handle_;
+  SRWLOCK lock_ = SRWLOCK_INIT;
+  uint64_t position_ = 0;
+};
+
+class Directory : public File {
+ public:
+  Directory(std::string name, std::vector<DirEntry> entries) : entries_(std::move(entries)) {
+    path = std::move(name);
+  }
+  int64_t Read(void*, uint64_t, int64_t) override { return -kEISDIR; }
+  int64_t Write(const void*, uint64_t, int64_t) override { return -kEBADF; }
+  int64_t Seek(int64_t offset, int) override { return at_ = offset; }
+  int64_t GetStat(Stat* out) override { return StatPath(-1, path, true, out); }
+  int64_t ReadDir(void* data, uint64_t size) override {
+    uint8_t* out = static_cast<uint8_t*>(data);
+    uint64_t used = 0;
+    for (; at_ < entries_.size(); at_++) {
+      const DirEntry& e = entries_[at_];
+      const uint16_t length = static_cast<uint16_t>((19 + e.name.size() + 1 + 7) & ~7ull);
+      if (used + length > size) return used ? used : -kEINVAL;
+      memset(out + used, 0, length);
+      const uint64_t ino = std::hash<std::string>()(path + "/" + e.name) | 1, next = at_ + 1;
+      memcpy(out + used, &ino, 8);
+      memcpy(out + used + 8, &next, 8);
+      memcpy(out + used + 16, &length, 2);
+      out[used + 18] = e.type;
+      memcpy(out + used + 19, e.name.data(), e.name.size());
+      used += length;
+    }
+    return used;
+  }
+
+ private:
+  std::vector<DirEntry> entries_;
+  size_t at_ = 0;
+};
+
+// Text that is made when the file is opened, as in /proc; or memfd.
+class MemoryFile : public File {
+ public:
+  MemoryFile(std::string text, uint32_t mode) : data_(std::move(text)), mode_(mode) {}
+  int64_t Read(void* data, uint64_t size, int64_t offset) override {
+    Lock lock(&lock_);
+    const uint64_t at = offset < 0 ? position_ : offset;
+    if (at >= data_.size()) return 0;
+    const uint64_t n = std::min<uint64_t>(size, data_.size() - at);
+    memcpy(data, data_.data() + at, n);
+    if (offset < 0) position_ += n;
+    return n;
+  }
+  int64_t Write(const void* data, uint64_t size, int64_t offset) override {
+    if ((mode_ & 0200) == 0) return -kEACCES;
+    Lock lock(&lock_);
+    const uint64_t at = offset < 0 ? position_ : offset;
+    if (data_.size() < at + size) data_.resize(at + size);
+    memcpy(data_.data() + at, data, size);
+    if (offset < 0) position_ += size;
+    return size;
+  }
+  int64_t Seek(int64_t offset, int whence) override {
+    Lock lock(&lock_);
+    const int64_t base = whence == 1 ? position_ : whence == 2 ? data_.size() : 0;
+    if (whence > 2 || base + offset < 0) return -kEINVAL;
+    return position_ = base + offset;
+  }
+  int64_t GetStat(Stat* out) override {
+    StatSpecial(mode_, out);
+    if (mode_ & 0200) out->size = data_.size();  // files in /proc say 0
+    return 0;
+  }
+  int64_t Truncate(uint64_t size) override {
+    Lock lock(&lock_);
+    data_.resize(size);
+    return 0;
+  }
+
+ private:
+  SRWLOCK lock_ = SRWLOCK_INIT;
+  std::string data_;
+  uint32_t mode_;
+  uint64_t position_ = 0;
+};
+
+extern "C" BOOLEAN NTAPI SystemFunction036(PVOID, ULONG);  // RtlGenRandom
+
+class Device : public File {
+ public:
+  enum Kind { kNull, kZero, kRandom };
+  explicit Device(Kind kind) : kind_(kind) {}
+  int64_t Read(void* data, uint64_t size, int64_t) override {
+    if (kind_ == kNull) return 0;
+    if (kind_ == kZero) {
+      memset(data, 0, size);
+    } else if (!SystemFunction036(data, static_cast<ULONG>(size))) {
+      return -kEIO;
+    }
+    return size;
+  }
+  int64_t Write(const void*, uint64_t size, int64_t) override { return size; }
+  int64_t Seek(int64_t, int) override { return 0; }
+  int64_t GetStat(Stat* out) override {
+    StatSpecial(kChr | 0666, out);
+    out->rdev = 0x100 | (kind_ == kNull ? 3 : kind_ == kZero ? 5 : 9);
+    return 0;
+  }
+
+ private:
+  Kind kind_;
+};
+
+class Console : public File {
+ public:
+  explicit Console(HANDLE h) : handle_(h) {
+    DWORD mode;
+    terminal_ = GetConsoleMode(h, &mode);
+  }
+  int64_t Read(void* data, uint64_t size, int64_t) override {
+    DWORD n = 0;
+    if (!ReadFile(handle_, data, static_cast<DWORD>(std::min<uint64_t>(size, 1 << 20)), &n,
+                  nullptr)) {
+      return GetLastError() == ERROR_BROKEN_PIPE ? 0 : LastError();
+    }
+    return n;
+  }
+  int64_t Write(const void* data, uint64_t size, int64_t) override {
+    DWORD n = 0;
+    if (!WriteFile(handle_, data, static_cast<DWORD>(std::min<uint64_t>(size, 1 << 30)), &n,
+                   nullptr)) {
+      return LastError();
+    }
+    return n;
+  }
+  int64_t GetStat(Stat* out) override {
+    return StatSpecial(terminal_ ? kChr | 0620 : kFifo | 0600, out);
+  }
+  int64_t Ioctl(uint64_t request, uint64_t argument) override {
+    if (!terminal_) return -kENOTTY;
+    if (request == 0x5401) {  // TCGETS
+      uint8_t termios[36] = {};
+      return WriteGuest(argument, termios) ? 0 : -kEFAULT;
+    }
+    if (request == 0x5413) {  // TIOCGWINSZ
+      CONSOLE_SCREEN_BUFFER_INFO i;
+      uint16_t size[4] = {25, 80, 0, 0};
+      if (GetConsoleScreenBufferInfo(handle_, &i)) {
+        size[0] = i.srWindow.Bottom - i.srWindow.Top + 1;
+        size[1] = i.srWindow.Right - i.srWindow.Left + 1;
+      }
+      return WriteGuest(argument, size) ? 0 : -kEFAULT;
+    }
+    return -kENOTTY;
+  }
+
+ private:
+  HANDLE handle_;
+  BOOL terminal_;
+};
+
+struct PipeData {
+  SRWLOCK lock = SRWLOCK_INIT;
+  CONDITION_VARIABLE changed = CONDITION_VARIABLE_INIT;
+  std::deque<char> bytes;
+  bool closed[2] = {};  // reader, writer
+};
+
+class PipeEnd : public File {
+ public:
+  PipeEnd(std::shared_ptr<PipeData> data, int side) : d_(std::move(data)), side_(side) {}
+  ~PipeEnd() override {
+    Lock lock(&d_->lock);
+    d_->closed[side_] = true;
+    WakeAllConditionVariable(&d_->changed);
+  }
+  int64_t Read(void* data, uint64_t size, int64_t) override {
+    if (side_ != 0) return -kEBADF;
+    Lock lock(&d_->lock);
+    while (d_->bytes.empty()) {
+      if (d_->closed[1]) return 0;
+      if (flags & kNonBlock) return -kEAGAIN;
+      SleepConditionVariableSRW(&d_->changed, &d_->lock, INFINITE, 0);
+    }
+    const size_t n = std::min<uint64_t>(size, d_->bytes.size());
+    std::copy_n(d_->bytes.begin(), n, static_cast<char*>(data));
+    d_->bytes.erase(d_->bytes.begin(), d_->bytes.begin() + n);
+    WakeAllConditionVariable(&d_->changed);
+    return n;
+  }
+  int64_t Write(const void* data, uint64_t size, int64_t) override {
+    if (side_ != 1) return -kEBADF;
+    Lock lock(&d_->lock);
+    while (d_->bytes.size() >= 65536 && !d_->closed[0]) {
+      if (flags & kNonBlock) return -kEAGAIN;
+      SleepConditionVariableSRW(&d_->changed, &d_->lock, INFINITE, 0);
+    }
+    if (d_->closed[0]) return -kEPIPE;
+    const char* p = static_cast<const char*>(data);
+    d_->bytes.insert(d_->bytes.end(), p, p + size);
+    WakeAllConditionVariable(&d_->changed);
+    return size;
+  }
+  int64_t GetStat(Stat* out) override { return StatSpecial(kFifo | 0600, out); }
+  int Poll(int events) override {
+    Lock lock(&d_->lock);
+    int ready = 0;
+    if (side_ == 0 && !d_->bytes.empty()) ready |= 1;
+    if (side_ == 1 && d_->bytes.size() < 65536) ready |= 4;
+    if (d_->closed[1 - side_]) ready |= side_ == 0 ? 0x10 : 8;
+    return ready & (events | 0x18);
+  }
+
+ private:
+  std::shared_ptr<PipeData> d_;
+  int side_;
+};
+
+class EventFd : public File {
+ public:
+  EventFd(uint64_t value, bool semaphore) : value_(value), semaphore_(semaphore) {}
+  int64_t Read(void* data, uint64_t size, int64_t) override {
+    if (size < 8) return -kEINVAL;
+    Lock lock(&lock_);
+    while (value_ == 0) {
+      if (flags & kNonBlock) return -kEAGAIN;
+      SleepConditionVariableSRW(&changed_, &lock_, INFINITE, 0);
+    }
+    const uint64_t n = semaphore_ ? 1 : value_;
+    value_ -= n;
+    memcpy(data, &n, 8);
+    return 8;
+  }
+  int64_t Write(const void* data, uint64_t size, int64_t) override {
+    if (size < 8) return -kEINVAL;
+    uint64_t n;
+    memcpy(&n, data, 8);
+    Lock lock(&lock_);
+    value_ += n;
+    WakeAllConditionVariable(&changed_);
+    return 8;
+  }
+  int64_t GetStat(Stat* out) override { return StatSpecial(0600, out); }
+  int Poll(int events) override {
+    Lock lock(&lock_);
+    return (value_ ? 5 : 4) & events;
+  }
+
+ private:
+  SRWLOCK lock_ = SRWLOCK_INIT;
+  CONDITION_VARIABLE changed_ = CONDITION_VARIABLE_INIT;
+  uint64_t value_;
+  bool semaphore_;
+};
+
+// Only the log of Android goes anywhere yet: to the error output, on request.
+class Socket : public File {
+ public:
+  int64_t Read(void*, uint64_t, int64_t) override { return -kEAGAIN; }
+  int64_t Write(const void* data, uint64_t size, int64_t) override {
+    if (!log_) return -kENOTSOCK;
+    const char* p = static_cast<const char*>(data);
+    if (size < 14 || p[0] == 2) return size;  // (2: events, which are not text)
+    static const char kLetters[] = "??VDIWEFS";
+    const std::string text(p + 12, size - 12);
+    const size_t zero = text.find('\0');
+    const std::string tag = text.substr(0, zero);
+    std::string message = zero == std::string::npos ? "" : text.substr(zero + 1);
+    while (!message.empty() && (message.back() == '\0' || message.back() == '\n')) message.pop_back();
+    const uint8_t priority = p[11];
+    std::string line = std::string(1, priority < 9 ? kLetters[priority] : '?') + "/" + tag + ": " +
+                       message + "\n";
+    DWORD n;
+    WriteFile(GetStdHandle(STD_ERROR_HANDLE), line.data(), static_cast<DWORD>(line.size()), &n,
+              nullptr);
+    return size;
+  }
+  int64_t GetStat(Stat* out) override { return StatSpecial(kSock | 0777, out); }
+  int64_t Connect(const std::string& name) override {
+    static const bool wanted = GetEnvironmentVariableW(L"ANDROID_RUN_LOG", nullptr, 0) != 0;
+    if (name != "/dev/socket/logdw" || !wanted) return -kENOENT;
+    log_ = true;
+    return 0;
+  }
+
+ private:
+  bool log_ = false;
+};
+
+// ---- paths
+
+std::string Join(const std::string& dir, const std::string& name) {
+  if (!name.empty() && name[0] == '/') return name;
+  return dir == "/" ? "/" + name : dir + "/" + name;
+}
+
+int64_t BaseDir(int dir, const std::string& path, std::string* out) {
+  if (!path.empty() && path[0] == '/') {
+    *out = "/";
+  } else if (dir == -100 || dir == -1) {
+    *out = CurrentDir();
+  } else {
+    FileRef f = GetFile(dir);
+    if (f == nullptr) return -kEBADF;
+    *out = f->path;
+  }
+  return 0;
+}
+
+bool ProcFd(const std::string& path, FileRef* out) {
+  static const std::string kSelf = "/proc/self/fd/";
+  if (path.compare(0, kSelf.size(), kSelf) != 0) return false;
+  *out = GetFile(atoi(path.c_str() + kSelf.size()));
+  return true;
+}
+
+// The path without "..", "." and symbolic links.
+int64_t Resolve(int dir, const std::string& path, bool follow, std::string* out) {
+  if (path.empty()) return -kENOENT;
+  std::string done;
+  if (int64_t e = BaseDir(dir, path, &done)) return e;
+  std::deque<std::string> parts;
+  auto push = [&parts](const std::string& p) {  // in front, in order
+    std::vector<std::string> list;
+    for (size_t at = 0; at < p.size();) {
+      size_t end = p.find('/', at);
+      if (end == std::string::npos) end = p.size();
+      if (end > at) list.push_back(p.substr(at, end - at));
+      at = end + 1;
+    }
+    parts.insert(parts.begin(), list.begin(), list.end());
+  };
+  push(path);
+  if (path.back() == '/') follow = true;
+  const std::string pid = "/proc/" + std::to_string(g_pid);
+  int links = 0;
+  while (!parts.empty()) {
+    const std::string part = parts.front();
+    parts.pop_front();
+    if (part == ".") continue;
+    if (part == "..") {
+      const size_t slash = done.rfind('/');
+      done = slash == 0 ? "/" : done.substr(0, slash);
+      continue;
+    }
+    std::string next = Join(done, part);
+    if (next == pid || next == "/proc/thread-self") next = "/proc/self";
+    if (next == "/proc/self/task/" + std::to_string(g_pid)) next = "/proc/self";
+    if (!parts.empty() || follow) {
+      std::string target;
+      if (next == "/proc/self/exe") {
+        target = g_program;
+      } else {
+        FileRef f;
+        if (ProcFd(next, &f)) {
+          if (f == nullptr) return -kENOENT;
+          target = f->path;
+        } else {
+          Lock lock(&g_lock);
+          auto it = g_links.find(next);
+          if (it != g_links.end()) target = it->second;
+        }
+      }
+      if (!target.empty()) {
+        if (++links > 40) return -kELOOP;
+        if (target[0] == '/') done = "/";
+        push(target);
+        continue;
+      }
+    }
+    done = next;
+  }
+  *out = done;
+  return 0;
+}
+
+std::string CpuList() {
+  SYSTEM_INFO i;
+  GetSystemInfo(&i);
+  const int n = static_cast<int>(i.dwNumberOfProcessors);
+  return n == 1 ? "0\n" : "0-" + std::to_string(n - 1) + "\n";
+}
+
+bool SystemText(const std::string& path, std::string* out) {
+  if (path == "/proc/self/maps") {
+    *out = MemoryMaps();
+    return true;
+  }
+  if (path == "/proc/self/cmdline") {
+    *out = g_command_line;
+    return true;
+  }
+  if (path == "/proc/self/stat") {
+    // Field 28 is where the main stack starts.
+    char line[256];
+    snprintf(line, sizeof line, "%d (main) R 1 %d %d 0 -1 0 0 0 0 0 1 1 0 0 20 0 %zu 0 1 0 0 "
+             "18446744073709551615 0 0 %llu 0 0 0 0 0 0 0 0 0 17 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n",
+             g_pid, g_pid, g_pid, ThreadIds().size(), g_stack_start);
+    *out = line;
+    return true;
+  }
+  if (path == "/proc/self/status") {
+    *out = "Name:\tmain\nState:\tR (running)\nTgid:\t" + std::to_string(g_pid) + "\nPid:\t" +
+           std::to_string(g_pid) + "\nPPid:\t1\nTracerPid:\t0\nUid:\t0\t0\t0\t0\nGid:\t0\t0\t0\t0\n"
+           "Threads:\t" + std::to_string(ThreadIds().size()) + "\n";
+    return true;
+  }
+  if (path == "/proc/meminfo") {
+    MEMORYSTATUSEX m = {sizeof m};
+    GlobalMemoryStatusEx(&m);
+    char text[256];
+    snprintf(text, sizeof text, "MemTotal: %15llu kB\nMemFree: %16llu kB\nMemAvailable: %11llu kB\n",
+             m.ullTotalPhys >> 10, m.ullAvailPhys >> 10, m.ullAvailPhys >> 10);
+    *out = text;
+    return true;
+  }
+  if (path.compare(0, 16, "/proc/self/task/") == 0 && path.size() > 21 &&
+      path.compare(path.size() - 5, 5, "/comm") == 0) {
+    Thread* t = FindThread(atoi(path.c_str() + 16));
+    if (t == nullptr) return false;
+    *out = std::string(t->name) + "\n";
+    return true;
+  }
+  if (path == "/sys/devices/system/cpu/online" || path == "/sys/devices/system/cpu/possible" ||
+      path == "/sys/devices/system/cpu/present") {
+    *out = CpuList();
+    return true;
+  }
+  return false;
+}
+
+bool List(const std::string& path, std::vector<DirEntry>* out) {
+  out->push_back({".", 4});
+  out->push_back({"..", 4});
+  if (path == "/proc/self/task") {
+    for (int tid : ThreadIds()) out->push_back({std::to_string(tid), 4});
+    return true;
+  }
+  if (path == "/proc/self/fd") {
+    for (int fd : OpenFds()) out->push_back({std::to_string(fd), 10});
+    return true;
+  }
+  WIN32_FIND_DATAW d;
+  HANDLE h = FindFirstFileW((HostPath(path) + L"\\*").c_str(), &d);
+  if (h == INVALID_HANDLE_VALUE) return false;
+  do {
+    const std::string name = Narrow(d.cFileName);
+    if (name == "." || name == "..") continue;
+    out->push_back({name, static_cast<uint8_t>(
+                              d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ? 4 : 8)});
+  } while (FindNextFileW(h, &d));
+  FindClose(h);
+  const std::string prefix = path == "/" ? "/" : path + "/";
+  Lock lock(&g_lock);
+  for (auto it = g_links.lower_bound(prefix);
+       it != g_links.end() && it->first.compare(0, prefix.size(), prefix) == 0; ++it) {
+    const std::string name = it->first.substr(prefix.size());
+    if (name.find('/') == std::string::npos) out->push_back({name, 10});
+  }
+  return true;
+}
+
+FileRef OpenDevice(const std::string& path) {
+  if (path == "/dev/null") return std::make_shared<Device>(Device::kNull);
+  if (path == "/dev/zero") return std::make_shared<Device>(Device::kZero);
+  if (path == "/dev/urandom" || path == "/dev/random") {
+    return std::make_shared<Device>(Device::kRandom);
+  }
+  return nullptr;
+}
+
+}  // namespace
+
+int64_t File::Seek(int64_t, int) { return -kESPIPE; }
+int64_t File::Truncate(uint64_t) { return -kEINVAL; }
+int64_t File::ReadDir(void*, uint64_t) { return -kENOTDIR; }
+int64_t File::Ioctl(uint64_t, uint64_t) { return -kENOTTY; }
+int64_t File::Connect(const std::string&) { return -kENOTSOCK; }
+
+void FilesInit(const std::wstring& root) {
+  wchar_t full[32768];
+  GetFullPathNameW(root.c_str(), 32768, full, nullptr);
+  g_root = std::wstring(L"\\\\?\\") + full;
+  while (g_root.back() == L'\\' || g_root.back() == L'/') g_root.pop_back();
+  HANDLE h = CreateFileW((g_root + L"\\links.txt").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+                         OPEN_EXISTING, 0, nullptr);
+  if (h == INVALID_HANDLE_VALUE) Die("not an Android folder (no links.txt): %ls", root.c_str());
+  std::string text(GetFileSize(h, nullptr), 0);
+  DWORD n;
+  ReadFile(h, text.data(), static_cast<DWORD>(text.size()), &n, nullptr);
+  CloseHandle(h);
+  for (size_t at = 0; at < text.size();) {
+    size_t end = text.find('\n', at);
+    if (end == std::string::npos) end = text.size();
+    const size_t tab = text.find('\t', at);
+    if (tab < end) g_links[text.substr(at, tab - at)] = text.substr(tab + 1, end - tab - 1);
+    at = end + 1;
+  }
+  const DWORD kStd[] = {STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE};
+  for (DWORD id : kStd) {
+    HANDLE std_handle = GetStdHandle(id);
+    FileRef f;
+    if (std_handle == nullptr || std_handle == INVALID_HANDLE_VALUE) {
+      f = OpenDevice("/dev/null");
+    } else {
+      f = std::make_shared<Console>(std_handle);
+    }
+    f->path = "/dev/pts/0";
+    f->flags = id == STD_INPUT_HANDLE ? 0 : kWrOnly;
+    AddFile(f, false);
+  }
+}
+
+int AddFile(FileRef file, bool close_on_exec, int lowest) {
+  Lock lock(&g_lock);
+  size_t fd = lowest;
+  while (fd < g_fds.size() && g_fds[fd].file != nullptr) fd++;
+  if (fd >= 32768) return -kEMFILE;
+  if (fd >= g_fds.size()) g_fds.resize(fd + 1);
+  g_fds[fd].file = std::move(file);
+  g_fds[fd].flags = close_on_exec;
+  return static_cast<int>(fd);
+}
+
+FileRef GetFile(int fd) {
+  Lock lock(&g_lock);
+  if (fd < 0 || static_cast<size_t>(fd) >= g_fds.size()) return nullptr;
+  return g_fds[fd].file;
+}
+
+int64_t CloseFile(int fd) {
+  FileRef old;  // destroyed after the lock
+  Lock lock(&g_lock);
+  if (fd < 0 || static_cast<size_t>(fd) >= g_fds.size() || !g_fds[fd].file) return -kEBADF;
+  old.swap(g_fds[fd].file);
+  return 0;
+}
+
+int64_t DupFile(int fd, int to, bool close_on_exec) {
+  FileRef f = GetFile(fd), old;
+  if (f == nullptr || to < 0 || to >= 32768) return -kEBADF;
+  Lock lock(&g_lock);
+  if (static_cast<size_t>(to) >= g_fds.size()) g_fds.resize(to + 1);
+  old.swap(g_fds[to].file);
+  g_fds[to].file = std::move(f);
+  g_fds[to].flags = close_on_exec;
+  return to;
+}
+
+int GetFdFlags(int fd) {
+  Lock lock(&g_lock);
+  return static_cast<size_t>(fd) < g_fds.size() ? g_fds[fd].flags : 0;
+}
+void SetFdFlags(int fd, int flags) {
+  Lock lock(&g_lock);
+  if (static_cast<size_t>(fd) < g_fds.size()) g_fds[fd].flags = flags;
+}
+std::vector<int> OpenFds() {
+  Lock lock(&g_lock);
+  std::vector<int> out;
+  for (size_t i = 0; i < g_fds.size(); i++) {
+    if (g_fds[i].file) out.push_back(static_cast<int>(i));
+  }
+  return out;
+}
+
+int64_t OpenPath(int dir, const std::string& name, int flags, int, FileRef* out) {
+  std::string path;
+  if (int64_t e = Resolve(dir, name, !(flags & kNoFollow), &path)) return e;
+  FileRef f = OpenDevice(path);
+  if (f == nullptr) {
+    std::string text;
+    std::vector<DirEntry> entries;
+    if (path.compare(0, 6, "/proc/") == 0 || path.compare(0, 5, "/sys/") == 0) {
+      if (SystemText(path, &text)) {
+        f = std::make_shared<MemoryFile>(text, kReg | 0444);
+      } else if ((path == "/proc/self/task" || path == "/proc/self/fd") && List(path, &entries)) {
+        f = std::make_shared<Directory>(path, entries);
+      } else {
+        return -kENOENT;
+      }
+    }
+  }
+  if (f == nullptr) {
+    const std::wstring host = HostPath(path);
+    const DWORD attributes = GetFileAttributesW(host.c_str());
+    const bool exists = attributes != INVALID_FILE_ATTRIBUTES;
+    const int access = flags & 3;
+    if (!exists) {
+      Lock lock(&g_lock);
+      if (g_links.count(path)) return -kELOOP;  // O_NOFOLLOW
+    }
+    if (exists && (attributes & FILE_ATTRIBUTE_DIRECTORY)) {
+      if ((flags & kTmpFile) == kTmpFile) return -95;  // EOPNOTSUPP
+      if (access != 0 || (flags & kCreat)) return -kEISDIR;
+      std::vector<DirEntry> entries;
+      if (!List(path, &entries)) return LastError();
+      f = std::make_shared<Directory>(path, entries);
+    } else {
+      if (exists && (flags & kDirectory)) return -kENOTDIR;
+      DWORD wanted = access == 0 ? GENERIC_READ
+                     : access == kWrOnly ? GENERIC_WRITE
+                                         : GENERIC_READ | GENERIC_WRITE;
+      DWORD how = OPEN_EXISTING;
+      if (flags & kCreat) {
+        how = flags & kExcl ? CREATE_NEW : flags & kTrunc ? CREATE_ALWAYS : OPEN_ALWAYS;
+      } else if ((flags & kTrunc) && access != 0) {
+        how = TRUNCATE_EXISTING;
+        wanted |= GENERIC_WRITE;
+      }
+      HANDLE h = CreateFileW(host.c_str(), wanted,
+                             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, how,
+                             FILE_ATTRIBUTE_NORMAL, nullptr);
+      if (h == INVALID_HANDLE_VALUE) return LastError();
+      f = std::make_shared<HostFile>(h);
+    }
+  }
+  f->path = path;
+  f->flags = flags & ~(kCreat | kExcl | kTrunc | 02000000);
+  *out = std::move(f);
+  return 0;
+}
+
+int64_t StatPath(int dir, const std::string& name, bool follow, Stat* out) {
+  std::string path;
+  if (int64_t e = Resolve(dir, name, follow, &path)) return e;
+  if (!follow) {
+    std::string target;
+    if (ReadLink(dir, name, &target) >= 0) {
+      StatSpecial(kLnk | 0777, out);
+      out->size = target.size();
+      return 0;
+    }
+  }
+  if (FileRef f = OpenDevice(path)) return f->GetStat(out);
+  std::string text;
+  if (path == "/proc/self" || path == "/proc/self/fd" || path == "/proc/self/task") {
+    return StatSpecial(kDirMode | 0555, out);
+  }
+  if (path.compare(0, 6, "/proc/") == 0 || path.compare(0, 5, "/sys/") == 0) {
+    return SystemText(path, &text) ? StatSpecial(kReg | 0444, out) : -kENOENT;
+  }
+  HANDLE h = CreateFileW(HostPath(path).c_str(), FILE_READ_ATTRIBUTES,
+                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                         OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return LastError();
+  const int64_t result = StatHandle(h, path, out);
+  CloseHandle(h);
+  return result;
+}
+
+int64_t ReadLink(int dir, const std::string& name, std::string* out) {
+  std::string path;
+  if (int64_t e = Resolve(dir, name, false, &path)) return e;
+  if (path == "/proc/self/exe") {
+    *out = g_program;
+    return 0;
+  }
+  FileRef f;
+  if (ProcFd(path, &f)) {
+    if (f == nullptr) return -kENOENT;
+    *out = f->path;
+    return 0;
+  }
+  {
+    Lock lock(&g_lock);
+    auto it = g_links.find(path);
+    if (it != g_links.end()) {
+      *out = it->second;
+      return 0;
+    }
+  }
+  return GetFileAttributesW(HostPath(path).c_str()) == INVALID_FILE_ATTRIBUTES ? -kENOENT
+                                                                               : -kEINVAL;
+}
+
+int64_t MakeDir(int dir, const std::string& name) {
+  std::string path;
+  if (int64_t e = Resolve(dir, name, true, &path)) return e;
+  return CreateDirectoryW(HostPath(path).c_str(), nullptr) ? 0 : LastError();
+}
+
+int64_t RemovePath(int dir, const std::string& name, bool directory) {
+  std::string path;
+  if (int64_t e = Resolve(dir, name, false, &path)) return e;
+  {
+    Lock lock(&g_lock);
+    if (!directory && g_links.erase(path)) return 0;
+  }
+  const std::wstring host = HostPath(path);
+  return (directory ? RemoveDirectoryW(host.c_str()) : DeleteFileW(host.c_str())) ? 0 : LastError();
+}
+
+int64_t RenamePath(int from_dir, const std::string& from, int to_dir, const std::string& to) {
+  std::string a, b;
+  if (int64_t e = Resolve(from_dir, from, false, &a)) return e;
+  if (int64_t e = Resolve(to_dir, to, false, &b)) return e;
+  return MoveFileExW(HostPath(a).c_str(), HostPath(b).c_str(), MOVEFILE_REPLACE_EXISTING)
+             ? 0
+             : LastError();
+}
+
+int64_t ChangeDir(const std::string& name) {
+  Stat s;
+  if (int64_t e = StatPath(-100, name, true, &s)) return e;
+  if ((s.mode & 0170000) != kDirMode) return -kENOTDIR;
+  std::string path;
+  Resolve(-100, name, true, &path);
+  Lock lock(&g_lock);
+  g_cwd = path;
+  return 0;
+}
+
+std::string CurrentDir() {
+  Lock lock(&g_lock);
+  return g_cwd;
+}
+
+FileRef NewPipeEnd(FileRef* other) {
+  auto data = std::make_shared<PipeData>();
+  *other = std::make_shared<PipeEnd>(data, 1);
+  (*other)->path = "pipe:[1]";
+  FileRef reader = std::make_shared<PipeEnd>(data, 0);
+  reader->path = "pipe:[1]";
+  return reader;
+}
+FileRef NewSocket() {
+  FileRef f = std::make_shared<Socket>();
+  f->path = "socket:[1]";
+  return f;
+}
+FileRef NewEventFd(uint64_t value, bool semaphore) {
+  FileRef f = std::make_shared<EventFd>(value, semaphore);
+  f->path = "anon_inode:[eventfd]";
+  return f;
+}
+FileRef NewMemoryFile(const std::string& name) {
+  FileRef f = std::make_shared<MemoryFile>("", kReg | 0777);
+  f->path = "/memfd:" + name + " (deleted)";
+  f->flags = kRdWr;
+  return f;
+}

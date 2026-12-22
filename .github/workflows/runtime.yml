@@ -1,0 +1,56 @@
+name: runtime
+on:
+  push:
+    branches: [main, probe]
+    paths: ['runtime/**', 'tools/**', 'tests/**', 'compat/utf8.*', '.github/workflows/runtime.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: runtime-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: toolchain
+          key: toolchain-${{ hashFiles('tools/fetch_toolchain.sh') }}
+      - name: Build
+        run: |
+          [ -d toolchain ] || bash tools/fetch_toolchain.sh "$PWD/toolchain"
+          command -v ninja || sudo apt-get install -y ninja-build > /dev/null
+          LLVM_MINGW="$PWD/toolchain" cmake -S runtime -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/llvm-mingw.cmake" > /dev/null
+          cmake --build build -- -k 0
+          mkdir -p out; cp build/android-run.exe tests/run_android.ps1 out/
+      - name: Android folder
+        run: |
+          bash tools/make_root.sh root
+          bash tests/make_inputs.sh in > /dev/null 2>&1; cp in/hello.apk root/data/hello.jar
+      - name: Decoder against llvm-objdump
+        run: bash tests/decode_test.sh root
+      - name: The same programs on Linux
+        run: |
+          bash tests/run_reference.sh root out/expected
+          sudo umount root/proc; sudo rm -rf root/proc root/dev/*; sudo chown -R "$(id -u)" root
+          tar -C root -czf out/root.tar.gz .
+      - uses: actions/upload-artifact@v7
+        with: {name: runtime, path: out, retention-days: 1, compression-level: 0}
+  windows:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with: {name: runtime}
+      - name: Unpack
+        run: mkdir root && tar -C root -xzf root.tar.gz --exclude='./bin' --exclude='./etc' || true; ls root
+      - name: Run
+        shell: pwsh
+        run: ./run_android.ps1 -Exe ./android-run.exe -Root ./root -Expected ./expected

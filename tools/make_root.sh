@@ -38,6 +38,7 @@ done
 sudo umount "$work/sys"
 sudo chown -R "$(id -u):$(id -g)" "$out"; chmod -R u+rwX "$out"; rm -rf "$out"/apex/*/lost+found
 sudo rm -rf "$work"
+cp "$here/android.env" "$out/android.env"
 cp "$here/ld.config.txt" "$out/linkerconfig/ld.config.txt"
 # The system libraries that programs may load.  The rest (graphics, media and so
 # on) need parts of Android that the engine does not have yet.

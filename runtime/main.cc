@@ -1,0 +1,197 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+//
+//   android-run <Android folder> <program> [arguments]
+//
+// Runs an Android x86-64 program.  Its environment is android.env, next to
+// links.txt in the folder.  Variables of our own:
+//   ANDROID_RUN_LOG=1       show the Android log (logcat)
+//   ANDROID_RUN_VERBOSE=1   report what is missing; 2: every system call
+
+#include <shellapi.h>
+#include <stdio.h>
+#include <string.h>
+
+#include <algorithm>
+
+#include "engine.h"
+
+namespace {
+
+struct ElfHeader {
+  uint8_t id[16];
+  uint16_t type, machine;
+  uint32_t version;
+  uint64_t entry, phoff, shoff;
+  uint32_t flags;
+  uint16_t ehsize, phentsize, phnum, shentsize, shnum, shstrndx;
+};
+struct Segment {
+  uint32_t type, flags;
+  uint64_t offset, vaddr, paddr, filesz, memsz, align;
+};
+
+struct Loaded {
+  uint64_t base, entry, headers, header_count;
+  std::string interpreter;
+};
+
+Loaded Load(const std::string& path) {
+  FileRef file;
+  if (int64_t e = OpenPath(-100, path, 0, 0, &file)) Die("cannot open %s: %lld", path.c_str(), -e);
+  ElfHeader h;
+  if (file->Read(&h, sizeof h, 0) != sizeof h || memcmp(h.id, "\177ELF\2\1", 6) != 0 ||
+      h.machine != 62 || h.phentsize != sizeof(Segment)) {
+    Die("%s is not an x86-64 Android program", path.c_str());
+  }
+  std::vector<Segment> segments(h.phnum);
+  const int64_t size = h.phnum * sizeof(Segment);
+  if (file->Read(segments.data(), size, h.phoff) != size) Die("%s is damaged", path.c_str());
+  uint64_t low = UINT64_MAX, high = 0;
+  Loaded out = {};
+  for (const Segment& s : segments) {
+    if (s.type == 1) {
+      low = std::min(low, PageDown(s.vaddr));
+      high = std::max(high, PageUp(s.vaddr + s.memsz));
+    } else if (s.type == 3) {
+      out.interpreter.resize(s.filesz);
+      file->Read(out.interpreter.data(), s.filesz, s.offset);
+      out.interpreter.resize(strlen(out.interpreter.c_str()));
+    }
+  }
+  if (h.type != 3 || high <= low) Die("%s is not position independent", path.c_str());
+  const int64_t at = Map(0, high - low, 0, kMapPrivate | kMapAnonymous, nullptr, 0);
+  if (at < 0) Die("no memory for %s", path.c_str());
+  const uint64_t bias = at - low;
+  for (const Segment& s : segments) {
+    if (s.type != 1) continue;
+    const int prot = (s.flags & 4 ? kProtRead : 0) | (s.flags & 2 ? kProtWrite : 0) |
+                     (s.flags & 1 ? kProtExec : 0);
+    const uint64_t start = PageDown(s.vaddr) + bias, skip = s.vaddr & (kPage - 1);
+    const uint64_t file_end = s.vaddr + bias + s.filesz, end = PageUp(s.vaddr + bias + s.memsz);
+    if (s.filesz != 0) {
+      const int64_t r = Map(start, s.filesz + skip, prot, kMapPrivate | kMapFixed, file.get(),
+                            s.offset - skip);
+      if (r < 0) Die("cannot map %s: %lld", path.c_str(), -r);
+      if (prot & kProtWrite) {
+        memset(reinterpret_cast<void*>(file_end), 0, PageUp(file_end) - file_end);
+      }
+    }
+    const uint64_t rest = s.filesz != 0 ? PageUp(file_end) : start;
+    if (end > rest) {
+      Map(rest, end - rest, prot, kMapPrivate | kMapAnonymous | kMapFixed, nullptr, 0);
+    }
+    if (h.phoff >= s.offset && h.phoff < s.offset + s.filesz) {
+      out.headers = h.phoff - s.offset + s.vaddr + bias;
+    }
+  }
+  out.base = bias;
+  out.entry = h.entry + bias;
+  out.header_count = h.phnum;
+  return out;
+}
+
+std::string Utf8(const wchar_t* w) {
+  const int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, nullptr, 0, nullptr, nullptr);
+  std::string s(n, 0);
+  WideCharToMultiByte(CP_UTF8, 0, w, -1, s.data(), n, nullptr, nullptr);
+  s.pop_back();
+  return s;
+}
+
+std::vector<std::string> Environment() {
+  std::vector<std::string> out = {"PATH=/system/bin"};
+  FileRef file;
+  if (OpenPath(-100, "/android.env", 0, 0, &file) != 0) return out;
+  std::string text(65536, 0);
+  text.resize(std::max<int64_t>(0, file->Read(text.data(), text.size(), 0)));
+  for (size_t at = 0; at < text.size();) {
+    size_t end = text.find('\n', at);
+    if (end == std::string::npos) end = text.size();
+    if (end > at && text[at] != '#') out.push_back(text.substr(at, end - at));
+    at = end + 1;
+  }
+  return out;
+}
+
+}  // namespace
+
+int main() {
+  int count;
+  wchar_t** words = CommandLineToArgvW(GetCommandLineW(), &count);
+  if (count < 3) {
+    fprintf(stderr, "usage: android-run <Android folder> <program> [arguments]\n");
+    return 2;
+  }
+  wchar_t verbose[8] = L"";
+  GetEnvironmentVariableW(L"ANDROID_RUN_VERBOSE", verbose, 8);
+  g_verbose = _wtoi(verbose);
+  if (!IsProcessorFeaturePresent(22)) {  // PF_RDWRFSGSBASE_AVAILABLE
+    Die("this processor or version of Windows is too old (no wrfsbase)");
+  }
+  SetConsoleOutputCP(CP_UTF8);
+  ThreadsInit();
+  MemoryInit();
+  FilesInit(words[1]);
+  std::vector<std::string> arguments;
+  for (int i = 2; i < count; i++) {
+    arguments.push_back(Utf8(words[i]));
+    g_command_line += arguments.back() + '\0';
+  }
+  const std::vector<std::string> environment = Environment();
+
+  Thread* t = NewThread(g_pid);
+  strcpy(t->name, "main");
+  TlsSetValue(kSlotThread, t);
+  SignalsInit();
+
+  const Loaded program = Load(arguments[0]);
+  {
+    FileRef f;
+    OpenPath(-100, arguments[0], 0, 0, &f);
+    g_program = f->path;
+  }
+  Loaded linker = {};
+  if (!program.interpreter.empty()) linker = Load(program.interpreter);
+
+  constexpr uint64_t kStack = 8 << 20;
+  const int64_t stack = Map(0, kStack, kProtRead | kProtWrite, kMapPrivate | kMapAnonymous, nullptr, 0);
+  if (stack < 0) Die("no memory for the stack");
+  CommitMapping(stack);
+  NameMemory(stack, kStack, "[stack]");
+  uint64_t sp = stack + kStack - 64;
+  auto push = [&sp](const void* data, size_t size) {
+    sp -= size;
+    memcpy(reinterpret_cast<void*>(sp), data, size);
+    return sp;
+  };
+  std::vector<uint64_t> argv, envp;
+  for (const std::string& s : arguments) argv.push_back(push(s.c_str(), s.size() + 1));
+  for (const std::string& s : environment) envp.push_back(push(s.c_str(), s.size() + 1));
+  const uint64_t platform = push("x86_64", 7), name = push(g_program.c_str(), g_program.size() + 1);
+  uint8_t random[16];
+  FileRef source;
+  OpenPath(-100, "/dev/urandom", 0, 0, &source);
+  source->Read(random, 16, 0);
+  const uint64_t random_at = push(random, 16);
+  const uint64_t auxv[] = {
+      3,  program.headers, 4,  sizeof(Segment), 5,  program.header_count, 6,  kPage,
+      7,  linker.base,     8,  0,               9,  program.entry,        11, 0,
+      12, 0,               13, 0,               14, 0,                    16, 0x178BFBFF,
+      17, 100,             23, 0,               25, random_at,            26, 0,
+      31, name,            15, platform,        0,  0};
+  std::vector<uint64_t> top = {argv.size()};
+  top.insert(top.end(), argv.begin(), argv.end());
+  top.push_back(0);
+  top.insert(top.end(), envp.begin(), envp.end());
+  top.push_back(0);
+  top.insert(top.end(), std::begin(auxv), std::end(auxv));
+  sp = (sp - top.size() * 8) & ~15ull;
+  memcpy(reinterpret_cast<void*>(sp), top.data(), top.size() * 8);
+  g_stack_start = sp;
+
+  t->r.rsp = sp;
+  t->r.rip = linker.entry ? linker.entry : program.entry;
+  t->r.flags = 0x202;
+  EnterGuest(t);
+}
