@@ -1,8 +1,8 @@
-com.darkempire78.opencalculator
-org.secuso.privacyfriendlynotes
-org.secuso.privacyfriendlysudoku
-com.dozingcatsoftware.dodge
-net.gsantner.markor
-org.fossify.notes
-org.fossify.clock
-de.salomax.currencies
+com.darkempire78.opencalculator shot tap=356,417 tap=55,417 tap=247,417 tap=55,676 shot
+org.secuso.privacyfriendlynotes shot tap=348,695 shot
+org.secuso.privacyfriendlysudoku shot tap=348,695 shot
+com.dozingcatsoftware.dodge shot tap=198,360 shot
+net.gsantner.markor shot tap=200,400 shot
+org.fossify.notes shot tap=200,300 type=שלום shot
+org.fossify.clock shot tap=249,680 shot
+de.salomax.currencies shot

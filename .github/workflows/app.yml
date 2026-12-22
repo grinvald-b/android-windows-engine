@@ -1,7 +1,7 @@
 name: app
 on:
   push:
-    paths: ['framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/window.ps1', 'compat/utf8.*', '.github/workflows/app.yml']
+    paths: ['framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/window.ps1', 'compat/utf8.*', '.github/workflows/app.yml']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -104,6 +104,16 @@ jobs:
           echo ==== log; grep -v '^[VD] \|^runtime.cc\|: runtime.cc:\|hiddenapi: \|setting boot class path\|RippleDrawable' log.txt | cut -c1-400 | uniq | head -170
           mkdir -p expected; cp root/data/*.png expected/; echo "$STEPS" > expected/steps.txt
           exit $code
+      - uses: actions/cache@v6
+        with:
+          path: apps
+          key: apps2-${{ hashFiles('tests/apps.txt', 'tests/fetch_apps.py') }}
+          enableCrossOsArchive: true
+      - name: Real apps
+        run: |
+          [ -d apps ] || python3 tests/fetch_apps.py tests/apps.txt apps
+          sudo pkill -f logd.py || true
+          bash tests/apps_on_linux.sh root apps expected/apps
       - uses: actions/upload-artifact@v7
         with: {name: expected, path: expected, retention-days: 7}
   windows:
@@ -135,6 +145,16 @@ jobs:
       - name: The same pictures as on Linux
         shell: pwsh
         run: ./tests/app.ps1 'תיקייה שלי/android-run.exe' 'תיקייה שלי/root' expected pictures
+      - uses: actions/cache/restore@v6
+        with:
+          path: apps
+          key: apps2-${{ hashFiles('tests/apps.txt', 'tests/fetch_apps.py') }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Real apps
+        if: success() || failure()
+        shell: pwsh
+        run: ./tests/apps.ps1 'תיקייה שלי/android-run.exe' 'תיקייה שלי/root' apps expected/apps pictures/apps
       - name: In a window
         if: success() || failure()
         shell: pwsh

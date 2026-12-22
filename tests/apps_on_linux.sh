@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Copyright 2026 The android-windows-engine authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Runs real apps on Linux and keeps their pictures as <app>-1.png and so on.
+#   apps_on_linux.sh <root> <folder with APKs> <where to put pictures> [part]
+# part: 1 to 4 takes only a quarter of the apps.
+root=$1; apks=$2; out=$3; part=${4:-}
+sudo mkdir -p "$root/data/apps" "$root/dev/binderfs"; sudo chmod 777 "$root/data" "$root/data/apps"; mkdir -p "$out"
+mountpoint -q "$root/dev/binderfs" || sudo mount --bind /dev/binderfs "$root/dev/binderfs"
+sudo chmod 666 /dev/binderfs/binder; sudo ln -sfn binderfs/binder "$root/dev/binder"
+boot=$(cat "$root/system/etc/boot_class_path.txt"):/system/framework/engine.jar
+sed -n "${part:-1}~$([ -n "$part" ] && echo 4 || echo 1)p" "$(dirname "$0")/apps.txt" | while read -r app steps; do
+  [ -f "$apks/$app.apk" ] || continue
+  cp "$apks/$app.apk" "$root/data/apps/"
+  n=0; list=()
+  for step in $steps; do
+    [ "$step" != shot ] || { n=$((n + 1)); step=shot=/data/apps/$app-$n.png; }
+    list+=("$step")
+  done
+  sudo rm -f "$root/dev/socket/logdw"
+  sudo python3 "$(dirname "$0")/../tools/logd.py" "$root/dev/socket/logdw" > log.txt 2>&1 & sleep 0.7
+  code=0
+  LIMIT_SIGNAL=SEGV LIMIT=20 bash "$(dirname "$0")/../tools/run_on_linux.sh" "$root" \
+    /apex/com.android.art/bin/dalvikvm64 "-Xbootclasspath:$boot" "-Xbootclasspath-locations:$boot" \
+    -Xusejit:false -Ximage:/none -Xmx512m engine.Main --verbose "/data/apps/$app.apk" "${list[@]}" quit \
+    > out.txt 2>&1 < /dev/null || code=$?
+  echo "######## $app: exit $code"
+  grep -v '^$\|not done' out.txt | cut -c1-300 | head -45
+  echo "==== not done"; grep -o 'not done: .*' out.txt | cut -c11- | sort -u | tr '\n' ' '
+  echo; echo "==== log"
+  grep '^[EFW]' log.txt | grep -v 'runtime.cc:\|hiddenapi: \|setting boot class path\|RippleDrawable\|GraphicsEnv\|/none\|cutils-trace\|Core settings\|OverlayConfig\|oat file name\|Aconfig\|PackageParser: Unknown\|FeatureFlagsImplExport\|registerForNotif\|ServiceSingleton\|OnBackInvokedCallback is' | cut -c1-260 | uniq | head -45
+  cp "$root"/data/apps/"$app"-*.png "$out/" 2> /dev/null
+done
+exit 0

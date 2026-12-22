@@ -11,7 +11,7 @@ import sys
 import urllib.request
 
 REPO = "https://f-droid.org/repo/"
-names = [line.strip() for line in open(sys.argv[1]) if line.strip()]
+names = [line.split()[0] for line in open(sys.argv[1], encoding="utf-8") if line.strip()]
 os.makedirs(sys.argv[2], exist_ok=True)
 packages = json.load(urllib.request.urlopen(REPO + "index-v1.json", timeout=120))["packages"]
 for name in names:

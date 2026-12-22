@@ -39,26 +39,13 @@ jobs:
         uses: actions/cache@v6
         with:
           path: apps
-          key: apps-${{ hashFiles('tests/apps.txt', 'tests/fetch_apps.py') }}
+          key: apps2-${{ hashFiles('tests/apps.txt', 'tests/fetch_apps.py') }}
+          enableCrossOsArchive: true
       - name: Apps
         run: |
           [ -d apps ] || python3 tests/fetch_apps.py tests/apps.txt apps
-          sudo mkdir -p root/data/apps; sudo chmod 777 root/data root/data/apps
-          cp apps/*.apk root/data/apps
-      - name: Run
-        run: |
-          boot=$(cat root/system/etc/boot_class_path.txt):/system/framework/engine.jar
-          for app in $(sed -n "${GITHUB_JOB#part}~4p" tests/apps.txt); do
-            [ -f "root/data/apps/$app.apk" ] || continue
-            sudo rm -f root/dev/socket/logdw
-            sudo python3 tools/logd.py root/dev/socket/logdw > log.txt 2>&1 & sleep 0.7
-            LIMIT_SIGNAL=SEGV LIMIT=20 bash tools/run_on_linux.sh root /apex/com.android.art/bin/dalvikvm64 "-Xbootclasspath:$boot" "-Xbootclasspath-locations:$boot" -Xusejit:false -Ximage:/none -Xmx512m engine.Main --verbose /data/apps/$app.apk shot=/data/$app.png tap=200,400 shot=/data/$app-2.png quit > out.txt 2>&1 && code=0 || code=$?
-            echo "######## $app: exit $code"
-            grep -v '^$\|not done' out.txt | cut -c1-300 | head -45
-            echo "==== not done"; grep -o 'not done: .*' out.txt | cut -c11- | sort -u | tr '\n' ' '
-            echo; echo "==== log"; grep '^[EFW]' log.txt | grep -v 'runtime.cc:\|hiddenapi: \|setting boot class path\|RippleDrawable\|GraphicsEnv\|/none\|cutils-trace\|Core settings\|OverlayConfig\|oat file name' | cut -c1-260 | uniq | head -45
-          done
-          for f in root/data/*.png; do echo "PNG $f $(base64 -w0 "$f")"; done
+          bash tests/apps_on_linux.sh root apps pictures "${GITHUB_JOB#part}"
+          for f in pictures/*.png; do echo "PNG $f $(base64 -w0 "$f")"; done
   part2: *part
   part3: *part
   part4: *part
