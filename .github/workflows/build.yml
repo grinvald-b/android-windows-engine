@@ -45,6 +45,7 @@ jobs:
           mkdir -p out/bin
           toolchain/bin/llvm-strip -o out/bin/dexdump.exe build/dexdump.exe
           cp LICENSE NOTICE out/bin/
+          cp build/mem_map_test.exe out/tests/
           cp tests/run.ps1 out/tests/
           ls -lR out
       - uses: actions/upload-artifact@v7

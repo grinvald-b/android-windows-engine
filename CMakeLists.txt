@@ -120,10 +120,10 @@ set(artbase_sources arch/instruction_set base/allocator base/arena_allocator
   base/metrics/metrics_common base/os_linux base/pointer_size base/runtime_debug
   base/scoped_arena_allocator base/scoped_flock base/socket_peer_is_trusted
   base/time_utils base/unix_file/fd_file base/unix_file/random_access_file_utils
-  base/utils base/zip_archive base/mem_map_windows)
+  base/utils base/zip_archive)
 list(TRANSFORM artbase_sources PREPEND "${AB}/")
 list(TRANSFORM artbase_sources APPEND ".cc")
-add_library(artbase STATIC ${artbase_sources})
+add_library(artbase STATIC ${artbase_sources} compat/mem_map_windows.cc)
 target_include_directories(artbase PUBLIC ${AB})
 target_link_libraries(artbase PUBLIC artpalette ziparchive tinyxml2)
 art_operator_out(artbase libartbase arch/instruction_set.h base/allocator.h
@@ -149,3 +149,7 @@ add_executable(dexdump ${ART}/dexdump/dexdump_cfg.cc
 # clock_gettime is in winpthread, which the static C++ runtime also uses.
 target_link_libraries(dexdump PRIVATE dexfile winpthread)
 target_link_options(dexdump PRIVATE -static)
+
+add_executable(mem_map_test tests/mem_map_test.cc compat/utf8.rc)
+target_link_libraries(mem_map_test PRIVATE artbase winpthread)
+target_link_options(mem_map_test PRIVATE -static)

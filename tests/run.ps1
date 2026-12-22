@@ -8,7 +8,7 @@ $script:failed = 0
 
 function Test-Case([string]$Name, [scriptblock]$Body) {
     try { & $Body; Write-Host "PASS  $Name" }
-    catch { $script:failed++; Write-Host "FAIL  $Name`n      $_" }
+    catch { $script:failed++; Write-Host "FAIL  $Name`n      $_"; Write-Host "::error::$Name" }
 }
 function Get-Dump([string]$Program, [string]$File) {
     $text = & $Program -d $File 2>&1 | ForEach-Object { "$_" }
@@ -32,6 +32,13 @@ $long = Join-Path $work ((1..6 | ForEach-Object { 'a' * 50 }) -join '\')
 Test-Case 'reference output is not empty' { if (@($expected).Count -lt 20) { throw 'too short' } }
 Test-Case 'dex, same output as Google dexdump' { Assert-Same (Get-Dump $exe "$in/hello.dex") }
 Test-Case 'apk, same output as Google dexdump' { Assert-Same (Get-Dump $exe "$in/hello.apk") }
+Test-Case 'apk with an uncompressed dex, same output as Google dexdump' {
+    Assert-Same (Get-Dump $exe "$in/stored.apk")
+}
+Test-Case 'memory mapping' {
+    $out = & "$in/mem_map_test.exe" "$hebrew\זיכרון.tmp" 2>&1 | ForEach-Object { "$_" }
+    if ($LASTEXITCODE -ne 0) { throw "exit code $LASTEXITCODE`n$($out -join "`n")" }
+}
 Test-Case 'dex in a folder with a Hebrew name' {
     Copy-Item "$in/hello.dex" "$hebrew/שלום.dex"
     Assert-Same (Get-Dump $exe "$hebrew\שלום.dex")

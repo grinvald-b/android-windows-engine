@@ -12,5 +12,9 @@ javac -encoding UTF-8 --release 11 -d "$tmp" "$here/java/Hello.java"
 "$bt/d8" --release --min-api 26 --output "$tmp" "$tmp/Hello.class"
 cp "$tmp/classes.dex" "$out/hello.dex"
 (cd "$tmp" && zip -q hello.apk classes.dex); cp "$tmp/hello.apk" "$out/"
+# An uncompressed dex past the first 64 KiB, which is mapped straight from the apk.
+head -c 100000 /dev/urandom > "$tmp/filler.bin"
+(cd "$tmp" && zip -q -0 stored.apk filler.bin classes.dex)
+"$bt/zipalign" -f 4 "$tmp/stored.apk" "$out/stored.apk"
 head -c 200 "$out/hello.dex" > "$out/truncated.dex"
 "$bt/dexdump" -d "$out/hello.dex" > "$out/expected.txt"
