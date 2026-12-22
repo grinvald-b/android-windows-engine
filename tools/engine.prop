@@ -24,3 +24,4 @@ persist.sys.locale=he-IL
 persist.sys.timezone=Asia/Jerusalem
 sys.boot_completed=1
 sys.use_memfd=true
+servicemanager.installed=false
