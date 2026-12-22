@@ -163,29 +163,33 @@ final class Installer {
     static String words(Exception e) {
         int code = e instanceof Installed.Refused ? ((Installed.Refused) e).code : 0;
         boolean he = hebrew();
-        switch (code) {
-            case PackageManager.INSTALL_FAILED_UPDATE_INCOMPATIBLE:
-                return he ? "כבר מותקנת אפליקציה בשם הזה ממפרסם אחר. כדי להתקין את זו צריך להסיר אותה קודם."
-                        : "An app with this name from another author is installed. Remove it first.";
-            case PackageManager.INSTALL_FAILED_VERSION_DOWNGRADE:
-                return he ? "כבר מותקנת גרסה חדשה יותר." : "A newer version is already installed.";
-            case PackageManager.INSTALL_FAILED_OLDER_SDK:
-                return he ? "האפליקציה דורשת גרסת אנדרואיד חדשה יותר." : "The app needs a newer version of Android.";
-            case PackageManager.INSTALL_FAILED_NO_MATCHING_ABIS:
-                return he ? "האפליקציה נבנתה רק למעבדים של טלפונים (ARM), ולא תפעל במחשב הזה."
-                        : "The app is made only for the processors of phones (ARM), and cannot run on this computer.";
-            case PackageManager.INSTALL_FAILED_DUPLICATE_PACKAGE:
-                return he ? "האפליקציה היא חלק מהמערכת." : "The app is a part of the system.";
-            case PackageManager.INSTALL_FAILED_INTERNAL_ERROR:
-                return he ? "האפליקציה פתוחה עכשיו. צריך לסגור אותה ולנסות שוב."
-                        : "The app is open. Close it and try again.";
-            case PackageManager.INSTALL_PARSE_FAILED_NO_CERTIFICATES:
-            case PackageManager.INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES:
-                return he ? "הקובץ לא חתום כראוי או ששונה אחרי שנחתם, ולכן לא הותקן."
-                        : "The file is not signed correctly, or was changed after it was signed.";
-            default:
-                return he ? "הקובץ פגום או שאינו אפליקציה." : "The file is damaged, or is not an app.";
+        if (code == PackageManager.INSTALL_FAILED_UPDATE_INCOMPATIBLE) {
+            return he ? "כבר מותקנת אפליקציה בשם הזה ממפרסם אחר. כדי להתקין את זו צריך להסיר אותה קודם."
+                    : "An app with this name from another author is installed. Remove it first.";
         }
+        if (code == PackageManager.INSTALL_FAILED_VERSION_DOWNGRADE) {
+            return he ? "כבר מותקנת גרסה חדשה יותר." : "A newer version is already installed.";
+        }
+        if (code == PackageManager.INSTALL_FAILED_OLDER_SDK) {
+            return he ? "האפליקציה דורשת גרסת אנדרואיד חדשה יותר." : "The app needs a newer version of Android.";
+        }
+        if (code == PackageManager.INSTALL_FAILED_NO_MATCHING_ABIS) {
+            return he ? "האפליקציה נבנתה רק למעבדים של טלפונים (ARM), ולא תפעל במחשב הזה."
+                    : "The app is made only for the processors of phones (ARM), and cannot run on this computer.";
+        }
+        if (code == PackageManager.INSTALL_FAILED_DUPLICATE_PACKAGE) {
+            return he ? "האפליקציה היא חלק מהמערכת." : "The app is a part of the system.";
+        }
+        if (code == PackageManager.INSTALL_FAILED_INTERNAL_ERROR) {
+            return he ? "האפליקציה פתוחה עכשיו. צריך לסגור אותה ולנסות שוב."
+                    : "The app is open. Close it and try again.";
+        }
+        if (code == PackageManager.INSTALL_PARSE_FAILED_NO_CERTIFICATES
+                || code == PackageManager.INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES) {
+            return he ? "הקובץ לא חתום כראוי או ששונה אחרי שנחתם, ולכן לא הותקן."
+                    : "The file is not signed correctly, or was changed after it was signed.";
+        }
+        return he ? "הקובץ פגום או שאינו אפליקציה." : "The file is damaged, or is not an app.";
     }
 
     private static AlertDialog.Builder dialog(Activity activity) {
@@ -310,15 +314,19 @@ final class Installer {
 
     private static int status(Exception e) {
         int code = e instanceof Installed.Refused ? ((Installed.Refused) e).code : 0;
-        switch (code) {
-            case PackageManager.INSTALL_FAILED_UPDATE_INCOMPATIBLE:
-            case PackageManager.INSTALL_FAILED_VERSION_DOWNGRADE:
-            case PackageManager.INSTALL_FAILED_DUPLICATE_PACKAGE: return PackageInstaller.STATUS_FAILURE_CONFLICT;
-            case PackageManager.INSTALL_FAILED_OLDER_SDK:
-            case PackageManager.INSTALL_FAILED_NO_MATCHING_ABIS: return PackageInstaller.STATUS_FAILURE_INCOMPATIBLE;
-            case PackageManager.INSTALL_FAILED_INTERNAL_ERROR: return PackageInstaller.STATUS_FAILURE;
-            default: return PackageInstaller.STATUS_FAILURE_INVALID;
+        if (code == PackageManager.INSTALL_FAILED_UPDATE_INCOMPATIBLE
+                || code == PackageManager.INSTALL_FAILED_VERSION_DOWNGRADE
+                || code == PackageManager.INSTALL_FAILED_DUPLICATE_PACKAGE) {
+            return PackageInstaller.STATUS_FAILURE_CONFLICT;
         }
+        if (code == PackageManager.INSTALL_FAILED_OLDER_SDK
+                || code == PackageManager.INSTALL_FAILED_NO_MATCHING_ABIS) {
+            return PackageInstaller.STATUS_FAILURE_INCOMPATIBLE;
+        }
+        if (code == PackageManager.INSTALL_FAILED_INTERNAL_ERROR) {
+            return PackageInstaller.STATUS_FAILURE;
+        }
+        return PackageInstaller.STATUS_FAILURE_INVALID;
     }
 
     private static void askRemove(String name, IntConsumer done) {

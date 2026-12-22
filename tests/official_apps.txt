@@ -1,0 +1,3 @@
+org.telegram.messenger.web shot
+org.thoughtcrime.securesms shot
+com.whatsapp shot
