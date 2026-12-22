@@ -1,5 +1,5 @@
 echo	/system/bin/toybox echo toybox-works שלום
 hash	/system/bin/toybox sha256sum /apex/com.android.art/lib64/libart.so /system/etc/hosts
 sort	/system/bin/toybox sort /system/etc/public.libraries.txt
-find	/system/bin/toybox find /apex/com.android.tzdata -name tz*
+list	/system/bin/toybox ls -1 /apex/com.android.tzdata/etc/tz /system/etc
 hello	/apex/com.android.art/bin/dalvikvm64 @boot -Xusejit:false -Xint -Ximage:/none -cp /data/hello.jar Hello

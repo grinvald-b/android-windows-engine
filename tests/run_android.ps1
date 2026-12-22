@@ -39,10 +39,10 @@ foreach ($line in Get-Content "$Expected/programs.txt" -Encoding utf8) {
   $failed++
   '{0,-8} FAIL  {1:n1} s, exit code {2}, ended {3}' -f $name, $r.Seconds, $r.Code, $r.Ended
   '--- output'; $r.Out.Substring(0, [Math]::Min(1500, $r.Out.Length))
-  '--- errors'; $r.Err.Substring(0, [Math]::Min(6000, $r.Err.Length))
+  '--- errors'; $r.Err.Substring(0, [Math]::Min(5000, $r.Err.Length))
   $r = Start-Android $words @{ ANDROID_RUN_VERBOSE = '2'; ANDROID_RUN_LOG = '1' }
   $lines = $r.Err -split "`n"
-  "--- all calls: $($lines.Count) lines, the last"; $lines | Select-Object -Last 120
+  "--- all calls: $($lines.Count) lines, the last"; $lines | Select-Object -Last 40
 }
 if ($failed) { "$failed failed"; exit 1 }
 'all passed'

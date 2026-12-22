@@ -25,6 +25,7 @@ struct Mapping {
   uint64_t offset;
   bool file;
   bool engine;  // our own code, not the program's
+  bool stack = false;  // always committed: see CommitMapping
 };
 
 SRWLOCK g_lock = SRWLOCK_INIT;
@@ -287,7 +288,14 @@ int64_t Advise(uint64_t address, uint64_t size, int advice) {
   Split(address);
   Split(end);
   for (auto it = g_map.lower_bound(address); it != g_map.end() && it->first < end; ++it) {
-    if (!it->second.file) Decommit(it->first, it->second.end);
+    if (it->second.file) continue;
+    if (it->second.stack) {
+      if (it->second.prot & kProtWrite) {
+        memset(reinterpret_cast<void*>(it->first), 0, it->second.end - it->first);
+      }
+    } else {
+      Decommit(it->first, it->second.end);
+    }
   }
   return 0;
 }
@@ -378,7 +386,9 @@ bool HandleFault(uint64_t address, int access) {
 void CommitMapping(uint64_t address) {
   Lock lock(&g_lock);
   auto it = Find(address);
-  if (it != g_map.end()) Commit(it->first, it->second.end, it->second.prot);
+  if (it == g_map.end()) return;
+  Commit(it->first, it->second.end, it->second.prot);
+  it->second.stack = true;
 }
 
 bool Usable(uint64_t address, uint64_t size, int access) {
@@ -417,7 +427,7 @@ bool IsGuest(uint64_t address) {
 
 uint8_t* AllocateNear(uint64_t address, uint64_t size) {
   Lock lock(&g_lock);
-  const Zone* zone = ZoneOf(address, near + 1);
+  const Zone* zone = ZoneOf(address, address + 1);
   if (zone == nullptr) return nullptr;
   uint64_t at = FindFree(*zone, address, size);
   if (at == 0 || at - address > 0x70000000) {
