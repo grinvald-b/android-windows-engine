@@ -12,11 +12,7 @@ defaults:
   run:
     shell: bash
 jobs:
-  linux:
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2, 3, 4]
+  part1: &part
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -52,7 +48,7 @@ jobs:
       - name: Run
         run: |
           boot=$(cat root/system/etc/boot_class_path.txt):/system/framework/engine.jar
-          for app in $(sed -n "${{ matrix.part }}~4p" tests/apps.txt); do
+          for app in $(sed -n "${GITHUB_JOB#part}~4p" tests/apps.txt); do
             [ -f "root/data/apps/$app.apk" ] || continue
             sudo rm -f root/dev/socket/logdw
             sudo python3 tools/logd.py root/dev/socket/logdw > log.txt 2>&1 & sleep 0.7
@@ -63,3 +59,6 @@ jobs:
             echo; echo "==== log"; grep '^[EFW]' log.txt | grep -v 'runtime.cc:\|hiddenapi: \|setting boot class path\|RippleDrawable\|GraphicsEnv\|/none\|cutils-trace\|Core settings\|OverlayConfig\|oat file name' | cut -c1-260 | uniq | head -45
           done
           for f in root/data/*.png; do echo "PNG $f $(base64 -w0 "$f")"; done
+  part2: *part
+  part3: *part
+  part4: *part
