@@ -21,9 +21,9 @@ std::vector<Chunk> g_chunks;
 
 bool InReach(uint64_t a, uint64_t b) { return (a > b ? a - b : b - a) < 0x7F000000; }
 
-uint8_t* AllocateStub(uint64_t near, size_t size) {
+uint8_t* AllocateStub(uint64_t place, size_t size) {
   for (Chunk& c : g_chunks) {
-    if (c.size - c.used >= size && InReach(reinterpret_cast<uint64_t>(c.data), near)) {
+    if (c.size - c.used >= size && InReach(reinterpret_cast<uint64_t>(c.data), place)) {
       uint8_t* out = c.data + c.used;
       c.used += (size + 15) & ~size_t{15};
       if (c.used > c.size) c.used = c.size;
@@ -31,10 +31,10 @@ uint8_t* AllocateStub(uint64_t near, size_t size) {
     }
   }
   constexpr uint64_t kChunk = 256 << 10;
-  uint8_t* data = AllocateNear(near, kChunk);
-  if (data == nullptr) Die("no memory for generated code near %llx", near);
+  uint8_t* data = AllocateNear(place, kChunk);
+  if (data == nullptr) Die("no memory for generated code near %llx", place);
   g_chunks.push_back({data, kChunk, 0});
-  return AllocateStub(near, size);
+  return AllocateStub(place, size);
 }
 
 class Emitter {
@@ -59,8 +59,8 @@ class Emitter {
     Bytes(jump, 6);
     Bytes(&target, 8);
   }
-  uint8_t* Place(uint64_t near) {
-    uint8_t* out = AllocateStub(near, size_);
+  uint8_t* Place(uint64_t place) {
+    uint8_t* out = AllocateStub(place, size_);
     memcpy(out, code_, size_);
     return out;
   }

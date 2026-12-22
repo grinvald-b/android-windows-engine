@@ -121,7 +121,7 @@ bool IsGuest(uint64_t address);
 std::string MemoryMaps();
 std::string Describe(uint64_t address);  // "libc.so+0x1234"
 // Memory for our own code within reach of a 32-bit jump.
-uint8_t* AllocateNear(uint64_t near, uint64_t size);
+uint8_t* AllocateNear(uint64_t place, uint64_t size);
 
 template <typename T>
 bool ReadGuest(uint64_t address, T* out) {

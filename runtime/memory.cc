@@ -415,13 +415,13 @@ bool IsGuest(uint64_t address) {
   return Find(address) != g_map.end();
 }
 
-uint8_t* AllocateNear(uint64_t near, uint64_t size) {
+uint8_t* AllocateNear(uint64_t address, uint64_t size) {
   Lock lock(&g_lock);
-  const Zone* zone = ZoneOf(near, near + 1);
+  const Zone* zone = ZoneOf(address, near + 1);
   if (zone == nullptr) return nullptr;
-  uint64_t at = FindFree(*zone, near, size);
-  if (at == 0 || at - near > 0x70000000) {
-    at = FindFree(*zone, near > 0x70000000 ? near - 0x70000000 : 0, size);
+  uint64_t at = FindFree(*zone, address, size);
+  if (at == 0 || at - address > 0x70000000) {
+    at = FindFree(*zone, address > 0x70000000 ? address - 0x70000000 : 0, size);
   }
   if (at == 0 || !Commit(at, at + size, 7)) return nullptr;
   g_map[at] = Mapping{at + size, 7, kMapPrivate, "[engine]", 0, true, true};

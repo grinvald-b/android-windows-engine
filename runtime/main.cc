@@ -8,13 +8,13 @@
 //   ANDROID_RUN_LOG=1       show the Android log (logcat)
 //   ANDROID_RUN_VERBOSE=1   report what is missing; 2: every system call
 
+#include "engine.h"
+
 #include <shellapi.h>
 #include <stdio.h>
 #include <string.h>
 
 #include <algorithm>
-
-#include "engine.h"
 
 namespace {
 
