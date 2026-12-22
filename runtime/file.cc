@@ -662,6 +662,21 @@ std::string CpuList() {
   return n == 1 ? "0\n" : "0-" + std::to_string(n - 1) + "\n";
 }
 
+std::string RandomId() {
+  uint8_t b[16];
+  SystemFunction036(b, sizeof b);
+  b[6] = (b[6] & 0x0F) | 0x40;
+  b[8] = (b[8] & 0x3F) | 0x80;
+  std::string id;
+  for (int i = 0; i < 16; i++) {
+    static const char kHex[] = "0123456789abcdef";
+    if (i == 4 || i == 6 || i == 8 || i == 10) id += '-';
+    id += kHex[b[i] >> 4];
+    id += kHex[b[i] & 15];
+  }
+  return id + "\n";
+}
+
 bool SystemText(const std::string& path, std::string* out) {
   if (path == "/proc/self/maps") {
     *out = MemoryMaps();
@@ -700,6 +715,16 @@ bool SystemText(const std::string& path, std::string* out) {
     Thread* t = FindThread(atoi(path.c_str() + 16));
     if (t == nullptr) return false;
     *out = std::string(t->name) + "\n";
+    return true;
+  }
+  // A start of the engine is what a start of the device is for Android.
+  static const std::string kBoot = RandomId();
+  if (path == "/proc/sys/kernel/random/boot_id") {
+    *out = kBoot;
+    return true;
+  }
+  if (path == "/proc/sys/kernel/random/uuid") {
+    *out = RandomId();
     return true;
   }
   if (path == "/sys/devices/system/cpu/online" || path == "/sys/devices/system/cpu/possible" ||
