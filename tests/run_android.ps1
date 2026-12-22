@@ -42,7 +42,11 @@ foreach ($line in Get-Content "$Expected/programs.txt" -Encoding utf8) {
   '--- errors'; $r.Err.Substring(0, [Math]::Min(5000, $r.Err.Length))
   $r = Start-Android $words @{ ANDROID_RUN_VERBOSE = '2'; ANDROID_RUN_LOG = '1' }
   $lines = $r.Err -split "`n"
-  "--- all calls: $($lines.Count) lines, the last"; $lines | Select-Object -Last 40
+  $at = ($lines | Select-String 'signal \d+, address' | Select-Object -First 1).LineNumber
+  "--- $($lines.Count) lines, the Android log"
+  $lines | Where-Object { $_ -match '^[VDIWEFS]/|not supported|outside|not handled|low memory' } | Select-Object -First 40
+  if ($at) { '--- around the signal'; $lines | Select-Object -Skip ([Math]::Max(0, $at - 25)) -First 75 }
+  else { '--- the last calls'; $lines | Select-Object -Last 40 }
 }
 if ($failed) { "$failed failed"; exit 1 }
 'all passed'

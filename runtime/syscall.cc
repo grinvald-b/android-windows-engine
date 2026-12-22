@@ -94,6 +94,8 @@ int64_t Fcntl(int fd, int command, uint64_t argument) {
     case 4: f->flags = (f->flags & ~06000) | (argument & 06000); return 0;
     case 5: case 6: case 7: case 36: case 37: case 38: return 0;  // locks: one process
     case 1033: case 1034: return 0;                               // memfd seals
+    case 1031: return argument;                                   // size of a pipe
+    case 1032: return 65536;
     default: return -kEINVAL;
   }
 }
@@ -329,7 +331,7 @@ int64_t Dispatch(Thread* t) {
     }
     case 24: SwitchToThread(); return 0;
     case 25: return Remap(a, b, c, static_cast<int>(d), e);
-    case 26: return 0;
+    case 26: return IsMapped(a, b) ? 0 : -kENOMEM;  // ART looks for free places this way
     case 27: {  // mincore
       const uint64_t pages = PageUp(b) / kPage;
       if (!IsGuest(a)) return -kENOMEM;

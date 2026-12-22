@@ -425,6 +425,17 @@ bool IsGuest(uint64_t address) {
   return Find(address) != g_map.end();
 }
 
+bool IsMapped(uint64_t address, uint64_t size) {
+  Lock lock(&g_lock);
+  const uint64_t end = address + PageUp(size);
+  while (address < end) {
+    auto it = Find(address);
+    if (it == g_map.end()) return false;
+    address = it->second.end;
+  }
+  return true;
+}
+
 uint8_t* AllocateNear(uint64_t address, uint64_t size) {
   Lock lock(&g_lock);
   const Zone* zone = ZoneOf(address, address + 1);

@@ -46,9 +46,9 @@ uint64_t Bit(int signal) { return 1ull << (signal - 1); }
 
 bool IgnoredByDefault(int signal) { return signal == 17 || signal == 18 || signal == 23 || signal == 28; }
 
-[[noreturn]] void Fatal(Thread* t, int signal, uint64_t address) {
+void Dump(Thread* t, int signal, uint64_t address) {
   const Regs& r = t->r;
-  Log("thread %d (%s) ended by signal %d, address %llx", t->tid, t->name, signal, address);
+  Log("thread %d (%s), signal %d, address %llx", t->tid, t->name, signal, address);
   Log("rip %llx %s", r.rip, Describe(r.rip).c_str());
   Log("rax %llx rbx %llx rcx %llx rdx %llx rsi %llx rdi %llx rbp %llx rsp %llx", r.rax, r.rbx,
       r.rcx, r.rdx, r.rsi, r.rdi, r.rbp, r.rsp);
@@ -70,6 +70,10 @@ bool IgnoredByDefault(int signal) { return signal == 17 || signal == 18 || signa
       shown++;
     }
   }
+}
+
+[[noreturn]] void Fatal(Thread* t, int signal, uint64_t address) {
+  Dump(t, signal, address);
   ExitAll(128 + signal);
 }
 
@@ -82,7 +86,7 @@ void Deliver(Thread* t, int signal, const uint8_t* info, uint64_t trap, uint64_t
     a = g_actions[signal];
     if (a.flags & kSaResetHand) g_actions[signal].handler = 0;
   }
-  if (g_verbose) Log("signal %d at %s, handler %llx", signal, Describe(t->r.rip).c_str(), a.handler);
+  if (g_verbose) Dump(t, signal, address);
   if (forced && (a.handler == 1 || (t->signal_mask & Bit(signal)))) a.handler = 0;
   if (a.handler == 1 || (a.handler == 0 && IgnoredByDefault(signal))) return;
   if (a.handler == 0) Fatal(t, signal, address);

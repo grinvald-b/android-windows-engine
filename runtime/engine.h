@@ -118,6 +118,7 @@ void CommitMapping(uint64_t address);
 // calls, which fail on memory that is not there yet.
 bool Usable(uint64_t address, uint64_t size, int access);
 bool IsGuest(uint64_t address);
+bool IsMapped(uint64_t address, uint64_t size);  // all of it
 std::string MemoryMaps();
 std::string Describe(uint64_t address);  // "libc.so+0x1234"
 // Memory for our own code within reach of a 32-bit jump.
