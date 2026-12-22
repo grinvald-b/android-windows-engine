@@ -10,8 +10,8 @@
 //   - "%gs:" operands, since Windows keeps its own thread data there: they use
 //     a base that is kept in a Windows thread slot.
 // "%fs:" is free on Windows, but is cleared whenever a thread is switched out.
-// Its operands are changed in the same way.  Where that is not possible the
-// access faults, and the exception handler puts the base back.
+// Its operands are changed in the same way in Android's own libraries.  In the
+// code of apps the access faults, and the exception handler puts the base back.
 
 #pragma once
 #ifndef WIN32_LEAN_AND_MEAN
@@ -142,7 +142,8 @@ bool ReadString(uint64_t address, std::string* out);
 
 // ---------------------------------------------------------------- patch.cc
 // Rewrites the instructions of [code, code + size), which is still writable.
-void PatchCode(uint8_t* code, uint64_t size);
+// fs: also those that use fs, which work without it, though more slowly.
+void PatchCode(uint8_t* code, uint64_t size, bool fs = false);
 // The same for a part of a file that starts at `offset` there.  A small library
 // has its names and its code in one part; its section list tells them apart.
 void PatchFile(uint8_t* data, uint64_t size, File* file, uint64_t offset);

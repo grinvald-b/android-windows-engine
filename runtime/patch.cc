@@ -207,7 +207,7 @@ void Jump(uint8_t* at, uint8_t opcode, const uint8_t* target) {
 
 }  // namespace
 
-void PatchCode(uint8_t* code, uint64_t size) {
+void PatchCode(uint8_t* code, uint64_t size, bool fs) {
   static const uint8_t kTrap[] = {0x0F, 0x0B};  // ud2
   Lock lock(&g_lock);
   unsigned syscalls = 0, segments = 0, probes = 0, failed = 0;
@@ -233,7 +233,7 @@ void PatchCode(uint8_t* code, uint64_t size) {
                IsProbe(p + in.opcode_at, kProbe)) {
       memcpy(p + in.disp_at, &kLongProbe, 4);
       probes++;
-    } else if (((in.segment == 0x65) || (in.segment == 0x64 && in.length >= 5)) &&
+    } else if (((in.segment == 0x65) || (fs && in.segment == 0x64 && in.length >= 5)) &&
                in.modrm_at != 0 && (in.map != 0 || in.opcode != 0x8D)) {
       uint8_t* stub = SegmentStub(p, in, after, in.segment == 0x65 ? kSlotGsBase : kSlotFsBase);
       if (stub == nullptr) {
@@ -303,10 +303,14 @@ void PatchFile(uint8_t* data, uint64_t size, File* file, uint64_t offset) {
       if (elf != it->second.begin()) code = std::prev(elf)->second.code;
     }
   }
-  if (code.empty()) return PatchCode(data, size);  // no list
+  // The crypto library checks at the start that its own code is as it was made.
+  const std::string& name = file->path;
+  const bool fs = (name.rfind("/system/", 0) == 0 || name.rfind("/apex/", 0) == 0) &&
+                  name.find("/libcrypto.so") == std::string::npos;
+  if (code.empty()) return PatchCode(data, size, fs);  // no list
   for (const auto& [start, end] : code) {
     const uint64_t from = std::max(start, offset), to = std::min(end, offset + size);
-    if (from < to) PatchCode(data + (from - offset), to - from);
+    if (from < to) PatchCode(data + (from - offset), to - from, fs);
   }
 }
 

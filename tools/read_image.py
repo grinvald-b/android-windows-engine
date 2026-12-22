@@ -39,7 +39,7 @@ def logical(f, start):
 
 
 def main():
-    path, out = sys.argv[1:]
+    path, out, *wanted = sys.argv[1:]  # partitions; if none are named, those of the system
     with open(path, "rb") as f:
         parts = gpt(f)
         print("partitions:", parts)
@@ -47,7 +47,7 @@ def main():
         for name, extents in logical(f, start):
             size = sum(e[0] for e in extents) * 512
             print("logical:", name, size)
-            if not size or not name.startswith("system"):
+            if not size or not (name in wanted if wanted else name.startswith("system")):
                 continue
             with open(f"{out}/{name}.img", "wb") as o:
                 for sectors, kind, data, _ in extents:

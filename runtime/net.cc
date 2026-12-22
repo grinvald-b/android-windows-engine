@@ -240,7 +240,12 @@ class InetSocket : public SocketFile {
       Lock lock(&g_lock);
       g_sockets.erase(s_);
     }
-    closesocket(s_);
+    if (closesocket(s_) && WSAGetLastError() == WSAEWOULDBLOCK) {
+      // It would have to wait for the last data; Windows can do that by itself.
+      const linger none = {0, 0};
+      setsockopt(s_, SOL_SOCKET, SO_LINGER, reinterpret_cast<const char*>(&none), sizeof none);
+      closesocket(s_);
+    }
   }
 
   static int64_t Make(int family, int type, int protocol, SOCKET s, FileRef* out) {
