@@ -54,13 +54,17 @@ class Emitter {
     Byte(0x25);
     Word(SlotOffset(slot));
   }
-  void JumpTo(uint64_t target) {  // jmp [rip+0]; address
-    static const uint8_t jump[] = {0xFF, 0x25, 0, 0, 0, 0};
-    Bytes(jump, 6);
-    Bytes(&target, 8);
+  void JumpTo(uint64_t target) {  // at the end; the stub is within reach of it
+    Byte(0xE9);
+    Word(0);
+    target_ = target;
   }
   uint8_t* Place(uint64_t place) {
     uint8_t* out = AllocateStub(place, size_);
+    if (target_ != 0) {
+      const int32_t relative = static_cast<int32_t>(target_ - reinterpret_cast<uint64_t>(out + size_));
+      memcpy(code_ + size_ - 4, &relative, 4);
+    }
     memcpy(out, code_, size_);
     return out;
   }
@@ -68,6 +72,7 @@ class Emitter {
  private:
   uint8_t code_[128];
   size_t size_ = 0;
+  uint64_t target_ = 0;
 };
 
 uint8_t* SyscallStub(uint64_t after, bool has_number, uint32_t number) {
@@ -85,8 +90,8 @@ uint8_t* SyscallStub(uint64_t after, bool has_number, uint32_t number) {
   return e.Place(after);
 }
 
-// The same instruction with its gs: operand at [register + displacement].
-uint8_t* GsStub(const uint8_t* p, const Insn& in, uint64_t after) {
+// The same instruction with its gs: or fs: operand at [register + displacement].
+uint8_t* SegmentStub(const uint8_t* p, const Insn& in, uint64_t after, int slot) {
   const uint8_t modrm = p[in.modrm_at], mod = modrm >> 6, rm = modrm & 7;
   const int reg = (modrm >> 3 & 7) | (in.rex & 4) << 1;
   int base = -1, index = -1;
@@ -104,6 +109,20 @@ uint8_t* GsStub(const uint8_t* p, const Insn& in, uint64_t after) {
     base = rm | (in.rex & 1) << 3;
   }
   if (in.vex || in.modrm_at == 0 || mod == 3 || base == 4) return nullptr;
+  if (absolute && in.map == 0 && in.opcode == 0x8B && (reg & 7) != 4) {
+    // By far the most common: mov reg, fs:[number].  It needs no other register.
+    Emitter e;
+    e.Slot(false, reg, slot);
+    for (int i = 0; i < in.opcode_at - (in.rex != 0); i++) {
+      if (p[i] != in.segment && p[i] != 0x67) e.Byte(p[i]);
+    }
+    e.Byte(0x40 | (in.rex & 0x0C) | (reg >= 8 ? 1 : 0));
+    e.Byte(0x8B);
+    e.Byte(0x80 | (reg & 7) << 3 | (reg & 7));
+    e.Bytes(p + in.disp_at, 4);
+    e.JumpTo(after);
+    return e.Place(after);
+  }
   int temp[2], n = 0;
   for (int r = 11; n < 2; r--) {
     if (r != reg && r != base && r != index) temp[n++] = r;
@@ -114,7 +133,7 @@ uint8_t* GsStub(const uint8_t* p, const Insn& in, uint64_t after) {
   Emitter e;
   e.Slot(true, temp[0], kSlotTemp1);
   if (absolute) {
-    e.Slot(false, temp[0], kSlotGsBase);
+    e.Slot(false, temp[0], slot);
   } else {
     // temp0 = the operand's address without gs, then plus the gs base.
     e.Slot(true, temp[1], kSlotTemp2);
@@ -124,7 +143,7 @@ uint8_t* GsStub(const uint8_t* p, const Insn& in, uint64_t after) {
     e.Byte(0x8D);
     e.Byte((modrm & 0xC7) | (temp[0] & 7) << 3);
     e.Bytes(p + in.modrm_at + 1, in.disp_at + in.disp_size - in.modrm_at - 1);
-    e.Slot(false, temp[1], kSlotGsBase);
+    e.Slot(false, temp[1], slot);
     e.Byte(0x4F);  // lea temp0, [temp0 + temp1]
     e.Byte(0x8D);
     e.Byte(0x04 | (temp[0] & 7) << 3);
@@ -157,7 +176,7 @@ uint8_t* GsStub(const uint8_t* p, const Insn& in, uint64_t after) {
     if (!extend) return nullptr;  // (for movzx and movsx, reg is wide)
   }
   for (int i = 0; i < in.opcode_at - (in.rex != 0); i++) {
-    if (p[i] != 0x65 && p[i] != 0x67) e.Byte(p[i]);
+    if (p[i] != in.segment && p[i] != 0x67) e.Byte(p[i]);
   }
   e.Byte(0x41 | (in.rex & 0x0C));
   e.Bytes(p + in.opcode_at, in.modrm_at - in.opcode_at);
@@ -191,7 +210,7 @@ void Jump(uint8_t* at, uint8_t opcode, const uint8_t* target) {
 void PatchCode(uint8_t* code, uint64_t size) {
   static const uint8_t kTrap[] = {0x0F, 0x0B};  // ud2
   Lock lock(&g_lock);
-  unsigned syscalls = 0, gs = 0, probes = 0, failed = 0;
+  unsigned syscalls = 0, segments = 0, probes = 0, failed = 0;
   uint64_t previous_mov = 0;
   // (The reader is past an instruction before that is changed.)
   CodeReader reader(code, size, reinterpret_cast<uint64_t>(code));
@@ -214,9 +233,11 @@ void PatchCode(uint8_t* code, uint64_t size) {
                IsProbe(p + in.opcode_at, kProbe)) {
       memcpy(p + in.disp_at, &kLongProbe, 4);
       probes++;
-    } else if (in.segment == 0x65 && in.modrm_at != 0 && in.opcode != 0x8D) {
-      uint8_t* stub = GsStub(p, in, after);
+    } else if (((in.segment == 0x65) || (in.segment == 0x64 && in.length >= 5)) &&
+               in.modrm_at != 0 && (in.map != 0 || in.opcode != 0x8D)) {
+      uint8_t* stub = SegmentStub(p, in, after, in.segment == 0x65 ? kSlotGsBase : kSlotFsBase);
       if (stub == nullptr) {
+        if (in.segment == 0x64) continue;
         failed++;
       } else if (in.length >= 5) {
         // At the end of the instruction, so that a call returns to the place
@@ -226,18 +247,18 @@ void PatchCode(uint8_t* code, uint64_t size) {
         const int pad = in.length - 5;
         Jump(p + pad, call ? 0xE8 : 0xE9, stub);
         for (int i = 0; i < pad; i++) p[i] = i == pad - 1 ? 0x90 : 0x66;
-        gs++;
+        segments++;
       } else {
         g_sites[address] = reinterpret_cast<uint64_t>(stub);
         memcpy(p, kTrap, 2);
-        gs++;
+        segments++;
       }
     }
     if (in.length == 5 && in.opcode == 0xB8 && in.map == 0) previous_mov = address;
   }
   if (g_verbose > 1 || failed) {
-    Log("code at %p, %llu bytes: %u system calls, %u gs operands, %u probes, %u not handled", code,
-        size, syscalls, gs, probes, failed);
+    Log("code at %p, %llu bytes: %u system calls, %u fs and gs operands, %u probes, %u not handled", code,
+        size, syscalls, segments, probes, failed);
   }
 }
 

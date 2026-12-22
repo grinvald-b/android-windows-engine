@@ -57,6 +57,7 @@ public final class Main {
         if (window) Desktop.open();
         Hooks.install();
         Services.install();
+        android.app.ActivityThread.initializeMainlineModules();
         Packages packages = new Packages(words[at++]);
         step("package " + packages.mPackage.packageName);
         Permissions.start(packages);
@@ -66,6 +67,7 @@ public final class Main {
         Services.add("android.app.IActivityManager", new Workers(packages));
         Services.add("android.app.IActivityManager", new Broadcasts(packages));
         Services.add("android.app.IActivityManager", new Process(packages));
+        Services.add("android.app.job.IJobScheduler", new Jobs(packages));
         Services.add("android.app.IActivityTaskManager", activities);
         Services.add("android.app.IAlarmManager", new Broadcasts.Alarms());
         Services.add("android.app.INotificationManager", new Notices());
@@ -84,6 +86,8 @@ public final class Main {
         sHandler.postDelayed(Main::next, 50);
         Object thread = Native.make(Class.forName("android.app.ActivityThread"));
         Native.call(Native.method(thread.getClass(), "attach", boolean.class, long.class), thread, false, 0L);
+        // (what ActivityThread.main does)
+        Native.setStatic(thread.getClass(), "sMainThreadHandler", ((android.app.ActivityThread) thread).getHandler());
         Looper.loop();
     }
 

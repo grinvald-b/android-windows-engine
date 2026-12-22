@@ -21,6 +21,10 @@
 #include <algorithm>
 #include <deque>
 
+#ifndef SIO_UDP_CONNRESET
+#define SIO_UDP_CONNRESET _WSAIOW(IOC_VENDOR, 12)
+#endif
+
 namespace {
 
 constexpr int kNonBlock = 04000;

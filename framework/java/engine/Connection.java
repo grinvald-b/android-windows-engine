@@ -32,11 +32,24 @@ final class Connection {
     private static final int AVAILABLE = 2, LOST = 4, UNAVAILABLE = 5;
     private static final long PAUSE = 3000;
 
+    private static Connection sThis;
     private final Network mNetwork = new Network(100);
     private final Map<NetworkRequest, Messenger> mListeners = new LinkedHashMap<>();
     private int mNext = 1;
     private boolean mOnline, mWatching;
     private long mAsked = -PAUSE;
+
+    Connection() {
+        sThis = this;
+    }
+
+    static boolean isOnline() {
+        return sThis.online();
+    }
+
+    static Network current() {
+        return sThis.getActiveNetwork();
+    }
 
     /** Whether Windows knows a way to the internet.  Nothing is sent for this. */
     private static boolean look() {

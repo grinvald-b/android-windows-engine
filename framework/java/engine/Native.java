@@ -47,6 +47,14 @@ final class Native {
         }
     }
 
+    static void setStatic(Class<?> where, String name, Object value) {
+        try {
+            field(where, name).set(null, value);
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     static Method method(Class<?> where, String name, Class<?>... types) {
         try {
             Method method = where.getDeclaredMethod(name, types);

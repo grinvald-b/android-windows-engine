@@ -10,7 +10,8 @@
 //   - "%gs:" operands, since Windows keeps its own thread data there: they use
 //     a base that is kept in a Windows thread slot.
 // "%fs:" is free on Windows, but is cleared whenever a thread is switched out.
-// The access then faults, and the exception handler puts the base back.
+// Its operands are changed in the same way.  Where that is not possible the
+// access faults, and the exception handler puts the base back.
 
 #pragma once
 #ifndef WIN32_LEAN_AND_MEAN
@@ -89,6 +90,7 @@ int64_t Clone(Thread* t, uint64_t flags, uint64_t stack, uint64_t parent_tid, ui
 [[noreturn]] void ExitThisThread(Thread* t);
 [[noreturn]] void ExitAll(int code);
 void SetGsBase(Thread* t, uint64_t base);
+void SetFsBase(Thread* t, uint64_t base);
 extern "C" [[noreturn]] void EnterGuest(Thread* t);
 
 // ---------------------------------------------------------------- memory.cc
@@ -153,7 +155,7 @@ uint64_t FindStub(uint64_t address);
 uint64_t ProbeAddress(uint64_t rip, uint64_t address);
 
 // Thread slots that are used by generated code: gs:[0x1480 + 8 * index].
-enum { kSlotThread = 60, kSlotGsBase = 61, kSlotTemp1 = 62, kSlotTemp2 = 63 };
+enum { kSlotFsBase = 59, kSlotThread = 60, kSlotGsBase = 61, kSlotTemp1 = 62, kSlotTemp2 = 63 };
 constexpr uint32_t SlotOffset(int slot) { return 0x1480 + 8 * slot; }
 
 // ---------------------------------------------------------------- signal.cc

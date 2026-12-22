@@ -479,7 +479,7 @@ int64_t Dispatch(Thread* t) {
     case 158:
       switch (a) {
         case 0x1001: SetGsBase(t, b); return 0;
-        case 0x1002: t->fs_base = b; return 0;
+        case 0x1002: SetFsBase(t, b); return 0;
         case 0x1003: return WriteGuest(b, t->fs_base) ? 0 : -kEFAULT;
         case 0x1004: return WriteGuest(b, t->gs_base) ? 0 : -kEFAULT;
         default: return -kEINVAL;

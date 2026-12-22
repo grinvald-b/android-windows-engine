@@ -26,6 +26,7 @@ struct Mapping {
   bool file;
   bool engine;  // our own code, not the program's
   bool stack = false;  // always committed: see CommitMapping
+  bool committed = false;  // surely all of it; asking Windows is slow for large ones
   // For a shared file: the start of the Windows view that this is part of.
   // Views are outside the zones, where Windows chooses.
   uint64_t view = 0;
@@ -120,13 +121,17 @@ bool Commit(uint64_t start, uint64_t end, int prot) {
 // it until it is used.  If its first use were an exception, Windows would put a
 // record of it right below the stack pointer, where Android's code, by the rules
 // of Linux, keeps values: 128 bytes that are its own.  Only what is too large
-// for this comes in HandleFault.
-void CommitWritable(uint64_t start, uint64_t end, int prot) {
+// for this comes in HandleFault.  Whether it is all there.
+bool CommitWritable(uint64_t start, uint64_t end, int prot) {
   constexpr uint64_t kMost = 2ull << 30;
-  if ((prot & kProtWrite) && end - start <= kMost) Commit(start, end, prot);
+  return (prot & kProtWrite) && end - start <= kMost &&
+         VirtualAlloc(reinterpret_cast<void*>(start), end - start, MEM_COMMIT, WindowsProt(prot));
 }
 
 void SetProt(uint64_t start, uint64_t end, int prot) {
+  DWORD before;
+  if (VirtualProtect(reinterpret_cast<void*>(start), end - start, WindowsProt(prot), &before)) return;
+  // Not all of it is there yet.
   ForEachPart(start, end, [&](uint64_t a, uint64_t b, bool committed) {
     DWORD old;
     if (committed && !VirtualProtect(reinterpret_cast<void*>(a), b - a, WindowsProt(prot), &old)) {
@@ -136,11 +141,10 @@ void SetProt(uint64_t start, uint64_t end, int prot) {
 }
 
 void Decommit(uint64_t start, uint64_t end) {
-  ForEachPart(start, end, [&](uint64_t a, uint64_t b, bool committed) {
-    if (committed && !VirtualFree(reinterpret_cast<void*>(a), b - a, MEM_DECOMMIT)) {
-      Die("VirtualFree %llx-%llx: %lu", a, b, GetLastError());
-    }
-  });
+  // (it does not matter if some of it is not there)
+  if (!VirtualFree(reinterpret_cast<void*>(start), end - start, MEM_DECOMMIT)) {
+    Die("VirtualFree %llx-%llx: %lu", start, end, GetLastError());
+  }
 }
 
 void Remove(uint64_t start, uint64_t end) {
@@ -191,6 +195,7 @@ int64_t MapShared(uint64_t length, int prot, int flags, File* file, uint64_t off
   Mapping m{end, prot, flags, file->path, offset, true, false};
   m.view = view;
   m.view_writable = writable;
+  m.committed = true;
   Lock lock(&g_lock);
   SetProt(at, end, prot);
   g_map[at] = std::move(m);
@@ -288,8 +293,9 @@ int64_t Map(uint64_t hint, uint64_t size, int prot, int flags, File* file, uint6
       AcquireSRWLockExclusive(&g_lock);
     }
     SetProt(at, at + length, prot);
+    m.committed = true;
   } else {
-    CommitWritable(at, at + length, prot);
+    m.committed = CommitWritable(at, at + length, prot);
   }
   g_map[at] = std::move(m);
   return at;
@@ -328,7 +334,7 @@ int64_t Protect(uint64_t address, uint64_t size, int prot) {
     if (!new_code) {
       SetProt(address, end, prot);
       for (auto it = g_map.lower_bound(address); it != g_map.end() && it->first < end; ++it) {
-        if (!it->second.file) CommitWritable(it->first, it->second.end, prot);
+        if (!it->second.committed) it->second.committed = CommitWritable(it->first, it->second.end, prot);
       }
     }
   }
@@ -362,7 +368,7 @@ int64_t Advise(uint64_t address, uint64_t size, int advice) {
       }
     } else {
       Decommit(it->first, it->second.end);
-      CommitWritable(it->first, it->second.end, it->second.prot);
+      it->second.committed = CommitWritable(it->first, it->second.end, it->second.prot);
     }
   }
   return 0;
@@ -384,6 +390,7 @@ int64_t Remap(uint64_t old, uint64_t old_size, uint64_t new_size, int flags, uin
     if (it->second.view != 0) return -kENOMEM;
     if (it->second.end == old + old_size && ZoneOf(old, old + new_size) &&
         IsFree(old + old_size, old + new_size)) {
+      it->second.committed = it->second.committed && CommitWritable(old + old_size, old + new_size, it->second.prot);
       it->second.end = old + new_size;
       return old;
     }
@@ -415,12 +422,14 @@ int64_t Remap(uint64_t old, uint64_t old_size, uint64_t new_size, int flags, uin
     const uint64_t new_start = start - old + to;
     m.end = std::min(m.end, old + copied) - old + to;
     SetProt(new_start, m.end, m.prot);
+    if (!m.committed) m.committed = CommitWritable(new_start, m.end, m.prot);
     g_map[new_start] = m;
   }
   if (new_size > copied && !pieces.empty()) {
     Mapping rest = pieces.back().second;
     rest.end = to + new_size;
     rest.offset = 0;
+    rest.committed = CommitWritable(to + copied, rest.end, rest.prot);
     g_map[to + copied] = rest;
   }
   Remove(old, old + old_size);
@@ -458,7 +467,7 @@ void CommitMapping(uint64_t address) {
   auto it = Find(address);
   if (it == g_map.end()) return;
   Commit(it->first, it->second.end, it->second.prot);
-  it->second.stack = true;
+  it->second.stack = it->second.committed = true;
 }
 
 bool Usable(uint64_t address, uint64_t size, int access) {
@@ -470,7 +479,7 @@ bool Usable(uint64_t address, uint64_t size, int access) {
     auto it = Find(at);
     if (it == g_map.end() || !Allows(it->second.prot, access)) return false;
     const uint64_t end = std::min(it->second.end, PageUp(last));
-    if (!Commit(PageDown(at), end, it->second.prot)) return false;
+    if (!it->second.committed && !Commit(PageDown(at), end, it->second.prot)) return false;
     at = end;
   }
   return true;

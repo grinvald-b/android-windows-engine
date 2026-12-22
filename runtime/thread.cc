@@ -16,6 +16,7 @@ DWORD WINAPI Run(void* argument) {
   Thread* t = static_cast<Thread*>(argument);
   TlsSetValue(kSlotThread, t);
   TlsSetValue(kSlotGsBase, reinterpret_cast<void*>(t->gs_base));
+  TlsSetValue(kSlotFsBase, reinterpret_cast<void*>(t->fs_base));
   EnterGuest(t);
 }
 }  // namespace
@@ -27,7 +28,7 @@ void ThreadsInit() {
   for (;;) {
     DWORD slot = TlsAlloc();
     if (slot == TLS_OUT_OF_INDEXES || slot > kSlotTemp2) Die("thread slots are taken");
-    if (slot < kSlotThread) taken[n++] = slot;
+    if (slot < kSlotFsBase) taken[n++] = slot;
     if (slot == kSlotTemp2) break;
   }
   while (n > 0) TlsFree(taken[--n]);
@@ -128,6 +129,10 @@ void ExitAll(int code) {
   for (;;) Sleep(INFINITE);
 }
 
+void SetFsBase(Thread* t, uint64_t base) {
+  t->fs_base = base;
+  TlsSetValue(kSlotFsBase, reinterpret_cast<void*>(base));
+}
 void SetGsBase(Thread* t, uint64_t base) {
   t->gs_base = base;
   TlsSetValue(kSlotGsBase, reinterpret_cast<void*>(base));
