@@ -1,17 +1,19 @@
-name: window
+name: app
 on:
   push:
-    branches: [window]
+    paths: ['framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/window.ps1', 'compat/utf8.*', '.github/workflows/app.yml']
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: window
+  group: app-${{ github.ref }}
   cancel-in-progress: true
 defaults:
   run:
     shell: bash
 env:
-  STEPS: --verbose /data/hello.apk shot=/data/1.png tap=200,177 shot=/data/2.png tap=200,245 type=שלום123 shot=/data/3.png size=640x480 shot=/data/4.png size=400x720 tap=200,222 shot=/data/5.png quit
+  STEPS: /data/hello.apk shot=/data/1.png tap=200,177 shot=/data/2.png tap=200,245 type=שלום123 shot=/data/3.png size=640x480 shot=/data/4.png size=400x720 tap=200,222 shot=/data/5.png quit
 jobs:
   exe:
     runs-on: ubuntu-24.04
@@ -96,10 +98,14 @@ jobs:
           sudo python3 tools/logd.py root/dev/socket/logdw > log.txt 2>&1 &
           sleep 1
           boot=$(cat root/system/etc/boot_class_path.txt):/system/framework/engine.jar
-          time LIMIT_SIGNAL=SEGV LIMIT=15 bash tools/run_on_linux.sh root /apex/com.android.art/bin/dalvikvm64 "-Xbootclasspath:$boot" "-Xbootclasspath-locations:$boot" -Xusejit:false -Ximage:/none -Xmx512m engine.Main $STEPS > out.txt 2>&1 || echo "exit $?"
-          grep -v '^$' out.txt | cut -c1-600 | head -120
-          echo ==== log; grep -v '^[VD] \|^runtime.cc\|: runtime.cc:\|hiddenapi: \|setting boot class path' log.txt | grep -v 'Settings: \|ActivityThread: Failed to find prov\|Cmdline\|DEBUG:     r\|DEBUG: \*\*\*\|art_quick\|nterp_helper\|libart.so' | cut -c1-400 | uniq | head -170
-          for f in root/data/*.png; do echo "PNG $f $(base64 -w0 "$f")"; done
+          code=0
+          LIMIT_SIGNAL=SEGV LIMIT=40 bash tools/run_on_linux.sh root /apex/com.android.art/bin/dalvikvm64 "-Xbootclasspath:$boot" "-Xbootclasspath-locations:$boot" -Xusejit:false -Ximage:/none -Xmx512m engine.Main --verbose $STEPS > out.txt 2>&1 || code=$?
+          grep -v '^$' out.txt | cut -c1-600 | head -150
+          echo ==== log; grep -v '^[VD] \|^runtime.cc\|: runtime.cc:\|hiddenapi: \|setting boot class path\|RippleDrawable' log.txt | cut -c1-400 | uniq | head -170
+          mkdir -p expected; cp root/data/*.png expected/; echo "$STEPS" > expected/steps.txt
+          exit $code
+      - uses: actions/upload-artifact@v7
+        with: {name: expected, path: expected, retention-days: 7}
   windows:
     needs: [exe, linux]
     runs-on: windows-2025
@@ -124,19 +130,25 @@ jobs:
           mkdir -p 'תיקייה שלי/root'
           time tar -C 'תיקייה שלי/root' -xzf packed/root.tar.gz 2> /dev/null || true
           cp -r overlay/. 'תיקייה שלי/root/'; cp android-run.exe 'תיקייה שלי/'; ls 'תיקייה שלי/root'
-      - name: Run
-        run: |
-          cd 'תיקייה שלי'
-          boot=$(cat root/system/etc/boot_class_path.txt):/system/framework/engine.jar
-          export ANDROID_RUN_LOG=1
-          time timeout -k 5 60 ./android-run.exe root /apex/com.android.art/bin/dalvikvm64 "-Xbootclasspath:$boot" "-Xbootclasspath-locations:$boot" -Xusejit:false -Ximage:/none -Xmx512m engine.Main $STEPS > ../out.txt 2>&1 || echo "exit $?"
-          grep -v '^$' ../out.txt | grep -v '^[VD]/\|hiddenapi: \|setting boot class path' | cut -c1-500 | uniq | head -200
-          for f in root/data/*.png; do echo "PNG $f $(base64 -w0 "$f")"; done
-      - name: Window
+      - uses: actions/download-artifact@v8
+        with: {name: expected, path: expected}
+      - name: The same pictures as on Linux
+        shell: pwsh
+        run: ./tests/app.ps1 'תיקייה שלי/android-run.exe' 'תיקייה שלי/root' expected pictures
+      - name: In a window
+        if: success() || failure()
         shell: pwsh
         run: |
-          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Continue
-          ./tests/window.ps1 'תיקייה שלי/android-run.exe' 'תיקייה שלי/root' 'תיקייה שלי/root/data' pictures
-          $code = $LASTEXITCODE
-          Get-ChildItem pictures/*.png | ForEach-Object { "PNG root/$($_.Name) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($_)) }
-          exit $code
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force | Out-Null
+          ./tests/window.ps1 'תיקייה שלי/android-run.exe' 'תיקייה שלי/root' expected pictures/large
+          exit $LASTEXITCODE
+      - name: On a small screen
+        if: success() || failure()
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1024 -Height 768 -Force | Out-Null
+          ./tests/window.ps1 'תיקייה שלי/android-run.exe' 'תיקייה שלי/root' expected pictures/small
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v7
+        if: success() || failure()
+        with: {name: pictures, path: pictures, retention-days: 14}

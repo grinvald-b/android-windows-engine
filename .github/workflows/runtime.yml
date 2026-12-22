@@ -1,8 +1,7 @@
 name: runtime
 on:
   push:
-    branches: [main]
-    paths: ['runtime/**', 'tools/**', 'tests/**', 'compat/utf8.*', '.github/workflows/runtime.yml']
+    paths: ['runtime/**', 'tools/**', 'tests/**', '!tests/app/**', '!tests/app.ps1', '!tests/window.ps1', 'compat/utf8.*', '.github/workflows/runtime.yml']
   pull_request:
   workflow_dispatch:
 permissions:
