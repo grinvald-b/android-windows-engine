@@ -11,6 +11,7 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ProviderInfoList;
+import android.content.pm.SystemFeaturesCache;
 import android.content.res.CompatibilityInfo;
 import android.content.res.Configuration;
 import android.os.Binder;
@@ -33,6 +34,8 @@ final class Activities {
 
     Activities(Packages packages) {
         mPackages = packages;
+        mShared.writeSystemFeaturesCache(new SystemFeaturesCache(Packages.features()).getSdkFeatureVersions());
+        mShared.setCurrentAnimatorScale(1);
     }
 
     // IActivityManager

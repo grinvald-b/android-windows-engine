@@ -6,6 +6,7 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.FeatureInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageParser;
@@ -21,11 +22,16 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 /** The package manager, for one app. */
 final class Packages {
     private static final int EVERYTHING = PackageManager.GET_META_DATA
             | PackageManager.GET_SHARED_LIBRARY_FILES | PackageManager.MATCH_DISABLED_COMPONENTS;
+    /** What this phone has.  Hardware that is not here must not be named. */
+    private static final Set<String> sFeatures = Set.of(PackageManager.FEATURE_TOUCHSCREEN,
+            PackageManager.FEATURE_FAKETOUCH, PackageManager.FEATURE_SCREEN_PORTRAIT,
+            PackageManager.FEATURE_SCREEN_LANDSCAPE, PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT);
     final PackageParser.Package mPackage;
     final ApplicationInfo mApp;
 
@@ -67,6 +73,16 @@ final class Packages {
         SigningDetails details = ((ApkSignatureVerifier.SigningDetailsWithDigests) result.getResult()).signingDetails;
         mPackage.mSigningDetails = new PackageParser.SigningDetails(details.getSignatures(),
                 details.getSignatureSchemeVersion(), details.getPublicKeys(), details.getPastSigningCertificates());
+    }
+
+    static List<FeatureInfo> features() {
+        List<FeatureInfo> result = new ArrayList<>();
+        for (String name : sFeatures) {
+            FeatureInfo feature = new FeatureInfo();
+            feature.name = name;
+            result.add(feature);
+        }
+        return result;
     }
 
     /** The activity that the home screen opens. */
@@ -127,7 +143,6 @@ final class Packages {
     }
 
     boolean hasSystemFeature(String name, int version) {
-        return name.equals(PackageManager.FEATURE_TOUCHSCREEN) || name.equals(PackageManager.FEATURE_SCREEN_LANDSCAPE)
-                || name.equals(PackageManager.FEATURE_SCREEN_PORTRAIT) || name.equals(PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT);
+        return sFeatures.contains(name);
     }
 }
