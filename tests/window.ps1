@@ -125,11 +125,12 @@ try {
   $want = [Drawing.Bitmap]::new("$Steps/2.png")
   if ($picture.Height -eq $want.Height) { Check 'a click counts' (Test-Same $picture $want) }
 
-  $before = $picture
-  Click $w 200 245; [W]::Hebrew($w); Start-Sleep -Milliseconds 200
-  foreach ($k in 'AKUO'.ToCharArray()) { [W]::Key([byte]$k) }  # these keys type "shalom" in Hebrew
+  Click $w 200 245; [W]::Hebrew($w); $before = Wait-Quiet $w
+  foreach ($k in 'AKUO123'.ToCharArray()) { [W]::Key([byte]$k) }  # "shalom" in Hebrew, and numbers
   $picture = Wait-Quiet $w; Save $picture 'w3'
   Check 'the keyboard types' (-not (Test-Same $picture $before))
+  $want = [Drawing.Bitmap]::new("$Steps/3.png")
+  if ($picture.Height -eq $want.Height) { Check 'and in Hebrew' (Test-Same $picture $want) }
   $typed = $picture
   [W]::Key(65); [W]::Key(8)
   $picture = Wait-Quiet $w
@@ -168,7 +169,7 @@ try {
   Check 'closing ends the app' ($ended -and $process.ExitCode -eq 0) ('{0:n2} s, exit code {1}' -f $watch.Elapsed.TotalSeconds, $process.ExitCode)
 } finally {
   if (-not $process.HasExited) { $process.Kill() }
-  $text = $errors.Result -split "`n" | Where-Object { $_ -and $_ -notmatch '^[VD]/|hiddenapi|setting boot class path|not done' }
+  $text = $errors.Result -split "`n" | Where-Object { $_ -and $_ -notmatch '^[VD]/|hiddenapi|setting boot class path|not done|RippleDrawable' }
   '--- log'; ($text | Select-Object -First 90) -join "`n"
 }
 if ($failed) { "$failed failed"; exit 1 }

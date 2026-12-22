@@ -30,6 +30,8 @@ final class Hooks {
         Native.replaceSome(android.os.Process.class, Map.of("setArgV0Native", "Zero"));
         // Pictures in the memory of a graphics card, which a phone's driver makes.
         Native.replaceSome(android.graphics.HardwareRenderer.class, Map.of("preInitBufferAllocator", "Zero"));
+        // The way that Inputs reads the map loses its type, and then text fields take nothing.
+        Native.replaceSome(android.view.KeyCharacterMap.class, Map.of("nativeGetKeyboardType", "FullKeyboard"));
         Native.replaceAll(android.view.SurfaceControl.class, Map.of(
                 "nativeCreate", "NewId", "nativeCopyFromSurfaceControl", "First",
                 "nativeMirrorSurface", "NewId", "nativeCreateTransaction", "NewId"));

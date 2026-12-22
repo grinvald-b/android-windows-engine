@@ -19,6 +19,7 @@ static jclass g_hooks;
 // returned in one register, and floating point numbers in another.
 __attribute__((naked)) static void Zero(void) { __asm__("xorl %eax, %eax\nxorps %xmm0, %xmm0\nret"); }
 static jlong One(void) { return 1; }
+static jint FullKeyboard(void) { return 4; }  // KeyCharacterMap.FULL
 static jlong First(JNIEnv* env, jclass c, jlong first) { return first; }
 static jlong NewId(void) {
   static atomic_long next = 0x1000;
@@ -60,7 +61,7 @@ HOOK(Void, void, inputDisposed, "(J)V", (JNIEnv* env, jclass c, jlong r), r)
 
 static const struct { const char* name; void* function; } kFunctions[] = {
 #define F(name) {#name, (void*)name}
-    F(Zero), F(One), F(First), F(NewId), F(Finalizer), F(lockCanvas), F(unlockCanvas),
+    F(Zero), F(One), F(FullKeyboard), F(First), F(NewId), F(Finalizer), F(lockCanvas), F(unlockCanvas),
     F(surfaceWidth), F(surfaceHeight), F(queueSurface), F(queueUpdate), F(queueIsSame),
     F(frameReceiver), F(scheduleFrame), F(latestFrame), F(inputReceiver), F(inputDisposed),
 };

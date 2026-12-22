@@ -177,7 +177,8 @@ final class Activities {
         if (r != null) r.sizes = sizes;
     }
 
-    void activityStopped(IBinder token, Bundle state, PersistableBundle persistent, CharSequence description) {
+    void activityStopped(IBinder token, Bundle state, PersistableBundle persistent,
+            android.app.HandoffActivityData handoff, CharSequence description) {
         if (mClosing) Main.post(() -> System.exit(0));
     }
 
