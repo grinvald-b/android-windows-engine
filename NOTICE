@@ -1,0 +1,16 @@
+Android Engine for Windows
+
+This repository holds build files and tests written for this project. It does
+not contain Android source code: tools/fetch_aosp.sh downloads it from the
+Android Open Source Project at the commits listed in aosp.lock.
+
+Programs built here include code from:
+  Android Open Source Project (art, libbase, libziparchive, logging, core,
+  libnativehelper)                                        Apache License 2.0
+  zlib (Chromium/Android version)                         zlib / BSD licenses
+  fmtlib                                                  MIT License
+  tinyxml2                                                zlib License
+  LLVM libc++ and compiler-rt                 Apache 2.0 with LLVM exceptions
+  mingw-w64 runtime                                       ZPL 2.1 and others
+Each project's own license file, at the commit in aosp.lock, applies to it.
+Android is a trademark of Google LLC. This project is not affiliated with Google.

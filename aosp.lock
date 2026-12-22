@@ -1,0 +1,11 @@
+# project path | commit | tag android-17.0.0_r2
+platform/art 17abc0efe3aaf5bf18abc9de2c3c9d01f7af84d2
+platform/system/libbase fb6ac5c11eca32643491c8132575f33418d7f545
+platform/system/libziparchive 34d05374ccef9b94740886ba56a9c777dc757dc6
+platform/system/logging c9c510f8657ae7a57295409d3c24301122c4105b
+platform/system/core f27a8b52f9bf2b6c185c244ea0d7373df6ecfd8a
+platform/libnativehelper d4b8e830714808ebeb0fe57bb104fc3ce0da4842
+platform/external/fmtlib 5dee8ff258e6e40937ac6d2d09be79c55472fe66
+platform/external/tinyxml2 b36bcc562b3388f9df6aa70a85f9ef8b183f90ab
+platform/external/zlib e0436b83e21fce225a50a4c1327be6f7261d1076
+platform/external/googletest d4f8dfa84e60fc2e430fb5ab94e0f005f7732f44

@@ -1,0 +1,64 @@
+param([string]$Bin, [string]$Inputs)
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$exe = (Resolve-Path "$Bin/dexdump.exe").Path
+$in = (Resolve-Path $Inputs).Path
+$script:failed = 0
+
+function Test-Case([string]$Name, [scriptblock]$Body) {
+    try { & $Body; Write-Host "PASS  $Name" }
+    catch { $script:failed++; Write-Host "FAIL  $Name`n      $_" }
+}
+function Get-Dump([string]$Program, [string]$File) {
+    $text = & $Program -d $File 2>&1 | ForEach-Object { "$_" }
+    if ($LASTEXITCODE -ne 0) { throw "exit code $LASTEXITCODE`n$($text -join "`n")" }
+    # Skip the header lines, which hold the file's own path.
+    $text | Where-Object { $_ -notmatch '^(Processing|Opened) ' }
+}
+$expected = Get-Content "$in/expected.txt" -Encoding utf8 |
+    Where-Object { $_ -notmatch '^(Processing|Opened) ' }
+function Assert-Same($Actual) {
+    if (-not $Actual) { throw 'no output' }
+    $diff = Compare-Object @($expected) @($Actual) -SyncWindow 50
+    if ($diff) { throw "differs from Google's dexdump:`n$($diff | Select-Object -First 20 | Out-String)" }
+}
+
+$work = Join-Path ([IO.Path]::GetTempPath()) "engine-test-$PID"
+$hebrew = Join-Path $work 'תיקייה בעברית'
+$long = Join-Path $work ((1..6 | ForEach-Object { 'a' * 50 }) -join '\')
+[void](New-Item -ItemType Directory -Force $hebrew, $long)
+
+Test-Case 'reference output is not empty' { if (@($expected).Count -lt 20) { throw 'too short' } }
+Test-Case 'dex, same output as Google dexdump' { Assert-Same (Get-Dump $exe "$in/hello.dex") }
+Test-Case 'apk, same output as Google dexdump' { Assert-Same (Get-Dump $exe "$in/hello.apk") }
+Test-Case 'dex in a folder with a Hebrew name' {
+    Copy-Item "$in/hello.dex" "$hebrew/שלום.dex"
+    Assert-Same (Get-Dump $exe "$hebrew\שלום.dex")
+}
+Test-Case 'apk in a folder with a Hebrew name' {
+    Copy-Item "$in/hello.apk" "$hebrew/שלום.apk"
+    Assert-Same (Get-Dump $exe "$hebrew\שלום.apk")
+}
+Test-Case 'the program itself in a folder with a Hebrew name' {
+    Copy-Item $exe "$hebrew/dexdump.exe"
+    Assert-Same (Get-Dump "$hebrew\dexdump.exe" "$in/hello.dex")
+}
+Test-Case 'path longer than 260 characters' {
+    Copy-Item "$in/hello.dex" "$long/hello.dex"
+    Assert-Same (Get-Dump $exe "$long\hello.dex")
+}
+Test-Case 'truncated dex is refused without a crash' {
+    & $exe -d "$in/truncated.dex" *> $null
+    if ($LASTEXITCODE -eq 0) { throw 'was accepted' }
+    if ($LASTEXITCODE -lt 0 -or $LASTEXITCODE -gt 255) { throw ('crashed: 0x{0:X8}' -f $LASTEXITCODE) }
+}
+Test-Case 'missing file is refused without a crash' {
+    & $exe -d "$work\none.dex" *> $null
+    if ($LASTEXITCODE -eq 0) { throw 'was accepted' }
+    if ($LASTEXITCODE -lt 0 -or $LASTEXITCODE -gt 255) { throw ('crashed: 0x{0:X8}' -f $LASTEXITCODE) }
+}
+Remove-Item -Recurse -Force "\\?\$work" -ErrorAction SilentlyContinue
+if ($failed) { Write-Host "$failed failed"; exit 1 }
+Write-Host 'all passed'
+exit 0
