@@ -52,7 +52,7 @@ jobs:
         with:
           name: engine-windows-x64
           path: out
-          retention-days: 7
+          retention-days: 3
           if-no-files-found: error
   test-windows:
     needs: build

@@ -11,7 +11,9 @@
 #include <string.h>
 #include <windows.h>
 
+#include <atomic>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "base/mman.h"
@@ -116,6 +118,69 @@ static void Reservation() {
   EXPECT(State(begin) == MEM_FREE);
 }
 
+// Many threads mapping, splitting and freeing at once. Each checks that nobody
+// else touched its memory.
+static void Threads() {
+  std::atomic<int> errors = 0;
+  std::vector<std::thread> threads;
+  for (int id = 1; id <= 8; id++) {
+    threads.emplace_back([id, &errors] {
+      uint32_t random = static_cast<uint32_t>(id) * 2654435761u;
+      for (int i = 0; i < 2000; i++) {
+        random = random * 1664525u + 1013904223u;
+        const size_t pages = 1 + (random >> 8) % 40;
+        std::string error;
+        MemMap map =
+            MemMap::MapAnonymous("t", pages * 4096, PROT_READ | PROT_WRITE, false, &error);
+        if (!map.IsValid() || !AllZero(map.Begin(), map.Size())) {
+          errors++;
+          return;
+        }
+        memset(map.Begin(), id, map.Size());
+        if (pages > 1) map.SetSize((pages / 2) * 4096);
+        if (!map.Protect(PROT_READ)) errors++;
+        for (size_t at = 0; at < map.Size(); at += 512) {
+          if (map.Begin()[at] != id) errors++;
+        }
+      }
+    });
+  }
+  for (std::thread& thread : threads) thread.join();
+  std::string error = std::to_string(errors) + " errors";
+  EXPECT(errors == 0);
+}
+
+// Mapping a file again and again must not use up handles or addresses.
+static void NoLeaks(const char* path) {
+  std::string error;
+  int fd = _open(path, _O_CREAT | _O_TRUNC | _O_RDWR | _O_BINARY, 0600);
+  EXPECT(fd >= 0);
+  if (fd < 0) return;
+  std::vector<char> data(300 * 1024, 'x');
+  _write(fd, data.data(), static_cast<unsigned>(data.size()));
+  DWORD handles_before = 0;
+  DWORD handles_after = 0;
+  MEMORYSTATUSEX memory_before = {sizeof(MEMORYSTATUSEX)};
+  MEMORYSTATUSEX memory_after = {sizeof(MEMORYSTATUSEX)};
+  GetProcessHandleCount(GetCurrentProcess(), &handles_before);
+  GlobalMemoryStatusEx(&memory_before);
+  for (int i = 0; i < 5000; i++) {
+    MemMap map = MemMap::MapFile(100000, PROT_READ, MAP_PRIVATE, fd, 4096 * (i % 40), false,
+                                 path, &error);
+    if (!map.IsValid() || map.Begin()[99999] != 'x') {
+      EXPECT(!"mapping failed");
+      break;
+    }
+  }
+  GetProcessHandleCount(GetCurrentProcess(), &handles_after);
+  GlobalMemoryStatusEx(&memory_after);
+  EXPECT(handles_after <= handles_before + 5);
+  EXPECT(memory_before.ullAvailVirtual - memory_after.ullAvailVirtual < 16 * 1024 * 1024 ||
+         memory_after.ullAvailVirtual > memory_before.ullAvailVirtual);
+  _close(fd);
+  remove(path);
+}
+
 static void File(const char* path) {
   std::string error;
   std::vector<uint8_t> data(200 * 1024 + 123);
@@ -189,7 +254,10 @@ int main(int argc, char** argv) {
   Protect();
   Shrink();
   Reservation();
-  File(argc > 1 ? argv[1] : "mem_map_test.tmp");
+  const char* path = argc > 1 ? argv[1] : "mem_map_test.tmp";
+  File(path);
+  NoLeaks(path);
+  Threads();
   printf(failures == 0 ? "ok\n" : "%d failed\n", failures);
   return failures == 0 ? 0 : 1;
 }
