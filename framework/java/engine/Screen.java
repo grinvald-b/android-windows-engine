@@ -110,7 +110,7 @@ final class Screen {
         for (IDisplayManagerCallback watcher : sWatchers) {
             try {
                 watcher.onDisplayEvent(Display.DEFAULT_DISPLAY, DisplayManagerGlobal.EVENT_DISPLAY_BASIC_CHANGED);
-            } catch (android.os.RemoteException e) {
+            } catch (Exception e) {
                 throw new IllegalStateException(e);  // it is in this process
             }
         }

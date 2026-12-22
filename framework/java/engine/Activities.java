@@ -148,7 +148,7 @@ final class Activities {
                 }
                 mApp.scheduleTransaction(transaction);
             }
-        } catch (android.os.RemoteException e) {
+        } catch (Exception e) {
             throw new IllegalStateException(e);  // the app is in this process
         }
         Main.post(Windows::tellSize);
@@ -166,7 +166,7 @@ final class Activities {
             ClientTransaction transaction = new ClientTransaction(mApp);
             transaction.addTransactionItem(new StopActivityItem(mRecords.get(mRecords.size() - 1).token));
             mApp.scheduleTransaction(transaction);
-        } catch (android.os.RemoteException e) {
+        } catch (Exception e) {
             throw new IllegalStateException(e);
         }
     }

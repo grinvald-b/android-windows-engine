@@ -227,7 +227,7 @@ final class Windows {
             fill(result, w, w.attrs, w.width, w.height, -1);
             try {
                 w.window.resized(result, true, false, android.view.Display.DEFAULT_DISPLAY, false, false);
-            } catch (android.os.RemoteException e) {
+            } catch (Exception e) {
                 throw new IllegalStateException(e);  // it is in this process
             }
         }
