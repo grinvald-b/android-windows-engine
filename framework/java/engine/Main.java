@@ -46,6 +46,12 @@ public final class Main {
         if (result != 0) throw new IllegalStateException("the native framework did not start: " + result);
         step("native framework");
         Looper.prepareMainLooper();
+        // TODO: tell the person, in a window of ours.
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
+            System.err.println("engine: the app stopped, thread " + thread.getName());
+            error.printStackTrace();
+            Runtime.getRuntime().halt(1);
+        });
         sHandler = new Handler(Looper.getMainLooper());
         if (window) Desktop.open();
         Hooks.install();
@@ -62,6 +68,7 @@ public final class Main {
         Services.add("android.app.IActivityTaskManager", activities);
         Services.add("android.app.IAlarmManager", new Broadcasts.Alarms());
         Services.add("android.app.INotificationManager", new Notices());
+        Services.add("android.os.storage.IStorageManager", new Storage());
         Services.add("android.permission.IPermissionManager", new Permissions());
         Services.add("android.app.IActivityClientController", activities);
         Services.add("android.hardware.input.IInputManager", new Inputs());
