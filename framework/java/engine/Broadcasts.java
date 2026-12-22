@@ -207,18 +207,15 @@ final class Broadcasts {
                 : new Intent(sender.intents[sender.intents.length - 1]);
         if (more != null && (sender.flags & PendingIntent.FLAG_IMMUTABLE) == 0) intent.fillIn(more, 0);
         String of = type != null ? type : sender.types == null ? null : sender.types[sender.types.length - 1];
-        switch (sender.kind) {
-            case ActivityManager.INTENT_SENDER_BROADCAST:
-                send(intent, of, finished, code, null, null);
-                return 0;
-            case ActivityManager.INTENT_SENDER_ACTIVITY:
-                return Activities.sThis.start(null, intent, of, null, null, -1);
-            case ActivityManager.INTENT_SENDER_ACTIVITY_RESULT:
-                Activities.sThis.giveResult(sender.from, sender.who, sender.request, code, intent);
-                break;
-            default:
-                Workers.sThis.startService(null, intent, of, false, null, null, 0);
-                break;
+        if (sender.kind == ActivityManager.INTENT_SENDER_BROADCAST) {
+            send(intent, of, finished, code, null, null);
+            return 0;
+        } else if (sender.kind == ActivityManager.INTENT_SENDER_ACTIVITY) {
+            return Activities.sThis.start(null, intent, of, null, null, -1);
+        } else if (sender.kind == ActivityManager.INTENT_SENDER_ACTIVITY_RESULT) {
+            Activities.sThis.giveResult(sender.from, sender.who, sender.request, code, intent);
+        } else {
+            Workers.sThis.startService(null, intent, of, false, null, null, 0);
         }
         if (finished != null) finished.performReceive(intent, 0, null, null, false, false, 0);
         return 0;

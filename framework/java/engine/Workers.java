@@ -88,7 +88,7 @@ final class Workers {
         worker.started = true;
         List<ServiceStartArgs> list = new ArrayList<>();
         list.add(new ServiceStartArgs(false, ++worker.lastStart, 0, new Intent(intent)));
-        Activities.app().scheduleServiceArgs(worker.token, new ParceledListSlice<>(list));
+        Activities.app().scheduleServiceArgs(worker.token, new ParceledListSlice(list));
         return worker.name;
     }
 

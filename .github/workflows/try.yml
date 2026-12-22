@@ -34,10 +34,17 @@ jobs:
           sudo mkdir -p root/dev/binderfs && sudo mount --bind /dev/binderfs root/dev/binderfs
           sudo chmod 666 /dev/binderfs/binder; sudo ln -sfn binderfs/binder root/dev/binder
       - name: Build
+        run: bash framework/build.sh root
+      - id: apps
+        uses: actions/cache@v6
+        with:
+          path: apps
+          key: apps-${{ hashFiles('tests/apps.txt', 'tests/fetch_apps.py') }}
+      - name: Apps
         run: |
-          bash framework/build.sh root
+          [ -d apps ] || python3 tests/fetch_apps.py tests/apps.txt apps
           sudo mkdir -p root/data/apps; sudo chmod 777 root/data root/data/apps
-          python3 tests/fetch_apps.py tests/apps.txt root/data/apps
+          cp apps/*.apk root/data/apps
       - name: Run
         run: |
           boot=$(cat root/system/etc/boot_class_path.txt):/system/framework/engine.jar

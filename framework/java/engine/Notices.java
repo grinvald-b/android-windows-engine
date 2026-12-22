@@ -121,7 +121,7 @@ final class Notices {
             int display, ITransientNotificationCallback callback) {
         Application app = ActivityThread.currentApplication();
         if (app == null) return false;
-        WindowManager windows = app.getSystemService(WindowManager.class);
+        WindowManager windows = (WindowManager) app.getSystemService("window");
         View[] view = new View[1];
         show(() -> {
             view[0] = ToastPresenter.getTextToastView(app, text);
