@@ -77,6 +77,8 @@ JNIEXPORT void JNICALL Java_engine_Native_replace(JNIEnv* env, jclass c, jclass 
   (*env)->ReleaseStringUTFChars(env, function, f);
 }
 
+JNIEXPORT jlong JNICALL Java_engine_Native_nothing(JNIEnv* env, jclass c) { return Finalizer(); }
+
 JNIEXPORT jint JNICALL Java_engine_Native_start(JNIEnv* env, jclass c) {
   g_hooks = (*env)->NewGlobalRef(env, (*env)->FindClass(env, "engine/Hooks"));
   void* runtime = dlopen("libandroid_runtime.so", RTLD_NOW | RTLD_GLOBAL);
