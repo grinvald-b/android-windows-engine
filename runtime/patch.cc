@@ -169,6 +169,17 @@ uint8_t* GsStub(const uint8_t* p, const Insn& in, uint64_t after) {
   return e.Place(after);
 }
 
+// Android's code looks for the end of the stack 8 KiB ahead, by reading there:
+// test [rsp - 8192], rax.  That leaves too little for Windows, which reports
+// the fault on the same stack and ends the process at once if it cannot.  So
+// it looks 32 KiB ahead, and is told about 8.
+constexpr int32_t kProbe = -0x2000, kLongProbe = -0x8000;
+
+bool IsProbe(const uint8_t* opcode, int32_t distance) {
+  return opcode[0] == 0x85 && opcode[1] == 0x84 && opcode[2] == 0x24 &&
+         memcmp(opcode + 3, &distance, 4) == 0;
+}
+
 void Jump(uint8_t* at, uint8_t opcode, const uint8_t* target) {
   at[0] = opcode;
   const int32_t relative = static_cast<int32_t>(target - (at + 5));
@@ -180,7 +191,7 @@ void Jump(uint8_t* at, uint8_t opcode, const uint8_t* target) {
 void PatchCode(uint8_t* code, uint64_t size) {
   static const uint8_t kTrap[] = {0x0F, 0x0B};  // ud2
   Lock lock(&g_lock);
-  unsigned syscalls = 0, gs = 0, failed = 0;
+  unsigned syscalls = 0, gs = 0, probes = 0, failed = 0;
   uint64_t previous_mov = 0;
   // (The reader is past an instruction before that is changed.)
   CodeReader reader(code, size, reinterpret_cast<uint64_t>(code));
@@ -199,6 +210,10 @@ void PatchCode(uint8_t* code, uint64_t size) {
         Jump(p - 5, 0xE9, SyscallStub(after, true, number));
       }
       syscalls++;
+    } else if (in.map == 0 && in.opcode == 0x85 && in.disp_size == 4 && in.segment == 0 &&
+               IsProbe(p + in.opcode_at, kProbe)) {
+      memcpy(p + in.disp_at, &kLongProbe, 4);
+      probes++;
     } else if (in.segment == 0x65 && in.modrm_at != 0 && in.opcode != 0x8D) {
       uint8_t* stub = GsStub(p, in, after);
       if (stub == nullptr) {
@@ -221,8 +236,8 @@ void PatchCode(uint8_t* code, uint64_t size) {
     if (in.length == 5 && in.opcode == 0xB8 && in.map == 0) previous_mov = address;
   }
   if (g_verbose > 1 || failed) {
-    Log("code at %p, %llu bytes: %u system calls, %u gs operands, %u not handled", code, size,
-        syscalls, gs, failed);
+    Log("code at %p, %llu bytes: %u system calls, %u gs operands, %u probes, %u not handled", code,
+        size, syscalls, gs, probes, failed);
   }
 }
 
@@ -235,4 +250,11 @@ uint64_t FindStub(uint64_t address) {
   Lock lock(&g_lock);
   auto it = g_sites.find(address);
   return it == g_sites.end() ? 0 : it->second;
+}
+
+uint64_t ProbeAddress(uint64_t rip, uint64_t address) {
+  if (!Usable(rip, 8, kProtRead)) return address;
+  const uint8_t* p = reinterpret_cast<const uint8_t*>(rip);
+  if ((p[0] & 0xF0) == 0x40) p++;
+  return IsProbe(p, kLongProbe) ? address - kLongProbe + kProbe : address;
 }

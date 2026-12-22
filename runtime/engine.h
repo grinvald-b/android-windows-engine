@@ -144,6 +144,9 @@ void PatchCode(uint8_t* code, uint64_t size);
 void ForgetPatches(uint64_t start, uint64_t end);
 // The replacement for an instruction that was too short for a jump, or 0.
 uint64_t FindStub(uint64_t address);
+// If the instruction at `rip` is a changed stack probe, the address that the
+// program expects to see for it; or else `address`.
+uint64_t ProbeAddress(uint64_t rip, uint64_t address);
 
 // Thread slots that are used by generated code: gs:[0x1480 + 8 * index].
 enum { kSlotThread = 60, kSlotGsBase = 61, kSlotTemp1 = 62, kSlotTemp2 = 63 };

@@ -162,6 +162,7 @@ LONG CALLBACK OnException(EXCEPTION_POINTERS* e) {
         if (kind != 8 && IsGuest(c->Rip)) return EXCEPTION_CONTINUE_EXECUTION;
       }
       if (HandleFault(address, access)) return EXCEPTION_CONTINUE_EXECUTION;
+      if (kind == 0) address = ProbeAddress(c->Rip, address);
       signal = kSigSegv;
       code = IsGuest(address) ? 2 : 1;  // SEGV_ACCERR, SEGV_MAPERR
       trap = 14;

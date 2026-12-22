@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Runs programs.txt with android-run.exe and compares with the output on Linux.
-param([string]$Exe, [string]$Root, [string]$Expected, [int]$Limit = 40, [int]$Repeat = 8)
+param([string]$Exe, [string]$Root, [string]$Expected, [int]$Limit = 40, [int]$Repeat = 10)
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $Exe = Resolve-Path $Exe; $Root = Resolve-Path $Root; $Expected = Resolve-Path $Expected
 $boot = (Get-Content "$Expected/boot_class_path.txt" -Raw).Trim()
@@ -53,7 +53,10 @@ foreach ($p in $programs) {
 }
 $good = $programs | Where-Object { $_.Name -notin $bad -and $_.Name -notlike '*files' }
 $start = ${function:Start-Android}.ToString()
-$results = 1..$Repeat | ForEach-Object { $good } | ForEach-Object -ThrottleLimit 4 -Parallel {
+# The two that depend most on the moment run five times as often.
+$again = @(1..$Repeat | ForEach-Object { $good }) +
+         @(1..(4 * $Repeat) | ForEach-Object { $good | Where-Object Name -in 'nterp-errors', 'nterp-threads' })
+$results = $again | ForEach-Object -ThrottleLimit 4 -Parallel {
   $Exe = $using:Exe; $Root = $using:Root; $Limit = $using:Limit
   ${function:Start-Android} = $using:start
   $r = Start-Android $_.Words
