@@ -215,6 +215,8 @@ int64_t ReadLink(int dir, const std::string& path, std::string* out);
 int64_t MakeDir(int dir, const std::string& path);
 int64_t RemovePath(int dir, const std::string& path, bool directory);
 int64_t RenamePath(int from_dir, const std::string& from, int to_dir, const std::string& to);
+int64_t ChangeMode(int dir, const std::string& name, uint32_t mode);
+int64_t AccessPath(int dir, const std::string& name, int wanted);  // R_OK, W_OK, X_OK
 int64_t ChangeDir(const std::string& path);
 std::string CurrentDir();
 FileRef NewPipeEnd(FileRef* other);

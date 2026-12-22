@@ -146,6 +146,7 @@ final class Installer {
 
     private static void copy(String from, File to) throws IOException {
         Files.copy(new File(from).toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        to.setReadOnly();  // Android does not run code from a file that the app could change
     }
 
     static void remove(File what) {

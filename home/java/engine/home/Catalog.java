@@ -75,6 +75,13 @@ final class Catalog {
             return path.isEmpty() ? null : catalog.repo + path;
         }
 
+        /** The addresses of a field that has several. */
+        List<String> urls(String field) {
+            List<String> result = new ArrayList<>();
+            for (String path : get(field).split(",")) if (!path.isEmpty()) result.add(catalog.repo + path);
+            return result;
+        }
+
         boolean in(Group group) {
             for (String one : get("categories").split(",")) for (String word : group.words) {
                 if (one.contains(word)) return true;

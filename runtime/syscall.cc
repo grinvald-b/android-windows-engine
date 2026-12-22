@@ -320,9 +320,9 @@ int64_t Dispatch(Thread* t) {
     case 20: return TransferV(fd, b, c, -1, true);
     case 295: return TransferV(fd, b, c, d, false);
     case 296: return TransferV(fd, b, c, d, true);
-    case 21: return ReadString(a, &path) ? StatPath(-100, path, true, &s) : -kEFAULT;
+    case 21: return ReadString(a, &path) ? AccessPath(-100, path, static_cast<int>(b)) : -kEFAULT;
     case 269:
-    case 439: return ReadString(b, &path) ? StatPath(fd, path, true, &s) : -kEFAULT;
+    case 439: return ReadString(b, &path) ? AccessPath(fd, path, static_cast<int>(c)) : -kEFAULT;
     case 22:
     case 293: {
       file = NewPipeEnd(&file2);
@@ -405,7 +405,15 @@ int64_t Dispatch(Thread* t) {
     case 263: return ReadString(b, &path) ? RemovePath(fd, path, c & 0x200) : -kEFAULT;
     case 89: return ReadString(a, &path) ? PutLink(-100, path, b, c) : -kEFAULT;
     case 267: return ReadString(b, &path) ? PutLink(fd, path, c, d) : -kEFAULT;
-    case 90: case 91: case 92: case 93: case 94: case 260: case 268: case 280: return 0;
+    case 90: return ReadString(a, &path) ? ChangeMode(-100, path, static_cast<uint32_t>(b)) : -kEFAULT;
+    case 91: {
+      FileRef f = GetFile(fd);
+      if (f == nullptr) return -kEBADF;
+      return f->Handle() != nullptr && f->path[0] == '/' ? ChangeMode(-100, f->path, static_cast<uint32_t>(b)) : 0;
+    }
+    case 268:
+    case 452: return ReadString(b, &path) ? ChangeMode(fd, path, static_cast<uint32_t>(c)) : -kEFAULT;
+    case 92: case 93: case 94: case 260: case 280: return 0;
     case 95: return 022;
     case 96: {
       const uint64_t now = Nanoseconds(0);

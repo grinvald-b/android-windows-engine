@@ -129,6 +129,7 @@ int64_t StatHandle(HANDLE h, const std::string& path, Stat* s) {
   s->nlink = 1;
   const bool directory = i.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY;
   s->mode = ModeOf(path, directory);
+  if (!directory && (i.dwFileAttributes & FILE_ATTRIBUTE_READONLY)) s->mode &= ~0222;
   s->size = directory ? 4096 : static_cast<uint64_t>(i.nFileSizeHigh) << 32 | i.nFileSizeLow;
   s->blksize = 4096;
   s->blocks = (s->size + 511) / 512;
@@ -987,6 +988,13 @@ int64_t MakeDir(int dir, const std::string& name) {
   return CreateDirectoryW(HostPath(path).c_str(), nullptr) ? 0 : LastError();
 }
 
+static bool SetWritable(const std::wstring& host) {
+  const DWORD now = GetFileAttributesW(host.c_str());
+  if (now == INVALID_FILE_ATTRIBUTES || !(now & FILE_ATTRIBUTE_READONLY)) return false;
+  const DWORD want = now & ~FILE_ATTRIBUTE_READONLY;
+  return SetFileAttributesW(host.c_str(), want ? want : FILE_ATTRIBUTE_NORMAL);
+}
+
 int64_t RemovePath(int dir, const std::string& name, bool directory) {
   std::string path;
   if (int64_t e = Resolve(dir, name, false, &path)) return e;
@@ -995,16 +1003,54 @@ int64_t RemovePath(int dir, const std::string& name, bool directory) {
     if (!directory && g_links.erase(path)) return 0;
   }
   const std::wstring host = HostPath(path);
-  return (directory ? RemoveDirectoryW(host.c_str()) : DeleteFileW(host.c_str())) ? 0 : LastError();
+  if (directory) return RemoveDirectoryW(host.c_str()) ? 0 : LastError();
+  if (DeleteFileW(host.c_str())) return 0;
+  // In Linux the rights of the folder count here, and not those of the file.
+  const DWORD error = GetLastError();
+  if (error == ERROR_ACCESS_DENIED && SetWritable(host) && DeleteFileW(host.c_str())) return 0;
+  SetLastError(error);
+  return LastError();
 }
 
 int64_t RenamePath(int from_dir, const std::string& from, int to_dir, const std::string& to) {
   std::string a, b;
   if (int64_t e = Resolve(from_dir, from, false, &a)) return e;
   if (int64_t e = Resolve(to_dir, to, false, &b)) return e;
-  return MoveFileExW(HostPath(a).c_str(), HostPath(b).c_str(), MOVEFILE_REPLACE_EXISTING)
+  const std::wstring host_a = HostPath(a), host_b = HostPath(b);
+  if (MoveFileExW(host_a.c_str(), host_b.c_str(), MOVEFILE_REPLACE_EXISTING)) return 0;
+  const DWORD error = GetLastError();
+  if (error == ERROR_ACCESS_DENIED && SetWritable(host_b) &&
+      MoveFileExW(host_a.c_str(), host_b.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+    return 0;
+  }
+  SetLastError(error);
+  return LastError();
+}
+
+// Of the rights of a file, Windows keeps one: whether it can be written.
+int64_t ChangeMode(int dir, const std::string& name, uint32_t mode) {
+  std::string path;
+  if (int64_t e = Resolve(dir, name, true, &path)) return e;
+  if (path.compare(0, 5, "/dev/") == 0 || path.compare(0, 6, "/proc/") == 0) return 0;
+  const std::wstring host = HostPath(path);
+  const DWORD now = GetFileAttributesW(host.c_str());
+  if (now == INVALID_FILE_ATTRIBUTES) return LastError();
+  if (now & FILE_ATTRIBUTE_DIRECTORY) return 0;
+  const DWORD want = mode & 0222 ? now & ~FILE_ATTRIBUTE_READONLY : now | FILE_ATTRIBUTE_READONLY;
+  return want == now || SetFileAttributesW(host.c_str(), want ? want : FILE_ATTRIBUTE_NORMAL)
              ? 0
              : LastError();
+}
+
+int64_t AccessPath(int dir, const std::string& name, int wanted) {
+  Stat s;
+  if (int64_t e = StatPath(dir, name, true, &s)) return e;
+  if (!(wanted & 2) || (s.mode & 0170000) != kReg) return 0;
+  std::string path;
+  Resolve(dir, name, true, &path);
+  // The parts of Android belong to its root user.
+  const bool system = path.compare(0, 8, "/system/") == 0 || path.compare(0, 6, "/apex/") == 0;
+  return system || !(s.mode & 0222) ? -kEACCES : 0;
 }
 
 int64_t ChangeDir(const std::string& name) {
