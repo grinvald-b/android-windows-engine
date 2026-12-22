@@ -34,13 +34,6 @@ jobs:
             root
             stubs.jar
           key: ${{ steps.cache.outputs.cache-primary-key }}
-      - name: Classes
-        run: |
-          javap -p -cp stubs.jar android.content.pm.PackageParser | grep -i 'generate\|public.* parse\|collectCert'
-          javap -p -cp stubs.jar android.app.servertransaction.LaunchActivityItem android.app.servertransaction.ResumeActivityItem android.view.WindowRelayoutResult android.view.WindowLayout | grep '('
-          javap -p -cp stubs.jar android.view.IWindowSession android.view.IWindow
-          javap -p -cp stubs.jar android.view.InputEventReceiver android.view.DisplayEventReceiver android.graphics.BLASTBufferQueue android.view.InputChannel| grep 'native\|dispatch\|on.*Event\|class'
-          javap -p -cp stubs.jar android.view.Surface | grep native
       - name: Build
         run: |
           bash framework/build.sh root

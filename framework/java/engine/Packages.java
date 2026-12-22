@@ -6,11 +6,11 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
-import android.content.pm.FrameworkPackageUserState;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageParser;
 import android.content.pm.ProviderInfo;
+import android.content.pm.pkg.FrameworkPackageUserState;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -39,7 +39,7 @@ final class Packages {
         if (app.processName == null) app.processName = app.packageName;
         // There is no graphics card behind the surface yet: draw in memory.
         app.flags &= ~ApplicationInfo.FLAG_HARDWARE_ACCELERATED;
-        for (PackageParser.Activity a : mPackage.activities) {
+        for (PackageParser.Activity a : (List<PackageParser.Activity>) mPackage.activities) {
             a.info.applicationInfo = app;
             a.info.flags &= ~ActivityInfo.FLAG_HARDWARE_ACCELERATED;
         }
@@ -51,7 +51,7 @@ final class Packages {
 
     /** The activity that the home screen opens. */
     ActivityInfo launcher() {
-        for (PackageParser.Activity a : mPackage.activities) {
+        for (PackageParser.Activity a : (List<PackageParser.Activity>) mPackage.activities) {
             for (PackageParser.ActivityIntentInfo filter : (List<PackageParser.ActivityIntentInfo>) a.intents) {
                 if (filter.hasAction(Intent.ACTION_MAIN) && filter.hasCategory(Intent.CATEGORY_LAUNCHER)) {
                     return PackageParser.generateActivityInfo(a, EVERYTHING, FrameworkPackageUserState.DEFAULT, 0);
@@ -63,7 +63,7 @@ final class Packages {
 
     List<ProviderInfo> providers() {
         List<ProviderInfo> result = new ArrayList<>();
-        for (PackageParser.Provider p : mPackage.providers) {
+        for (PackageParser.Provider p : (List<PackageParser.Provider>) mPackage.providers) {
             p.info.applicationInfo = mApp;
             result.add(PackageParser.generateProviderInfo(p, EVERYTHING, FrameworkPackageUserState.DEFAULT, 0));
         }
@@ -85,7 +85,7 @@ final class Packages {
     }
 
     ActivityInfo getActivityInfo(ComponentName name, long flags, int user) {
-        for (PackageParser.Activity a : mPackage.activities) {
+        for (PackageParser.Activity a : (List<PackageParser.Activity>) mPackage.activities) {
             if (a.info.name.equals(name.getClassName())) {
                 return PackageParser.generateActivityInfo(a, (int) flags | EVERYTHING,
                         FrameworkPackageUserState.DEFAULT, 0);

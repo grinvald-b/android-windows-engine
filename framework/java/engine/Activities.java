@@ -40,7 +40,7 @@ final class Activities {
                 ProviderInfoList.fromList(mPackages.providers()), null, null, null, null, null,
                 0, false, false, false, false, config, CompatibilityInfo.DEFAULT_COMPATIBILITY_INFO,
                 new HashMap<>(), new Bundle(), "unknown", null, null, new long[0], new long[0], new long[0],
-                false, null, null, now, SystemClock.uptimeMillis(), false);
+                false, null, null, now, SystemClock.uptimeMillis());
         ActivityInfo first = mPackages.launcher();
         if (first == null) throw new IllegalStateException("the app has no screen to open");
         Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)

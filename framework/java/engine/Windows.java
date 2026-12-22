@@ -23,7 +23,6 @@ import android.view.WindowLayout;
 import android.view.WindowManager;
 import android.view.WindowManagerGlobal;
 import android.view.WindowRelayoutResult;
-import android.window.AddWindowResult;
 import android.window.ClientWindowFrames;
 
 import java.lang.reflect.Method;
@@ -79,32 +78,46 @@ final class Windows {
 
     // ---------------------------------------------------------------- IWindowSession
     static final class Session {
-        AddWindowResult addToDisplayAsUser(IWindow window, WindowManager.LayoutParams attrs, int visibility,
-                int display, int user, int insets) {
+        int addToDisplayAsUser(IWindow window, WindowManager.LayoutParams attrs, int visibility, int display,
+                int user, int insets, InputChannel channel, WindowRelayoutResult result) {
             Window w = new Window();
             w.client = window.asBinder();
             w.window = window;
             w.attrs = new WindowManager.LayoutParams();
             w.attrs.copyFrom(attrs);
-            if ((attrs.inputFeatures & WindowManager.LayoutParams.INPUT_FEATURE_NO_INPUT_CHANNEL) == 0) {
-                w.channel = Native.make(InputChannel.class, 1L + sWindows.size());
-            }
+            w.channel = channel;
             synchronized (sWindows) {
                 int at = sWindows.size();
                 while (at > 0 && sWindows.get(at - 1).attrs.type > attrs.type && attrs.type < 1000) at--;
                 sWindows.add(at, w);
             }
-            WindowRelayoutResult result = new WindowRelayoutResult();
             fill(result, w, attrs, -1, -1, insets);
-            AddWindowResult added = Native.make(AddWindowResult.class);
-            added.inputChannel = w.channel;
-            added.relayoutResult = result;
-            added.inTouchMode = true;
-            added.appVisible = true;
-            return added;
+            return WindowManagerGlobal.ADD_FLAG_IN_TOUCH_MODE | WindowManagerGlobal.ADD_FLAG_APP_VISIBLE;
         }
 
         int relayout(IWindow window, WindowManager.LayoutParams attrs, int width, int height, int visibility,
+                int flags, int seq, int syncSeq, WindowRelayoutResult out, SurfaceControl surface) {
+            int result = 0;
+            if (visibility != View.VISIBLE) {
+                surface.release();
+            } else if (!surface.isValid()) {
+                surface.copyFrom(new SurfaceControl.Builder().setName("window").build(), "engine");
+                result = WindowManagerGlobal.RELAYOUT_RES_FIRST_TIME | WindowManagerGlobal.RELAYOUT_RES_SURFACE_CHANGED;
+            }
+            return result | relayout2(window, attrs, width, height, visibility, flags, seq, syncSeq, surface, out);
+        }
+
+        void relayoutAsync(IWindow window, WindowManager.LayoutParams attrs, int width, int height,
+                int visibility, int flags, int seq, int syncSeq) {
+            relayout2(window, attrs, width, height, visibility, flags, seq, syncSeq, null, new WindowRelayoutResult());
+        }
+
+        void relayoutAsync2(IWindow window, WindowManager.LayoutParams attrs, int width, int height,
+                int visibility, int flags, int seq, int syncSeq, SurfaceControl surface) {
+            relayout2(window, attrs, width, height, visibility, flags, seq, syncSeq, surface, new WindowRelayoutResult());
+        }
+
+        int relayout2(IWindow window, WindowManager.LayoutParams attrs, int width, int height, int visibility,
                 int flags, int seq, int syncSeq, SurfaceControl surface, WindowRelayoutResult out) {
             Window w = find(window.asBinder());
             if (w == null) return 0;
@@ -203,7 +216,7 @@ final class Windows {
         if (w == null || w.receiver == 0) return;
         Main.post(() -> {
             InputEventReceiver receiver = (InputEventReceiver) Hooks.receiver(w.receiver);
-            if (receiver != null) receiver.onFocusEvent(focus, View.FOCUS_DOWN);
+            if (receiver != null) receiver.onFocusEvent(focus);
         });
     }
 
