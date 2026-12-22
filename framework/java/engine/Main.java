@@ -59,7 +59,7 @@ public final class Main {
     }
 
     static void step(String what) {
-        if (sVerbose) System.err.println("engine: " + android.os.SystemClock.uptimeMillis() % 1000000 + " " + what);
+        if (sVerbose) System.err.println("engine: " + System.nanoTime() / 1000000 % 1000000 + " " + what);
     }
 
     // ---------------------------------------------------------------- steps, for tests
