@@ -49,6 +49,9 @@ public class Check {
     try (ObjectOutputStream o = new ObjectOutputStream(bytes)) { o.writeObject(new Point()); }
     Point p = (Point) new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray())).readObject();
     show("serialized", p.x + p.s);
+    java.security.MessageDigest sha = java.security.MessageDigest.getInstance("SHA-256");
+    show("sha256", new BigInteger(1, sha.digest("abc".getBytes())).toString(16));
+    show("provider", sha.getProvider().getName());
     SimpleDateFormat f = new SimpleDateFormat("EEEE d MMMM yyyy HH:mm", new Locale("he"));
     f.setTimeZone(TimeZone.getTimeZone("Asia/Jerusalem"));
     show("date", f.format(new Date(1782000000000L)));
