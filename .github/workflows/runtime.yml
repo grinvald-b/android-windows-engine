@@ -1,8 +1,9 @@
 name: runtime
 on:
   push:
-    branches: [main, probe]
+    branches: [main]
     paths: ['runtime/**', 'tools/**', 'tests/**', 'compat/utf8.*', '.github/workflows/runtime.yml']
+  pull_request:
   workflow_dispatch:
 permissions:
   contents: read
@@ -97,19 +98,3 @@ jobs:
       - name: Run
         shell: pwsh
         run: ./run_android.ps1 -Exe './תיקייה שלי/android-run.exe' -Root './תיקייה שלי/root' -Expected ./android/expected
-  cleanup:
-    if: github.ref == 'refs/heads/probe'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions: {actions: write}
-    env: {GH_TOKEN: '${{ github.token }}', R: '${{ github.repository }}'}
-    steps:
-      - name: Delete old artifacts
-        run: |
-          gh api --paginate "repos/$R/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.expired | not) | "\(.id) \(.name) \(.size_in_bytes) \(.workflow_run.id)"' |
-          while read -r id name size run; do
-            [ "$run" = "$GITHUB_RUN_ID" ] && continue
-            [ "$name" = engine-windows-x64 ] && continue
-            echo "$name $size"; gh api -X DELETE "repos/$R/actions/artifacts/$id"
-          done
-          echo left:; gh api "repos/$R/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.expired | not) | .name'

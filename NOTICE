@@ -12,5 +12,11 @@ Programs built here include code from:
   tinyxml2                                                zlib License
   LLVM libc++ and compiler-rt                 Apache 2.0 with LLVM exceptions
   mingw-w64 runtime                                       ZPL 2.1 and others
+
+android-run.exe holds no Android code.  The Android folder that it runs is made
+on the build machine from Google's SDK package system-images;android-37.0;default
+(AOSP).  It is used for tests only, and is neither in this repository nor
+published from it.
+
 Each project's own license file, at the commit in aosp.lock, applies to it.
 Android is a trademark of Google LLC. This project is not affiliated with Google.
