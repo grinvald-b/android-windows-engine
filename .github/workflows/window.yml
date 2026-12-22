@@ -50,7 +50,7 @@ jobs:
           boot=$(cat root/system/etc/boot_class_path.txt):/system/framework/engine.jar
           time LIMIT_SIGNAL=SEGV LIMIT=15 bash tools/run_on_linux.sh root /apex/com.android.art/bin/dalvikvm64 "-Xbootclasspath:$boot" "-Xbootclasspath-locations:$boot" -Xusejit:false -Ximage:/none -Xmx512m engine.Main --verbose /data/hello.apk shot=/data/1.png tap=200,170 shot=/data/2.png tap=200,220 shot=/data/3.png quit > out.txt 2>&1 || echo "exit $?"
           grep -v '^$' out.txt | cut -c1-600 | head -120
-          echo ==== log; grep -v '^[VD] \|^runtime.cc\|: runtime.cc:\|hiddenapi: \|setting boot class path' log.txt | grep -v 'Cmdline\|DEBUG:     r\|DEBUG: \*\*\*\|art_quick\|nterp_helper\|libart.so' | cut -c1-400 | uniq | head -170
+          echo ==== log; grep -v '^[VD] \|^runtime.cc\|: runtime.cc:\|hiddenapi: \|setting boot class path' log.txt | grep -v 'Settings: \|ActivityThread: Failed to find prov\|Cmdline\|DEBUG:     r\|DEBUG: \*\*\*\|art_quick\|nterp_helper\|libart.so' | cut -c1-400 | uniq | head -170
           nproc; free -h; df -h .
           mkdir shots; sudo cp root/data/*.png shots/ || true
       - uses: actions/upload-artifact@v7

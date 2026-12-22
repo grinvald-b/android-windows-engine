@@ -7,9 +7,12 @@ import android.app.IActivityClientController;
 import android.app.servertransaction.ClientTransaction;
 import android.app.servertransaction.LaunchActivityItem;
 import android.app.servertransaction.ResumeActivityItem;
+import android.app.ContentProviderHolder;
 import android.content.ComponentName;
+import android.content.IContentProvider;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.content.pm.ProviderInfo;
 import android.content.pm.ProviderInfoList;
 import android.content.pm.SystemFeaturesCache;
 import android.content.res.CompatibilityInfo;
@@ -23,12 +26,15 @@ import android.window.ActivityWindowInfo;
 import com.android.internal.os.ApplicationSharedMemory;
 
 import java.util.HashMap;
+import java.util.Map;
 
 /** The activity manager: starts the app and its activities. */
 final class Activities {
     private static final int TOP = 2;  // the process state of the app in front
     private final Packages mPackages;
     private IApplicationThread mApp;
+    private final Map<String, IContentProvider> mProviders =
+            Map.of("settings", Services.make(IContentProvider.class, new Store()));
     /** Small facts, such as clock offsets, that apps read without a call. */
     private final ApplicationSharedMemory mShared = ApplicationSharedMemory.create();
 
@@ -54,6 +60,20 @@ final class Activities {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .setComponent(new ComponentName(first.packageName, first.name));
         launch(first, intent);
+    }
+
+    ContentProviderHolder getContentProvider(IApplicationThread app, String caller, String name, int user,
+            boolean stable) {
+        IContentProvider provider = mProviders.get(name);
+        if (provider == null) return null;
+        ProviderInfo info = new ProviderInfo();
+        info.authority = name;
+        info.packageName = info.name = "android";
+        info.applicationInfo = mPackages.mApp;
+        ContentProviderHolder holder = new ContentProviderHolder(info);
+        holder.provider = provider;
+        holder.noReleaseNeeded = true;
+        return holder;
     }
 
     private void launch(ActivityInfo activity, Intent intent) throws Exception {

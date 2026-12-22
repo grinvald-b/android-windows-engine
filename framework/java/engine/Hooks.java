@@ -28,6 +28,8 @@ final class Hooks {
         sDispatch = Native.method(DisplayEventReceiver.class, "dispatchVsync", long.class, long.class, int.class);
         // It writes over the command line of a process that the zygote started.
         Native.replaceSome(android.os.Process.class, Map.of("setArgV0Native", "Zero"));
+        // Pictures in the memory of a graphics card, which a phone's driver makes.
+        Native.replaceSome(android.graphics.HardwareRenderer.class, Map.of("preInitBufferAllocator", "Zero"));
         Native.replaceAll(android.view.SurfaceControl.class, Map.of(
                 "nativeCreate", "NewId", "nativeCopyFromSurfaceControl", "First",
                 "nativeMirrorSurface", "NewId", "nativeCreateTransaction", "NewId"));
