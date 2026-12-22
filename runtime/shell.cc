@@ -91,6 +91,8 @@ int64_t OpenAddress(const std::string& address) {
 
 class Shell : public File {
  public:
+  int64_t Read(void*, uint64_t, int64_t) override { return 0; }
+
   int64_t Write(const void* data, uint64_t size, int64_t) override {
     if (size > 65536) return -kEINVAL;
     std::vector<std::string> request(1);

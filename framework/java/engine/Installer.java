@@ -351,11 +351,12 @@ final class Installer {
                 }), () -> done.accept(PackageInstaller.STATUS_FAILURE_ABORTED));
     }
 
-    private static void answer(IntentSender to, int session, int code, String name, String message) {
+    private static void answer(IntentSender to, int session, int code, String name, Exception error) {
         if (to == null) return;
         Intent more = new Intent().putExtra(PackageInstaller.EXTRA_SESSION_ID, session)
                 .putExtra(PackageInstaller.EXTRA_STATUS, code).putExtra(PackageInstaller.EXTRA_PACKAGE_NAME, name)
-                .putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, message);
+                .putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, error == null ? null : error.getMessage())
+                .putExtra("engine.words", error == null ? null : words(error));  // for our own store
         try {
             to.sendIntent(ActivityThread.currentApplication(), 0, more, null, null);
         } catch (Exception e) {
@@ -453,7 +454,7 @@ final class Installer {
             work(() -> install(folder, ours(by), (code, name, e) -> {
                 end();
                 watchers(w -> w.onSessionFinished(id, code == PackageInstaller.STATUS_SUCCESS));
-                answer(to, id, code, name, e == null ? null : e.getMessage());
+                answer(to, id, code, name, e);
             }));
         }
 

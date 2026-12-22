@@ -1,0 +1,245 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+package engine.home;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Outline;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
+import android.view.WindowInsets;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+/** The pieces that all screens are made of. */
+final class Ui {
+    static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+
+    static int dp(Context c, float n) {
+        return Math.round(n * c.getResources().getDisplayMetrics().density);
+    }
+
+    static Drawable round(Context c, int color, float radius) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(c, radius));
+        return d;
+    }
+
+    /** A background that shows a touch. */
+    static Drawable touch(Context c, int color, float radius) {
+        int wave = Color.alpha(color) < 40 ? 0x22808080 : c.getColor(R.color.accent) & 0xFFFFFF | 0x30000000;
+        return new RippleDrawable(ColorStateList.valueOf(wave), round(c, color, radius), round(c, Color.WHITE, radius));
+    }
+
+    static TextView text(Context c, CharSequence words, float size, int color) {
+        TextView t = new TextView(c);
+        t.setText(words);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        t.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        return t;
+    }
+
+    static TextView title(Context c, CharSequence words, float size) {
+        TextView t = text(c, words, size, c.getColor(R.color.text));
+        t.setTypeface(MEDIUM);
+        return t;
+    }
+
+    static TextView line(TextView t, int lines) {
+        t.setMaxLines(lines);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        return t;
+    }
+
+    static LinearLayout column(Context c) {
+        LinearLayout l = new LinearLayout(c);
+        l.setOrientation(LinearLayout.VERTICAL);
+        return l;
+    }
+
+    static LinearLayout row(Context c) {
+        LinearLayout l = new LinearLayout(c);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        return l;
+    }
+
+    static LinearLayout.LayoutParams wide() {
+        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    static LinearLayout.LayoutParams rest() {
+        return new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+    }
+
+    static LinearLayout.LayoutParams margin(LinearLayout.LayoutParams p, Context c, float start, float top, float end,
+            float bottom) {
+        p.setMarginStart(dp(c, start));
+        p.setMarginEnd(dp(c, end));
+        p.topMargin = dp(c, top);
+        p.bottomMargin = dp(c, bottom);
+        return p;
+    }
+
+    static void pad(View v, float start, float top, float end, float bottom) {
+        Context c = v.getContext();
+        v.setPaddingRelative(dp(c, start), dp(c, top), dp(c, end), dp(c, bottom));
+    }
+
+    /** A button with words. */
+    static TextView button(Context c, int words, boolean strong, View.OnClickListener click) {
+        TextView t = text(c, c.getText(words), 15, c.getColor(strong ? R.color.on_accent : R.color.accent));
+        t.setTypeface(MEDIUM);
+        t.setGravity(Gravity.CENTER);
+        t.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        t.setBackground(touch(c, c.getColor(strong ? R.color.accent : R.color.accent_soft), 14));
+        t.setMinHeight(dp(c, 44));
+        pad(t, 18, 8, 18, 8);
+        t.setFocusable(true);
+        t.setOnClickListener(click);
+        return t;
+    }
+
+    /** A picture on a coloured square with round corners. */
+    static ImageView tile(Context c, int icon, int color, float size) {
+        ImageView v = new ImageView(c);
+        v.setImageResource(icon);
+        v.setImageTintList(ColorStateList.valueOf(Color.WHITE));
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[] {mix(color, Color.WHITE, 0.16f), mix(color, Color.BLACK, 0.06f)});
+        d.setCornerRadius(dp(c, size * 0.29f));
+        v.setBackground(d);
+        int inside = dp(c, size * 0.24f);
+        v.setPadding(inside, inside, inside, inside);
+        v.setLayoutParams(new LinearLayout.LayoutParams(dp(c, size), dp(c, size)));
+        return v;
+    }
+
+    static int mix(int a, int b, float part) {
+        return Color.rgb(Math.round(Color.red(a) + (Color.red(b) - Color.red(a)) * part),
+                Math.round(Color.green(a) + (Color.green(b) - Color.green(a)) * part),
+                Math.round(Color.blue(a) + (Color.blue(b) - Color.blue(a)) * part));
+    }
+
+    /** Cuts the corners of a view. */
+    static void corners(View v, float radius) {
+        int r = dp(v.getContext(), radius);
+        v.setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), r);
+            }
+        });
+        v.setClipToOutline(true);
+    }
+
+    static LinearLayout card(Context c) {
+        LinearLayout l = column(c);
+        l.setBackground(round(c, c.getColor(R.color.card), 20));
+        corners(l, 20);
+        return l;
+    }
+
+    /** One line of a card: a picture, words, and smaller words below them. */
+    static LinearLayout item(Context c, View picture, CharSequence words, CharSequence more, View end,
+            View.OnClickListener click) {
+        LinearLayout row = row(c);
+        pad(row, 16, 12, 16, 12);
+        row.setMinimumHeight(dp(c, 60));
+        if (picture != null) row.addView(picture);
+        LinearLayout middle = column(c);
+        middle.addView(line(text(c, words, 16, c.getColor(R.color.text)), 2));
+        if (more != null && more.length() > 0) {
+            middle.addView(text(c, more, 13, c.getColor(R.color.soft)), margin(wide(), c, 0, 2, 0, 0));
+        }
+        row.addView(middle, margin(rest(), c, picture == null ? 0 : 14, 0, end == null ? 0 : 10, 0));
+        if (end != null) row.addView(end);
+        if (click != null) {
+            row.setBackground(touch(c, c.getColor(R.color.card), 0));
+            row.setFocusable(true);
+            row.setOnClickListener(click);
+        }
+        return row;
+    }
+
+    /** The bar at the top: back, and the name of the screen. */
+    static LinearLayout bar(Activity a, CharSequence words) {
+        LinearLayout bar = row(a);
+        pad(bar, 8, 10, 16, 6);
+        ImageView back = new ImageView(a);
+        back.setImageResource(R.drawable.back);
+        back.setImageTintList(ColorStateList.valueOf(a.getColor(R.color.text)));
+        back.setContentDescription(a.getText(android.R.string.cancel));
+        back.setBackground(touch(a, Color.TRANSPARENT, 22));
+        int inside = dp(a, 10);
+        back.setPadding(inside, inside, inside, inside);
+        back.setFocusable(true);
+        back.setOnClickListener(v -> a.finish());
+        bar.addView(back, new LinearLayout.LayoutParams(dp(a, 44), dp(a, 44)));
+        bar.addView(line(title(a, words, 21), 1), margin(rest(), a, 6, 0, 0, 0));
+        return bar;
+    }
+
+    /** A screen with a bar and a column that scrolls; not wider than is good to read. */
+    static LinearLayout page(Activity a, CharSequence words) {
+        LinearLayout all = column(a), body = column(a);
+        all.setBackgroundColor(a.getColor(R.color.bg));
+        all.addView(bar(a, words));
+        ScrollView scroll = new ScrollView(a);
+        scroll.setFillViewport(true);
+        LinearLayout middle = row(a);
+        middle.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.TOP);
+        body.setMinimumWidth(dp(a, 100));
+        pad(body, 16, 4, 16, 28);
+        int width = a.getResources().getDisplayMetrics().widthPixels;
+        middle.addView(body, new LinearLayout.LayoutParams(Math.min(width, dp(a, 720)),
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        scroll.addView(middle);
+        all.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        insets(all);
+        a.setContentView(all);
+        return body;
+    }
+
+    /** Keeps the content away from bars and the keyboard. */
+    static void insets(View v) {
+        v.setOnApplyWindowInsetsListener((view, i) -> {
+            android.graphics.Insets in = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime());
+            view.setPadding(in.left, in.top, in.right, in.bottom);
+            return WindowInsets.CONSUMED;
+        });
+    }
+
+    static TextView heading(Context c, CharSequence words) {
+        TextView t = title(c, words, 14);
+        t.setTextColor(c.getColor(R.color.accent));
+        pad(t, 6, 20, 6, 8);
+        t.setAccessibilityHeading(true);
+        return t;
+    }
+
+    static void message(Activity a, CharSequence words) {
+        if (a.isFinishing() || a.isDestroyed()) return;
+        new android.app.AlertDialog.Builder(a).setMessage(words).setPositiveButton(R.string.ok, null).show();
+    }
+
+    static String size(long bytes) {
+        double n = bytes / 1048576.0;
+        // (Numbers are written the same way in all languages here.)
+        return n >= 1024 ? String.format(java.util.Locale.ROOT, "\u2066%.1f GB\u2069", n / 1024)
+                : String.format(java.util.Locale.ROOT, n < 10 ? "\u2066%.1f MB\u2069" : "\u2066%.0f MB\u2069", n);
+    }
+
+    private Ui() {}
+}

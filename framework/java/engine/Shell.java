@@ -4,12 +4,10 @@ package engine;
 
 import android.content.Intent;
 import android.net.Uri;
-import android.system.ErrnoException;
 import android.system.Os;
 import android.system.OsConstants;
 
 import java.io.FileDescriptor;
-import java.io.InterruptedIOException;
 import java.nio.charset.StandardCharsets;
 
 /** Asks Windows to open things.  runtime/shell.cc is the other side. */
@@ -24,7 +22,7 @@ final class Shell {
             } finally {
                 Os.close(shell);
             }
-        } catch (ErrnoException | InterruptedIOException e) {
+        } catch (Exception e) {
             System.err.println("engine: cannot open " + words[1] + ": " + e);
             return false;
         }
