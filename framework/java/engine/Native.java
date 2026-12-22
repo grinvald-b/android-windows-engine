@@ -16,8 +16,18 @@ final class Native {
 
     /** Gives every native method of a class new code: by name, or else "Zero". */
     static void replaceAll(Class<?> where, Map<String, String> functions) {
+        replace(where, functions, true);
+    }
+
+    /** Gives some native methods of a class new code. */
+    static void replaceSome(Class<?> where, Map<String, String> functions) {
+        replace(where, functions, false);
+    }
+
+    private static void replace(Class<?> where, Map<String, String> functions, boolean all) {
         for (Method method : where.getDeclaredMethods()) {
             if (!Modifier.isNative(method.getModifiers())) continue;
+            if (!all && !functions.containsKey(method.getName())) continue;
             StringBuilder signature = new StringBuilder("(");
             for (Class<?> type : method.getParameterTypes()) signature.append(type.descriptorString());
             signature.append(')').append(method.getReturnType().descriptorString());
