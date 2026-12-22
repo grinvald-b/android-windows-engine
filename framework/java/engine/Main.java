@@ -73,6 +73,8 @@ public final class Main {
         Installed app = installer.find(words[at++]);
         if (window && !named && !Shell.own(app.app.packageName, sIntent)) Runtime.getRuntime().halt(0);
         Packages packages = new Packages(app);
+        String own = app.app.packageName;
+        new Thread(() -> Installer.clean(own, true), "clean").start();
         step("package " + packages.mPackage.packageName);
         Permissions.start(packages);
         Activities activities = new Activities(packages);

@@ -6,6 +6,7 @@
 //   app <package> [options]   another app, in a process of its own
 //   own <package> [intent] this process is the app.  EEXIST: it is open already, and
 //                         that window comes to the front and gets the intent
+//   running <package>        ENOENT if the app is not open
 //   web <address>             a page, a mail address or a page of the settings of Windows
 // framework/java/engine/Shell.java is the other side.
 #include "engine.h"
@@ -181,6 +182,11 @@ class Shell : public File {
     }
     int64_t result = -kEINVAL;
     if (request[0] == "own") result = OwnApp(request);
+    if (request[0] == "running" && request.size() == 2) {
+      HANDLE memory = OpenFileMappingW(FILE_MAP_READ, FALSE, PlaceName(request[1]).c_str());
+      result = memory ? 0 : -kENOENT;
+      if (memory) CloseHandle(memory);
+    }
     if (request[0] == "app") result = OpenApp(request);
     if (request[0] == "web" && request.size() == 2) result = OpenAddress(request[1]);
     return result < 0 ? result : static_cast<int64_t>(size);

@@ -48,6 +48,22 @@ final class Shell {
         }
     }
 
+    /** Whether an app is open in another process. */
+    static boolean running(String name) {
+        byte[] bytes = ("running\0" + name).getBytes(StandardCharsets.UTF_8);
+        try {
+            FileDescriptor shell = Os.open("/dev/engine/shell", OsConstants.O_WRONLY, 0);
+            try {
+                Os.write(shell, bytes, 0, bytes.length);
+            } finally {
+                Os.close(shell);
+            }
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** What another process asked this app to open, or null. */
     static Intent asked() {
         byte[] bytes = new byte[65536];

@@ -84,41 +84,52 @@ final class Installer {
         }
         checkProcessor(app);
         Main.step("install " + name);
-        // First a copy, then the check of every byte of that copy, and only then its name.
-        File part = new File(Installed.APPS, "." + name), place = new File(Installed.APPS, name);
-        remove(part);
-        if (!part.mkdirs()) throw new IOException("cannot make " + part);
+        // First a copy, then the check of every byte of that copy, and only then is it the app.
+        File home = new File(Installed.APPS, name);
+        File place = new File(home, Long.toString(System.currentTimeMillis(), 36) + "-" + android.os.Process.myPid());
+        if (!place.mkdirs()) throw new IOException("cannot make " + place);
+        boolean done = false;
         try {
-            copy(app.baseCodePath, new File(part, "base.apk"));
+            copy(app.baseCodePath, new File(place, "base.apk"));
             if (app.splitCodePaths != null) for (int i = 0; i < app.splitCodePaths.length; i++) {
-                copy(app.splitCodePaths[i], new File(part, "split_" + app.splitNames[i] + ".apk"));
+                copy(app.splitCodePaths[i], new File(place, "split_" + app.splitNames[i] + ".apk"));
             }
-            if (!Installed.read(part, true).packageName.equals(name)) throw new IOException("the file changed");
-            File old = new File(Installed.APPS, "." + name + ".old");
-            remove(old);
-            if (place.exists() && !place.renameTo(old)) {
-                throw new Installed.Refused(PackageManager.INSTALL_FAILED_INTERNAL_ERROR, name + " is open");
+            if (!Installed.read(place, true).packageName.equals(name)) throw new IOException("the file changed");
+            File part = new File(home, "." + place.getName());
+            Files.write(part.toPath(), place.getName().getBytes());
+            for (int i = 0; !done && i < 20; i++) {
+                if (i > 0) Thread.sleep(50);  // another process may be reading it
+                done = part.renameTo(new File(home, "current"));
             }
-            if (!part.renameTo(place)) {
-                old.renameTo(place);
-                throw new IOException("cannot make " + place);
-            }
-            remove(old);
+            if (!done) throw new IOException("cannot change " + home);
         } finally {
-            remove(part);
+            if (!done) remove(place);
         }
+        clean(name, false);
         return name;
+    }
+
+    /** Deletes versions of an app that nobody needs any more, unless it is open.  own: here. */
+    static void clean(String name, boolean own) {
+        Installed app = Installed.get(name);
+        if (app != null && app.system || !own && Shell.running(name)) return;
+        File[] all = new File(Installed.APPS, name).listFiles();
+        for (File file : all == null ? new File[0] : all) {
+            boolean now = file.getName().equals("current") || app != null && file.getPath().equals(app.pkg.codePath);
+            // A new one may be an installation that is not ready yet.
+            if (!now && System.currentTimeMillis() - file.lastModified() > 600_000) remove(file);
+        }
     }
 
     static void uninstall(String name) throws Exception {
         Installed app = Installed.get(name);
-        if (app == null || app.system) throw new Installed.Refused(PackageManager.DELETE_FAILED_INTERNAL_ERROR,
+        if (app == null || app.system) throw new Installed.Refused(PackageManager.INSTALL_FAILED_DUPLICATE_PACKAGE,
                 name + " cannot be removed");
-        File place = new File(Installed.APPS, name), old = new File(Installed.APPS, "." + name + ".old");
-        remove(old);
-        if (!place.renameTo(old)) throw new Installed.Refused(PackageManager.DELETE_FAILED_INTERNAL_ERROR,
+        if (Shell.running(name)) throw new Installed.Refused(PackageManager.INSTALL_FAILED_INTERNAL_ERROR,
                 name + " is open");
-        remove(old);
+        File home = new File(Installed.APPS, name), current = new File(home, "current");
+        if (!current.delete() && current.exists()) throw new IOException("cannot change " + home);
+        remove(home);
         for (String folder : new String[] {"/data/user/0/", "/data/user_de/0/", "/data/app-lib/",
                 "/data/system/permissions/", "/storage/emulated/0/Android/data/"}) {
             remove(new File(folder + name));
@@ -201,6 +212,10 @@ final class Installer {
                 || code == PackageManager.INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES) {
             return he ? "הקובץ לא חתום כראוי או ששונה אחרי שנחתם, ולכן לא הותקן."
                     : "The file is not signed correctly, or was changed after it was signed.";
+        }
+        if (e instanceof IOException && !(e instanceof java.util.zip.ZipException)) {
+            return he ? "הכתיבה לדיסק לא הצליחה. כדאי לבדוק שיש מספיק מקום פנוי."
+                    : "Writing to the disk failed. Check that there is enough free space.";
         }
         return he ? "הקובץ פגום או שאינו אפליקציה." : "The file is damaged, or is not an app.";
     }

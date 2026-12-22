@@ -23,7 +23,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** One app that is installed: a folder with its name, and base.apk (and splits) in it. */
+/**
+ * One app that is installed.  /data/app/<name>/current has the name of the folder
+ * next to it with base.apk (and splits).  An update makes another folder, since
+ * Windows does not let go of files that are in use.
+ */
 final class Installed {
     static final File APPS = new File("/data/app"), SYSTEM = new File("/system/app");
     private static final File CACHE = new File("/data/system/package_cache");
@@ -63,13 +67,13 @@ final class Installed {
     static synchronized Installed get(String name) {
         if (name == null || !name.matches("[A-Za-z0-9_.]+") || name.startsWith(".")) return null;
         for (File folder : new File[] {APPS, SYSTEM}) {
-            File place = new File(folder, name);
-            if (!new File(place, "base.apk").isFile()) continue;
+            File place = place(folder, name);
+            if (place == null || !new File(place, "base.apk").isFile()) continue;
             Installed known = sKnown.get(name);
             String stamp = stamp(place);
             if (known != null && known.mStamp.equals(stamp)) return known;
             try {
-                known = new Installed(place, cached(place, stamp), stamp);
+                known = new Installed(place, cached(name, place, stamp), stamp);
             } catch (Exception e) {
                 System.err.println("engine: " + place + ": " + e);
                 continue;
@@ -78,6 +82,16 @@ final class Installed {
             return known;
         }
         return null;
+    }
+
+    private static File place(File folder, String name) {
+        File place = new File(folder, name);
+        if (folder == SYSTEM) return place;
+        try {
+            return new File(place, new String(Files.readAllBytes(new File(place, "current").toPath())));
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     static Collection<Installed> all() {
@@ -95,7 +109,7 @@ final class Installed {
 
     /** Changes when the files of the app change. */
     private static String stamp(File place) {
-        long sum = 0;
+        long sum = place.getPath().hashCode();
         File[] files = place.listFiles();
         for (File file : files == null ? new File[0] : files) {
             sum = sum * 31 + file.getName().hashCode();
@@ -106,8 +120,8 @@ final class Installed {
     }
 
     /** Reading a manifest takes a while, so what was found in it is kept. */
-    private static PackageParser.Package cached(File place, String stamp) throws Exception {
-        File cache = new File(CACHE, place.getName() + "-" + stamp);
+    private static PackageParser.Package cached(String name, File place, String stamp) throws Exception {
+        File cache = new File(CACHE, name + "-" + stamp);
         Parcel parcel = Parcel.obtain();
         try {
             if (cache.isFile()) {
@@ -125,9 +139,9 @@ final class Installed {
             parcel.setDataSize(0);
             result.writeToParcel(parcel, 0);
             CACHE.mkdirs();
-            File[] old = CACHE.listFiles((folder, name) -> name.startsWith(place.getName() + "-"));
+            File[] old = CACHE.listFiles((folder, file) -> file.startsWith(name + "-"));
             for (File file : old == null ? new File[0] : old) file.delete();
-            File part = new File(CACHE, "." + place.getName() + android.os.Process.myPid());
+            File part = new File(CACHE, "." + name + android.os.Process.myPid());
             Files.write(part.toPath(), parcel.marshall());
             if (!part.renameTo(cache)) part.delete();
             return result;
