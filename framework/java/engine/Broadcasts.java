@@ -245,7 +245,7 @@ final class Broadcasts {
                         }
                         if (intent != null) intent.send();
                         else listener.doAlarm(Services.make(android.app.IAlarmCompleteListener.class, new Object()));
-                    } catch (PendingIntent.CanceledException | RemoteException e) {
+                    } catch (Exception e) {
                         System.err.println("engine: alarm: " + e);
                     }
                 }

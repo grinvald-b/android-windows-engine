@@ -13,7 +13,6 @@ import android.content.pm.ParceledListSlice;
 import android.graphics.PixelFormat;
 import android.os.Binder;
 import android.os.IBinder;
-import android.os.RemoteException;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
@@ -136,7 +135,7 @@ final class Notices {
             windows.removeViewImmediate(view[0]);
             try {
                 if (callback != null) callback.onToastHidden();
-            } catch (RemoteException e) {
+            } catch (Exception e) {
                 throw new IllegalStateException(e);
             }
         }, duration);
@@ -148,13 +147,13 @@ final class Notices {
         show(() -> {
             try {
                 toast.show(new Binder());
-            } catch (RemoteException e) {
+            } catch (Exception e) {
                 throw new IllegalStateException(e);
             }
         }, () -> {
             try {
                 toast.hide();
-            } catch (RemoteException e) {
+            } catch (Exception e) {
                 throw new IllegalStateException(e);
             }
         }, duration);
