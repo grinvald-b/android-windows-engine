@@ -109,6 +109,8 @@ uint8_t* GsStub(const uint8_t* p, const Insn& in, uint64_t after) {
     if (r != reg && r != base && r != index) temp[n++] = r;
   }
   if (temp[1] < 8) return nullptr;
+  bool short_address = false;
+  for (int i = 0; i < in.opcode_at - (in.rex != 0); i++) short_address |= p[i] == 0x67;
   Emitter e;
   e.Slot(true, temp[0], kSlotTemp1);
   if (absolute) {
@@ -116,6 +118,8 @@ uint8_t* GsStub(const uint8_t* p, const Insn& in, uint64_t after) {
   } else {
     // temp0 = the operand's address without gs, then plus the gs base.
     e.Slot(true, temp[1], kSlotTemp2);
+    // A 32-bit address (prefix 67) is cut before the base is added, not after.
+    if (short_address) e.Byte(0x67);
     e.Byte(0x48 | (temp[0] >= 8 ? 4 : 0) | (in.rex & 3));
     e.Byte(0x8D);
     e.Byte((modrm & 0xC7) | (temp[0] & 7) << 3);
@@ -153,7 +157,7 @@ uint8_t* GsStub(const uint8_t* p, const Insn& in, uint64_t after) {
     if (!extend) return nullptr;  // (for movzx and movsx, reg is wide)
   }
   for (int i = 0; i < in.opcode_at - (in.rex != 0); i++) {
-    if (p[i] != 0x65) e.Byte(p[i]);
+    if (p[i] != 0x65 && p[i] != 0x67) e.Byte(p[i]);
   }
   e.Byte(0x41 | (in.rex & 0x0C));
   e.Bytes(p + in.opcode_at, in.modrm_at - in.opcode_at);
