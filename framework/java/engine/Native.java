@@ -14,6 +14,9 @@ import libcore.util.NativeAllocationRegistry;
 final class Native {
     static native int start();
 
+    /** Sets a static field, even a final one. */
+    private static native void setStatic(Class<?> where, String name, String signature, Object value);
+
     /** A native function that frees nothing. */
     private static native long nothing();
 
@@ -33,13 +36,8 @@ final class Native {
     private static void forgetFree(Class<?> where) {
         for (Field field : where.getDeclaredFields()) {
             if (field.getType() != NativeAllocationRegistry.class || !Modifier.isStatic(field.getModifiers())) continue;
-            field.setAccessible(true);
-            try {
-                Object registry = field.get(null);
-                if (registry != null) field(NativeAllocationRegistry.class, "freeFunction").setLong(registry, nothing());
-            } catch (IllegalAccessException e) {
-                throw new IllegalStateException(e);
-            }
+            setStatic(where, field.getName(), field.getType().descriptorString(),
+                    NativeAllocationRegistry.createNonmalloced(where.getClassLoader(), nothing(), 1));
         }
     }
 

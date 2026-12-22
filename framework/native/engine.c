@@ -77,6 +77,16 @@ JNIEXPORT void JNICALL Java_engine_Native_replace(JNIEnv* env, jclass c, jclass 
   (*env)->ReleaseStringUTFChars(env, function, f);
 }
 
+JNIEXPORT void JNICALL Java_engine_Native_setStatic(JNIEnv* env, jclass c, jclass where, jstring name,
+                                                    jstring signature, jobject value) {
+  const char* n = (*env)->GetStringUTFChars(env, name, 0);
+  const char* s = (*env)->GetStringUTFChars(env, signature, 0);
+  jfieldID field = (*env)->GetStaticFieldID(env, where, n, s);
+  if (field) (*env)->SetStaticObjectField(env, where, field, value);
+  (*env)->ReleaseStringUTFChars(env, name, n);
+  (*env)->ReleaseStringUTFChars(env, signature, s);
+}
+
 JNIEXPORT jlong JNICALL Java_engine_Native_nothing(JNIEnv* env, jclass c) { return Finalizer(); }
 
 JNIEXPORT jint JNICALL Java_engine_Native_start(JNIEnv* env, jclass c) {
