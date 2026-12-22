@@ -1,0 +1,1232 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+//
+// Sockets.  The network ones are ordinary sockets of Windows, so everything that
+// Windows does for its programs - the firewall, a filter, a VPN, the names in
+// its hosts file - happens to Android's apps too.  There is no other way out.
+//
+// Unix sockets stay inside the process.  Two of them reach something: the one
+// of Android's log, and the one where Android's C library asks for the
+// addresses of names, which Windows finds.
+
+#include "engine.h"
+// (after windows.h, in its lean form)
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <mstcpip.h>
+
+#include <stdio.h>
+#include <string.h>
+
+#include <algorithm>
+#include <deque>
+
+namespace {
+
+constexpr int kNonBlock = 04000;
+enum {  // Linux
+  kUnix = 1, kInet = 2, kInet6 = 10,
+  kStream = 1, kDatagram = 2, kSeqPacket = 5,
+  kPollIn = 1, kPollOut = 4, kPollErr = 8, kPollHup = 0x10, kPollReadHup = 0x2000,
+  kMsgPeek = 2, kMsgTrunc = 0x20, kMsgDontWait = 0x40, kMsgWaitAll = 0x100,
+  kEPROTONOSUPPORT = 93, kESOCKTNOSUPPORT = 94, kENOPROTOOPT = 92, kEISCONN = 106,
+  kENOTCONN = 107, kECONNREFUSED = 111, kEALREADY = 114, kEINPROGRESS = 115,
+  kECONNRESET = 104, kEDESTADDRREQ = 89, kEMSGSIZE = 90,
+};
+
+int Error(int windows) {
+  switch (windows) {
+    case WSAEWOULDBLOCK: return kEAGAIN;
+    case WSAEINTR: return kEINTR;
+    case WSAEACCES: return kEACCES;
+    case WSAEFAULT: return kEFAULT;
+    case WSAEINVAL: return kEINVAL;
+    case WSAEMFILE: return kEMFILE;
+    case WSAEINPROGRESS: return kEINPROGRESS;
+    case WSAEALREADY: return kEALREADY;
+    case WSAEDESTADDRREQ: return kEDESTADDRREQ;
+    case WSAEMSGSIZE: return kEMSGSIZE;
+    case WSAENOPROTOOPT: return kENOPROTOOPT;
+    case WSAEPROTONOSUPPORT: return kEPROTONOSUPPORT;
+    case WSAEOPNOTSUPP: return kEOPNOTSUPP;
+    case WSAEAFNOSUPPORT: return kEAFNOSUPPORT;
+    case WSAEADDRINUSE: return 98;
+    case WSAEADDRNOTAVAIL: return 99;
+    case WSAENETDOWN: return 100;
+    case WSAENETUNREACH: return 101;
+    case WSAENETRESET: return 102;
+    case WSAECONNABORTED: return 103;
+    case WSAECONNRESET: return kECONNRESET;
+    case WSAENOBUFS: return 105;
+    case WSAEISCONN: return kEISCONN;
+    case WSAENOTCONN: return kENOTCONN;
+    case WSAESHUTDOWN: return kEPIPE;
+    case WSAETIMEDOUT: return kETIMEDOUT;
+    case WSAECONNREFUSED: return kECONNREFUSED;
+    case WSAEHOSTDOWN: return 112;
+    case WSAEHOSTUNREACH: return 113;
+    default: return kEIO;
+  }
+}
+int64_t Failed() { return -Error(WSAGetLastError()); }
+
+// Tries until there is an answer, or until the deadline or a signal.
+template <typename F>
+int64_t Wait(bool wait, uint64_t deadline, F attempt) {
+  Thread* t = CurrentThread();
+  for (;;) {
+    const uint32_t seen = FileChanges();
+    const int64_t result = attempt();
+    if (result != -kEAGAIN || !wait || Nanoseconds(1) >= deadline) return result;
+    if (t->pending & ~t->signal_mask) return -kEINTR;
+    WaitForFileChange(seen, deadline);
+  }
+}
+
+using Files = std::vector<FileRef>;
+
+// Addresses are in the form of Linux, as bytes.
+class SocketFile : public File {
+ public:
+  SocketFile(int family, int type, int protocol)
+      : family_(family), type_(type), protocol_(protocol) {}
+  int64_t Read(void* data, uint64_t size, int64_t) override {
+    return Receive(data, size, 0, nullptr, nullptr, nullptr);
+  }
+  int64_t Write(const void* data, uint64_t size, int64_t) override {
+    return Send(data, size, 0, "", {});
+  }
+  int64_t GetStat(Stat* out) override { return StatSpecial(0140777, out); }
+
+  virtual int64_t ConnectTo(const std::string&) { return -kEOPNOTSUPP; }
+  virtual int64_t Bind(const std::string&) { return -kEOPNOTSUPP; }
+  virtual int64_t Listen(int) { return -kEOPNOTSUPP; }
+  virtual int64_t Accept(FileRef*, std::string*) { return -kEOPNOTSUPP; }
+  virtual int64_t Send(const void* data, uint64_t size, int flags, const std::string& to,
+                       const Files& files) = 0;
+  virtual int64_t Receive(void* data, uint64_t size, int flags, std::string* from, Files* files,
+                          bool* cut) = 0;
+  virtual int64_t Shutdown(int how) = 0;
+  virtual int64_t Name(bool other, std::string* out) = 0;
+  virtual int64_t SetOption(int, int, const std::string&) { return 0; }
+  virtual int64_t GetOption(int, int, std::string*) { return -kENOPROTOOPT; }
+
+  int64_t AnyGetOption(int level, int name, std::string* out) {
+    if (level == 1) {
+      switch (name) {
+        case 3: return Put(out, type_);
+        case 30: return Put(out, listening_);
+        case 38: return Put(out, protocol_);
+        case 39: return Put(out, family_);
+        case 20: return PutTime(out, receive_wait_);
+        case 21: return PutTime(out, send_wait_);
+      }
+    }
+    return GetOption(level, name, out);
+  }
+  int64_t AnySetOption(int level, int name, const std::string& value) {
+    if (level == 1 && (name == 20 || name == 21)) {
+      int64_t time[2];
+      if (value.size() < sizeof time) return -kEINVAL;
+      memcpy(time, value.data(), sizeof time);
+      (name == 20 ? receive_wait_ : send_wait_) = time[0] * 1000000000ull + time[1] * 1000;
+      return 0;
+    }
+    return SetOption(level, name, value);
+  }
+
+ protected:
+  static int64_t Put(std::string* out, int value) {
+    out->assign(reinterpret_cast<char*>(&value), sizeof value);
+    return 0;
+  }
+  static int64_t PutTime(std::string* out, uint64_t ns) {
+    const int64_t time[2] = {static_cast<int64_t>(ns / 1000000000),
+                             static_cast<int64_t>(ns % 1000000000 / 1000)};
+    out->assign(reinterpret_cast<const char*>(time), sizeof time);
+    return 0;
+  }
+  bool MayWait(int message_flags) const {
+    return !(flags & kNonBlock) && !(message_flags & kMsgDontWait);
+  }
+  static uint64_t Deadline(uint64_t wait) { return wait ? Nanoseconds(1) + wait : UINT64_MAX; }
+
+  const int family_, type_, protocol_;
+  bool listening_ = false;
+  uint64_t receive_wait_ = 0, send_wait_ = 0;  // nanoseconds; 0: for ever
+};
+
+// ---- the network
+
+class InetSocket;
+SRWLOCK g_lock = SRWLOCK_INIT;
+struct Entry {
+  UINT message;  // a number that Windows uses again gets another message
+  std::weak_ptr<InetSocket> socket;
+};
+std::map<SOCKET, Entry> g_sockets;
+HWND g_window;  // where Windows tells that something happened at a socket
+
+void OnSocketMessage(UINT message, SOCKET socket, int event, int error);
+
+LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM w, LPARAM l) {
+  if (message >= WM_APP && message < 0xC000) {
+    OnSocketMessage(message, w, WSAGETSELECTEVENT(l), WSAGETSELECTERROR(l));
+    return 0;
+  }
+  return DefWindowProcW(window, message, w, l);
+}
+
+DWORD WINAPI Watch(void* ready) {
+  WNDCLASSW c = {};
+  c.lpfnWndProc = WindowProc;
+  c.hInstance = GetModuleHandleW(nullptr);
+  c.lpszClassName = L"android-run sockets";
+  RegisterClassW(&c);
+  g_window = CreateWindowW(c.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, c.hInstance,
+                           nullptr);
+  if (g_window == nullptr) Die("no window for sockets: %lu", GetLastError());
+  SetEvent(ready);
+  MSG m;
+  while (GetMessageW(&m, nullptr, 0, 0) > 0) DispatchMessageW(&m);
+  return 0;
+}
+
+void Start() {
+  static INIT_ONCE once = INIT_ONCE_STATIC_INIT;
+  InitOnceExecuteOnce(&once, [](PINIT_ONCE, void*, void**) -> BOOL {
+    WSADATA data;
+    if (int e = WSAStartup(MAKEWORD(2, 2), &data)) Die("no network in Windows: %d", e);
+    HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    CloseHandle(CreateThread(nullptr, 0, Watch, ready, 0, nullptr));
+    WaitForSingleObject(ready, INFINITE);
+    CloseHandle(ready);
+    return TRUE;
+  }, nullptr, nullptr);
+}
+
+// The address in the form of Windows, where only the number of IPv6 differs.
+int64_t ToWindows(const std::string& address, int family, sockaddr_storage* out, int* size) {
+  uint16_t kind = 0;
+  if (address.size() < 2) return -kEINVAL;
+  memcpy(&kind, address.data(), 2);
+  if (kind != family) return -kEAFNOSUPPORT;
+  *size = kind == kInet6 ? sizeof(sockaddr_in6) : sizeof(sockaddr_in);
+  if (address.size() < static_cast<size_t>(kind == kInet6 ? 24 : *size)) return -kEINVAL;
+  memset(out, 0, sizeof *out);
+  memcpy(out, address.data(), std::min<size_t>(address.size(), *size));
+  out->ss_family = kind == kInet6 ? AF_INET6 : AF_INET;
+  return 0;
+}
+std::string FromWindows(const sockaddr_storage& address) {
+  const bool six = address.ss_family == AF_INET6;
+  std::string out(reinterpret_cast<const char*>(&address),
+                  six ? sizeof(sockaddr_in6) : sizeof(sockaddr_in));
+  const uint16_t kind = six ? kInet6 : kInet;
+  memcpy(out.data(), &kind, 2);
+  return out;
+}
+
+class InetSocket : public SocketFile {
+ public:
+  using SocketFile::SocketFile;
+  ~InetSocket() override {
+    if (s_ == INVALID_SOCKET) return;
+    {
+      Lock lock(&g_lock);
+      g_sockets.erase(s_);
+    }
+    closesocket(s_);
+  }
+
+  static int64_t Make(int family, int type, int protocol, SOCKET s, FileRef* out) {
+    Start();
+    const bool given = s != INVALID_SOCKET;
+    if (!given) {
+      s = WSASocketW(family == kInet6 ? AF_INET6 : AF_INET, type == kStream ? SOCK_STREAM : SOCK_DGRAM,
+                     type == kStream ? IPPROTO_TCP : IPPROTO_UDP, nullptr, 0,
+                     WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT);
+      if (s == INVALID_SOCKET) return Failed();
+      if (family == kInet6) {  // as Linux: it reaches IPv4 too
+        DWORD no = 0;
+        setsockopt(s, IPPROTO_IPV6, IPV6_V6ONLY, reinterpret_cast<char*>(&no), sizeof no);
+      }
+      if (type == kDatagram) {  // an answer "nobody is there" is not the end of the socket
+        BOOL no = FALSE;
+        DWORD n;
+        WSAIoctl(s, SIO_UDP_CONNRESET, &no, sizeof no, nullptr, 0, &n, nullptr, nullptr);
+      }
+    }
+    auto f = std::make_shared<InetSocket>(family, type, type == kStream ? 6 : 17);
+    f->s_ = s;
+    f->state_ = given ? kConnected : kNew;
+    f->bound_ = given;
+    char name[40];
+    snprintf(name, sizeof name, "socket:[%llu]", static_cast<unsigned long long>(s));
+    f->path = name;
+    UINT message;
+    {
+      static UINT next;
+      Lock lock(&g_lock);
+      message = WM_APP + next++ % 0x3000;
+      g_sockets[s] = {message, f};
+    }
+    if (WSAAsyncSelect(s, g_window, message, FD_READ | FD_WRITE | FD_ACCEPT | FD_CONNECT | FD_CLOSE)) {
+      return Failed();
+    }
+    (void)protocol;
+    *out = f;
+    return 0;
+  }
+
+  void OnEvent(int event, int error) {
+    Lock lock(&lock_);
+    if (event == FD_CONNECT) {
+      state_ = error ? kFailed : kConnected;
+      error_ = error ? Error(error) : 0;
+    } else if (event == FD_CLOSE) {
+      closed_ = true;
+      if (error) error_ = Error(error);
+    } else if (event == FD_WRITE) {
+      full_ = false;
+    }
+  }
+
+  int64_t ConnectTo(const std::string& address) override {
+    sockaddr_storage to;
+    int size;
+    uint16_t kind = 0;
+    memcpy(&kind, address.data(), std::min<size_t>(address.size(), 2));
+    if (kind == 0 && type_ == kDatagram) {  // takes the connection back
+      memset(&to, 0, sizeof to);
+      to.ss_family = family_ == kInet6 ? AF_INET6 : AF_INET;
+      connect(s_, reinterpret_cast<sockaddr*>(&to),
+              family_ == kInet6 ? sizeof(sockaddr_in6) : sizeof(sockaddr_in));
+      connected_ = false;
+      return 0;
+    }
+    if (int64_t e = ToWindows(address, family_, &to, &size)) return e;
+    const bool local = Loopback(&to);
+    if (type_ == kDatagram) {
+      if (connect(s_, reinterpret_cast<sockaddr*>(&to), size)) return Failed();
+      connected_ = bound_ = true;
+      return 0;
+    }
+    {
+      Lock lock(&lock_);
+      if (state_ == kConnected) return -kEISCONN;
+      if (state_ == kConnecting) return -kEALREADY;
+      if (state_ == kListening) return -kEINVAL;
+      if (local) {  // "refused" is final there; Windows would ask three times
+        TCP_INITIAL_RTO_PARAMETERS once = {TCP_INITIAL_RTO_UNSPECIFIED_RTT,
+                                           static_cast<UCHAR>(-2)};
+        DWORD n;
+        WSAIoctl(s_, SIO_TCP_INITIAL_RTO, &once, sizeof once, nullptr, 0, &n, nullptr, nullptr);
+      }
+      state_ = kConnecting;
+      error_ = 0;
+      bound_ = true;
+      if (connect(s_, reinterpret_cast<sockaddr*>(&to), size)) {
+        const int e = WSAGetLastError();
+        if (e != WSAEWOULDBLOCK) {
+          state_ = kNew;
+          return -Error(e);
+        }
+      }
+    }
+    if (!MayWait(0)) return -kEINPROGRESS;
+    const int64_t e = Wait(true, Deadline(send_wait_), [&]() -> int64_t {
+      Lock lock(&lock_);
+      if (state_ == kConnecting) return -kEAGAIN;
+      const int error = std::exchange(error_, 0);
+      return state_ == kConnected ? 0 : -(error ? error : kECONNREFUSED);
+    });
+    return e == -kEAGAIN ? -kEINPROGRESS : e;
+  }
+
+  int64_t Bind(const std::string& address) override {
+    sockaddr_storage to;
+    int size;
+    if (int64_t e = ToWindows(address, family_, &to, &size)) return e;
+    if (bind(s_, reinterpret_cast<sockaddr*>(&to), size)) return Failed();
+    bound_ = true;
+    return 0;
+  }
+
+  int64_t Listen(int most) override {
+    if (type_ != kStream) return -kEOPNOTSUPP;
+    if (!BindAnywhere()) return Failed();
+    if (listen(s_, std::clamp(most, 1, 1024))) return Failed();
+    Lock lock(&lock_);
+    state_ = kListening;
+    listening_ = true;
+    return 0;
+  }
+
+  int64_t Accept(FileRef* out, std::string* from) override {
+    if (state_ != kListening) return -kEINVAL;
+    SOCKET s = INVALID_SOCKET;
+    sockaddr_storage address = {};
+    const int64_t e = Wait(MayWait(0), Deadline(receive_wait_), [&]() -> int64_t {
+      if (shut_ & 1) return -kEINVAL;
+      int size = sizeof address;
+      s = accept(s_, reinterpret_cast<sockaddr*>(&address), &size);
+      return s == INVALID_SOCKET ? Failed() : 0;
+    });
+    if (e != 0) return e;
+    *from = FromWindows(address);
+    return Make(family_, type_, protocol_, s, out);
+  }
+
+  int64_t Send(const void* data, uint64_t size, int flags, const std::string& to,
+               const Files&) override {
+    const char* p = static_cast<const char*>(data);
+    if (type_ == kDatagram) {
+      sockaddr_storage address;
+      int address_size = 0;
+      if (!to.empty()) {
+        if (int64_t e = ToWindows(to, family_, &address, &address_size)) return e;
+        Loopback(&address);
+      } else if (!connected_) {
+        return -kEDESTADDRREQ;
+      }
+      if (size > 65507) return -kEMSGSIZE;
+      return Wait(MayWait(flags), Deadline(send_wait_), [&]() -> int64_t {
+        Lock lock(&lock_);
+        const int n = sendto(s_, p, static_cast<int>(size), 0,
+                             address_size ? reinterpret_cast<sockaddr*>(&address) : nullptr,
+                             address_size);
+        bound_ = true;
+        if (n >= 0) return n;
+        if (WSAGetLastError() == WSAEWOULDBLOCK) full_ = true;
+        return Failed();
+      });
+    }
+    uint64_t done = 0;
+    do {
+      const int64_t n = Wait(MayWait(flags), Deadline(send_wait_), [&]() -> int64_t {
+        Lock lock(&lock_);
+        if (state_ == kConnecting) return -kEAGAIN;
+        if (state_ != kConnected || (shut_ & 2)) return -kEPIPE;
+        const int n = send(s_, p + done, static_cast<int>(std::min<uint64_t>(size - done, 256 << 10)),
+                           flags & 1);
+        if (n >= 0) return n;
+        const int e = WSAGetLastError();
+        if (e == WSAEWOULDBLOCK) full_ = true;
+        return e == WSAECONNABORTED ? -kEPIPE : -Error(e);
+      });
+      if (n < 0) return done ? static_cast<int64_t>(done) : n;
+      done += n;
+    } while (done < size);
+    return done;
+  }
+
+  int64_t Receive(void* data, uint64_t size, int flags, std::string* from, Files*,
+                  bool* cut) override {
+    char* p = static_cast<char*>(data);
+    size = std::min<uint64_t>(size, 1 << 30);
+    if (type_ == kDatagram && !BindAnywhere()) return Failed();
+    if (type_ == kStream && size == 0) return 0;
+    uint64_t done = 0;
+    do {
+      const int64_t n = Wait(MayWait(flags), Deadline(receive_wait_), [&]() -> int64_t {
+        Lock lock(&lock_);
+        if (type_ == kStream) {
+          if (state_ == kConnecting) return -kEAGAIN;
+          if (state_ != kConnected) return -(error_ ? std::exchange(error_, 0) : kENOTCONN);
+        }
+        sockaddr_storage address = {};
+        int address_size = sizeof address;
+        const bool names = type_ == kDatagram && from != nullptr;
+        const int n = recvfrom(s_, p + done, static_cast<int>(size - done), flags & 3,
+                               names ? reinterpret_cast<sockaddr*>(&address) : nullptr,
+                               names ? &address_size : nullptr);
+        const int e = n < 0 ? WSAGetLastError() : 0;
+        if (names && (n >= 0 || e == WSAEMSGSIZE)) *from = FromWindows(address);
+        if (n >= 0) return n;
+        if (e == WSAEMSGSIZE) {
+          if (cut) *cut = true;
+          return size;
+        }
+        if (e == WSAESHUTDOWN || (e == WSAEWOULDBLOCK && (shut_ & 1))) return 0;
+        if (e == WSAECONNABORTED || e == WSAECONNRESET) error_ = 0;
+        return e == WSAECONNABORTED ? -kECONNRESET : -Error(e);
+      });
+      if (n < 0) return done ? static_cast<int64_t>(done) : n;
+      done += n;
+      if (n == 0) break;
+    } while (type_ == kStream && (flags & kMsgWaitAll) && !(flags & kMsgPeek) && done < size);
+    return done;
+  }
+
+  int64_t Shutdown(int how) override {
+    if (type_ == kStream && state_ != kConnected && state_ != kListening) return -kENOTCONN;
+    if (type_ == kDatagram && !connected_) return -kENOTCONN;
+    if (state_ != kListening) shutdown(s_, how);
+    {
+      Lock lock(&lock_);
+      shut_ |= how + 1;
+    }
+    FileChanged();
+    return 0;
+  }
+
+  int64_t Name(bool other, std::string* out) override {
+    sockaddr_storage address = {};
+    address.ss_family = family_ == kInet6 ? AF_INET6 : AF_INET;
+    int size = sizeof address;
+    if (other) {
+      if (type_ == kStream && state_ != kConnected) return -kENOTCONN;
+      if (getpeername(s_, reinterpret_cast<sockaddr*>(&address), &size)) return Failed();
+    } else if (bound_ && getsockname(s_, reinterpret_cast<sockaddr*>(&address), &size)) {
+      return Failed();
+    }
+    *out = FromWindows(address);
+    return 0;
+  }
+
+  int Poll(int events) override {
+    WSAPOLLFD p = {s_, POLLRDNORM, 0};
+    int ready = 0;
+    Lock lock(&lock_);
+    if (type_ == kStream && state_ != kConnected) {
+      if (state_ == kConnecting) return 0;
+      if (state_ == kNew) ready = kPollOut | kPollHup;
+      if (state_ == kFailed) ready = kPollIn | kPollOut | kPollErr | kPollHup | kPollReadHup;
+      if (state_ == kListening && WSAPoll(&p, 1, 0) > 0) ready = kPollIn;
+      return ready & (events | kPollErr | kPollHup);
+    }
+    if (!full_) ready |= kPollOut;
+    if (closed_ || (shut_ & 1)) ready |= kPollIn | kPollReadHup;
+    if (closed_ && error_) ready |= kPollErr | kPollHup;
+    if (closed_ && (shut_ & 2)) ready |= kPollHup;
+    if ((events & kPollIn) && !(ready & kPollIn) && (type_ == kStream || bound_) &&
+        WSAPoll(&p, 1, 0) > 0) {
+      ready |= kPollIn;
+    }
+    return ready & (events | kPollErr | kPollHup);
+  }
+
+  int64_t Ioctl(uint64_t request, uint64_t argument) override {
+    if (request == 0x541B) {  // FIONREAD
+      u_long n = 0;
+      if (ioctlsocket(s_, FIONREAD, &n)) return Failed();
+      return WriteGuest(argument, static_cast<int>(n)) ? 0 : -kEFAULT;
+    }
+    if (request == 0x5421) {  // FIONBIO
+      int on;
+      if (!ReadGuest(argument, &on)) return -kEFAULT;
+      flags = on ? flags | kNonBlock : flags & ~kNonBlock;
+      return 0;
+    }
+    return -kENOTTY;
+  }
+
+  int64_t SetOption(int level, int name, const std::string& value) override {
+    int level2, name2;
+    std::string data = value;
+    switch (Option(level, name, &level2, &name2)) {
+      case kUnknown: return -kENOPROTOOPT;
+      case kIgnored: return 0;
+      case kLinger: {
+        int v[2];
+        if (value.size() < sizeof v) return -kEINVAL;
+        memcpy(v, value.data(), sizeof v);
+        const linger l = {static_cast<u_short>(v[0] != 0),
+                          static_cast<u_short>(std::clamp(v[1], 0, 65535))};
+        data.assign(reinterpret_cast<const char*>(&l), sizeof l);
+        break;
+      }
+      case kGroup: {  // struct group_req: a number, then an address
+        if (value.size() < 8 + 16) return -kEINVAL;
+        sockaddr_storage address;
+        int size;
+        uint16_t kind;
+        memcpy(&kind, value.data() + 8, 2);
+        if (int64_t e = ToWindows(value.substr(8), kind, &address, &size)) return e;
+        GROUP_REQ g = {};
+        memcpy(&g.gr_interface, value.data(), 4);
+        g.gr_group = address;
+        data.assign(reinterpret_cast<const char*>(&g), sizeof g);
+        break;
+      }
+      case kMember: {  // struct ip_mreqn: the interface as an address or a number
+        if (value.size() < 8) return -kEINVAL;
+        uint32_t number = 0;
+        if (value.size() >= 12) memcpy(&number, value.data() + 8, 4);
+        data.resize(8);
+        if (number) {
+          number = htonl(number);
+          memcpy(data.data() + 4, &number, 4);
+        }
+        break;
+      }
+      case kPlain: {
+        int v = 0;
+        memcpy(&v, value.data(), std::min<size_t>(value.size(), 4));
+        if (level == 0 && name == 32 && value.size() >= 12) memcpy(&v, value.data() + 8, 4);
+        if (level == 0 && name == 32 && value.size() >= 12) v = htonl(v);
+        data.assign(reinterpret_cast<const char*>(&v), 4);
+        break;
+      }
+    }
+    return setsockopt(s_, level2, name2, data.data(), static_cast<int>(data.size())) ? Failed() : 0;
+  }
+
+  int64_t GetOption(int level, int name, std::string* out) override {
+    if (level == 1 && name == 4) {
+      Lock lock(&lock_);
+      return Put(out, std::exchange(error_, 0));
+    }
+    int level2, name2;
+    const int kind = Option(level, name, &level2, &name2);
+    if (kind == kUnknown || kind == kGroup || kind == kMember) return -kENOPROTOOPT;
+    if (kind == kIgnored) return Put(out, 0);
+    char data[16] = {};
+    int size = kind == kLinger ? sizeof(linger) : 4;
+    if (getsockopt(s_, level2, name2, data, &size)) return Failed();
+    if (kind == kLinger) {
+      linger l;
+      memcpy(&l, data, sizeof l);
+      const int v[2] = {l.l_onoff, l.l_linger};
+      out->assign(reinterpret_cast<const char*>(v), sizeof v);
+      return 0;
+    }
+    int v = 0;
+    memcpy(&v, data, std::min(size, 4));
+    return Put(out, v);
+  }
+
+ private:
+  enum State { kNew, kListening, kConnecting, kConnected, kFailed };
+  enum { kUnknown, kIgnored, kPlain, kLinger, kGroup, kMember };
+
+  int Option(int level, int name, int* level2, int* name2) const {
+    const auto is = [&](int l, int n, int kind = kPlain) {
+      *level2 = l;
+      *name2 = n;
+      return kind;
+    };
+    switch (level) {
+      case 1:
+        switch (name) {
+          // For TCP, Windows gives a used address again without being asked,
+          // and with this option it would take one from another program.
+          case 2: case 15: return type_ == kDatagram ? is(SOL_SOCKET, SO_REUSEADDR) : kIgnored;
+          case 6: return is(SOL_SOCKET, SO_BROADCAST);
+          case 7: case 32: return is(SOL_SOCKET, SO_SNDBUF);
+          case 8: case 33: return is(SOL_SOCKET, SO_RCVBUF);
+          case 9: return type_ == kStream ? is(SOL_SOCKET, SO_KEEPALIVE) : kIgnored;
+          case 10: return type_ == kStream ? is(SOL_SOCKET, SO_OOBINLINE) : kIgnored;
+          case 13: return type_ == kStream ? is(SOL_SOCKET, SO_LINGER, kLinger) : kIgnored;
+          case 5: case 12: case 16: case 18: case 29: case 36: case 46: return kIgnored;
+        }
+        return kUnknown;
+      case 6:
+        switch (name) {
+          case 1: return is(IPPROTO_TCP, TCP_NODELAY);
+          case 4: return is(IPPROTO_TCP, 3 /* TCP_KEEPIDLE */);
+          case 5: return is(IPPROTO_TCP, 17 /* TCP_KEEPINTVL */);
+          case 6: return is(IPPROTO_TCP, 16 /* TCP_KEEPCNT */);
+          case 3: case 12: case 18: case 23: case 25: return kIgnored;
+        }
+        return kUnknown;
+      case 0:
+        switch (name) {
+          case 1: case 8: case 10: case 11: case 12: case 13: case 24: return kIgnored;
+          case 2: return is(IPPROTO_IP, IP_TTL);
+          case 32: return is(IPPROTO_IP, IP_MULTICAST_IF);
+          case 33: return is(IPPROTO_IP, IP_MULTICAST_TTL);
+          case 34: return is(IPPROTO_IP, IP_MULTICAST_LOOP);
+          case 35: return is(IPPROTO_IP, IP_ADD_MEMBERSHIP, kMember);
+          case 36: return is(IPPROTO_IP, IP_DROP_MEMBERSHIP, kMember);
+          case 42: return is(IPPROTO_IP, MCAST_JOIN_GROUP, kGroup);
+          case 45: return is(IPPROTO_IP, MCAST_LEAVE_GROUP, kGroup);
+        }
+        return kUnknown;
+      case 41:
+        switch (name) {
+          case 23: case 25: case 49: case 66: case 67: return kIgnored;
+          case 16: return is(IPPROTO_IPV6, IPV6_UNICAST_HOPS);
+          case 17: return is(IPPROTO_IPV6, IPV6_MULTICAST_IF);
+          case 18: return is(IPPROTO_IPV6, IPV6_MULTICAST_HOPS);
+          case 19: return is(IPPROTO_IPV6, IPV6_MULTICAST_LOOP);
+          case 26: return is(IPPROTO_IPV6, IPV6_V6ONLY);
+          case 42: return is(IPPROTO_IPV6, MCAST_JOIN_GROUP, kGroup);
+          case 45: return is(IPPROTO_IPV6, MCAST_LEAVE_GROUP, kGroup);
+        }
+        return kUnknown;
+    }
+    return kUnknown;
+  }
+
+  bool BindAnywhere() {
+    Lock lock(&lock_);
+    if (bound_) return true;
+    sockaddr_storage any = {};
+    any.ss_family = family_ == kInet6 ? AF_INET6 : AF_INET;
+    if (bind(s_, reinterpret_cast<sockaddr*>(&any),
+             family_ == kInet6 ? sizeof(sockaddr_in6) : sizeof(sockaddr_in))) {
+      return false;
+    }
+    return bound_ = true;
+  }
+
+  // Whether it is this computer.  On Linux "no address" means that too.
+  static bool Loopback(sockaddr_storage* address) {
+    if (address->ss_family == AF_INET) {
+      auto* a = reinterpret_cast<sockaddr_in*>(address);
+      if (a->sin_addr.s_addr == 0) a->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+      return (ntohl(a->sin_addr.s_addr) >> 24) == 127;
+    }
+    auto* a = reinterpret_cast<sockaddr_in6*>(address);
+    uint8_t* b = a->sin6_addr.s6_addr;
+    if (IN6_IS_ADDR_UNSPECIFIED(&a->sin6_addr)) b[15] = 1;
+    if (IN6_IS_ADDR_V4MAPPED(&a->sin6_addr)) {
+      if (!(b[12] | b[13] | b[14] | b[15])) b[12] = 127, b[15] = 1;
+      return b[12] == 127;
+    }
+    return IN6_IS_ADDR_LOOPBACK(&a->sin6_addr);
+  }
+
+  SRWLOCK lock_ = SRWLOCK_INIT;
+  SOCKET s_ = INVALID_SOCKET;
+  State state_ = kNew;
+  int error_ = 0;           // what SO_ERROR tells once
+  bool full_ = false;       // Windows refused data, and will tell when it takes more
+  bool closed_ = false;     // by the other side
+  bool connected_ = false;  // a datagram socket with one partner
+  bool bound_ = false;
+  int shut_ = 0;            // 1 reading, 2 writing
+};
+
+void OnSocketMessage(UINT message, SOCKET s, int event, int error) {
+  std::shared_ptr<InetSocket> socket;
+  {
+    Lock lock(&g_lock);
+    auto it = g_sockets.find(s);
+    if (it != g_sockets.end() && it->second.message == message) socket = it->second.socket.lock();
+  }
+  if (socket == nullptr) return;
+  socket->OnEvent(event, error);
+  FileChanged();
+}
+
+// ---- names
+
+void PutNumber(std::string* out, uint32_t value) {
+  value = htonl(value);
+  out->append(reinterpret_cast<const char*>(&value), 4);
+}
+
+std::wstring Wide(const std::string& s) {
+  std::wstring w(MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0), 0);
+  MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), w.data(),
+                      static_cast<int>(w.size()));
+  return w;
+}
+std::string Narrow(const wchar_t* w) {
+  std::string s(WideCharToMultiByte(CP_UTF8, 0, w, -1, nullptr, 0, nullptr, nullptr), 0);
+  WideCharToMultiByte(CP_UTF8, 0, w, -1, s.data(), static_cast<int>(s.size()), nullptr, nullptr);
+  while (!s.empty() && s.back() == 0) s.pop_back();
+  return s;
+}
+
+const std::string kFound("222\0", 4), kNotFound("401\0\0\0\0\0", 8);
+
+// What Android's netd service does: "getaddrinfo name service flags family type
+// protocol network", "gethostbyname network name family" and "gethostbyaddr
+// address size family network", each with an answer in its own form.
+std::string FindName(const std::string& request) {
+  std::vector<std::string> w;
+  for (size_t at = 0; at < request.size();) {
+    const size_t end = std::min(request.find(' ', at), request.size());
+    if (end > at) w.push_back(request.substr(at, end - at));
+    at = end + 1;
+  }
+  Start();
+  const auto windows_family = [](int f) { return f == kInet6 ? AF_INET6 : f == kInet ? AF_INET : AF_UNSPEC; };
+  if (w.size() >= 7 && w[0] == "getaddrinfo") {
+    ADDRINFOW hints = {}, *list = nullptr;
+    const int flags = atoi(w[3].c_str()), type = atoi(w[5].c_str());
+    hints.ai_flags = (flags < 0 ? 0 : flags & 0xF0F) | AI_ADDRCONFIG;
+    hints.ai_family = windows_family(atoi(w[4].c_str()));
+    hints.ai_socktype = type == kDatagram ? SOCK_DGRAM : SOCK_STREAM;
+    const std::wstring name = Wide(w[1]), service = Wide(w[2]);
+    const wchar_t* n = w[1] == "^" ? nullptr : name.c_str();
+    const wchar_t* s = w[2] == "^" ? nullptr : service.c_str();
+    int e = GetAddrInfoW(n, s, &hints, &list);
+    if (e != 0) {  // a computer whose only network is itself
+      hints.ai_flags &= ~AI_ADDRCONFIG;
+      e = GetAddrInfoW(n, s, &hints, &list);
+    }
+    if (e != 0) return kNotFound;
+    std::string out = kFound;
+    for (ADDRINFOW* a = list; a != nullptr; a = a->ai_next) {
+      if (a->ai_family != AF_INET && a->ai_family != AF_INET6) continue;
+      sockaddr_storage address = {};
+      memcpy(&address, a->ai_addr, std::min(a->ai_addrlen, sizeof address));
+      const std::string bytes = FromWindows(address);
+      for (int t = kStream; t <= kDatagram; t++) {
+        if (type > 0 && t != type) continue;
+        PutNumber(&out, 1);
+        PutNumber(&out, std::max(flags, 0));
+        PutNumber(&out, a->ai_family == AF_INET6 ? kInet6 : kInet);
+        PutNumber(&out, t);
+        PutNumber(&out, t == kStream ? 6 : 17);
+        PutNumber(&out, static_cast<uint32_t>(bytes.size()));
+        out += bytes;
+        const std::string canonical = a->ai_canonname ? Narrow(a->ai_canonname) : "";
+        PutNumber(&out, canonical.empty() ? 0 : static_cast<uint32_t>(canonical.size() + 1));
+        if (!canonical.empty()) out.append(canonical.c_str(), canonical.size() + 1);
+      }
+    }
+    FreeAddrInfoW(list);
+    PutNumber(&out, 0);
+    return out;
+  }
+  const auto host = [](const std::string& name, int family, const std::vector<std::string>& found) {
+    std::string out = kFound;
+    PutNumber(&out, static_cast<uint32_t>(name.size() + 1));
+    out.append(name.c_str(), name.size() + 1);
+    PutNumber(&out, 0);
+    PutNumber(&out, family);
+    PutNumber(&out, family == kInet6 ? 16 : 4);
+    for (const std::string& a : found) {
+      PutNumber(&out, 16);  // (netd sends 16 bytes for both)
+      out += a;
+      out.append(16 - a.size(), 0);
+    }
+    PutNumber(&out, 0);
+    return out;
+  };
+  if (w.size() >= 4 && w[0] == "gethostbyname") {
+    ADDRINFOW hints = {}, *list = nullptr;
+    const int family = atoi(w[3].c_str()) == kInet6 ? kInet6 : kInet;
+    hints.ai_family = windows_family(family);
+    hints.ai_socktype = SOCK_STREAM;
+    if (GetAddrInfoW(Wide(w[2]).c_str(), nullptr, &hints, &list)) return kNotFound;
+    std::vector<std::string> found;
+    for (ADDRINFOW* a = list; a != nullptr && found.size() < 30; a = a->ai_next) {
+      const char* p = reinterpret_cast<const char*>(a->ai_addr);
+      found.emplace_back(family == kInet6 ? p + 8 : p + 4, family == kInet6 ? 16 : 4);
+    }
+    FreeAddrInfoW(list);
+    return host(w[2], family, found);
+  }
+  if (w.size() >= 4 && w[0] == "gethostbyaddr") {
+    const int family = atoi(w[3].c_str()) == kInet6 ? kInet6 : kInet;
+    sockaddr_storage address = {};
+    address.ss_family = windows_family(family);
+    char* p = reinterpret_cast<char*>(&address) + (family == kInet6 ? 8 : 4);
+    if (inet_pton(address.ss_family, w[1].c_str(), p) != 1) return kNotFound;
+    wchar_t name[NI_MAXHOST];
+    if (GetNameInfoW(reinterpret_cast<sockaddr*>(&address),
+                     family == kInet6 ? sizeof(sockaddr_in6) : sizeof(sockaddr_in), name, NI_MAXHOST,
+                     nullptr, 0, NI_NAMEREQD)) {
+      return kNotFound;
+    }
+    return host(Narrow(name), family, {std::string(p, family == kInet6 ? 16 : 4)});
+  }
+  if (g_verbose) Log("a question about names that is not known: %s", request.c_str());
+  return kNotFound;
+}
+
+// ---- inside the process
+
+void WriteLog(const char* p, uint64_t size) {
+  if (size < 14 || p[0] == 2) return;  // (2: events, which are not text)
+  static const char kLetters[] = "??VDIWEFS";
+  const std::string text(p + 12, size - 12);
+  const size_t zero = text.find('\0');
+  const std::string tag = text.substr(0, zero);
+  std::string message = zero == std::string::npos ? "" : text.substr(zero + 1);
+  while (!message.empty() && (message.back() == '\0' || message.back() == '\n')) message.pop_back();
+  const uint8_t priority = p[11];
+  const std::string line = std::string(1, priority < 9 ? kLetters[priority] : '?') + "/" + tag +
+                           ": " + message + "\n";
+  DWORD n;
+  WriteFile(GetStdHandle(STD_ERROR_HANDLE), line.data(), static_cast<DWORD>(line.size()), &n, nullptr);
+}
+
+struct Pieces {  // what one side wrote and the other has not read
+  struct Piece {
+    std::string bytes;
+    Files files;
+  };
+  SRWLOCK lock = SRWLOCK_INIT;
+  std::deque<Piece> pieces;
+  size_t size = 0;
+  bool ended = false;    // nothing more will be written
+  bool ignored = false;  // nobody will read
+};
+
+class UnixSocket : public SocketFile {
+ public:
+  explicit UnixSocket(int type) : SocketFile(kUnix, type, 0) { path = "socket:[1]"; }
+  ~UnixSocket() override { Shutdown(2); }
+
+  static void Pair(int type, FileRef* a, FileRef* b) {
+    auto x = std::make_shared<UnixSocket>(type), y = std::make_shared<UnixSocket>(type);
+    x->in_ = y->out_ = std::make_shared<Pieces>();
+    y->in_ = x->out_ = std::make_shared<Pieces>();
+    *a = x;
+    *b = y;
+  }
+
+  int64_t ConnectTo(const std::string& address) override {
+    const std::string name(address.data() + 2, strnlen(address.data() + 2, address.size() - 2));
+    if (name == "/dev/socket/logdw") {
+      static const bool wanted = GetEnvironmentVariableW(L"ANDROID_RUN_LOG", nullptr, 0) != 0;
+      log_ = wanted;
+      return wanted ? 0 : -kENOENT;
+    }
+    if (name == "/dev/socket/dnsproxyd") {
+      in_ = std::make_shared<Pieces>();
+      names_ = true;
+      return 0;
+    }
+    if (g_verbose) Log("nobody is at the socket %s", name.c_str());
+    return name.empty() ? -kECONNREFUSED : -kENOENT;
+  }
+
+  int64_t Send(const void* data, uint64_t size, int flags, const std::string&,
+               const Files& files) override {
+    const char* p = static_cast<const char*>(data);
+    if (log_) {
+      WriteLog(p, size);
+      return size;
+    }
+    if (names_) {
+      request_.append(p, size);
+      for (size_t end; (end = request_.find('\0')) != std::string::npos;) {
+        std::string answer = FindName(request_.substr(0, end));
+        request_.erase(0, end + 1);
+        Lock lock(&in_->lock);
+        in_->size += answer.size();
+        in_->pieces.push_back({std::move(answer), {}});
+      }
+      FileChanged();
+      return size;
+    }
+    if (out_ == nullptr) return -kENOTCONN;
+    const int64_t result = Wait(MayWait(flags), Deadline(send_wait_), [&]() -> int64_t {
+      Lock lock(&out_->lock);
+      if (out_->ignored || out_->ended) return -kEPIPE;
+      if (out_->size >= kMost) return -kEAGAIN;
+      out_->size += size;
+      if (size || type_ != kStream) out_->pieces.push_back({std::string(p, size), files});
+      return size;
+    });
+    FileChanged();
+    return result;
+  }
+
+  int64_t Receive(void* data, uint64_t size, int flags, std::string*, Files* files,
+                  bool* cut) override {
+    if (in_ == nullptr) return -kENOTCONN;
+    char* p = static_cast<char*>(data);
+    const int64_t result = Wait(MayWait(flags), Deadline(receive_wait_), [&]() -> int64_t {
+      Lock lock(&in_->lock);
+      if (in_->pieces.empty()) return in_->ended ? 0 : -kEAGAIN;
+      uint64_t done = 0;
+      const bool peek = flags & kMsgPeek;
+      for (auto it = in_->pieces.begin(); it != in_->pieces.end();) {
+        const size_t n = std::min<uint64_t>(size - done, it->bytes.size());
+        memcpy(p + done, it->bytes.data(), n);
+        done += n;
+        if (files) files->insert(files->end(), it->files.begin(), it->files.end());
+        if (type_ != kStream && n < it->bytes.size() && cut) *cut = true;
+        const bool whole = type_ != kStream || n == it->bytes.size();
+        const bool more = type_ == kStream && whole && done < size && it->files.empty();
+        if (peek) {
+          ++it;
+        } else if (whole) {
+          in_->size -= it->bytes.size();
+          it = in_->pieces.erase(it);
+        } else {
+          in_->size -= n;
+          it->bytes.erase(0, n);
+          it->files.clear();
+        }
+        if (!more) break;
+      }
+      return done;
+    });
+    if (result > 0) FileChanged();
+    return result;
+  }
+
+  int64_t Shutdown(int how) override {
+    if (in_ && how != 1) {
+      Lock lock(&in_->lock);
+      in_->ignored = in_->ended = true;
+    }
+    if (out_ && how != 0) {
+      Lock lock(&out_->lock);
+      out_->ended = true;
+    }
+    FileChanged();
+    return in_ || out_ ? 0 : -kENOTCONN;
+  }
+
+  int64_t Name(bool other, std::string* out) override {
+    if (other && !in_) return -kENOTCONN;
+    out->assign("\1\0", 2);
+    return 0;
+  }
+
+  int64_t GetOption(int level, int name, std::string* out) override {
+    if (level == 1 && name == 17) {  // SO_PEERCRED: ourselves
+      const int who[3] = {g_pid, 10000, 10000};
+      out->assign(reinterpret_cast<const char*>(who), sizeof who);
+      return 0;
+    }
+    return level == 1 ? Put(out, name == 7 || name == 8 ? static_cast<int>(kMost) : 0) : -kENOPROTOOPT;
+  }
+
+  int Poll(int events) override {
+    int ready = 0;
+    if (in_) {
+      Lock lock(&in_->lock);
+      if (!in_->pieces.empty()) ready |= kPollIn;
+      if (in_->ended) ready |= kPollIn | kPollReadHup;
+      if (in_->ended && (!out_ || out_->ended)) ready |= kPollHup;
+    }
+    if (out_) {
+      Lock lock(&out_->lock);
+      if (out_->size < kMost || out_->ignored) ready |= kPollOut;
+    } else {
+      ready |= kPollOut;
+    }
+    return ready & (events | kPollErr | kPollHup);
+  }
+
+ private:
+  static constexpr size_t kMost = 212992;
+  std::shared_ptr<Pieces> in_, out_;
+  std::string request_;
+  bool log_ = false, names_ = false;
+};
+
+// ---- the calls
+
+#pragma pack(push, 8)
+struct Message {
+  uint64_t name;
+  uint32_t name_size;
+  uint64_t parts, part_count;
+  uint64_t control, control_size;
+  int flags;
+};
+struct Part {
+  uint64_t base, size;
+};
+struct ControlHeader {
+  uint64_t size;
+  int level, type;
+};
+#pragma pack(pop)
+static_assert(sizeof(Message) == 56 && sizeof(ControlHeader) == 16);
+
+bool ReadBytes(uint64_t at, uint64_t size, std::string* out) {
+  if (size > 1 << 20 || !Usable(at, size, kProtRead)) return false;
+  out->assign(reinterpret_cast<const char*>(at), size);
+  return true;
+}
+
+// As the calls do: no more than there is place for, but the true size.
+bool WriteAddress(uint64_t at, uint64_t size_at, const std::string& address) {
+  if (at == 0 || size_at == 0) return true;
+  uint32_t place;
+  if (!ReadGuest(size_at, &place)) return false;
+  const uint64_t n = std::min<uint64_t>(place, address.size());
+  if (!Usable(at, n, kProtWrite)) return false;
+  memcpy(reinterpret_cast<void*>(at), address.data(), n);
+  return WriteGuest(size_at, static_cast<uint32_t>(address.size()));
+}
+
+int64_t SendMessageOf(SocketFile* s, uint64_t at, int flags) {
+  Message m;
+  std::string to, data;
+  if (!ReadGuest(at, &m)) return -kEFAULT;
+  if (m.name != 0 && !ReadBytes(m.name, m.name_size, &to)) return -kEFAULT;
+  if (m.part_count > 1024) return -kEMSGSIZE;
+  if (!Usable(m.parts, m.part_count * sizeof(Part), kProtRead)) return -kEFAULT;
+  const Part* parts = reinterpret_cast<const Part*>(m.parts);
+  for (uint64_t i = 0; i < m.part_count; i++) {
+    if (!Usable(parts[i].base, parts[i].size, kProtRead)) return -kEFAULT;
+    data.append(reinterpret_cast<const char*>(parts[i].base), parts[i].size);
+  }
+  Files files;
+  for (uint64_t c = m.control; m.control && c + sizeof(ControlHeader) <= m.control + m.control_size;) {
+    ControlHeader h;
+    if (!ReadGuest(c, &h)) return -kEFAULT;
+    if (h.size < sizeof h || c + h.size > m.control + m.control_size) return -kEINVAL;
+    if (h.level == 1 && h.type == 1) {  // SCM_RIGHTS: open files
+      for (uint64_t at = c + sizeof h; at + 4 <= c + h.size; at += 4) {
+        int fd;
+        if (!ReadGuest(at, &fd)) return -kEFAULT;
+        FileRef f = GetFile(fd);
+        if (f == nullptr) return -kEBADF;
+        files.push_back(f);
+      }
+    }
+    c += (h.size + 7) & ~7ull;
+  }
+  return s->Send(data.data(), data.size(), flags, to, files);
+}
+
+int64_t ReceiveMessage(SocketFile* s, uint64_t at, int flags) {
+  Message m;
+  if (!ReadGuest(at, &m)) return -kEFAULT;
+  if (m.part_count > 1024) return -kEMSGSIZE;
+  if (!Usable(m.parts, m.part_count * sizeof(Part), kProtRead)) return -kEFAULT;
+  const std::vector<Part> parts(reinterpret_cast<const Part*>(m.parts),
+                                reinterpret_cast<const Part*>(m.parts) + m.part_count);
+  uint64_t size = 0;
+  for (const Part& p : parts) {
+    if (!Usable(p.base, p.size, kProtWrite)) return -kEFAULT;
+    size += p.size;
+  }
+  size = std::min<uint64_t>(size, 1 << 20);
+  std::string data, from;
+  Files files;
+  bool cut = false;
+  int64_t n;
+  if (parts.size() == 1) {
+    n = s->Receive(reinterpret_cast<void*>(parts[0].base), parts[0].size, flags, &from, &files, &cut);
+  } else {
+    data.resize(size);
+    n = s->Receive(data.data(), size, flags, &from, &files, &cut);
+    uint64_t done = 0;
+    for (const Part& p : parts) {
+      if (n <= 0 || done >= static_cast<uint64_t>(n)) break;
+      const uint64_t k = std::min<uint64_t>(p.size, n - done);
+      memcpy(reinterpret_cast<void*>(p.base), data.data() + done, k);
+      done += k;
+    }
+  }
+  if (n < 0) return n;
+  if (m.name != 0) {
+    const uint64_t k = std::min<uint64_t>(m.name_size, from.size());
+    if (!Usable(m.name, k, kProtWrite)) return -kEFAULT;
+    memcpy(reinterpret_cast<void*>(m.name), from.data(), k);
+  }
+  m.name_size = static_cast<uint32_t>(from.size());
+  m.flags = cut ? kMsgTrunc : 0;
+  uint64_t used = 0;
+  if (!files.empty()) {
+    const uint64_t place = m.control ? m.control_size : 0;
+    const uint64_t fit = place < sizeof(ControlHeader) ? 0 : (place - sizeof(ControlHeader)) / 4;
+    const uint64_t count = std::min<uint64_t>(fit, files.size());
+    if (count < files.size()) m.flags |= 8;  // MSG_CTRUNC
+    if (count) {
+      const ControlHeader h = {sizeof h + count * 4, 1, 1};
+      if (!WriteGuest(m.control, h)) return -kEFAULT;
+      for (uint64_t i = 0; i < count; i++) {
+        WriteGuest(m.control + sizeof h + i * 4, AddFile(files[i], flags & 0x40000000));
+      }
+      used = std::min(place, (h.size + 7) & ~7ull);
+    }
+  }
+  m.control_size = used;
+  return WriteGuest(at, m) ? n : -kEFAULT;
+}
+
+}  // namespace
+
+int64_t SocketCall(int number, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
+  const int fd = static_cast<int>(a);
+  FileRef file, other;
+  if (number == 41 || number == 53) {  // socket, socketpair
+    const int type = b & 0xF, kind = 2 | (b & kNonBlock);
+    const bool on_exec = b & 02000000;
+    if (type != kStream && type != kDatagram && type != kSeqPacket) return -kESOCKTNOSUPPORT;
+    if (number == 53) {
+      if (a != kUnix) return -kEOPNOTSUPP;
+      UnixSocket::Pair(type, &file, &other);
+      file->flags = other->flags = kind;
+      const int fds[2] = {AddFile(file, on_exec), AddFile(other, on_exec)};
+      return WriteGuest(d, fds) ? 0 : -kEFAULT;
+    }
+    if (a == kUnix) {
+      file = std::make_shared<UnixSocket>(type);
+    } else if (a == kInet || a == kInet6) {
+      if (type == kSeqPacket) return -kESOCKTNOSUPPORT;
+      if (c != 0 && c != (type == kStream ? 6 : 17)) return -kEPROTONOSUPPORT;
+      if (int64_t error = InetSocket::Make(fd, type, 0, INVALID_SOCKET, &file)) return error;
+    } else {
+      return -kEAFNOSUPPORT;
+    }
+    file->flags = kind;
+    return AddFile(file, on_exec);
+  }
+  file = GetFile(fd);
+  if (file == nullptr) return -kEBADF;
+  SocketFile* s = dynamic_cast<SocketFile*>(file.get());
+  if (s == nullptr) return -kENOTSOCK;
+  std::string text;
+  int64_t n;
+  switch (number) {
+    case 42:
+    case 49:
+      if (c < 2 || c > 128) return -kEINVAL;
+      if (!ReadBytes(b, c, &text)) return -kEFAULT;
+      return number == 42 ? s->ConnectTo(text) : s->Bind(text);
+    case 43:
+    case 288: {
+      const int flags = number == 288 ? static_cast<int>(d) : 0;
+      if ((n = s->Accept(&other, &text))) return n;
+      other->flags = 2 | (flags & kNonBlock);
+      if (!WriteAddress(b, c, text)) return -kEFAULT;
+      return AddFile(other, flags & 02000000);
+    }
+    case 44:
+      if (!Usable(b, c, kProtRead)) return -kEFAULT;
+      if (e != 0 && !ReadBytes(e, std::min<uint64_t>(f, 128), &text)) return -kEFAULT;
+      return s->Send(reinterpret_cast<void*>(b), c, static_cast<int>(d), text, {});
+    case 45: {
+      bool cut = false;
+      if (!Usable(b, c, kProtWrite)) return -kEFAULT;
+      n = s->Receive(reinterpret_cast<void*>(b), c, static_cast<int>(d), &text, nullptr, &cut);
+      if (n >= 0 && !WriteAddress(e, f, text)) return -kEFAULT;
+      return n;
+    }
+    case 46: return SendMessageOf(s, b, static_cast<int>(c));
+    case 47: return ReceiveMessage(s, b, static_cast<int>(c));
+    case 299:
+    case 307: {
+      constexpr uint64_t kSize = sizeof(Message) + 8;
+      uint64_t done = 0;
+      for (; done < std::min<uint64_t>(c, 1024); done++) {
+        const uint64_t at = b + done * kSize;
+        // (once there is something, only what is there already)
+        const int flags = static_cast<int>(d) | (done && number == 299 ? kMsgDontWait : 0);
+        n = number == 307 ? SendMessageOf(s, at, flags) : ReceiveMessage(s, at, flags);
+        if (n < 0) return done ? static_cast<int64_t>(done) : n;
+        if (!WriteGuest(at + sizeof(Message), static_cast<uint32_t>(n))) return -kEFAULT;
+      }
+      return done;
+    }
+    case 48: return b > 2 ? -kEINVAL : s->Shutdown(static_cast<int>(b));
+    case 50: return s->Listen(static_cast<int>(b));
+    case 51:
+    case 52:
+      if ((n = s->Name(number == 52, &text))) return n;
+      return WriteAddress(b, c, text) ? 0 : -kEFAULT;
+    case 54:
+      if (!ReadBytes(d, static_cast<uint32_t>(e), &text)) return -kEFAULT;
+      return s->AnySetOption(static_cast<int>(b), static_cast<int>(c), text);
+    case 55: {
+      uint32_t place;
+      if (!ReadGuest(e, &place)) return -kEFAULT;
+      if ((n = s->AnyGetOption(static_cast<int>(b), static_cast<int>(c), &text))) return n;
+      const uint32_t size = std::min<uint32_t>(place, static_cast<uint32_t>(text.size()));
+      if (!Usable(d, size, kProtWrite)) return -kEFAULT;
+      memcpy(reinterpret_cast<void*>(d), text.data(), size);
+      return WriteGuest(e, size) ? 0 : -kEFAULT;
+    }
+  }
+  return -kENOSYS;
+}

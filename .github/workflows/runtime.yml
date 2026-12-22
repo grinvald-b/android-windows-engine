@@ -28,7 +28,7 @@ jobs:
           command -v ninja || sudo apt-get install -y ninja-build > /dev/null
           LLVM_MINGW="$PWD/toolchain" cmake -S runtime -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/llvm-mingw.cmake" > /dev/null
           cmake --build build -- -k 0
-          mkdir -p out; cp build/android-run.exe tests/run_android.ps1 out/
+          mkdir -p out; cp build/android-run.exe tests/run_android.ps1 tests/internet.ps1 out/
       - uses: actions/upload-artifact@v7
         with: {name: exe, path: out, retention-days: 1}
   # The Android folder comes from Google's SDK.  It goes to the next job through
@@ -97,3 +97,7 @@ jobs:
       - name: Run
         shell: pwsh
         run: ./run_android.ps1 -Exe './תיקייה שלי/android-run.exe' -Root './תיקייה שלי/root' -Expected ./android/expected
+      - name: Internet
+        if: always()
+        shell: pwsh
+        run: ./internet.ps1 -Exe './תיקייה שלי/android-run.exe' -Root './תיקייה שלי/root'

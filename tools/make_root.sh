@@ -81,8 +81,8 @@ open(root + "/system/etc/boot_class_path.txt", "w").write(":".join(jars) + "\n")
 print(len(jars), "boot jars")
 PY
 python3 "$here/make_properties.py" "$out/dev/__properties__" "$out/system/build.prop" "$here/engine.prop"
-# The system libraries that programs may load.  The rest (graphics, media and so
-# on) need parts of Android that the engine does not have yet.
+# The system libraries that programs may load, as in Android's own list.  Only
+# the small ones are loaded before a program asks.
 cp "$here/public.libraries.txt" "$out/system/etc/public.libraries.txt"
 ln -s /system/bin "$out/bin"; ln -s /system/etc "$out/etc"
 (cd "$out"; find . -type l -printf '/%P\t%l\n' | sort > links.txt)

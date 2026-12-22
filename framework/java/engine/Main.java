@@ -53,6 +53,7 @@ public final class Main {
             Runtime.getRuntime().halt(1);
         });
         sHandler = new Handler(Looper.getMainLooper());
+        setTimeZone();
         if (window) Desktop.open();
         Hooks.install();
         Services.install();
@@ -68,6 +69,8 @@ public final class Main {
         Services.add("android.app.IActivityTaskManager", activities);
         Services.add("android.app.IAlarmManager", new Broadcasts.Alarms());
         Services.add("android.app.INotificationManager", new Notices());
+        Services.add("android.net.IConnectivityManager", new Connection());
+        Services.add("android.media.metrics.IMediaMetricsManager", new Media());
         Services.add("android.os.storage.IStorageManager", new Storage());
         Services.add("android.permission.IPermissionManager", new Permissions());
         Services.add("android.app.IActivityClientController", activities);
@@ -82,6 +85,17 @@ public final class Main {
         Object thread = Native.make(Class.forName("android.app.ActivityThread"));
         Native.call(Native.method(thread.getClass(), "attach", boolean.class, long.class), thread, false, 0L);
         Looper.loop();
+    }
+
+    private static void setTimeZone() throws android.system.ErrnoException {
+        String zone = System.getenv("TZ"), windows = System.getenv("WINDOWS_TIMEZONE");
+        if (zone == null && windows != null) {
+            zone = android.icu.util.TimeZone.getIDForWindowsID(windows, java.util.Locale.forLanguageTag(sLocale).getCountry());
+        }
+        if (zone == null) zone = android.os.SystemProperties.get("persist.sys.timezone", "GMT");
+        String name = zone;
+        android.system.Os.setenv("TZ", name, true);  // for native code
+        dalvik.system.RuntimeHooks.setTimeZoneIdSupplier(() -> name);
     }
 
     static void step(String what) {

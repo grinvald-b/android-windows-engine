@@ -45,6 +45,7 @@ $results = $lines | ForEach-Object -ThrottleLimit 4 -Parallel {
   $info.RedirectStandardOutput = $info.RedirectStandardError = $true
   $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
   $info.Environment['ANDROID_RUN_LOG'] = '1'
+  $info.Environment['ANDROID_RUN_TIMEZONE'] = 'Asia/Jerusalem'  # as on Linux
   $watch = [Diagnostics.Stopwatch]::StartNew()
   $process = [Diagnostics.Process]::Start($info)
   $stdout = $process.StandardOutput.ReadToEndAsync(); $stderr = $process.StandardError.ReadToEndAsync()

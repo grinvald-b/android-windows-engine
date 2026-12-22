@@ -351,18 +351,9 @@ int64_t Dispatch(Thread* t) {
     case 39: return g_pid;
     case 110: return 1;
     case 186: return t->tid;
-    case 41:
-      if (a != 1) return -kEAFNOSUPPORT;  // the network comes later
-      file = NewSocket();
-      file->flags = 2 | (b & 04000);
-      return AddFile(file, b & 02000000);
-    case 42: {
-      file = GetFile(fd);
-      if (file == nullptr) return -kEBADF;
-      if (c < 3 || c > 110 || !Usable(b, c, kProtRead)) return -kEINVAL;
-      const char* name = reinterpret_cast<const char*>(b) + 2;
-      return file->Connect(std::string(name, strnlen(name, c - 2)));
-    }
+    case 41: case 42: case 43: case 44: case 45: case 46: case 47: case 48: case 49: case 50:
+    case 51: case 52: case 53: case 54: case 55: case 288: case 299: case 307:
+      return SocketCall(static_cast<int>(r.rax), a, b, c, d, e, f);
     case 56: return Clone(t, a, b, c, d, e);
     case 60: ExitThisThread(t);
     case 231: ExitAll(static_cast<int>(a & 0xFF));

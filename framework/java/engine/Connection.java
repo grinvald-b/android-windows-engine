@@ -1,0 +1,223 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+package engine;
+
+import android.net.ConnectivityManager;
+import android.net.LinkProperties;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkInfo;
+import android.net.NetworkRequest;
+import android.os.Bundle;
+import android.os.IBinder;
+import android.os.Message;
+import android.os.Messenger;
+
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * IConnectivityManager: one network, which is whatever Windows is connected to.
+ * Apps see it as Wi-Fi without a limit, as a phone at home has.
+ */
+final class Connection {
+    private static final int WIFI = 1, INTERNET = 12, NOT_RESTRICTED = 13, VALIDATED = 16;
+    private static final int[] ABILITIES = {
+        11 /* not metered */, INTERNET, NOT_RESTRICTED, 14 /* trusted */, 15 /* not a VPN */, VALIDATED,
+        18 /* not roaming */, 19 /* in the foreground */, 20 /* not congested */, 21 /* not suspended */,
+        25 /* not metered for now */, 28 /* not managed by a carrier */,
+    };
+    private static final int AVAILABLE = 2, LOST = 4, UNAVAILABLE = 5;
+    private static final long PAUSE = 3000;
+
+    private final Network mNetwork = new Network(100);
+    private final Map<NetworkRequest, Messenger> mListeners = new LinkedHashMap<>();
+    private int mNext = 1;
+    private boolean mOnline, mWatching;
+    private long mAsked = -PAUSE;
+
+    /** Whether Windows knows a way to the internet.  Nothing is sent for this. */
+    private static boolean look() {
+        for (byte[] address : new byte[][] {{8, 8, 8, 8}, {0x20, 1, 0x48, 0x60, 0x48, 0x60, 0, 0, 0, 0, 0, 0, 0, 0, (byte) 0x88, (byte) 0x88}}) {
+            try (DatagramSocket socket = new DatagramSocket()) {
+                socket.connect(InetAddress.getByAddress(address), 53);
+                InetAddress own = socket.getLocalAddress();
+                if (own != null && !own.isAnyLocalAddress() && !own.isLoopbackAddress()) return true;
+            } catch (Exception e) {
+                // no way there
+            }
+        }
+        return false;
+    }
+
+    private synchronized boolean online() {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - mAsked >= PAUSE) {
+            // (apps ask on their main thread, where Android refuses network calls)
+            android.os.StrictMode.ThreadPolicy policy = android.os.StrictMode.getThreadPolicy();
+            android.os.StrictMode.setThreadPolicy(android.os.StrictMode.ThreadPolicy.LAX);
+            try {
+                mOnline = look();
+            } finally {
+                android.os.StrictMode.setThreadPolicy(policy);
+            }
+            mAsked = now;
+        }
+        return mOnline;
+    }
+
+    private NetworkCapabilities abilities() {
+        NetworkCapabilities out = new NetworkCapabilities.Builder().build();
+        out.addTransportType(WIFI);
+        for (int ability : ABILITIES) out.addCapability(ability);
+        out.setLinkDownstreamBandwidthKbps(100000);
+        out.setLinkUpstreamBandwidthKbps(50000);
+        return out;
+    }
+
+    private LinkProperties link() {
+        LinkProperties out = new LinkProperties();
+        out.setInterfaceName("wlan0");
+        return out;
+    }
+
+    private boolean ours(Network network) {
+        return mNetwork.equals(network) && online();
+    }
+
+    // ---------------------------------------------------------------- what apps ask
+    Network getActiveNetwork() {
+        return online() ? mNetwork : null;
+    }
+
+    Network[] getAllNetworks() {
+        return online() ? new Network[] {mNetwork} : new Network[0];
+    }
+
+    Network getNetworkForType(int type) {
+        return type == WIFI ? getActiveNetwork() : null;
+    }
+
+    private NetworkInfo info(int type) {
+        boolean on = type == WIFI && online();
+        NetworkInfo out = new NetworkInfo(type, 0, type == WIFI ? "WIFI" : "MOBILE", "");
+        out.setDetailedState(on ? NetworkInfo.DetailedState.CONNECTED : NetworkInfo.DetailedState.DISCONNECTED, null, null);
+        out.setIsAvailable(on);
+        return out;
+    }
+
+    NetworkInfo getActiveNetworkInfo() {
+        return online() ? info(WIFI) : null;
+    }
+
+    NetworkInfo getNetworkInfo(int type) {
+        return type == WIFI || type == 0 ? info(type) : null;
+    }
+
+    NetworkInfo getNetworkInfoForUid(Network network, int uid, boolean ignoreBlocked) {
+        return ours(network) ? info(WIFI) : null;
+    }
+
+    NetworkInfo[] getAllNetworkInfo() {
+        return new NetworkInfo[] {info(0), info(WIFI)};
+    }
+
+    boolean isNetworkSupported(int type) {
+        return type == WIFI;
+    }
+
+    NetworkCapabilities getNetworkCapabilities(Network network, String caller, String tag) {
+        return ours(network) ? abilities() : null;
+    }
+
+    LinkProperties getActiveLinkProperties() {
+        return online() ? link() : null;
+    }
+
+    LinkProperties getLinkProperties(Network network) {
+        return ours(network) ? link() : null;
+    }
+
+    boolean isDefaultNetworkActive() {
+        return online();
+    }
+
+    int getRestrictBackgroundStatusByCaller() {
+        return 1;  // no limit on the use of data
+    }
+
+    // ---------------------------------------------------------------- who wants to be told
+    NetworkRequest requestNetwork(int uid, NetworkCapabilities wanted, int type, Messenger messenger, int timeout,
+            IBinder binder, int legacy, int flags, String caller, String tag, int methods) {
+        return listen(wanted, NetworkRequest.Type.values()[type], messenger, timeout);
+    }
+
+    NetworkRequest listenForNetwork(NetworkCapabilities wanted, Messenger messenger, IBinder binder, int flags,
+            String caller, String tag, int methods) {
+        return listen(wanted, NetworkRequest.Type.LISTEN, messenger, 0);
+    }
+
+    private synchronized NetworkRequest listen(NetworkCapabilities wanted, NetworkRequest.Type type,
+            Messenger messenger, int timeout) {
+        if (wanted == null) wanted = new NetworkCapabilities.Builder().addCapability(INTERNET).build();
+        NetworkRequest request = new NetworkRequest(wanted, -1, mNext++, type);
+        if (!wanted.satisfiedByNetworkCapabilities(abilities())) {  // such a network will never be
+            if (timeout > 0) Main.handler().postDelayed(() -> tell(messenger, request, UNAVAILABLE), timeout);
+            return request;
+        }
+        mListeners.put(request, messenger);
+        if (online()) {
+            tell(messenger, request, AVAILABLE);
+        } else if (timeout > 0) {
+            Main.handler().postDelayed(() -> {
+                synchronized (this) {
+                    if (mOnline || mListeners.remove(request) == null) return;
+                }
+                tell(messenger, request, UNAVAILABLE);
+            }, timeout);
+        }
+        if (!mWatching) {
+            mWatching = true;
+            Thread watch = new Thread(this::watch, "engine network");
+            watch.setDaemon(true);
+            watch.start();
+        }
+        return request;
+    }
+
+    synchronized void releaseNetworkRequest(NetworkRequest request) {
+        mListeners.remove(request);
+    }
+
+    private void watch() {
+        for (boolean before = mOnline;;) {
+            android.os.SystemClock.sleep(PAUSE);
+            synchronized (this) {
+                boolean now = online();
+                if (now == before) continue;
+                before = now;
+                mListeners.forEach((request, messenger) -> tell(messenger, request, now ? AVAILABLE : LOST));
+            }
+        }
+    }
+
+    private void tell(Messenger messenger, NetworkRequest request, int what) {
+        Bundle data = new Bundle();
+        data.putParcelable("NetworkRequest", request);
+        if (what != UNAVAILABLE) data.putParcelable("Network", mNetwork);
+        if (what == AVAILABLE) {
+            data.putParcelable("NetworkCapabilities", abilities());
+            data.putParcelable("LinkProperties", link());
+        }
+        Message message = Message.obtain();
+        message.what = what;
+        message.setData(data);
+        try {
+            messenger.send(message);
+        } catch (Exception e) {
+            android.util.Log.w("engine", "a listener for the network is gone", e);
+        }
+    }
+}

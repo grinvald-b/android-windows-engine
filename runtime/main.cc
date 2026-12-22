@@ -111,6 +111,15 @@ std::vector<std::string> Environment() {
     if (end > at && text[at] != '#') out.push_back(text.substr(at, end - at));
     at = end + 1;
   }
+  // The name that Windows has for the time zone; engine.Main knows Android's.
+  // ANDROID_RUN_TIMEZONE, for tests, is a name of Android.
+  wchar_t zone[128];
+  DYNAMIC_TIME_ZONE_INFORMATION z;
+  if (GetEnvironmentVariableW(L"ANDROID_RUN_TIMEZONE", zone, 128)) {
+    out.push_back("TZ=" + Utf8(zone));
+  } else if (GetDynamicTimeZoneInformation(&z) != TIME_ZONE_ID_INVALID) {
+    out.push_back("WINDOWS_TIMEZONE=" + Utf8(z.TimeZoneKeyName));
+  }
   return out;
 }
 
@@ -133,6 +142,7 @@ int main() {
   ThreadsInit();
   MemoryInit();
   FilesInit(words[1]);
+  AddWindowsRoots();
   std::vector<std::string> arguments;
   for (int i = 2; i < count; i++) {
     arguments.push_back(Utf8(words[i]));

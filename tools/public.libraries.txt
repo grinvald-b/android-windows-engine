@@ -1,6 +1,26 @@
+libEGL.so nopreload
+libGLESv1_CM.so nopreload
+libGLESv2.so nopreload
+libGLESv3.so nopreload
+libOpenMAXAL.so nopreload
+libOpenSLES.so nopreload
+libaaudio.so nopreload
+libamidi.so nopreload
+libandroid.so nopreload
 libc.so
+libcamera2ndk.so nopreload
 libdl.so
+libicu.so nopreload
+libicui18n.so nopreload
+libicuuc.so nopreload
+libjnigraphics.so nopreload
 liblog.so
 libm.so
+libmediandk.so nopreload
+libnativehelper.so nopreload
+libnativewindow.so nopreload
+libneuralnetworks.so nopreload
 libstdc++.so
+libsync.so nopreload
+libvulkan.so nopreload
 libz.so

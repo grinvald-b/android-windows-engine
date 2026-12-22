@@ -24,7 +24,7 @@ enum {
   kTmpFile = 020000000,
 };
 enum : uint32_t { kFifo = 0010000, kChr = 0020000, kDirMode = 0040000, kReg = 0100000,
-                  kLnk = 0120000, kSock = 0140000 };
+                  kLnk = 0120000 };
 
 std::wstring g_root;
 std::map<std::string, std::string> g_links;  // symbolic links: path -> target
@@ -125,16 +125,6 @@ int64_t StatHandle(HANDLE h, const std::string& path, Stat* s) {
   s->atime = UnixTime(i.ftLastAccessTime, &s->atime_ns);
   s->ctime = s->mtime;
   s->ctime_ns = s->mtime_ns;
-  return 0;
-}
-
-int64_t StatSpecial(uint32_t mode, Stat* s) {
-  *s = Stat();
-  s->dev = 5;
-  s->ino = mode;
-  s->nlink = 1;
-  s->mode = mode;
-  s->blksize = 4096;
   return 0;
 }
 
@@ -534,40 +524,6 @@ class Epoll : public File {
   std::map<int, Watched> watched_;
 };
 
-// Only the log of Android goes anywhere yet: to the error output, on request.
-class Socket : public File {
- public:
-  int64_t Read(void*, uint64_t, int64_t) override { return -kEAGAIN; }
-  int64_t Write(const void* data, uint64_t size, int64_t) override {
-    if (!log_) return -kENOTSOCK;
-    const char* p = static_cast<const char*>(data);
-    if (size < 14 || p[0] == 2) return size;  // (2: events, which are not text)
-    static const char kLetters[] = "??VDIWEFS";
-    const std::string text(p + 12, size - 12);
-    const size_t zero = text.find('\0');
-    const std::string tag = text.substr(0, zero);
-    std::string message = zero == std::string::npos ? "" : text.substr(zero + 1);
-    while (!message.empty() && (message.back() == '\0' || message.back() == '\n')) message.pop_back();
-    const uint8_t priority = p[11];
-    std::string line = std::string(1, priority < 9 ? kLetters[priority] : '?') + "/" + tag + ": " +
-                       message + "\n";
-    DWORD n;
-    WriteFile(GetStdHandle(STD_ERROR_HANDLE), line.data(), static_cast<DWORD>(line.size()), &n,
-              nullptr);
-    return size;
-  }
-  int64_t GetStat(Stat* out) override { return StatSpecial(kSock | 0777, out); }
-  int64_t Connect(const std::string& name) override {
-    static const bool wanted = GetEnvironmentVariableW(L"ANDROID_RUN_LOG", nullptr, 0) != 0;
-    if (name != "/dev/socket/logdw" || !wanted) return -kENOENT;
-    log_ = true;
-    return 0;
-  }
-
- private:
-  bool log_ = false;
-};
-
 // ---- paths
 
 std::string Join(const std::string& dir, const std::string& name) {
@@ -782,8 +738,17 @@ FileRef OpenDevice(const std::string& path) {
 int64_t File::Seek(int64_t, int) { return -kESPIPE; }
 int64_t File::Truncate(uint64_t) { return -kEINVAL; }
 int64_t File::ReadDir(void*, uint64_t) { return -kENOTDIR; }
+int64_t StatSpecial(uint32_t mode, Stat* s) {
+  *s = Stat();
+  s->dev = 5;
+  s->ino = mode;
+  s->nlink = 1;
+  s->mode = mode;
+  s->blksize = 4096;
+  return 0;
+}
+
 int64_t File::Ioctl(uint64_t, uint64_t) { return -kENOTTY; }
-int64_t File::Connect(const std::string&) { return -kENOTSOCK; }
 
 void FilesInit(const std::wstring& root) {
   wchar_t full[32768];
@@ -1031,11 +996,6 @@ FileRef NewPipeEnd(FileRef* other) {
   FileRef reader = std::make_shared<PipeEnd>(data, 0);
   reader->path = "pipe:[1]";
   return reader;
-}
-FileRef NewSocket() {
-  FileRef f = std::make_shared<Socket>();
-  f->path = "socket:[1]";
-  return f;
 }
 FileRef NewEventFd(uint64_t value, bool semaphore) {
   FileRef f = std::make_shared<EventFd>(value, semaphore);

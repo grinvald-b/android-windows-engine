@@ -10,6 +10,7 @@ sudo mkdir -p "$root/data/apps" "$root/dev/binderfs"; sudo chmod 777 "$root/data
 mountpoint -q "$root/dev/binderfs" || sudo mount --bind /dev/binderfs "$root/dev/binderfs"
 sudo chmod 666 /dev/binderfs/binder; sudo ln -sfn binderfs/binder "$root/dev/binder"
 boot=$(cat "$root/system/etc/boot_class_path.txt"):/system/framework/engine.jar
+sudo python3 "$(dirname "$0")/dns_on_linux.py" "$root/dev/socket/dnsproxyd" > /dev/null 2>&1 &
 sed -n "${part/\//\~}p" "${APPS:-$(dirname "$0")/apps.txt}" | while read -r app steps; do
   [ -f "$apks/$app.apk" ] || continue
   cp "$apks/$app.apk" "$root/data/apps/"
@@ -32,4 +33,5 @@ sed -n "${part/\//\~}p" "${APPS:-$(dirname "$0")/apps.txt}" | while read -r app 
   grep '^[EFW]' log.txt | grep -v 'runtime.cc:\|hiddenapi: \|setting boot class path\|RippleDrawable\|GraphicsEnv\|/none\|cutils-trace\|Core settings\|OverlayConfig\|oat file name\|Aconfig\|PackageParser: Unknown\|FeatureFlagsImplExport\|registerForNotif\|ServiceSingleton\|OnBackInvokedCallback is' | cut -c1-260 | uniq | head -45
   cp "$root"/data/apps/"$app"-*.png "$out/" 2> /dev/null
 done
+sudo pkill -f dns_on_linux.py
 exit 0

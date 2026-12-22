@@ -1,11 +1,13 @@
 # Where Android's linker looks for libraries.  A phone generates this file at
 # boot, with walls between the parts of the system.  Here every library is in
-# one namespace, and the names other code asks for lead to it.
+# one namespace, and the names other code asks for lead to it.  There is no
+# "system": apps then get the public libraries from the one namespace itself,
+# since what a namespace takes from another is not passed on to a third.
 dir.engine = /apex/com.android.art/bin
 dir.engine = /system/bin
 dir.engine = /data
 [engine]
-additional.namespaces = system,com_android_art,com_android_i18n,com_android_conscrypt,com_android_os_statsd
+additional.namespaces = com_android_art,com_android_i18n,com_android_conscrypt,com_android_os_statsd
 namespace.default.isolated = false
 namespace.default.visible = true
 namespace.default.search.paths = /apex/com.android.art/${LIB}
@@ -13,10 +15,6 @@ namespace.default.search.paths += /apex/com.android.i18n/${LIB}
 namespace.default.search.paths += /apex/com.android.conscrypt/${LIB}
 namespace.default.search.paths += /apex/com.android.os.statsd/${LIB}
 namespace.default.search.paths += /system/${LIB}
-namespace.system.isolated = false
-namespace.system.visible = true
-namespace.system.links = default
-namespace.system.link.default.allow_all_shared_libs = true
 namespace.com_android_art.isolated = false
 namespace.com_android_art.visible = true
 namespace.com_android_art.links = default

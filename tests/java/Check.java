@@ -201,6 +201,7 @@ public class Check {
       case "threads": threads(); break;
       case "memory": memory(); break;
       case "files": files(); break;
+      case "network": Network.run(); break;
     }
     System.out.println("done");
   }

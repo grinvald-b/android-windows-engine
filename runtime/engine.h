@@ -192,7 +192,6 @@ class File {
   virtual int64_t Truncate(uint64_t size);
   virtual int64_t ReadDir(void* data, uint64_t size);
   virtual int64_t Ioctl(uint64_t request, uint64_t argument);
-  virtual int64_t Connect(const std::string& name);
   virtual int Poll(int events) { return events & 5; }
   std::string path;  // as the program sees it
   int flags = 0;     // O_*
@@ -216,7 +215,6 @@ int64_t RenamePath(int from_dir, const std::string& from, int to_dir, const std:
 int64_t ChangeDir(const std::string& path);
 std::string CurrentDir();
 FileRef NewPipeEnd(FileRef* other);
-FileRef NewSocket();
 FileRef NewEventFd(uint64_t value, bool semaphore);
 FileRef NewMemoryFile(const std::string& name);
 FileRef NewEpoll();
@@ -227,6 +225,7 @@ int64_t EpollWait(Thread* t, File* epoll, uint64_t events, int most, uint64_t de
 uint32_t FileChanges();
 void FileChanged();
 void WaitForFileChange(uint32_t seen, uint64_t deadline);
+int64_t StatSpecial(uint32_t mode, Stat* out);  // of something that is not a file of Windows
 FileRef NewBinder();  // binder.cc
 FileRef NewWindow();  // window.cc
 // Extended attributes: small named values that a program keeps with a file.
@@ -235,6 +234,9 @@ int64_t SetAttribute(int dir, const std::string& path, bool follow, const std::s
 int64_t GetAttribute(int dir, const std::string& path, bool follow, const std::string& name,
                      std::string* value);
 int64_t RemoveAttribute(int dir, const std::string& path, bool follow, const std::string& name);
+void AddWindowsRoots();  // roots.cc
+// The system calls about sockets (net.cc).
+int64_t SocketCall(int number, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f);
 extern std::string g_command_line;  // for /proc/self/cmdline, with zero bytes
 extern std::string g_program;
 extern uint64_t g_stack_start;
