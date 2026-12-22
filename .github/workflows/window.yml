@@ -19,7 +19,7 @@ jobs:
           path: |
             root
             stubs.jar
-          key: root2-${{ hashFiles('tools/make_root.sh', 'tools/make_*.py', 'tools/*.txt', 'tools/engine.prop', 'tools/read_image.py') }}
+          key: root2-${{ hashFiles('tools/make_root.sh', 'tools/make_*.py', 'tools/*.txt', 'tools/read_image.py') }}
       - name: Folder
         run: |
           [ -f root/links.txt ] || bash tools/make_root.sh root
@@ -36,6 +36,8 @@ jobs:
           key: ${{ steps.cache.outputs.cache-primary-key }}
       - name: Build
         run: |
+          python3 tools/make_properties.py properties root/system/build.prop tools/engine.prop
+          sudo cp properties root/dev/__properties__
           bash framework/build.sh root
           bash tests/app/build.sh root/data/hello.apk
       - name: Run

@@ -215,6 +215,7 @@ FileRef NewPipeEnd(FileRef* other);
 FileRef NewSocket();
 FileRef NewEventFd(uint64_t value, bool semaphore);
 FileRef NewMemoryFile(const std::string& name);
+FileRef NewBinder();  // binder.cc
 extern std::string g_command_line;  // for /proc/self/cmdline, with zero bytes
 extern std::string g_program;
 extern uint64_t g_stack_start;

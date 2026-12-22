@@ -668,6 +668,7 @@ bool List(const std::string& path, std::vector<DirEntry>* out) {
 FileRef OpenDevice(const std::string& path) {
   if (path == "/dev/null") return std::make_shared<Device>(Device::kNull);
   if (path == "/dev/zero") return std::make_shared<Device>(Device::kZero);
+  if (path == "/dev/binder") return NewBinder();
   if (path == "/dev/urandom" || path == "/dev/random") {
     return std::make_shared<Device>(Device::kRandom);
   }
