@@ -358,7 +358,7 @@ final class Installer {
                 .putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, message);
         try {
             to.sendIntent(ActivityThread.currentApplication(), 0, more, null, null);
-        } catch (IntentSender.SendIntentException e) {
+        } catch (Exception e) {
             System.err.println("engine: nobody waits for the installer: " + e);
         }
     }
