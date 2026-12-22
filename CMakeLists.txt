@@ -146,5 +146,6 @@ art_operator_out(dexfile libdexfile dex/dex_file.h dex/dex_instruction.h
 add_executable(dexdump ${ART}/dexdump/dexdump_cfg.cc
   ${ART}/dexdump/dexdump_main.cc ${ART}/dexdump/dexdump.cc
   compat/utf8.rc)
-target_link_libraries(dexdump PRIVATE dexfile)
+# clock_gettime is in winpthread, which the static C++ runtime also uses.
+target_link_libraries(dexdump PRIVATE dexfile winpthread)
 target_link_options(dexdump PRIVATE -static)
