@@ -5,6 +5,8 @@
 // has all its services in its own process and calls them directly, so there is
 // nobody at the other side: every call that does come here gets the answer that
 // Linux gives when the other process has ended.
+#include <algorithm>
+
 #include "engine.h"
 
 namespace {

@@ -215,6 +215,14 @@ FileRef NewPipeEnd(FileRef* other);
 FileRef NewSocket();
 FileRef NewEventFd(uint64_t value, bool semaphore);
 FileRef NewMemoryFile(const std::string& name);
+FileRef NewEpoll();
+int64_t EpollControl(File* epoll, int operation, int fd, uint64_t event);
+int64_t EpollWait(Thread* t, File* epoll, uint64_t events, int most, uint64_t deadline);
+// Who waits for several files looks at each, and then sleeps until something
+// has changed since `seen`, at any file or signal, or until the deadline.
+uint32_t FileChanges();
+void FileChanged();
+void WaitForFileChange(uint32_t seen, uint64_t deadline);
 FileRef NewBinder();  // binder.cc
 extern std::string g_command_line;  // for /proc/self/cmdline, with zero bytes
 extern std::string g_program;

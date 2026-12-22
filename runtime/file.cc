@@ -378,6 +378,7 @@ class PipeEnd : public File {
     Lock lock(&d_->lock);
     d_->closed[side_] = true;
     WakeAllConditionVariable(&d_->changed);
+    FileChanged();
   }
   int64_t Read(void* data, uint64_t size, int64_t) override {
     if (side_ != 0) return -kEBADF;
@@ -391,6 +392,7 @@ class PipeEnd : public File {
     std::copy_n(d_->bytes.begin(), n, static_cast<char*>(data));
     d_->bytes.erase(d_->bytes.begin(), d_->bytes.begin() + n);
     WakeAllConditionVariable(&d_->changed);
+    FileChanged();
     return n;
   }
   int64_t Write(const void* data, uint64_t size, int64_t) override {
@@ -404,6 +406,7 @@ class PipeEnd : public File {
     const char* p = static_cast<const char*>(data);
     d_->bytes.insert(d_->bytes.end(), p, p + size);
     WakeAllConditionVariable(&d_->changed);
+    FileChanged();
     return size;
   }
   int64_t GetStat(Stat* out) override { return StatSpecial(kFifo | 0600, out); }
@@ -443,6 +446,7 @@ class EventFd : public File {
     Lock lock(&lock_);
     value_ += n;
     WakeAllConditionVariable(&changed_);
+    FileChanged();
     return 8;
   }
   int64_t GetStat(Stat* out) override { return StatSpecial(0600, out); }
@@ -456,6 +460,78 @@ class EventFd : public File {
   CONDITION_VARIABLE changed_ = CONDITION_VARIABLE_INIT;
   uint64_t value_;
   bool semaphore_;
+};
+
+class Epoll : public File {
+ public:
+#pragma pack(push, 1)
+  struct Event {
+    uint32_t events;
+    uint64_t data;
+  };
+#pragma pack(pop)
+  int64_t Read(void*, uint64_t, int64_t) override { return -kEINVAL; }
+  int64_t Write(const void*, uint64_t, int64_t) override { return -kEINVAL; }
+  int64_t GetStat(Stat* out) override { return StatSpecial(0600, out); }
+  int Poll(int events) override {
+    Event e;
+    return Ready(&e, 1, false) ? events & 1 : 0;
+  }
+
+  int64_t Control(int operation, int fd, const Event& event) {
+    const FileRef file = GetFile(fd);
+    if (file == nullptr) return -kEBADF;
+    if (file.get() == this) return -kEINVAL;
+    Lock lock(&lock_);
+    auto it = watched_.find(fd);
+    if (it != watched_.end() && it->second.file.lock() != file) {  // closed, and the number used again
+      watched_.erase(it);
+      it = watched_.end();
+    }
+    if (operation == 1) {
+      if (it != watched_.end()) return -kEEXIST;
+      watched_[fd] = {file, event};
+    } else if (it == watched_.end()) {
+      return -kENOENT;
+    } else if (operation == 2) {
+      watched_.erase(it);
+    } else if (operation == 3) {
+      it->second.event = event;
+    } else {
+      return -kEINVAL;
+    }
+    FileChanged();
+    return 0;
+  }
+
+  int Ready(Event* out, int most, bool take) {
+    Lock lock(&lock_);
+    int n = 0;
+    for (auto it = watched_.begin(); it != watched_.end() && n < most;) {
+      const FileRef file = it->second.file.lock();
+      if (file == nullptr) {
+        it = watched_.erase(it);
+        continue;
+      }
+      Event& e = it->second.event;
+      const uint32_t wanted = e.events & 0xFFFF;
+      const uint32_t ready = wanted ? file->Poll(wanted) & (wanted | 0x18) : 0;
+      if (ready) {
+        out[n++] = {ready, e.data};
+        if (take && (e.events & 1u << 30)) e.events = 0;  // EPOLLONESHOT
+      }
+      ++it;
+    }
+    return n;
+  }
+
+ private:
+  struct Watched {
+    std::weak_ptr<File> file;
+    Event event;
+  };
+  SRWLOCK lock_ = SRWLOCK_INIT;
+  std::map<int, Watched> watched_;
 };
 
 // Only the log of Android goes anywhere yet: to the error output, on request.
@@ -941,8 +1017,64 @@ FileRef NewEventFd(uint64_t value, bool semaphore) {
   return f;
 }
 FileRef NewMemoryFile(const std::string& name) {
-  FileRef f = std::make_shared<MemoryFile>("", kReg | 0777);
+  // A file that Windows keeps in memory if it can, since programs map it.
+  wchar_t folder[MAX_PATH + 1], file[MAX_PATH + 1];
+  HANDLE h = INVALID_HANDLE_VALUE;
+  if (GetTempPathW(MAX_PATH, folder) && GetTempFileNameW(folder, L"mem", 0, file)) {
+    h = CreateFileW(file, GENERIC_READ | GENERIC_WRITE | DELETE,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                    FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+  }
+  FileRef f;
+  if (h != INVALID_HANDLE_VALUE) {
+    f = std::make_shared<HostFile>(h);
+  } else {
+    f = std::make_shared<MemoryFile>("", kReg | 0777);
+  }
   f->path = "/memfd:" + name + " (deleted)";
   f->flags = kRdWr;
   return f;
+}
+
+FileRef NewEpoll() { return std::make_shared<Epoll>(); }
+
+int64_t EpollControl(File* epoll, int operation, int fd, uint64_t event) {
+  Epoll* e = dynamic_cast<Epoll*>(epoll);
+  if (e == nullptr) return -kEINVAL;
+  Epoll::Event value = {};
+  if (operation != 2 && !ReadGuest(event, &value)) return -kEFAULT;
+  return e->Control(operation, fd, value);
+}
+
+int64_t EpollWait(Thread* t, File* epoll, uint64_t events, int most, uint64_t deadline) {
+  Epoll* e = dynamic_cast<Epoll*>(epoll);
+  if (e == nullptr || most <= 0) return -kEINVAL;
+  most = std::min(most, 1024);
+  if (!Usable(events, most * sizeof(Epoll::Event), kProtWrite)) return -kEFAULT;
+  for (;;) {
+    const uint32_t seen = FileChanges();
+    const int n = e->Ready(reinterpret_cast<Epoll::Event*>(events), most, true);
+    if (n || Nanoseconds(1) >= deadline) return n;
+    if (t->pending & ~t->signal_mask) return -kEINTR;
+    WaitForFileChange(seen, deadline);
+  }
+}
+
+static volatile uint32_t g_changes;
+
+uint32_t FileChanges() { return __atomic_load_n(&g_changes, __ATOMIC_SEQ_CST); }
+
+void FileChanged() {
+  __atomic_add_fetch(&g_changes, 1, __ATOMIC_SEQ_CST);
+  WakeByAddressAll(const_cast<uint32_t*>(&g_changes));
+}
+
+void WaitForFileChange(uint32_t seen, uint64_t deadline) {
+  DWORD wait = INFINITE;
+  if (deadline != UINT64_MAX) {
+    const uint64_t now = Nanoseconds(1);
+    if (now >= deadline) return;
+    wait = static_cast<DWORD>(std::min<uint64_t>((deadline - now + 999999) / 1000000, 1000000));
+  }
+  WaitOnAddress(&g_changes, &seen, sizeof seen, wait);
 }

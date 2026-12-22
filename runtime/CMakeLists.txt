@@ -13,4 +13,4 @@ target_compile_definitions(android-run PRIVATE UNICODE _UNICODE _WIN32_WINNT=0x0
 target_compile_options(android-run PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra -Wno-format
     -Wno-missing-field-initializers -g -fno-exceptions -mfsgsbase -mfxsr -mno-avx>)
 target_link_options(android-run PRIVATE -static)
-target_link_libraries(android-run PRIVATE advapi32 shell32)
+target_link_libraries(android-run PRIVATE advapi32 shell32 synchronization)

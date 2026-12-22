@@ -130,6 +130,7 @@ int64_t Poll(Thread* t, uint64_t list, uint64_t count, uint64_t deadline) {
   if (!Usable(list, count * sizeof(PollFd), kProtRead | kProtWrite)) return -kEFAULT;
   PollFd* p = reinterpret_cast<PollFd*>(list);
   for (;;) {
+    const uint32_t seen = FileChanges();
     int ready = 0;
     for (uint64_t i = 0; i < count; i++) {
       p[i].revents = 0;
@@ -141,7 +142,7 @@ int64_t Poll(Thread* t, uint64_t list, uint64_t count, uint64_t deadline) {
     const uint64_t now = Nanoseconds(1);
     if (ready || now >= deadline) return ready;
     if (t->pending & ~t->signal_mask) return -kEINTR;
-    WaitForSingleObject(t->event, 1);
+    WaitForFileChange(seen, deadline);
   }
 }
 
@@ -543,6 +544,20 @@ int64_t Dispatch(Thread* t) {
     case 319:
       if (!ReadString(a, &path)) return -kEFAULT;
       return AddFile(NewMemoryFile(path), b & 1);
+    case 213:
+    case 291:
+      return AddFile(NewEpoll(), r.rax == 291 && (a & 02000000));
+    case 233:
+      file = GetFile(fd);
+      return file ? EpollControl(file.get(), static_cast<int>(b), static_cast<int>(c), d) : -kEBADF;
+    case 232:
+    case 281: {
+      const int ms = static_cast<int>(d);
+      file = GetFile(fd);
+      if (file == nullptr) return -kEBADF;
+      return EpollWait(t, file.get(), b, static_cast<int>(c),
+                       ms < 0 ? UINT64_MAX : Nanoseconds(1) + ms * 1000000ull);
+    }
     case 324:  // membarrier
       if (a == 0) return 0x19;
       if (a & (0x1 | 0x8)) FlushProcessWriteBuffers();

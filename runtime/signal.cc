@@ -265,6 +265,7 @@ int64_t SendSignal(Thread* t, int signal, const void* info) {
   memcpy(t->pending_info[signal - 1], data, 128);
   __atomic_or_fetch(&t->pending, Bit(signal), __ATOMIC_SEQ_CST);
   if (t->event != nullptr) SetEvent(t->event);
+  FileChanged();
   return 0;
 }
 
