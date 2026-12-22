@@ -68,10 +68,15 @@ python3 - "$out" <<'PY'
 import glob, re, sys
 root = sys.argv[1]
 jars = []
-for f in [root + "/system/etc/classpaths/bootclasspath.pb"] + sorted(glob.glob(root + "/apex/*/etc/classpaths/bootclasspath.pb")):
-    for jar in re.findall(rb"/[ -~]+?\.jar", open(f, "rb").read()):
-        if jar.decode() not in jars:
-            jars.append(jar.decode())
+art = root + "/apex/com.android.art/etc/classpaths/bootclasspath.pb"
+rest = sorted(set(glob.glob(root + "/apex/*/etc/classpaths/bootclasspath.pb")) - {art})
+for f in [art, root + "/system/etc/classpaths/bootclasspath.pb"] + rest:
+    data = open(f, "rb").read()
+    # Entries of the list, each beginning with the path: tag, length, path.
+    for jar in re.finditer(rb"\x0a(.)(?=(/[ -~]+\.jar))", data, re.S):
+        name = data[jar.end(1):jar.end(1) + jar[1][0]].decode()
+        if name.endswith(".jar") and name not in jars:
+            jars.append(name)
 open(root + "/system/etc/boot_class_path.txt", "w").write(":".join(jars) + "\n")
 print(len(jars), "boot jars")
 PY

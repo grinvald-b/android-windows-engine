@@ -150,7 +150,7 @@ final class Services {
         if (type.isArray()) return Array.newInstance(type.getComponentType(), 0);
         if (type == List.class) return new ArrayList<>();
         if (type == Map.class) return new HashMap<>();
-        if (type == ParceledListSlice.class) return new ParceledListSlice<>(Collections.emptyList());
+        if (type == ParceledListSlice.class) return new ParceledListSlice(Collections.emptyList());
         if (IInterface.class.isAssignableFrom(type)) return of(type);
         return null;
     }

@@ -13,7 +13,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: cache
         with:
           path: |
             root
@@ -25,6 +26,21 @@ jobs:
           tr : '\n' < root/system/etc/boot_class_path.txt
           sudo apt-get install -y "linux-modules-extra-$(uname -r)" > apt.txt 2>&1 || tail -3 apt.txt
           sudo modprobe binder_linux devices=binder && sudo mkdir -p /dev/binderfs && sudo mount -t binder binder /dev/binderfs; ls -la /dev/binder* || true
+          [ -f stubs.jar ] || { IFS=: read -ra jars < root/system/etc/boot_class_path.txt; python3 tools/make_stubs.py stubs.jar "${jars[@]/#/root}"; }
+      - uses: actions/cache/save@v6
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            root
+            stubs.jar
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Classes
+        run: |
+          javap -p -cp stubs.jar android.content.pm.PackageParser | grep -i 'generate\|public.* parse\|collectCert'
+          javap -p -cp stubs.jar android.app.servertransaction.LaunchActivityItem android.app.servertransaction.ResumeActivityItem android.view.WindowRelayoutResult android.view.WindowLayout | grep '('
+          javap -p -cp stubs.jar android.view.IWindowSession android.view.IWindow
+          javap -p -cp stubs.jar android.view.InputEventReceiver android.view.DisplayEventReceiver android.graphics.BLASTBufferQueue android.view.InputChannel| grep 'native\|dispatch\|on.*Event\|class'
+          javap -p -cp stubs.jar android.view.Surface | grep native
       - name: Build
         run: |
           bash framework/build.sh root
