@@ -6,7 +6,7 @@ permissions:
   contents: read
 defaults:
   run:
-    shell: bash
+    shell: bash {0}
 jobs:
   image:
     runs-on: ubuntu-24.04
@@ -26,9 +26,8 @@ jobs:
           sudo apt-get install -y erofs-utils > /dev/null
           mkdir -p sys
           sudo mount -o loop,ro img/system.img sys || { rmdir sys; sudo fsck.erofs --extract=sys img/system.img; }
-          sudo ls -la sys sys/system/apex sys/system/framework | head -120
+          ls -la sys/system/bin | grep -E 'linker|toybox|sh$|app_process|dalvik|toolbox'; sudo find sys/system/framework/x86_64 -type f -printf '%s %P\n'
           sudo cp -r sys/system/apex apex; sudo chmod -R a+rX apex; cd apex
-          for a in *art* *runtime* *i18n* *conscrypt*; do echo "== $a"; file "$a"; done
           for a in $(ls | grep -E '^com\.(google\.)?android\.(art|runtime|i18n)' | grep -E 'apex$'); do
             sudo mkdir -p "x/$a"; sudo unzip -qo "$a" -d "x/$a"
             if [ -f "x/$a/original_apex" ]; then sudo unzip -qo "x/$a/original_apex" -d "x/$a"; fi
