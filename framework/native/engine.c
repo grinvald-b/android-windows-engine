@@ -26,6 +26,11 @@ static jlong NewId(void) {
 }
 static void Nothing(void* p) {}
 static jlong Finalizer(void) { return (jlong)&Nothing; }
+// Frees the native object of a Java object.  Where ours are only numbers, some
+// classes still hold the function that frees a real one.
+static void Free(JNIEnv* env, jclass c, jlong function, jlong object) {
+  if (object >= 0x10000000) ((void (*)(void*))function)((void*)object);
+}
 
 // ---------------------------------------------------------------- those in Java
 #define HOOK(kind, result, name, signature, parameters, ...)                              \
@@ -77,18 +82,6 @@ JNIEXPORT void JNICALL Java_engine_Native_replace(JNIEnv* env, jclass c, jclass 
   (*env)->ReleaseStringUTFChars(env, function, f);
 }
 
-JNIEXPORT void JNICALL Java_engine_Native_setStatic(JNIEnv* env, jclass c, jclass where, jstring name,
-                                                    jstring signature, jobject value) {
-  const char* n = (*env)->GetStringUTFChars(env, name, 0);
-  const char* s = (*env)->GetStringUTFChars(env, signature, 0);
-  jfieldID field = (*env)->GetStaticFieldID(env, where, n, s);
-  if (field) (*env)->SetStaticObjectField(env, where, field, value);
-  (*env)->ReleaseStringUTFChars(env, name, n);
-  (*env)->ReleaseStringUTFChars(env, signature, s);
-}
-
-JNIEXPORT jlong JNICALL Java_engine_Native_nothing(JNIEnv* env, jclass c) { return Finalizer(); }
-
 JNIEXPORT jint JNICALL Java_engine_Native_start(JNIEnv* env, jclass c) {
   g_hooks = (*env)->NewGlobalRef(env, (*env)->FindClass(env, "engine/Hooks"));
   void* runtime = dlopen("libandroid_runtime.so", RTLD_NOW | RTLD_GLOBAL);
@@ -103,6 +96,9 @@ JNIEXPORT jint JNICALL Java_engine_Native_start(JNIEnv* env, jclass c) {
     return -2;
   }
   (*env)->GetJavaVM(env, vm);
+  const JNINativeMethod kFree = {"applyFreeFunction", "(JJ)V", (void*)Free};
+  jclass registry = (*env)->FindClass(env, "libcore/util/NativeAllocationRegistry");
+  if (!registry || (*env)->RegisterNatives(env, registry, &kFree, 1) != 0) return -3;
   return registerAll(env);
 }
 

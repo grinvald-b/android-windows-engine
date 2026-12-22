@@ -8,37 +8,15 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Map;
 
-import libcore.util.NativeAllocationRegistry;
-
 /** The native code of the engine, and access to private parts of Android. */
 final class Native {
     static native int start();
-
-    /** Sets a static field, even a final one. */
-    private static native void setStatic(Class<?> where, String name, String signature, Object value);
-
-    /** A native function that frees nothing. */
-    private static native long nothing();
 
     static native void replace(Class<?> where, String name, String signature, String function);
 
     /** Gives every native method of a class new code: by name, or else "Zero". */
     static void replaceAll(Class<?> where, Map<String, String> functions) {
         replace(where, functions, true);
-        forgetFree(where);
-        for (Class<?> inner : where.getDeclaredClasses()) forgetFree(inner);
-    }
-
-    /**
-     * The classes were ready before their native methods changed, so they hold
-     * the functions that free real native objects.  Ours are only numbers.
-     */
-    private static void forgetFree(Class<?> where) {
-        for (Field field : where.getDeclaredFields()) {
-            if (field.getType() != NativeAllocationRegistry.class || !Modifier.isStatic(field.getModifiers())) continue;
-            setStatic(where, field.getName(), field.getType().descriptorString(),
-                    NativeAllocationRegistry.createNonmalloced(where.getClassLoader(), nothing(), 1));
-        }
     }
 
     /** Gives some native methods of a class new code. */
