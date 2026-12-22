@@ -8,6 +8,7 @@
 #   run_on_linux.sh <root> <program> [arguments]
 root=$1; shift
 for d in null zero urandom random; do [ -e "$root/dev/$d" ] || sudo cp -a "/dev/$d" "$root/dev/"; done
+[ ! -f "$root/dev/__properties__" ] || sudo chown 0:0 "$root/dev/__properties__"
 mkdir -p "$root/proc"; mountpoint -q "$root/proc" || sudo mount -t proc proc "$root/proc"
 mapfile -t env < <(grep -v '^#' "$(dirname "$0")/android.env")
 trace=(); [ -z "${TRACE:-}" ] || trace=(strace -f -s 400 -o "$TRACE")

@@ -1,0 +1,104 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+package engine;
+
+import android.os.Handler;
+import android.os.Looper;
+import android.view.MotionEvent;
+
+import java.io.FileOutputStream;
+
+/** Opens an app: engine.Main [options] app.apk [steps]. */
+public final class Main {
+    static boolean sVerbose;
+    static String sLocale = "he-IL";
+    private static Handler sHandler;
+
+    static void post(Runnable work) {
+        sHandler.post(work);
+    }
+
+    public static void main(String[] words) throws Throwable {
+        int at = 0;
+        for (; at < words.length && words[at].startsWith("--"); at++) {
+            String[] option = words[at].substring(2).split("=", 2);
+            switch (option[0]) {
+                case "verbose": sVerbose = true; break;
+                case "locale": sLocale = option[1]; break;
+                case "size":
+                    String[] size = option[1].split("x");
+                    Screen.sWidth = Integer.parseInt(size[0]);
+                    Screen.sHeight = Integer.parseInt(size[1]);
+                    break;
+                default: throw new IllegalArgumentException(words[at]);
+            }
+        }
+        step("start");
+        System.load("/system/lib64/libengine.so");
+        int result = Native.start();
+        if (result != 0) throw new IllegalStateException("the native framework did not start: " + result);
+        step("native framework");
+        Looper.prepareMainLooper();
+        sHandler = new Handler(Looper.getMainLooper());
+        Hooks.install();
+        Services.install();
+        Packages packages = new Packages(words[at++]);
+        step("package " + packages.mPackage.packageName);
+        Activities activities = new Activities(packages);
+        Services.add("android.content.pm.IPackageManager", packages);
+        Services.add("android.app.IActivityManager", activities);
+        Services.add("android.view.IWindowManager", new Windows.Manager());
+        Services.add("android.view.IWindowSession", new Windows.Session());
+        Services.add("android.hardware.display.IDisplayManager", new Screen());
+        sSteps = words;
+        sStep = at;
+        sHandler.postDelayed(Main::next, 50);
+        Object thread = Native.make(Class.forName("android.app.ActivityThread"));
+        Native.call(Native.method(thread.getClass(), "attach", boolean.class, long.class), thread, false, 0L);
+        Looper.loop();
+    }
+
+    static void step(String what) {
+        if (sVerbose) System.err.println("engine: " + android.os.SystemClock.uptimeMillis() % 1000000 + " " + what);
+    }
+
+    // ---------------------------------------------------------------- steps, for tests
+    private static String[] sSteps;
+    private static int sStep, sSeen = -1, sQuiet;
+
+    /** Does the next step once the picture has not changed for a while. */
+    private static void next() {
+        if (sStep >= sSteps.length) return;
+        sQuiet = Screen.sFrames == sSeen && sSeen > 0 ? sQuiet + 1 : 0;
+        sSeen = Screen.sFrames;
+        if (sQuiet >= 8) {
+            sQuiet = 0;
+            String[] step = sSteps[sStep++].split("=", 2);
+            step(step[0]);
+            try {
+                switch (step[0]) {
+                    case "shot":
+                        try (FileOutputStream out = new FileOutputStream(step[1])) {
+                            Windows.sPicture.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
+                        }
+                        break;
+                    case "tap":
+                        String[] place = step[1].split(",");
+                        float x = Float.parseFloat(place[0]), y = Float.parseFloat(place[1]);
+                        Windows.touch(MotionEvent.ACTION_DOWN, x, y);
+                        sHandler.postDelayed(() -> Windows.touch(MotionEvent.ACTION_UP, x, y), 60);
+                        break;
+                    case "quit":
+                        System.exit(0);
+                        break;
+                    default: throw new IllegalArgumentException(step[0]);
+                }
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+        sHandler.postDelayed(Main::next, 50);
+    }
+
+    private Main() {}
+}

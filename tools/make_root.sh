@@ -24,22 +24,58 @@ python3 "$here/read_image.py" "$image" "$work/img"
 sudo mount -o loop,ro "$work/img/system.img" "$work/sys"
 s="$work/sys/system"
 mkdir -p "$out"/{system/bin,apex,data,dev,linkerconfig,tmp}
-sudo cp -a "$s/lib64" "$s/etc" "$s/build.prop" "$out/system/"
+sudo cp -a "$s"/{lib64,etc,fonts,framework,build.prop} "$out/system/"
 sudo cp -a "$s"/bin/{linker64,sh,toybox} "$out/system/bin/"
-sudo rm -rf "$out/system/lib64/bootstrap"
-for name in art runtime i18n tzdata os.statsd conscrypt; do
-  a="com.android.$name"
-  mkdir -p "$work/$a" "$work/$a.m"
-  sudo unzip -qo "$s/apex/$a.apex" -d "$work/$a"
-  sudo mount -o loop,ro "$work/$a/apex_payload.img" "$work/$a.m"
-  sudo mkdir -p "$out/apex/$a"; sudo cp -a "$work/$a.m/." "$out/apex/$a/"
-  sudo umount "$work/$a.m"
+sudo rm -rf "$out/system/lib64/bootstrap" "$out"/system/framework/{x86_64,x86,oat}
+apexes=()
+for file in "$s"/apex/*.apex "$s"/apex/*.capex; do
+  [ -f "$file" ] || continue
+  if [[ $file == *.capex ]]; then
+    sudo unzip -qo "$file" original_apex -d "$work"; file=$work/original_apex
+  fi
+  rm -rf "$work/a"; mkdir -p "$work/a" "$work/m"
+  sudo unzip -qo "$file" apex_payload.img apex_manifest.pb -d "$work/a"
+  # The first field of the manifest is the name.
+  name=$(sudo python3 -c 'import sys; d = open(sys.argv[1], "rb").read(); print(d[2:2 + d[1]].decode())' "$work/a/apex_manifest.pb")
+  sudo mount -o ro,loop "$work/a/apex_payload.img" "$work/m"
+  sudo mkdir -p "$out/apex/$name"
+  sudo rsync -a --exclude=lost+found --exclude=/priv-app --exclude=/app --exclude=/lib \
+    --exclude='*.odex' --exclude='*.vdex' --exclude='*.art' --exclude='*.oat' "$work/m/" "$out/apex/$name/"
+  sudo umount "$work/m"; apexes+=("$name")
+  sudo rm -f "$work/original_apex"
 done
 sudo umount "$work/sys"
 sudo chown -R "$(id -u):$(id -g)" "$out"; chmod -R u+rwX "$out"; rm -rf "$out"/apex/*/lost+found
 sudo rm -rf "$work"
 cp "$here/android.env" "$out/android.env"
-cp "$here/ld.config.txt" "$out/linkerconfig/ld.config.txt"
+# Every apex is a place to find libraries, and a namespace that code asks for.
+{
+  cat "$here/ld.config.txt"
+  for name in "${apexes[@]}"; do
+    [ -d "$out/apex/$name/lib64" ] || continue
+    space=${name//./_}
+    [[ $space =~ ^com_android_(art|i18n|conscrypt|os_statsd)$ ]] && continue
+    echo "additional.namespaces += $space"
+    echo "namespace.default.search.paths += /apex/$name/\${LIB}"
+    echo "namespace.$space.isolated = false"
+    echo "namespace.$space.visible = true"
+    echo "namespace.$space.links = default"
+    echo "namespace.$space.link.default.allow_all_shared_libs = true"
+  done
+} > "$out/linkerconfig/ld.config.txt"
+# All jars that apps see as a part of Android, in the order Android has them.
+python3 - "$out" <<'PY'
+import glob, re, sys
+root = sys.argv[1]
+jars = []
+for f in [root + "/system/etc/classpaths/bootclasspath.pb"] + sorted(glob.glob(root + "/apex/*/etc/classpaths/bootclasspath.pb")):
+    for jar in re.findall(rb"/[ -~]+?\.jar", open(f, "rb").read()):
+        if jar.decode() not in jars:
+            jars.append(jar.decode())
+open(root + "/system/etc/boot_class_path.txt", "w").write(":".join(jars) + "\n")
+print(len(jars), "boot jars")
+PY
+python3 "$here/make_properties.py" "$out/dev/__properties__" "$out/system/build.prop" "$here/engine.prop"
 # The system libraries that programs may load.  The rest (graphics, media and so
 # on) need parts of Android that the engine does not have yet.
 cp "$here/public.libraries.txt" "$out/system/etc/public.libraries.txt"

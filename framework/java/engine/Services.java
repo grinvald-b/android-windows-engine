@@ -1,0 +1,159 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+package engine;
+
+import android.content.pm.ParceledListSlice;
+import android.os.Binder;
+import android.os.IBinder;
+import android.os.IInterface;
+
+import java.lang.reflect.Array;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * The system services of the phone, inside the process of the app.
+ *
+ * Each service of Android is an interface.  Here a class with some methods of
+ * that interface is enough: a method that it lacks does nothing and returns an
+ * empty value, and is written once to the log.
+ */
+final class Services {
+    /** Services that are better missing: code that asks for them can do without. */
+    private static final Set<String> sMissing = Set.of("connectivity", "content_capture", "autofill",
+            "game", "credential", "role", "search_ui", "app_prediction", "ambient_context");
+    private static final Map<String, Object> sWork = new HashMap<>();
+    private static final Map<String, IBinder> sBinders = new HashMap<>();
+    private static final Map<Class<?>, Object> sInterfaces = new HashMap<>();
+    private static final Set<String> sReported = new HashSet<>();
+
+    /** Makes `work` do the methods of an interface. */
+    static void add(String descriptor, Object work) {
+        sWork.put(descriptor, work);
+    }
+
+    static void install() {
+        // ServiceManager looks in its cache first, so this one knows everything.
+        Native.call(Native.method(java.lang.reflect.Field.class, "set", Object.class, Object.class),
+                Native.field(android.os.ServiceManager.class, "sCache"), null, new HashMap<String, IBinder>() {
+            @Override public IBinder get(Object name) {
+                return binder((String) name);
+            }
+        });
+        Native.call(Native.method(java.lang.reflect.Field.class, "set", Object.class, Object.class),
+                Native.field(android.os.ServiceManager.class, "sServiceManager"), null,
+                of(android.os.IServiceManager.class));
+    }
+
+    static synchronized IBinder binder(String name) {
+        if (sMissing.contains(name)) return null;
+        return sBinders.computeIfAbsent(name, n -> new Service());
+    }
+
+    /** An interface whose methods are done by what add() said. */
+    static synchronized <T> T of(Class<T> type) {
+        Object result = sInterfaces.get(type);
+        if (result == null) {
+            Service binder = new Service();
+            result = binder.as(type);
+            sInterfaces.put(type, result);
+        }
+        return type.cast(result);
+    }
+
+    /** A new object of an interface, with its own work. */
+    static <T> T make(Class<T> type, Object work) {
+        Service binder = new Service();
+        binder.mWork = work;
+        return type.cast(binder.as(type));
+    }
+
+    private static final class Service extends Binder {
+        private final Map<Class<?>, IInterface> mSides = new HashMap<>();
+        Object mWork;
+
+        @Override public IInterface queryLocalInterface(String descriptor) {
+            try {
+                return as(Class.forName(descriptor));
+            } catch (ClassNotFoundException e) {
+                System.err.println("engine: no interface " + descriptor);
+                return null;
+            }
+        }
+
+        synchronized IInterface as(Class<?> type) {
+            IInterface side = mSides.get(type);
+            if (side == null) {
+                Object work = mWork != null ? mWork : sWork.get(type.getName());
+                side = (IInterface) Proxy.newProxyInstance(null, new Class<?>[] {type},
+                        new Side(this, type, work));
+                mSides.put(type, side);
+            }
+            return side;
+        }
+    }
+
+    private static final class Side implements InvocationHandler {
+        private final Service mBinder;
+        private final Class<?> mType;
+        private final Object mWork;
+        private final Map<String, Method> mMethods = new HashMap<>();
+
+        Side(Service binder, Class<?> type, Object work) {
+            mBinder = binder;
+            mType = type;
+            mWork = work;
+            if (work == null) return;
+            for (Method method : work.getClass().getDeclaredMethods()) {
+                method.setAccessible(true);
+                mMethods.put(method.getName() + '/' + method.getParameterCount(), method);
+            }
+        }
+
+        @Override public Object invoke(Object proxy, Method method, Object[] values) throws Throwable {
+            String name = method.getName();
+            int count = method.getParameterCount();
+            if (count == 0) {
+                if (name.equals("asBinder")) return mBinder;
+                if (name.equals("hashCode")) return System.identityHashCode(proxy);
+                if (name.equals("toString")) return "engine " + mType.getName();
+            }
+            if (count == 1 && name.equals("equals")) return proxy == values[0];
+            Method work = mMethods.get(name + '/' + count);
+            if (work != null) {
+                try {
+                    return work.invoke(mWork, values);
+                } catch (InvocationTargetException e) {
+                    throw e.getCause();
+                }
+            }
+            synchronized (sReported) {
+                String full = mType.getName() + '.' + name;
+                if (Main.sVerbose && sReported.add(full)) System.err.println("engine: not done: " + full);
+            }
+            return empty(method.getReturnType());
+        }
+    }
+
+    private static Object empty(Class<?> type) {
+        if (type == void.class) return null;
+        if (type.isPrimitive()) return Array.get(Array.newInstance(type, 1), 0);
+        if (type.isArray()) return Array.newInstance(type.getComponentType(), 0);
+        if (type == List.class) return new ArrayList<>();
+        if (type == Map.class) return new HashMap<>();
+        if (type == ParceledListSlice.class) return new ParceledListSlice<>(Collections.emptyList());
+        if (IInterface.class.isAssignableFrom(type)) return of(type);
+        return null;
+    }
+
+    private Services() {}
+}

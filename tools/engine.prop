@@ -1,0 +1,25 @@
+# What a phone's hardware and init process would set.
+ro.product.brand=engine
+ro.product.manufacturer=engine
+ro.product.model=Windows PC
+ro.product.name=engine
+ro.product.device=engine
+ro.product.board=engine
+ro.board.platform=engine
+ro.hardware=engine
+ro.build.fingerprint=engine/engine/engine:17/engine/1:user/release-keys
+ro.build.type=user
+ro.build.tags=release-keys
+ro.debuggable=0
+ro.secure=1
+ro.product.cpu.abi=x86_64
+ro.product.cpu.abilist=x86_64
+ro.product.cpu.abilist64=x86_64
+ro.product.cpu.abilist32=
+ro.sf.lcd_density=160
+ro.crypto.state=encrypted
+ro.zygote=zygote64
+dalvik.vm.isa.x86_64.variant=x86_64
+persist.sys.locale=he-IL
+persist.sys.timezone=Asia/Jerusalem
+sys.boot_completed=1

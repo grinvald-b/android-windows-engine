@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="name">שלום אנדרואיד</string>
+  <string name="greeting">זו אפליקציה אמיתית של Android, עם טקסט מימין לשמאל.</string>
+  <string name="press">לחיצה</string>
+  <string name="ask">חלון שאלה</string>
+  <string name="check">סימון</string>
+  <string name="pressed">מספר לחיצות: %1$d</string>
+</resources>

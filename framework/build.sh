@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Copyright 2026 The android-windows-engine authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Builds the engine's part of Android into a make_root.sh folder: engine.jar and
+# libengine.so.  Needs the Android SDK and NDK.
+#
+#   build.sh <root>
+set -euo pipefail
+here=$(dirname "$(realpath "$0")"); root=$(realpath "$1"); tmp=$(mktemp -d)
+stubs=$root/../stubs.jar
+IFS=: read -ra jars < "$root/system/etc/boot_class_path.txt"
+[ -f "$stubs" ] || python3 "$here/../tools/make_stubs.py" "$stubs" "${jars[@]/#/$root}"
+bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+javac -nowarn -Xlint:none -Xmaxerrs 200 -encoding UTF-8 --release 17 -classpath "$stubs" -d "$tmp" "$here"/java/engine/*.java
+"$bt/d8" --release --min-api 35 --lib "$stubs" --output "$tmp" $(find "$tmp" -name '*.class') 2>&1 | grep -v '^Warning\|^Missing\|^$' || true
+sudo rm -f "$root/system/framework/engine.jar"
+(cd "$tmp" && zip -q "$root/system/framework/engine.jar" classes.dex)
+ndk=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}
+"$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android35-clang" -O2 -Wall -shared -fPIC \
+  -o "$root/system/lib64/libengine.so" "$here/native/engine.c" -llog -ldl
+rm -rf "$tmp"
