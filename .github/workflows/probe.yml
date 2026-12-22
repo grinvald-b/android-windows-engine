@@ -44,3 +44,27 @@ jobs:
             grep -oP '%fs:[^,\s]*' d.txt | sort | uniq -c | sort -rn | head -12
             grep -oP '%gs:\S*\(' d.txt | sort | uniq -c | sort -rn | head -5
           done
+      - name: Hello World on Linux, traced
+        run: |
+          r=$PWD/root; sudo mkdir -p $r/{apex,data,dev,proc,linkerconfig,tmp}
+          sudo mkdir -p $r/system/{bin,lib64,etc,framework}
+          sudo cp -a sys/system/bin/{linker64,sh,toybox,linkerconfig} $r/system/bin/ ; sudo cp -a sys/system/lib64/. $r/system/lib64/; sudo cp -a sys/system/etc/. $r/system/etc/
+          sudo cp -a sys/system/build.prop $r/system/; sudo ln -s /system/bin $r/bin; sudo ln -s /system/etc $r/etc
+          for a in apex/x/*; do n=$(basename $a .apex); sudo mkdir -p $r/apex/$n; sudo cp -a $a/m/. $r/apex/$n/; done
+          ls $r/apex $r/apex/com.android.art/bin; ls -la $r/system/bin
+          for d in null zero urandom random; do sudo cp -a /dev/$d $r/dev/; done; sudo mount -t proc proc $r/proc
+          bash tests/make_inputs.sh in > /dev/null 2>&1; sudo cp in/hello.apk $r/data/hello.jar
+          export ANDROID_ROOT=/system ANDROID_DATA=/data ANDROID_ART_ROOT=/apex/com.android.art ANDROID_I18N_ROOT=/apex/com.android.i18n ANDROID_TZDATA_ROOT=/apex/com.android.tzdata
+          A=/apex/com.android.art/javalib; B=$A/core-oj.jar:$A/core-libart.jar:$A/okhttp.jar:$A/bouncycastle.jar:$A/apache-xml.jar:/apex/com.android.i18n/javalib/core-icu4j.jar
+          export LD_LIBRARY_PATH=/apex/com.android.art/lib64:/apex/com.android.i18n/lib64:/system/lib64
+          sudo apt-get install -y strace > /dev/null 2>&1
+          sudo -E chroot $r /system/bin/toybox echo toybox-works
+          run() { echo "== $*"; sudo -E timeout 60 strace -f -o trace.txt chroot $r /apex/com.android.art/bin/dalvikvm64 "$@" -cp /data/hello.jar Hello 2>&1 | head -60; tail -3 trace.txt; }
+          run -Xbootclasspath:$B -Xbootclasspath-locations:$B -Xnoimage-dex2oat -Xusejit:false -Xint -Ximage:/none
+          run -Xbootclasspath:$B -Xbootclasspath-locations:$B -Xusejit:false -Xint -Ximage:/none
+          echo "== syscalls"; grep -oP '^\d+ +\K\w+(?=\()' trace.txt | sort | uniq -c | sort -rn
+      - name: Trace
+        if: always()
+        run: |
+          n=$(grep -n 'dalvikvm64' trace.txt | head -1 | cut -d: -f1); wc -l trace.txt; tail -n +${n:-1} trace.txt | cut -c1-190 | head -700
+          echo ......; grep -vE ' (openat|mmap|mprotect|close|read|pread64|fstat|newfstatat|munmap|prctl|madvise)\(' trace.txt | tail -n +${n:-1} | cut -c1-190 | head -400
