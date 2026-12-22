@@ -22,11 +22,18 @@ import android.content.pm.pkg.FrameworkPackageUserState;
 import android.util.apk.ApkSignatureVerifier;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 /** The package manager, for one app. */
 final class Packages {
@@ -64,7 +71,25 @@ final class Packages {
         for (String dir : new String[] {app.dataDir, app.deviceProtectedDataDir, app.nativeLibraryDir}) {
             new File(dir).mkdirs();
         }
+        unpackLibraries(file, new File(app.nativeLibraryDir));
         mApp = getApplicationInfo(app.packageName, EVERYTHING, 0);
+    }
+
+    /** Libraries that are packed in the APK, and cannot be used from inside it. */
+    private static void unpackLibraries(File apk, File folder) throws IOException {
+        String place = "lib/x86_64/";
+        try (ZipFile zip = new ZipFile(apk)) {
+            for (ZipEntry entry : Collections.list(zip.entries())) {
+                String name = entry.getName();
+                if (!name.startsWith(place) || !name.endsWith(".so") || name.indexOf('/', place.length()) >= 0
+                        || entry.getMethod() == ZipEntry.STORED) continue;
+                File to = new File(folder, name.substring(place.length()));
+                if (to.length() == entry.getSize() && to.lastModified() >= apk.lastModified()) continue;
+                try (InputStream in = zip.getInputStream(entry)) {
+                    Files.copy(in, to.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+        }
     }
 
     /**

@@ -39,13 +39,18 @@ jobs:
         uses: actions/cache@v6
         with:
           path: apps
-          key: apps2-${{ hashFiles('tests/apps.txt', 'tests/fetch_apps.py') }}
-          enableCrossOsArchive: true
+          key: apps-${{ github.job }}-${{ hashFiles('tests/more_apps.txt', 'tests/fetch_apps.py') }}
       - name: Apps
         run: |
-          [ -d apps ] || python3 tests/fetch_apps.py tests/apps.txt apps
-          bash tests/apps_on_linux.sh root apps pictures "${GITHUB_JOB#part}"
+          part=${GITHUB_JOB#part}
+          sed -n "$part~8p" tests/more_apps.txt > mine.txt
+          [ -d apps ] || python3 tests/fetch_apps.py mine.txt apps
+          APPS=mine.txt bash tests/apps_on_linux.sh root apps pictures
           for f in pictures/*.png; do echo "PNG $f $(base64 -w0 "$f")"; done
   part2: *part
   part3: *part
   part4: *part
+  part5: *part
+  part6: *part
+  part7: *part
+  part8: *part

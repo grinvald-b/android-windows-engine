@@ -116,6 +116,16 @@ bool Commit(uint64_t start, uint64_t end, int prot) {
   return ok;
 }
 
+// Memory that the program may write is there at once, though nothing stands behind
+// it until it is used.  If its first use were an exception, Windows would put a
+// record of it right below the stack pointer, where Android's code, by the rules
+// of Linux, keeps values: 128 bytes that are its own.  Only what is too large
+// for this comes in HandleFault.
+void CommitWritable(uint64_t start, uint64_t end, int prot) {
+  constexpr uint64_t kMost = 2ull << 30;
+  if ((prot & kProtWrite) && end - start <= kMost) Commit(start, end, prot);
+}
+
 void SetProt(uint64_t start, uint64_t end, int prot) {
   ForEachPart(start, end, [&](uint64_t a, uint64_t b, bool committed) {
     DWORD old;
@@ -278,6 +288,8 @@ int64_t Map(uint64_t hint, uint64_t size, int prot, int flags, File* file, uint6
       AcquireSRWLockExclusive(&g_lock);
     }
     SetProt(at, at + length, prot);
+  } else {
+    CommitWritable(at, at + length, prot);
   }
   g_map[at] = std::move(m);
   return at;
@@ -313,7 +325,12 @@ int64_t Protect(uint64_t address, uint64_t size, int prot) {
       if ((prot & kProtExec) && !(it->second.prot & kProtExec)) new_code = true;
       it->second.prot = prot;
     }
-    if (!new_code) SetProt(address, end, prot);
+    if (!new_code) {
+      SetProt(address, end, prot);
+      for (auto it = g_map.lower_bound(address); it != g_map.end() && it->first < end; ++it) {
+        if (!it->second.file) CommitWritable(it->first, it->second.end, prot);
+      }
+    }
   }
   if (new_code) {  // code that the program made itself
     if (g_verbose) Log("new code at %llx, %llu bytes", address, end - address);
@@ -345,6 +362,7 @@ int64_t Advise(uint64_t address, uint64_t size, int advice) {
       }
     } else {
       Decommit(it->first, it->second.end);
+      CommitWritable(it->first, it->second.end, it->second.prot);
     }
   }
   return 0;

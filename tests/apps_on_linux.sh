@@ -4,13 +4,13 @@
 #
 # Runs real apps on Linux and keeps their pictures as <app>-1.png and so on.
 #   apps_on_linux.sh <root> <folder with APKs> <where to put pictures> [part]
-# part: 1 to 4 takes only a quarter of the apps.
-root=$1; apks=$2; out=$3; part=${4:-}
+# part: "2/8" takes the second eighth of the apps.  APPS: another list than apps.txt.
+root=$1; apks=$2; out=$3; part=${4:-1/1}
 sudo mkdir -p "$root/data/apps" "$root/dev/binderfs"; sudo chmod 777 "$root/data" "$root/data/apps"; mkdir -p "$out"
 mountpoint -q "$root/dev/binderfs" || sudo mount --bind /dev/binderfs "$root/dev/binderfs"
 sudo chmod 666 /dev/binderfs/binder; sudo ln -sfn binderfs/binder "$root/dev/binder"
 boot=$(cat "$root/system/etc/boot_class_path.txt"):/system/framework/engine.jar
-sed -n "${part:-1}~$([ -n "$part" ] && echo 4 || echo 1)p" "$(dirname "$0")/apps.txt" | while read -r app steps; do
+sed -n "${part/\//\~}p" "${APPS:-$(dirname "$0")/apps.txt}" | while read -r app steps; do
   [ -f "$apks/$app.apk" ] || continue
   cp "$apks/$app.apk" "$root/data/apps/"
   n=0; list=()
