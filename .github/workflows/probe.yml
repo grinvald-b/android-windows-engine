@@ -1,0 +1,70 @@
+name: probe
+on:
+  push:
+    branches: [probe]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          bash tools/fetch_toolchain.sh "$PWD/toolchain"
+          toolchain/bin/x86_64-w64-mingw32-clang++ -std=c++20 -O2 -mfsgsbase -static probe/probe.cc -o probe.exe -Wall
+      - uses: actions/upload-artifact@v7
+        with: {name: probe, path: probe.exe, retention-days: 1}
+  windows:
+    needs: compile
+    strategy:
+      fail-fast: false
+      matrix: {os: [windows-2025, windows-2022]}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v8
+        with: {name: probe}
+      - run: ./probe.exe
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Android 17 image
+        run: |
+          sm="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$sm" --list 2>/dev/null | grep -oE 'system-images;android-(3[6-9]|[A-Z])[^ ]*x86_64' | sort -u
+          pkg=$("$sm" --list 2>/dev/null | grep -oE 'system-images;android-3[7-9][^; ]*;(default|aosp_atd)[^; ]*;x86_64' | sort -V | tail -1)
+          [ -n "$pkg" ] || pkg=$("$sm" --list 2>/dev/null | grep -oE 'system-images;android-36[^; ]*;(default|aosp_atd)[^; ]*;x86_64' | sort -V | tail -1)
+          echo "using: $pkg"; yes | "$sm" "$pkg" > /dev/null
+          dir="$ANDROID_HOME/$(echo "$pkg" | tr ';' '/')"; ls -la "$dir"; cat "$dir/source.properties"
+          mkdir -p img; python3 probe/image.py "$dir/system.img" img; ls -la img; file img/*
+          echo "DIR=$dir" >> "$GITHUB_ENV"
+      - name: Contents
+        run: |
+          sudo apt-get install -y erofs-utils > /dev/null
+          mkdir -p sys
+          sudo mount -o loop,ro img/system.img sys || { rmdir sys; sudo fsck.erofs --extract=sys img/system.img; }
+          sudo ls -la sys sys/system/apex sys/system/framework | head -120
+          sudo cp -r sys/system/apex apex; sudo chmod -R a+rX apex; cd apex
+          for a in *art* *runtime* *i18n* *conscrypt*; do echo "== $a"; file "$a"; done
+          for a in $(ls | grep -E '^com\.(google\.)?android\.(art|runtime|i18n)' | grep -E 'apex$'); do
+            sudo mkdir -p "x/$a"; sudo unzip -qo "$a" -d "x/$a"
+            if [ -f "x/$a/original_apex" ]; then sudo unzip -qo "x/$a/original_apex" -d "x/$a"; fi
+            file "x/$a/apex_payload.img"; sudo mkdir -p "x/$a/m"
+            sudo mount -o loop,ro "x/$a/apex_payload.img" "x/$a/m" || sudo fsck.erofs --extract="x/$a/m" --overwrite "x/$a/apex_payload.img"
+            sudo find "x/$a/m" -type f -printf '%s %P\n' | sort -k2 | head -150
+          done
+      - name: Instructions that need translating
+        run: |
+          od=$(ls -d "$ANDROID_HOME"/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objdump | tail -1)
+          for f in $(sudo find apex/x sys/system/lib64 -name libc.so -o -name linker64 -o -name libart.so -o -name 'libart-compiler.so' -o -name libdl.so -o -name libm.so -o -name libc++.so -o -name libopenjdk.so -o -name dalvikvm64 | grep -v '/arm' ); do
+            sudo "$od" -d --no-show-raw-insn "$f" > d.txt 2>/dev/null || continue
+            echo "== $f: syscall $(grep -cP '\tsyscall' d.txt), fs $(grep -c '%fs:' d.txt), gs $(grep -c '%gs:' d.txt)"
+            grep -oP '%fs:[^,\s]*' d.txt | sort | uniq -c | sort -rn | head -12
+            grep -oP '%gs:\S*\(' d.txt | sort | uniq -c | sort -rn | head -5
+          done
