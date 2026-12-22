@@ -13,9 +13,9 @@ defaults:
   run:
     shell: bash
 jobs:
-  build:
+  exe:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache@v6
@@ -29,28 +29,43 @@ jobs:
           LLVM_MINGW="$PWD/toolchain" cmake -S runtime -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/llvm-mingw.cmake" > /dev/null
           cmake --build build -- -k 0
           mkdir -p out; cp build/android-run.exe tests/run_android.ps1 out/
+      - uses: actions/upload-artifact@v7
+        with: {name: exe, path: out, retention-days: 1}
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: root
+          key: root-${{ hashFiles('tools/**') }}
       - name: Android folder
         run: |
-          bash tools/make_root.sh root
-          bash tests/make_inputs.sh in > /dev/null 2>&1; cp in/hello.apk root/data/hello.jar
-      - name: Decoder against llvm-objdump
-        run: bash tests/decode_test.sh root
-      - name: The same programs on Linux
+          [ -f root/links.txt ] || bash tools/make_root.sh root
+          bash tests/make_check.sh root/data/check.jar
+      - name: Decoder against llvm-objdump, and the same programs on Linux
         run: |
-          bash tests/run_reference.sh root out/expected
-          sudo umount root/proc; sudo rm -rf root/proc root/dev/*; sudo chown -R "$(id -u)" root
-          tar -C root -czf out/root.tar.gz .
+          bash tests/decode_test.sh root > decode.txt 2>&1 & decode=$!
+          bash tests/run_reference.sh root expected
+          wait $decode || { cat decode.txt; exit 1; }
+          cat decode.txt
+          sudo umount root/proc || true
+          mkdir -p out; mv expected out/
+          sudo tar -C root --exclude=./proc --exclude='./dev/*' --exclude=./bin --exclude=./etc -cf - . | gzip -1 > out/root.tar.gz
+          # (the folder is kept for the next run as it was made)
+          sudo rm -rf root/proc root/dev/* root/data/*; sudo chown -R "$(id -u)" root
       - uses: actions/upload-artifact@v7
-        with: {name: runtime, path: out, retention-days: 1, compression-level: 0}
+        with: {name: android, path: out, retention-days: 1, compression-level: 0}
   windows:
-    needs: build
+    needs: [exe, android]
     runs-on: windows-2025
     timeout-minutes: 10
     steps:
       - uses: actions/download-artifact@v8
-        with: {name: runtime}
+        with: {merge-multiple: true}
       - name: Unpack
-        run: mkdir root && tar -C root -xzf root.tar.gz --exclude='./bin' --exclude='./etc' || true; ls root
+        run: mkdir root && tar -C root -xzf root.tar.gz 2> /dev/null || true; ls root
       - name: Run
         shell: pwsh
         run: ./run_android.ps1 -Exe ./android-run.exe -Root ./root -Expected ./expected

@@ -2,4 +2,15 @@ echo	/system/bin/toybox echo toybox-works שלום
 hash	/system/bin/toybox sha256sum /apex/com.android.art/lib64/libart.so /system/etc/hosts
 sort	/system/bin/toybox sort /system/etc/public.libraries.txt
 list	/system/bin/toybox ls -1 /apex/com.android.tzdata/etc/tz /system/etc
-hello	/apex/com.android.art/bin/dalvikvm64 @boot -Xusejit:false -Xint -Ximage:/none -cp /data/hello.jar Hello
+hello	/apex/com.android.art/bin/dalvikvm64 @boot -Xusejit:false -Xint -Ximage:/none -cp /data/check.jar Hello
+language	/apex/com.android.art/bin/dalvikvm64 @boot -Xusejit:false -Xint -Ximage:/none -cp /data/check.jar Check language
+errors	/apex/com.android.art/bin/dalvikvm64 @boot -Xusejit:false -Xint -Ximage:/none -cp /data/check.jar Check errors
+threads	/apex/com.android.art/bin/dalvikvm64 @boot -Xusejit:false -Xint -Ximage:/none -cp /data/check.jar Check threads
+memory	/apex/com.android.art/bin/dalvikvm64 @boot -Xusejit:false -Xint -Ximage:/none -cp /data/check.jar Check memory
+files	/apex/com.android.art/bin/dalvikvm64 @boot -Xusejit:false -Xint -Ximage:/none -cp /data/check.jar Check files
+jit-hello	/apex/com.android.art/bin/dalvikvm64 @boot -Ximage:/none -cp /data/check.jar Hello
+jit-language	/apex/com.android.art/bin/dalvikvm64 @boot -Ximage:/none -cp /data/check.jar Check language
+jit-errors	/apex/com.android.art/bin/dalvikvm64 @boot -Ximage:/none -cp /data/check.jar Check errors
+jit-threads	/apex/com.android.art/bin/dalvikvm64 @boot -Ximage:/none -cp /data/check.jar Check threads
+jit-memory	/apex/com.android.art/bin/dalvikvm64 @boot -Ximage:/none -cp /data/check.jar Check memory
+jit-files	/apex/com.android.art/bin/dalvikvm64 @boot -Ximage:/none -cp /data/check.jar Check files
