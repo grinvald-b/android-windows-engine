@@ -8,27 +8,6 @@ defaults:
   run:
     shell: bash
 jobs:
-  compile:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - run: |
-          bash tools/fetch_toolchain.sh "$PWD/toolchain"
-          toolchain/bin/x86_64-w64-mingw32-clang++ -std=c++20 -O2 -mfsgsbase -static probe/probe.cc -o probe.exe -Wall
-      - uses: actions/upload-artifact@v7
-        with: {name: probe, path: probe.exe, retention-days: 1}
-  windows:
-    needs: compile
-    strategy:
-      fail-fast: false
-      matrix: {os: [windows-2025, windows-2022]}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 5
-    steps:
-      - uses: actions/download-artifact@v8
-        with: {name: probe}
-      - run: ./probe.exe
   image:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -37,10 +16,8 @@ jobs:
       - name: Android 17 image
         run: |
           sm="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          "$sm" --list 2>/dev/null | grep -oE 'system-images;android-(3[6-9]|[A-Z])[^ ]*x86_64' | sort -u
-          pkg=$("$sm" --list 2>/dev/null | grep -oE 'system-images;android-3[7-9][^; ]*;(default|aosp_atd)[^; ]*;x86_64' | sort -V | tail -1)
-          [ -n "$pkg" ] || pkg=$("$sm" --list 2>/dev/null | grep -oE 'system-images;android-36[^; ]*;(default|aosp_atd)[^; ]*;x86_64' | sort -V | tail -1)
-          echo "using: $pkg"; yes | "$sm" "$pkg" > /dev/null
+          pkg="system-images;android-37.0;default;x86_64"
+          (yes || true) | "$sm" "$pkg" > /dev/null
           dir="$ANDROID_HOME/$(echo "$pkg" | tr ';' '/')"; ls -la "$dir"; cat "$dir/source.properties"
           mkdir -p img; python3 probe/image.py "$dir/system.img" img; ls -la img; file img/*
           echo "DIR=$dir" >> "$GITHUB_ENV"
