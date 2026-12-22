@@ -1,0 +1,126 @@
+# Copyright 2026 The android-windows-engine authors
+# SPDX-License-Identifier: Apache-2.0
+"""Makes the list that the store shows, from the index of F-Droid:
+
+  make_catalog.py <output folder>
+
+Only apps that can run here are in it: those without native code, or with code
+for x86-64.  The list is small and simple to read, so that the store opens at
+once: catalog.txt.gz has one app in a line, with tabs between the fields that
+FIELDS names.  Every APK has its SHA-256, which the store checks.
+"""
+import gzip
+import hashlib
+import json
+import os
+import re
+import sys
+import time
+import urllib.request
+
+REPO = "https://f-droid.org/repo"
+FIELDS = ["package", "name_en", "name_he", "summary_en", "summary_he", "icon", "categories", "version",
+          "version_code", "apk", "size", "sha256", "min_sdk", "updated", "license", "author", "screenshots",
+          "popular", "anti"]
+# Shown first in the store: well-known apps of many kinds.
+POPULAR = """org.mozilla.fennec_fdroid org.telegram.messenger org.videolan.vlc org.schabi.newpipe com.fsck.k9
+org.wikipedia app.organicmaps net.osmand.plus de.danoeh.antennapod com.nextcloud.client org.breezyweather
+com.beemdevelopment.aegis com.kunzisoft.keepass.libre org.fossify.gallery org.fossify.filemanager
+org.fossify.calendar org.fossify.notes org.fossify.clock com.darkempire78.opencalculator net.gsantner.markor
+org.oxycblt.auxio com.ichi2.anki org.tasks org.joinmastodon.android com.duckduckgo.mobile.android
+org.andstatus.game2048 org.secuso.privacyfriendlysudoku com.artifex.mupdf.viewer.app de.salomax.currencies
+name.boyle.chris.sgtpuzzles com.dozingcatsoftware.dodge im.vector.app eu.siacs.conversations""".split()
+
+
+def get(url):
+    for wait in (5, 20, 60, 0):
+        try:
+            return urllib.request.urlopen(url, timeout=300).read()
+        except OSError as error:
+            if not wait:
+                raise
+            print(url, error, "- again")
+            time.sleep(wait)
+
+
+def words(value, *languages):
+    """A text of the index in the first of these languages that it has."""
+    if not value:
+        return ""
+    for language in languages:
+        for key in value:
+            if key == language or key.startswith(language + "-"):
+                return value[key]
+    return ""
+
+
+def clean(text):
+    return re.sub(r"\s+", " ", str(text)).strip()
+
+
+def files(value, language):
+    found = words(value, language, "en") if value else ""
+    return found or (next(iter(value.values())) if value else "")
+
+
+def main(out):
+    entry = json.loads(get(REPO + "/entry.json"))
+    data = get(REPO + entry["index"]["name"])
+    if hashlib.sha256(data).hexdigest() != entry["index"]["sha256"]:
+        sys.exit("the index is damaged")
+    index = json.loads(data)
+    rows = []
+    for name, package in index["packages"].items():
+        meta = package["metadata"]
+        best = None
+        for version in package["versions"].values():
+            manifest = version["manifest"]
+            native = manifest.get("nativecode")
+            if native and "x86_64" not in native or "releaseChannels" in version and version["releaseChannels"]:
+                continue
+            if best is None or manifest["versionCode"] > best["manifest"]["versionCode"]:
+                best = version
+        if best is None:
+            continue
+        manifest, file = best["manifest"], best["file"]
+        icon = files(meta.get("icon"), "en")
+        shots = files((meta.get("screenshots") or {}).get("phone"), "he") or []
+        anti = best.get("antiFeatures") or {}
+        row = {
+            "package": name,
+            "name_en": words(meta.get("name"), "en") or next(iter((meta.get("name") or {name: name}).values())),
+            "name_he": words(meta.get("name"), "he", "iw"),
+            "summary_en": words(meta.get("summary"), "en"),
+            "summary_he": words(meta.get("summary"), "he", "iw"),
+            "icon": icon["name"] if icon else "",
+            "categories": ",".join(meta.get("categories", [])),
+            "version": manifest.get("versionName", ""),
+            "version_code": manifest["versionCode"],
+            "apk": file["name"],
+            "size": file["size"],
+            "sha256": file["sha256"],
+            "min_sdk": manifest.get("usesSdk", {}).get("minSdkVersion", 1),
+            "updated": meta.get("lastUpdated", 0) // 1000,
+            "license": meta.get("license", ""),
+            "author": meta.get("authorName", ""),
+            "screenshots": ",".join(s["name"] for s in shots[:5]),
+            "popular": POPULAR.index(name) + 1 if name in POPULAR else 0,
+            "anti": ",".join(anti),
+        }
+        rows.append("\t".join(clean(row[f]) for f in FIELDS))
+        folder = os.path.join(out, "about", name[:2])
+        text = words(meta.get("description"), "he", "iw") or words(meta.get("description"), "en")
+        if text:
+            os.makedirs(folder, exist_ok=True)
+            open(os.path.join(folder, name + ".html"), "w", encoding="utf-8").write(text)
+    if len(rows) < 1000:
+        sys.exit(f"only {len(rows)} apps: something is wrong")
+    rows.sort()
+    text = "\t".join(["#" + REPO, str(index["repo"]["timestamp"] // 1000)] + FIELDS) + "\n" + "\n".join(rows) + "\n"
+    os.makedirs(out, exist_ok=True)
+    with open(os.path.join(out, "catalog.txt.gz"), "wb") as f:
+        f.write(gzip.compress(text.encode(), 9, mtime=0))
+    print(len(rows), "apps,", os.path.getsize(os.path.join(out, "catalog.txt.gz")) // 1024, "KB")
+
+
+main(sys.argv[1])
