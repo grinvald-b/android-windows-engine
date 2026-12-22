@@ -17,7 +17,10 @@ jobs:
         run: |
           sm="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           pkg="system-images;android-37.0;default;x86_64"
-          (yes || true) | "$sm" "$pkg" > /dev/null
+          ls -la "$ANDROID_HOME/licenses"
+          # Never answers a licence prompt: works only if the runner image already accepted it.
+          "$sm" "$pkg" < /dev/null 2>&1 | tr '\r' '\n' | grep -vE '^\[' | tail -25
+          [ -d "$ANDROID_HOME/system-images/android-37.0/default/x86_64" ] || { echo "licence not accepted"; exit 1; }
           dir="$ANDROID_HOME/$(echo "$pkg" | tr ';' '/')"; ls -la "$dir"; cat "$dir/source.properties"
           mkdir -p img; python3 probe/image.py "$dir/system.img" img; ls -la img; file img/*
           echo "DIR=$dir" >> "$GITHUB_ENV"
@@ -28,7 +31,7 @@ jobs:
           sudo mount -o loop,ro img/system.img sys || { rmdir sys; sudo fsck.erofs --extract=sys img/system.img; }
           ls -la sys/system/bin | grep -E 'linker|toybox|sh$|app_process|dalvik|toolbox'; sudo find sys/system/framework/x86_64 -type f -printf '%s %P\n'
           sudo cp -r sys/system/apex apex; sudo chmod -R a+rX apex; cd apex
-          for a in $(ls | grep -E '^com\.(google\.)?android\.(art|runtime|i18n)' | grep -E 'apex$'); do
+          for a in $(ls | grep -E '^com\.(google\.)?android\.(art|runtime|i18n|tzdata)' | grep -E 'apex$'); do
             sudo mkdir -p "x/$a"; sudo unzip -qo "$a" -d "x/$a"
             if [ -f "x/$a/original_apex" ]; then sudo unzip -qo "x/$a/original_apex" -d "x/$a"; fi
             file "x/$a/apex_payload.img"; sudo mkdir -p "x/$a/m"
@@ -46,7 +49,7 @@ jobs:
           done
       - name: Hello World on Linux, traced
         run: |
-          r=$PWD/root; sudo mkdir -p $r/{apex,data,dev,proc,linkerconfig,tmp}
+          r=$PWD/root; sudo mkdir -p $r/{apex/com.android.tzdata,data,dev,proc,linkerconfig,tmp}
           sudo mkdir -p $r/system/{bin,lib64,etc,framework}
           sudo cp -a sys/system/bin/{linker64,sh,toybox,linkerconfig} $r/system/bin/ ; sudo cp -a sys/system/lib64/. $r/system/lib64/; sudo cp -a sys/system/etc/. $r/system/etc/
           sudo cp -a sys/system/build.prop $r/system/; sudo ln -s /system/bin $r/bin; sudo ln -s /system/etc $r/etc
@@ -56,15 +59,15 @@ jobs:
           bash tests/make_inputs.sh in > /dev/null 2>&1; sudo cp in/hello.apk $r/data/hello.jar
           export ANDROID_ROOT=/system ANDROID_DATA=/data ANDROID_ART_ROOT=/apex/com.android.art ANDROID_I18N_ROOT=/apex/com.android.i18n ANDROID_TZDATA_ROOT=/apex/com.android.tzdata
           A=/apex/com.android.art/javalib; B=$A/core-oj.jar:$A/core-libart.jar:$A/okhttp.jar:$A/bouncycastle.jar:$A/apache-xml.jar:/apex/com.android.i18n/javalib/core-icu4j.jar
-          export LD_LIBRARY_PATH=/apex/com.android.art/lib64:/apex/com.android.i18n/lib64:/system/lib64
+          L=/apex/com.android.art/lib64:/apex/com.android.i18n/lib64:/system/lib64
           sudo apt-get install -y strace > /dev/null 2>&1
-          sudo -E chroot $r /system/bin/toybox echo toybox-works
-          run() { echo "== $*"; sudo -E timeout 60 strace -f -o trace.txt chroot $r /apex/com.android.art/bin/dalvikvm64 "$@" -cp /data/hello.jar Hello 2>&1 | head -60; tail -3 trace.txt; }
-          run -Xbootclasspath:$B -Xbootclasspath-locations:$B -Xnoimage-dex2oat -Xusejit:false -Xint -Ximage:/none
+          V="LD_LIBRARY_PATH=$L ANDROID_ROOT=$ANDROID_ROOT ANDROID_DATA=$ANDROID_DATA ANDROID_ART_ROOT=$ANDROID_ART_ROOT ANDROID_I18N_ROOT=$ANDROID_I18N_ROOT ANDROID_TZDATA_ROOT=$ANDROID_TZDATA_ROOT"
+          sudo env $V chroot $r /system/bin/toybox echo toybox-works
+          run() { echo "== $*"; sudo env $V timeout 60 strace -f -o trace.txt chroot $r /apex/com.android.art/bin/dalvikvm64 "$@" -cp /data/hello.jar Hello 2>&1 | head -60; tail -3 trace.txt; }
           run -Xbootclasspath:$B -Xbootclasspath-locations:$B -Xusejit:false -Xint -Ximage:/none
           echo "== syscalls"; grep -oP '^\d+ +\K\w+(?=\()' trace.txt | sort | uniq -c | sort -rn
       - name: Trace
         if: always()
         run: |
-          n=$(grep -n 'dalvikvm64' trace.txt | head -1 | cut -d: -f1); wc -l trace.txt; tail -n +${n:-1} trace.txt | cut -c1-190 | head -700
+          n=$(grep -n 'dalvikvm64' trace.txt | head -1 | cut -d: -f1); wc -l trace.txt; tail -n +${n:-1} trace.txt | cut -c1-190 | head -1500
           echo ......; grep -vE ' (openat|mmap|mprotect|close|read|pread64|fstat|newfstatat|munmap|prctl|madvise)\(' trace.txt | tail -n +${n:-1} | cut -c1-190 | head -400
