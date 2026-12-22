@@ -30,6 +30,7 @@
 | `tools/` | Fetch the sources and the pinned compiler |
 | `CMakeLists.txt` | Build definition, following Android's own `Android.bp` files |
 | `compat/` | Our Windows layer |
+| `patches/` | Small changes to AOSP, applied when it is fetched |
 | `tests/` | Tests; output is compared with Google's own `dexdump` |
 
 License: Apache-2.0. See `NOTICE` for the components.

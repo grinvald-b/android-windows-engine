@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Fetches only the AOSP projects in aosp.lock, each at its exact commit.
+# Fetches only the AOSP projects in aosp.lock, each at its exact commit, and
+# applies our patches from patches/<project>/.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 dest="${1:-$root/aosp}"
@@ -27,3 +28,9 @@ while read -r project commit; do
   fetch "$project" "$commit" & pids+=($!)
 done < "$root/aosp.lock"
 for pid in "${pids[@]}"; do wait "$pid"; done
+for patches in "$root"/patches/*/; do
+  dir="$dest/$(basename "$patches")"
+  git -C "$dir" checkout -q -f HEAD -- .
+  git -C "$dir" apply --whitespace=nowarn "$patches"*.patch
+  echo "patched $(basename "$patches")"
+done

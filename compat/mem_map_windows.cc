@@ -1,7 +1,7 @@
 // Copyright 2026 The android-windows-engine authors
 // SPDX-License-Identifier: Apache-2.0
 //
-// mmap and munmap for ART on Windows. Used instead of ART's own
+// mmap, munmap, mprotect and msync for ART on Windows. Used instead of ART's own
 // mem_map_windows.cc, which has no anonymous memory, never unmaps, and returns
 // the wrong address for file offsets that are not a multiple of 64 KiB.
 //
@@ -224,6 +224,53 @@ int MemMap::TargetMUnmap(void* start, size_t len) {
     }
     // Windows cannot unmap part of a file view, so such a part stays mapped.
     at = part_end;
+  }
+  return 0;
+}
+
+int MemMap::TargetMProtect(void* start, size_t len, int prot) {
+  uintptr_t at = reinterpret_cast<uintptr_t>(start);
+  if (Down(at, g_page_size) != at) {
+    errno = EINVAL;
+    return -1;
+  }
+  const uintptr_t end = Up(at + len, g_page_size);
+  std::lock_guard<std::mutex> lock(MapLock());
+  while (at < end) {
+    MEMORY_BASIC_INFORMATION info;
+    if (VirtualQuery(reinterpret_cast<void*>(at), &info, sizeof(info)) == 0 ||
+        info.State != MEM_COMMIT) {
+      errno = ENOMEM;
+      return -1;
+    }
+    DWORD protection = AnonymousProtection(prot);
+    // A private file view stays private: its pages are copied when written.
+    if (info.Type == MEM_MAPPED && info.AllocationProtect == PAGE_WRITECOPY &&
+        protection == PAGE_READWRITE) {
+      protection = PAGE_WRITECOPY;
+    }
+    const uintptr_t part_end =
+        std::min(end, reinterpret_cast<uintptr_t>(info.BaseAddress) + info.RegionSize);
+    DWORD old_protection;
+    if (!VirtualProtect(reinterpret_cast<void*>(at), part_end - at, protection,
+                        &old_protection)) {
+      errno = EACCES;
+      return -1;
+    }
+    at = part_end;
+  }
+  return 0;
+}
+
+int MemMap::TargetMSync(void* start, size_t len) {
+  MEMORY_BASIC_INFORMATION info;
+  if (VirtualQuery(start, &info, sizeof(info)) == 0 || info.State != MEM_COMMIT) {
+    errno = ENOMEM;
+    return -1;
+  }
+  if (info.Type == MEM_MAPPED && !FlushViewOfFile(start, len)) {
+    errno = EIO;
+    return -1;
   }
   return 0;
 }

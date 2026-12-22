@@ -1,0 +1,45 @@
+Use our mprotect and msync on Windows (compat/mem_map_windows.cc).
+
+--- a/libartbase/base/mem_map.cc
++++ b/libartbase/base/mem_map.cc
+@@ -974,9 +974,7 @@
+ 
+ bool MemMap::Sync() {
+ #ifdef _WIN32
+-  // TODO: add FlushViewOfFile support.
+-  PLOG(ERROR) << "MemMap::Sync unsupported on Windows.";
+-  return false;
++  return TargetMSync(BaseBegin(), BaseSize()) == 0;
+ #else
+   // Historical note: To avoid Valgrind errors, we temporarily lifted the lower-end noaccess
+   // protection before passing it to msync() when `redzone_size_` was non-null, as Valgrind
+@@ -992,12 +990,14 @@
+     return true;
+   }
+ 
+-#ifndef _WIN32
++#ifdef _WIN32
++  if (TargetMProtect(base_begin_, base_size_, prot) == 0) {
++#else
+   if (mprotect(base_begin_, base_size_, prot) == 0) {
++#endif
+     prot_ = prot;
+     return true;
+   }
+-#endif
+ 
+   PLOG(ERROR) << "mprotect(" << reinterpret_cast<void*>(base_begin_) << ", " << base_size_ << ", "
+               << prot << ") failed";
+--- a/libartbase/base/mem_map.h
++++ b/libartbase/base/mem_map.h
+@@ -471,6 +471,10 @@
+   static void TargetMMapInit();
+   static void* TargetMMap(void* start, size_t len, int prot, int flags, int fd, off_t fd_off);
+   static int TargetMUnmap(void* start, size_t len);
++#ifdef _WIN32
++  static int TargetMProtect(void* start, size_t len, int prot);
++  static int TargetMSync(void* start, size_t len);
++#endif
+ 
+   static std::mutex* mem_maps_lock_;
+ 

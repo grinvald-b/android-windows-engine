@@ -33,6 +33,12 @@ static DWORD State(const void* address) {
   return info.State;
 }
 
+static DWORD Protection(const void* address) {
+  MEMORY_BASIC_INFORMATION info = {};
+  VirtualQuery(address, &info, sizeof(info));
+  return info.Protect;
+}
+
 static bool AllZero(const uint8_t* data, size_t size) {
   for (size_t i = 0; i < size; i++) {
     if (data[i] != 0) return false;
@@ -54,6 +60,23 @@ static void Anonymous() {
     EXPECT(begin[kSize - 1] == 0xAB);
   }
   EXPECT(State(begin) == MEM_FREE);
+}
+
+static void Protect() {
+  std::string error;
+  MemMap map = MemMap::MapAnonymous("test", 40000, PROT_READ | PROT_WRITE, false, &error);
+  EXPECT(map.IsValid());
+  if (!map.IsValid()) return;
+  map.Begin()[39999] = 9;
+  EXPECT(map.Protect(PROT_READ));
+  EXPECT(Protection(map.Begin()) == PAGE_READONLY);
+  EXPECT(Protection(map.Begin() + 39999) == PAGE_READONLY);
+  EXPECT(map.Begin()[39999] == 9);
+  EXPECT(map.Protect(PROT_NONE));
+  EXPECT(Protection(map.Begin()) == PAGE_NOACCESS);
+  EXPECT(map.Protect(PROT_READ | PROT_WRITE));
+  map.Begin()[0] = 8;
+  EXPECT(map.Begin()[0] == 8 && map.Begin()[39999] == 9);
 }
 
 static void Shrink() {
@@ -131,17 +154,28 @@ static void File(const char* path) {
     MemMap map = MemMap::MapFile(data.size(), PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0, false,
                                  path, &error);
     EXPECT(map.IsValid());
-    if (map.IsValid()) map.Begin()[10] = static_cast<uint8_t>(data[10] + 1);
+    if (map.IsValid()) {
+      map.Begin()[10] = static_cast<uint8_t>(data[10] + 1);
+      EXPECT(map.Protect(PROT_READ));
+      EXPECT(map.Begin()[10] == static_cast<uint8_t>(data[10] + 1));
+      EXPECT(map.Protect(PROT_READ | PROT_WRITE));
+      map.Begin()[20000] = static_cast<uint8_t>(data[20000] + 1);
+    }
   }
   uint8_t byte = 0;
   _lseek(fd, 10, SEEK_SET);
   EXPECT(_read(fd, &byte, 1) == 1 && byte == data[10]);
+  _lseek(fd, 20000, SEEK_SET);
+  EXPECT(_read(fd, &byte, 1) == 1 && byte == data[20000]);
   // Shared changes reach it.
   {
     MemMap map = MemMap::MapFile(data.size(), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0, false,
                                  path, &error);
     EXPECT(map.IsValid());
-    if (map.IsValid()) map.Begin()[10] = static_cast<uint8_t>(data[10] + 1);
+    if (map.IsValid()) {
+      map.Begin()[10] = static_cast<uint8_t>(data[10] + 1);
+      EXPECT(map.Sync());
+    }
   }
   _lseek(fd, 10, SEEK_SET);
   EXPECT(_read(fd, &byte, 1) == 1 && byte == static_cast<uint8_t>(data[10] + 1));
@@ -152,6 +186,7 @@ static void File(const char* path) {
 int main(int argc, char** argv) {
   MemMap::Init();
   Anonymous();
+  Protect();
   Shrink();
   Reservation();
   File(argc > 1 ? argv[1] : "mem_map_test.tmp");
