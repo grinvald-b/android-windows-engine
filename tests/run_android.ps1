@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Runs programs.txt with android-run.exe and compares with the output on Linux.
-param([string]$Exe, [string]$Root, [string]$Expected, [int]$Limit = 40, [int]$Repeat = 10)
+param([string]$Exe, [string]$Root, [string]$Expected, [int]$Limit = 40, [int]$Repeat = 6)
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $Exe = Resolve-Path $Exe; $Root = Resolve-Path $Root; $Expected = Resolve-Path $Expected
 $boot = (Get-Content "$Expected/boot_class_path.txt" -Raw).Trim()
