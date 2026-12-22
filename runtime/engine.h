@@ -141,6 +141,10 @@ bool ReadString(uint64_t address, std::string* out);
 // ---------------------------------------------------------------- patch.cc
 // Rewrites the instructions of [code, code + size), which is still writable.
 void PatchCode(uint8_t* code, uint64_t size);
+// The same for a part of a file that starts at `offset` there.  A small library
+// has its names and its code in one part; its section list tells them apart.
+void PatchFile(uint8_t* data, uint64_t size, File* file, uint64_t offset);
+void NoteElf(File* file, uint64_t offset);  // an ELF file starts here
 void ForgetPatches(uint64_t start, uint64_t end);
 // The replacement for an instruction that was too short for a jump, or 0.
 uint64_t FindStub(uint64_t address);

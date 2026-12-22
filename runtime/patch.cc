@@ -241,6 +241,54 @@ void PatchCode(uint8_t* code, uint64_t size) {
   }
 }
 
+// Where the code is in each ELF file that was mapped, by its path and its start
+// (an APK can have several).  Places are counted from the start of the file.
+struct Elf {
+  std::vector<std::pair<uint64_t, uint64_t>> code;
+};
+static std::map<std::string, std::map<uint64_t, Elf>> g_elfs;
+
+void NoteElf(File* file, uint64_t offset) {
+  uint8_t header[64];
+  if (file->Read(header, sizeof header, offset) != sizeof header || header[4] != 2) return;
+  uint64_t sections;
+  uint16_t entry, count;
+  memcpy(&sections, header + 0x28, 8);
+  memcpy(&entry, header + 0x3A, 2);
+  memcpy(&count, header + 0x3C, 2);
+  Elf elf;
+  if (sections != 0 && entry == 64) {
+    std::vector<uint64_t> table(count * 8);
+    const int64_t bytes = count * 64;
+    if (file->Read(table.data(), bytes, offset + sections) == bytes) {
+      for (uint32_t i = 0; i < count; i++) {
+        const uint64_t* s = &table[i * 8];
+        const uint32_t type = static_cast<uint32_t>(s[0] >> 32);
+        if ((s[1] & 4) && type != 8) elf.code.push_back({offset + s[3], offset + s[3] + s[4]});
+      }
+    }
+  }
+  Lock lock(&g_lock);
+  g_elfs[file->path][offset] = std::move(elf);
+}
+
+void PatchFile(uint8_t* data, uint64_t size, File* file, uint64_t offset) {
+  std::vector<std::pair<uint64_t, uint64_t>> code;
+  {
+    Lock lock(&g_lock);
+    auto it = g_elfs.find(file->path);
+    if (it != g_elfs.end()) {
+      auto elf = it->second.upper_bound(offset);
+      if (elf != it->second.begin()) code = std::prev(elf)->second.code;
+    }
+  }
+  if (code.empty()) return PatchCode(data, size);  // no list
+  for (const auto& [start, end] : code) {
+    const uint64_t from = std::max(start, offset), to = std::min(end, offset + size);
+    if (from < to) PatchCode(data + (from - offset), to - from);
+  }
+}
+
 void ForgetPatches(uint64_t start, uint64_t end) {
   Lock lock(&g_lock);
   g_sites.erase(g_sites.lower_bound(start), g_sites.lower_bound(end));

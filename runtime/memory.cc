@@ -270,10 +270,11 @@ int64_t Map(uint64_t hint, uint64_t size, int prot, int flags, File* file, uint6
       if (n == 0) break;
       done += n;
     }
+    if (done >= 64 && memcmp(data, "\177ELF", 4) == 0) NoteElf(file, offset);
     if ((prot & kProtExec) && done > 0) {
       g_map[at] = m;
       ReleaseSRWLockExclusive(&g_lock);  // it may ask for memory
-      PatchCode(data, done);
+      PatchFile(data, done, file, offset);
       AcquireSRWLockExclusive(&g_lock);
     }
     SetProt(at, at + length, prot);
