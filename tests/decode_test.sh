@@ -15,7 +15,18 @@ for f in art/lib64/lib{art,c++,openjdk}.so runtime/lib64/bionic/lib{c,m}.so runt
   "$objdump" -d --no-show-raw-insn "$root/apex/com.android.$f" | grep -P '^ *[0-9a-f]+:' |
     awk -F'\t' '!skip{print} {skip = ($2 ~ /^(lock|rep|repne|data16|notrack|wait) *$/)}' |
     grep -v '<unknown>' > theirs
-  comm -13 <(cut -d' ' -f1 ours | sort) <(grep -oP '^ *\K[0-9a-f]+(?=:)' theirs | sort) > missed
+  # Zero padding before a function makes objdump lose the function's first
+  # instructions ("addb %al, (%rax)" and then nonsense), so those do not count.
+  python3 - > missed <<'PY'
+ours = {int(line.split()[0], 16) for line in open("ours")}
+skip = 0
+for line in open("theirs"):
+    at = int(line.split(":")[0], 16)
+    if "addb\t%al, (%rax)" in line:
+        skip = at + 64
+    if at >= skip and at not in ours:
+        print(f"{at:x}")
+PY
   missed=$(wc -l < missed)
   a="$(grep -c ' syscall$' ours || true) $(grep -c ' gs$' ours || true)"
   b="$(grep -cP '\tsyscall' theirs || true) $(grep -c '%gs:' theirs || true)"
