@@ -8,6 +8,9 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -30,7 +33,11 @@ jobs:
           command -v ninja || sudo apt-get install -y ninja-build
           LLVM_MINGW="$PWD/toolchain" cmake -S . -B build -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/llvm-mingw.cmake"
-          cmake --build build -- -k 0
+          cmake --build build -- -k 0 2>&1 | tee build.log
+      - name: Error summary
+        if: failure()
+        run: |
+          { echo '```'; grep -hE 'error:|undefined symbol|CMake Error' build.log | sed "s#$PWD/##g" | sort | uniq -c | sort -rn | head -80; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Test inputs
         run: bash tests/make_inputs.sh out/tests
       - name: Collect

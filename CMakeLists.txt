@@ -9,14 +9,16 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 # The settings Android's own build uses for its Windows host tools.
 add_compile_definitions(
   WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00 WINVER=0x0A00
-  _FILE_OFFSET_BITS=64 __USE_MINGW_ANSI_STDIO=1 _POSIX_THREAD_SAFE_FUNCTIONS)
+  _FILE_OFFSET_BITS=64 __USE_MINGW_ANSI_STDIO=1)
+# Empty, like the #define in the AOSP files that set it themselves.
+add_compile_options(-D_POSIX_THREAD_SAFE_FUNCTIONS=)
 add_compile_options(-g -fno-strict-aliasing "$<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>"
   "-ffile-prefix-map=${CMAKE_SOURCE_DIR}=.")
 
@@ -104,6 +106,8 @@ target_compile_options(art_config INTERFACE
   "$<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>" -msse4.2 -mpopcnt -Wno-invalid-offsetof)
 
 add_library(artpalette STATIC ${ART}/libartpalette/system/palette_fake.cc)
+# palette_fake.cc uses std::atomic_ref without including <atomic>.
+target_compile_options(artpalette PRIVATE "SHELL:-include atomic")
 target_include_directories(artpalette PUBLIC ${ART}/libartpalette/include
   ${AOSP}/libnativehelper/include_jni)
 target_link_libraries(artpalette PUBLIC base art_config)

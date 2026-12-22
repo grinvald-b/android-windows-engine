@@ -2,3 +2,4 @@ aosp/
 build/
 out/
 toolchain/
+build.log
