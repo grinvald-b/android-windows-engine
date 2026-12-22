@@ -1,0 +1,54 @@
+name: try
+# Real apps on Linux, to see what they still lack.
+on:
+  push:
+    branches: [apps]
+permissions:
+  contents: read
+concurrency:
+  group: try
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            root
+            stubs.jar
+          key: root2-${{ hashFiles('tools/make_root.sh', 'tools/make_*.py', 'tools/*.txt', 'tools/read_image.py') }}
+      - name: Folder
+        run: |
+          [ -f root/links.txt ] || bash tools/make_root.sh root
+          python3 tools/make_properties.py properties root/system/build.prop tools/engine.prop
+          sudo cp properties root/dev/__properties__
+          sudo modprobe binder_linux devices=binder && sudo mkdir -p /dev/binderfs && sudo mount -t binder binder /dev/binderfs
+          [ -f stubs.jar ] || { IFS=: read -ra jars < root/system/etc/boot_class_path.txt; python3 tools/make_stubs.py stubs.jar "${jars[@]/#/root}"; }
+          sudo mkdir -p root/dev/binderfs && sudo mount --bind /dev/binderfs root/dev/binderfs
+          sudo chmod 666 /dev/binderfs/binder; sudo ln -sfn binderfs/binder root/dev/binder
+      - name: Build
+        run: |
+          bash framework/build.sh root
+          sudo mkdir -p root/data/apps; sudo chmod 777 root/data root/data/apps
+          python3 tests/fetch_apps.py tests/apps.txt root/data/apps
+      - name: Run
+        run: |
+          boot=$(cat root/system/etc/boot_class_path.txt):/system/framework/engine.jar
+          for app in $(cat tests/apps.txt); do
+            [ -f "root/data/apps/$app.apk" ] || continue
+            sudo rm -f root/dev/socket/logdw
+            sudo python3 tools/logd.py root/dev/socket/logdw > log.txt 2>&1 & sleep 0.7
+            LIMIT_SIGNAL=SEGV LIMIT=25 bash tools/run_on_linux.sh root /apex/com.android.art/bin/dalvikvm64 "-Xbootclasspath:$boot" "-Xbootclasspath-locations:$boot" -Xusejit:false -Ximage:/none -Xmx512m engine.Main --verbose /data/apps/$app.apk shot=/data/$app.png quit > out.txt 2>&1 && code=0 || code=$?
+            echo "######## $app: exit $code"
+            grep -v '^$\|not done' out.txt | cut -c1-300 | head -45
+            echo "==== not done"; grep -o 'not done: .*' out.txt | cut -c11- | sort -u | tr '\n' ' '
+            echo; echo "==== log"; grep '^[EFW]' log.txt | grep -v 'runtime.cc:\|hiddenapi: \|setting boot class path\|RippleDrawable\|GraphicsEnv\|/none\|cutils-trace\|Core settings\|OverlayConfig\|oat file name' | cut -c1-260 | uniq | head -45
+          done
+          for f in root/data/*.png; do echo "PNG $f $(base64 -w0 "$f")"; done

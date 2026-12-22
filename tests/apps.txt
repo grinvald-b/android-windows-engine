@@ -1,0 +1,8 @@
+com.darkempire78.opencalculator
+org.secuso.privacyfriendlynotes
+org.secuso.privacyfriendlysudoku
+com.dozingcatsoftware.dodge
+net.gsantner.markor
+org.fossify.notes
+org.fossify.clock
+de.salomax.currencies
