@@ -47,7 +47,7 @@ final class Compat {
                         result.add(Long.parseLong(xml.getAttributeValue(null, "id")));
                     }
                 }
-            } catch (java.io.IOException | org.xmlpull.v1.XmlPullParserException e) {
+            } catch (Exception e) {
                 Log.e("engine", "cannot read " + file, e);
             }
         }
