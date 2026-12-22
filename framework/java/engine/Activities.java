@@ -19,6 +19,8 @@ import android.os.SystemClock;
 import android.view.Display;
 import android.window.ActivityWindowInfo;
 
+import com.android.internal.os.ApplicationSharedMemory;
+
 import java.util.HashMap;
 
 /** The activity manager: starts the app and its activities. */
@@ -26,6 +28,8 @@ final class Activities {
     private static final int TOP = 2;  // the process state of the app in front
     private final Packages mPackages;
     private IApplicationThread mApp;
+    /** Small facts, such as clock offsets, that apps read without a call. */
+    private final ApplicationSharedMemory mShared = ApplicationSharedMemory.create();
 
     Activities(Packages packages) {
         mPackages = packages;
@@ -40,7 +44,7 @@ final class Activities {
                 ProviderInfoList.fromList(mPackages.providers()), null, null, null, null, null,
                 0, false, false, false, false, config, CompatibilityInfo.DEFAULT_COMPATIBILITY_INFO,
                 new HashMap<>(), new Bundle(), "unknown", null, null, new long[0], new long[0], new long[0],
-                false, null, null, now, SystemClock.uptimeMillis());
+                false, null, mShared.getReadOnlyFileDescriptor(), now, SystemClock.uptimeMillis());
         ActivityInfo first = mPackages.launcher();
         if (first == null) throw new IllegalStateException("the app has no screen to open");
         Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
