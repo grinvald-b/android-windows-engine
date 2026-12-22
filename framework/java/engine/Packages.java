@@ -10,7 +10,12 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageParser;
 import android.content.pm.ProviderInfo;
+import android.content.pm.SigningDetails;
+import android.content.pm.parsing.result.ParseInput;
+import android.content.pm.parsing.result.ParseResult;
+import android.content.pm.parsing.result.ParseTypeImpl;
 import android.content.pm.pkg.FrameworkPackageUserState;
+import android.util.apk.ApkSignatureVerifier;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -27,7 +32,7 @@ final class Packages {
     Packages(String apk) throws Exception {
         File file = new File(apk);
         mPackage = new PackageParser().parsePackage(file, 0);
-        PackageParser.collectCertificates(mPackage, false);
+        checkSignature(apk);
         ApplicationInfo app = mPackage.applicationInfo;
         app.sourceDir = app.publicSourceDir = apk;
         app.scanSourceDir = app.scanPublicSourceDir = apk;
@@ -47,6 +52,21 @@ final class Packages {
             new File(dir).mkdirs();
         }
         mApp = getApplicationInfo(app.packageName, EVERYTHING, 0);
+    }
+
+    /**
+     * Checks that every byte of the APK is what its author signed.  Scheme 4 is
+     * for file systems that check files as they are read, which Windows has not.
+     */
+    private void checkSignature(String apk) throws Exception {
+        ParseResult result = (ParseResult) Native.call(Native.method(ApkSignatureVerifier.class,
+                "verifyV3AndBelowSignatures", ParseInput.class, String.class, int.class, boolean.class), null,
+                ParseTypeImpl.forDefaultParsing(), apk, ApkSignatureVerifier
+                        .getMinimumSignatureSchemeVersionForTargetSdk(mPackage.applicationInfo.targetSdkVersion), true);
+        if (result.isError()) throw new SecurityException(result.getErrorMessage(), result.getException());
+        SigningDetails details = ((ApkSignatureVerifier.SigningDetailsWithDigests) result.getResult()).signingDetails;
+        mPackage.mSigningDetails = new PackageParser.SigningDetails(details.getSignatures(),
+                details.getSignatureSchemeVersion(), details.getPublicKeys(), details.getPastSigningCertificates());
     }
 
     /** The activity that the home screen opens. */
