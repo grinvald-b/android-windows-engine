@@ -43,6 +43,8 @@ uint64_t Nanoseconds(int clock) {
   return n / frequency * 1000000000 + n % frequency * 1000000000 / frequency;
 }
 
+uint32_t g_user = 0, g_group = 0;
+
 namespace {
 
 struct Iov {
@@ -421,14 +423,23 @@ int64_t Dispatch(Thread* t) {
       return WriteGuest(b, usage) ? 0 : -kEFAULT;
     }
     case 99: return SysInfo(a);
-    case 102: case 104: case 107: case 108: return 0;
-    case 105: case 106: case 109: case 112: case 113: case 114: case 117: case 119: return 0;
+    // Who the program is.  Windows has other users and rights; this is only a
+    // number that programs look at.
+    case 102: case 107: return g_user;
+    case 104: case 108: return g_group;
+    case 105: case 113: case 117:  // setuid, setreuid, setresuid
+      if (static_cast<int>(a) != -1) g_user = static_cast<uint32_t>(a);
+      return 0;
+    case 106: case 114: case 119:
+      if (static_cast<int>(a) != -1) g_group = static_cast<uint32_t>(a);
+      return 0;
+    case 109: case 112: return 0;
     case 111: case 121: case 124: return g_pid;
     case 115: return 0;
     case 118:
     case 120: {
-      const int zero = 0;
-      return WriteGuest(a, zero) && WriteGuest(b, zero) && WriteGuest(c, zero) ? 0 : -kEFAULT;
+      const uint32_t id = r.rax == 118 ? g_user : g_group;
+      return WriteGuest(a, id) && WriteGuest(b, id) && WriteGuest(c, id) ? 0 : -kEFAULT;
     }
     case 125: {
       const uint32_t all[6] = {~0u, ~0u, 0, ~0u, ~0u, 0};

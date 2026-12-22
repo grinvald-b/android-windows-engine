@@ -13,6 +13,10 @@ import java.io.FileOutputStream;
 public final class Main {
     static boolean sVerbose;
     static String sLocale = "he-IL";
+    /** Android gives every app a user number; here each app is alone in its process. */
+    static final int UID = 10057;
+    /** What to open, if not the first screen. */
+    static android.content.Intent sIntent;
     private static Handler sHandler;
 
     static Handler handler() {
@@ -31,6 +35,9 @@ public final class Main {
             switch (option[0]) {
                 case "window": window = true; break;
                 case "verbose": sVerbose = true; break;
+                case "intent":
+                    sIntent = android.content.Intent.parseUri(option[1], android.content.Intent.URI_INTENT_SCHEME);
+                    break;
                 case "locale": sLocale = option[1]; break;
                 case "size":
                     String[] size = option[1].split("x");
@@ -58,11 +65,15 @@ public final class Main {
         Hooks.install();
         Services.install();
         android.app.ActivityThread.initializeMainlineModules();
-        Packages packages = new Packages(words[at++]);
+        becomeApp();
+        Installer installer = new Installer();
+        Packages packages = new Packages(installer.find(words[at++]));
         step("package " + packages.mPackage.packageName);
         Permissions.start(packages);
         Activities activities = new Activities(packages);
         Services.add("android.content.pm.IPackageManager", packages);
+        Services.add("android.content.pm.IPackageInstaller", installer);
+        Services.add("android.webkit.IWebViewUpdateService", new Web(packages));
         Services.add("android.app.IActivityManager", activities);
         Services.add("android.app.IActivityManager", new Workers(packages));
         Services.add("android.app.IActivityManager", new Broadcasts(packages));
@@ -89,6 +100,19 @@ public final class Main {
         // (what ActivityThread.main does)
         Native.setStatic(thread.getClass(), "sMainThreadHandler", ((android.app.ActivityThread) thread).getHandler());
         Looper.loop();
+    }
+
+    /** Folders that belong to everybody, and then the rights of an app instead of those of the system. */
+    private static void becomeApp() throws android.system.ErrnoException {
+        if (android.system.Os.getuid() != 0) return;
+        for (String name : new String[] {"/data", "/data/app", "/data/app-lib", "/data/app-staging", "/data/user",
+                "/data/user/0", "/data/user_de", "/data/user_de/0", "/data/system", "/data/system/package_cache",
+                "/data/system/permissions", "/storage", "/storage/emulated", "/storage/emulated/0"}) {
+            new java.io.File(name).mkdirs();
+            android.system.Os.chmod(name, 0777);
+        }
+        android.system.Os.setgid(UID);
+        android.system.Os.setuid(UID);
     }
 
     private static void setTimeZone() throws android.system.ErrnoException {

@@ -20,7 +20,7 @@ if [ ! -f "$image" ]; then
 fi
 grep Pkg.Revision "$(dirname "$image")/source.properties"
 mkdir -p "$work/img" "$work/sys" "$out"
-python3 "$here/read_image.py" "$image" "$work/img"
+python3 "$here/read_image.py" "$image" "$work/img" system product
 sudo mount -o loop,ro "$work/img/system.img" "$work/sys"
 s="$work/sys/system"
 mkdir -p "$out"/{system/bin,apex,data,dev,linkerconfig,tmp}
@@ -44,6 +44,11 @@ for file in "$s"/apex/*.apex "$s"/apex/*.capex; do
   sudo umount "$work/m"; apexes+=("$name")
   sudo rm -f "$work/original_apex"
 done
+sudo umount "$work/sys"
+# The app that shows web pages inside other apps.
+sudo mount -o loop,ro "$work/img/product.img" "$work/sys"
+sudo mkdir -p "$out/system/app/com.android.webview"
+sudo cp "$work/sys/app/webview/webview.apk" "$out/system/app/com.android.webview/base.apk"
 sudo umount "$work/sys"
 sudo chown -R "$(id -u):$(id -g)" "$out"; chmod -R u+rwX "$out"; rm -rf "$out"/apex/*/lost+found
 sudo rm -rf "$work"

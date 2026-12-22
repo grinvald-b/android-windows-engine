@@ -1,0 +1,45 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+package engine;
+
+import android.content.Intent;
+import android.net.Uri;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
+
+import java.io.FileDescriptor;
+import java.io.InterruptedIOException;
+import java.nio.charset.StandardCharsets;
+
+/** Asks Windows to open things.  runtime/shell.cc is the other side. */
+final class Shell {
+    private static boolean send(String... words) {
+        Main.step("open " + String.join(" ", words));
+        byte[] bytes = String.join("\0", words).getBytes(StandardCharsets.UTF_8);
+        try {
+            FileDescriptor shell = Os.open("/dev/engine/shell", OsConstants.O_WRONLY, 0);
+            try {
+                return Os.write(shell, bytes, 0, bytes.length) == bytes.length;
+            } finally {
+                Os.close(shell);
+            }
+        } catch (ErrnoException | InterruptedIOException e) {
+            System.err.println("engine: cannot open " + words[1] + ": " + e);
+            return false;
+        }
+    }
+
+    /** Opens another app in a process and a window of its own. */
+    static boolean app(String name, Intent intent) {
+        return intent == null ? send("app", name) : send("app", name, "--intent=" + intent.toUri(Intent.URI_INTENT_SCHEME));
+    }
+
+    /** Opens a page or an address in the program that Windows has for it. */
+    static boolean web(Uri address) {
+        String scheme = String.valueOf(address.getScheme()).toLowerCase(java.util.Locale.ROOT);
+        return java.util.Set.of("http", "https", "mailto").contains(scheme) && send("web", address.toString());
+    }
+
+    private Shell() {}
+}

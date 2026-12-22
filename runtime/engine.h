@@ -231,6 +231,8 @@ void WaitForFileChange(uint32_t seen, uint64_t deadline);
 int64_t StatSpecial(uint32_t mode, Stat* out);  // of something that is not a file of Windows
 FileRef NewBinder();  // binder.cc
 FileRef NewWindow();  // window.cc
+FileRef NewShell();   // shell.cc
+extern uint32_t g_user, g_group;  // syscall.cc
 // Extended attributes: small named values that a program keeps with a file.
 int64_t SetAttribute(int dir, const std::string& path, bool follow, const std::string& name,
                      const std::string& value, int flags);

@@ -652,8 +652,12 @@ bool SystemText(const std::string& path, std::string* out) {
     return true;
   }
   if (path == "/proc/self/status") {
+    const auto ids = [](const char* what, uint32_t id) {
+      const std::string one = "\t" + std::to_string(id);
+      return what + (":" + one + one + one + one + "\n");
+    };
     *out = "Name:\tmain\nState:\tR (running)\nTgid:\t" + std::to_string(g_pid) + "\nPid:\t" +
-           std::to_string(g_pid) + "\nPPid:\t1\nTracerPid:\t0\nUid:\t0\t0\t0\t0\nGid:\t0\t0\t0\t0\n"
+           std::to_string(g_pid) + "\nPPid:\t1\nTracerPid:\t0\n" + ids("Uid", g_user) + ids("Gid", g_group) +
            "Threads:\t" + std::to_string(ThreadIds().size()) + "\n";
     return true;
   }
@@ -727,6 +731,7 @@ FileRef OpenDevice(const std::string& path) {
   if (path == "/dev/zero") return std::make_shared<Device>(Device::kZero);
   if (path == "/dev/binder") return NewBinder();
   if (path == "/dev/engine/window") return NewWindow();
+  if (path == "/dev/engine/shell") return NewShell();
   if (path == "/dev/urandom" || path == "/dev/random") {
     return std::make_shared<Device>(Device::kRandom);
   }

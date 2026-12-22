@@ -38,8 +38,8 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "system-images;android-37.0;default;x86_64" < /dev/null > log 2>&1 || tail -5 log
           ls -la "$ANDROID_HOME"/system-images/android-37.0/default/x86_64/
-          mkdir img; python3 tools/read_image.py "$ANDROID_HOME/system-images/android-37.0/default/x86_64/system.img" img product vendor; ls -la img
-          for f in img/*.img; do mkdir -p m; sudo mount -o loop,ro "$f" m && { echo "== $f"; sudo find m -iname '*webview*' -o -iname '*egl*' -o -iname '*gles*' -o -iname '*vulkan*' -o -iname '*swift*' -o -iname '*pastel*' | head -60; sudo ls m/app m/priv-app m/lib64/hw m/lib64/egl m/etc/vulkan 2> /dev/null; sudo umount m; }; done
+          mkdir img; python3 tools/read_image.py "$ANDROID_HOME/system-images/android-37.0/default/x86_64/system.img" img vendor
+          for f in img/*.img; do mkdir -p m; sudo mount -o loop,ro "$f" m && { echo "== $f"; sudo find m -iname '*webview*' -o -iname '*egl*' -o -iname '*gles*' -o -iname '*vulkan*' -o -iname '*swift*' -o -iname '*pastel*' | head -60; sudo ls m/app m/priv-app m/lib64/hw m/lib64/egl m/etc/vulkan 2> /dev/null || true; sudo umount m; }; done
       - name: Build
         run: bash framework/build.sh root
       - id: apps

@@ -83,6 +83,10 @@ final class Activities {
                 0, false, false, false, false, config, CompatibilityInfo.DEFAULT_COMPATIBILITY_INFO,
                 new HashMap<>(), new Bundle(), "unknown", null, null,
                 Compat.disabledFor(mPackages.mApp.targetSdkVersion), new long[0], new long[0], false, null, mShared.getReadOnlyFileDescriptor(), now, SystemClock.uptimeMillis());
+        if (Main.sIntent != null) {
+            if (start(null, Main.sIntent, null, null, null, -1) >= 0) return;
+            System.err.println("engine: the app does not open " + Main.sIntent);
+        }
         ActivityInfo first = mPackages.launcher();
         if (first == null) throw new IllegalStateException("the app has no screen to open");
         Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -232,8 +236,12 @@ final class Activities {
                             .putExtra(PackageManager.EXTRA_REQUEST_PERMISSIONS_RESULTS, results))));
             return ActivityManager.START_SUCCESS;
         }
+        if (Installer.sThis.open(intent, results -> giveResult(caller, who, request, results, null))) {
+            return ActivityManager.START_SUCCESS;
+        }
         ResolveInfo found = mPackages.first(Packages.ACTIVITY, intent, type, PackageManager.MATCH_DEFAULT_ONLY);
         if (found == null) {
+            if (intent.getData() != null && Shell.web(intent.getData())) return ActivityManager.START_SUCCESS;
             Main.step("nothing opens " + intent);
             return intent.getComponent() != null ? ActivityManager.START_CLASS_NOT_FOUND
                     : ActivityManager.START_INTENT_NOT_RESOLVED;
@@ -241,6 +249,11 @@ final class Activities {
         ActivityInfo info = found.activityInfo;
         ComponentName name = new ComponentName(info.packageName, info.name);
         intent.setComponent(name);
+        if (!info.packageName.equals(mPackages.mPackage.packageName)) {
+            boolean opened = Shell.app(info.packageName, intent);
+            if (request >= 0) giveResult(caller, who, request, Activity.RESULT_CANCELED, null);
+            return opened ? ActivityManager.START_SUCCESS : ActivityManager.START_CANCELED;
+        }
         int flags = intent.getFlags();
         boolean single = info.launchMode >= ActivityInfo.LAUNCH_SINGLE_TASK;
         boolean singleTop = info.launchMode != ActivityInfo.LAUNCH_MULTIPLE
@@ -299,6 +312,12 @@ final class Activities {
         if (r.finishing) return;
         r.finishing = true;
         send(new DestroyActivityItem(r.token, true));
+    }
+
+    /** The screen that the person sees, or null. */
+    static Activity front() {
+        Record top = sThis.top();
+        return top == null ? null : activity(top);
     }
 
     static Activity activity(Record r) {

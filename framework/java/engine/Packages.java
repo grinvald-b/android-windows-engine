@@ -6,6 +6,7 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.ComponentInfo;
 import android.content.pm.FeatureInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -35,7 +36,7 @@ import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
-/** The package manager, for one app. */
+/** The package manager.  One app runs here, and it can see the others that are installed. */
 final class Packages {
     private static final int EVERYTHING = PackageManager.GET_META_DATA
             | PackageManager.GET_SHARED_LIBRARY_FILES | PackageManager.MATCH_DISABLED_COMPONENTS;
@@ -44,35 +45,29 @@ final class Packages {
             PackageManager.FEATURE_FAKETOUCH, PackageManager.FEATURE_SCREEN_PORTRAIT,
             PackageManager.FEATURE_SCREEN_LANDSCAPE, PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT);
     final PackageParser.Package mPackage;
+    private final Installed mMain;
     final ApplicationInfo mApp;
 
-    Packages(String apk) throws Exception {
-        File file = new File(apk);
-        mPackage = new PackageParser().parsePackage(file, 0);
-        checkSignature(apk);
+    Packages(Installed main) throws Exception {
+        mPackage = main.pkg;
         ApplicationInfo app = mPackage.applicationInfo;
-        app.sourceDir = app.publicSourceDir = apk;
-        app.scanSourceDir = app.scanPublicSourceDir = apk;
-        app.uid = android.os.Process.myUid();
-        app.dataDir = app.credentialProtectedDataDir = "/data/user/0/" + app.packageName;
-        app.deviceProtectedDataDir = "/data/user_de/0/" + app.packageName;
-        app.nativeLibraryDir = "/data/app-lib/" + app.packageName;
-        app.primaryCpuAbi = "x86_64";
-        if (app.processName == null) app.processName = app.packageName;
-        // There is no graphics card behind the surface yet: draw in memory.
-        app.flags &= ~ApplicationInfo.FLAG_HARDWARE_ACCELERATED;
-        for (PackageParser.Activity a : (List<PackageParser.Activity>) mPackage.activities) {
-            a.info.applicationInfo = app;
-            a.info.flags &= ~ActivityInfo.FLAG_HARDWARE_ACCELERATED;
-        }
-        for (PackageParser.Activity a : (List<PackageParser.Activity>) mPackage.receivers) a.info.applicationInfo = app;
-        for (PackageParser.Service a : (List<PackageParser.Service>) mPackage.services) a.info.applicationInfo = app;
-        for (PackageParser.Provider a : (List<PackageParser.Provider>) mPackage.providers) a.info.applicationInfo = app;
+        app.uid = Main.UID;
         for (String dir : new String[] {app.dataDir, app.deviceProtectedDataDir, app.nativeLibraryDir}) {
             new File(dir).mkdirs();
         }
-        unpackLibraries(file, new File(app.nativeLibraryDir));
+        for (String file : main.files()) unpackLibraries(new File(file), new File(app.nativeLibraryDir));
+        mMain = main;
+        // There is no graphics card behind the surface yet: draw in memory.
+        app.flags &= ~ApplicationInfo.FLAG_HARDWARE_ACCELERATED;
+        for (PackageParser.Activity a : (List<PackageParser.Activity>) mPackage.activities) {
+            a.info.flags &= ~ActivityInfo.FLAG_HARDWARE_ACCELERATED;
+        }
         mApp = getApplicationInfo(app.packageName, EVERYTHING, 0);
+    }
+
+    /** The app that runs here, or another one that is installed, or null. */
+    private Installed get(String name) {
+        return mPackage.packageName.equals(name) ? mMain : Installed.get(name);
     }
 
     /** Libraries that are packed in the APK, and cannot be used from inside it. */
@@ -92,21 +87,6 @@ final class Packages {
         }
     }
 
-    /**
-     * Checks that every byte of the APK is what its author signed.  Scheme 4 is
-     * for file systems that check files as they are read, which Windows has not.
-     */
-    private void checkSignature(String apk) throws Exception {
-        ParseResult result = (ParseResult) Native.call(Native.method(ApkSignatureVerifier.class,
-                "verifyV3AndBelowSignatures", ParseInput.class, String.class, int.class, boolean.class), null,
-                ParseTypeImpl.forDefaultParsing(), apk, ApkSignatureVerifier
-                        .getMinimumSignatureSchemeVersionForTargetSdk(mPackage.applicationInfo.targetSdkVersion), true);
-        if (result.isError()) throw new SecurityException(result.getErrorMessage(), result.getException());
-        SigningDetails details = ((ApkSignatureVerifier.SigningDetailsWithDigests) result.getResult()).signingDetails;
-        mPackage.mSigningDetails = new PackageParser.SigningDetails(details.getSignatures(),
-                details.getSignatureSchemeVersion(), details.getPublicKeys(), details.getPastSigningCertificates());
-    }
-
     static List<FeatureInfo> features() {
         List<FeatureInfo> result = new ArrayList<>();
         for (String name : sFeatures) {
@@ -119,8 +99,8 @@ final class Packages {
 
     /** The activity that the home screen opens. */
     ActivityInfo launcher() {
-        List<ResolveInfo> found = find(ACTIVITY, new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
-                null, 0);
+        List<ResolveInfo> found = find(ACTIVITY, new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                .setPackage(mPackage.packageName), null, 0);
         return found.isEmpty() ? null : found.get(0).activityInfo;
     }
 
@@ -137,12 +117,12 @@ final class Packages {
     /** Parts that the app itself switched on or off. */
     private final Map<String, Integer> mSwitched = new HashMap<>();
 
-    private List<? extends PackageParser.Component> parts(int kind) {
+    private static List<? extends PackageParser.Component> parts(Installed app, int kind) {
         switch (kind) {
-            case ACTIVITY: return mPackage.activities;
-            case RECEIVER: return mPackage.receivers;
-            case SERVICE: return mPackage.services;
-            default: return mPackage.providers;
+            case ACTIVITY: return app.pkg.activities;
+            case RECEIVER: return app.pkg.receivers;
+            case SERVICE: return app.pkg.services;
+            default: return app.pkg.providers;
         }
     }
 
@@ -162,13 +142,10 @@ final class Packages {
         }
     }
 
-    private static boolean manifestEnabled(int kind, PackageParser.Component part) {
-        switch (kind) {
-            case ACTIVITY:
-            case RECEIVER: return ((PackageParser.Activity) part).info.enabled;
-            case SERVICE: return ((PackageParser.Service) part).info.enabled;
-            default: return ((PackageParser.Provider) part).info.enabled;
-        }
+    private static ComponentInfo component(PackageParser.Component part) {
+        if (part instanceof PackageParser.Activity) return ((PackageParser.Activity) part).info;
+        if (part instanceof PackageParser.Service) return ((PackageParser.Service) part).info;
+        return ((PackageParser.Provider) part).info;
     }
 
     private synchronized boolean enabled(PackageParser.Component part, boolean manifest) {
@@ -178,28 +155,45 @@ final class Packages {
     }
 
     private Object part(int kind, ComponentName name, long flags) {
-        if (name == null || !mPackage.packageName.equals(name.getPackageName())) return null;
-        for (PackageParser.Component part : parts(kind)) {
+        Installed app = name == null ? null : get(name.getPackageName());
+        if (app == null) return null;
+        for (PackageParser.Component part : parts(app, kind)) {
             if (part.className.equals(name.getClassName())) return info(kind, part, flags);
         }
         return null;
     }
 
-    /** The parts of the app that an intent means, the best first. */
+    /**
+     * The parts that an intent means, the best first and those of this app before
+     * others.  Other apps are processes of their own: only their screens are here.
+     */
     List<ResolveInfo> find(int kind, Intent intent, String type, long flags) {
         List<ResolveInfo> result = new ArrayList<>();
         Intent wanted = intent.getSelector() == null ? intent : intent.getSelector();
         ComponentName name = wanted.getComponent();
-        String only = wanted.getPackage();
-        if (only != null && !only.equals(mPackage.packageName)) return result;
-        for (PackageParser.Component part : parts(kind)) {
-            boolean off = !enabled(part, manifestEnabled(kind, part));
+        String only = name != null ? name.getPackageName() : wanted.getPackage();
+        if (only == null || only.equals(mPackage.packageName)) find(mMain, kind, wanted, name, type, flags, result);
+        if (kind != ACTIVITY || mPackage.packageName.equals(only)) return result;
+        for (Installed app : only == null ? Installed.all() : java.util.Collections.singleton(get(only))) {
+            if (app == null || app.app.packageName.equals(mPackage.packageName)) continue;
+            List<ResolveInfo> more = new ArrayList<>();
+            find(app, kind, wanted, name, type, flags, more);
+            result.addAll(more);
+        }
+        return result;
+    }
+
+    private void find(Installed app, int kind, Intent wanted, ComponentName name, String type, long flags,
+            List<ResolveInfo> result) {
+        boolean own = app == mMain;
+        for (PackageParser.Component part : parts(app, kind)) {
+            ComponentInfo base = component(part);
+            boolean off = own ? !enabled(part, base.enabled) : !base.enabled;
+            if (!own && !base.exported) continue;
             if (off && (flags & PackageManager.MATCH_DISABLED_COMPONENTS) == 0) continue;
             ResolveInfo found = null;
             if (name != null) {
-                if (!name.getPackageName().equals(mPackage.packageName) || !name.getClassName().equals(part.className)) {
-                    continue;
-                }
+                if (!name.getClassName().equals(part.className)) continue;
                 found = new ResolveInfo();
             } else {
                 for (PackageParser.IntentInfo filter : (List<PackageParser.IntentInfo>) part.intents) {
@@ -226,7 +220,6 @@ final class Packages {
             result.add(found);
         }
         result.sort((a, b) -> a.priority != b.priority ? b.priority - a.priority : b.match - a.match);
-        return result;
     }
 
     ResolveInfo first(int kind, Intent intent, String type, long flags) {
@@ -237,15 +230,15 @@ final class Packages {
     // What follows are methods of IPackageManager.
 
     ApplicationInfo getApplicationInfo(String name, long flags, int user) {
-        if (!mPackage.packageName.equals(name)) return null;
-        return PackageParser.generateApplicationInfo(mPackage, (int) flags | EVERYTHING,
+        Installed app = get(name);
+        return app == null ? null : PackageParser.generateApplicationInfo(app.pkg, (int) flags | EVERYTHING,
                 FrameworkPackageUserState.DEFAULT, 0);
     }
 
     PackageInfo getPackageInfo(String name, long flags, int user) {
-        if (!mPackage.packageName.equals(name)) return null;
-        return PackageParser.generatePackageInfo(mPackage, new int[0], (int) flags, 0, 0,
-                Permissions.granted(), FrameworkPackageUserState.DEFAULT, 0);
+        Installed app = get(name);
+        return app == null ? null : PackageParser.generatePackageInfo(app.pkg, new int[0], (int) flags, app.time,
+                app.time, app == mMain ? Permissions.granted() : Set.of(), FrameworkPackageUserState.DEFAULT, 0);
     }
 
     ActivityInfo getActivityInfo(ComponentName name, long flags, int user) {
@@ -302,19 +295,28 @@ final class Packages {
     }
 
     ParceledListSlice getInstalledApplications(long flags, int user) {
-        return new ParceledListSlice(List.of(getApplicationInfo(mPackage.packageName, flags, user)));
+        List<ApplicationInfo> result = new ArrayList<>();
+        for (Installed app : Installed.all()) result.add(getApplicationInfo(app.app.packageName, flags, user));
+        return new ParceledListSlice(result);
     }
 
     android.content.pm.PackageInfoList getInstalledPackages(long flags, int user) {
-        return new android.content.pm.PackageInfoList(List.of(getPackageInfo(mPackage.packageName, flags, user)));
+        List<PackageInfo> result = new ArrayList<>();
+        for (Installed app : Installed.all()) result.add(getPackageInfo(app.app.packageName, flags, user));
+        return new android.content.pm.PackageInfoList(result);
     }
 
     boolean isPackageAvailable(String name, int user) {
-        return mPackage.packageName.equals(name);
+        return get(name) != null;
     }
 
     int getTargetSdkVersion(String name) {
-        return mPackage.packageName.equals(name) ? mApp.targetSdkVersion : -1;
+        Installed app = get(name);
+        return app == null ? -1 : app.app.targetSdkVersion;
+    }
+
+    String getInstallerPackageName(String name) {
+        return null;
     }
 
     synchronized void setComponentEnabledSetting(ComponentName name, int state, int flags, int user, String caller) {
@@ -330,11 +332,14 @@ final class Packages {
     }
 
     int getPackageUid(String name, long flags, int user) {
-        return mPackage.packageName.equals(name) ? mApp.uid : -1;
+        Installed app = get(name);
+        return app == null ? -1 : app.app.uid;
     }
 
     String[] getPackagesForUid(int uid) {
-        return uid == mApp.uid ? new String[] {mPackage.packageName} : null;
+        if (uid == mApp.uid) return new String[] {mPackage.packageName};
+        for (Installed app : Installed.all()) if (app.app.uid == uid) return new String[] {app.app.packageName};
+        return null;
     }
 
     int checkPermission(String permission, String name, int user) {

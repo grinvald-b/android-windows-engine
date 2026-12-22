@@ -80,6 +80,15 @@ final class Broadcasts {
         return ActivityManager.BROADCAST_SUCCESS;
     }
 
+    /** Tells the app about something, as the system does. */
+    void tell(Intent intent) {
+        try {
+            send(intent, null, null, 0, null, null);
+        } catch (RemoteException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private void send(Intent intent, String type, IIntentReceiver last, int code, String data, Bundle extras)
             throws RemoteException {
         String only = intent.getPackage();

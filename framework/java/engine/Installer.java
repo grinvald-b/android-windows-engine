@@ -1,0 +1,541 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+package engine;
+
+import android.app.Activity;
+import android.app.ActivityThread;
+import android.app.AlertDialog;
+import android.app.Application;
+import android.content.Intent;
+import android.content.IntentSender;
+import android.content.pm.IPackageInstallerCallback;
+import android.content.pm.IPackageInstallerSession;
+import android.content.pm.PackageInstaller;
+import android.content.pm.PackageManager;
+import android.content.pm.PackageParser;
+import android.content.pm.ParceledListSlice;
+import android.content.pm.VersionedPackage;
+import android.net.Uri;
+import android.os.ParcelFileDescriptor;
+
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.IntConsumer;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+
+/** Installs and removes apps, for the engine itself and for stores (IPackageInstaller). */
+final class Installer {
+    private static final File STAGING = new File("/data/app-staging");
+    static Installer sThis;
+
+    Installer() {
+        sThis = this;
+    }
+
+    // ---------------------------------------------------------------- the work
+    /** The app to open: the name of one that is installed, or an APK, which is installed first. */
+    Installed find(String word) throws Exception {
+        String name = word.contains("/") ? install(new File(word), true) : word;
+        Installed app = Installed.get(name);
+        if (app == null) throw new IllegalArgumentException("no such app: " + word);
+        return app;
+    }
+
+    /**
+     * Installs an APK, or a folder with an APK and its splits.  With `open`, an
+     * app that is there already in this version or a newer one stays as it is.
+     */
+    static String install(File from, boolean open) throws Exception {
+        PackageParser.Package app;
+        try {
+            app = Installed.read(from, false);
+        } catch (PackageParser.PackageParserException e) {
+            throw new Installed.Refused(e.error, e.getMessage());
+        }
+        String name = app.packageName;
+        Installed before = Installed.get(name);
+        if (before != null) {
+            if (before.system) throw new Installed.Refused(PackageManager.INSTALL_FAILED_DUPLICATE_PACKAGE,
+                    name + " is a part of the system");
+            long version = before.pkg.getLongVersionCode();
+            if (!Installed.same(before.pkg.mSigningDetails.signatures, app.mSigningDetails.signatures)) {
+                throw new Installed.Refused(PackageManager.INSTALL_FAILED_UPDATE_INCOMPATIBLE,
+                        name + " is installed from another author");
+            }
+            if (open && version >= app.getLongVersionCode()) return name;
+            if (version > app.getLongVersionCode()) {
+                throw new Installed.Refused(PackageManager.INSTALL_FAILED_VERSION_DOWNGRADE,
+                        name + " is installed in a newer version");
+            }
+        }
+        if (app.applicationInfo.minSdkVersion > android.os.Build.VERSION.SDK_INT) {
+            throw new Installed.Refused(PackageManager.INSTALL_FAILED_OLDER_SDK, name + " needs a newer Android");
+        }
+        checkProcessor(app);
+        Main.step("install " + name);
+        // First a copy, then the check of every byte of that copy, and only then its name.
+        File part = new File(Installed.APPS, "." + name), place = new File(Installed.APPS, name);
+        remove(part);
+        if (!part.mkdirs()) throw new IOException("cannot make " + part);
+        try {
+            copy(app.baseCodePath, new File(part, "base.apk"));
+            if (app.splitCodePaths != null) for (int i = 0; i < app.splitCodePaths.length; i++) {
+                copy(app.splitCodePaths[i], new File(part, "split_" + app.splitNames[i] + ".apk"));
+            }
+            if (!Installed.read(part, true).packageName.equals(name)) throw new IOException("the file changed");
+            File old = new File(Installed.APPS, "." + name + ".old");
+            remove(old);
+            if (place.exists() && !place.renameTo(old)) {
+                throw new Installed.Refused(PackageManager.INSTALL_FAILED_INTERNAL_ERROR, name + " is open");
+            }
+            if (!part.renameTo(place)) {
+                old.renameTo(place);
+                throw new IOException("cannot make " + place);
+            }
+            remove(old);
+        } finally {
+            remove(part);
+        }
+        return name;
+    }
+
+    static void uninstall(String name) throws Exception {
+        Installed app = Installed.get(name);
+        if (app == null || app.system) throw new Installed.Refused(PackageManager.DELETE_FAILED_INTERNAL_ERROR,
+                name + " cannot be removed");
+        File place = new File(Installed.APPS, name), old = new File(Installed.APPS, "." + name + ".old");
+        remove(old);
+        if (!place.renameTo(old)) throw new Installed.Refused(PackageManager.DELETE_FAILED_INTERNAL_ERROR,
+                name + " is open");
+        remove(old);
+        for (String folder : new String[] {"/data/user/0/", "/data/user_de/0/", "/data/app-lib/",
+                "/data/system/permissions/", "/storage/emulated/0/Android/data/"}) {
+            remove(new File(folder + name));
+        }
+    }
+
+    /** An app with code only for the processors of phones cannot run here. */
+    private static void checkProcessor(PackageParser.Package app) throws Exception {
+        Set<String> kinds = new HashSet<>();
+        List<String> files = new ArrayList<>(List.of(app.baseCodePath));
+        if (app.splitCodePaths != null) Collections.addAll(files, app.splitCodePaths);
+        for (String file : files) {
+            try (ZipFile zip = new ZipFile(file)) {
+                for (ZipEntry entry : Collections.list(zip.entries())) {
+                    String[] parts = entry.getName().split("/");
+                    if (parts.length == 3 && parts[0].equals("lib") && parts[2].endsWith(".so")) kinds.add(parts[1]);
+                }
+            }
+        }
+        if (!kinds.isEmpty() && !kinds.contains("x86_64")) {
+            throw new Installed.Refused(PackageManager.INSTALL_FAILED_NO_MATCHING_ABIS,
+                    app.packageName + " has code only for " + String.join(", ", kinds));
+        }
+    }
+
+    private static void copy(String from, File to) throws IOException {
+        Files.copy(new File(from).toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    static void remove(File what) {
+        File[] inside = Files.isSymbolicLink(what.toPath()) ? null : what.listFiles();
+        if (inside != null) for (File file : inside) remove(file);
+        what.delete();
+    }
+
+    // ---------------------------------------------------------------- what the person is asked and told
+    static boolean hebrew() {
+        return Main.sLocale.startsWith("he") || Main.sLocale.startsWith("iw");
+    }
+
+    /** What went wrong, in words for the person. */
+    static String words(Exception e) {
+        int code = e instanceof Installed.Refused ? ((Installed.Refused) e).code : 0;
+        boolean he = hebrew();
+        switch (code) {
+            case PackageManager.INSTALL_FAILED_UPDATE_INCOMPATIBLE:
+                return he ? "כבר מותקנת אפליקציה בשם הזה ממפרסם אחר. כדי להתקין את זו צריך להסיר אותה קודם."
+                        : "An app with this name from another author is installed. Remove it first.";
+            case PackageManager.INSTALL_FAILED_VERSION_DOWNGRADE:
+                return he ? "כבר מותקנת גרסה חדשה יותר." : "A newer version is already installed.";
+            case PackageManager.INSTALL_FAILED_OLDER_SDK:
+                return he ? "האפליקציה דורשת גרסת אנדרואיד חדשה יותר." : "The app needs a newer version of Android.";
+            case PackageManager.INSTALL_FAILED_NO_MATCHING_ABIS:
+                return he ? "האפליקציה נבנתה רק למעבדים של טלפונים (ARM), ולא תפעל במחשב הזה."
+                        : "The app is made only for the processors of phones (ARM), and cannot run on this computer.";
+            case PackageManager.INSTALL_FAILED_DUPLICATE_PACKAGE:
+                return he ? "האפליקציה היא חלק מהמערכת." : "The app is a part of the system.";
+            case PackageManager.INSTALL_FAILED_INTERNAL_ERROR:
+                return he ? "האפליקציה פתוחה עכשיו. צריך לסגור אותה ולנסות שוב."
+                        : "The app is open. Close it and try again.";
+            case PackageManager.INSTALL_PARSE_FAILED_NO_CERTIFICATES:
+            case PackageManager.INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES:
+                return he ? "הקובץ לא חתום כראוי או ששונה אחרי שנחתם, ולכן לא הותקן."
+                        : "The file is not signed correctly, or was changed after it was signed.";
+            default:
+                return he ? "הקובץ פגום או שאינו אפליקציה." : "The file is damaged, or is not an app.";
+        }
+    }
+
+    private static AlertDialog.Builder dialog(Activity activity) {
+        boolean dark = (activity.getResources().getConfiguration().uiMode & 0x30) == 0x20;
+        return new AlertDialog.Builder(activity, dark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert);
+    }
+
+    /** Asks before another app installs or removes something.  Stores of our own ask by themselves. */
+    private static void ask(String question, String yes, Runnable agreed, Runnable refused) {
+        Main.post(() -> {
+            Activity activity = Activities.front();
+            if (activity == null || activity.isFinishing()) {
+                refused.run();
+                return;
+            }
+            boolean[] said = new boolean[1];
+            dialog(activity).setMessage(question).setPositiveButton(yes, (d, which) -> said[0] = true)
+                    .setNegativeButton(hebrew() ? "ביטול" : "Cancel", null)
+                    .setOnDismissListener(d -> (said[0] ? agreed : refused).run()).show();
+        });
+    }
+
+    private static void tell(String text) {
+        Main.post(() -> {
+            Activity activity = Activities.front();
+            if (activity != null && !activity.isFinishing()) {
+                dialog(activity).setMessage(text).setPositiveButton(hebrew() ? "הבנתי" : "OK", null).show();
+            }
+        });
+    }
+
+    private static void work(Runnable what) {
+        new Thread(what, "installer").start();
+    }
+
+    private static String label(PackageParser.Package app) {
+        Application context = ActivityThread.currentApplication();
+        try {
+            app.applicationInfo.sourceDir = app.applicationInfo.publicSourceDir = app.baseCodePath;
+            return "\u2068" + app.applicationInfo.loadLabel(context.getPackageManager()) + "\u2069";
+        } catch (RuntimeException e) {
+            return "\u2068" + app.packageName + "\u2069";
+        }
+    }
+
+    private static boolean ours(String name) {
+        Installed app = Installed.get(name);
+        return app != null && app.system;
+    }
+
+    /** Does what an intent to install or remove an app asks for.  False: it is another intent. */
+    boolean open(Intent intent, IntConsumer result) {
+        String action = String.valueOf(intent.getAction());
+        Uri data = intent.getData();
+        if (data == null || intent.getComponent() != null) return false;
+        if (action.equals(Intent.ACTION_DELETE) || action.equals(Intent.ACTION_UNINSTALL_PACKAGE)) {
+            if (!"package".equals(data.getScheme())) return false;
+            askRemove(data.getSchemeSpecificPart(), code ->
+                    result.accept(code == PackageInstaller.STATUS_SUCCESS ? Activity.RESULT_OK : Activity.RESULT_CANCELED));
+            return true;
+        }
+        if (!action.equals(Intent.ACTION_INSTALL_PACKAGE) && !(action.equals(Intent.ACTION_VIEW)
+                && "application/vnd.android.package-archive".equals(intent.getType()))) return false;
+        work(() -> {
+            File folder = new File(STAGING, "view-" + System.nanoTime());
+            folder.mkdirs();
+            File file = new File(folder, "base.apk");
+            try (InputStream in = ActivityThread.currentApplication().getContentResolver().openInputStream(data)) {
+                Files.copy(in, file.toPath());
+                install(folder, false, (code, name, e) -> {
+                    remove(folder);
+                    if (e != null) tell(words(e));
+                    result.accept(code == PackageInstaller.STATUS_SUCCESS ? Activity.RESULT_OK : Activity.RESULT_CANCELED);
+                });
+            } catch (IOException | RuntimeException e) {
+                remove(folder);
+                tell(words(e));
+                result.accept(Activity.RESULT_CANCELED);
+            }
+        });
+        return true;
+    }
+
+    private interface Done {
+        void run(int code, String name, Exception error);
+    }
+
+    /** Asks, unless `quiet`, and installs. */
+    private static void install(File folder, boolean quiet, Done done) {
+        PackageParser.Package app;
+        try {
+            app = Installed.read(folder, false);
+        } catch (Exception e) {
+            done.run(PackageInstaller.STATUS_FAILURE_INVALID, null, e);
+            return;
+        }
+        String name = app.packageName;
+        Runnable go = () -> work(() -> {
+            boolean before = Installed.get(name) != null;
+            try {
+                install(folder, false);
+            } catch (Exception e) {
+                System.err.println("engine: " + name + " was not installed: " + e);
+                done.run(status(e), name, e);
+                return;
+            }
+            Uri uri = Uri.fromParts("package", name, null);
+            Broadcasts.sThis.tell(new Intent(Intent.ACTION_PACKAGE_ADDED, uri).putExtra(Intent.EXTRA_REPLACING, before));
+            if (before) Broadcasts.sThis.tell(new Intent(Intent.ACTION_PACKAGE_REPLACED, uri));
+            done.run(PackageInstaller.STATUS_SUCCESS, name, null);
+        });
+        if (quiet) {
+            go.run();
+            return;
+        }
+        boolean he = hebrew(), update = Installed.get(name) != null;
+        ask((he ? update ? "לעדכן את " : "להתקין את " : update ? "Update " : "Install ") + label(app) + "?",
+                he ? update ? "עדכון" : "התקנה" : update ? "Update" : "Install", go,
+                () -> done.run(PackageInstaller.STATUS_FAILURE_ABORTED, name, null));
+    }
+
+    private static int status(Exception e) {
+        int code = e instanceof Installed.Refused ? ((Installed.Refused) e).code : 0;
+        switch (code) {
+            case PackageManager.INSTALL_FAILED_UPDATE_INCOMPATIBLE:
+            case PackageManager.INSTALL_FAILED_VERSION_DOWNGRADE:
+            case PackageManager.INSTALL_FAILED_DUPLICATE_PACKAGE: return PackageInstaller.STATUS_FAILURE_CONFLICT;
+            case PackageManager.INSTALL_FAILED_OLDER_SDK:
+            case PackageManager.INSTALL_FAILED_NO_MATCHING_ABIS: return PackageInstaller.STATUS_FAILURE_INCOMPATIBLE;
+            case PackageManager.INSTALL_FAILED_INTERNAL_ERROR: return PackageInstaller.STATUS_FAILURE;
+            default: return PackageInstaller.STATUS_FAILURE_INVALID;
+        }
+    }
+
+    private static void askRemove(String name, IntConsumer done) {
+        Installed app = Installed.get(name);
+        if (app == null || app.system) {
+            done.accept(PackageInstaller.STATUS_FAILURE_INVALID);
+            return;
+        }
+        boolean he = hebrew();
+        ask(he ? "להסיר את " + label(app.pkg) + "? כל הנתונים שלה יימחקו."
+                : "Remove " + label(app.pkg) + "? All its data will be deleted.", he ? "הסרה" : "Remove",
+                () -> work(() -> {
+                    try {
+                        uninstall(name);
+                    } catch (Exception e) {
+                        tell(words(e));
+                        done.accept(PackageInstaller.STATUS_FAILURE);
+                        return;
+                    }
+                    Broadcasts.sThis.tell(new Intent(Intent.ACTION_PACKAGE_REMOVED, Uri.fromParts("package", name, null)));
+                    done.accept(PackageInstaller.STATUS_SUCCESS);
+                }), () -> done.accept(PackageInstaller.STATUS_FAILURE_ABORTED));
+    }
+
+    private static void answer(IntentSender to, int session, int code, String name, String message) {
+        if (to == null) return;
+        Intent more = new Intent().putExtra(PackageInstaller.EXTRA_SESSION_ID, session)
+                .putExtra(PackageInstaller.EXTRA_STATUS, code).putExtra(PackageInstaller.EXTRA_PACKAGE_NAME, name)
+                .putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, message);
+        try {
+            to.sendIntent(ActivityThread.currentApplication(), 0, more, null, null);
+        } catch (IntentSender.SendIntentException e) {
+            System.err.println("engine: nobody waits for the installer: " + e);
+        }
+    }
+
+    // ---------------------------------------------------------------- sessions, for stores
+    private final Map<Integer, Session> mSessions = new TreeMap<>();
+    private final List<IPackageInstallerCallback> mWatchers = new ArrayList<>();
+    private int mNext = (int) (System.nanoTime() / 1000 & 0x3FFFFFFF) + 1;
+
+    private interface Event {
+        void tell(IPackageInstallerCallback to) throws Exception;
+    }
+
+    private void watchers(Event event) {
+        List<IPackageInstallerCallback> all;
+        synchronized (this) {
+            all = new ArrayList<>(mWatchers);
+        }
+        for (IPackageInstallerCallback one : all) {
+            try {
+                event.tell(one);
+            } catch (Exception e) {
+                System.err.println("engine: " + e);
+            }
+        }
+    }
+
+    private final class Session {
+        final int id;
+        final String by;
+        final PackageInstaller.SessionParams params;
+        final File folder;
+        final IPackageInstallerSession side = Services.make(IPackageInstallerSession.class, this);
+        float progress;
+        boolean sealed;
+
+        Session(int id, String by, PackageInstaller.SessionParams params) {
+            this.id = id;
+            this.by = by;
+            this.params = params;
+            folder = new File(STAGING, String.valueOf(id));
+            folder.mkdirs();
+        }
+
+        private File file(String name) {
+            if (!name.matches("[A-Za-z0-9_.,+@() -]+") || name.startsWith(".")) {
+                throw new IllegalArgumentException("Invalid name: " + name);
+            }
+            return new File(folder, name.endsWith(".apk") ? name : name + ".apk");
+        }
+
+        // What follows are methods of IPackageInstallerSession.
+        void setClientProgress(float value) {
+            progress = value;
+            watchers(w -> w.onSessionProgressChanged(id, value));
+        }
+
+        void addClientProgress(float value) {
+            setClientProgress(progress + value);
+        }
+
+        String[] getNames() {
+            String[] names = folder.list();
+            return names == null ? new String[0] : names;
+        }
+
+        ParcelFileDescriptor openWrite(String name, long offset, long length) throws Exception {
+            if (sealed) throw new SecurityException("the session is sealed");
+            ParcelFileDescriptor out = ParcelFileDescriptor.open(file(name),
+                    ParcelFileDescriptor.MODE_CREATE | ParcelFileDescriptor.MODE_READ_WRITE);
+            if (offset > 0) android.system.Os.lseek(out.getFileDescriptor(), offset, android.system.OsConstants.SEEK_SET);
+            return out;
+        }
+
+        ParcelFileDescriptor openRead(String name) throws Exception {
+            return ParcelFileDescriptor.open(file(name), ParcelFileDescriptor.MODE_READ_ONLY);
+        }
+
+        void seal() {
+            sealed = true;
+        }
+
+        void commit(IntentSender to, boolean transferred) throws Exception {
+            sealed = true;
+            if (params.mode == PackageInstaller.SessionParams.MODE_INHERIT_EXISTING && params.appPackageName != null) {
+                Installed now = Installed.get(params.appPackageName);
+                if (now != null) for (String file : now.files()) {
+                    File here = new File(folder, new File(file).getName());
+                    if (!here.exists()) copy(file, here);
+                }
+            }
+            work(() -> install(folder, ours(by), (code, name, e) -> {
+                end();
+                watchers(w -> w.onSessionFinished(id, code == PackageInstaller.STATUS_SUCCESS));
+                answer(to, id, code, name, e == null ? null : e.getMessage());
+            }));
+        }
+
+        private void end() {
+            synchronized (Installer.this) {
+                mSessions.remove(id);
+            }
+            remove(folder);
+        }
+
+        void abandon() {
+            end();
+            watchers(w -> w.onSessionFinished(id, false));
+        }
+
+        int getParentSessionId() {
+            return -1;
+        }
+
+        int[] getChildSessionIds() {
+            return new int[0];
+        }
+
+        private PackageInstaller.SessionInfo info() {
+            PackageInstaller.SessionInfo info = new PackageInstaller.SessionInfo();
+            info.sessionId = id;
+            info.installerPackageName = by;
+            info.appPackageName = params.appPackageName;
+            info.appLabel = params.appLabel;
+            info.mode = params.mode;
+            info.sizeBytes = params.sizeBytes;
+            info.progress = progress;
+            info.sealed = sealed;
+            info.active = true;
+            return info;
+        }
+    }
+
+    // What follows are methods of IPackageInstaller.
+
+    synchronized int createSession(PackageInstaller.SessionParams params, String by, String tag, int user) {
+        int id = mNext++;
+        mSessions.put(id, new Session(id, by, params));
+        Main.post(() -> watchers(w -> w.onSessionCreated(id)));
+        return id;
+    }
+
+    private synchronized Session session(int id) {
+        Session session = mSessions.get(id);
+        if (session == null) throw new SecurityException("no session " + id);
+        return session;
+    }
+
+    IPackageInstallerSession openSession(int id) {
+        return session(id).side;
+    }
+
+    void abandonSession(int id) {
+        session(id).abandon();
+    }
+
+    synchronized PackageInstaller.SessionInfo getSessionInfo(int id) {
+        Session session = mSessions.get(id);
+        return session == null ? null : session.info();
+    }
+
+    synchronized ParceledListSlice getAllSessions(int user) {
+        List<PackageInstaller.SessionInfo> all = new ArrayList<>();
+        for (Session session : mSessions.values()) all.add(session.info());
+        return new ParceledListSlice(all);
+    }
+
+    ParceledListSlice getMySessions(String by, int user) {
+        return getAllSessions(user);
+    }
+
+    ParceledListSlice getStagedSessions() {
+        return new ParceledListSlice(new ArrayList<>());
+    }
+
+    synchronized void registerCallback(IPackageInstallerCallback callback, int user) {
+        mWatchers.add(callback);
+    }
+
+    synchronized void unregisterCallback(IPackageInstallerCallback callback) {
+        mWatchers.removeIf(w -> w.asBinder() == callback.asBinder());
+    }
+
+    void uninstall(VersionedPackage what, String by, int flags, IntentSender to, int user) {
+        String name = what.getPackageName();
+        askRemove(name, code -> answer(to, 0, code, name, null));
+    }
+}
