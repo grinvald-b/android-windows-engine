@@ -3,7 +3,9 @@
 #
 # Runs the real apps of apps.txt on Windows, several at a time, and compares
 # their pictures with those of apps_on_linux.sh.
-# With -Card the windows are drawn by the graphics card, and then pictures may differ a little.
+# With -Card the windows are drawn by the graphics card, and then pictures may differ a little:
+# in a few edges of letters, not in large areas.  A picture that is another one is a failure,
+# and both are kept (-expected).  An app that is not there is a failure too: NOT TESTED.
 #   apps.ps1 <android-run.exe> <Android folder> <folder with APKs> <pictures of Linux> <where to put pictures> [-Card]
 param([string]$Exe, [string]$Root, [string]$Apks, [string]$Expected, [string]$Out, [int]$Limit = 40, [switch]$Card)
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -27,6 +29,15 @@ public static class Pictures {
     Size s, t; var a = Read(one, out s); var b = Read(two, out t); if (s != t) return -1;
     int n = 0; for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) n++; return n;
   }
+  /** Percent of the pixels that anybody would see differ: by more than 24 of 255 in a colour. */
+  public static double Far(string one, string two) {
+    Size s, t; var a = Read(one, out s); var b = Read(two, out t); if (s != t) return 100;
+    int n = 0;
+    for (int i = 0; i < a.Length; i++) {
+      for (int c = 0; c < 24; c += 8) if (Math.Abs((a[i] >> c & 255) - (b[i] >> c & 255)) > 24) { n++; break; }
+    }
+    return 100.0 * n / a.Length;
+  }
 }
 '@
 Add-Type -TypeDefinition $source -ReferencedAssemblies System.Drawing.Common, System.Drawing.Primitives, System.Runtime.InteropServices, System.Private.Windows.GdiPlus, System.Private.Windows.Core -ErrorAction Stop
@@ -35,7 +46,7 @@ $lines = Get-Content "$PSScriptRoot/apps.txt" -Encoding utf8 | Where-Object { $_
 $results = $lines | ForEach-Object -ThrottleLimit 4 -Parallel {
   $app, $steps = $_.Trim() -split '\s+'
   $Root = $using:Root; $Limit = $using:Limit; $Card = $using:Card
-  if (-not (Test-Path "$using:Apks/$app.apk")) { return }
+  if (-not (Test-Path "$using:Apks/$app.apk")) { return [pscustomobject]@{ App = $app; Missing = $true } }
   Copy-Item "$using:Apks/$app.apk" "$Root/data/apps/"
   $n = 0
   Remove-Item "$Root/data/apps/$app-*.png" -ErrorAction Ignore
@@ -56,14 +67,19 @@ $results = $lines | ForEach-Object -ThrottleLimit 4 -Parallel {
   [pscustomobject]@{ App = $app; Shots = $n; Code = if ($ended) { $process.ExitCode } else { 'too long' }
                      Seconds = $watch.Elapsed.TotalSeconds; Err = $stderr.Result + $stdout.Result }
 }
-$bad = 0
+$bad = 0; $most = if ($Card) { 3 } else { 1 }  # percent of the pixels
 foreach ($r in $results | Sort-Object App) {
+  if ($r.Missing) { "NOT TESTED  $($r.App): there is no APK"; $bad++; continue }
   $notes = @(); $ok = $r.Code -eq 0
   for ($i = 1; $i -le $r.Shots; $i++) {
     $name = "$($r.App)-$i.png"; $here = "$Root/data/apps/$name"; $there = "$Expected/$name"
     if (-not (Test-Path $here)) { $notes += "picture $i missing"; $ok = $false; continue }
     Copy-Item $here $Out
-    if (Test-Path $there) { $notes += "picture $i differs in $([Pictures]::Different($here, $there)) pixels" }
+    if (-not (Test-Path $there)) { $notes += "picture $i has nothing to be compared with"; continue }
+    $n = [Pictures]::Different($here, $there); $far = [Pictures]::Far($here, $there)
+    $notes += "picture $i differs in $n pixels, clearly in $('{0:n1}' -f $far)%"
+    if ($n -lt 0 -or $far -gt $most) { $ok = $false; $notes += "THAT IS ANOTHER PICTURE"; Copy-Item $there "$Out/$($r.App)-$i-expected.png"
+      foreach ($p in "$($r.App)-$i", "$($r.App)-$i-expected") { "PNG $p.png " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$Out/$p.png")) } }
   }
   '{0}  {1,-36} {2,5:n1} s  exit {3}  {4}' -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $r.App, $r.Seconds, $r.Code, ($notes -join ', ')
   if ($ok) { continue }
@@ -71,6 +87,6 @@ foreach ($r in $results | Sort-Object App) {
   ($r.Err -split "`n" | Where-Object { $_ -and $_ -notmatch '^[VD]/|hiddenapi|setting boot class path|not done|RippleDrawable|Aconfig|PackageParser: Unknown' } |
     Select-Object -First 60) -join "`n"
 }
-"$bad failed"
+"$(@($lines).Count) apps in the list, $(@($results | Where-Object { -not $_.Missing }).Count) tested, $bad failed or not tested"
 if ($bad) { exit 1 }
 exit 0

@@ -117,7 +117,11 @@ jobs:
           LIMIT_SIGNAL=SEGV LIMIT=40 bash tools/run_on_linux.sh root /apex/com.android.art/bin/dalvikvm64 "-Xbootclasspath:$boot" "-Xbootclasspath-locations:$boot" -Xusejit:false -Ximage:/none -Xmx512m engine.Main --verbose $STEPS > out.txt 2>&1 || code=$?
           grep -v '^$' out.txt | cut -c1-600 | head -150
           echo ==== log; grep -v '^[VD] \|^runtime.cc\|: runtime.cc:\|hiddenapi: \|setting boot class path\|RippleDrawable' log.txt | cut -c1-400 | uniq | head -170
-          mkdir -p expected; cp root/data/*.png expected/; echo "$STEPS" > expected/steps.txt
+          mkdir -p expected/small; cp root/data/*.png expected/; echo "$STEPS" > expected/steps.txt
+          # As high as a window can be on a small screen (window.ps1).
+          sudo rm -f root/data/?.png
+          LIMIT_SIGNAL=SEGV LIMIT=40 bash tools/run_on_linux.sh root /apex/com.android.art/bin/dalvikvm64 "-Xbootclasspath:$boot" "-Xbootclasspath-locations:$boot" -Xusejit:false -Ximage:/none -Xmx512m engine.Main --verbose /data/hello.apk size=400x688 shot=/data/1.png tap=200,177 shot=/data/2.png tap=200,245 type=שלום123 shot=/data/3.png quit > small.txt 2>&1 || { code=$?; tail -50 small.txt; }
+          cp root/data/[123].png expected/small/ || code=1
           exit $code
       - uses: actions/cache@v6
         with:
