@@ -146,7 +146,7 @@ final class Explore {
                 + "return [location.href, innerWidth + 'x' + innerHeight + ' of ' + devicePixelRatio, document.readyState,"
                 + "  document.querySelectorAll('*').length + ' elements', 'WebGL: ' + (g ? g.getParameter(g.VERSION) : 'none'),"
                 + "  ...all, got.length + ' files', ...got.slice(-30)].join('\\n') })()";
-        for (View root : android.view.inspector.WindowInspector.getGlobalWindowViews()) web(root, script);
+        for (Object root : android.view.inspector.WindowInspector.getGlobalWindowViews()) web((View) root, script);
     }
 
     private static void web(View v, String script) {
