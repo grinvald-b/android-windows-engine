@@ -71,6 +71,14 @@ func (t *tree) count() int {
 	return 1 + t.left.count() + t.right.count()
 }
 
+// A line that cannot be written is a mistake too, and not a silent one.
+func say(what ...any) {
+	if _, err := fmt.Println(what...); err != nil {
+		fmt.Fprintln(os.Stderr, "cannot write", what, err)
+		os.Exit(3)
+	}
+}
+
 func main() {
 	runtime.GOMAXPROCS(8)
 	var all sync.WaitGroup
@@ -101,7 +109,7 @@ func main() {
 		}()
 	}
 	all.Wait()
-	fmt.Println("small stacks:", many, "threads,", calls.Load(), "calls,", broken.Load(), "wrong")
+	say("small stacks:", many, "threads,", calls.Load(), "calls,", broken.Load(), "wrong")
 
 	// One after the other through a long chain of channels.
 	first := make(chan int)
@@ -112,7 +120,7 @@ func main() {
 		last = next
 	}
 	first <- 0
-	fmt.Println("chain:", <-last)
+	say("chain:", <-last)
 
 	trees := make([]int, 8)
 	for i := range trees {
@@ -120,7 +128,7 @@ func main() {
 		go func() { defer all.Done(); trees[i] = grow(14).count() }()
 	}
 	all.Wait()
-	fmt.Println("trees:", trees)
+	say("trees:", trees)
 
 	// Work without any call: the runtime stops it with signals.
 	var turns atomic.Int64
@@ -142,9 +150,9 @@ func main() {
 	all.Wait()
 	close(stop)
 	<-collected
-	fmt.Println("busy:", turns.Load())
+	say("busy:", turns.Load())
 
 	text, err := os.ReadFile("/system/etc/hosts")
-	fmt.Println("file:", len(text) > 0, err)
-	fmt.Println("wrong at the end:", broken.Load())
+	say("file:", len(text) > 0, err)
+	say("wrong at the end:", broken.Load())
 }

@@ -131,6 +131,8 @@ uint32_t ModeOf(const std::string& path, bool directory) {
   return kReg | (program ? 0755 : data ? 0600 : 0644);
 }
 
+constexpr DWORD kProgramMark = FILE_ATTRIBUTE_NOT_CONTENT_INDEXED;
+
 // Linux cuts a file also while it is mapped, Windows only when no view of it is left.
 // Until then its new end is remembered here, and what comes after it is zero.
 struct Cut {
@@ -205,6 +207,7 @@ int64_t StatHandle(HANDLE h, const std::string& path, Stat* s) {
   s->nlink = 1;
   const bool directory = i.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY;
   s->mode = ModeOf(path, directory);
+  if (!directory && (i.dwFileAttributes & kProgramMark)) s->mode |= (s->mode & 0444) >> 2;
   if (!directory && (i.dwFileAttributes & FILE_ATTRIBUTE_READONLY)) s->mode &= ~0222;
   if (!directory && (i.dwFileAttributes & FILE_ATTRIBUTE_SYSTEM)) s->mode = kFifo | (s->mode & 0777);
   s->size = directory ? 4096 : SeenSize(h, static_cast<uint64_t>(i.nFileSizeHigh) << 32 | i.nFileSizeLow);
@@ -792,6 +795,47 @@ bool Foreign(const std::string& path) {
   return false;
 }
 
+// A symbolic link that a program made is a small file with these attributes and this start.  (Links of
+// Windows need a right that people do not have.)  A pipe with a name has the first attribute alone.
+constexpr DWORD kLinkFile = FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_HIDDEN;
+constexpr char kLinkMark[] = "!<symlink>";
+constexpr size_t kLongestLink = 4095;
+
+bool IsLink(DWORD attributes) {
+  return attributes != INVALID_FILE_ATTRIBUTES && (attributes & (kLinkFile | FILE_ATTRIBUTE_DIRECTORY)) == kLinkFile;
+}
+
+bool ReadLinkFile(const std::wstring& host, std::string* target) {
+  HANDLE h = OpenHost(host, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL);
+  if (h == INVALID_HANDLE_VALUE) return false;
+  char text[sizeof kLinkMark + kLongestLink];
+  constexpr size_t kStart = sizeof kLinkMark - 1;
+  DWORD n = 0;
+  const bool good = ReadFile(h, text, sizeof text, &n, nullptr) && n > kStart && memcmp(text, kLinkMark, kStart) == 0;
+  CloseHandle(h);
+  if (good) target->assign(text + kStart, n - kStart);
+  return good;
+}
+
+// The first link on the way to a path, and what comes after it.
+bool FirstLink(const std::string& path, bool follow, std::string* at, std::string* target, std::string* rest) {
+  for (size_t end = path.find('/', 1);; end = path.find('/', end + 1)) {
+    if (end == std::string::npos && !follow) return false;
+    *at = path.substr(0, end);
+    const std::wstring host = HostPath(*at);
+    const DWORD attributes = HostAttributes(host);
+    if (attributes == INVALID_FILE_ATTRIBUTES) return false;
+    if (IsLink(attributes) && ReadLinkFile(host, target)) {
+      *rest = end == std::string::npos ? "" : path.substr(end + 1);
+      return true;
+    }
+    if (end == std::string::npos) return false;
+  }
+}
+
+// Whether programs can have made links there.
+bool MayHoldLinks(const std::string& path) { return path.starts_with("/data/") || path.starts_with("/storage/"); }
+
 // The path without "..", "." and symbolic links.
 int64_t Resolve(int dir, const std::string& path, bool follow, std::string* out) {
   if (path.empty()) return -kENOENT;
@@ -812,7 +856,23 @@ int64_t Resolve(int dir, const std::string& path, bool follow, std::string* out)
   if (path.back() == '/') follow = true;
   const std::string pid = "/proc/" + std::to_string(g_pid);
   int links = 0;
-  while (!parts.empty()) {
+  for (;;) {
+    // Links that programs made: Windows is asked once, about the whole path, as long as there are none.
+    if (MayHoldLinks(done) && (parts.empty() || parts.front() == "..")) {
+      const bool last = parts.empty() && !follow;
+      const DWORD attributes = HostAttributes(HostPath(done));
+      const bool none = attributes == INVALID_FILE_ATTRIBUTES ? GetLastError() == ERROR_FILE_NOT_FOUND : last || !IsLink(attributes);
+      std::string at, target, rest;
+      if (!none && FirstLink(done, !last, &at, &target, &rest)) {
+        if (++links > 40) return -kELOOP;
+        const size_t slash = at.rfind('/');
+        done = target[0] == '/' || slash == 0 ? "/" : at.substr(0, slash);
+        push(rest);
+        push(target);
+        continue;
+      }
+    }
+    if (parts.empty()) break;
     const std::string part = parts.front();
     parts.pop_front();
     if (part == ".") continue;
@@ -983,6 +1043,7 @@ bool List(const std::string& path, std::vector<DirEntry>* out) {
     if (name == "." || name == ".." || Foreign(Join(path, name))) continue;
     out->push_back({name, static_cast<uint8_t>(
                               e.attributes & FILE_ATTRIBUTE_DIRECTORY ? 4
+                              : IsLink(e.attributes) ? 10
                               : e.attributes & kPipeMark ? 1 : 8)});
   }
   const std::string prefix = path == "/" ? "/" : path + "/";
@@ -1241,6 +1302,7 @@ int64_t OpenPath(int dir, const std::string& name, int flags, int, FileRef* out)
       Lock lock(&g_lock);
       if (g_links.count(path)) return -kELOOP;  // O_NOFOLLOW
     }
+    if (IsLink(attributes)) return (flags & kCreat) && (flags & kExcl) ? -kEEXIST : -kELOOP;  // O_NOFOLLOW
     if (exists && (attributes & FILE_ATTRIBUTE_DIRECTORY)) {
       if ((flags & kTmpFile) == kTmpFile) return -95;  // EOPNOTSUPP
       if (access != 0 || (flags & kCreat)) return -kEISDIR;
@@ -1351,8 +1413,33 @@ int64_t ReadLink(int dir, const std::string& name, std::string* out) {
       return 0;
     }
   }
-  return HostAttributes(HostPath(path)) == INVALID_FILE_ATTRIBUTES ? -kENOENT
-                                                                               : -kEINVAL;
+  const std::wstring host = HostPath(path);
+  const DWORD attributes = HostAttributes(host);
+  if (attributes == INVALID_FILE_ATTRIBUTES) return LastError();
+  return IsLink(attributes) && ReadLinkFile(host, out) ? 0 : -kEINVAL;
+}
+
+int64_t MakeLink(const std::string& target, int dir, const std::string& name) {
+  if (target.empty()) return -kENOENT;
+  if (target.size() > kLongestLink) return -kENAMETOOLONG;
+  std::string path;
+  if (int64_t e = Resolve(dir, name, false, &path)) return e;
+  if (path.starts_with("/system/") || path.starts_with("/apex/")) return -kEACCES;
+  {
+    Lock lock(&g_lock);
+    if (g_links.count(path)) return -kEEXIST;
+  }
+  if (!MayHoldLinks(path)) return -1;  // EPERM, as of a file system that has none
+  const std::wstring host = HostPath(path);
+  HANDLE h = OpenHost(host, GENERIC_WRITE, FILE_SHARE_DELETE, CREATE_NEW, kLinkFile);
+  if (h == INVALID_HANDLE_VALUE) return LastError();
+  const std::string text = kLinkMark + target;
+  DWORD n = 0;
+  const bool good = WriteFile(h, text.data(), static_cast<DWORD>(text.size()), &n, nullptr) && n == text.size();
+  const int64_t error = good ? 0 : LastError();
+  CloseHandle(h);
+  if (!good) DeleteHost(host);
+  return error;
 }
 
 int64_t MakeDir(int dir, const std::string& name) {
@@ -1413,7 +1500,8 @@ int64_t RenamePath(int from_dir, const std::string& from, int to_dir, const std:
   return LastError();
 }
 
-// Of the rights of a file, Windows keeps one: whether it can be written.
+// Of the rights of a file, Windows keeps whether it can be written.  That it is a program is in an
+// attribute which means nothing else for a file of ours.
 int64_t ChangeMode(int dir, const std::string& name, uint32_t mode) {
   std::string path;
   if (int64_t e = Resolve(dir, name, true, &path)) return e;
@@ -1422,7 +1510,8 @@ int64_t ChangeMode(int dir, const std::string& name, uint32_t mode) {
   const DWORD now = HostAttributes(host);
   if (now == INVALID_FILE_ATTRIBUTES) return LastError();
   if (now & FILE_ATTRIBUTE_DIRECTORY) return 0;
-  const DWORD want = mode & 0222 ? now & ~FILE_ATTRIBUTE_READONLY : now | FILE_ATTRIBUTE_READONLY;
+  const DWORD writable = mode & 0222 ? now & ~FILE_ATTRIBUTE_READONLY : now | FILE_ATTRIBUTE_READONLY;
+  const DWORD want = mode & 0111 ? writable | kProgramMark : writable & ~kProgramMark;
   return want == now || SetHostAttributes(host, want ? want : FILE_ATTRIBUTE_NORMAL)
              ? 0
              : LastError();

@@ -471,6 +471,10 @@ int64_t Dispatch(Thread* t) {
     case 84: return ReadString(a, &path) ? RemovePath(-100, path, true) : -kEFAULT;
     case 87: return ReadString(a, &path) ? RemovePath(-100, path, false) : -kEFAULT;
     case 263: return ReadString(b, &path) ? RemovePath(fd, path, c & 0x200) : -kEFAULT;
+    case 88: return ReadString(a, &path) && ReadString(b, &path2) ? MakeLink(path, -100, path2) : -kEFAULT;
+    case 266: return ReadString(a, &path) && ReadString(c, &path2) ? MakeLink(path, static_cast<int>(b), path2) : -kEFAULT;
+    // SELinux does not let apps make a second name for a file.
+    case 86: case 265: return -kEACCES;
     case 89: return ReadString(a, &path) ? PutLink(-100, path, b, c) : -kEFAULT;
     case 267: return ReadString(b, &path) ? PutLink(fd, path, c, d) : -kEFAULT;
     case 90: return ReadString(a, &path) ? ChangeMode(-100, path, static_cast<uint32_t>(b)) : -kEFAULT;
