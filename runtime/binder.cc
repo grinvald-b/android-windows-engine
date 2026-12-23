@@ -118,7 +118,8 @@ struct Node {  // an object that others can call
 struct Death {
   uint64_t cookie;
   Reference* of = nullptr;
-  enum { kWaits, kQueued, kTold } state = kWaits;
+  // kPast: its process has heard of it, and has not said yet that it may be forgotten.
+  enum { kWaits, kQueued, kTold, kPast } state = kWaits;
   bool forget = false;
 };
 
@@ -330,7 +331,7 @@ class Hub {
     Process* p = r->holder;
     if (Death* d = r->death) {
       d->of = nullptr;
-      if (d->state == Death::kWaits) {
+      if (d->state == Death::kWaits || d->state == Death::kPast) {
         p->deaths.erase(d->cookie);
         delete d;
       }
@@ -528,19 +529,26 @@ class Hub {
         const auto it = p->deaths.find(o.cookie);
         if (it == p->deaths.end()) break;
         Death* d = it->second;
-        if (d->state == Death::kTold) {
-          d->forget = true;  // it is just being told
-          break;
+        if (d->state == Death::kTold || d->state == Death::kQueued) {
+          d->forget = true;  // it hears of the end first, as with Linux, and then that it is forgotten
+          if (d->of) d->of->death = nullptr;
+          d->of = nullptr;
+        } else {
+          EndDeath(p, d);
         }
-        if (d->state == Death::kQueued) {
-          p->work.erase(std::remove_if(p->work.begin(), p->work.end(), [&](const Work& w) { return w.death == d; }), p->work.end());
-        }
-        EndDeath(p, d, true);
         break;
       }
       case kDeathDone: {
         const auto it = p->deaths.find(o.cookie);
-        if (it != p->deaths.end() && it->second->state == Death::kTold) EndDeath(p, it->second, it->second->forget);
+        if (it == p->deaths.end() || it->second->state != Death::kTold) break;
+        if (it->second->forget) {
+          EndDeath(p, it->second);
+        } else if (it->second->of) {
+          it->second->state = Death::kPast;
+        } else {  // (nobody can ask for it any more)
+          delete it->second;
+          p->deaths.erase(it);
+        }
         break;
       }
       case kMostThreads: p->most = o.handle; break;
@@ -557,9 +565,9 @@ class Hub {
     return 0;
   }
 
-  void EndDeath(Process* p, Death* d, bool tell) {
+  void EndDeath(Process* p, Death* d) {
     if (d->of) d->of->death = nullptr;
-    if (tell) Give(p, {Work::kForgotten, nullptr, 0, nullptr, nullptr, d->cookie});
+    Give(p, {Work::kForgotten, nullptr, 0, nullptr, nullptr, d->cookie});
     p->deaths.erase(d->cookie);
     delete d;
   }
