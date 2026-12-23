@@ -130,6 +130,8 @@ final class Cameras {
         boolean any;
         try (FileInputStream in = new FileInputStream("/dev/engine/cameras-there")) {
             any = in.read() >= 0;
+        } catch (java.io.FileNotFoundException e) {
+            any = false;  // (a real Linux, where tests compare the pictures, has none of the engine's devices)
         } catch (java.io.IOException e) {
             throw new IllegalStateException(e);
         }
