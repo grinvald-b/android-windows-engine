@@ -102,7 +102,11 @@ $rows = foreach ($r in $results | Sort-Object App) {
     $closed = -not $row.used -and $shown -and $r.One.Code -eq 0 -and -not $r.One.Crash -and $r.One.Said -notmatch '(?m)^explored: '
     # Some apps start themselves again once they are set up.  That is no fault, but the test does not see
     # what becomes of it: the second opening shows whether it works, and a person has to look.
-    $restarted = -not $row.used -and $shown -and -not $r.One.Crash -and $r.One.Log -match "(?m)^engine: \d+ open again $([regex]::Escape($r.App)) "
+    $starts = "(?m)^engine: \d+ open again $([regex]::Escape($r.App)) "
+    $restarted = -not $row.used -and $shown -and -not $r.One.Crash -and $r.One.Log -match $starts
+    if (-not $row.again -and -not $r.Two.Crash -and $r.Two.Log -match $starts -and (Test-Path "$at-again.png") -and -not [Pictures]::Empty("$at-again.png")) {
+      $row.again = $restarted = $true
+    }
     if ($restarted) { $row.used = $row.again }
     $row.boxed = $r.One.Box -and $r.Two.Box; $row.asked = $r.One.Asked
     $row.look = [bool]($v.Error -or $w.Error -or $v.Wrong)  # (it told an error, or hardly changed: a person has to look)
@@ -112,12 +116,12 @@ $rows = foreach ($r in $results | Sort-Object App) {
     }
     if ($restarted) { $row.look = $true; $row.note = 'it started itself again while it was used' }
     if ($r.One.Log -match 'the first picture came after (\d+) ms') { $row.first = [int]$Matches[1] }
-    $row.why = if ($closed) { 'closed itself while it was used, without an error' } elseif (-not $row.used) { if ($v.Wrong) { "$($v.Wrong)".ToLower() } else { Get-Why $r.One } } elseif (-not $row.again) { "the second time: $(Get-Why $r.Two)" } elseif (-not $row.boxed) { 'it ran outside of a box' } else { '' }
+    $row.why = if ($closed) { 'closed itself while it was used, without an error' } elseif ($restarted -and -not $row.again) { "the second time: $(Get-Why $r.Two)" } elseif (-not $row.used) { if ($v.Wrong) { "$($v.Wrong)".ToLower() } else { Get-Why $r.One } } elseif (-not $row.again) { "the second time: $(Get-Why $r.Two)" } elseif (-not $row.boxed) { 'it ran outside of a box' } else { '' }
     foreach ($file in "$at-1.png", "$at-x2.png", "$at-again.png") { if (Test-Path $file) { Copy-Item $file $Out } }
   }
   [pscustomobject]$row
   if ($row.why -and $r.Installed) {
-    $bad = if ($row.used) { $r.Two } else { $r.One }
+    $bad = if ($row.why -like 'the second time: *') { $r.Two } else { $r.One }
     Write-Host "######## $($r.App): $($row.why)"
     $told = @($bad.Log -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^[VDI][/ ]|hiddenapi|not done|setting boot class path' } | ForEach-Object { $_.Substring(0, [Math]::Min(240, $_.Length)) })
     # Where native code stopped is told first, and its last calls and its stack after that.

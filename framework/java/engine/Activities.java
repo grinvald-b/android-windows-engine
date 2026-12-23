@@ -375,8 +375,11 @@ final class Activities {
             return ActivityManager.START_SUCCESS;
         }
         ResolveInfo found = mPackages.first(Packages.ACTIVITY, intent, type, PackageManager.MATCH_DEFAULT_ONLY);
-        if (found == null && action.startsWith("android.settings.")) {
+        if (found == null && (action.startsWith("android.settings.") || action.startsWith("com.android.settings.")
+                || "com.android.settings".equals(part != null ? part.getPackageName() : intent.getPackage()))) {
             // Each version of Android has more of them than the last: the settings then open at the start.
+            // (Some apps also ask for a screen inside the settings of a phone by its name.)
+            intent.setPackage(null);
             intent.setComponent(new ComponentName("engine.home", "engine.home.SettingsActivity"));
             found = mPackages.first(Packages.ACTIVITY, intent, type, 0);
         }
