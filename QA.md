@@ -105,7 +105,9 @@ STATUS: BAND-AID DETECTED
 **Fix Plan (Claude):**
 - **Root Cause:** ב־`glCopyTexSubImage2D` אל טקסטורה שהיא EGLImage (כל תמונה שעוברת מ־WebGL או מ־canvas אל המסך) ANGLE ממיר ב־`Renderer11::copyImage2D` את האחסון ל־`TextureStorage11_2D`, אבל הוא `TextureStorage11_EGLImage`, מחלקה אחרת שאינה יורשת ממנה. נקרא שדה שלא קיים, והמצביע שיוצא ממנו מגיע ל־`d3d11.dll`. בנוסף, השכבה שלנו לא רשמה שהעתקה כזאת כתבה לתמונה.
 - **Fix Strategy:** השכבה זוכרת אילו טקסטורות הן EGLImage. העתקה אליהן נעשית ב־`glBlitFramebuffer`, שבו ANGLE מקבל את יעד הציור דרך הקריאה הווירטואלית הנכונה, עם אותן תוצאות לפי התקן. הכתיבה נרשמת. זה חל על כל תוכנית, ולא על הבדיקה בלבד.
-- **Fix Commit:** `fc33835`: הקריסה לא חוזרת בשלוש הפעלות, אבל הציור עוד לא מופיע על המסך (`www`). ממשיך.
+- **Fix Commit:** `fc33835`: הקריסה לא חוזרת בשלוש הפעלות, אבל הציור עוד לא הופיע על המסך (`www`).
+- **Root Cause (הציור לא מופיע):** WebView מצייר בכרטיס המסך רק אם יש ארבע הרחבות (`gpu_info_collector.cc`, ‏`can_support_threaded_texture_mailbox`). ל־ANGLE על Direct3D 11 אין `EGL_KHR_fence_sync`, ולכן `AwContents` עובר לכל הדפים לציור תוכנתי, שבו מרקמים של canvas ו־WebGL נשמטים. הקלטת WebView בגרסה `27df9bb` מראה 17 פריימים, כולם ב־`SoftwareRenderer`.
+- **Fix Strategy (הציור לא מופיע):** השכבה מממשת בעצמה `EGL_KHR_fence_sync` ו־`EGL_KHR_wait_sync` מעל `glFenceSync` של ANGLE. לכל ההקשרים תור פקודות אחד של Direct3D, ולכן נקודה שנרשמת בו מסמנת את כל מה שנשלח לפניה, מכל הקשר. זה נותן לכל תוכנית את מה שיש בכל טלפון, בלי תנאי מיוחד ל־WebView.
 
 **QA Verification (GPT):**
 - **Diff Check:** ב־77b04ff נוספה אבחנה ב־runtime/enter.S, gl.cc, engine.h ו־signal.cc. נרשמת קריאת ANGLE האחרונה בתהליכון. אין שינוי בתנאי ההצלחה של הבדיקה.
