@@ -6,8 +6,9 @@
 # is an end that is not the engine's fault, or a gap that the README tells about.
 #   more.ps1 <android-run.exe> <Android folder> <list> <folder with APKs> <where to put pictures> [-Part 2/4] [-Limit s]
 # differ=1,2: pictures 1 and 2 must be different ones (a page was turned); same=2,4: these not.
+# -Twice: each app is opened a second time, with what it kept from the first.
 # -Together 1 is for a list with the same app more than once, which on a phone too is open once.
-param([string]$Exe, [string]$Root, [string]$List, [string]$Apks, [string]$Out, [string]$Part = '1/1', [int]$Limit = 150, [int]$Lines = 45, [int]$Together = 2)
+param([string]$Exe, [string]$Root, [string]$List, [string]$Apks, [string]$Out, [string]$Part = '1/1', [int]$Limit = 150, [int]$Lines = 45, [int]$Together = 2, [switch]$Twice)
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $Exe = Resolve-Path $Exe; $Root = Resolve-Path $Root
 New-Item -ItemType Directory -Force $Out, $Apks, "$Root/data/apps", "$Root/data/system" | Out-Null
@@ -35,9 +36,11 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $steps = @($steps | Where-Object { $_ -notlike 'intent=*' })
   $n = 0
   $steps = @($steps | ForEach-Object { if ($_ -eq 'shot') { $n++; "shot=/data/apps/$app-$n.png" } elseif ($_ -like "explore=*") { "${_}:/data/apps/$app-x" } else { $_ } }) + 'quit'
-  $info = [Diagnostics.ProcessStartInfo]::new($using:Exe)
-  @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$using:boot",
-    "-Xbootclasspath-locations:$using:boot", '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', "-Ximage:$using:image", '-Xmx512m', 'engine.Main',
+  $Exe = $using:Exe; $boot = $using:boot; $image = $using:image; $Together = $using:Together
+  $open = { param($options, $steps, $most)
+  $info = [Diagnostics.ProcessStartInfo]::new($Exe)
+  @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot",
+    "-Xbootclasspath-locations:$boot", '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', "-Ximage:$image", '-Xmx512m', 'engine.Main',
     '--verbose') + $options + $word + $steps | ForEach-Object { $info.ArgumentList.Add($_) }
   $info.RedirectStandardOutput = $info.RedirectStandardError = $true
   $info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
@@ -46,12 +49,17 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $watch = [Diagnostics.Stopwatch]::StartNew()
   $process = [Diagnostics.Process]::Start($info)
   $stdout = $process.StandardOutput.ReadToEndAsync(); $stderr = $process.StandardError.ReadToEndAsync()
-  $ended = $process.WaitForExit($using:Limit * 1000)
+  $ended = $process.WaitForExit($most * 1000)
   $memory = if ($ended) { 0 } else { [int]($process.PeakWorkingSet64 / 1MB) }
   if (-not $ended) { $process.Kill(); $process.WaitForExit() }
-  if ($using:Together -eq 1) { Get-Process android-run -ErrorAction Ignore | Stop-Process -Force }  # (what it opened beside itself)
-  [pscustomobject]@{ App = $app; Known = "$known"; Pairs = $pairs; Shots = $n; Explores = [bool]($steps -like 'explore=*'); Code = if ($ended) { $process.ExitCode } else { "too long, $memory MB" }
+  if ($Together -eq 1) { Get-Process android-run -ErrorAction Ignore | Stop-Process -Force }  # (what it opened beside itself)
+  [pscustomobject]@{ Code = if ($ended) { $process.ExitCode } else { "too long, $memory MB" }
                      Seconds = $watch.Elapsed.TotalSeconds; Said = $stdout.Result; Log = $stderr.Result }
+  }
+  $one = & $open $options $steps $using:Limit
+  # An app that starts itself again after its first screens is seen in full only now.
+  $two = if ($using:Twice) { & $open @() @("shot=/data/apps/$app-again.png", "explore=$(if ("$known" -match 'open.again') { 25 } else { 5 }):/data/apps/$app-again-x", 'quit') 100 }
+  [pscustomobject]@{ App = $app; Known = "$known"; Pairs = $pairs; Shots = $n; Explores = [bool]($steps -like 'explore=*'); Code = $one.Code; Seconds = $one.Seconds; Said = $one.Said; Log = $one.Log; Two = $two }
 }
 $bad = 0
 foreach ($r in $results | Sort-Object App) {
@@ -86,7 +94,18 @@ foreach ($r in $results | Sort-Object App) {
     '...'; ($rest | Select-Object -Last 100) -join "`n"
   }
 
-  $files += @(Get-ChildItem "$Root/data/apps/$($r.App)-x*.png" | ForEach-Object FullName)
+  if ($r.Two) {
+    $fine = $r.Two.Code -eq 0 -and $r.Two.Said -match '(?m)^explored: ' -and (Test-Path "$Root/data/apps/$($r.App)-again.png")
+    $gap = -not $fine -and $r.Known -and $r.Two.Log -match $r.Known
+    "######## $($r.App), the second time: exit $($r.Two.Code)  $('{0:n1}' -f $r.Two.Seconds) s  $(if ($fine) { 'PASS' } elseif ($gap) { 'KNOWN' } else { 'FAIL' })"
+    $r.Two.Said -split "`n" | Where-Object { $_ -match '^(explored|shows an error): ' }
+    if (-not $fine -and -not $gap) {
+      if ($ok -or $known) { $bad++ }
+      @($r.Two.Log -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^[VDI][/ ]|hiddenapi|not done|setting boot class path' } | ForEach-Object { $_.Substring(0, [Math]::Min(260, $_.Length)) }) | Select-Object -Last 90
+    }
+    $files += "$Root/data/apps/$($r.App)-again.png"
+  }
+  $files += @(Get-ChildItem "$Root/data/apps/$($r.App)-x*.png", "$Root/data/apps/$($r.App)-again-x*.png" -ErrorAction Ignore | ForEach-Object FullName)
   foreach ($file in $files | Where-Object { Test-Path $_ }) {
     Copy-Item $file $Out
     "PNG pictures/$(Split-Path $file -Leaf) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($file))

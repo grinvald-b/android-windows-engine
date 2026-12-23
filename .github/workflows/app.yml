@@ -246,7 +246,7 @@ jobs:
                   python tests/fetch_apps.py mine.txt more
                 }
               }
-              ./tests/more.ps1 @run $list more pictures/more -Part $part; $bad += $LASTEXITCODE
+              ./tests/more.ps1 @run $list more pictures/more -Part $part -Twice; $bad += $LASTEXITCODE
             }
           }
           exit [int]($bad -ne 0)

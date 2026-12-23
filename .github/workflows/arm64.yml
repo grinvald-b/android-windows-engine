@@ -164,7 +164,7 @@ jobs:
             New-Item -ItemType Directory -Force "$($run[1])/data/system" | Out-Null
             New-Item -ItemType File -Force "$($run[1])/data/system/arm64_first" | Out-Null
             Copy-Item tests/arm/sample.pdf "$(New-Item -ItemType Directory -Force "$($run[1])/data/apps")/"
-            ./tests/more.ps1 @run mine.txt real pictures/arm -Lines 160 -Limit 240; $bad += $LASTEXITCODE
+            ./tests/more.ps1 @run mine.txt real pictures/arm -Twice -Lines 160 -Limit 240; $bad += $LASTEXITCODE
           }
           exit [int]($bad -ne 0)
       - uses: actions/upload-artifact@v7
