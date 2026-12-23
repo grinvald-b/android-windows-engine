@@ -295,7 +295,7 @@ int64_t Map(uint64_t hint, uint64_t size, int prot, int flags, File* file, uint6
     if ((prot & kProtExec) && done > 0) {
       g_map[at] = m;
       ReleaseSRWLockExclusive(&g_lock);  // it may ask for memory
-      PatchFile(data, done, file, offset);
+      PatchFile(data, done, file->path, offset);
       AcquireSRWLockExclusive(&g_lock);
     }
     SetProt(at, at + length, prot);
@@ -352,7 +352,27 @@ int64_t Protect(uint64_t address, uint64_t size, int prot) {
       SetProt(address, end, kProtRead | kProtWrite);
     }
     ForgetPatches(address, end);
-    PatchCode(reinterpret_cast<uint8_t*>(address), end - address);
+    // Of a file only its code: some programs make all pages executable while they
+    // change one word, and words of a text can look like instructions.
+    struct Part {
+      uint64_t start, end, offset;
+      std::string name;
+    };
+    std::vector<Part> parts;
+    {
+      Lock lock(&g_lock);
+      for (auto it = g_map.lower_bound(address); it != g_map.end() && it->first < end; ++it) {
+        parts.push_back({it->first, it->second.end, it->second.offset, it->second.file ? it->second.name : ""});
+      }
+    }
+    for (const Part& part : parts) {
+      uint8_t* data = reinterpret_cast<uint8_t*>(part.start);
+      if (part.name.empty()) {
+        PatchCode(data, part.end - part.start);
+      } else {
+        PatchFile(data, part.end - part.start, part.name, part.offset);
+      }
+    }
     Lock lock(&g_lock);
     SetProt(address, end, prot);
   }

@@ -8,6 +8,9 @@
 //                         that window comes to the front and gets the intent
 //   running <package>        ENOENT if the app is not open
 //   web <address>             a page, a mail address or a page of the settings of Windows
+//   pick <kind> <name> <endings>  the person chooses files or a folder ("open", "many",
+//                             "save", "folder"); reading then gives their paths
+//   file <path>               shows a file of /data/sent with its program in Windows
 //   crash <package> <title> <text>   what to say if this process crashes
 //   crashed                  says it, and opens the app again if the person wants that
 // framework/java/engine/Shell.java is the other side.
@@ -17,6 +20,7 @@
 #include "engine.h"
 
 #include <shellapi.h>
+#include <shobjidl.h>
 
 #include <algorithm>
 #include <deque>
@@ -166,12 +170,192 @@ int64_t OpenAddress(const std::string& address) {
   return ShellExecuteExW(&info) ? 0 : -kEINVAL;
 }
 
+std::string g_app;  // the package of this process
+
+// What the person chose stays there for the app, also after a new start: a list
+// next to the Android folder, where no app can write.  <package> <id> <place>
+std::wstring PickedList() { return HostRoot() + L".picked.txt"; }
+
+std::string Utf8(const std::wstring& w) {
+  const int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
+  std::string s(n, 0);
+  WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), s.data(), n, nullptr, nullptr);
+  return s;
+}
+
+std::string PickedPath(const std::string& id, const std::wstring& place) {
+  const size_t slash = place.find_last_of(L'\\');
+  std::string name = Utf8(place.substr(slash + 1));
+  if (name.empty()) name = "disk " + Utf8(place.substr(0, 1));  // a whole disk
+  return "/storage/picked/" + id + "/" + name;
+}
+
+void LoadPicked() {
+  HANDLE h = CreateFileW(PickedList().c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return;
+  std::string text(std::min<DWORD>(GetFileSize(h, nullptr), 16 << 20), 0);
+  DWORD n = 0;
+  ReadFile(h, text.data(), static_cast<DWORD>(text.size()), &n, nullptr);
+  CloseHandle(h);
+  text.resize(n);
+  for (size_t at = 0; at < text.size();) {
+    const size_t end = std::min(text.find('\n', at), text.size());
+    const std::string line = text.substr(at, end - at);
+    at = end + 1;
+    const size_t a = line.find('\t'), b = a == std::string::npos ? a : line.find('\t', a + 1);
+    if (b == std::string::npos || line.substr(0, a) != g_app) continue;
+    const std::wstring place = Wide(line.substr(b + 1));
+    AddMount(PickedPath(line.substr(a + 1, b - a - 1), place), place);
+  }
+}
+
+std::string AddPicked(const std::wstring& place) {
+  uint64_t hash = 14695981039346656037ull;  // the same file has the same id again
+  for (wchar_t c : Wide(g_app) + L"\t" + place) hash = (hash ^ towlower(c)) * 1099511628211ull;
+  char id[20];
+  snprintf(id, sizeof id, "%016llx", static_cast<unsigned long long>(hash));
+  const std::string path = PickedPath(id, place);
+  AddMount(path, place);
+  HANDLE h = CreateFileW(PickedList().c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, 0, nullptr);
+  if (h != INVALID_HANDLE_VALUE) {
+    const std::string line = g_app + "\t" + id + "\t" + Utf8(place) + "\n";
+    DWORD n;
+    WriteFile(h, line.data(), static_cast<DWORD>(line.size()), &n, nullptr);
+    CloseHandle(h);
+  }
+  return path;
+}
+
+struct Question {
+  std::string kind;
+  std::wstring name, endings;
+  HWND owner;
+  std::vector<std::wstring> places;
+};
+
+std::wstring PlaceOfItem(IShellItem* item) {
+  wchar_t* text = nullptr;
+  std::wstring place;
+  if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &text))) {
+    place = text;
+    CoTaskMemFree(text);
+  }
+  while (place.size() > 1 && place.back() == L'\\') place.pop_back();
+  return place;
+}
+
+DWORD WINAPI Choose(void* data) {
+  Question& q = *static_cast<Question*>(data);
+  if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE))) return 1;
+  const bool save = q.kind == "save", hebrew = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_HEBREW;
+  IFileDialog* dialog = nullptr;
+  if (SUCCEEDED(CoCreateInstance(save ? CLSID_FileSaveDialog : CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
+                                 IID_IFileDialog, reinterpret_cast<void**>(&dialog)))) {
+    DWORD options = 0;
+    dialog->GetOptions(&options);
+    options |= FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR;
+    if (q.kind == "folder") options |= FOS_PICKFOLDERS;
+    if (q.kind == "many") options |= FOS_ALLOWMULTISELECT;
+    dialog->SetOptions(options);
+    std::wstring pattern;
+    for (size_t at = 0; at < q.endings.size();) {
+      const size_t end = std::min(q.endings.find(L';', at), q.endings.size());
+      pattern += (pattern.empty() ? L"*." : L";*.") + q.endings.substr(at, end - at);
+      at = end + 1;
+    }
+    const COMDLG_FILTERSPEC filters[] = {{hebrew ? L"מתאימים" : L"Suitable", pattern.c_str()}, {hebrew ? L"כל הקבצים" : L"All files", L"*.*"}};
+    if (q.kind != "folder") dialog->SetFileTypes(pattern.empty() ? 1 : 2, pattern.empty() ? filters + 1 : filters);
+    if (save) dialog->SetFileName(q.name.c_str());
+    if (SUCCEEDED(dialog->Show(q.owner))) {
+      IFileOpenDialog* open = nullptr;
+      IShellItemArray* items = nullptr;
+      IShellItem* item = nullptr;
+      if (q.kind == "many" && SUCCEEDED(dialog->QueryInterface(IID_IFileOpenDialog, reinterpret_cast<void**>(&open)))) {
+        DWORD count = 0;
+        if (SUCCEEDED(open->GetResults(&items)) && SUCCEEDED(items->GetCount(&count))) {
+          for (DWORD i = 0; i < count && i < 500; i++) {
+            if (FAILED(items->GetItemAt(i, &item))) continue;
+            q.places.push_back(PlaceOfItem(item));
+            item->Release();
+          }
+        }
+        if (items) items->Release();
+        open->Release();
+      } else if (SUCCEEDED(dialog->GetResult(&item))) {
+        q.places.push_back(PlaceOfItem(item));
+        item->Release();
+      }
+    }
+    dialog->Release();
+  }
+  CoUninitialize();
+  return 0;
+}
+
+// Waits until the person has chosen.
+int64_t PickFiles(const std::vector<std::string>& request, std::string* answer) {
+  Question q = {request[1], Wide(request[2]), Wide(request[3]), nullptr, {}};
+  {
+    Lock lock(&g_lock);
+    q.owner = g_window;
+  }
+  if (!q.owner) return -6;  // ENXIO
+  HANDLE thread = CreateThread(nullptr, 1 << 20, Choose, &q, 0, nullptr);
+  if (!thread) return -kENOMEM;
+  WaitForSingleObject(thread, INFINITE);
+  CloseHandle(thread);
+  for (const std::wstring& place : q.places) {
+    // Not the engine's own folder: there one app could reach another.
+    if (place.empty() || _wcsnicmp(place.c_str(), HostRoot().c_str(), HostRoot().size()) == 0) continue;
+    if (q.kind == "save") {
+      HANDLE h = CreateFileW((L"\\\\?\\" + place).c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+      if (h == INVALID_HANDLE_VALUE) continue;
+      CloseHandle(h);
+    }
+    *answer += AddPicked(place) + "\n";
+  }
+  return answer->empty() ? -125 : 0;  // ECANCELED
+}
+
+int64_t ShowFile(const std::string& path) {
+  static const char* const kSafe[] = {"pdf", "txt", "csv", "docx", "xlsx", "pptx", "odt", "ods", "odp", "rtf", "epub", "jpg", "jpeg",
+      "png", "gif", "webp", "bmp", "heic", "mp3", "m4a", "aac", "ogg", "opus", "flac", "wav", "mp4", "mkv", "webm", "mov", "avi",
+      "3gp", "zip", "vcf", "ics"};  // nothing that Windows runs
+  if (path.compare(0, 11, "/data/sent/") != 0 || path.find("/../") != std::string::npos) return -kEINVAL;
+  const std::string end = path.substr(path.rfind('.') + 1);
+  bool safe = false;
+  for (const char* one : kSafe) safe |= _stricmp(end.c_str(), one) == 0;
+  if (!safe) return -kEACCES;
+  std::wstring place = PlaceOf(path);
+  if (place.compare(0, 4, L"\\\\?\\") == 0) place = place.substr(4);
+  // It comes from elsewhere, and programs such as Word should know.
+  HANDLE h = CreateFileW((place + L":Zone.Identifier").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+  if (h != INVALID_HANDLE_VALUE) {
+    const char zone[] = "[ZoneTransfer]\r\nZoneId=3\r\n";
+    DWORD n;
+    WriteFile(h, zone, sizeof zone - 1, &n, nullptr);
+    CloseHandle(h);
+  }
+  SHELLEXECUTEINFOW info = {};
+  info.cbSize = sizeof info;
+  info.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+  info.lpFile = place.c_str();
+  info.nShow = SW_SHOWNORMAL;
+  return ShellExecuteExW(&info) ? 0 : -kEINVAL;
+}
+
 std::vector<std::string> g_crash;
 
 class Shell : public File {
  public:
   // The next intent that another process sent; nothing if there is none.
   int64_t Read(void* data, uint64_t size, int64_t) override {
+    if (!answer_.empty()) {
+      const size_t n = std::min<size_t>(size, answer_.size());
+      memcpy(data, answer_.data(), n);
+      answer_.erase(0, n);
+      return n;
+    }
     Lock lock(&g_lock);
     if (g_asked.empty()) return 0;
     const std::string intent = g_asked.front();
@@ -193,7 +377,13 @@ class Shell : public File {
       }
     }
     int64_t result = -kEINVAL;
-    if (request[0] == "own") result = OwnApp(request);
+    if (request[0] == "own") {
+      result = OwnApp(request);
+      if (result == 0 && g_app.empty()) {  // (only the engine asks this, before the app runs)
+        g_app = request[1];
+        LoadPicked();
+      }
+    }
     if (request[0] == "running" && request.size() == 2) {
       HANDLE memory = OpenFileMappingW(FILE_MAP_READ, FALSE, PlaceName(request[1]).c_str());
       result = memory ? 0 : -kENOENT;
@@ -209,6 +399,8 @@ class Shell : public File {
       ShellCrashed();
       result = 0;
     }
+    if (request[0] == "pick" && request.size() == 4) result = PickFiles(request, &answer_);
+    if (request[0] == "file" && request.size() == 2) result = ShowFile(request[1]);
     if (request[0] == "web" && request.size() == 2) result = OpenAddress(request[1]);
     return result < 0 ? result : static_cast<int64_t>(size);
   }
@@ -222,6 +414,9 @@ class Shell : public File {
     out->blksize = 4096;
     return 0;
   }
+
+ private:
+  std::string answer_;  // what was chosen
 };
 
 // Another program may have the clipboard open for a moment.

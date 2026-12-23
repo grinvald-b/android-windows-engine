@@ -65,6 +65,18 @@ static jint EnvHere(JavaVM* ignored, void** env, jint version) {
   return result;
 }
 
+// The JavaVM that AndroidRuntime has.  Services such as the media player are in this process and not in one
+// of their own, so their threads call Java directly, and Java has to know them first.
+static jint RuntimeDestroy(JavaVM* ignored) { return JNI_ERR; }
+static jint RuntimeAttach(JavaVM* ignored, JNIEnv** env, void* facts) { return (*g_vm)->AttachCurrentThread(g_vm, env, facts); }
+static jint RuntimeDetach(JavaVM* ignored) { return (*g_vm)->DetachCurrentThread(g_vm); }
+static jint RuntimeDaemon(JavaVM* ignored, JNIEnv** env, void* facts) {
+  return (*g_vm)->AttachCurrentThreadAsDaemon(g_vm, env, facts);
+}
+static const struct JNIInvokeInterface kRuntime = {.DestroyJavaVM = RuntimeDestroy, .AttachCurrentThread = RuntimeAttach,
+    .DetachCurrentThread = RuntimeDetach, .GetEnv = EnvHere, .AttachCurrentThreadAsDaemon = RuntimeDaemon};
+static const struct JNIInvokeInterface* g_runtime = &kRuntime;
+
 #define HOOK_IN(where, kind, result, name, method, signature, parameters, ...)            \
   static result name parameters {                                                         \
     static jmethodID id;                                                                  \
@@ -555,7 +567,7 @@ JNIEXPORT jint JNICALL Java_engine_Native_start(JNIEnv* env, jclass c) {
     LOGE("libandroid_runtime.so: vm %p, register %p", vm, registerAll);
     return -2;
   }
-  (*env)->GetJavaVM(env, vm);
+  *vm = (JavaVM*)&g_runtime;
   const JNINativeMethod kFree = {"applyFreeFunction", "(JJ)V", (void*)Free};
   jclass registry = (*env)->FindClass(env, "libcore/util/NativeAllocationRegistry");
   if (!registry || (*env)->RegisterNatives(env, registry, &kFree, 1) != 0) return -3;

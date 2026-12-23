@@ -555,8 +555,23 @@ EXPORT EGLSyncKHR eglCreateSyncKHR(EGLDisplay d, EGLenum type, const EGLint* a) 
   return egl.eglCreateSyncKHR(g_display, type, a);
 }
 EXPORT EGLBoolean eglDestroySyncKHR(EGLDisplay d, EGLSyncKHR s) { return egl.eglDestroySyncKHR(g_display, s); }
+// While one thread waits inside of ANGLE nobody else could draw (runtime/gl.cc), so it asks again and again.
+#define WAIT(ask, late, time)                                                 \
+  struct timespec ts;                                                         \
+  clock_gettime(CLOCK_MONOTONIC, &ts);                                        \
+  const uint64_t start = ts.tv_sec * 1000000000ull + ts.tv_nsec;              \
+  for (int turn = 0;; turn++) {                                               \
+    const __typeof__(ask) now = ask;                                          \
+    if (now != late) return now;                                              \
+    clock_gettime(CLOCK_MONOTONIC, &ts);                                      \
+    if (ts.tv_sec * 1000000000ull + ts.tv_nsec - start >= time) return now;   \
+    nanosleep(&(struct timespec){0, turn < 20 ? 50000 : 500000}, NULL);       \
+  }
 EXPORT EGLint eglClientWaitSyncKHR(EGLDisplay d, EGLSyncKHR s, EGLint flags, EGLTimeKHR time) {
-  return egl.eglClientWaitSyncKHR(g_display, s, flags, time);
+  WAIT(egl.eglClientWaitSyncKHR(g_display, s, flags, 0), EGL_TIMEOUT_EXPIRED_KHR, time)
+}
+EXPORT GLenum glClientWaitSync(GLsync s, GLbitfield flags, GLuint64 time) {
+  WAIT(host.glClientWaitSync(s, flags, 0), GL_TIMEOUT_EXPIRED, time)
 }
 EXPORT EGLint eglWaitSyncKHR(EGLDisplay d, EGLSyncKHR s, EGLint flags) { return egl.eglWaitSyncKHR(g_display, s, flags); }
 EXPORT EGLBoolean eglGetSyncAttribKHR(EGLDisplay d, EGLSyncKHR s, EGLint what, EGLint* value) {

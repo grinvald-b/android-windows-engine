@@ -98,6 +98,9 @@ final class Activities {
     ContentProviderHolder getContentProvider(IApplicationThread app, String caller, String name, int user,
             boolean stable) {
         IContentProvider provider = mProviders.get(name);
+        if (Documents.AUTHORITY.equals(name) && ActivityThread.currentApplication() != null) {
+            provider = Documents.get(ActivityThread.currentApplication()).getIContentProvider();
+        }
         if (provider == null) return null;
         ProviderInfo info = new ProviderInfo();
         info.authority = name;
@@ -255,9 +258,17 @@ final class Activities {
         if (Installer.sThis.open(intent, results -> giveResult(caller, who, request, results, null))) {
             return ActivityManager.START_SUCCESS;
         }
+        if (Pick.open(intent, (code, data) -> Main.post(() -> giveResult(caller, who, request, code, data)))) {
+            return ActivityManager.START_SUCCESS;
+        }
+        // (From the menu of our browser.)
+        if (intent.getBooleanExtra("engine.windows", false) && intent.getData() != null && Shell.web(intent.getData())) {
+            return ActivityManager.START_SUCCESS;
+        }
         ResolveInfo found = mPackages.first(Packages.ACTIVITY, intent, type, PackageManager.MATCH_DEFAULT_ONLY);
         if (found == null) {
             if (intent.getData() != null && Shell.web(intent.getData())) return ActivityManager.START_SUCCESS;
+            if (Pick.windows(intent)) return ActivityManager.START_SUCCESS;
             Main.step("nothing opens " + intent);
             return intent.getComponent() != null ? ActivityManager.START_CLASS_NOT_FOUND
                     : ActivityManager.START_INTENT_NOT_RESOLVED;
@@ -266,7 +277,7 @@ final class Activities {
         ComponentName name = new ComponentName(info.packageName, info.name);
         intent.setComponent(name);
         if (!info.packageName.equals(mPackages.mPackage.packageName)) {
-            boolean opened = Shell.app(info.packageName, intent);
+            boolean opened = Pick.app(info.packageName, intent);
             if (request >= 0) giveResult(caller, who, request, Activity.RESULT_CANCELED, null);
             return opened ? ActivityManager.START_SUCCESS : ActivityManager.START_CANCELED;
         }

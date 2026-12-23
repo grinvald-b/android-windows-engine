@@ -99,7 +99,7 @@ jobs:
           cp root/system/lib64/{libengine,mapper.engine}.so overlay/system/lib64/
           cp root/vendor/lib64/egl/libGLES_engine.so overlay/vendor/lib64/egl/
           cp root/data/hello.apk overlay/data/
-          mkdir -p overlay/system/app && cp -r root/system/app/engine.home overlay/system/app/
+          mkdir -p overlay/system/app && cp -r root/system/app/engine.{home,browser} overlay/system/app/
           bash tests/app/build.sh overlay/data/checks.apk tests/checks
       - uses: actions/upload-artifact@v7
         with: {name: overlay, path: overlay, retention-days: 1}
@@ -136,7 +136,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [apps, phone, window, home, more1, more2, more3, more4, more5, more6, chats]
+        what: [apps, phone, window, browser, home, more1, more2, more3, more4, more5, more6, chats]
     env:
       MSYS_NO_PATHCONV: 1
       MSYS2_ARG_CONV_EXCL: '*'
@@ -193,6 +193,7 @@ jobs:
                 ./tests/window.ps1 @run expected "pictures/$($size[0])"; $bad += $LASTEXITCODE
               }
             }
+            'browser' { ./tests/browser.ps1 @run pictures/browser; $bad += $LASTEXITCODE }
             'home' {
               Get-Content tests/home.txt | Where-Object { $_ -like 'engine.*' } | Out-File home.txt
               ./tests/more.ps1 @run home.txt more pictures/home -Lines 120; $bad += $LASTEXITCODE

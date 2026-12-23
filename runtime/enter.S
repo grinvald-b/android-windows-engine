@@ -106,9 +106,28 @@ HostGate:
         movq    %rsp, %rbp
         movq    %gs:0x1480+8*60, %r10
         movq    8(%r10), %rsp
-        subq    $0x80, %rsp
-        .seh_stackalloc 0x80
+        subq    $0xF0, %rsp
+        .seh_stackalloc 0xF0
         .seh_endprologue
+        movq    %rcx, 0x80(%rsp)        // the parameters, while GateEnter waits for its turn
+        movq    %rdx, 0x88(%rsp)
+        movq    %r8, 0x90(%rsp)
+        movq    %r9, 0x98(%rsp)
+        movq    %r11, 0xA0(%rsp)
+        movaps  %xmm0, 0xB0(%rsp)
+        movaps  %xmm1, 0xC0(%rsp)
+        movaps  %xmm2, 0xD0(%rsp)
+        movaps  %xmm3, 0xE0(%rsp)
+        callq   GateEnter
+        movq    0x80(%rsp), %rcx
+        movq    0x88(%rsp), %rdx
+        movq    0x90(%rsp), %r8
+        movq    0x98(%rsp), %r9
+        movq    0xA0(%rsp), %r11
+        movaps  0xB0(%rsp), %xmm0
+        movaps  0xC0(%rsp), %xmm1
+        movaps  0xD0(%rsp), %xmm2
+        movaps  0xE0(%rsp), %xmm3
         .set    i, 0
         .rept   12
         movq    0x30+8*i(%rbp), %rax
@@ -116,6 +135,11 @@ HostGate:
         .set    i, i+1
         .endr
         callq   *%r11
+        movq    %rax, 0x80(%rsp)
+        movaps  %xmm0, 0xB0(%rsp)
+        callq   GateLeave
+        movq    0x80(%rsp), %rax
+        movaps  0xB0(%rsp), %xmm0
         movq    %gs:0x1480+8*60, %r10
         movq    16(%r10), %r10
         wrfsbase %r10                   // cleared if Windows did something else in between

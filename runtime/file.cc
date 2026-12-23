@@ -29,7 +29,8 @@ enum : uint32_t { kFifo = 0010000, kChr = 0020000, kDirMode = 0040000, kReg = 01
 std::wstring g_root;
 // Folders that are somewhere else in Windows, such as the person's downloads:
 // the path here and there.  From mounts.txt, next to links.txt; the setup makes it.
-std::vector<std::pair<std::string, std::wstring>> g_mounts;
+std::vector<std::pair<std::string, std::wstring>> g_mounts;  // only added to
+SRWLOCK g_mounts_lock = SRWLOCK_INIT;
 std::map<std::string, std::string> g_links;  // symbolic links: path -> target
 SRWLOCK g_lock = SRWLOCK_INIT;               // descriptors, links, folder
 struct Descriptor {
@@ -86,15 +87,18 @@ std::string Narrow(const wchar_t* s) {
 
 // Characters that Windows does not allow in names go to a private range.
 std::wstring HostPath(const std::string& path) {
-  const std::pair<std::string, std::wstring>* mount = nullptr;
+  size_t cut = 0;
+  std::wstring there;
+  AcquireSRWLockShared(&g_mounts_lock);
   for (const auto& m : g_mounts) {
     const size_t n = m.first.size();
-    if (path.compare(0, n, m.first) == 0 && (path.size() == n || path[n] == '/') &&
-        (!mount || n > mount->first.size())) {
-      mount = &m;
+    if (n > cut && path.compare(0, n, m.first) == 0 && (path.size() == n || path[n] == '/')) {
+      cut = n;
+      there = m.second;
     }
   }
-  std::wstring w = Wide(mount ? path.substr(mount->first.size()) : path);
+  ReleaseSRWLockShared(&g_mounts_lock);
+  std::wstring w = Wide(path.substr(cut));
   for (size_t i = 0; i < w.size(); i++) {
     const wchar_t c = w[i];
     const bool ends = i + 1 == w.size() || w[i + 1] == L'/';
@@ -105,7 +109,7 @@ std::wstring HostPath(const std::string& path) {
     }
   }
   while (!w.empty() && w.back() == L'\\') w.pop_back();
-  return (mount ? mount->second : g_root) + w;
+  return (cut ? there : g_root) + w;
 }
 
 uint64_t UnixTime(const FILETIME& t, uint64_t* ns) {
@@ -903,6 +907,14 @@ int64_t StatSpecial(uint32_t mode, Stat* s) {
 int64_t File::Ioctl(uint64_t, uint64_t) { return -kENOTTY; }
 
 const std::wstring& HostRoot() { return g_root; }
+
+void AddMount(const std::string& path, const std::wstring& place) {
+  Lock lock(&g_mounts_lock);
+  for (const auto& m : g_mounts) if (m.first == path) return;
+  g_mounts.emplace_back(path, L"\\\\?\\" + place);
+}
+
+std::wstring PlaceOf(const std::string& path) { return HostPath(path); }
 
 void FilesInit(const std::wstring& root) {
   wchar_t full[32768];

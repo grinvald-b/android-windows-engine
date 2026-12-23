@@ -153,7 +153,7 @@ bool ReadString(uint64_t address, std::string* out);
 void PatchCode(uint8_t* code, uint64_t size, bool fs = false);
 // The same for a part of a file that starts at `offset` there.  A small library
 // has its names and its code in one part; its section list tells them apart.
-void PatchFile(uint8_t* data, uint64_t size, File* file, uint64_t offset);
+void PatchFile(uint8_t* data, uint64_t size, const std::string& name, uint64_t offset);
 void NoteElf(File* file, uint64_t offset);  // an ELF file starts here
 void ForgetPatches(uint64_t start, uint64_t end);
 // The replacement for an instruction that was too short for a jump, or 0.
@@ -254,13 +254,17 @@ FileRef NewShell();
 FileRef NewClipboard();
 FileRef NewGl();       // gl.cc: null if there is none
 FileRef NewSound();    // sound.cc: null if there is no loudspeaker
-bool HasGl();   // shell.cc
+bool HasGl();
+std::string GlName(uint64_t address);             // the function of OpenGL ES that this may be in
+// shell.cc
 std::string WindowsAllows();                       // lines such as "camera=1"
 void ShellWindow(HWND window);                    // the window of this process
 bool ShellAsked(const COPYDATASTRUCT* data);     // another process sent an intent
 void ShellEnds();                                 // before the process ends
 void ShellCrashed();                              // tells the person
 const std::wstring& HostRoot();                  // the Android folder
+void AddMount(const std::string& path, const std::wstring& place);  // a file or folder of Windows
+std::wstring PlaceOf(const std::string& path);   // where it is in Windows, as \\\\?\\...
 extern uint32_t g_user, g_group;  // syscall.cc
 // Extended attributes: small named values that a program keeps with a file.
 int64_t SetAttribute(int dir, const std::string& path, bool follow, const std::string& name,

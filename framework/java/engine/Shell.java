@@ -71,8 +71,8 @@ final class Shell {
             FileDescriptor shell = Os.open("/dev/engine/shell", OsConstants.O_RDONLY, 0);
             try {
                 int size = Os.read(shell, bytes, 0, bytes.length);
-                return size <= 0 ? null : Intent.parseUri(new String(bytes, 0, size, StandardCharsets.UTF_8),
-                        Intent.URI_INTENT_SCHEME);
+                return size <= 0 ? null : Pick.received(Intent.parseUri(new String(bytes, 0, size, StandardCharsets.UTF_8),
+                        Intent.URI_INTENT_SCHEME));
             } finally {
                 Os.close(shell);
             }
@@ -91,6 +91,11 @@ final class Shell {
     static boolean web(Uri address) {
         String scheme = String.valueOf(address.getScheme()).toLowerCase(java.util.Locale.ROOT);
         return java.util.Set.of("http", "https", "mailto", "ms-settings").contains(scheme) && send("web", address.toString());
+    }
+
+    /** Shows a file of /data/sent with the program that Windows has for it. */
+    static boolean file(String path) {
+        return send("file", path);
     }
 
     /** What Windows tells the person if the app crashes, also if its native code does. */

@@ -47,10 +47,12 @@ final class Packages {
             PackageManager.FEATURE_WEBVIEW, PackageManager.FEATURE_WIFI, PackageManager.FEATURE_AUDIO_OUTPUT);
     final PackageParser.Package mPackage;
     private final Installed mMain;
+    static Packages sThis;
     final ApplicationInfo mApp;
 
     Packages(Installed main) throws Exception {
         mPackage = main.pkg;
+        sThis = this;
         ApplicationInfo app = mPackage.applicationInfo;
         app.uid = Main.UID;
         for (String dir : new String[] {app.dataDir, app.deviceProtectedDataDir, app.nativeLibraryDir}) {
@@ -182,7 +184,22 @@ final class Packages {
             find(app, kind, wanted, name, type, flags, more);
             result.addAll(more);
         }
+        if (result.isEmpty() && only == null && Pick.chooses(wanted.getAction())) result.add(windows());
         return result;
+    }
+
+    /** A file is chosen in a window of Windows, but apps look first whether something can do it. */
+    private static ResolveInfo windows() {
+        ResolveInfo found = new ResolveInfo();
+        ActivityInfo info = found.activityInfo = new ActivityInfo();
+        info.packageName = "engine.home";
+        info.name = "engine.home.PickActivity";
+        info.exported = info.enabled = true;
+        info.nonLocalizedLabel = "Windows";
+        info.applicationInfo = Installed.get("engine.home") == null ? sThis.mApp : Installed.get("engine.home").app;
+        found.match = android.content.IntentFilter.MATCH_CATEGORY_TYPE;
+        found.isDefault = true;
+        return found;
     }
 
     private void find(Installed app, int kind, Intent wanted, ComponentName name, String type, long flags,
@@ -239,6 +256,9 @@ final class Packages {
 
     PackageInfo getPackageInfo(String name, long flags, int user) {
         Installed app = get(name);
+        // The phone is unlocked.  (Without one of these, only parts for a locked phone are there.)
+        long lock = PackageManager.MATCH_DIRECT_BOOT_AWARE | PackageManager.MATCH_DIRECT_BOOT_UNAWARE;
+        if ((flags & lock) == 0) flags |= lock;
         return app == null ? null : PackageParser.generatePackageInfo(app.pkg, new int[0], (int) flags, app.time,
                 app.time, Permissions.granted(app.app.packageName), FrameworkPackageUserState.DEFAULT, 0);
     }

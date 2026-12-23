@@ -315,7 +315,8 @@ public final class HomeActivity extends Activity {
     }
 
     private void browse() {
-        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/")));
+        Intent own = getPackageManager().getLaunchIntentForPackage("engine.browser");
+        startActivity(own != null ? own : new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/")));
     }
 
     private void dock(LinearLayout dock, int icon, int color, int words, View.OnClickListener click) {

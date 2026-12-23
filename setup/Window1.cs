@@ -152,7 +152,6 @@ namespace Engine.Setup {
       foreach (var h in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) _page.RowDefinitions.Add(new RowDefinition { Height = h });
       var top = Say(title, 25, _text, true);
       top.Margin = new Thickness(0, 0, 0, 14);
-      AutomationProperties.SetHeadingLevel(top, AutomationHeadingLevel.Level1);
       _page.Children.Add(top);
       Grid.SetRow(middle, 1);
       _page.Children.Add(middle);

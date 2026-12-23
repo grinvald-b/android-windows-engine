@@ -15,7 +15,7 @@ HEADERS = ['GLES/gl.h', 'GLES/glext.h', 'GLES3/gl32.h', 'GLES2/gl2ext.h']
 # gl.c has its own.
 OWN = {'glGetString', 'glDebugMessageCallback', 'glDebugMessageCallbackKHR', 'glEGLImageTargetTexture2DOES',
        'glEGLImageTargetRenderbufferStorageOES', 'glEGLImageTargetTexStorageEXT', 'glEGLImageTargetTextureStorageEXT',
-       'glFramebufferTexture2D', 'glTexSubImage2D', 'glTexImage2D'}
+       'glFramebufferTexture2D', 'glTexSubImage2D', 'glTexImage2D', 'glClientWaitSync'}
 
 
 def main():

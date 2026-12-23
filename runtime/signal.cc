@@ -248,7 +248,7 @@ LONG WINAPI Unhandled(EXCEPTION_POINTERS* e) {
       GetModuleFileNameW(module, name, MAX_PATH);
     }
     const wchar_t* last = wcsrchr(name, L'\\');
-    Log("  %ls+%llx", last ? last + 1 : name, c.Rip - reinterpret_cast<uint64_t>(module));
+    Log("  %ls+%llx %s", last ? last + 1 : name, c.Rip - reinterpret_cast<uint64_t>(module), GlName(c.Rip).c_str());
     DWORD64 base, frame;
     void* data;
     if (RUNTIME_FUNCTION* f = RtlLookupFunctionEntry(c.Rip, &base, nullptr)) {

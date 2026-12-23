@@ -315,18 +315,17 @@ void NoteElf(File* file, uint64_t offset) {
   g_elfs[file->path][offset] = std::move(elf);
 }
 
-void PatchFile(uint8_t* data, uint64_t size, File* file, uint64_t offset) {
+void PatchFile(uint8_t* data, uint64_t size, const std::string& name, uint64_t offset) {
   std::vector<std::pair<uint64_t, uint64_t>> code;
   {
     Lock lock(&g_lock);
-    auto it = g_elfs.find(file->path);
+    auto it = g_elfs.find(name);
     if (it != g_elfs.end()) {
       auto elf = it->second.upper_bound(offset);
       if (elf != it->second.begin()) code = std::prev(elf)->second.code;
     }
   }
   // The crypto library checks at the start that its own code is as it was made.
-  const std::string& name = file->path;
   const bool fs = (name.rfind("/system/", 0) == 0 || name.rfind("/apex/", 0) == 0) &&
                   name.find("/libcrypto.so") == std::string::npos;
   if (code.empty()) return PatchCode(data, size, fs);  // no list
@@ -336,9 +335,13 @@ void PatchFile(uint8_t* data, uint64_t size, File* file, uint64_t offset) {
   }
 }
 
+// Traps that are not there any more: the program wrote something else.
 void ForgetPatches(uint64_t start, uint64_t end) {
   Lock lock(&g_lock);
-  g_sites.erase(g_sites.lower_bound(start), g_sites.lower_bound(end));
+  for (auto it = g_sites.lower_bound(start); it != g_sites.end() && it->first < end;) {
+    const uint8_t* p = reinterpret_cast<const uint8_t*>(it->first);
+    it = p[0] == 0x0F && p[1] == 0x0B ? std::next(it) : g_sites.erase(it);
+  }
 }
 
 uint64_t FindStub(uint64_t address) {

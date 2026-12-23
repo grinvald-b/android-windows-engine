@@ -87,7 +87,10 @@ public final class Main {
         if (window && !named && !Shell.own(app.app.packageName, sIntent)) Runtime.getRuntime().halt(0);
         Packages packages = new Packages(app);
         String own = app.app.packageName;
-        new Thread(() -> Installer.clean(own, true), "clean").start();
+        new Thread(() -> {
+            Installer.clean(own, true);
+            Pick.clean();
+        }, "clean").start();
         step("package " + packages.mPackage.packageName);
         if (window) Shell.nameForCrash(own, own);
         Permissions.start(packages);
@@ -113,6 +116,7 @@ public final class Main {
         Services.add("android.permission.IPermissionManager", new Permissions());
         Services.add("android.app.IActivityClientController", activities);
         Services.add("android.system.keystore2.IKeystoreService", new Keys(own));
+        Services.add("android.app.IUriGrantsManager", new Documents.Grants(app.app.packageName));
         Services.add("android.os.IThermalService", new Device.Thermal());
         Services.add("android.os.IPowerManager", new Device.Power());
         Services.add("android.net.INetworkStatsService", new Device.Traffic());
