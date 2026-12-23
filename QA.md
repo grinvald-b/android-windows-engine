@@ -47,7 +47,7 @@
 
 
 ### [QA-021] ב־WebView רק שבע מתוך 14 דגימות השכבות מוצגות בירוק
-- **Status:** `FIXED`
+- **Status:** `BAND-AID DETECTED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** `c4b2273` בענף box
 
@@ -134,7 +134,7 @@ STATUS: BAND-AID DETECTED
 ---
 
 ### [QA-025] טעינת ספריית ARM64 של Forkgram נכשלת מול x86-64
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `CRITICAL`
 - **Reported by:** GPT | **Commit / Build:** `3b16908`, table
 
@@ -155,7 +155,7 @@ STATUS: BAND-AID DETECTED
 ---
 
 ### [QA-026] קריסה בתהליכון הראשי של com.android.xrayfa
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `CRITICAL`
 - **Reported by:** GPT | **Commit / Build:** `3b16908`, table
 
@@ -176,7 +176,7 @@ STATUS: BAND-AID DETECTED
 ---
 
 ### [QA-027] חלוקה קבועה של רשימה קצרה מכשילה משימות ריקות בטבלת התאימות
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `MEDIUM`
 - **Reported by:** GPT | **Commit / Build:** `3b16908`, table
 
