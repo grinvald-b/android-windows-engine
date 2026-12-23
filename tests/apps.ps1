@@ -48,6 +48,9 @@ $results = $lines | ForEach-Object -ThrottleLimit 4 -Parallel {
   $Root = $using:Root; $Limit = $using:Limit; $Card = $using:Card
   if (-not (Test-Path "$using:Apks/$app.apk")) { return [pscustomobject]@{ App = $app; Missing = $true } }
   Copy-Item "$using:Apks/$app.apk" "$Root/data/apps/"
+  # As on Linux it is opened for the first time: what it remembers from a run before would
+  # show another screen.
+  foreach ($place in 'user/0', 'user_de/0', 'app', 'app-lib') { Remove-Item -Recurse -Force "$Root/data/$place/$app" -ErrorAction Ignore }
   $n = 0
   Remove-Item "$Root/data/apps/$app-*.png" -ErrorAction Ignore
   $steps = @($steps | ForEach-Object { if ($_ -eq 'shot') { $n++; "shot=/data/apps/$app-$n.png" } else { $_ } }) + 'quit'
