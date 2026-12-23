@@ -42,6 +42,15 @@ static void Line(void) {
   dprintf(1, "[%ld: %s%s]\n", n, all, n < 0 ? strerror(errno) : "");
 }
 
+// Waits for a line or a signal.  The signals are blocked until it waits, so none can come too early.
+static void Patient(void) {
+  sigset_t none;
+  sigemptyset(&none);
+  struct pollfd p = {0, POLLIN, 0};
+  if (ppoll(&p, 1, NULL, &none) < 0) dprintf(1, "[%s]\n", strerror(errno));
+  else Line();
+}
+
 static int Job(const char* self, const char* what) {
   const pid_t child = fork();
   if (child == 0) {
@@ -104,11 +113,29 @@ static int Shell(const char* self) {
   sigaction(SIGINT, &act, NULL);
   act.sa_handler = OnSize;
   sigaction(SIGWINCH, &act, NULL);
-  dprintf(1, "break> "); Line();
+  sigset_t both;
+  sigemptyset(&both);
+  sigaddset(&both, SIGINT);
+  sigaddset(&both, SIGWINCH);
+  sigprocmask(SIG_BLOCK, &both, NULL);
+  dprintf(1, "break> "); Patient();
   dprintf(1, "interrupts %d\n", interrupts);
-  dprintf(1, "size> "); Line();
+  dprintf(1, "size> "); Patient();
   ioctl(0, TIOCGWINSZ, &size);
   dprintf(1, "sizes %d, %d lines of %d\n", sizes, size.ws_row, size.ws_col);
+  sigprocmask(SIG_UNBLOCK, &both, NULL);
+  // A read ends too.  Only here can nobody know when it has begun, so Ctrl+C comes until it has ended.
+  struct termios quiet = was;
+  quiet.c_lflag &= ~ECHO;
+  tcsetattr(0, TCSANOW, &quiet);
+  dprintf(1, "read> ");
+  char text[16];
+  const long n = read(0, text, sizeof text);
+  const int error = errno;
+  signal(SIGINT, SIG_IGN);
+  dprintf(1, "%ld %s\n", n, strerror(error));
+  dprintf(1, "past> "); Line();  // (one more Ctrl+C may have come before this)
+  tcsetattr(0, TCSANOW, &was);
   signal(SIGINT, SIG_DFL);
 
   signal(SIGTTOU, SIG_IGN);
@@ -163,6 +190,17 @@ static void Until(int fd, const char* words) {
   seen = strstr(all + seen, words) - all + strlen(words);
 }
 
+static void Type(int fd, const char* words);
+
+// Types it until something comes.
+static void Insist(int fd, const char* words) {
+  struct pollfd p = {fd, POLLIN, 0};
+  for (int i = 0; i < 100; i++) {
+    Type(fd, words);
+    if (poll(&p, 1, 100) > 0) return;
+  }
+}
+
 static void Type(int fd, const char* words) {
   if (write(fd, words, strlen(words)) != (long)strlen(words)) printf("write: %s\n", strerror(errno));
 }
@@ -203,12 +241,12 @@ int main(int argc, char** argv) {
   Until(fd, "4> "); Type(fd, "\004");
   Until(fd, "5> "); Type(fd, "a\026\003b\002\r");
   Until(fd, "raw> "); Type(fd, "\033[A\r\003");
-  // A signal that comes between the words and the read does not end the read, here or with Linux:
-  // both wait until the shell surely reads.
-  Until(fd, "break> "); usleep(400000); Type(fd, "lost\003");
-  Until(fd, "size> "); usleep(400000);
+  Until(fd, "break> "); Type(fd, "lost\003");
+  Until(fd, "size> ");
   size.ws_row = 30; size.ws_col = 100;
   ioctl(fd, TIOCSWINSZ, &size);
+  Until(fd, "read> "); Insist(fd, "\003");
+  Until(fd, "past> "); Type(fd, "ok\r");
   Until(fd, "a> "); Type(fd, "\032");
   Until(fd, "back> "); Type(fd, "go on\r");
   Until(fd, "]"); Until(fd, "\n"); Type(fd, "job reads\r");

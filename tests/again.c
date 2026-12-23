@@ -11,6 +11,8 @@
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/epoll.h>
+#include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
@@ -31,11 +33,23 @@ static void Use(int signal, void (*f)(int), int flags) {
 
 static void Sleep(int ms) { usleep(ms * 1000); }
 
-// Twice a signal while the other thread waits, and then what it waits for.
+// Signals while the other thread waits, and then what it waits for.  When that thread is really in its call
+// nobody can tell from outside.  So a call that goes on gets the second signal once the first was heard; and one
+// that ends gets them again and again until it has ended.
+static volatile sig_atomic_t g_ends, g_over;
 static void* Disturb(void* signal) {
+  const int s = (int)(long)signal;
+  if (g_ends) {
+    while (!g_over) {
+      Sleep(50);
+      if (!g_over) pthread_kill(g_main, s);
+    }
+    return NULL;
+  }
   for (int i = 0; i < 2; i++) {
     Sleep(200);
-    pthread_kill(g_main, (int)(long)signal);
+    pthread_kill(g_main, s);
+    while (g_first + g_second <= i) Sleep(5);
   }
   Sleep(200);
   g_word = 1;
@@ -51,9 +65,17 @@ static void Tell(const char* what, long result) {
   g_first = g_second = 0;
 }
 
-static pthread_t Start(int signal) {
+static void Ends(const char* what, long result) {
+  const int error = errno;
+  g_over = 1;
+  printf("%s: %s, signals: %d\n", what, result < 0 ? strerror(error) : "it did not", g_first + g_second > 0);
+}
+
+static pthread_t Start(int signal, int ends) {
   pthread_t t;
   g_word = 0;
+  g_ends = ends;
+  g_over = 0;
   pthread_create(&t, NULL, Disturb, (void*)(long)signal);
   return t;
 }
@@ -74,34 +96,76 @@ int main(void) {
   Use(SIGUSR2, OnSecond, 0);
   char text[16];
 
-  pthread_t t = Start(SIGUSR1);
+  pthread_t t = Start(SIGUSR1, 0);
   Tell("read, goes on", read(g_pipe[0], text, sizeof text));
   End(t);
-  t = Start(SIGUSR2);
-  Tell("read, ends", read(g_pipe[0], text, sizeof text));
+  t = Start(SIGUSR2, 1);
+  Ends("read, ends", read(g_pipe[0], text, sizeof text));
   End(t);
 
-  t = Start(SIGUSR1);
+  t = Start(SIGUSR1, 0);
   Tell("futex, goes on", syscall(SYS_futex, &g_word, FUTEX_WAIT_PRIVATE, 0, NULL, NULL, 0));
   End(t);
-  t = Start(SIGUSR1);
+  t = Start(SIGUSR1, 1);
   const struct timespec long_time = {20, 0};
-  Tell("futex with a time, ends", syscall(SYS_futex, &g_word, FUTEX_WAIT_PRIVATE, 0, &long_time, NULL, 0));
+  Ends("futex with a time, ends", syscall(SYS_futex, &g_word, FUTEX_WAIT_PRIVATE, 0, &long_time, NULL, 0));
   End(t);
 
-  t = Start(SIGUSR1);
+  t = Start(SIGUSR1, 1);
   struct pollfd one = {.fd = g_pipe[0], .events = POLLIN};
-  Tell("poll, ends", poll(&one, 1, 20000));
+  Ends("poll, ends", poll(&one, 1, 20000));
   End(t);
 
   int two[2];
   socketpair(AF_UNIX, SOCK_STREAM, 0, two);
   const int kept = g_pipe[1];
   g_pipe[1] = two[1];
-  t = Start(SIGUSR1);
+  t = Start(SIGUSR1, 0);
   Tell("recv, goes on", recv(two[0], text, sizeof text, 0));
   End(t);
   g_pipe[1] = kept;
+
+  // A mask for the time of the wait only: the signal that is there already ends it, and stays blocked before and after.
+  sigset_t none, usr1, now;
+  sigemptyset(&none);
+  sigemptyset(&usr1);
+  sigaddset(&usr1, SIGUSR1);
+  sigprocmask(SIG_BLOCK, &usr1, NULL);
+  const struct timespec at_once = {0, 0}, soon = {0, 50000000};
+  struct epoll_event event;
+  const int epoll = epoll_create1(0);
+  for (int i = 0; i < 4; i++) {
+    raise(SIGUSR1);
+    g_first = 0;
+    errno = 0;
+    const long n = i == 0 ? ppoll(NULL, 0, NULL, &none) : i == 1 ? pselect(0, NULL, NULL, NULL, NULL, &none)
+        : i == 2 ? epoll_pwait(epoll, &event, 1, -1, &none) : ppoll(NULL, 0, &at_once, &none);
+    const int error = errno;
+    sigprocmask(SIG_SETMASK, NULL, &now);
+    printf("masked %d: %ld %s, %d signals, blocked again: %d\n", i, n, strerror(error), g_first, sigismember(&now, SIGUSR1));
+  }
+  raise(SIGUSR1);
+  g_first = 0;
+  printf("without a mask: %d, %d signals\n", ppoll(NULL, 0, &soon, NULL), g_first);
+  sigprocmask(SIG_UNBLOCK, &usr1, NULL);
+  printf("and then %d\n", g_first);
+  g_first = 0;
+
+  // select
+  int ends[2];
+  if (pipe(ends)) return 1;
+  for (int i = 0; i < 3; i++) {
+    fd_set in, out;
+    FD_ZERO(&in);
+    FD_ZERO(&out);
+    FD_SET(ends[0], &in);
+    if (i == 1) FD_SET(ends[1], &out);
+    struct timeval time = {0, 50000};
+    const int n = select(ends[1] + 1, &in, &out, NULL, &time);
+    printf("select %d: %d, in %d, out %d, time left %d\n", i, n, FD_ISSET(ends[0], &in) != 0, FD_ISSET(ends[1], &out) != 0,
+           time.tv_sec || time.tv_usec);
+    if (i == 1 && write(ends[1], "x", 1) != 1) return 1;
+  }
 
   // Nobody reads any more.
   int dead[2];

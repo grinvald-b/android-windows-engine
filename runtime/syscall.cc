@@ -175,9 +175,51 @@ int64_t Poll(Thread* t, uint64_t list, uint64_t count, uint64_t deadline) {
       p[i].revents = f ? static_cast<short>(f->Poll(p[i].events)) : 0x20;
       ready += p[i].revents != 0;
     }
-    const uint64_t now = Nanoseconds(1);
-    if (ready || now >= deadline) return ready;
-    if (t->pending & ~t->signal_mask) return -kEINTR;
+    if (ready) return ready;
+    if (t->pending & ~t->signal_mask) return -kEINTR;  // (also if it should not wait at all, as Linux does)
+    if (Nanoseconds(1) >= deadline) return 0;
+    WaitForFileChange(seen, deadline);
+  }
+}
+
+// select: three sets of bits instead of a list, which tell what came in the end.
+int64_t Select(Thread* t, int count, const uint64_t (&at)[3], uint64_t deadline) {
+  constexpr int kMost = 65536, kWanted[] = {1, 4, 2}, kCome[] = {0x59, 0x0C, 2};  // IN ERR HUP RDNORM, OUT ERR, PRI
+  if (count < 0) return -kEINVAL;
+  count = std::min(count, kMost);
+  const size_t words = (static_cast<size_t>(count) + 63) / 64;
+  std::vector<uint64_t> wanted[3];
+  for (int i = 0; i < 3; i++) {
+    if (at[i] == 0) continue;
+    if (!Usable(at[i], words * 8, kProtRead | kProtWrite)) return -kEFAULT;
+    wanted[i].assign(reinterpret_cast<uint64_t*>(at[i]), reinterpret_cast<uint64_t*>(at[i]) + words);
+  }
+  const auto in = [](const std::vector<uint64_t>& set, int fd) { return !set.empty() && (set[fd / 64] >> fd % 64 & 1); };
+  for (;;) {
+    const uint32_t seen = FileChanges();
+    int ready = 0;
+    std::vector<uint64_t> come[3];
+    for (auto& set : come) set.assign(words, 0);
+    for (int fd = 0; fd < count; fd++) {
+      int events = 0;
+      for (int i = 0; i < 3; i++) events |= in(wanted[i], fd) ? kWanted[i] : 0;
+      if (events == 0) continue;
+      FileRef f = GetFile(fd);
+      if (f == nullptr) return -kEBADF;
+      const int now = f->Poll(events);
+      for (int i = 0; i < 3; i++) {
+        if (!in(wanted[i], fd) || !(now & kCome[i])) continue;
+        come[i][fd / 64] |= 1ull << fd % 64;
+        ready++;
+      }
+    }
+    if (ready == 0 && (t->pending & ~t->signal_mask)) return -kEINTR;
+    if (ready || Nanoseconds(1) >= deadline) {
+      for (int i = 0; i < 3; i++) {
+        if (at[i]) memcpy(reinterpret_cast<void*>(at[i]), come[i].data(), words * 8);
+      }
+      return ready;
+    }
     WaitForFileChange(seen, deadline);
   }
 }
@@ -332,6 +374,22 @@ int64_t Dispatch(Thread* t) {
       int64_t ts[2];
       if (c != 0 && !ReadGuest(c, &ts)) return -kEFAULT;
       return Poll(t, a, b, c ? Nanoseconds(1) + ts[0] * 1000000000ull + ts[1] : UINT64_MAX);
+    }
+    case 23:     // select, with microseconds
+    case 270: {  // pselect6
+      int64_t ts[2] = {};
+      if (e != 0 && !ReadGuest(e, &ts)) return -kEFAULT;
+      const int64_t unit = r.rax == 23 ? 1000 : 1;
+      if (ts[0] < 0 || ts[1] < 0 || ts[1] >= 1000000000 / unit) return -kEINVAL;
+      const uint64_t now = Nanoseconds(1), deadline = e ? now + ts[0] * 1000000000ull + ts[1] * unit : UINT64_MAX;
+      const int64_t result = Select(t, static_cast<int>(a), {b, c, d}, deadline);
+      if (e != 0) {  // how much of the time is left
+        const uint64_t then = Nanoseconds(1), left = then < deadline ? deadline - then : 0;
+        ts[0] = left / 1000000000;
+        ts[1] = left % 1000000000 / unit;
+        WriteGuest(e, ts);
+      }
+      return result;
     }
     case 8:
       file = GetFile(fd);
@@ -744,6 +802,31 @@ bool Writes(uint64_t call, const Regs& r) {
   return call == 1 || call == 20 || call == 40 || call == 275;  // write, writev, sendfile, splice
 }
 
+// ppoll, pselect6 and epoll_pwait have another mask while they wait, so that no signal is lost between a look at
+// what it did and the wait.  A handler returns to the mask from before.  Nothing if there is no such mask.
+bool OtherMask(Thread* t, uint64_t call, const Regs& r, int64_t* error) {
+  uint64_t at = call == 271 ? r.r10 : call == 281 ? r.r8 : 0, size = call == 271 ? r.r8 : call == 281 ? r.r9 : 0;
+  if (call == 270 && r.r9 != 0) {
+    uint64_t both[2];
+    if (!ReadGuest(r.r9, &both)) return *error = -kEFAULT, false;
+    at = both[0];
+    size = both[1];
+  }
+  uint64_t mask;
+  if (at == 0) return false;
+  if (size != 8) return *error = -kEINVAL, false;
+  if (!ReadGuest(at, &mask)) return *error = -kEFAULT, false;
+  t->mask_after = t->signal_mask;
+  t->signal_mask = mask & ~(1ull << 8 | 1ull << 18);  // (SIGKILL and SIGSTOP)
+  t->suspended = true;
+  return true;
+}
+
+void OwnMask(Thread* t) {
+  if (t->suspended) t->signal_mask = t->mask_after;
+  t->suspended = false;
+}
+
 }  // namespace
 
 void HandleSyscall(Thread* t) {
@@ -751,7 +834,10 @@ void HandleSyscall(Thread* t) {
   uint64_t number = t->r.rax;
   Regs before = t->r;
 again:
-  int64_t result = Dispatch(t);
+  int64_t result = 0;
+  const bool masked = OtherMask(t, number, before, &result);
+  if (result == 0) result = Dispatch(t);
+  if (masked && result != -kEINTR) OwnMask(t);
   if (number == 15 && t->interrupted != 0) {  // back from a handler, to the call that it interrupted
     number = t->interrupted - 1;
     t->interrupted = 0;
@@ -780,6 +866,7 @@ again:
     const Child* child = t->child;
     t->interrupted = result == -kEINTR && GoesOn(number, before) ? number + 1 : 0;
     DeliverPending(t);
+    if (masked) OwnMask(t);  // (if no handler ran)
     // No handler ran, and the program goes on with what it waited for.
     if (t->interrupted != 0 && t->r.rip == rip && t->r.rsp == rsp && t->child == child) {
       t->interrupted = 0;
@@ -787,5 +874,6 @@ again:
       goto again;
     }
   }
+  if (masked) OwnMask(t);
   GoesOut(t);
 }

@@ -286,13 +286,13 @@ int main() {
     return sp;
   };
   std::vector<uint64_t> argv, envp;
-  std::string words;  // one after the other, as in Linux
+  std::string line;  // one after the other, as in Linux
   for (const std::string& s : arguments) {
-    argv.push_back(words.size());
-    words += s + '\0';
+    argv.push_back(line.size());
+    line += s + '\0';
   }
-  g_words_start = push(words.data(), words.size());
-  g_words_end = g_words_start + words.size();
+  g_words_start = push(line.data(), line.size());
+  g_words_end = g_words_start + line.size();
   for (uint64_t& at : argv) at += g_words_start;
   for (const std::string& s : environment) envp.push_back(push(s.c_str(), s.size() + 1));
   const uint64_t platform = push("x86_64", 7), name = push(g_program.c_str(), g_program.size() + 1);
