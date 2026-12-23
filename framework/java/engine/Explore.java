@@ -206,22 +206,27 @@ final class Explore {
     /** The middle of what says just this in the window in front, or null. */
     static int[] find(String words) {
         int[] found = null;
-        for (View v : (List<View>) WindowManagerGlobal.getInstance().getWindowViews()) {
-            if (v.isShown() && v.getWidth() > 0) found = find(v, words);
+        // (A page may have the name of its button.)
+        for (boolean button : new boolean[] {true, false}) {
+            for (View v : (List<View>) WindowManagerGlobal.getInstance().getWindowViews()) {
+                int[] here = v.isShown() && v.getWidth() > 0 ? find(v, words, button) : null;
+                if (here != null) found = here;
+            }
+            if (found != null) break;
         }
         return found;
     }
 
-    private static int[] find(View v, String words) {
+    private static int[] find(View v, String words, boolean button) {
         if (!v.isShown()) return null;
-        if (v instanceof TextView && words.contentEquals(((TextView) v).getText())) {
+        if (v instanceof TextView && (!button || v.isClickable()) && words.contentEquals(((TextView) v).getText())) {
             int[] at = new int[2];
             v.getLocationOnScreen(at);
             return new int[] {at[0] + v.getWidth() / 2, at[1] + v.getHeight() / 2};
         }
         int[] found = null;
         for (int i = 0; v instanceof ViewGroup && found == null && i < ((ViewGroup) v).getChildCount(); i++) {
-            found = find(((ViewGroup) v).getChildAt(i), words);
+            found = find(((ViewGroup) v).getChildAt(i), words, button);
         }
         return found;
     }

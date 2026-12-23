@@ -264,6 +264,7 @@ final class Activities {
     /** The app is open, and somebody opens it once more. */
     static void asked(Intent intent) {
         if (intent == null || intent.hasCategory(Intent.CATEGORY_LAUNCHER)) return;  // it is in front, and that is all
+        if (Installer.answered(intent)) return;
         Main.post(() -> sThis.start(null, intent, null, null, null, -1));
     }
 
@@ -306,6 +307,11 @@ final class Activities {
                             .putExtra(PackageManager.EXTRA_REQUEST_PERMISSIONS_NAMES, names)
                             .putExtra(PackageManager.EXTRA_REQUEST_PERMISSIONS_RESULTS, results))));
             return ActivityManager.START_SUCCESS;
+        }
+        if (action.equals(Installer.INSTALLED) && mPackages.mPackage.packageName.equals("engine.home")) {
+            // For the app that wanted it, if it is still there.
+            String to = intent.getPackage();
+            return Shell.running(to) && Shell.app(to, intent) ? ActivityManager.START_SUCCESS : ActivityManager.START_INTENT_NOT_RESOLVED;
         }
         if (Library.open(intent, code -> Main.post(() -> giveResult(caller, who, request, code, null)))
                 || Installer.sThis.open(intent, results -> giveResult(caller, who, request, results, null))) {

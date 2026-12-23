@@ -108,6 +108,10 @@ final class Store {
     }
 
     static synchronized void set(String table, String name, String value) {
+        if (Shell.boxed()) {
+            Shell.setting(table, name, value);  // (load() sees that the file is another one)
+            return;
+        }
         load();
         if (value == null) {
             sTables.computeIfAbsent(table, t -> new TreeMap<>()).remove(name);
@@ -118,13 +122,23 @@ final class Store {
         if (name.equals("font_scale")) Activities.configure();
     }
 
+    /** As Android: apps change settings only if the person allowed it, and there is no page here for that. */
+    private static void mayChange(String table) {
+        android.content.pm.ApplicationInfo app = Packages.sThis.mApp;
+        if ((app.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0) return;
+        throw new SecurityException(table.equals("system") ? app.packageName + " was not granted this permission: android.permission.WRITE_SETTINGS."
+                : "Permission denial: writing to settings requires:android.permission.WRITE_SECURE_SETTINGS");
+    }
+
     /** GET_system, PUT_global, DELETE_secure, LIST_config and so on. */
     Bundle call(AttributionSource who, String authority, String method, String name, Bundle extras) {
         Bundle result = new Bundle();
         int line = method.indexOf('_');
         if (line < 0) return result;
         String table = method.substring(line + 1);
-        switch (method.substring(0, line)) {
+        String what = method.substring(0, line);
+        if (what.equals("PUT") || what.equals("DELETE")) mayChange(table);
+        switch (what) {
             case "GET":
                 result.putString("value", get(table, name));
                 break;

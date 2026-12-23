@@ -39,6 +39,11 @@ final class Look {
     }
 
     void setNightMode(int mode) {
+        if ((Packages.sThis.mApp.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0) {
+            // As on a phone that keeps it for its settings.  (Apps have setApplicationNightMode for themselves.)
+            Main.step("the app may not change night mode for all");
+            return;
+        }
         Store.set("secure", "ui_night_mode", String.valueOf(mode));
         Activities.configure();
     }

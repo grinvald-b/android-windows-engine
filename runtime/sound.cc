@@ -235,6 +235,45 @@ class MicrophoneFile : public File {
   size_t at_ = 0;
 };
 
+// In a box: the process outside listens, and sends what it hears.  First 0, or an error.
+class LentMicrophone : public File {
+ public:
+  ~LentMicrophone() override {
+    if (pipe_ != INVALID_HANDLE_VALUE) CloseHandle(pipe_);
+  }
+
+  int Start(const std::string& name) {
+    pipe_ = CallOutside({"microphone", name});
+    int32_t error = kEIO;
+    if (pipe_ == INVALID_HANDLE_VALUE || !ReadAll(pipe_, &error, sizeof error)) return kEIO;
+    return error;
+  }
+
+  int64_t Read(void* data, uint64_t size, int64_t) override {
+    Waits waits;
+    return ReadAll(pipe_, data, size) ? static_cast<int64_t>(size) : -kEIO;
+  }
+
+  int64_t Write(const void*, uint64_t, int64_t) override { return -kEINVAL; }
+
+  int64_t GetStat(Stat* out) override {
+    *out = {};
+    out->ino = 7;
+    out->nlink = 1;
+    out->mode = 0020444;
+    out->rdev = 0x0A00 | 205;
+    out->blksize = 4096;
+    return 0;
+  }
+
+ private:
+  HANDLE pipe_ = INVALID_HANDLE_VALUE;
+};
+
+bool Understand(const std::string& name, unsigned* rate, unsigned* channels) {
+  return sscanf(name.c_str(), "%u-%u", rate, channels) == 2 && *rate >= 4000 && *rate <= 384000 && *channels >= 1 && *channels <= 2;
+}
+
 }  // namespace
 
 FileRef NewSound() {
@@ -243,11 +282,28 @@ FileRef NewSound() {
 }
 
 FileRef NewMicrophone(const std::string& name) {
-  unsigned rate = 0, channels = 0;
-  if (sscanf(name.c_str(), "%u-%u", &rate, &channels) != 2 || rate < 4000 || rate > 384000 || channels < 1 ||
-      channels > 2) {
-    return nullptr;
+  if (Boxed()) {
+    auto lent = std::make_shared<LentMicrophone>();
+    const int error = lent->Start(name);
+    if (error) Log("no microphone from outside: error %d", error);
+    return error ? nullptr : lent;
   }
+  unsigned rate = 0, channels = 0;
+  if (!Understand(name, &rate, &channels)) return nullptr;
   auto file = std::make_shared<MicrophoneFile>(rate, channels);
   return file->Start() ? file : nullptr;
+}
+
+// Outside of a box.  It ends when the app closes its side.
+void LendMicrophone(const std::string& name, HANDLE connection) {
+  unsigned rate = 0, channels = 0;
+  int32_t error = !Understand(name, &rate, &channels) ? kEINVAL : !MayUse("microphone") ? kEACCES : 0;
+  MicrophoneFile file(rate, channels);
+  if (!error && !file.Start()) error = kENODEV;
+  std::vector<uint8_t> part(static_cast<size_t>(rate / 100 * channels) * 4);
+  if (!WriteAll(connection, &error, sizeof error) || error) return;
+  while (file.Read(part.data(), part.size(), 0) == static_cast<int64_t>(part.size()) && WriteAll(connection, part.data(), part.size())) {
+    // The person may take it back while the app listens.
+    if (!MayUse("microphone")) return;
+  }
 }

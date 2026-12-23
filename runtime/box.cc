@@ -7,14 +7,18 @@
 //
 // The first process of an app starts itself once more inside the box and stays outside of
 // it, to do there for the app what Windows lets no box do: show the dialog that chooses a
-// file, open another app or a page, the picture next to the clock, the camera, and files of the person
-// in the folders of mounts.txt and those that were chosen.  Everybody inside the box may
-// ask, also native code of the app, so each question is checked here as if a stranger asked.
+// file, open another app or a page, the picture next to the clock, the camera, the microphone, the
+// question what the app may do, and files of the person in the folders of mounts.txt and those
+// that were chosen.  Everybody inside the box may ask, also native code of the app, so each
+// question is checked here as if a stranger asked.
 //
 // What a box may touch says the access list of each folder:
-//   the Android folder, the program    to read, for all boxes
-//   data, storage                      to change, for all boxes; so apps share what they do on a phone
-//   kPrivate, a folder for each app    to change, for the box of that app only
+//   the Android folder, the program    to read, for all boxes: also the code of other apps, what the
+//                                      person allows, and the settings
+//   kShared                            to change, for all boxes; so apps share what they do on a phone
+//   kPrivate, a folder for each app    to change, for the box of that app only, and nobody else sees it
+//   /data/app-lib, and where the machine code of an app is kept (oat beside its APK)
+//                                      to change, for the box of that app only
 
 #include "engine.h"
 
@@ -29,8 +33,9 @@ namespace {
 // Folders with a folder for each app in it.
 const char* const kPrivate[] = {"/data/data", "/data/user/0", "/data/user_de/0", "/data/system/keys", "/data/system/boxes",
                                 "/storage/emulated/0/Android/data", "/storage/emulated/0/Android/obb"};
+const char* const kShared[] = {"/storage", "/data/sent", "/data/system/media", "/data/system/accounts"};
 constexpr wchar_t kPipeVariable[] = L"ENGINE_BOX";
-constexpr char kForm[] = "1";  // of the access lists; another number and they are made anew
+constexpr char kForm[] = "2";  // of the access lists; another number and they are made anew
 
 std::wstring g_pipe;  // where the box asks; empty outside of one
 HANDLE g_job;
@@ -89,7 +94,8 @@ bool Identify(const std::string& app, Identities* out) {
   }
   if (!(out->all = Capability(Phone()))) return false;
   out->capabilities.push_back({out->all, SE_GROUP_ENABLED});
-  for (const wchar_t* one : {L"internetClient", L"internetClientServer", L"privateNetworkClientServer", L"microphone", L"webcam"}) {
+  // (No microphone and no camera: those the process outside lends, once the person allowed it.)
+  for (const wchar_t* one : {L"internetClient", L"internetClientServer", L"privateNetworkClientServer"}) {
     if (PSID sid = Capability(one)) out->capabilities.push_back({sid, SE_GROUP_ENABLED});
   }
   return true;
@@ -170,6 +176,31 @@ bool MakeFolder(const std::wstring& place) {
   return CreateDirectoryW(place.c_str(), nullptr) || GetLastError() == ERROR_ALREADY_EXISTS;
 }
 
+// With all folders above it, in the Android folder.  Empty: it is a link to another place there.
+std::wstring FolderOf(const std::string& path) {
+  Stat s;
+  const std::wstring place = PlaceOf(path);
+  if (StatPath(-100, path, false, &s) == 0 && (s.mode & 0170000) == 0120000) return L"";
+  for (size_t at = HostRoot().size() + 1; at < place.size(); at++) {
+    if (place[at] == L'\\') MakeFolder(place.substr(0, at));
+  }
+  if (!MakeFolder(place)) Log("no box: the folder %ls: error %lu", place.c_str(), GetLastError());
+  return place;
+}
+
+// Android's number for each app comes from this one (Store.java), which boxes only read.
+void MakeNumber() {
+  const std::wstring place = HostRoot() + L"\\data\\system\\number";
+  uint8_t random[32];
+  FileRef source;
+  if (OpenPath(-100, "/dev/urandom", 0, 0, &source) != 0 || source->Read(random, sizeof random, 0) != sizeof random) return;
+  HANDLE h = CreateFileW(place.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, 0, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return;  // (there is one)
+  DWORD n;
+  WriteFile(h, random, sizeof random, &n, nullptr);
+  CloseHandle(h);
+}
+
 std::wstring ProgramFolder() {
   wchar_t own[32768];
   const std::wstring program(own, GetModuleFileNameW(nullptr, own, 32768));
@@ -190,19 +221,20 @@ bool OpenFolders(const Identities& who) {
   }
   const uint64_t began = Nanoseconds(1);
   MakeFolder(root + L"\\data\\system");
-  if (!Allow(ProgramFolder(), who.all, kLook, kBelow) || !Allow(root, who.all, kLook, kBelow)) return false;
-  for (const wchar_t* shared : {L"\\data", L"\\storage"}) {
-    MakeFolder(root + shared);
-    if (!Allow(root + shared, who.all, kChange, kBelow)) return false;
+  MakeNumber();
+  // (All boxes could change "data" once, so it needs its own list and not only that of the root.)
+  if (!Allow(ProgramFolder(), who.all, kLook, kBelow) || !Allow(root, who.all, kLook, kBelow) ||
+      !Allow(root + L"\\data", who.all, kLook, kBelow)) {
+    return false;
   }
+  for (const char* one : kShared) {
+    const std::wstring place = FolderOf(one);
+    if (!place.empty() && !Allow(place, who.all, kChange, kBelow)) return false;
+  }
+  for (const char* one : {"/data/app", "/data/app-lib", "/data/system/permissions"}) FolderOf(one);
   for (const char* one : kPrivate) {
-    Stat s;
-    const std::wstring place = PlaceOf(one);
-    if (StatPath(-100, one, false, &s) == 0 && (s.mode & 0170000) == 0120000) continue;  // a link to one of the others
-    for (size_t at = root.size() + 1; at < place.size(); at++) {
-      if (place[at] == L'\\') MakeFolder(place.substr(0, at));
-    }
-    if (!MakeFolder(place) || !Allow(place, who.all, kLook, NO_INHERITANCE, true)) return false;
+    const std::wstring place = FolderOf(one);  // (or empty: a link to one of the others)
+    if (!place.empty() && !Allow(place, who.all, kLook, NO_INHERITANCE, true)) return false;
   }
   h = CreateFileW(note.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
   if (h == INVALID_HANDLE_VALUE) return false;
@@ -228,9 +260,18 @@ bool OwnFolders(const Identities& who, const std::string& app) {
       }
     }
   }
-  // Its own code, which is compiled there.
-  const std::wstring code = PlaceOf("/data/app/" + app);
-  return GetFileAttributesW(code.c_str()) == INVALID_FILE_ATTRIBUTES || Allowed(code, who.app) || Allow(code, who.app, kChange, kBelow);
+  std::vector<std::string> code = {"/data/app-lib/" + app};
+  FileRef file;
+  char now[64];  // the version in use (Installed.java)
+  if (OpenPath(-100, "/data/app/" + app + "/current", 0, 0, &file) == 0) {
+    const int64_t n = file->Read(now, sizeof now, 0);
+    if (n > 0 && n < static_cast<int64_t>(sizeof now)) code.push_back("/data/app/" + app + "/" + std::string(now, n) + "/oat");
+  }
+  for (const std::string& one : code) {
+    const std::wstring place = PlaceOf(one);
+    if (!MakeFolder(place) || (!Allowed(place, who.app) && !Allow(place, who.app, kChange, kBelow))) return false;
+  }
+  return true;
 }
 
 // ---------------------------------------------------------------- questions
@@ -355,6 +396,8 @@ DWORD WINAPI Serve(void* connection) {
   }
   if (good && words[0] == "camera" && words.size() == 2) {
     LendCamera(words[1], pipe);
+  } else if (good && words[0] == "microphone" && words.size() == 2) {
+    LendMicrophone(words[1], pipe);
   } else if (good) {
     Reply r = {};
     std::string answer;

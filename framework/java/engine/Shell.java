@@ -63,6 +63,50 @@ final class Shell {
         send("threads");
     }
 
+    private static Boolean sBoxed;
+
+    /**
+     * Whether this process is in a box (runtime/box.cc): it reads what all apps share, the
+     * code of other apps, what the person allows and the settings, and changes only its own.
+     */
+    static synchronized boolean boxed() {
+        if (sBoxed == null) sBoxed = quiet("boxed");
+        return sBoxed;
+    }
+
+    /** From a box: the process outside asks the person.  Returns once there is an answer, which is then in the file. */
+    static void allow(String group, boolean hebrew, String label) {
+        quiet("allow", group, hebrew ? "iw" : "en", label.replace('\0', ' '));
+    }
+
+    /** From a box: one of the few settings that every app may change. */
+    static boolean setting(String table, String name, String value) {
+        return send("setting", table, name, value == null ? "" : value);
+    }
+
+    /** As send(), for what may well be refused. */
+    private static boolean quiet(String... words) {
+        byte[] bytes = String.join("\0", words).getBytes(StandardCharsets.UTF_8);
+        try {
+            FileDescriptor shell = Os.open("/dev/engine/shell", OsConstants.O_WRONLY, 0);
+            try {
+                return Os.write(shell, bytes, 0, bytes.length) == bytes.length;
+            } finally {
+                Os.close(shell);
+            }
+        } catch (Exception e) {
+            Main.step(words[0] + (words.length > 1 ? " " + words[1] : "") + ": " + e.getMessage());
+            return false;
+        }
+    }
+
+    /** Where the engine writes down what only this app needs. */
+    static java.io.File own(String file) {
+        java.io.File folder = new java.io.File("/data/system/boxes", Packages.sThis.mPackage.packageName);
+        folder.mkdirs();
+        return new java.io.File(folder, file);
+    }
+
     /** Whether an app is open in another process. */
     static boolean running(String name) {
         byte[] bytes = ("running\0" + name).getBytes(StandardCharsets.UTF_8);
@@ -127,10 +171,10 @@ final class Shell {
 
     /** The app stopped: it is written down, and the person is asked whether to open the app again. */
     static void crashed(Throwable error) {
-        try (java.io.PrintStream out = new java.io.PrintStream("/data/system/last_crash.txt", "UTF-8")) {
+        try (java.io.PrintStream out = new java.io.PrintStream(own("last_crash.txt"), "UTF-8")) {
             out.println(new java.util.Date());
             error.printStackTrace(out);
-        } catch (java.io.IOException e) {
+        } catch (java.io.IOException | RuntimeException e) {  // (or it is not known yet which app this is)
             System.err.println("engine: the crash is not written down: " + e);
         }
         send("crashed");

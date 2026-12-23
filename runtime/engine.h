@@ -317,6 +317,7 @@ FileRef NewCamera(const std::string& name);  // camera.cc: "s" is their list, "s
 // For an app in a box, on a connection to it: what "s" and "s-there" say, and the pictures of a camera until it has enough.
 std::string CameraLines(const std::string& name);
 void LendCamera(const std::string& name, HANDLE connection);
+void LendMicrophone(const std::string& name, HANDLE connection);
 bool HasGl();
 std::string GlName(uint64_t address);             // the function of OpenGL ES that this may be in
 // box.cc: each app in an AppContainer of Windows, and a process outside that helps it

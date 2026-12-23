@@ -13,6 +13,10 @@
 //   file <path>               shows a file of /data/sent with its program in Windows
 //   crash <package> <title> <text>   what to say if this process crashes
 //   crashed                  says it, and opens the app again if the person wants that
+//   boxed                    whether this process is in a box (box.cc)
+//   allow <group> <language> <label>  in a box: the process outside asks the person whether the app may
+//                            use the camera and so on, and writes the answer down
+//   setting <table> <name> <value>    in a box: one of the few settings that every app may change
 // framework/java/engine/Shell.java is the other side.
 //
 // /dev/engine/clipboard: reading gives the text that Windows holds.  One write is a
@@ -25,6 +29,7 @@
 
 #include <algorithm>
 #include <deque>
+#include <map>
 
 namespace {
 
@@ -452,6 +457,12 @@ class Shell : public File {
       if (Boxed()) AllowSetForegroundWindow(ASFW_ANY);
       result = Boxed() ? AskOutside(request) : Outside(request);
     }
+    if (request[0] == "boxed") result = Boxed() ? 0 : -kENOENT;
+    if ((request[0] == "allow" || request[0] == "setting") && Boxed()) {
+      AllowSetForegroundWindow(ASFW_ANY);
+      Waits waits;
+      result = AskOutside(request);
+    }
     if (request[0] == "forget" && request.size() == 2 && !Boxed()) result = ForgetBox(request[1]) ? 0 : -kEIO;
     if (request[0] == "crash" && request.size() == 4) {
       Lock lock(&g_lock);
@@ -666,6 +677,8 @@ namespace {
 struct CrashNote {
   std::wstring title, words;  // what happened, an empty line, and the question
   int answer;
+  const wchar_t *yes = nullptr, *no = nullptr;  // on the buttons
+  HWND owner = nullptr;
 };
 
 DWORD WINAPI Ask(void* arg) {
@@ -673,12 +686,14 @@ DWORD WINAPI Ask(void* arg) {
   const bool hebrew = std::any_of(q->words.begin(), q->words.end(), [](wchar_t c) { return c >= 0x5D0 && c <= 0x5EA; });
   const size_t gap = q->words.find(L"\n\n");
   const std::wstring first = q->words.substr(0, gap), second = gap == std::wstring::npos ? L"" : q->words.substr(gap + 2);
-  const TASKDIALOG_BUTTON buttons[] = {{IDYES, hebrew ? L"פתיחה מחדש" : L"Open again"}, {IDNO, hebrew ? L"סגירה" : L"Close"}};
+  const TASKDIALOG_BUTTON buttons[] = {{IDYES, q->yes ? q->yes : hebrew ? L"פתיחה מחדש" : L"Open again"},
+                                       {IDNO, q->no ? q->no : hebrew ? L"סגירה" : L"Close"}};
   TASKDIALOGCONFIG c = {};
   c.cbSize = sizeof c;
   c.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | (hebrew ? TDF_RTL_LAYOUT : 0);
   c.pszWindowTitle = q->title.c_str();
-  c.pszMainIcon = TD_WARNING_ICON;
+  c.hwndParent = q->owner;
+  c.pszMainIcon = q->yes ? TD_SHIELD_ICON : TD_WARNING_ICON;
   c.pszMainInstruction = first.c_str();
   c.pszContent = second.c_str();
   c.cButtons = 2;
@@ -695,7 +710,7 @@ DWORD WINAPI Ask(void* arg) {
   const auto show = reinterpret_cast<decltype(&TaskDialogIndirect)>(
       reinterpret_cast<void*>(GetProcAddress(LoadLibraryW(L"comctl32.dll"), "TaskDialogIndirect")));
   if (show == nullptr || FAILED(show(&c, &q->answer, nullptr, nullptr))) {
-    q->answer = MessageBoxW(nullptr, q->words.c_str(), q->title.c_str(),
+    q->answer = MessageBoxW(q->owner, q->words.c_str(), q->title.c_str(),
                             MB_YESNO | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST |
                                 (hebrew ? MB_RTLREADING | MB_RIGHT : 0));
   }
@@ -721,7 +736,10 @@ void ShellCrashed() {
 }
 
 static void AskToOpenAgain(const std::string& app, const std::string& title, const std::string& words) {
-  CrashNote question = {Wide(title), Wide(words), IDNO};
+  CrashNote question;
+  question.title = Wide(title);
+  question.words = Wide(words);
+  question.answer = IDNO;
   // (In a thread of its own: this one crashed, and may have little stack left.)
   HANDLE thread = CreateThread(nullptr, 1 << 20, Ask, &question, 0, nullptr);
   if (thread == nullptr) return;
@@ -742,6 +760,123 @@ bool MayUse(const std::string& what) {
   const int64_t size = file->Read(text.data(), text.size(), 0);
   return size > 0 && ("\n" + text.substr(0, size)).find("\n" + what + "=true") != std::string::npos;
 }
+
+namespace {
+
+// What an app in a box may ask the person for.  (Permissions.java has the same words.)
+struct Group {
+  const char* name;
+  const wchar_t *hebrew, *english;
+};
+constexpr Group kGroups[] = {
+    {"location", L"לדעת איפה המחשב נמצא", L"access this device's location"},
+    {"camera", L"לצלם תמונות ולהקליט וידאו", L"take pictures and record video"},
+    {"microphone", L"להקליט קול", L"record audio"},
+    {"contacts", L"לראות את אנשי הקשר", L"access your contacts"},
+    {"calendar", L"לראות את היומן", L"access your calendar"},
+    {"phone", L"להשתמש בטלפון ובהודעות", L"use the phone and messages"},
+    {"files", L"לראות את התמונות והקבצים", L"access photos and files"},
+    {"notifications", L"לשלוח התראות", L"send you notifications"},
+    {"nearby", L"למצוא מכשירים קרובים ולהתחבר אליהם", L"find and connect to nearby devices"},
+    {"body", L"לקבל נתונים על הפעילות הגופנית", L"access your physical activity"},
+};
+
+// Another process may read the file meanwhile: it finds the old one or the new one.
+bool Replace(const std::string& path, const std::string& text) {
+  const std::wstring place = PlaceOf(path), part = place + L"." + std::to_wstring(GetCurrentProcessId());
+  HANDLE h = CreateFileW(part.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return false;
+  DWORD n = 0;
+  const bool good = WriteFile(h, text.data(), static_cast<DWORD>(text.size()), &n, nullptr) && n == text.size();
+  CloseHandle(h);
+  for (int i = 0; good && i < 20; i++) {
+    if (MoveFileExW(part.c_str(), place.c_str(), MOVEFILE_REPLACE_EXISTING)) return true;
+    Sleep(25);
+  }
+  Log("%s is not written: error %lu", path.c_str(), GetLastError());
+  DeleteFileW(part.c_str());
+  return false;
+}
+
+std::string TextOf(const std::string& path) {
+  FileRef file;
+  if (OpenPath(-100, path, 0, 0, &file) != 0) return "";
+  std::string text;
+  char part[16384];
+  for (int64_t n; (n = file->Read(part, sizeof part, text.size())) > 0;) text.append(part, n);
+  return text;
+}
+
+// The lines without those that begin so.
+std::string Without(const std::string& text, const std::string& start) {
+  std::string out;
+  for (size_t at = 0; at < text.size();) {
+    const size_t end = std::min(text.find('\n', at), text.size());
+    if (end > at && text.compare(at, start.size(), start) != 0) out += text.substr(at, end - at) + "\n";
+    at = end + 1;
+  }
+  return out;
+}
+
+int64_t Allow(const std::string& name, bool hebrew, const std::string& label) {
+  const Group* group = std::find_if(std::begin(kGroups), std::end(kGroups), [&](const Group& g) { return name == g.name; });
+  if (group == std::end(kGroups)) return -kEINVAL;
+  static SRWLOCK one = SRWLOCK_INIT;  // question at a time
+  static std::map<std::string, int> open;  // questions that got no answer
+  Lock lock(&one);
+  const std::string path = "/data/system/permissions/" + g_app;
+  const std::string before = TextOf(path);
+  const auto said = [&](const std::string& line) { return ("\n" + before).find("\n" + line + "\n") != std::string::npos; };
+  if (said(name + "=true")) return 0;
+  if (said(name + ".closed=true") || open[name] >= 3) return -kEPERM;
+  CrashNote q;
+  {
+    Lock window(&g_lock);
+    q.owner = g_window;
+  }
+  if (!q.owner) return -6;  // ENXIO
+  // The app says its own name, and so the name of its package is there too.
+  std::wstring shown;
+  for (wchar_t c : Wide(label)) {
+    if (c >= L' ' && !(c >= 0x200E && c <= 0x200F) && !(c >= 0x2028 && c <= 0x202E) && !(c >= 0x2066 && c <= 0x2069) && shown.size() < 60) shown += c;
+  }
+  shown = L"\u2068" + (shown.empty() ? Wide(g_app) : shown) + L"\u2069";
+  q.title = hebrew ? L"הרשאה" : L"Permission";
+  q.words = hebrew ? L"לאפשר לאפליקציה " + shown + L" " + group->hebrew + L"?" : L"Allow " + shown + L" to " + group->english + L"?";
+  q.words += L"\n\n\u2068" + Wide(g_app) + L"\u2069";
+  q.yes = hebrew ? L"אישור" : L"Allow";
+  q.no = hebrew ? L"לא" : L"Don't allow";
+  q.answer = 0;
+  HANDLE thread = CreateThread(nullptr, 1 << 20, Ask, &q, 0, nullptr);
+  if (!thread) return -kENOMEM;
+  WaitForSingleObject(thread, INFINITE);
+  CloseHandle(thread);
+  if (q.answer != IDYES && q.answer != IDNO) {
+    open[name]++;
+    return -kEAGAIN;
+  }
+  // The person said no twice: as on a phone, the app cannot ask any more, only the settings can.
+  const bool yes = q.answer == IDYES, closed = !yes && said(name + "=false");
+  const std::string text = Without(Without(TextOf(path), name + "="), name + ".closed=") + name + (yes ? "=true\n" : "=false\n") +
+                           (closed ? name + ".closed=true\n" : "");
+  if (!Replace(path, text)) return -kEIO;
+  return yes ? 0 : -kEPERM;
+}
+
+// The volume and the ringer.  (Store.java has the form of the file.)
+int64_t ChangeSetting(const std::string& table, const std::string& name, const std::string& value) {
+  const bool sound = table == "system" && (name.compare(0, 14, "engine_volume_") == 0 || name.compare(0, 12, "engine_mute_") == 0);
+  const bool good = name.size() < 40 && value.size() < 10 &&
+                    std::all_of(value.begin(), value.end(), [](char c) { return c >= '0' && c <= '9'; }) &&
+                    name.find_first_not_of("abcdefghijklmnopqrstuvwxyz_0123456789") == std::string::npos;
+  if (!good || (!sound && !(table == "global" && name == "mode_ringer"))) return -kEPERM;
+  static SRWLOCK one = SRWLOCK_INIT;
+  Lock lock(&one);
+  const std::string line = table + "\t" + name + "\t", path = "/data/system/settings.txt";
+  return Replace(path, Without(TextOf(path), line) + (value.empty() ? "" : line + value + "\n")) ? 0 : -kEIO;
+}
+
+}  // namespace
 
 // The process outside answers whoever is in the box, and that may be bad code: only for the
 // app of this box, and only what the person sees or what any app may do.
@@ -783,6 +918,8 @@ int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer)
     *answer = PickedLines(&paths);
     return result;
   }
+  if (what == "allow" && words.size() == 4) return Allow(words[1], words[2] == "iw", words[3]);
+  if (what == "setting" && words.size() == 4) return ChangeSetting(words[1], words[2], words[3]);
   if (what == "crashed" && words.size() == 3) {
     AskToOpenAgain(g_app, words[1], words[2]);
     return 0;

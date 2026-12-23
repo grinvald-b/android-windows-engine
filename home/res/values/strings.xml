@@ -116,6 +116,7 @@
   <string name="not_an_app">The file is damaged, or is not an Android app.</string>
   <string name="same_version">This version is installed already.</string>
   <string name="installed_version">Version %1$s is installed now. Its data stays.</string>
+  <string name="asked_by">%s wants to install it</string>
   <string name="is_installed">The app is installed.</string>
   <string name="close">Close</string>
   <string name="may_ask">The app may ask for</string>

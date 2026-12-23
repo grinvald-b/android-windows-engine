@@ -116,6 +116,7 @@
   <string name="not_an_app">הקובץ פגום, או שאינו אפליקציית אנדרואיד.</string>
   <string name="same_version">הגרסה הזאת כבר מותקנת.</string>
   <string name="installed_version">מותקנת עכשיו גרסה %1$s. הנתונים יישמרו.</string>
+  <string name="asked_by">לבקשת %s</string>
   <string name="is_installed">האפליקציה מותקנת.</string>
   <string name="close">סגירה</string>
   <string name="may_ask">האפליקציה תוכל לבקש</string>

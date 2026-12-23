@@ -29,18 +29,24 @@ import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
-/** An APK that was opened in Windows: what it is, and whether to install it. */
+/** An APK that was opened in Windows, or that another app wants to install: what it is, and whether to install it. */
 public final class InstallActivity extends Activity {
     private static final long MOST = 6L << 30;
+    private static final Pattern THEIRS = Pattern.compile("/data/system/boxes/([A-Za-z0-9_.]+)/install/([a-z0-9-]+)");
     private LinearLayout mBody, mButtons;
     private TextView mState;
     private ProgressBar mProgress;
     private File mFile, mFolder;
     private final List<File> mParts = new ArrayList<>();
     private String mName;
+    /** The app that waits for an answer, and its word for this installation. */
+    private String mFor, mWord;
+    private boolean mUpdate;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -63,12 +69,20 @@ public final class InstallActivity extends Activity {
         mFile = new File(path);
         // Only what Android.exe put there.
         boolean good = path.startsWith("/data/opened/") && !path.contains("..") && mFile.isFile();
+        // Or an app in its own folder (Installer.handOver).  It can change them at any time, so only copies count.
+        Matcher theirs = THEIRS.matcher(String.valueOf(getIntent().getStringExtra("parts")));
+        String asks = mFor = theirs.matches() ? theirs.group(1) : null;
+        mWord = asks == null ? null : theirs.group(2);
+        File[] offered = asks == null ? null : new File(theirs.group()).listFiles();
         File file = mFile, folder = mFolder = new File(getCacheDir(), "open-" + System.nanoTime());
         new Thread(() -> {
             PackageInfo info = null;
             List<File> parts = new ArrayList<>();
             try {
-                if (good) {
+                if (asks != null) {
+                    parts.addAll(take(offered, folder));
+                    info = read(parts);
+                } else if (good) {
                     parts.addAll(path.endsWith(".apk") ? List.of(file) : unpack(file, folder));
                     info = read(parts);
                 }
@@ -90,7 +104,42 @@ public final class InstallActivity extends Activity {
         }, "read").start();
     }
 
+    private static List<File> take(File[] offered, File folder) throws IOException {
+        folder.mkdirs();
+        List<File> parts = new ArrayList<>();
+        long size = 0;
+        for (File one : offered == null ? new File[0] : offered) {
+            if (!one.getName().endsWith(".apk")) continue;
+            if (!one.isFile() || parts.size() == 500) throw new IOException("a strange file: " + one.getName());
+            File to = new File(folder, one.getName().replaceAll("[^A-Za-z0-9_.-]", "_"));
+            if (to.exists()) throw new IOException("two parts of one name");
+            try (InputStream in = Files.newInputStream(one.toPath()); OutputStream out = Files.newOutputStream(to.toPath())) {
+                byte[] some = new byte[1 << 16];
+                for (int n; (n = in.read(some)) > 0; out.write(some, 0, n)) {
+                    if ((size += n) > MOST) throw new IOException("too big");
+                }
+            }
+            parts.add(to);
+        }
+        return parts;
+    }
+
+    /** Tells the app that asked how it ended, once. */
+    private void answer(int status, String words) {
+        String to = mFor;
+        mFor = null;
+        if (to == null) return;
+        try {
+            startActivity(new Intent("engine.INSTALLED").setPackage(to).putExtra("parts", mWord)
+                    .putExtra(PackageInstaller.EXTRA_STATUS, status).putExtra(PackageInstaller.EXTRA_PACKAGE_NAME, mName)
+                    .putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, words).putExtra(Intent.EXTRA_REPLACING, mUpdate));
+        } catch (RuntimeException e) {
+            android.util.Log.w("install", to, e);  // it is not open any more
+        }
+    }
+
     private void clean() {
+        answer(PackageInstaller.STATUS_FAILURE_ABORTED, null);
         if (mFile != null && mFile.getPath().startsWith("/data/opened/")) mFile.delete();
         File[] all = mFolder == null ? null : mFolder.listFiles();
         if (all != null) for (File f : all) f.delete();
@@ -177,6 +226,7 @@ public final class InstallActivity extends Activity {
         words.addView(Ui.text(this, "\u2068" + getString(R.string.version, "\u2068" + info.versionName + "\u2069")
                 + "\u2069 · " + Ui.size(size), 13, getColor(R.color.soft)), Ui.margin(Ui.wide(), this, 0, 3, 0, 0));
         String from = getIntent().getStringExtra("name");
+        if (mFor != null) from = getString(R.string.asked_by, "\u2068" + label(mFor) + "\u2069");
         if (from != null) words.addView(Ui.line(Ui.text(this, "\u2068" + from + "\u2069", 13, getColor(R.color.soft)), 1),
                 Ui.margin(Ui.wide(), this, 0, 2, 0, 0));
         head.addView(words, Ui.margin(Ui.rest(), this, 16, 0, 0, 0));
@@ -190,7 +240,7 @@ public final class InstallActivity extends Activity {
         mBody.addView(mProgress, Ui.margin(Ui.wide(), this, 4, 12, 4, 0));
         mState = Ui.text(this, "", 15, getColor(R.color.text));
         mBody.addView(mState, Ui.margin(Ui.wide(), this, 4, 8, 4, 0));
-        boolean update = before != null;
+        boolean update = mUpdate = before != null;
         boolean same = update && before.getLongVersionCode() == info.getLongVersionCode();
         if (update) mState.setText(same ? getString(R.string.same_version)
                 : getString(R.string.installed_version, "\u2068" + before.versionName + "\u2069"));
@@ -210,6 +260,14 @@ public final class InstallActivity extends Activity {
         mBody.addView(card, Ui.wide());
         mBody.addView(Ui.text(this, getText(R.string.unknown_author), 13, getColor(R.color.soft)),
                 Ui.margin(Ui.wide(), this, 6, 14, 6, 0));
+    }
+
+    private CharSequence label(String name) {
+        try {
+            return getPackageManager().getApplicationInfo(name, 0).loadLabel(getPackageManager());
+        } catch (PackageManager.NameNotFoundException e) {
+            return name;
+        }
     }
 
     private void button(int words, boolean strong, View.OnClickListener click) {
@@ -241,7 +299,7 @@ public final class InstallActivity extends Activity {
                     @Override public void onReceive(Context context, Intent intent) {
                         context.unregisterReceiver(this);
                         done(name, intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -1) == PackageInstaller.STATUS_SUCCESS
-                                ? null : String.valueOf(intent.getStringExtra("engine.words")));
+                                ? null : String.valueOf(intent.getStringExtra("engine.words")), intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -1));
                     }
                 }, new IntentFilter(action), Context.RECEIVER_NOT_EXPORTED);
                 try (PackageInstaller.Session session = installer.openSession(id)) {
@@ -256,14 +314,16 @@ public final class InstallActivity extends Activity {
                 }
             } catch (IOException | RuntimeException e) {
                 android.util.Log.w("install", name, e);
-                runOnUiThread(() -> done(name, String.valueOf(e.getMessage())));
+                runOnUiThread(() -> done(name, String.valueOf(e.getMessage()), PackageInstaller.STATUS_FAILURE));
             }
         }, "install").start();
     }
 
     /** wrong is null if the app is installed. */
-    private void done(String name, String wrong) {
-        if (isDestroyed() || !name.equals(mName)) return;
+    private void done(String name, String wrong, int status) {
+        if (!name.equals(mName)) return;
+        answer(status, wrong);
+        if (isDestroyed()) return;
         mProgress.setVisibility(View.GONE);
         mButtons.removeAllViews();
         mButtons.setVisibility(View.VISIBLE);

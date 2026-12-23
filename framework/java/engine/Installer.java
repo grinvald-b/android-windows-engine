@@ -106,7 +106,37 @@ final class Installer {
             if (!done) remove(place);
         }
         clean(name, false);
+        ready(name);
         return name;
+    }
+
+    /**
+     * What the home screen does at its start: apps cannot change the folders of their code.  Old
+     * versions go away, and the libraries of Google's services, which run in other apps, are there.
+     */
+    static void tidy(String own) {
+        if (!own.equals("engine.home")) {
+            clean(own, true);  // (a test, without a box)
+            return;
+        }
+        for (Installed app : Installed.all()) {
+            clean(app.app.packageName, false);
+            if (Guests.trusted(app)) ready(app.app.packageName);
+        }
+        File[] left = STAGING.listFiles();  // of an installation that did not end
+        for (File file : left == null ? new File[0] : left) {
+            if (System.currentTimeMillis() - file.lastModified() > 86_400_000) remove(file);
+        }
+    }
+
+    /** Unpacks the libraries of an app. */
+    private static void ready(String name) {
+        try {
+            Packages.prepare(Installed.get(name));
+        } catch (IOException | RuntimeException e) {
+            // It is tried again when the app is opened, and then the app stops if it cannot be.
+            System.err.println("engine: the libraries of " + name + " are not unpacked: " + e);
+        }
     }
 
     /** Deletes versions of an app that nobody needs any more, unless it is open.  own: here. */
@@ -142,7 +172,7 @@ final class Installer {
         if (Installed.get(name) == null) return false;
         boolean done = true;
         for (String folder : new String[] {"/data/user/0/", "/data/user_de/0/", "/storage/emulated/0/Android/data/",
-                "/data/system/permissions/", Keys.FOLDER}) {
+                "/data/system/permissions/", "/data/system/boxes/", Keys.FOLDER}) {
             remove(new File(folder + name));
             done &= !new File(folder + name).exists();
         }
@@ -276,14 +306,14 @@ final class Installer {
         if (!action.equals(Intent.ACTION_INSTALL_PACKAGE) && !(action.equals(Intent.ACTION_VIEW)
                 && "application/vnd.android.package-archive".equals(intent.getType()))) return false;
         work(() -> {
-            File folder = new File(STAGING, "view-" + System.nanoTime());
+            File folder = new File(staging(), "view-" + System.nanoTime());
             folder.mkdirs();
             File file = new File(folder, "base.apk");
             try (InputStream in = ActivityThread.currentApplication().getContentResolver().openInputStream(data)) {
                 Files.copy(in, file.toPath());
                 install(folder, false, (code, name, e) -> {
                     remove(folder);
-                    if (e != null) tell(words(e));
+                    if (e != null && !Shell.boxed()) tell(words(e));  // (or the home screen has said it)
                     result.accept(code == PackageInstaller.STATUS_SUCCESS ? Activity.RESULT_OK : Activity.RESULT_CANCELED);
                 });
             } catch (IOException | RuntimeException e) {
@@ -299,6 +329,51 @@ final class Installer {
         void run(int code, String name, Exception error);
     }
 
+    // ---------------------------------------------------------------- from a box
+    static final String INSTALLED = "engine.INSTALLED";
+    /** Installations that the home screen does for this app, by the name of the folder. */
+    private static final Map<String, Done> sHanded = new TreeMap<>();
+
+    private static File staging() {
+        return Shell.boxed() ? Shell.own("install") : STAGING;
+    }
+
+    /** An app cannot change the code of apps.  The home screen takes a copy, shows what it is, and asks. */
+    private static void handOver(File folder, Done done) {
+        synchronized (sHanded) {
+            sHanded.put(folder.getName(), done);
+        }
+        boolean sent = Shell.app("engine.home", new Intent().setClassName("engine.home", "engine.home.InstallActivity")
+                .putExtra("parts", folder.getPath()));
+        if (!sent) handed(folder.getName(), PackageInstaller.STATUS_FAILURE, null, new IOException("the home screen does not open"));
+    }
+
+    private static void handed(String folder, int code, String name, Exception error) {
+        Done done;
+        synchronized (sHanded) {
+            done = sHanded.remove(folder);
+        }
+        if (done != null) work(() -> done.run(code, name, error));
+    }
+
+    /** The home screen tells how it ended. */
+    static boolean answered(Intent intent) {
+        if (!INSTALLED.equals(intent.getAction())) return false;
+        int code = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+        String name = intent.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME);
+        String words = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+        if (code == PackageInstaller.STATUS_SUCCESS) {
+            // (Whoever sent it: it is so only if the app is there.)
+            if (Installed.get(name) == null) return true;
+            Uri uri = Uri.fromParts("package", name, null);
+            boolean before = intent.getBooleanExtra(Intent.EXTRA_REPLACING, false);
+            Broadcasts.sThis.tell(new Intent(Intent.ACTION_PACKAGE_ADDED, uri).putExtra(Intent.EXTRA_REPLACING, before));
+            if (before) Broadcasts.sThis.tell(new Intent(Intent.ACTION_PACKAGE_REPLACED, uri));
+        }
+        handed(String.valueOf(intent.getStringExtra("parts")), code, name, words == null ? null : new IllegalStateException(words));
+        return true;
+    }
+
     /** Asks, unless `quiet`, and installs. */
     private static void install(File folder, boolean quiet, Done done) {
         PackageParser.Package app;
@@ -309,6 +384,10 @@ final class Installer {
             return;
         }
         String name = app.packageName;
+        if (Shell.boxed()) {
+            handOver(folder, done);
+            return;
+        }
         Runnable go = () -> work(() -> {
             boolean before = Installed.get(name) != null;
             try {
@@ -433,7 +512,7 @@ final class Installer {
             this.id = id;
             this.by = by;
             this.params = params;
-            folder = new File(STAGING, String.valueOf(id));
+            folder = new File(staging(), String.valueOf(id));
             folder.mkdirs();
         }
 

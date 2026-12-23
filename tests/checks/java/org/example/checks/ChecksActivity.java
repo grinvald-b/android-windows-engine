@@ -215,7 +215,7 @@ public final class ChecksActivity extends Activity {
         }, name);
         t.start();
         try {
-            t.join(30_000);
+            t.join(name.equals("install") ? 100_000 : 30_000);
         } catch (InterruptedException e) {
             throw new IllegalStateException(e);
         }
@@ -259,6 +259,8 @@ public final class ChecksActivity extends Activity {
         check(only, "threads", this::threads);
         check(only, "memory", this::memory);
         check(only, "pictures", this::pictures);
+        check(only, "settings", this::settings);
+        if (only != null) check(only, "install", this::install);  // a person must agree (tests/box.ps1)
         check(only, "service", this::service);
         check(only, "broadcast", this::broadcast);
         check(only, "provider", this::provider);
@@ -293,6 +295,57 @@ public final class ChecksActivity extends Activity {
         check(only, "front camera", () -> camera(true));
         check(only, "camera film", this::cameraFilm);
         check(only, "old camera", this::oldCamera);
+    }
+
+    // ---------------------------------------------------------------- the phone's own
+    /** An app changes the volume, and no other setting. */
+    private String settings() throws Exception {
+        android.media.AudioManager audio = getSystemService(android.media.AudioManager.class);
+        int before = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC), other = before > 5 ? 3 : 9;
+        audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, other, 0);
+        int now = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);
+        audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, before, 0);
+        must(now == other && audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) == before,
+                "the volume is " + now + " and not " + other);
+        must(!android.provider.Settings.System.canWrite(this), "it may change settings");
+        String own = android.provider.Settings.Secure.getString(getContentResolver(), "android_id");
+        must(own != null && own.matches("[0-9a-f]{16}") && !own.equals("0123456789abcdef"), "its number is " + own);
+        try {
+            android.provider.Settings.System.putInt(getContentResolver(), "screen_off_timeout", 1000);
+        } catch (SecurityException e) {
+            return "volume " + before + " to " + other + " and back";
+        }
+        throw new AssertionError("it changed a setting");
+    }
+
+    /** Another app is installed, as stores do it. */
+    private String install() throws Exception {
+        android.content.pm.PackageInstaller installer = getPackageManager().getPackageInstaller();
+        int id = installer.createSession(new android.content.pm.PackageInstaller.SessionParams(
+                android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL));
+        java.util.concurrent.CompletableFuture<Intent> end = new java.util.concurrent.CompletableFuture<>();
+        android.content.BroadcastReceiver receiver = new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context context, Intent intent) {
+                end.complete(intent);
+            }
+        };
+        registerReceiver(receiver, new android.content.IntentFilter("org.example.checks.INSTALLED"), RECEIVER_NOT_EXPORTED);
+        try (android.content.pm.PackageInstaller.Session session = installer.openSession(id)) {
+            File apk = new File("/storage/emulated/0/Download/hello.apk");
+            try (java.io.OutputStream out = session.openWrite("base.apk", 0, apk.length())) {
+                Files.copy(apk.toPath(), out);
+                session.fsync(out);
+            }
+            session.commit(android.app.PendingIntent.getBroadcast(this, id, new Intent("org.example.checks.INSTALLED")
+                    .setPackage(getPackageName()), android.app.PendingIntent.FLAG_MUTABLE).getIntentSender());
+            Intent said = end.get(90, java.util.concurrent.TimeUnit.SECONDS);
+            int status = said.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -100);
+            must(status == android.content.pm.PackageInstaller.STATUS_SUCCESS, "status " + status + ", "
+                    + said.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE));
+        } finally {
+            unregisterReceiver(receiver);
+        }
+        return "version " + getPackageManager().getPackageInfo("org.example.hello", 0).versionName;
     }
 
     // ---------------------------------------------------------------- storage

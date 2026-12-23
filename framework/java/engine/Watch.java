@@ -62,7 +62,7 @@ final class Watch extends Thread {
             System.err.print(all);
             Shell.threads();
         }
-        try (PrintStream out = new PrintStream("/data/system/last_hang.txt", "UTF-8")) {
+        try (PrintStream out = new PrintStream(Shell.own("last_hang.txt"), "UTF-8")) {
             out.print(all);
         } catch (Exception e) {
             // then only the log has it

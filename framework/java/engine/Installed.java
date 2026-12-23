@@ -115,6 +115,7 @@ final class Installed {
         long sum = place.getPath().hashCode();
         File[] files = place.listFiles();
         for (File file : files == null ? new File[0] : files) {
+            if (file.getName().equals("oat")) continue;  // it comes later (Faster)
             sum = sum * 31 + file.getName().hashCode();
             sum = sum * 31 + file.length();
             sum = sum * 31 + file.lastModified();
@@ -139,6 +140,7 @@ final class Installed {
             }
             // The signature was checked when the app was installed.
             PackageParser.Package result = read(place, false);
+            if (Shell.boxed()) return result;  // the home screen writes it, for all
             parcel.setDataSize(0);
             result.writeToParcel(parcel, 0);
             CACHE.mkdirs();

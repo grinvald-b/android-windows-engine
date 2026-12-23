@@ -213,9 +213,11 @@ final class Documents extends DocumentsProvider {
         private final Map<String, Integer> mKept = new LinkedHashMap<>();
 
         Grants(String app) {
-            mFile = new File("/data/system/grants/" + app + ".txt");
+            File folder = new File("/data/system/boxes", app), before = new File("/data/system/grants/" + app + ".txt");
+            folder.mkdirs();
+            mFile = new File(folder, "grants.txt");
             try {
-                for (String line : Files.readAllLines(mFile.toPath())) {
+                for (String line : Files.readAllLines((mFile.exists() ? mFile : before).toPath())) {
                     int tab = line.indexOf('\t');
                     if (tab > 0) mKept.put(line.substring(tab + 1), Integer.parseInt(line.substring(0, tab)));
                 }

@@ -104,8 +104,8 @@ public final class Main {
         String own = app.app.packageName;
         Processor.become(app.app);
         new Thread(() -> {
-            Installer.clean(own, true);
             Pick.clean();
+            if (!Shell.boxed()) Installer.tidy(own);
         }, "clean").start();
         step("package " + packages.mPackage.packageName);
         if (window) Shell.nameForCrash(own, own);
@@ -132,6 +132,7 @@ public final class Main {
         Services.add("android.media.IAudioService", new Audio());
         Services.add("android.os.storage.IStorageManager", new Storage());
         Services.add("android.permission.IPermissionManager", new Permissions());
+        Services.add("com.android.internal.app.IAppOpsService", new Operations());
         Services.add("android.app.IActivityClientController", activities);
         Services.add("android.system.keystore2.IKeystoreService", new Keys(own));
         Services.add("android.app.IUriGrantsManager", new Documents.Grants(app.app.packageName));
@@ -164,7 +165,8 @@ public final class Main {
     /** Folders that belong to everybody, and then the rights of an app instead of those of the system. */
     private static void becomeApp() throws android.system.ErrnoException {
         if (android.system.Os.getuid() != 0) return;
-        for (String name : new String[] {"/data", "/data/app", "/data/app-lib", "/data/app-staging", "/data/user",
+        // (For a box, the process outside has made them.)
+        if (!Shell.boxed()) for (String name : new String[] {"/data", "/data/app", "/data/app-lib", "/data/app-staging", "/data/user",
                 "/data/user/0", "/data/user_de", "/data/user_de/0", "/data/system", "/data/system/package_cache",
                 "/data/system/permissions", Accounts.FOLDER, Keys.FOLDER, "/storage", "/storage/emulated", "/storage/emulated/0"}) {
             new java.io.File(name).mkdirs();
@@ -221,6 +223,17 @@ public final class Main {
     private static void next() {
         if (sStep >= sSteps.length) return;
         if ((sSteps[sStep].startsWith("shot=") || sSteps[sStep].startsWith("explore=")) && !drawn()) {
+            sHandler.postDelayed(Main::next, 250);
+            return;
+        }
+        if (sSteps[sStep].startsWith("until=")) {  // something says these words
+            if (sWaits == 0) sWaits = SystemClock.uptimeMillis();
+            boolean late = SystemClock.uptimeMillis() - sWaits > LONGEST_START;
+            if (late) OUT.println("FAIL until: nothing says " + sSteps[sStep].substring(6));
+            if (late || Explore.find(sSteps[sStep].substring(6).replace('_', ' ')) != null) {
+                sStep++;
+                sWaits = 0;
+            }
             sHandler.postDelayed(Main::next, 250);
             return;
         }

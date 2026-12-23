@@ -100,6 +100,12 @@ final class Permissions {
             return this;
         }
 
+        /** The process outside of the box wrote it. */
+        void again() {
+            looked = 0;
+            load();
+        }
+
         /** The person said no twice: as on a phone, the app cannot ask any more, only the settings can. */
         boolean closed(String group) {
             return load().said.getOrDefault(group + ".closed", false);
@@ -230,6 +236,19 @@ final class Permissions {
         Boolean[] said = new Boolean[1];
         boolean again = Boolean.FALSE.equals(sOwn.load().said.get(group));
         Main.step("ask for " + group);
+        if (Shell.boxed()) {
+            // Code of the app runs here too, and could press the button itself.
+            new Thread(() -> {
+                Shell.allow(group, hebrew, String.valueOf(app));
+                Main.post(() -> {
+                    synchronized (Permissions.class) {
+                        sOwn.again();
+                    }
+                    askNext(activity, groups, done);
+                });
+            }, "ask").start();
+            return;
+        }
         boolean dark = (activity.getResources().getConfiguration().uiMode & 0x30) == 0x20;
         new AlertDialog.Builder(activity, dark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                 : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)

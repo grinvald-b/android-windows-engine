@@ -4,7 +4,9 @@
 # Whether an app in a window is in a box of Windows (box.cc).  The app itself tries to reach
 # what others have kept (as in apart.ps1).  Then this test takes the identity that Windows gave
 # its process, and asks Windows with it for files, as native code of the app could.
-# Last, an app in a box photographs: the process outside has the camera and gives it the pictures.
+# Then an app in a box asks for permissions, which the process outside asks the person for;
+# installs another app, which the home screen does; and photographs: the process outside has the
+# camera and gives it the pictures.
 #   box.ps1 <android-run.exe> <Android folder> <apart.apk> <where to put pictures>
 param([string]$Exe, [string]$Root, [string]$Apk, [string]$Out)
 $ErrorActionPreference = 'Stop'
@@ -73,7 +75,7 @@ function Open-App([string[]]$Words) {
   $p.BeginOutputReadLine()
   [pscustomobject]@{ Process = $p; Said = $lines; Log = $p.StandardError.ReadToEndAsync() }
 }
-$a = $b = $null
+$a = $b = $h = $null
 try {
   $first = Open-App "/data/apps/$app.apk", 'quit'
   Check 'the app is installed' ($first.Process.WaitForExit(60000) -and $first.Process.ExitCode -eq 0)
@@ -94,11 +96,17 @@ try {
   $refused[$private] = $read, $write; $refused[$env:USERPROFILE] = $read, $write
   $refused["$env:WINDIR\System32\drivers\etc\hosts"] = @($write)
   $refused["$Root/system/framework/engine.jar"] = @($write); $refused["$Exe"] = @($write); $refused["$Root/data/user/0"] = @($write)
+  # What all apps read and none changes: the code of apps, what the person allows, the settings.
+  New-Item -ItemType Directory -Force "$Root/data/system/permissions", "$Root/data/system/package_cache", "$Root/data/boot" | Out-Null
+  [IO.File]::WriteAllText("$Root/data/system/permissions/$app.test", "camera=true`n")
+  $version = [IO.File]::ReadAllText("$Root/data/app/$app/current")
+  foreach ($place in 'data', 'data/app', "data/app/$app", "data/app/$app/current", "data/app/$app/$version/base.apk", 'data/app-lib', 'data/boot',
+    'data/system', 'data/system/number', 'data/system/package_cache', 'data/system/permissions', "data/system/permissions/$app.test") { $refused["$Root/$place"] = @($write) }
   foreach ($path in $refused.Keys | Sort-Object) { foreach ($access in $refused[$path]) {
     $e = [Box]::File(($path -replace '/', '\'), $access)
     Check "$(if ($access -eq $read) { 'read ' } else { 'write' }) $($path.Replace("$Root", '')) is refused" ($e -eq 5) "error $e"
   } }
-  foreach ($path in "$Root/data/user/0/$app", "$Root/data/system/keys/$app", "$Root/storage/emulated/0") {
+  foreach ($path in "$Root/data/user/0/$app", "$Root/data/system/keys/$app", "$Root/storage/emulated/0", "$Root/data/app-lib/$app", "$Root/data/app/$app/$version/oat", "$Root/data/sent") {
     $e = [Box]::File(($path -replace '/', '\'), $read -bor $write)
     Check "its own $($path.Replace("$Root", '')) is open to it" ($e -eq 0) "error $e"
   }
@@ -124,7 +132,45 @@ try {
   Copy-Item "$Root/data/checks.apk" "$Root/data/apps/org.example.checks.apk"
   $b = Open-App '/data/apps/org.example.checks.apk', 'quit'
   Check 'the app with the camera is installed' ($b.Process.WaitForExit(60000) -and $b.Process.ExitCode -eq 0)
-  'camera=true', 'microphone=true' | Out-File "$Root/data/system/permissions/org.example.checks"
+  $answers = "$Root/data/system/permissions/org.example.checks"
+  # The question is a dialog of the process outside.  (0x466: TDM_CLICK_BUTTON)
+  $b = Open-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=ask;end', 'org.example.checks'
+  foreach ($answer in 6, 7) {  # yes for the calendar, no for notifications
+    $dialog = [IntPtr]::Zero
+    foreach ($i in 1..300) {
+      $dialog = [W]::Own('#32770', $b.Process.Id)
+      if ($dialog -ne [IntPtr]::Zero -or $b.Process.HasExited) { break }
+      Start-Sleep -Milliseconds 200
+    }
+    Check "question $(if ($answer -eq 6) { 1 } else { 2 }) comes from outside of the box" ($dialog -ne [IntPtr]::Zero)
+    Start-Sleep -Milliseconds 700
+    if ($dialog -ne [IntPtr]::Zero) { Save (Get-Picture $dialog) "ask$answer"; [void][W]::PostMessage($dialog, 0x466, [IntPtr]$answer, [IntPtr]::Zero) }
+    foreach ($i in 1..50) { if (-not [W]::IsWindowVisible($dialog)) { break }; Start-Sleep -Milliseconds 100 }
+  }
+  foreach ($i in 1..100) { if (@($b.Said) -match ' ask: ') { break }; Start-Sleep -Milliseconds 200 }
+  Check 'the app has the answers' ("$(@($b.Said) -match ' ask: ')" -match '^PASS ask: \[0, -1\]') "$(@($b.Said) -match ' ask: ')"
+  Check 'the answers are kept' ((Test-Path $answers) -and ((Get-Content $answers | Sort-Object) -join ' ') -eq 'calendar=true notifications=false') "$(Get-Content $answers -ErrorAction Ignore)"
+  $window = [W]::Started('AndroidEngineWindow', $b.Process.Id)
+  if ($window -ne [IntPtr]::Zero) { [void][W]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
+  Check 'closing it ends it' ($b.Process.WaitForExit(20000))
+  if ($failed) { '==== log of the questions'; if (-not $b.Process.HasExited) { $b.Process.Kill($true) }; $b.Log.Result -split "`n" | Select-Object -Last 60 }
+  # The home screen is open and agrees.
+  New-Item -ItemType Directory -Force "$Root/storage/emulated/0/Download" | Out-Null
+  Copy-Item "$Root/data/hello.apk" "$Root/storage/emulated/0/Download/hello.apk"
+  $h = Open-App '--window', '--locale=en', 'engine.home', 'until=Cancel', "shot=/data/system/install.png", 'press=Install', 'until=The_app_is_installed.'
+  foreach ($i in 1..300) { if ([W]::Own('AndroidEngineWindow', $h.Process.Id) -ne [IntPtr]::Zero -or $h.Process.HasExited) { break }; Start-Sleep -Milliseconds 200 }
+  $b = Open-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=settings,install;end', 'org.example.checks'
+  foreach ($i in 1..700) { if (@($b.Said) -match '^CHECKS ' -or $b.Process.HasExited) { break }; Start-Sleep -Milliseconds 200 }
+  @($b.Said) -match '^(PASS|FAIL)'; @($h.Said) -match '^FAIL'
+  Check 'it changes the volume and installs an app' ("$(@($b.Said) -match '^CHECKS ')" -match '^CHECKS 2 passed, 0 failed')
+  Check 'that app is there' (Test-Path "$Root/data/app/org.example.hello/current")
+  if (Test-Path "$Root/data/system/install.png") { Copy-Item "$Root/data/system/install.png" "$Out/install.png" }
+  $window = [W]::Started('AndroidEngineWindow', $b.Process.Id)
+  if ($window -ne [IntPtr]::Zero) { [void][W]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
+  Check 'closing it ends it again' ($b.Process.WaitForExit(20000))
+  $h.Process.Kill($true)
+  if ($failed) { foreach ($one in $h, $b) { '==== log of the installation'; if (-not $one.Process.HasExited) { $one.Process.Kill($true) }; $one.Log.Result -split "`n" | Where-Object { $_ -notmatch '^[VDI]/|not done' } | Select-Object -Last 60 } }
+  'camera=true', 'microphone=true' | Out-File $answers
   $b = Open-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=camera,front%20camera,camera%20film,old%20camera;end', 'org.example.checks'
   foreach ($i in 1..600) { if (@($b.Said) -match '^CHECKS ' -or $b.Process.HasExited) { break }; Start-Sleep -Milliseconds 200 }
   $inside = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($b.Process.Id) AND Name='android-run.exe'" | Select-Object -First 1
@@ -144,12 +190,12 @@ try {
 } catch {
   $_; $_.ScriptStackTrace; $script:failed++
 } finally {
-  foreach ($one in $first, $a, $b) { if ($one -and -not $one.Process.HasExited) { $one.Process.Kill($true) } }
+  foreach ($one in $first, $a, $b, $h) { if ($one -and -not $one.Process.HasExited) { $one.Process.Kill($true) } }
   Remove-Item $private, "$env:USERPROFILE\camera.raw" -ErrorAction Ignore
   foreach ($place in $places) { Remove-Item -Recurse -Force "$Root/$place/org.example.other" -ErrorAction Ignore }
 }
 if ($failed) {
-  foreach ($one in $first, $a, $b) { if ($one) {
+  foreach ($one in $first, $a, $b, $h) { if ($one) {
     '==== log'
     $one.Log.Result -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^[VDI]/|not done|Aconfig|hiddenapi' } | Select-Object -Last 120 | ForEach-Object { $_.Substring(0, [Math]::Min(240, $_.Length)) }
   } }
