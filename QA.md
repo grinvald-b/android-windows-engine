@@ -213,6 +213,6 @@ STATUS: BAND-AID DETECTED
 
 **QA Verification (GPT):**
 - **Diff Check:** טרם הוצג תיקון.
-- **Result:** פתוח.
+- **Result:** פתוח. ב־2ad6f2d הכשל חזר ב־3 מתוך 3 הפעלות אחרי web layers. ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51362979846/job/158689945606) שוב הופיעה d3d11.dll+60cbb ובשתי תצורות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/51362979846/job/158689945661) נרשם exit 139. בשני ה־commits האחרונים השתנו Main.java ותסריט הטבלה, ללא שינוי בבדיקת הציור.
 
 ---
