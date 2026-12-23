@@ -390,6 +390,12 @@ int64_t Files(const std::vector<std::string>& words, HANDLE* handle, std::string
     }
     return Move(place, to, MOVEFILE_COPY_ALLOWED);
   }
+  if (what == "space") {
+    HostSpace s;
+    if (!SpaceOfHost(place, &s)) return 0;
+    answer->assign(reinterpret_cast<const char*>(&s), sizeof s);
+    return 1;
+  }
   if (what == "list") {
     std::vector<HostEntry> all;
     if (!ListHost(place, &all)) return 0;
@@ -584,6 +590,22 @@ bool MoveHost(const std::wstring& from, const std::wstring& to) {
     return false;
   }
   return AskOutside({"files", "move", Bytes(from), Bytes(to)}) == 1;
+}
+bool SpaceOfHost(const std::wstring& place, HostSpace* out) {
+  if (Outside(place)) {
+    std::string answer;
+    if (AskOutside({"files", "space", Bytes(place)}, &answer) != 1 || answer.size() != sizeof *out) return false;
+    memcpy(out, answer.data(), sizeof *out);
+    return true;
+  }
+  // (Windows wants a folder.)
+  const DWORD what = GetFileAttributesW(place.c_str());
+  if (what == INVALID_FILE_ATTRIBUTES) return false;
+  const std::wstring folder = what & FILE_ATTRIBUTE_DIRECTORY ? place + L"\\" : place.substr(0, place.find_last_of(L'\\') + 1);
+  ULARGE_INTEGER mine, all, free;
+  if (!GetDiskFreeSpaceExW(folder.c_str(), &mine, &all, &free)) return false;
+  *out = {all.QuadPart, free.QuadPart, mine.QuadPart};
+  return true;
 }
 bool ListHost(const std::wstring& place, std::vector<HostEntry>* out) {
   if (!Outside(place)) {

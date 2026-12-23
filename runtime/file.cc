@@ -1686,6 +1686,27 @@ int64_t SetTimes(int dir, const std::string& name, bool follow, const int64_t* t
   return error;
 }
 
+// statfs of a whole path without links; what is not in Windows, such as /proc, is as the root.
+int64_t DiskOf(const std::string& path, uint64_t out) {
+  std::wstring place = HostPath(path);
+  if (HostAttributes(place) == INVALID_FILE_ATTRIBUTES) place = HostPath("/");
+  HostSpace s;
+  if (!SpaceOfHost(place, &s)) return LastError();
+  constexpr uint64_t kBlock = 4096;
+  // Windows has no fixed number of files: as many as there are blocks.
+  const uint64_t v[15] = {0xEF53, kBlock, s.all / kBlock, s.free / kBlock, s.mine / kBlock, s.all / kBlock, s.free / kBlock,
+                          1, 255, kBlock, 0};
+  return WriteGuest(out, v) ? 0 : -kEFAULT;
+}
+
+int64_t StatFsPath(const std::string& name, uint64_t out) {
+  Stat s;
+  if (int64_t e = StatPath(-100, name, true, &s)) return e;
+  std::string path;
+  if (int64_t e = Resolve(-100, name, true, &path)) return e;
+  return DiskOf(path, out);
+}
+
 int64_t AccessPath(int dir, const std::string& name, int wanted) {
   Stat s;
   if (int64_t e = StatPath(dir, name, true, &s)) return e;

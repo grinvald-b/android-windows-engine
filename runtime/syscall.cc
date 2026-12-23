@@ -283,11 +283,6 @@ int64_t SysInfo(uint64_t out) {
   return WriteGuest(out, v) ? 0 : -kEFAULT;
 }
 
-int64_t StatFs(uint64_t out) {
-  uint64_t v[15] = {0xEF53, 4096, 1 << 24, 1 << 23, 1 << 23, 1 << 20, 1 << 19, 1, 255, 4096, 0};
-  return WriteGuest(out, v) ? 0 : -kEFAULT;
-}
-
 int64_t StatX(int dir, const std::string& path, int flags, uint64_t out) {
   Stat s;
   int64_t e;
@@ -626,11 +621,11 @@ int64_t Dispatch(Thread* t) {
       }
       return b == 0 || WriteGuest(b, old) ? 0 : -kEFAULT;
     }
-    case 137:
-      if (!ReadString(a, &path)) return -kEFAULT;
-      if (int64_t error = StatPath(-100, path, true, &s)) return error;
-      return StatFs(b);
-    case 138: return GetFile(fd) ? StatFs(b) : -kEBADF;
+    case 137: return ReadString(a, &path) ? StatFsPath(path, b) : -kEFAULT;
+    case 138: {
+      FileRef f = GetFile(fd);
+      return f ? DiskOf(f->path, b) : -kEBADF;
+    }
     case 140: return 20;  // priority 0
     case 141: case 142: case 144: return 0;
     case 143: {

@@ -377,6 +377,8 @@ std::vector<int> OpenFds();
 int64_t OpenPath(int dir, const std::string& path, int flags, int mode, FileRef* out);
 int64_t StatPath(int dir, const std::string& path, bool follow, Stat* out);
 int64_t StatFile(File* file, Stat* out);  // of an open one
+int64_t StatFsPath(const std::string& path, uint64_t out);
+int64_t DiskOf(const std::string& path, uint64_t out);  // the same, of a whole path without links
 int64_t ReadLink(int dir, const std::string& path, std::string* out);
 int64_t MakeDir(int dir, const std::string& path);
 int64_t MakeNode(int dir, const std::string& path, uint32_t mode);
@@ -454,6 +456,10 @@ bool MakeHostFolder(const std::wstring& place);
 bool RemoveHostFolder(const std::wstring& place);
 bool MoveHost(const std::wstring& from, const std::wstring& to);
 bool ListHost(const std::wstring& place, std::vector<HostEntry>* out);
+struct HostSpace {
+  uint64_t all, free, mine;  // in bytes; mine: what this person may still use
+};
+bool SpaceOfHost(const std::wstring& place, HostSpace* out);  // of its disk
 std::wstring TemporaryFolder();  // with a backslash at its end
 // shell.cc
 void ShellServes(const std::string& app);         // outside: whom this process helps
