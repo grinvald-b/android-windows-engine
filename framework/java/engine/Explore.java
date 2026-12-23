@@ -47,6 +47,8 @@ final class Explore {
 
     private final Map<String, Integer> mTouched = new HashMap<>();
     private final Set<String> mScreens = new HashSet<>();
+    /** What was touched on which screen, with what was chosen there: "next" is another thing on each page. */
+    private final Set<String> mTried = new HashSet<>();
     private final String mPictures;
     private final long mEnd;
     private final Runnable mDone;
@@ -124,6 +126,13 @@ final class Explore {
                 best = t;
             }
         }
+        StringBuilder chosen = new StringBuilder(names);
+        if (top != null) chosen(top, chosen);
+        for (Target t : all) {
+            if (least == 0 || mTouched.get(t.name) >= 4 || mTried.contains(t.name + " on " + chosen)) continue;
+            best = t;
+            least = 0;
+        }
         mCount++;
         if (best == null || least > 0 && mBack < 2) {  // all known here
             mBack++;
@@ -142,6 +151,7 @@ final class Explore {
         }
         mBack = 0;
         mTouched.merge(best.name, 1, Integer::sum);
+        mTried.add(best.name + " on " + chosen);
         Main.step("explore: " + best.name);
         float x = best.x, y = best.y;
         Windows.touch(MotionEvent.ACTION_DOWN, x, y, SystemClock.uptimeMillis());
@@ -152,6 +162,13 @@ final class Explore {
             }, 250);
         }
         Main.handler().postDelayed(this::step, PAUSE);
+    }
+
+    /** What is chosen in this window. */
+    private static void chosen(View v, StringBuilder all) {
+        if (!v.isShown()) return;
+        if (v instanceof android.widget.Checkable) all.append(((android.widget.Checkable) v).isChecked() ? '+' : '-');
+        for (int i = 0; v instanceof ViewGroup && i < ((ViewGroup) v).getChildCount(); i++) chosen(((ViewGroup) v).getChildAt(i), all);
     }
 
     /** For a web page that looks wrong: its canvases, whether it has WebGL, and what it loaded. */
