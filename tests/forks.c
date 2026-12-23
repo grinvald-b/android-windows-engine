@@ -136,19 +136,23 @@ static void Grandchild(void) {
 static void StopAndGoOn(void) {
   int p[2], status = 0;
   if (pipe(p)) exit(1);
+  shared[0] = 0;
   const pid_t pid = Fork();
   if (pid == 0) {
     close(p[1]);
-    _exit(Get(p[0]) == 5 ? 41 : 42);
+    const int first = Get(p[0]);
+    shared[0] = 1;
+    _exit(first == 5 && Get(p[0]) == 6 ? 41 : 42);  // (not before its parent saw that it went on)
   }
   close(p[0]);
   kill(pid, SIGSTOP);
   const int stopped = waitpid(pid, &status, WUNTRACED) == pid && WIFSTOPPED(status) && WSTOPSIG(status) == SIGSTOP;
   Send(p[1], 5);
   usleep(50000);
-  const int still = waitpid(pid, &status, WNOHANG) == 0;
+  const int still = waitpid(pid, &status, WNOHANG) == 0 && shared[0] == 0;
   kill(pid, SIGCONT);
   const int goes_on = waitpid(pid, &status, WCONTINUED) == pid && WIFCONTINUED(status);
+  Send(p[1], 6);
   printf("stopped %d, still %d, goes on %d, ends %x\n", stopped, still, goes_on, End(pid));
   close(p[1]);
 }
