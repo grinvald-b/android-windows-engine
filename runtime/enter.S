@@ -150,6 +150,36 @@ HostGate:
         retq
         .seh_endproc
 
+// long OnHostStack(Thread*, void* argument, long (*function)(Thread*, void*)): Windows tells of an
+// error on the stack where it happened.  That is memory of the program, which may be away while
+// the thread waits for its turn: so it waits on its Windows stack.
+        .globl  OnHostStack
+        .p2align 4
+        .seh_proc OnHostStack
+OnHostStack:
+        pushq   %rbp
+        .seh_pushreg %rbp
+        movq    %rsp, %rbp
+        .seh_setframe %rbp, 0
+        .seh_endprologue
+        movq    8(%rcx), %rsp
+        subq    $32, %rsp
+        callq   *%r8
+        movq    %rbp, %rsp
+        popq    %rbp
+        retq
+        .seh_endproc
+
+        .globl  LeaveGuest
+        .p2align 4
+LeaveGuest:
+        cld
+        movq    %gs:0x1480+8*60, %rcx
+        movq    8(%rcx), %rsp
+        subq    $32, %rsp
+        callq   EndsNow
+        int3
+
 // void EnterGuest(Thread*): starts Android code, and never returns.
         .p2align 4
 EnterGuest:

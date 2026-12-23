@@ -36,6 +36,7 @@ struct Mapping {
   // A view inside a zone, at the page that the program chose: see Place.
   std::shared_ptr<void> section;
   bool view_executable = false;
+  bool foreign = false;  // (and "engine") another process that lives here has its shared memory or its code there
 };
 
 SRWLOCK g_lock = SRWLOCK_INIT;
@@ -102,8 +103,10 @@ bool IsFree(uint64_t start, uint64_t end) {
   return Find(start) == g_map.end();
 }
 
+uint64_t TakenElsewhere(uint64_t start, uint64_t end);  // by a process whose memory is away: the end of that, or 0
+
 // The first free range of the zone at or after `from`.
-uint64_t FindFree(const Zone& zone, uint64_t from, uint64_t size) {
+uint64_t FindFreeHere(const Zone& zone, uint64_t from, uint64_t size) {
   uint64_t at = std::max(from, zone.start);
   auto it = Find(at);
   if (it != g_map.end()) at = it->second.end;
@@ -111,6 +114,16 @@ uint64_t FindFree(const Zone& zone, uint64_t from, uint64_t size) {
     if (at + size > zone.end) return 0;
     if (it == g_map.end() || it->first >= at + size) return at;
     at = it->second.end;
+  }
+}
+
+// The same, and free for the other processes that live here too: so their memory never has to make room.
+uint64_t FindFree(const Zone& zone, uint64_t from, uint64_t size) {
+  for (;;) {
+    const uint64_t at = FindFreeHere(zone, from, size);
+    if (at == 0) return 0;
+    from = TakenElsewhere(at, at + size);
+    if (from == 0) return at;
   }
 }
 
@@ -282,7 +295,7 @@ bool Place(uint64_t at, uint64_t length, int prot, File* file, Mapping* m) {
 }
 
 void NoteLost(uint64_t start, uint64_t end);
-bool MayReplace(uint64_t start, uint64_t end);
+bool MayReplace(uint64_t start, uint64_t end, bool stays = false);
 
 void Remove(uint64_t start, uint64_t end) {
   NoteLost(start, end);
@@ -416,12 +429,15 @@ int64_t Map(uint64_t hint, uint64_t size, int prot, int flags, File* file, uint6
   Lock lock(&g_lock);
   uint64_t at = 0;
   if (hint != 0 && ZoneOf(hint, hint + length)) {
-    if (IsFree(hint, hint + length)) {
+    const bool stays = (flags & kMapShared) || (prot & kProtExec);
+    const bool free = fixed ? !stays || MayReplace(hint, hint + length, true) : TakenElsewhere(hint, hint + length) == 0;
+    if (free && IsFree(hint, hint + length)) {
+      NoteLost(hint, hint + length);  // (another one may have something there, and here it is new)
       at = hint;
     } else if (flags & kMapNoReplace) {
       return -kEEXIST;
     } else if (flags & kMapFixed) {
-      if (!MayReplace(hint, hint + length)) return -kENOMEM;
+      if (!MayReplace(hint, hint + length, stays)) return -kENOMEM;
       Remove(hint, hint + length);
       at = hint;
     }
@@ -476,10 +492,14 @@ int64_t Map(uint64_t hint, uint64_t size, int prot, int flags, File* file, uint6
 }
 
 // ---------------------------------------------------------------- fork
-// The thread of the parent plays its child in the same memory while no other thread
-// runs, and afterwards all is as it was.  For that Windows makes a second process with
-// the same memory, as fork does in Linux: a page is copied only when it is written.
-// Nothing runs in it; what the child changed is read there again.
+// A child of fork lives in the same process of Windows as its parent, at the same addresses,
+// so the memory of only one of them is there at a time (thread.cc says whose).  What the others
+// have is kept here.  For that Windows makes a second process with the same memory, as fork
+// does in Linux: a page is copied only when it is written.  Nothing runs in it; what changed
+// since then is read there again.
+//
+// Shared memory and code are not taken away: they stay where they are for all, and a process
+// that does not have them sees that something is there.
 struct MemoryCopy {
   void* snapshot = nullptr;
   HANDLE clone = nullptr;  // that process
@@ -487,11 +507,13 @@ struct MemoryCopy {
   std::vector<Zone> parts;     // private memory that was there
   std::vector<bool> resident;  // which of its pages were in memory
   std::vector<Zone> changed;   // surely or perhaps, though a page may not look so
-  std::vector<Zone> lost;      // the child took it away, or put something else there
-  MemoryCopy* outer = nullptr;  // of a child that has a child
+  std::vector<Zone> lost;      // another one took it away, or put something else there
 };
 namespace {
+std::map<uint32_t, MemoryCopy*> g_copies;  // of those whose memory is away
+
 bool Private(const Mapping& m) { return !m.engine && m.view == 0 && !m.section && !(m.flags & kMapShared); }
+bool Moves(const Mapping& m) { return Private(m) && !(m.prot & kProtExec); }
 
 // What Windows says of each page: bit 0 that it is in memory, bit 15 that another process
 // has it too.  A page that was written since the snapshot is not shared any more.
@@ -554,35 +576,54 @@ void DropCopy(MemoryCopy* c) {
   delete c;
 }
 
-MemoryCopy* g_copy;
-
-bool Had(const MemoryCopy& c, uint64_t start, uint64_t end) {
+// What it had between start and end, and not what is there of another one: f(start, end, mapping) until that returns true.
+template <typename F>
+bool Had(const MemoryCopy& c, uint64_t start, uint64_t end, F f) {
   auto it = c.map.upper_bound(start);
-  if (it != c.map.begin() && std::prev(it)->second.end > start) return true;
-  return it != c.map.end() && it->first < end;
+  if (it != c.map.begin() && std::prev(it)->second.end > start) --it;
+  for (; it != c.map.end() && it->first < end; ++it) {
+    if (!it->second.foreign && f(std::max(start, it->first), std::min(end, it->second.end), it->second)) return true;
+  }
+  return false;
 }
 
-// Before a child puts something in the place of memory that its parent has.  Shared
-// memory and code cannot be brought back, so there it may not.
-bool MayReplace(uint64_t start, uint64_t end) {
-  if (!g_copy) return true;
-  for (const auto& [at, m] : g_copy->map) {
-    if (at < end && start < m.end && (!Private(m) || (m.prot & kProtExec))) {
-      Log("the child of a fork may not replace %s at %llx", m.name.c_str(), at);
+uint64_t TakenElsewhere(uint64_t start, uint64_t end) {
+  uint64_t after = 0;
+  for (const auto& [image, c] : g_copies) {
+    if (Had(*c, start, end, [&](uint64_t, uint64_t, const Mapping& m) { return after = m.end, true; })) return after;
+  }
+  return 0;
+}
+
+// Before one puts something in the place of memory that another one has too.  Shared memory
+// and code cannot be brought back, so there it may not; nor may such things come where
+// another one has memory of its own (stays).
+bool MayReplace(uint64_t start, uint64_t end, bool stays) {
+  for (const auto& [image, c] : g_copies) {
+    if (Had(*c, start, end, [&](uint64_t at, uint64_t, const Mapping& m) {
+          if (!stays && Moves(m)) return false;
+          Log("a process of a fork may not replace %s at %llx", m.name.c_str(), at);
+          return true;
+        })) {
       return false;
     }
   }
   return true;
 }
 
-// The child took it away; what its parent had there comes back.
+// It was taken away; those who had something there get it back.
 void NoteLost(uint64_t start, uint64_t end) {
-  if (g_copy && Had(*g_copy, start, end)) g_copy->lost.push_back({start, end});
+  for (const auto& [image, c] : g_copies) {
+    Had(*c, start, end, [&](uint64_t a, uint64_t b, const Mapping& m) {
+      if (!m.engine) c->lost.push_back({a, b});
+      return false;
+    });
+  }
 }
 
 // Its pages may be new ones, which do not look changed.
 void NoteChanged(uint64_t start, uint64_t end) {
-  if (g_copy && Had(*g_copy, start, end)) g_copy->changed.push_back({start, end});
+  for (const auto& [image, c] : g_copies) c->changed.push_back({start, end});
 }
 
 // Reads what was in the memory.  Pages that nobody could read are made readable there.
@@ -592,6 +633,10 @@ void ReadBefore(const MemoryCopy& c, uint64_t at, uint8_t* to, uint64_t size) {
   DWORD before;
   if (VirtualProtectEx(c.clone, Pointer(at), size, PAGE_READONLY, &before) &&
       ReadProcessMemory(c.clone, Pointer(at), to, size, &n) && n == size) {
+    return;
+  }
+  if (size > kPage) {  // (they differ, or belong to several parts)
+    for (uint64_t i = 0; i < size; i += kPage) ReadBefore(c, at + i, to + i, kPage);
     return;
   }
   Die("cannot bring back %llx after a fork: %lu", at, GetLastError());
@@ -607,18 +652,39 @@ std::vector<uint64_t> ChangedPages(const MemoryCopy& c) {
   });
   return out;
 }
+
+void Merge(std::vector<Zone>* zones) {
+  std::sort(zones->begin(), zones->end(), [](const Zone& a, const Zone& b) { return a.start < b.start; });
+  size_t n = 0;
+  for (const Zone& z : *zones) {
+    if (n > 0 && z.start <= (*zones)[n - 1].end) {
+      (*zones)[n - 1].end = std::max((*zones)[n - 1].end, z.end);
+    } else {
+      (*zones)[n++] = z;
+    }
+  }
+  zones->resize(n);
+}
+
+// The parts of start-end that have nothing in that map.
+template <typename F>
+void ForEachGap(const std::map<uint64_t, Mapping>& map, uint64_t start, uint64_t end, F f) {
+  auto it = map.upper_bound(start);
+  if (it != map.begin()) start = std::max(start, std::prev(it)->second.end);
+  for (; start < end; ++it) {
+    const uint64_t next = it == map.end() ? end : std::min(end, it->first);
+    if (start < next) f(start, next);
+    if (it == map.end()) return;
+    start = std::max(start, it->second.end);
+  }
+}
 }  // namespace
 
-MemoryCopy* SaveMemory() {
+bool KeepMemory(uint32_t image) {
   Lock lock(&g_lock);
-  if (g_copy) {  // the next snapshot shares all pages again
-    for (uint64_t at : ChangedPages(*g_copy)) {
-      if (!g_copy->changed.empty() && g_copy->changed.back().end == at) {
-        g_copy->changed.back().end += kPage;
-      } else {
-        g_copy->changed.push_back({at, at + kPage});
-      }
-    }
+  for (const auto& [other, c] : g_copies) {  // the next snapshot shares all pages again
+    for (uint64_t at : ChangedPages(*c)) c->changed.push_back({at, at + kPage});
+    Merge(&c->changed);
   }
   MemoryCopy* c = new MemoryCopy;
   c->map = g_map;
@@ -631,54 +697,82 @@ MemoryCopy* SaveMemory() {
   ForEachPage(c->parts, [&](uint64_t, uint64_t bits) { c->resident.push_back(bits & kResident); });
   if (!Capture(c)) {
     DropCopy(c);
-    return nullptr;
+    return false;
   }
-  c->outer = g_copy;
-  return g_copy = c;
+  g_copies[image] = c;
+  return true;
 }
 
-void LoadMemory(MemoryCopy* c) {
+void BringMemory(uint32_t image) {
   Lock lock(&g_lock);
-  g_copy = c->outer;
-  // What the child added, and what it put in the place of something.
+  const auto found = g_copies.find(image);
+  if (found == g_copies.end()) Die("the memory of process %u is not there", image);
+  MemoryCopy* c = found->second;
+  g_copies.erase(found);
+  std::erase_if(c->map, [](const auto& one) {  // what is not there any more
+    return one.second.foreign && TakenElsewhere(one.first, one.second.end) == 0;
+  });
+  // What is there and does not belong to it.
   std::vector<Zone> away = c->lost;
+  std::vector<std::pair<uint64_t, Mapping>> stays;
   for (const auto& [start, m] : g_map) {
-    if (!m.engine && !Had(*c, start, m.end)) away.push_back({start, m.end});
+    if (m.engine && !m.foreign) continue;
+    const Mapping& of = m;
+    ForEachGap(c->map, start, m.end, [&](uint64_t a, uint64_t b) {
+      if (Moves(of) || TakenElsewhere(a, b) == 0) {
+        away.push_back({a, b});
+        return;
+      }
+      Mapping other;
+      other.end = b;
+      other.prot = of.prot;
+      other.flags = of.flags;
+      other.name = "[another process]";
+      other.offset = 0;
+      other.file = false;
+      other.engine = other.foreign = other.committed = true;
+      stays.push_back({a, other});
+    });
   }
   for (const Zone& z : away) Remove(z.start, z.end);
 
-  std::vector<uint8_t> before(kPage);
-  const auto bring = [&](uint64_t at) {
-    const auto old = std::prev(c->map.upper_bound(at));
-    ReadBefore(*c, at, before.data(), kPage);
-    DWORD prot;
-    if (!VirtualProtect(Pointer(at), kPage, PAGE_READWRITE, &prot)) Die("VirtualProtect %llx: %lu", at, GetLastError());
-    if (memcmp(Pointer(at), before.data(), kPage) != 0) memcpy(Pointer(at), before.data(), kPage);
-    SetProt(at, at + kPage, old->second.prot);
-  };
-  for (uint64_t at : ChangedPages(*c)) {
-    if (std::none_of(c->lost.begin(), c->lost.end(), [&](const Zone& z) { return z.start <= at && at < z.end; })) bring(at);
-  }
-  for (const std::vector<Zone>& zones : {c->lost, c->changed}) {
-    for (const Zone& z : zones) {
-      for (const Zone& p : c->parts) {
-        const uint64_t a = std::max(z.start, p.start), b = std::min(z.end, p.end);
-        if (a >= b) continue;
-        if (!Commit(a, b, kProtRead | kProtWrite)) Die("no memory for %llx-%llx after a fork", a, b);
-        for (uint64_t at = a; at < b; at += kPage) bring(at);
+  constexpr uint64_t kAtOnce = 64 * kPage;
+  std::vector<uint8_t> before(kAtOnce);
+  const auto bring = [&](uint64_t at, uint64_t end) {
+    SetProt(at, end, kProtRead | kProtWrite);
+    for (uint64_t n; at < end; at += n) {
+      n = std::min(end - at, kAtOnce);
+      ReadBefore(*c, at, before.data(), n);
+      for (uint64_t i = 0; i < n; i += kPage) {  // (what is the same stays one page for both)
+        if (memcmp(Pointer(at + i), before.data() + i, kPage) != 0) memcpy(Pointer(at + i), before.data() + i, kPage);
       }
+    }
+  };
+  for (uint64_t at : ChangedPages(*c)) c->changed.push_back({at, at + kPage});
+  c->changed.insert(c->changed.end(), c->lost.begin(), c->lost.end());
+  Merge(&c->changed);
+  size_t first = 0;  // (both lists are in order)
+  for (const Zone& z : c->changed) {
+    while (first < c->parts.size() && c->parts[first].end <= z.start) first++;
+    for (size_t i = first; i < c->parts.size() && c->parts[i].start < z.end; i++) {
+      const uint64_t a = std::max(z.start, c->parts[i].start), b = std::min(z.end, c->parts[i].end);
+      if (!Commit(a, b, kProtRead | kProtWrite)) Die("no memory for %llx-%llx after a fork", a, b);
+      bring(a, b);
+      Had(*c, a, b, [](uint64_t from, uint64_t to, const Mapping& m) { return SetProt(from, to, m.prot), false; });
     }
   }
   // What may be done with it.
   for (const auto& [start, m] : c->map) {
+    if (m.engine) continue;
     auto it = Find(start);
     for (it = it == g_map.end() ? g_map.lower_bound(start) : it; it != g_map.end() && it->first < m.end; ++it) {
       if (it->second.prot != m.prot) SetProt(std::max(start, it->first), std::min(m.end, it->second.end), m.prot);
     }
   }
   for (const auto& [start, m] : g_map) {
-    if (m.engine) c->map.emplace(start, m);  // (code of ours, made meanwhile)
+    if (m.engine && !m.foreign) c->map.emplace(start, m);  // (code of ours, made meanwhile)
   }
+  for (const auto& [start, m] : stays) c->map.emplace(start, m);
   g_map.swap(c->map);
   DropCopy(c);
 }
@@ -686,9 +780,9 @@ void LoadMemory(MemoryCopy* c) {
 int64_t Unmap(uint64_t address, uint64_t size) {
   if ((address & (kPage - 1)) || size == 0) return -kEINVAL;
   Lock lock(&g_lock);
-  if (g_copy && Had(*g_copy, address, address + PageUp(size))) {  // the parent has it still
-    NoteChanged(address, address + PageUp(size));
-    return 0;
+  for (const auto& [image, c] : g_copies) {
+    // (Another process has it still.  What moves is brought back to that one when its turn comes.)
+    if (Had(*c, address, address + PageUp(size), [](uint64_t, uint64_t, const Mapping& m) { return !Moves(m); })) return 0;
   }
   if (!ZoneOf(address, address + PageUp(size)) && Find(address) == g_map.end()) return 0;
   Remove(address, address + PageUp(size));
@@ -801,7 +895,7 @@ int64_t Remap(uint64_t old, uint64_t old_size, uint64_t new_size, int flags, uin
     }
     if (it->second.view != 0) return -kENOMEM;
     if (it->second.end == old + old_size && ZoneOf(old, old + new_size) &&
-        IsFree(old + old_size, old + new_size)) {
+        IsFree(old + old_size, old + new_size) && TakenElsewhere(old + old_size, old + new_size) == 0) {
       it->second.committed = it->second.committed && CommitWritable(old + old_size, old + new_size, it->second.prot);
       it->second.end = old + new_size;
       return old;
@@ -970,11 +1064,18 @@ uint8_t* AllocateNear(uint64_t address, uint64_t size) {
   return reinterpret_cast<uint8_t*>(at);
 }
 
+// The same address is another word in each process that lives here.
+uint64_t PrivateKey(uint64_t address) {
+  const Thread* t = CurrentThread();
+  return address | static_cast<uint64_t>(t ? t->image & 0x7FFF : 0) << 48;
+}
+
 // A word in a shared file has many addresses, and one key.
 uint64_t SharedKey(uint64_t address) {
   Lock lock(&g_lock);
   auto it = Find(address);
-  if (it == g_map.end() || it->second.identity == 0) return address;
+  if (it == g_map.end() || (it->second.identity == 0 && !(it->second.flags & kMapShared))) return PrivateKey(address);
+  if (it->second.identity == 0) return address;
   const uint64_t place = address - it->first + it->second.offset;
   return 1ull << 63 | ((it->second.identity * 0x9E3779B97F4A7C15ull) ^ place);
 }

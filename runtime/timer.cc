@@ -74,11 +74,11 @@ class SignalTimer {
   Thread* Target() const {
     if (notice_.how == kToThread) return FindThread(notice_.tid);
     const uint64_t bit = 1ull << (notice_.signal - 1);
-    Thread* main = FindThread(g_pid);
+    Thread* main = FindThread(pid_);
     if (main != nullptr && !(main->signal_mask & bit)) return main;
     for (int tid : ThreadIds()) {
       Thread* t = FindThread(tid);
-      if (t != nullptr && !(t->signal_mask & bit)) return t;
+      if (t != nullptr && ProcessOf(t) == pid_ && !(t->signal_mask & bit)) return t;
     }
     return main;
   }
@@ -114,6 +114,7 @@ class SignalTimer {
     SendSignal(t, notice_.signal, info);
   }
 
+  const int pid_ = ProcessOf(CurrentThread());  // whose it is
   const int id_, clock_, code_;
   const Notice notice_;
   PTP_TIMER alarm_;
@@ -123,12 +124,12 @@ class SignalTimer {
 };
 
 SRWLOCK g_lock = SRWLOCK_INIT;
-std::map<int, std::shared_ptr<SignalTimer>> g_timers;  // -1 to -3: those of setitimer
+std::map<std::pair<int, int>, std::shared_ptr<SignalTimer>> g_timers;  // of a process; -1 to -3: those of setitimer
 int g_next = 0;
 
 std::shared_ptr<SignalTimer> Find(int id) {
   Lock lock(&g_lock);
-  auto it = g_timers.find(id);
+  auto it = g_timers.find({ProcessOf(CurrentThread()), id});
   return it == g_timers.end() ? nullptr : it->second;
 }
 
@@ -136,7 +137,7 @@ std::shared_ptr<SignalTimer> Find(int id) {
 std::shared_ptr<SignalTimer> OfProcess(int which) {
   static const int signals[] = {14, 26, 27};  // SIGALRM, SIGVTALRM, SIGPROF
   Lock lock(&g_lock);
-  auto& t = g_timers[-1 - which];
+  auto& t = g_timers[{ProcessOf(CurrentThread()), -1 - which}];
   if (t == nullptr) t = std::make_shared<SignalTimer>(0, which == 0 ? 1 : 2, Notice{0, signals[which], kSignal}, 0x80);
   return t;
 }
@@ -181,14 +182,14 @@ int64_t TimerCall(int number, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
         Lock lock(&g_lock);
         made = g_next++;
         if (b == 0) notice.value = made;
-        g_timers[made] = std::make_shared<SignalTimer>(made, id, notice, -2);
+        g_timers[{ProcessOf(CurrentThread()), made}] = std::make_shared<SignalTimer>(made, id, notice, -2);
       }
       return WriteGuest(c, made) ? 0 : -kEFAULT;
     }
     case 226: {  // timer_delete
       std::shared_ptr<SignalTimer> t;  // (it ends without the lock)
       Lock lock(&g_lock);
-      auto it = id < 0 ? g_timers.end() : g_timers.find(id);
+      auto it = id < 0 ? g_timers.end() : g_timers.find({ProcessOf(CurrentThread()), id});
       if (it == g_timers.end()) return -kEINVAL;
       t = std::move(it->second);
       g_timers.erase(it);

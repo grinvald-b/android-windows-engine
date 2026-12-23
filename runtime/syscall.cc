@@ -469,7 +469,7 @@ int64_t Dispatch(Thread* t) {
       return TimerCall(static_cast<int>(r.rax), a, b, c, d);
     case 39: return ProcessOf(t);
     case 110: return ParentOf(ProcessOf(t));
-    case 186: return t->child ? ProcessOf(t) : t->tid;
+    case 186: return Plays(t) ? ProcessOf(t) : t->tid;
     case 41: case 42: case 43: case 44: case 45: case 46: case 47: case 48: case 49: case 50:
     case 51: case 52: case 53: case 54: case 55: case 288: case 299: case 307:
       return SocketCall(static_cast<int>(r.rax), a, b, c, d, e, f);
@@ -478,8 +478,8 @@ int64_t Dispatch(Thread* t) {
     case 58: return StartChild(t, 0);
     case 59: return ReadString(a, &path) ? Execute(t, path, b, c) : -kEFAULT;
     case 60:
-      if (t->child) return EndChild(t, fd);
-      ExitThisThread(t);
+      if (Plays(t)) return EndChild(t, fd);
+      ExitThisThread(t, fd);
     case 231:
       if (t->child) return EndChild(t, fd);
       EndsAfterError(t);
@@ -503,7 +503,7 @@ int64_t Dispatch(Thread* t) {
     case 297: {
       const int tid = static_cast<int>(r.rax == 200 ? a : b);
       const int signal = static_cast<int>(r.rax == 200 ? b : c);
-      Thread* to = t->child && tid == ProcessOf(t) ? t : FindThread(tid);
+      Thread* to = Plays(t) && tid == ProcessOf(t) ? t : FindThread(tid);
       if (to == nullptr) return -kESRCH;
       uint8_t info[128];
       if (r.rax == 297 && !ReadGuest(d, &info)) return -kEFAULT;
@@ -846,7 +846,7 @@ again:
     before = t->r;
     goto again;
   }
-  constexpr uint64_t kKill = 1ull << 8;  // SIGKILL: only the process that this thread plays
+  constexpr uint64_t kKill = 1ull << 8;  // SIGKILL: only the process of this thread
   if (t->child && (__atomic_load_n(&t->pending, __ATOMIC_SEQ_CST) & kKill)) {
     __atomic_and_fetch(&t->pending, ~kKill, __ATOMIC_SEQ_CST);
     result = EndChild(t, 0, 9);

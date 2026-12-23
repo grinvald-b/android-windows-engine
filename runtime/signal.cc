@@ -29,6 +29,11 @@ Action g_actions[65];
 struct Actions {
   Action all[65];
 };
+// (A child of fork has its own.)
+Action* ActionsOf(const Thread* t) {
+  void* own = OwnActions(t);
+  return own ? static_cast<Actions*>(own)->all : g_actions;
+}
 
 struct SignalContext {
   uint64_t r8, r9, r10, r11, r12, r13, r14, r15, rdi, rsi, rbp, rbx, rdx, rax, rcx, rsp, rip, flags;
@@ -156,7 +161,8 @@ bool OnlyEnds(int signal) {
 
 // What most signals do that no handler is for.
 void EndBy(Thread* t, int signal, uint64_t address) {
-  if (t->child) {  // The thread is the parent again, whose fork or vfork returns.
+  if (t->child) {  // After vfork the thread is the parent again.
+    if (!Plays(t) && !OnlyEnds(signal)) Dump(t, signal, address);
     t->r.rax = EndChild(t, 0, signal);
     t->full = 1;
     return;
@@ -167,14 +173,39 @@ void EndBy(Thread* t, int signal, uint64_t address) {
   ExitAll(128 + signal);
 }
 
+}  // namespace
+
+int Deadly(const Thread* t) {
+  const uint64_t ready = __atomic_load_n(&t->pending, __ATOMIC_SEQ_CST) & (~t->signal_mask | Bit(kSigKill));
+  if (ready & Bit(kSigKill)) return kSigKill;
+  Lock lock(&g_lock);
+  for (uint64_t rest = ready; rest != 0; rest &= rest - 1) {
+    const int signal = __builtin_ctzll(rest) + 1;
+    if (ActionsOf(t)[signal].handler == 0 && !IgnoredByDefault(signal) && !(signal >= kSigStop && signal <= 22)) return signal;
+  }
+  return 0;
+}
+
+extern "C" void EndsNow() {
+  Thread* t = CurrentThread();
+  ComesIn(t);
+  EndBy(t, Deadly(t), 0);
+  // (After vfork the parent goes on.)
+  GoesOut(t);
+  EnterGuest(t);
+}
+
+namespace {
+
 // Changes the registers so that the thread runs the handler.
 void Deliver(Thread* t, int signal, const uint8_t* info, uint64_t trap, uint64_t error,
              uint64_t address, bool forced) {
   Action a;
   {
     Lock lock(&g_lock);
-    a = g_actions[signal];
-    if (a.flags & kSaResetHand) g_actions[signal].handler = 0;
+    Action* all = ActionsOf(t);
+    a = all[signal];
+    if (a.flags & kSaResetHand) all[signal].handler = 0;
   }
   if (signal == kSigKill && t->fault == 0) {  // Process.killProcess(Process.myPid()), with which many games end
     if (!t->child) Log("the app ended itself");
@@ -263,9 +294,7 @@ struct Inside {
   }
 };
 
-LONG CALLBACK OnException(EXCEPTION_POINTERS* e) {
-  if (g_ending) Sleep(INFINITE);
-  Thread* t = CurrentThread();
+LONG Handle(Thread* t, EXCEPTION_POINTERS* e) {
   Inside inside(t);
   const EXCEPTION_RECORD* x = e->ExceptionRecord;
   CONTEXT* c = e->ContextRecord;
@@ -348,6 +377,15 @@ LONG CALLBACK OnException(EXCEPTION_POINTERS* e) {
   t->full = 0;
   ToContext(t, c);
   return EXCEPTION_CONTINUE_EXECUTION;
+}
+
+LONG CALLBACK OnException(EXCEPTION_POINTERS* e) {
+  if (g_ending) Sleep(INFINITE);
+  Thread* t = CurrentThread();
+  const NT_TIB* own = reinterpret_cast<const NT_TIB*>(NtCurrentTeb());
+  const uint64_t at = reinterpret_cast<uint64_t>(&own);
+  const bool on_own = at >= reinterpret_cast<uint64_t>(own->StackLimit) && at < reinterpret_cast<uint64_t>(own->StackBase);
+  return t == nullptr || on_own ? Handle(t, e) : OnHostStack(t, e, Handle);
 }
 
 }  // namespace
@@ -483,28 +521,22 @@ int64_t SigAction(int signal, uint64_t action, uint64_t old) {
   }
   {
     Lock lock(&g_lock);
-    before = g_actions[signal];
-    if (action != 0) g_actions[signal] = a;
+    Action* all = ActionsOf(CurrentThread());
+    before = all[signal];
+    if (action != 0) all[signal] = a;
   }
   if (old != 0 && !WriteGuest(old, before)) return -kEFAULT;
   return 0;
 }
 
-void* CopyActions() {
+void* CopyActions(const Thread* t) {
   Lock lock(&g_lock);
   Actions* copy = new Actions;
-  memcpy(copy->all, g_actions, sizeof g_actions);
+  memcpy(copy->all, ActionsOf(t), sizeof copy->all);
   return copy;
 }
 
-void DropActions(void* copy) {
-  Actions* old = static_cast<Actions*>(copy);
-  {
-    Lock lock(&g_lock);
-    memcpy(g_actions, old->all, sizeof g_actions);
-  }
-  delete old;
-}
+void DropActions(void* copy) { delete static_cast<Actions*>(copy); }
 
 int64_t SigReturn(Thread* t) {
   UserContext u;
@@ -526,7 +558,7 @@ int64_t SigReturn(Thread* t) {
 bool Ignores(const Thread* t, int signal) {
   if (t->signal_mask & Bit(signal)) return false;
   Lock lock(&g_lock);
-  const uint64_t handler = g_actions[signal].handler;
+  const uint64_t handler = ActionsOf(t)[signal].handler;
   return handler == 1 || (handler == 0 && IgnoredByDefault(signal));
 }
 
@@ -538,7 +570,7 @@ int64_t SigSuspend(Thread* t, uint64_t mask) {
   t->r.rax = -kEINTR;
   while (t->suspended) {
     const uint64_t pending = __atomic_load_n(&t->pending, __ATOMIC_SEQ_CST);
-    if (t->child && (pending & Bit(kSigKill))) {  // the child that it plays ends (HandleSyscall)
+    if (t->child && (pending & Bit(kSigKill))) {  // the child ends (HandleSyscall)
       t->suspended = false;
       t->signal_mask = t->mask_after;
     } else if (pending & ~t->signal_mask) {
@@ -564,7 +596,7 @@ int64_t SendSignal(Thread* t, int signal, const void* info) {
     memcpy(data + 16, &self, 4);
   }
   memcpy(data, &signal, 4);
-  NoteSignal(signal);
+  NoteSignal(ProcessOf(t), signal);
   Lock lock(&g_lock);
   memcpy(t->pending_info[signal - 1], data, 128);
   __atomic_or_fetch(&t->pending, Bit(signal), __ATOMIC_SEQ_CST);

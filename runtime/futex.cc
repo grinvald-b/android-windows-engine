@@ -11,7 +11,7 @@ namespace {
 
 struct Waiter {
   HANDLE event;
-  uint64_t address;  // or SharedKey
+  uint64_t address;  // its PrivateKey or SharedKey
   uint32_t bits;
   bool woken;
 };
@@ -83,7 +83,7 @@ int64_t Futex(Thread* t, uint64_t address, int op, uint32_t value, uint64_t time
               uint64_t address2, uint32_t value3) {
   const int command = op & 127;
   if (address & 3) return -kEINVAL;
-  const auto key = [op](uint64_t a) { return op & 128 ? a : SharedKey(a); };
+  const auto key = [op](uint64_t a) { return op & 128 ? PrivateKey(a) : SharedKey(a); };
   switch (command) {
     case 0:    // WAIT: the timeout is relative
     case 9: {  // WAIT_BITSET: it is a point in time

@@ -34,9 +34,13 @@ struct Shared {
 
 Shared* g_shared;
 HANDLE g_mutex, g_event;
-HANDLE g_goes_on;  // set when this process may run again
-std::atomic<uint32_t> g_continues;     // how often it was told to
-std::atomic<uint32_t> g_stopped_at;    // which of them came before the last order to stop
+struct Orders {
+  uint32_t continues = 0;  // how often it was told to go on
+  uint32_t stopped_at = 0;  // which of them came before the last order to stop
+};
+SRWLOCK g_orders_lock = SRWLOCK_INIT;
+CONDITION_VARIABLE g_goes_on = CONDITION_VARIABLE_INIT;
+std::map<int, Orders> g_orders;  // of this program and of its children that live here
 
 std::wstring EventName(DWORD host) { return L"Local\\engine-process-" + std::to_wstring(host); }
 
@@ -122,7 +126,6 @@ void JoinFamily() {
   const HANDLE memory = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(Shared), L"Local\\engine-family-1");
   g_shared = memory ? static_cast<Shared*>(MapViewOfFile(memory, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(Shared))) : nullptr;
   if (g_mutex == nullptr || g_shared == nullptr) Die("no memory that processes share: error %lu", GetLastError());
-  g_goes_on = CreateEventW(nullptr, FALSE, FALSE, nullptr);
   const DWORD host = GetCurrentProcessId();
   g_event = ProcessEvent(host);
   {
@@ -266,12 +269,18 @@ uint64_t TakeSignals(int pid, uint64_t which) {
   return found;
 }
 
-// Signals of this process in the order in which they come.
-void NoteSignal(int signal) {
-  if (signal >= 19 && signal <= 22) g_stopped_at = g_continues.load();
-  if (signal != 18 && signal != 9) return;
-  g_continues++;
-  SetEvent(g_goes_on);
+// Signals of a process in the order in which they come.
+void NoteSignal(int pid, int signal) {
+  const bool stops = signal >= 19 && signal <= 22;
+  if (!stops && signal != 18 && signal != 9) return;
+  Lock lock(&g_orders_lock);
+  Orders& o = g_orders[pid];
+  if (stops) {
+    o.stopped_at = o.continues;
+    return;
+  }
+  o.continues++;
+  WakeAllConditionVariable(&g_goes_on);
 }
 
 void StandStill(Thread* t, int signal) {
@@ -281,7 +290,7 @@ void StandStill(Thread* t, int signal) {
     Table table;
     Entry* e = Find(pid);
     if (e == nullptr || (signal != 19 && Orphaned(e->group))) return;
-    if (t->child) {
+    if (Plays(t)) {
       Log("%s cannot stop: it is a part of its parent until it runs a program", t->name);
       return;
     }
@@ -289,11 +298,14 @@ void StandStill(Thread* t, int signal) {
     e->news = kStopped;
     parent = e->parent;
   }
-  const bool alone = StopOthers(t);
+  // (While it is alone nothing runs here, and the other processes that live here must.)
+  const bool alone = ThreadsHere().size() == ThreadIds().size() && StopOthers(t);
   SignalProcesses(pid, parent, kSigChld);
   {
     Waits waits;
-    while (g_continues == g_stopped_at) WaitForSingleObject(g_goes_on, INFINITE);
+    Lock lock(&g_orders_lock);
+    const Orders& o = g_orders[pid];
+    while (o.continues == o.stopped_at) SleepConditionVariableSRW(&g_goes_on, &g_orders_lock, INFINITE, 0);
   }
   {
     Table table;

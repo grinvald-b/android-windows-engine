@@ -593,9 +593,10 @@ class PtyEnd : public File {
       if (p_->s->session == 0 || p_->s->session != SessionOf(self) || p_->s->foreground == group) return 0;
     }
     if (t && (Ignores(t, signal) || (t->signal_mask & 1ull << (signal - 1)))) return signal == 21 ? -kEIO : 0;
-    // (A child of fork cannot stand still while its parent waits for it; family.cc)
-    if (t && t->child && signal == 22) return 0;
-    if (OrphanedGroup(group) || (t && t->child)) return -kEIO;
+    // (A child of vfork cannot stand still while its parent waits for it; family.cc)
+    const bool plays = t && Plays(t);
+    if (plays && signal == 22) return 0;
+    if (OrphanedGroup(group) || plays) return -kEIO;
     SignalProcesses(self, -group, signal);
     return -kEINTR;
   }

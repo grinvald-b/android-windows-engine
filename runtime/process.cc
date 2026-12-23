@@ -6,11 +6,8 @@
 // the thread plays the child, with a file table of its own.  At exec, another
 // android-run.exe starts, and the thread is the parent again.
 //
-// fork is the same, only that the memory is afterwards as it was before.  So the
-// parent waits until its child runs a program or ends, and with it all its threads
-// (StopOthers): what they wrote meanwhile would be lost.  Shells work with that; a
-// child that goes on for long beside its parent does not.  One that keeps other
-// threads waiting for more than kPatience is ended, as by SIGKILL, and the log says so.
+// A child of fork is a process that lives here until it runs a program or ends, with a
+// thread, files, signals and memory of its own.  It and its parent take turns (thread.cc).
 //
 // The end of a child is told to its parent with SIGCHLD, as shells need it: they wait
 // for nothing else.  While a thread plays a child it is not the parent, so what there is
@@ -21,25 +18,29 @@
 
 #include <algorithm>
 #include <atomic>
+#include <deque>
+#include <set>
 
 struct Child {
   int pid;
-  Regs regs;
-  alignas(16) uint8_t fx[512];
-  uint64_t fs_base, gs_base, signal_mask;
-  uint64_t pending;  // signals for the parent, which are not for its child
-  uint8_t pending_info[64][128];
-  std::string cwd;
+  Child* outer;  // whose child it is: null for the program itself
   void* fds;
-  MemoryCopy* memory;
-  void* actions;
-  Child* outer;  // it is itself a child of one
-  HANDLE timer = nullptr;
+  void* actions = nullptr;  // of fork
+  struct Parent {  // of vfork: the thread as it was, and will be again
+    Regs regs;
+    alignas(16) uint8_t fx[512];
+    uint64_t fs_base, gs_base, signal_mask;
+    uint64_t pending;  // signals for the parent, which are not for its child
+    uint8_t pending_info[64][128];
+  };
+  Parent* parent = nullptr;
 };
 
 namespace {
 
 SRWLOCK g_lock = SRWLOCK_INIT;
+Child g_nobody = {};           // the parent of those whose own one has ended
+std::set<Child*> g_forked;     // those of fork that live here
 struct Started {
   HANDLE process = nullptr;
   bool ended = false;
@@ -49,8 +50,6 @@ struct Started {
   bool ours = false;              // StartAnother: nobody waits for it
 };
 std::map<int, Started> g_started;
-Thread* g_player = nullptr;             // plays the child of a fork, and no other thread runs
-int g_forks = 0;                        // how many of them, one in the other
 
 // What wait and SIGCHLD say of a child.
 void Report(int pid, int status, int (*info)[32]) {
@@ -66,7 +65,6 @@ void Report(int pid, int status, int (*info)[32]) {
 // The thread of a process that gets its signals: the main one if it takes them now, or
 // another that does.  None if all that could are playing a child.
 Thread* WhoHears(const Child* process, int signal = kSigChld) {
-  if (g_forks > 0) return g_player->child == process ? g_player : nullptr;
   Thread *takes = nullptr, *blocks = nullptr;
   for (int tid : ThreadIds()) {
     Thread* t = FindThread(tid);
@@ -91,57 +89,76 @@ void TellParents() {
   }
 }
 
-constexpr DWORD kPatience = 15000;
-
-void CALLBACK TooLong(void* tid, BOOLEAN) {
-  Thread* t = FindThread(static_cast<int>(reinterpret_cast<intptr_t>(tid)));
-  if (t == nullptr) return;
-  Log("the child of a fork is ended: it ran no program for %lu s, and %s waits for it", kPatience / 1000, t->name);
-  SendSignal(t, 9, nullptr);
-}
-
 constexpr int kECHILD = 10, kENOEXEC = 8, kE2BIG = 7;
+
+// The process is gone: nobody waits for its children any more.
+void Forget(const Child* c) {
+  Lock lock(&g_lock);
+  for (auto it = g_started.begin(); it != g_started.end();) {
+    if (it->second.parent != c) {
+      ++it;
+      continue;
+    }
+    if (!it->second.ended) {
+      it->second.parent = &g_nobody;
+      ++it;
+      continue;
+    }
+    if (it->second.process) CloseHandle(it->second.process);
+    Reaped(it->first);
+    it = g_started.erase(it);
+  }
+  for (Child* other : g_forked) {
+    if (other->outer == c) other->outer = &g_nobody;
+  }
+}
 
 int64_t BackToParent(Thread* t, int64_t result) {
   Child* c = t->child;
   DropFds(c->fds);
-  if (c->timer) DeleteTimerQueueTimer(nullptr, c->timer, INVALID_HANDLE_VALUE);
-  if (c->actions) DropActions(c->actions);
-  {  // nobody waits for its children any more
-    Lock lock(&g_lock);
-    for (auto it = g_started.begin(); it != g_started.end();) {
-      if (it->second.parent != c) {
-        ++it;
-        continue;
-      }
-      if (it->second.process) CloseHandle(it->second.process);
-      if (it->second.ended) Reaped(it->first);
-      it = g_started.erase(it);
-    }
-  }
-  t->r = c->regs;
-  memcpy(t->fx, c->fx, sizeof t->fx);
-  SetFsBase(t, c->fs_base);
-  SetGsBase(t, c->gs_base);
-  if (c->memory) LoadMemory(c->memory);
-  t->signal_mask = c->signal_mask;
+  Forget(c);
+  const Child::Parent& was = *c->parent;
+  t->r = was.regs;
+  memcpy(t->fx, was.fx, sizeof t->fx);
+  SetFsBase(t, was.fs_base);
+  SetGsBase(t, was.gs_base);
+  t->signal_mask = was.signal_mask;
   {  // It is the parent again, with the signals of that.
     Lock lock(&g_lock);
     t->child = c->outer;
     // (Beside a child of vfork other threads run, and may have sent it some more.)
-    if (c->memory) __atomic_store_n(&t->pending, 0, __ATOMIC_SEQ_CST);
     for (int i = 0; i < 64; i++) {
-      if (c->pending & 1ull << i) memcpy(t->pending_info[i], c->pending_info[i], sizeof t->pending_info[i]);
+      if (was.pending & 1ull << i) memcpy(t->pending_info[i], was.pending_info[i], sizeof t->pending_info[i]);
     }
-    __atomic_or_fetch(&t->pending, c->pending, __ATOMIC_SEQ_CST);
-    if (c->memory && --g_forks == 0) g_player = nullptr;
+    __atomic_or_fetch(&t->pending, was.pending, __ATOMIC_SEQ_CST);
   }
-  if (c->memory) LetOthersGo(t);
-  ChangeDir(c->cwd);
+  delete c->parent;
   delete c;
   SignalsArrive();
   TellParents();
   return result;
+}
+
+// The last thread of a child of fork, whose other threads and files are gone.  Its end was told.
+[[noreturn]] void Gone(Thread* t) {
+  Child* c = t->child;
+  Forget(c);
+  Leave(t);
+  {
+    // Others may just have found it, so it stays for a while.
+    static std::deque<Child*> old;
+    Lock lock(&g_lock);
+    g_forked.erase(c);
+    old.push_back(c);
+    if (old.size() > 64) {
+      if (old.front()->actions) DropActions(old.front()->actions);
+      delete old.front();
+      old.pop_front();
+    }
+  }
+  TellParents();
+  FileChanged();
+  GoAway(t);
 }
 
 // Programs that a program started end with it.
@@ -223,7 +240,7 @@ DWORD WINAPI Watch(void* argument) {
   {
     Lock lock(&g_lock);
     const auto it = g_started.find(w->pid);
-    if (it != g_started.end() && it->second.ours) {
+    if (it != g_started.end() && (it->second.ours || it->second.parent == &g_nobody)) {
       CloseHandle(it->second.process);
       g_started.erase(it);
       Reaped(w->pid);
@@ -275,8 +292,9 @@ bool WriteTask(const std::vector<std::string>& all, std::wstring* name) {
   return good;
 }
 
+// self: the process that becomes this program; null if it is a new one, or the program itself.
 int64_t Start(std::string program, std::vector<std::string> words, std::vector<std::string> environment,
-              const Child* parent, int pid, bool ours = false) {
+              const Child* self, int pid, bool ours = false) {
   // Which program it is, also for scripts.
   for (int depth = 0;; depth++) {
     Stat s;
@@ -414,7 +432,7 @@ int64_t Start(std::string program, std::vector<std::string> words, std::vector<s
   AssignProcessToJobObject(Job(), made.hProcess);
   {
     Lock lock(&g_lock);
-    g_started[pid] = {made.hProcess, false, 0, parent, ours, ours};
+    g_started[pid] = {made.hProcess, false, 0, self ? self->outer : nullptr, ours, ours};
   }
   const HANDLE event = ProcessEvent(made.dwProcessId);
   HandOver(pid, made.dwProcessId);
@@ -484,6 +502,14 @@ int64_t Await(Thread* t, int wanted, int options, int* status) {
 }  // namespace
 
 int ProcessOf(const Thread* t) { return t && t->child ? t->child->pid : g_pid; }
+bool Plays(const Thread* t) { return t->child && t->child->parent; }
+
+void* OwnActions(const Thread* t) {
+  for (const Child* c = t ? t->child : nullptr; c; c = c->outer) {
+    if (!c->parent) return c->actions;
+  }
+  return nullptr;
+}
 
 Thread* WhoListens(Thread* t, int signal) {
   Lock lock(&g_lock);
@@ -508,51 +534,52 @@ void SignalsArrive() {
       int info[32] = {signal};  // SI_USER
       if (!Ignores(t, signal)) SendSignal(t, signal, info);
     }
-    if (goes_on) NoteSignal(18);  // (after those that would stop it)
+    if (goes_on) NoteSignal(pid, 18);  // (after those that would stop it)
   }
 }
 
 int64_t StartChild(Thread* t, uint64_t stack, bool fork, uint64_t child_tid) {
   const int pid = NewProcess(ProcessOf(t));
   if (pid < 0) return pid;
-  MemoryCopy* memory = nullptr;
-  if (fork) {
-    if (!StopOthers(t)) {
-      Reaped(pid);
-      return -kEAGAIN;
-    }
-    memory = SaveMemory();
-    if (memory == nullptr) {
-      LetOthersGo(t);
-      Reaped(pid);
-      return -kEAGAIN;
-    }
-  }
   Child* c = new Child;
   c->pid = pid;
-  c->memory = memory;
-  c->actions = fork ? CopyActions() : nullptr;
   c->outer = t->child;
-  c->regs = t->r;
-  memcpy(c->fx, t->fx, sizeof c->fx);
-  c->fs_base = t->fs_base;
-  c->gs_base = t->gs_base;
-  c->signal_mask = t->signal_mask;
-  c->cwd = CurrentDir();
-  c->fds = CopyFds();
+  c->fds = CopyFds(c);
+  if (fork) {
+    c->actions = CopyActions(t);
+    {
+      Lock lock(&g_lock);
+      g_forked.insert(c);
+      g_started[pid].parent = c->outer;
+    }
+    const int64_t made = ForkThread(t, pid, c, stack, child_tid);
+    if (made < 0) {
+      {
+        Lock lock(&g_lock);
+        g_forked.erase(c);
+        g_started.erase(pid);
+      }
+      DropFds(c->fds);
+      DropActions(c->actions);
+      delete c;
+      Reaped(pid);
+      return made;
+    }
+    ComesIn(t);  // the memory is that of the child now
+    return pid;
+  }
+  c->parent = new Child::Parent;
+  Child::Parent& now = *c->parent;
+  now.regs = t->r;
+  memcpy(now.fx, t->fx, sizeof now.fx);
+  now.fs_base = t->fs_base;
+  now.gs_base = t->gs_base;
+  now.signal_mask = t->signal_mask;
   {  // What was sent to the parent is not for the child.
     Lock lock(&g_lock);
-    c->pending = __atomic_exchange_n(&t->pending, 0, __ATOMIC_SEQ_CST);
-    memcpy(c->pending_info, t->pending_info, sizeof c->pending_info);
+    now.pending = __atomic_exchange_n(&t->pending, 0, __ATOMIC_SEQ_CST);
+    memcpy(now.pending_info, t->pending_info, sizeof now.pending_info);
     t->child = c;
-    if (fork) {
-      g_player = t;
-      g_forks++;
-    }
-  }
-  if (fork && ThreadIds().size() > 1) {
-    CreateTimerQueueTimer(&c->timer, nullptr, TooLong, reinterpret_cast<void*>(static_cast<intptr_t>(t->tid)), kPatience, 0,
-                          WT_EXECUTEONLYONCE);
   }
   if (stack != 0) t->r.rsp = stack;
   if (child_tid != 0) WriteGuest(child_tid, pid);
@@ -560,25 +587,57 @@ int64_t StartChild(Thread* t, uint64_t stack, bool fork, uint64_t child_tid) {
 }
 
 int64_t EndChild(Thread* t, int code, int signal) {
-  const int pid = t->child->pid;
+  Child* c = t->child;
+  const int pid = c->pid;
+  if (!c->parent) {
+    EndOthers(t);
+    DropFds(c->fds);  // (who reads what it wrote sees the end before that of the process)
+  }
   HandOver(pid, 0);
   {
     Lock lock(&g_lock);
-    Started s;
-    s.ended = true;
-    s.status = (code & 0xFF) << 8 | signal;
-    s.parent = t->child->outer;
-    g_started[pid] = s;
+    if (c->outer == &g_nobody) {
+      g_started.erase(pid);
+      Reaped(pid);
+    } else {
+      Started s;
+      s.ended = true;
+      s.status = (code & 0xFF) << 8 | signal;
+      s.parent = c->outer;
+      g_started[pid] = s;
+    }
   }
-  return BackToParent(t, pid);
+  if (c->parent) return BackToParent(t, pid);
+  Gone(t);
+}
+
+void ChildrenGoOn(Thread* t) {
+  const auto live = [] {
+    Lock lock(&g_lock);
+    return !g_forked.empty();
+  };
+  // (With an app ends all that it started.)
+  if (!live() || g_program.ends_with("/dalvikvm64")) return;
+  EndOthers(t);
+  CloseFds();
+  Forget(nullptr);
+  Leave(t);
+  Rests();
+  // (Who waits for this program waits for them too: for Windows it is one process.)
+  while (live()) ::Sleep(5);
 }
 
 int64_t Execute(Thread* t, const std::string& program, uint64_t words_at, uint64_t environment_at) {
   std::vector<std::string> words, environment;
   if (!ReadList(words_at, &words) || !ReadList(environment_at, &environment)) return -kEFAULT;
   const int pid = ProcessOf(t);
-  if (int64_t e = Start(program, words, environment, t->child ? t->child->outer : nullptr, pid)) return e;
-  if (t->child) return BackToParent(t, pid);
+  if (int64_t e = Start(program, words, environment, t->child, pid)) return e;
+  if (Plays(t)) return BackToParent(t, pid);
+  EndOthers(t);
+  if (t->child) {
+    DropFds(t->child->fds);
+    Gone(t);
+  }
   // The program becomes another one, which has its number and gets its signals.
   int status = 0;
   while (Await(t, pid, 0x01000000, &status) == -kEINTR) t->pending = 0;

@@ -3,6 +3,7 @@ hash	/system/bin/toybox sha256sum /apex/com.android.art/lib64/libart.so /system/
 sort	/system/bin/toybox sort /system/etc/public.libraries.txt
 list	/system/bin/toybox ls -1 /apex/com.android.tzdata/etc/tz /system/etc
 fork	/data/fork
+forks	/data/forks
 remap	/data/remap
 links	/data/links
 tty	/data/tty

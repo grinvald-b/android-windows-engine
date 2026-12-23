@@ -14,6 +14,12 @@ f() { echo "a function $1"; return 4; }
 f here | cat; z=$(f there); echo "$? $z"
 (sh -c 'exit 7'; echo $?; false); echo $?
 cat fork.txt & wait $!; echo "waited $?"
+# Those that go on beside each other.
+{ sleep 0.3; echo later; } & echo first; wait
+i=0; while [ $i -lt 3000 ]; do echo $i; i=$((i + 1)); done | while read a; do echo $((a + 1)); done | (n=0; while read a; do n=$((n + a)); done; echo "the sum is $n")
+(while :; do :; done) & busy=$!; kill $busy; wait $busy; echo "a busy one ended with $?"
+(sleep 5; echo never) & kill -9 $!; wait $!; echo "and one that waits with $?"
+sh -c '(sleep 0.3; echo "after the end of its parent") &' | cat
 trap 'echo bye' EXIT
 (trap 'echo child' EXIT; echo leaves)
 /system/bin/no-such-program 2> /dev/null; echo $?

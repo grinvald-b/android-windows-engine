@@ -91,6 +91,8 @@ struct alignas(64) Thread {
   bool suspended;         // in sigsuspend: after the next handler, mask_after is the mask
   uint64_t interrupted;   // 1 + the number of a call that may go on after a handler with SA_RESTART, or 0
   uint64_t mask_after;
+  uint32_t image;         // whose memory it works in: 0, or a number for each child of fork
+  bool gone;              // its process has ended: it ends too, as soon as it comes in
 };
 enum { kInGuest, kInEngine, kWaits };
 static_assert(offsetof(Thread, r) == 32 && offsetof(Thread, full) == 176 &&
@@ -101,27 +103,36 @@ void ThreadsInit();
 Thread* CurrentThread();
 Thread* NewThread(int tid);
 Thread* FindThread(int tid);
-std::vector<int> ThreadIds();
+std::vector<int> ThreadIds();    // of all processes that live here
+std::vector<int> ThreadsHere();  // of the one that asks
 int64_t Clone(Thread* t, uint64_t flags, uint64_t stack, uint64_t parent_tid, uint64_t child_tid,
               uint64_t tls);
-[[noreturn]] void ExitThisThread(Thread* t);
+[[noreturn]] void ExitThisThread(Thread* t, int code = 0);
+// A child of fork is a process that lives here too, with a thread and memory of its own.
+int64_t ForkThread(Thread* t, int pid, struct Child* child, uint64_t stack, uint64_t child_tid);
+void EndOthers(Thread* t);  // the other threads of its process
+void Leave(Thread* t);      // it is not one of its threads any more
+[[noreturn]] void GoAway(Thread* t);  // after that
 [[noreturn]] void ExitAll(int code);
 void SetGsBase(Thread* t, uint64_t base);
 void SetFsBase(Thread* t, uint64_t base);
 extern "C" [[noreturn]] void EnterGuest(Thread* t);
 
-// While a thread plays a process of its own (process.cc), the others stand still: those in
-// Android code are suspended, and those in the engine stop when they come out of a wait or
-// begin a system call, never with a lock of the engine.  False if they did not come to a stop.
+// While a process gets a child, or stands still, all its other threads do: those in Android
+// code are suspended, and those in the engine stop when they come out of a wait or begin a
+// system call, never with a lock of the engine.  False if they did not come to a stop.
 bool StopOthers(Thread* t);
 void LetOthersGo(Thread* t);
-void ComesIn(Thread* t);  // from Android code; stays here while another one is alone
+void ComesIn(Thread* t);  // from Android code; stays here while another one is alone, or the memory of another process is there
+extern int g_wanted;      // how many threads wait for the memory of their process
+void Rests();             // tells those that a thread waits now
 inline void GoesOut(Thread* t) { __atomic_store_n(&t->place, kInGuest, __ATOMIC_SEQ_CST); }
 // Around every wait that can be long.  No lock may be held.
 class Waits {
  public:
   Waits() : thread_(CurrentThread()) {
     if (thread_) __atomic_store_n(&thread_->place, kWaits, __ATOMIC_SEQ_CST);
+    if (thread_ && __atomic_load_n(&g_wanted, __ATOMIC_SEQ_CST)) Rests();
   }
   ~Waits() {
     if (thread_) ComesIn(thread_);
@@ -162,11 +173,11 @@ void CommitMapping(uint64_t address);
 bool Usable(uint64_t address, uint64_t size, int access);
 bool IsGuest(uint64_t address);
 bool IsMapped(uint64_t address, uint64_t size);  // all of it
-// For a child in the memory of its parent, while no other thread runs: keeps the memory as
-// it is, and brings it back.  Null if Windows cannot.
-struct MemoryCopy;
-MemoryCopy* SaveMemory();
-void LoadMemory(MemoryCopy* copy);
+// For processes that take turns in the same memory, while no thread runs: keeps it as it is for
+// that one (false if Windows cannot), and brings what was kept, once.
+bool KeepMemory(uint32_t image);
+void BringMemory(uint32_t image);
+uint64_t PrivateKey(uint64_t address);             // for futexes: of this process only
 void EndViews();  // of files, when the program ends
 extern volatile bool g_ending;
 std::string MemoryMaps();
@@ -372,8 +383,9 @@ FileRef NewEventFd(uint64_t value, bool semaphore);
 FileRef NewTimer(int clock);
 int64_t SetTimer(File* timer, bool absolute, const uint64_t* wanted);  // {every, first} in nanoseconds
 int64_t GetTimer(File* timer, uint64_t* left);
-void* CopyFds();  // the file table, for a child of this thread
+void* CopyFds(const struct Child* owner);  // the file table and the folder, for a child of this process
 void DropFds(void* fds);
+void CloseFds();  // all of the program itself, whose children go on
 FileRef NewMemoryFile(const std::string& name);
 FileRef NewEpoll();
 int64_t EpollControl(File* epoll, int operation, int fd, uint64_t event);
@@ -476,7 +488,7 @@ int64_t NewSession(int self);
 bool OrphanedGroup(int group);  // nobody would let it go on again
 int64_t SignalProcesses(int self, int target, int signal);  // target: as for kill
 uint64_t TakeSignals(int pid, uint64_t which);
-void NoteSignal(int signal);
+void NoteSignal(int pid, int signal);
 void StandStill(Thread* t, int signal);  // until SIGCONT
 enum { kStopped = 2, kGoesOn = 8 };
 int News(int pid, int wanted, bool keep, int* signal);  // what wait has not told of it
@@ -492,11 +504,14 @@ void LeaveTerminals(DWORD host);            // that program has ended
 void GiveTerminal(int number, DWORD host);  // an open end of it for a program that begins
 FileRef TakeTerminal(int number);           // there
 // ---------------------------------------------------------------- process.cc
-int ProcessOf(const Thread* t);  // the number of the process that this thread is, or plays
+int ProcessOf(const Thread* t);  // the number of the process that this thread belongs to, or plays
+bool Plays(const Thread* t);     // a child of vfork: it is its parent again when that runs a program
+void ChildrenGoOn(Thread* t);    // the program ends; returns when those that fork made have ended too
+void* OwnActions(const Thread* t);  // of a child of fork: from CopyActions; otherwise null
 void SignalsArrive();            // from other processes
 Thread* WhoListens(Thread* t, int signal);  // who of its process gets that
 int64_t StartChild(Thread* t, uint64_t stack, bool fork = false, uint64_t child_tid = 0);
-void* CopyActions();  // signal.cc: what the program does at each signal
+void* CopyActions(const Thread* t);  // signal.cc: what its process does at each signal
 void DropActions(void* copy);
 int64_t EndChild(Thread* t, int code, int signal = 0);
 int64_t Execute(Thread* t, const std::string& program, uint64_t words, uint64_t environment);
@@ -520,6 +535,9 @@ extern uint64_t g_stack_start, g_words_start, g_words_end;
 // ---------------------------------------------------------------- syscall.cc
 extern "C" void HandleSyscall(Thread* t);
 extern "C" void SyscallEntry();
+extern "C" LONG OnHostStack(Thread* t, EXCEPTION_POINTERS* e, LONG (*handle)(Thread*, EXCEPTION_POINTERS*));
+extern "C" void LeaveGuest();  // where a thread goes on that shall not go on in Android code: to EndsNow
+int Deadly(const Thread* t);   // signal.cc: a signal that waits for it and ends its process, or 0
 uint64_t Nanoseconds(int clock);
 
 enum {

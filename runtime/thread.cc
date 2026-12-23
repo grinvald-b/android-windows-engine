@@ -4,6 +4,7 @@
 #include <immintrin.h>
 #include <string.h>
 
+#include <algorithm>
 #include <atomic>
 #include <set>
 
@@ -15,6 +16,21 @@ namespace {
 SRWLOCK g_lock = SRWLOCK_INIT;
 std::map<int, Thread*> g_threads;
 
+// A thread of the same process, that goes on where t is.
+Thread* Twin(const Thread* t) {
+  Thread* n = NewThread(0);
+  n->r = t->r;
+  n->r.rax = 0;
+  memcpy(n->fx, t->fx, sizeof n->fx);
+  n->fs_base = t->fs_base;
+  n->signal_mask = t->signal_mask;
+  n->acts_as = t->acts_as;
+  n->child = t->child;
+  n->image = t->image;
+  memcpy(n->name, t->name, sizeof n->name);
+  return n;
+}
+
 DWORD WINAPI Run(void* argument) {
   Thread* t = static_cast<Thread*>(argument);
   TlsSetValue(kSlotThread, t);
@@ -25,29 +41,176 @@ DWORD WINAPI Run(void* argument) {
   EnterGuest(t);
 }
 
+HANDLE Host(Thread* n) {  // its thread of Windows, which does not run yet
+  DWORD tid;
+  const HANDLE handle = CreateThread(nullptr, 8 << 20, Run, n,  // (the driver of a graphics card needs much)
+                                     CREATE_SUSPENDED | STACK_SIZE_PARAM_IS_A_RESERVATION, &tid);
+  if (handle != nullptr) n->host = tid;
+  return handle;
+}
+
+void Never(Thread* n) {
+  CloseHandle(n->event);
+  _aligned_free(n);
+}
+
 std::atomic<int> g_alone = 0;  // the thread that all others wait for
-int g_turns = 0;               // how often it asked for it: a child can have a child
-std::vector<HANDLE> g_stopped;
+int g_turns = 0;               // how often it asked for it
+
+// Processes that fork made live here beside the one that Windows knows, each with threads and
+// memory of its own ("image"; 0 is that of the first).  Only the memory of one of them is there
+// at a time, and only its threads run.  Another one gets its turn when all of those wait, or
+// have ended, or when it has waited for long enough.
+std::atomic<uint32_t> g_image = 0;   // whose turn it is
+std::atomic<uint64_t> g_since = 0, g_slice = 0;  // when that began, and how long it may last if others want theirs
+std::atomic<uint32_t> g_rests = 0;   // changes when a thread begins to wait
+struct Stopped {
+  Thread* thread;
+  HANDLE host;
+};
+std::map<uint32_t, std::vector<Stopped>> g_stopped;  // the threads of each that were stopped in Android's code
+constexpr uint64_t kSlice = 50000000, kFirstSlice = 200000000;  // (most children of fork soon run a program)
+
+bool MayGo(const Thread* t) {
+  const int alone = g_alone;
+  return (alone == 0 || alone == t->tid) && g_image == t->image;
+}
+
+[[noreturn]] void EndHostThread() {
+  TlsSetValue(kSlotThread, nullptr);
+  ExitThread(0);
+}
+
+bool AllRest(uint32_t image) {
+  Lock lock(&g_lock);
+  for (const auto& [tid, t] : g_threads) {
+    if (t->image == image && __atomic_load_n(&t->place, __ATOMIC_SEQ_CST) != kWaits) return false;
+  }
+  return true;
+}
+
+bool Lives(uint32_t image) {
+  Lock lock(&g_lock);
+  for (const auto& [tid, t] : g_threads) {
+    if (t->image == image) return true;
+  }
+  return false;
+}
+
+// Brings all threads of the process whose turn it is to a stop, but not t.
+bool Still(const Thread* t) {
+  std::set<Thread*> still;
+  const uint64_t late = Nanoseconds(1) + 5000000000ull;
+  for (;;) {
+    std::vector<Thread*> all;
+    {
+      Lock lock(&g_lock);
+      for (const auto& [tid, other] : g_threads) {
+        if (other != t && other->image == g_image) all.push_back(other);
+      }
+    }
+    Thread* moves = nullptr;
+    for (Thread* other : all) {
+      if (still.count(other)) continue;
+      const int place = __atomic_load_n(&other->place, __ATOMIC_SEQ_CST);
+      if (place == kWaits) continue;
+      if (place == kInGuest) {
+        // (It holds no lock of the engine, for all of those are taken inside.)
+        if (HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_SET_CONTEXT | THREAD_TERMINATE, FALSE, other->host)) {
+          CONTEXT c = {};
+          c.ContextFlags = CONTEXT_CONTROL;
+          if (SuspendThread(h) != static_cast<DWORD>(-1)) {
+            if (GetThreadContext(h, &c) && __atomic_load_n(&other->place, __ATOMIC_SEQ_CST) == kInGuest && IsGuest(c.Rip)) {
+              g_stopped[g_image].push_back({other, h});
+              still.insert(other);
+              continue;
+            }
+            ResumeThread(h);  // on its way in or out
+          }
+          CloseHandle(h);
+        }
+      }
+      moves = other;
+    }
+    if (moves == nullptr) return true;
+    if (Nanoseconds(1) > late) {
+      Log("thread %d (%s) does not come to a stop", moves->tid, moves->name);
+      return false;
+    }
+    ::Sleep(all.size() > 1 ? 1 : 0);
+  }
+}
+
+// Puts the memory of t's process in the place of the one that is there.
+bool TakeTurn(Thread* t) {
+  int none = 0;
+  if (!g_alone.compare_exchange_strong(none, t->tid)) return false;
+  g_turns = 1;
+  const uint32_t from = g_image;
+  bool good = from == t->image;
+  if (!good) {
+    const uint64_t began = Nanoseconds(1);
+    good = Still(t) && (!Lives(from) || KeepMemory(from));
+    if (good) {
+      BringMemory(t->image);
+      g_image = t->image;
+    }
+    const uint64_t now = Nanoseconds(1);
+    g_since = now;
+    g_slice = std::max(kSlice, 10 * (now - began));  // (what is large is not moved all the time)
+  }
+  LetOthersGo(t);
+  return good;
+}
+
+void WantsIn(Thread* t) {
+  __atomic_add_fetch(&g_wanted, 1, __ATOMIC_SEQ_CST);
+  for (;;) {
+    uint32_t seen = g_rests;
+    const uint32_t now = g_image;
+    if (now == t->image || g_alone != 0) break;
+    if (__atomic_load_n(&t->gone, __ATOMIC_SEQ_CST)) break;
+    const uint64_t time = Nanoseconds(1), end = g_since + g_slice;
+    if (time >= end || AllRest(now)) {
+      if (!TakeTurn(t) && g_alone == 0) ::Sleep(1);
+      continue;
+    }
+    WaitOnAddress(&g_rests, &seen, sizeof seen, static_cast<DWORD>((end - time) / 1000000 + 1));
+  }
+  __atomic_sub_fetch(&g_wanted, 1, __ATOMIC_SEQ_CST);
+}
 }  // namespace
+
+int g_wanted = 0;
+
+void Rests() {
+  g_rests++;
+  WakeByAddressAll(&g_rests);
+}
 
 void ComesIn(Thread* t) {
   for (;;) {
     __atomic_store_n(&t->place, kInEngine, __ATOMIC_SEQ_CST);
-    int alone = g_alone;
-    if (alone == 0 || alone == t->tid) return;
+    if (__atomic_load_n(&t->gone, __ATOMIC_SEQ_CST)) EndHostThread();
+    if (MayGo(t)) return;
     __atomic_store_n(&t->place, kWaits, __ATOMIC_SEQ_CST);
-    WaitOnAddress(&g_alone, &alone, sizeof alone, INFINITE);
+    if (__atomic_load_n(&g_wanted, __ATOMIC_SEQ_CST)) Rests();  // (somebody may have seen it inside)
+    int alone = g_alone;
+    if (alone != 0 && alone != t->tid) WaitOnAddress(&g_alone, &alone, sizeof alone, INFINITE);
+    else WantsIn(t);
   }
 }
 
 void WaitChanged(CONDITION_VARIABLE* changed, SRWLOCK* lock) {
   Thread* t = CurrentThread();
-  if (t) __atomic_store_n(&t->place, kWaits, __ATOMIC_SEQ_CST);
+  if (t) {
+    __atomic_store_n(&t->place, kWaits, __ATOMIC_SEQ_CST);
+    if (__atomic_load_n(&g_wanted, __ATOMIC_SEQ_CST)) Rests();
+  }
   SleepConditionVariableSRW(changed, lock, INFINITE, 0);
   if (t == nullptr) return;
   __atomic_store_n(&t->place, kInEngine, __ATOMIC_SEQ_CST);
-  const int alone = g_alone;
-  if (alone == 0 || alone == t->tid) return;
+  if (MayGo(t) && !__atomic_load_n(&t->gone, __ATOMIC_SEQ_CST)) return;
   ReleaseSRWLockExclusive(lock);
   ComesIn(t);
   AcquireSRWLockExclusive(lock);
@@ -62,56 +225,26 @@ bool StopOthers(Thread* t) {
     ComesIn(t);  // another one is alone now
   }
   g_turns = 1;
-  std::set<Thread*> still;
-  const uint64_t late = Nanoseconds(1) + 5000000000ull;
-  for (;;) {
-    std::vector<Thread*> all;
-    {
-      Lock lock(&g_lock);
-      for (const auto& [tid, other] : g_threads) {
-        if (other != t) all.push_back(other);
-      }
-    }
-    Thread* moves = nullptr;
-    for (Thread* other : all) {
-      if (still.count(other)) continue;
-      const int place = __atomic_load_n(&other->place, __ATOMIC_SEQ_CST);
-      if (place == kWaits) continue;
-      if (place == kInGuest) {
-        // (It holds no lock of the engine, for all of those are taken inside.)
-        if (HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, other->host)) {
-          CONTEXT c = {};
-          c.ContextFlags = CONTEXT_CONTROL;
-          if (SuspendThread(h) != static_cast<DWORD>(-1)) {
-            if (GetThreadContext(h, &c) && __atomic_load_n(&other->place, __ATOMIC_SEQ_CST) == kInGuest && IsGuest(c.Rip)) {
-              g_stopped.push_back(h);
-              still.insert(other);
-              continue;
-            }
-            ResumeThread(h);  // on its way in or out
-          }
-          CloseHandle(h);
-        }
-      }
-      moves = other;
-    }
-    if (moves == nullptr) return true;
-    if (Nanoseconds(1) > late) {
-      Log("no fork: thread %d (%s) does not come to a stop", moves->tid, moves->name);
-      LetOthersGo(t);
-      return false;
-    }
-    ::Sleep(all.size() > 1 ? 1 : 0);
-  }
+  if (Still(t)) return true;
+  LetOthersGo(t);
+  return false;
 }
 
 void LetOthersGo(Thread*) {
   if (--g_turns > 0) return;
-  for (HANDLE h : g_stopped) {
-    ResumeThread(h);
-    CloseHandle(h);
+  std::vector<Stopped> stopped;
+  stopped.swap(g_stopped[g_image]);
+  for (const Stopped& s : stopped) {
+    // (A signal comes at system calls.  One that ends the process must not wait for those: perhaps none follows.)
+    CONTEXT c = {};
+    c.ContextFlags = CONTEXT_CONTROL;
+    if (Deadly(s.thread) != 0 && GetThreadContext(s.host, &c)) {
+      c.Rip = reinterpret_cast<uint64_t>(LeaveGuest);
+      SetThreadContext(s.host, &c);
+    }
+    ResumeThread(s.host);
+    CloseHandle(s.host);
   }
-  g_stopped.clear();
   g_alone = 0;
   WakeByAddressAll(&g_alone);
 }
@@ -166,11 +299,23 @@ std::vector<int> ThreadIds() {
   return out;
 }
 
+std::vector<int> ThreadsHere() {
+  const Thread* me = CurrentThread();
+  const uint32_t image = me ? me->image : 0;
+  Lock lock(&g_lock);
+  std::vector<int> out;
+  for (const auto& [tid, t] : g_threads) {
+    if (t->image == image) out.push_back(tid);
+  }
+  return out;
+}
+
 int64_t Clone(Thread* t, uint64_t flags, uint64_t stack, uint64_t parent_tid, uint64_t child_tid,
               uint64_t tls) {
   constexpr uint64_t kVm = 0x100, kThread = 0x10000, kSetTls = 0x80000, kParentSetTid = 0x100000,
                      kChildClearTid = 0x200000, kChildSetTid = 0x1000000;
   if ((flags & 0x4100) == 0x4100 && !(flags & kThread)) return StartChild(t, stack);  // vfork
+  // (CLONE_CHILD_CLEARTID changes a word of the child's memory when that is gone: nobody could see it)
   if ((flags & 0xFF) == 17 && !(flags & (kVm | kThread | 0x7C020000))) {
     return StartChild(t, stack, true, flags & kChildSetTid ? child_tid : 0);  // fork
   }
@@ -179,27 +324,17 @@ int64_t Clone(Thread* t, uint64_t flags, uint64_t stack, uint64_t parent_tid, ui
     return -kENOSYS;
   }
   if (!(flags & 0x400)) Crashed(t);  // files of its own: only the handler of crashes wants that
-  Thread* n = NewThread(0);
-  n->r = t->r;
-  memcpy(n->fx, t->fx, sizeof n->fx);
-  n->r.rax = 0;
+  Thread* n = Twin(t);
   if (stack != 0) n->r.rsp = stack;
-  n->fs_base = flags & kSetTls ? tls : t->fs_base;
-  n->gs_base = 0;
-  n->signal_mask = t->signal_mask;
-  n->acts_as = t->acts_as;
-  memcpy(n->name, t->name, sizeof n->name);
+  if (flags & kSetTls) n->fs_base = tls;
   CommitMapping(n->r.rsp - 1);
-  DWORD tid;
-  HANDLE handle = CreateThread(nullptr, 8 << 20, Run, n,  // (the driver of a graphics card needs much)
-                               CREATE_SUSPENDED | STACK_SIZE_PARAM_IS_A_RESERVATION, &tid);
+  const HANDLE handle = Host(n);
   if (handle == nullptr) {
-    CloseHandle(n->event);
-    _aligned_free(n);
+    Never(n);
     return -kEAGAIN;
   }
+  const DWORD tid = n->host;
   n->tid = tid;
-  n->host = tid;
   if (flags & kChildClearTid) n->clear_tid = child_tid;
   if (flags & kParentSetTid) WriteGuest<int>(parent_tid, tid);
   if (flags & kChildSetTid) WriteGuest<int>(child_tid, tid);
@@ -212,23 +347,93 @@ int64_t Clone(Thread* t, uint64_t flags, uint64_t stack, uint64_t parent_tid, ui
   return tid;
 }
 
-void ExitThisThread(Thread* t) {
-  bool last;
+// The memory that is there is that of t's process.  From now on it is that of its child, and
+// the one of t is kept until its next turn: so t must call ComesIn before anything else.
+int64_t ForkThread(Thread* t, int pid, Child* child, uint64_t stack, uint64_t child_tid) {
+  Thread* n = Twin(t);
+  n->tid = pid;
+  n->child = child;
+  n->gs_base = t->gs_base;
+  n->alt_stack = t->alt_stack;
+  n->alt_size = t->alt_size;
+  n->alt_flags = t->alt_flags;
+  if (stack != 0) n->r.rsp = stack;
+  const HANDLE handle = Host(n);
+  if (handle == nullptr) {
+    Never(n);
+    return -kEAGAIN;
+  }
+  const bool still = StopOthers(t);
+  if (!still || !KeepMemory(t->image)) {
+    if (still) LetOthersGo(t);
+    TerminateThread(handle, 0);  // (it has never run)
+    CloseHandle(handle);
+    Never(n);
+    return -kEAGAIN;
+  }
+  static uint32_t last = 0;  // (only one thread is here)
+  n->image = ++last;
+  g_image = n->image;
+  g_since = Nanoseconds(1);
+  g_slice = kFirstSlice;
+  if (child_tid != 0) WriteGuest<int>(child_tid, pid);
   {
     Lock lock(&g_lock);
-    g_threads.erase(t->tid);
-    last = g_threads.empty();
+    g_threads[pid] = n;
   }
-  if (t->clear_tid != 0 && WriteGuest<int>(t->clear_tid, 0)) FutexWake(SharedKey(t->clear_tid), 1, ~0u);
-  if (last) ExitAll(0);
-  // `t` stays: another thread may just have found it.  It is small.
+  LetOthersGo(t);
+  ResumeThread(handle);
+  CloseHandle(handle);
+  return pid;
+}
+
+void Leave(Thread* t) {
+  Lock lock(&g_lock);
+  g_threads.erase(t->tid);
+}
+
+void EndOthers(Thread* t) {
+  if (ThreadsHere().size() < 2 || !StopOthers(t)) return;
+  {
+    Lock lock(&g_lock);
+    std::erase_if(g_threads, [t](const auto& one) {
+      Thread* other = one.second;
+      if (other == t || other->image != t->image) return false;
+      __atomic_store_n(&other->gone, true, __ATOMIC_SEQ_CST);  // (one that waits in the engine ends when it comes in)
+      return true;
+    });
+  }
+  for (const Stopped& s : g_stopped[t->image]) {
+    TerminateThread(s.host, 0);
+    CloseHandle(s.host);
+  }
+  g_stopped.erase(t->image);
+  LetOthersGo(t);
+}
+
+void GoAway(Thread* t) {
+  // A thread stays in memory: another one may just have found it.  It is small.
   CloseHandle(t->event);
   t->event = nullptr;
-  TlsSetValue(kSlotThread, nullptr);
-  ExitThread(0);
+  Rests();
+  EndHostThread();
+}
+
+void ExitThisThread(Thread* t, int code) {
+  if (t->clear_tid != 0 && WriteGuest<int>(t->clear_tid, 0)) FutexWake(SharedKey(t->clear_tid), 1, ~0u);
+  bool last = true;
+  {
+    Lock lock(&g_lock);
+    for (const auto& [tid, other] : g_threads) last &= other == t || other->image != t->image;
+    if (!last) g_threads.erase(t->tid);
+  }
+  if (!last) GoAway(t);
+  if (t->child) EndChild(t, code);
+  ExitAll(code & 0xFF);
 }
 
 void ExitAll(int code) {
+  if (Thread* t = CurrentThread(); t && t->child == nullptr) ChildrenGoOn(t);
   ShellEnds();
   if (CutsLeft()) {
     EndViews();

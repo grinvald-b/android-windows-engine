@@ -46,6 +46,7 @@ std::vector<Descriptor> g_fds;
 // A thread that plays a child process has a table of its own.
 std::vector<Descriptor>& Fds();
 std::string g_cwd = "/";
+std::string& Cwd();  // and a folder
 
 int64_t LastError() {
   switch (GetLastError()) {
@@ -552,15 +553,12 @@ class PipeEnd : public File {
   }
   int64_t Write(const void* data, uint64_t size, int64_t) override {
     if (!writes_) return -kEBADF;
-    // (Its reader may be the parent, which goes on only after this child.)
-    const Thread* me = CurrentThread();
-    const size_t most = me && me->child ? 256 << 20 : 65536;
     for (;;) {
       const uint32_t seen = FileChanges();
       {
         Lock lock(&d_->lock);
         if (d_->ends[0] == 0) return -kEPIPE;
-        if (d_->bytes.size() < most) {
+        if (d_->bytes.size() < 65536) {
           const char* p = static_cast<const char*>(data);
           d_->bytes.insert(d_->bytes.end(), p, p + size);
           FileChanged();
@@ -921,7 +919,8 @@ int64_t Resolve(int dir, const std::string& path, bool follow, std::string* out)
   };
   push(path);
   if (path.back() == '/') follow = true;
-  const std::string pid = "/proc/" + std::to_string(g_pid);
+  const int self = ProcessOf(CurrentThread());
+  const std::string pid = "/proc/" + std::to_string(self);
   int links = 0;
   for (;;) {
     // Links that programs made: Windows is asked once, about the whole path, as long as there are none.
@@ -950,7 +949,7 @@ int64_t Resolve(int dir, const std::string& path, bool follow, std::string* out)
     }
     std::string next = Join(done, part);
     if (next == pid || next == "/proc/thread-self") next = "/proc/self";
-    if (next == "/proc/self/task/" + std::to_string(g_pid)) next = "/proc/self";
+    if (next == "/proc/self/task/" + std::to_string(self)) next = "/proc/self";
     if (!parts.empty() || follow) {
       std::string target;
       if (next == "/proc/self/exe") {
@@ -1016,6 +1015,7 @@ Memory MemoryOfProcess() {
 }
 
 bool SystemText(const std::string& path, std::string* out) {
+  const int self = ProcessOf(CurrentThread());
   if (path == "/proc/self/maps") {
     *out = MemoryMaps();
     return true;
@@ -1031,8 +1031,8 @@ bool SystemText(const std::string& path, std::string* out) {
     char line[320];
     snprintf(line, sizeof line, "%d (main) R %d %d %d %d %d 0 0 0 0 0 1 1 0 0 20 0 %zu 0 1 0 0 "
              "18446744073709551615 0 0 %llu 0 0 0 0 0 0 0 0 0 17 0 0 0 0 0 0 0 0 0 %llu %llu 0 0 0\n",
-             g_pid, ParentOf(g_pid), GroupOf(g_pid), SessionOf(g_pid), TerminalOf(g_pid) < 0 ? 0 : 0x8800 | TerminalOf(g_pid),
-             ForegroundOf(TerminalOf(g_pid)), ThreadIds().size(), g_stack_start, g_words_start, g_words_end);
+             self, ParentOf(self), GroupOf(self), SessionOf(self), TerminalOf(self) < 0 ? 0 : 0x8800 | TerminalOf(self),
+             ForegroundOf(TerminalOf(self)), ThreadsHere().size(), g_stack_start, g_words_start, g_words_end);
     *out = line;
     return true;
   }
@@ -1043,11 +1043,11 @@ bool SystemText(const std::string& path, std::string* out) {
     };
     const Memory m = MemoryOfProcess();
     const auto kilobytes = [](const char* what, uint64_t bytes) { return std::string(what) + ":\t" + std::to_string(bytes >> 10) + " kB\n"; };
-    *out = "Name:\tmain\nState:\tR (running)\nTgid:\t" + std::to_string(g_pid) + "\nPid:\t" +
-           std::to_string(g_pid) + "\nPPid:\t" + std::to_string(ParentOf(g_pid)) + "\nTracerPid:\t0\n" + ids("Uid", g_user) + ids("Gid", g_group) +
+    *out = "Name:\tmain\nState:\tR (running)\nTgid:\t" + std::to_string(self) + "\nPid:\t" +
+           std::to_string(self) + "\nPPid:\t" + std::to_string(ParentOf(self)) + "\nTracerPid:\t0\n" + ids("Uid", g_user) + ids("Gid", g_group) +
            kilobytes("VmPeak", m.peak) + kilobytes("VmSize", m.reserved) + kilobytes("VmHWM", m.most) + kilobytes("VmRSS", m.resident) +
            kilobytes("RssAnon", m.resident - m.shared) + kilobytes("RssFile", m.shared) + kilobytes("VmData", m.reserved) +
-           "Threads:\t" + std::to_string(ThreadIds().size()) + "\n";
+           "Threads:\t" + std::to_string(ThreadsHere().size()) + "\n";
     return true;
   }
   if (path == "/proc/self/statm") {
@@ -1099,7 +1099,7 @@ bool List(const std::string& path, std::vector<DirEntry>* out) {
   out->push_back({".", 4});
   out->push_back({"..", 4});
   if (path == "/proc/self/task") {
-    for (int tid : ThreadIds()) out->push_back({std::to_string(tid), 4});
+    for (int tid : ThreadsHere()) out->push_back({std::to_string(tid), 4});
     return true;
   }
   if (path == "/proc/self/fd") {
@@ -1267,25 +1267,41 @@ void FilesInit(const std::wstring& root) {
 namespace {
 struct ChildFds {
   std::vector<Descriptor> all;
-  Thread* thread;
+  std::string cwd;
+  const Child* owner;
   ChildFds* next;
 };
 ChildFds* g_child_fds;
-std::vector<Descriptor>& Fds() {
-  if (g_child_fds != nullptr) {
-    const Thread* me = CurrentThread();
-    for (ChildFds* c = g_child_fds; c; c = c->next) {
-      if (c->thread == me) return c->all;
-    }
+ChildFds* OfChild() {
+  if (g_child_fds == nullptr) return nullptr;
+  const Thread* me = CurrentThread();
+  for (ChildFds* c = me && me->child ? g_child_fds : nullptr; c; c = c->next) {
+    if (c->owner == me->child) return c;
   }
-  return g_fds;
+  return nullptr;
+}
+std::vector<Descriptor>& Fds() {
+  ChildFds* c = OfChild();
+  return c ? c->all : g_fds;
+}
+std::string& Cwd() {
+  ChildFds* c = OfChild();
+  return c ? c->cwd : g_cwd;
 }
 }  // namespace
 
-void* CopyFds() {
+void* CopyFds(const Child* owner) {
   Lock lock(&g_lock);
-  g_child_fds = new ChildFds{Fds(), CurrentThread(), g_child_fds};
+  g_child_fds = new ChildFds{Fds(), Cwd(), owner, g_child_fds};
   return g_child_fds;
+}
+
+void CloseFds() {
+  std::vector<Descriptor> old;  // (closed without the lock)
+  {
+    Lock lock(&g_lock);
+    old.swap(g_fds);
+  }
 }
 
 void DropFds(void* fds) {
@@ -1619,7 +1635,11 @@ int64_t RenamePath(int from_dir, const std::string& from, int to_dir, const std:
   }
   if (folder) {  // whoever stands in it goes with it
     Lock lock(&g_lock);
-    if (g_cwd == a || g_cwd.starts_with(a + "/")) g_cwd = b + g_cwd.substr(a.size());
+    const auto go = [&](std::string* cwd) {
+      if (*cwd == a || cwd->starts_with(a + "/")) *cwd = b + cwd->substr(a.size());
+    };
+    go(&g_cwd);
+    for (ChildFds* c = g_child_fds; c; c = c->next) go(&c->cwd);
   }
   return 0;
 }
@@ -1684,13 +1704,13 @@ int64_t ChangeDir(const std::string& name) {
   std::string path;
   Resolve(-100, name, true, &path);
   Lock lock(&g_lock);
-  g_cwd = path;
+  Cwd() = path;
   return 0;
 }
 
 std::string CurrentDir() {
   Lock lock(&g_lock);
-  return g_cwd;
+  return Cwd();
 }
 
 FileRef NewPipeEnd(FileRef* other) {
