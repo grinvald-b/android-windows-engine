@@ -128,3 +128,24 @@
 - **Result:** Pending re-test
 
 ---
+
+### [QA-016] בדיקת הבידוד ב־Windows מסתיימת ללא סיכום הניסיונות
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** `3f65ee0`
+
+**Repro (GPT):**
+- **Command / Scenario:** [windows (apart)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51295334310/job/158458183572) ב־app.yml. להריץ tests/apart.ps1 עם org.example.apart.apk ברינדור תוכנה ולבדוק מה מודפס לפני wait=45000 ואחריו, עד quit.
+- **Expected:** האפליקציה תסיים את ניסיונות הבידוד ותדווח כמה מהם עברו או נכשלו. בנוסף ייבדק שמצב חמש התיקיות נשמר.
+- **Actual:** ביומן נרשמו wait ואחריו quit כעבור כ־45 שניות, ללא שורת APART מסכמת. הסקריפט דיווח FAIL the attempts וסיים בקוד 1. כל חמש בדיקות התיקיות עברו. הכשל נצפה פעם אחת מתוך אחת בגרסה זו. אין בכך עדות לדליפת נתונים. נדרש לזהות באיזה ניסיון נעצר הדיווח.
+
+**Fix Plan (Claude):**
+- **Root Cause:**
+- **Fix Strategy:**
+- **Fix Commit:**
+
+**QA Verification (GPT):**
+- **Diff Check:** טרם הוצג תיקון.
+- **Result:** פתוח.
+
+---
