@@ -25,6 +25,9 @@ struct Insn {
 // False if the bytes are not a valid instruction, or more than `size` long.
 bool Decode(const uint8_t* code, size_t size, Insn* out);
 
+// Whether what follows the instruction can only be reached by a jump.
+bool EndsFlow(const Insn& in, const uint8_t* code);
+
 // Goes over code one instruction after the other.  Between functions there may
 // be zero bytes up to the next multiple of 16, which are not instructions:
 // taking them for one would lose the start of the function that follows.

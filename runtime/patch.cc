@@ -94,6 +94,119 @@ class Emitter {
   uint64_t target_ = 0;
 };
 
+// An instruction that has to be replaced and is too short for a jump: the jump then also covers
+// those after it, which run elsewhere.  A trap would do too, but Windows reports it on the stack
+// of the program, which takes more than a kilobyte below the stack pointer.  Go gives many of its
+// threads stacks of two kilobytes, next to each other.
+struct Site {
+  uint64_t start, end;  // where the instruction is
+  bool syscall;
+  uint64_t covered = 0;  // the end of the last one that the jump covers; 0: it cannot be done
+  std::vector<Insn> moved;
+};
+
+bool IsFiller(const Insn& in) {
+  return !in.vex && ((in.map == 0 && (in.opcode == 0x90 || in.opcode == 0xCC)) || (in.map == 1 && in.opcode == 0x1F));
+}
+
+// Where a jump or call with a relative distance goes, or 0.
+uint64_t Target(const Insn& in, const uint8_t* p) {
+  if (in.vex || in.imm_size == 0) return 0;
+  const uint8_t op = in.opcode;
+  const bool near4 = (in.map == 0 && (op == 0xE8 || op == 0xE9)) || (in.map == 1 && (op & 0xF0) == 0x80);
+  const bool near1 = in.map == 0 && ((op & 0xF0) == 0x70 || op == 0xEB || (op >= 0xE0 && op <= 0xE3));
+  if (!near4 && !near1) return 0;
+  const uint8_t* at = p + in.length - in.imm_size;
+  int64_t distance = static_cast<int8_t>(*at);
+  if (near4) {
+    if (in.imm_size != 4) return 0;
+    int32_t far4;
+    memcpy(&far4, at, 4);
+    distance = far4;
+  }
+  return reinterpret_cast<uint64_t>(p) + in.length + distance;
+}
+
+// Whether the instruction can run at another place, perhaps with another distance in it.
+bool CanMove(const Insn& in, const uint8_t* p) {
+  if (in.vex) return true;
+  if (in.segment != 0 || in.length == 0) return false;
+  if (in.map == 1) return in.opcode != 0x05 && in.opcode != 0x0B;
+  if (in.map != 0) return true;
+  if (in.opcode == 0xE8 || (in.opcode >= 0xE0 && in.opcode <= 0xE3)) return false;  // (calls push where they are)
+  if (in.opcode == 0xC7 && in.modrm_at != 0 && p[in.modrm_at] == 0xF8) return false;  // xbegin
+  return !(in.opcode == 0xFF && (p[in.modrm_at] >> 3 & 7) >= 2 && (p[in.modrm_at] >> 3 & 7) <= 3);
+}
+
+// Finds what a jump at the site has to cover.  `end` is the end of the code.
+void Cover(Site* site, uint64_t end) {
+  uint64_t at = site->end;
+  bool ended = false;
+  while (at < site->start + 5) {
+    const uint8_t* p = reinterpret_cast<const uint8_t*>(at);
+    Insn in;
+    if (at >= end || !Decode(p, end - at, &in)) return;
+    if (ended) {
+      if (!IsFiller(in)) return;
+    } else {
+      if (!CanMove(in, p)) return;
+      site->moved.push_back(in);
+      ended = EndsFlow(in, p);
+    }
+    at += in.length;
+  }
+  site->covered = at;
+}
+
+// The instructions of the site after the first one, and a jump to what follows.  Or null.
+uint8_t* MovedStub(const Site& site) {
+  size_t size = 14;
+  for (const Insn& in : site.moved) size += in.length + 5;
+  uint8_t* out = AllocateStub(site.start, size);
+  if (!InReach(reinterpret_cast<uint64_t>(out), site.start)) return nullptr;
+  uint8_t* to = out;
+  uint64_t from = site.end;
+  bool ended = false;
+  const auto distance = [&](uint64_t target, uint8_t* place) {  // (the instruction ends with it)
+    const int64_t d = static_cast<int64_t>(target - (reinterpret_cast<uint64_t>(place) + 4));
+    const int32_t d4 = static_cast<int32_t>(d);
+    memcpy(place, &d4, 4);
+    return d == d4;
+  };
+  for (const Insn& in : site.moved) {
+    const uint8_t* p = reinterpret_cast<const uint8_t*>(from);
+    if (const uint64_t target = Target(in, p)) {
+      // A short distance becomes a long one.
+      if (in.map == 1 || (in.opcode & 0xF0) == 0x70) {
+        *to++ = 0x0F;
+        *to++ = 0x80 | (in.opcode & 15);
+      } else {
+        *to++ = 0xE9;
+      }
+      if (!distance(target, to)) return nullptr;
+      to += 4;
+    } else {
+      memcpy(to, p, in.length);
+      if (in.modrm_at != 0 && (p[in.modrm_at] & 0xC7) == 0x05) {  // relative to where it is
+        int32_t d;
+        memcpy(&d, p + in.disp_at, 4);
+        const int64_t moved = d + static_cast<int64_t>(from - reinterpret_cast<uint64_t>(to));
+        d = static_cast<int32_t>(moved);
+        if (d != moved) return nullptr;
+        memcpy(to + in.disp_at, &d, 4);
+      }
+      to += in.length;
+    }
+    ended = EndsFlow(in, p);
+    from += in.length;
+  }
+  if (!ended) {
+    *to++ = 0xE9;
+    if (!distance(from, to)) return nullptr;
+  }
+  return out;
+}
+
 uint8_t* SyscallStub(uint64_t after, bool has_number, uint32_t number) {
   Emitter e;
   if (has_number) {
@@ -230,7 +343,9 @@ void PatchCode(uint8_t* code, uint64_t size, bool fs) {
   static const uint8_t kTrap[] = {0x0F, 0x0B};  // ud2
   Lock lock(&g_lock);
   unsigned syscalls = 0, segments = 0, probes = 0, failed = 0;
-  uint64_t previous_mov = 0;
+  uint64_t previous_mov = 0, before_mov = 0;
+  std::vector<Site> sites;
+  std::vector<std::pair<uint64_t, uint8_t>> traps;  // and how long the instruction was
   // (The reader is past an instruction before that is changed.)
   CodeReader reader(code, size, reinterpret_cast<uint64_t>(code));
   while (reader.Next()) {
@@ -242,19 +357,29 @@ void PatchCode(uint8_t* code, uint64_t size, bool fs) {
       // Reached by a jump, or without a number before it: through a trap.
       g_sites[address] = reinterpret_cast<uint64_t>(SyscallStub(after, false, 0));
       memcpy(p, kTrap, 2);
-      if (previous_mov == address - 5) {
+      bool jumps = false;
+      if (previous_mov == address) {
         uint32_t number;
         memcpy(&number, p - 4, 4);
         const uint8_t* stub = SyscallStub(after, true, number);
-        if (InReach(reinterpret_cast<uint64_t>(stub), address)) Jump(p - 5, 0xE9, stub);
+        jumps = InReach(reinterpret_cast<uint64_t>(stub), address);
+        if (jumps) {
+          Jump(code + before_mov, 0xE9, stub);
+          for (uint8_t* rest = code + before_mov + 5; rest < p; rest++) *rest = 0x90;
+        }
       }
+      if (!jumps) sites.push_back({address, after, true});
       syscalls++;
     } else if (in.map == 0 && in.opcode == 0x85 && in.disp_size == 4 && in.segment == 0 &&
                IsProbe(p + in.opcode_at, kProbe)) {
       memcpy(p + in.disp_at, &kLongProbe, 4);
       probes++;
-    } else if (((in.segment == 0x65) || (fs && in.segment == 0x64 && in.length >= 5)) &&
+    } else if (((in.segment == 0x65) || (fs && in.segment == 0x64)) &&
                in.modrm_at != 0 && (in.map != 0 || in.opcode != 0x8D)) {
+      if (in.segment == 0x64 && in.length < 5) {
+        sites.push_back({address, after, false});
+        continue;
+      }
       uint8_t* stub = SegmentStub(p, in, after, in.segment == 0x65 ? kSlotGsBase : kSlotFsBase);
       if (stub == nullptr) {
         if (in.segment == 0x64) continue;
@@ -273,14 +398,64 @@ void PatchCode(uint8_t* code, uint64_t size, bool fs) {
       } else {
         g_sites[address] = reinterpret_cast<uint64_t>(stub);
         memcpy(p, kTrap, 2);
+        traps.push_back({address, in.length});
         segments++;
       }
     }
-    if (in.length == 5 && in.opcode == 0xB8 && in.map == 0) previous_mov = address;
+    // mov eax, number; or mov rax, number
+    if (in.map == 0 && !in.vex && ((in.length == 5 && in.opcode == 0xB8) ||
+                                   (in.length == 7 && in.rex == 0x48 && in.opcode == 0xC7 && p[in.modrm_at] == 0xC0))) {
+      previous_mov = after;
+      before_mov = reader.at;
+    }
+  }
+  unsigned left = 0;
+  if (!sites.empty()) {
+    const uint64_t begin = reinterpret_cast<uint64_t>(code), end = begin + size;
+    for (Site& site : sites) Cover(&site, end);
+    // Nothing may jump to an instruction that is covered: then the site stays as it is.
+    CodeReader again(code, size, begin);
+    size_t trap = 0;
+    while (again.Next()) {
+      const uint64_t at = begin + again.at;
+      while (trap < traps.size() && traps[trap].first < at) trap++;
+      if (trap < traps.size() && traps[trap].first == at) {
+        again.insn.length = traps[trap].second;
+        continue;
+      }
+      const uint64_t target = again.ok ? Target(again.insn, code + again.at) : 0;
+      if (target < begin || target >= end) continue;
+      auto site = std::upper_bound(sites.begin(), sites.end(), target, [](uint64_t t, const Site& s) { return t <= s.start; });
+      if (site != sites.begin() && target < std::prev(site)->covered) std::prev(site)->covered = 0;
+    }
+    for (size_t i = 0; i < sites.size(); i++) {
+      const Site& site = sites[i];
+      uint8_t* p = reinterpret_cast<uint8_t*>(site.start);
+      const uint8_t* moved = site.covered != 0 ? MovedStub(site) : nullptr;
+      const uint8_t* stub = nullptr;
+      if (moved != nullptr) {
+        const uint64_t next = reinterpret_cast<uint64_t>(moved);
+        if (site.syscall) {
+          stub = SyscallStub(next, false, 0);
+        } else {
+          Insn in;
+          Decode(p, site.end - site.start, &in);
+          const bool call = in.map == 0 && in.opcode == 0xFF;
+          if (!call) stub = SegmentStub(p, in, next, kSlotFsBase);
+        }
+      }
+      if (stub == nullptr || !InReach(reinterpret_cast<uint64_t>(stub), site.start)) {
+        left++;
+        continue;
+      }
+      Jump(p, 0xE9, stub);
+      memset(p + 5, 0xCC, site.covered - site.start - 5);
+      segments += !site.syscall;
+    }
   }
   if (g_verbose > 1 || failed) {
-    Log("code at %p, %llu bytes: %u system calls, %u fs and gs operands, %u probes, %u not handled", code,
-        size, syscalls, segments, probes, failed);
+    Log("code at %p, %llu bytes: %u system calls, %u fs and gs operands, %u probes, %u not handled, %u through a fault",
+        code, size, syscalls, segments, probes, failed, left);
   }
 }
 
@@ -288,6 +463,7 @@ void PatchCode(uint8_t* code, uint64_t size, bool fs) {
 // (an APK can have several).  Places are counted from the start of the file.
 struct Elf {
   std::vector<std::pair<uint64_t, uint64_t>> code;
+  bool go = false;
 };
 static std::map<std::string, std::map<uint64_t, Elf>> g_elfs;
 
@@ -321,6 +497,17 @@ static void Methods(File* file, uint64_t offset, const std::vector<uint64_t>& se
   elf->code = std::move(all);
 }
 
+// Whether there is code of Go in it: its linker names the table of all functions so.
+static bool IsGo(File* file, uint64_t offset, const std::vector<uint64_t>& sections, const uint8_t* header) {
+  uint16_t names;
+  memcpy(&names, header + 0x3E, 2);
+  if ((names + 1u) * 8 > sections.size()) return false;
+  const uint64_t *s = &sections[names * 8], size = std::min<uint64_t>(s[4], 1 << 20);
+  std::string all(size, 0);
+  return file->Read(all.data(), size, offset + s[3]) == static_cast<int64_t>(size) &&
+         all.find(".gopclntab") != std::string::npos;
+}
+
 void NoteElf(File* file, uint64_t offset) {
   uint8_t header[64];
   if (file->Read(header, sizeof header, offset) != sizeof header || header[4] != 2) return;
@@ -339,6 +526,7 @@ void NoteElf(File* file, uint64_t offset) {
         const uint32_t type = static_cast<uint32_t>(s[0] >> 32);
         if ((s[1] & 4) && type != 8) elf.code.push_back({offset + s[3], offset + s[3] + s[4]});
       }
+      elf.go = IsGo(file, offset, table, header);
       if (Compiled(file->path)) Methods(file, offset, table, &elf);
     }
   }
@@ -348,17 +536,22 @@ void NoteElf(File* file, uint64_t offset) {
 
 void PatchFile(uint8_t* data, uint64_t size, const std::string& name, uint64_t offset) {
   std::vector<std::pair<uint64_t, uint64_t>> code;
+  bool go = false;
   {
     Lock lock(&g_lock);
     auto it = g_elfs.find(name);
     if (it != g_elfs.end()) {
       auto elf = it->second.upper_bound(offset);
-      if (elf != it->second.begin()) code = std::prev(elf)->second.code;
+      if (elf != it->second.begin()) {
+        code = std::prev(elf)->second.code;
+        go = std::prev(elf)->second.go;
+      }
     }
   }
   // The crypto library checks at the start that its own code is as it was made.
-  const bool fs = (name.rfind("/system/", 0) == 0 || name.rfind("/apex/", 0) == 0) &&
-                  name.find("/libcrypto.so") == std::string::npos;
+  // Code of Go must not fault at all: see Site.
+  const bool fs = go || ((name.rfind("/system/", 0) == 0 || name.rfind("/apex/", 0) == 0) &&
+                         name.find("/libcrypto.so") == std::string::npos);
   if (code.empty()) return PatchCode(data, size, fs);  // no list
   for (const auto& [start, end] : code) {
     const uint64_t from = std::max(start, offset), to = std::min(end, offset + size);

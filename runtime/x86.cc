@@ -172,6 +172,14 @@ bool Decode(const uint8_t* p, size_t size, Insn* out) {
   return true;
 }
 
+bool EndsFlow(const Insn& in, const uint8_t* code) {
+  if (in.vex) return false;
+  const uint8_t op = in.opcode;
+  if (in.map == 1) return op == 0x0B;
+  return in.map == 0 && (op == 0xC3 || op == 0xC2 || op == 0xE9 || op == 0xEB || op == 0xCC || op == 0xF4 ||
+                         (op == 0xFF && (code[in.modrm_at] >> 3 & 7) == 4));
+}
+
 bool CodeReader::Next() {
   if (started_) at += ok ? insn.length : 1;
   started_ = true;
@@ -186,16 +194,6 @@ bool CodeReader::Next() {
   if (at >= size_) return false;
   insn = Insn();
   ok = Decode(code_ + at, size_ - at, &insn);
-  // Whether the next instruction can only be reached by a jump.
-  ended_ = false;
-  if (ok && !insn.vex) {
-    const uint8_t op = insn.opcode;
-    if (insn.map == 0) {
-      ended_ = op == 0xC3 || op == 0xC2 || op == 0xE9 || op == 0xEB || op == 0xCC || op == 0xF4 ||
-               (op == 0xFF && (code_[at + insn.modrm_at] >> 3 & 7) == 4);
-    } else if (insn.map == 1) {
-      ended_ = op == 0x0B;
-    }
-  }
+  ended_ = ok && EndsFlow(insn, code_ + at);
   return true;
 }

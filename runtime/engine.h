@@ -10,8 +10,9 @@
 //   - "%gs:" operands, since Windows keeps its own thread data there: they use
 //     a base that is kept in a Windows thread slot.
 // "%fs:" is free on Windows, but is cleared whenever a thread is switched out.
-// Its operands are changed in the same way in Android's own libraries.  In the
-// code of apps the access faults, and the exception handler puts the base back.
+// Its operands are changed in the same way in Android's own libraries, and in code
+// of Go, whose stacks are too small for a fault.  In the other code of apps the
+// access faults, and the exception handler puts the base back.
 
 #pragma once
 #ifndef WIN32_LEAN_AND_MEAN
