@@ -121,8 +121,9 @@ final class Installed {
      * the kinds of permissions up to Android 11 only, and those are all that apps may declare.)
      */
     static PackageInfo phone(long flags) {
-        PackageInfo info = android.app.ActivityThread.currentActivityThread().getSystemContext().getPackageManager()
-                .getPackageArchiveInfo(PHONE_APK.getPath(), PackageManager.PackageInfoFlags.of(flags));
+        // Its own class is private to Android.
+        android.content.Context context = android.app.ActivityThread.currentActivityThread().getSystemContext();
+        PackageInfo info = context.getPackageManager().getPackageArchiveInfo(PHONE_APK.getPath(), PackageManager.PackageInfoFlags.of(flags));
         if (info == null) throw new IllegalStateException("no package in " + PHONE_APK);
         return info;
     }

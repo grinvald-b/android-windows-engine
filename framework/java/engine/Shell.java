@@ -59,10 +59,8 @@ final class Shell {
             } finally {
                 Os.close(shell);
             }
-        } catch (android.system.ErrnoException e) {
-            if (e.errno != OsConstants.ENETUNREACH) System.err.println("engine: no word about the network: " + e);
-            return null;
-        } catch (java.io.IOException e) {
+        } catch (Exception e) {
+            if (e instanceof android.system.ErrnoException error && error.errno == OsConstants.ENETUNREACH) return null;
             throw new IllegalStateException(e);
         }
     }
