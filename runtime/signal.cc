@@ -346,6 +346,8 @@ void ToContext(const Thread* t, CONTEXT* c) {
   c->EFlags = static_cast<DWORD>(r.flags);
 }
 
+constexpr int kFromKernel = 0x80;  // SI_KERNEL
+
 // The thread is in the engine while it looks at an error of Android code.
 struct Inside {
   Thread* thread;
@@ -357,10 +359,30 @@ struct Inside {
   }
 };
 
+// The messenger may take a thread out (Fetch) when its code has just met an error of which Windows has not told yet.
+// The error comes then with the place where the thread goes on, and what the thread had is in t->r already.
+// The instruction did nothing: it runs again after the handler, and meets its error as any other does.  Only a
+// breakpoint is over by then, so its signal joins those that wait.
+bool WasTakenOut(Thread* t, const EXCEPTION_RECORD* x, CONTEXT* c) {
+  const uint64_t leave = reinterpret_cast<uint64_t>(LeaveGuest);
+  const bool breakpoint = x->ExceptionCode == EXCEPTION_BREAKPOINT;  // (Windows tells of it one byte before)
+  if (t == nullptr || (c->Rip != leave && !(breakpoint && c->Rip + 1 == leave))) return false;
+  c->Rip = leave;
+  if (breakpoint) {
+    uint8_t info[128] = {};
+    memcpy(info + 8, &kFromKernel, 4);
+    SendSignal(t, kSigTrap, info);
+  }
+  return true;
+}
+
 LONG Handle(Thread* t, EXCEPTION_POINTERS* e) {
-  Inside inside(t);
   const EXCEPTION_RECORD* x = e->ExceptionRecord;
   CONTEXT* c = e->ContextRecord;
+  if (WasTakenOut(t, x, c)) return EXCEPTION_CONTINUE_EXECUTION;
+  Inside inside(t);
+  // (Or Windows had told of it, and the thread stayed: GoesOut calls the messenger again.)
+  if (inside.thread != nullptr && IsProgram(c->Rip)) t->full = 0;
   if (t == nullptr && x->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
     // A thread of the graphics driver may be the first to use memory of the program.
     const uint64_t kind = x->ExceptionInformation[0];
@@ -401,8 +423,10 @@ LONG Handle(Thread* t, EXCEPTION_POINTERS* e) {
       trap = 6;
       break;
     case EXCEPTION_BREAKPOINT:
+      c->Rip++;  // (Linux tells where the program goes on)
       signal = kSigTrap;
-      code = 1;
+      code = kFromKernel;
+      address = 0;
       trap = 3;
       break;
     case EXCEPTION_INT_DIVIDE_BY_ZERO:

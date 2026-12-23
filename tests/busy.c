@@ -129,6 +129,11 @@ static void Undisturbed(void) {
 
 // Its handler mends an error, and what the program had in its registers is there as before.
 static char* closed;
+static volatile sig_atomic_t trapped;
+static void Trapped(int signal) {
+  (void)signal;
+  trapped++;
+}
 static void Mend(int signal) {
   (void)signal;
   if (wide) ClearWide();
@@ -153,8 +158,28 @@ static void Mended(void) {
     if (wide) kept += Kept();
     else kept += *(volatile uint64_t*)closed == 0;
   }
-  On(SIGSEGV, SIG_DFL, 0);
   printf("mended %d times, %d of them with all that was there\n", (int)heard, kept);
+
+  // The same while other signals come all the time, and with breakpoints, after which the program goes on.
+  On(SIGTRAP, Trapped, SA_ONSTACK);
+  On(SIGUSR1, Disturb, SA_ONSTACK | SA_RESTART);
+  pthread_t self = pthread_self(), thread;
+  done = 0, kept = 0;
+  pthread_create(&thread, NULL, Send, &self);
+  const int first = heard;
+  int rounds = 0;
+  for (; rounds < 3000 || heard < first + 3000 + kSignals; rounds++) {
+    mprotect(closed, 4096, PROT_NONE);
+    if (wide) kept += Kept();
+    else kept += *(volatile uint64_t*)closed == 0;
+    __asm__ volatile("int3");
+  }
+  done = 1;
+  pthread_join(thread, NULL);
+  On(SIGUSR1, SIG_IGN, 0);
+  On(SIGTRAP, SIG_DFL, 0);
+  On(SIGSEGV, SIG_DFL, 0);
+  printf("amid other signals: all mended %d, all trapped %d\n", kept == rounds, trapped == rounds);
 }
 
 int main(void) {
