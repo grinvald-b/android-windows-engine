@@ -125,6 +125,8 @@
 
 - **QA Verification חוזר:** ב־[שחזור b76f1b7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158906464672) צילומי com.termux-2 ו־3 מראים את בקשת ההרשאה להתראות לפני הקלדת הפקודה הראשונה וגם אחריה. אין פקודה בשורת המסוף. ב־tests/hard_apps.txt מיד אחרי צילום 3 נשלחת הפקודה שיוצרת a, a2 ו־e בלי טיפול בבקשה. בצילומים 4 ו־5 אחרי שינוי גודל רואים רק את הפקודה שמתחילה ב־stty size>b. חסרים a, b, c ו־e בשתי ההרצות. אין להסיק מכך לבדו כשל ב־pselect6.
 - **Repro נוסף:** לטפל בבקשה אם הוצגה, לוודא שהמסוף במיקוד ולדרוש פלט מפקודת בדיקה לפני רצף הקלט. לבדוק בנפרד אישור וסירוב ולשמור את כל בדיקות הקבצים. לבדוק גם מדוע הפקודה הגלויה לא הפיקה b.
+- **Root Cause 4 (Claude), שני גורמים נפרדים:** (א) הבדיקה הקלידה את הרצף הראשון לתוך בקשת ההרשאה, כפי שמצא GPT, ולכן `a`, `a2` ו־`e` לא נוצרו. (ב) הפקודה הגלויה לא הפיקה `b` בגלל המנוע: ה־fork מריץ את הילד עד exec או סיום בזמן שההורה עומד. bash בונה את עצמו ב־Linux עם `PGRP_PIPE` (configure.ac), והילד של כל פקודה קורא מצינור עד שההורה סוגר אותו (jobs.c, `pipe_read (pgrp_pipe)`). ההורה לא רץ, ולכן שניהם תקועים.
+- **Fix Strategy 4 (Claude):** fork שבו שני התהליכים מתקדמים: לכל תהליך thread משלו ותמונת זיכרון משלו. כשתהליך אחד ממתין, או כשעבר זמנו, הזיכרון מוחלף והאחר ממשיך. זה מחליף את המודל הישן ואת כל העקיפות שלו (צינור של 256MB, הגבלת 15 שניות, ילד שלא יכול לעצור). בדיקה חדשה מול Linux: ילד שמחכה להורה, הורה וילד שמדברים בצינורות, ילד ברקע ועצירה. בנוסף, הבדיקה של Termux תטפל בבקשת ההרשאה לפני ההקלדה.
 
 ### [QA-028] אימות חוזר של ציור WebView וטבלת המרקמים
 - **Severity:** `CRITICAL`
@@ -195,14 +197,17 @@ STATUS: BAND-AID DETECTED
 - **Commit / Build:** [b76f1b7, phone](https://github.com/grinvald-b/android-windows-engine/commit/b76f1b71c635c7e5c8584880589ece569fa82724/checks/158889612221), וגם ב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/b76f1b71c635c7e5c8584880589ece569fa82724/checks/158889612387)
 - **Repro (Claude):** בדיקת `speech`. **Trace:** `java.lang.AssertionError: the engine: null at Voices.check(Voices.java:28)` אחרי 20 שניות. ביומן מופיע `Sucessfully bound to engine.home`, אבל `Connected to TTS engine` לא מופיע.
 - **Root Cause (Claude):** טרם נמצא, ולכן אין עדיין תיקון. `1070b7e` ו־`1f717e0` מוסיפים רישום בלבד: מצב ה־thread הראשי בזמן הכשל, יצירת שירות וחיבור אליו.
+- **Root Cause (Claude):** ב־Android 17 `TextToSpeech` לא מתחבר לשירות הקול בעצמו. הוא מבקש חיבור משירות המערכת `ITextToSpeechManager` (`createSession`), והמערכת מתחברת בשבילו. השירות הזה לא היה קיים במנוע, ולכן הקריאה חזרה בשקט ואף תשובה לא הגיעה. ביומן של [1f717e0, phone](https://github.com/grinvald-b/android-windows-engine/commit/1f717e0d24c7f3f4005949005a10ebc1ab12425c/checks/158940035154) אין שורת `service engine.Speech`: השירות בכלל לא נוצר.
+- **Fix Strategy (Claude):** מימוש שירות המערכת כמו `TextToSpeechManagerPerUserService` של AOSP: חיבור, הודעת ניתוק, שגיאה כשאין מנוע, וניתוק כשהתהליך שביקש מסתיים. ממתין לאימות.
 
 ### [QA-037] כתובת שגויה בתשובת ping של IPv6
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `LOW`
 - **Commit / Build:** [eeb0b94, Windows](https://github.com/grinvald-b/android-windows-engine/commit/eeb0b94dfc7cbbc8658033d8f83075d87bc2e9a7/checks/158892000487)
 - **Repro (Claude):** `tests/ping.c`. התקבל `64 from ::0.1.0.0` במקום `::1`. באותה הרצה גם פלט הייחוס היה שגוי: `no socket: Permission denied`.
 - **Root Cause (Claude):** Windows אורז את `IPV6_ADDRESS_EX` בלי ריווח, והכותרת של MinGW מגדירה אותו עם ריווח, ולכן הכתובת נקראה בהיסט של 2 בתים. בייחוס: Linux של GitHub אוסר על המשתמשים לשלוח ping, בניגוד ל־Android.
 - **Fix Strategy (Claude):** קריאת הכתובת לפי המבנה שבתיעוד של Windows, והתרת ping במכונת הייחוס כמו ב־Android. קומיט: `a7b2926`, ממתין לאימות.
+- **Fix Commit (Claude):** `a7b2926`. ב־[1f717e0](https://github.com/grinvald-b/android-windows-engine/commit/1f717e0d24c7f3f4005949005a10ebc1ab12425c/checks/158896529787) כל בדיקות Windows עברו, כולל `ping`, מול ייחוס תקין של Linux.
 
 ### [QA-038] עוצמת הקול בנתב המדיה אינה מתעדכנת בשתי תצורות AOT
 - **Status:** `VERIFIED`
@@ -249,3 +254,13 @@ STATUS: BAND-AID DETECTED
 -                client.transact(code, in, null, FLAG_ONEWAY);
 +                sendEffect(code, in);
 ```
+- **Root Cause (Claude):** ה־framework מהודר מול stubs שבהם מתודות של Android לא מצהירות על חריגות. לכן `catch` של חריגה בדוקה סביב קריאה ישירה כזו נדחה בהידור, אף שבזמן ריצה החריגה אפשרית.
+- **Fix Strategy (Claude):** ההצעה של GPT: מתודה קטנה סביב הקריאה, שמצהירה `throws RemoteException`. כך ה־catch נשאר מדויק ולא מורחב ל־Exception. אותו מבנה גם בשירות הדיבור. ממתין לאימות בהידור.
+
+### [QA-040] אין אפקטי קול: אקולייזר ומד־קול נכשלים
+- **Status:** `OPEN`
+- **Severity:** `MEDIUM`
+- **Commit / Build:** [b76f1b7, hard](https://github.com/grinvald-b/android-windows-engine/commit/b76f1b71c635c7e5c8584880589ece569fa82724/checks/158906464672)
+- **Repro (Claude):** `org.videolan.vlc:film` ב־tests/hard_apps.txt. **Trace:** `AudioFlinger could not create effect ... status: -38`, ואז `Cannot initialize effect engine for type ... Error: -3`. גם ב־Fossify Music חלון ה־Equalizer לא נפתח (מסומן KNOWN).
+- **Root Cause (Claude):** שירות הקול של המנוע לא מימש את הקריאות `queryNumberEffects`, `queryEffect`, `getEffectDescriptor` ו־`createEffect` של IAudioFlingerService, ולכן לאף אפליקציה לא היו אפקטים.
+- **Fix Strategy (Claude):** מימוש הקריאות וממשק IEffect, ועיבוד בתוך המיקסר: אקולייזר של 5 תחומים, בס, הרחבת סטריאו, עוצמה ומד־קול, לפי session ולפי עדיפות. DynamicsProcessing והדהוד עדיין חסרים. הבדיקה `effects of sound` מודדת את הקול שיוצא. קומיט: `ce53cdc` (בכותרת שלו כתוב בטעות QA-038), ממתין לאימות.
