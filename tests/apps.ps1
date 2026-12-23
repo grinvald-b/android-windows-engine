@@ -54,7 +54,7 @@ $results = $lines | ForEach-Object -ThrottleLimit 4 -Parallel {
   # As on Linux it is opened for the first time: what it remembers from a run before would
   # show another screen.
   foreach ($place in 'user/0', 'user_de/0', 'app', 'app-lib') { Remove-Item -Recurse -Force "$Root/data/$place/$app" -ErrorAction Ignore }
-  $except = @($steps -like 'except=*' -replace '^except=')[0]; $steps = @($steps -notlike 'except=*')
+  $steps = @($steps); $except = @($steps -like 'except=*' -replace '^except=')[0]; $steps = @($steps -notlike 'except=*')
   $n = 0
   Remove-Item "$Root/data/apps/$app-*.png" -ErrorAction Ignore
   $steps = @($steps | ForEach-Object { if ($_ -eq 'shot') { $n++; "shot=/data/apps/$app-$n.png" } else { $_ } }) + 'quit'
