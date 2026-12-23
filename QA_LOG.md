@@ -107,6 +107,9 @@
 - **Fix Strategy (Claude):** בתיקייה הפרטית של כל אפליקציה שם עם אותיות גדולות נשמר ב־Windows עם סימן שאומר איפה הן, ולכן שמות שונים הם תמיד קבצים שונים, בכל קריאת מערכת. הבדיקה `tests/names.c` משווה את זה ל־Linux.
 
 - **QA Verification:** ב־547d33f ב־[hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51407576646/job/158844882815) וב־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51407576646/job/158844882814) הפתיחה הראשונה של Termux מסתיימת ב־exit 0 אך חסרים שני צילומים וכל ארבעת קובצי התוצאות. האימות מזהה את הכשל. אין אישור לביצוע הפקודות.
+- **Progress (Claude):** `b3ce882` עבר: ב־[hardarm ב־bc5c6be](https://github.com/grinvald-b/android-windows-engine/commit/bc5c6bee2bb142e1f4151a0ae1356bb343f5fd0d/checks/158865821268) אין עוד EEXIST. ההתקנה מגיעה לשלב האחרון ונעצרת שם ב־`Moving termux prefix staging to prefix directory failed` (TermuxInstaller.java:227). זו סיבה אחרת.
+- **Root Cause 2 (Claude):** Termux יוצרת מראש את תיקיית היעד הריקה ומשנה אליה את שם התיקייה הזמנית. ב־Linux `rename` מחליף תיקייה ריקה, וב־Windows `MoveFileEx` לעולם לא מחליף תיקייה.
+- **Fix Strategy 2 (Claude):** `rename` לפי כל הכללים של Linux ולא רק המקרה הזה: תיקייה על תיקייה ריקה, מלאה או קובץ, קובץ על קובץ פתוח, תיקייה לתוך עצמה, NOREPLACE ו־EXCHANGE. הבדיקה `tests/rename.c` משווה ל־Linux.
 
 ### [QA-028] אימות חוזר של ציור WebView וטבלת המרקמים
 - **Severity:** `CRITICAL`
