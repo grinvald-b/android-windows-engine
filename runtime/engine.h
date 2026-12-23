@@ -79,7 +79,7 @@ struct alignas(64) Thread {
   struct Call {
     uint64_t number, words[4];
     int64_t result;
-  } calls[16];            // the last system calls, for the report of a crash
+  } calls[40];            // the last system calls, for the report of a crash
   uint32_t call_count;
 };
 static_assert(offsetof(Thread, r) == 32 && offsetof(Thread, full) == 176 &&
@@ -128,6 +128,7 @@ bool Usable(uint64_t address, uint64_t size, int access);
 bool IsGuest(uint64_t address);
 bool IsMapped(uint64_t address, uint64_t size);  // all of it
 std::string MemoryMaps();
+uint64_t SharedKey(uint64_t address);              // for futexes that are not private
 std::string Describe(uint64_t address);  // "libc.so+0x1234"
 // Memory for our own code within reach of a 32-bit jump.
 uint8_t* AllocateNear(uint64_t place, uint64_t size);
@@ -221,6 +222,7 @@ int64_t OpenPath(int dir, const std::string& path, int flags, int mode, FileRef*
 int64_t StatPath(int dir, const std::string& path, bool follow, Stat* out);
 int64_t ReadLink(int dir, const std::string& path, std::string* out);
 int64_t MakeDir(int dir, const std::string& path);
+int64_t MakeNode(int dir, const std::string& path, uint32_t mode);
 int64_t RemovePath(int dir, const std::string& path, bool directory);
 int64_t RenamePath(int from_dir, const std::string& from, int to_dir, const std::string& to);
 int64_t ChangeMode(int dir, const std::string& name, uint32_t mode);

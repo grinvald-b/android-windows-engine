@@ -63,6 +63,12 @@ public final class Main {
         });
         sHandler = new Handler(Looper.getMainLooper());
         setTimeZone();
+        // (what RuntimeInit does before an app starts)
+        libcore.content.type.MimeMap.setDefaultSupplier(android.content.type.DefaultMimeMapFactory::create);
+        java.util.logging.LogManager.getLogManager().reset();
+        new com.android.internal.logging.AndroidConfig();
+        System.setProperty("http.agent", (String) Native.call(
+                Native.method(com.android.internal.os.RuntimeInit.class, "getDefaultUserAgent"), null));
         // An app that is open already comes to the front instead.
         boolean named = !words[at].contains("/");
         if (window && named && !Shell.own(words[at], sIntent)) Runtime.getRuntime().halt(0);

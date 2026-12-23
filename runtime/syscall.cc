@@ -458,6 +458,8 @@ int64_t Dispatch(Thread* t) {
                  : -kEFAULT;
     case 83: return ReadString(a, &path) ? MakeDir(-100, path) : -kEFAULT;
     case 258: return ReadString(b, &path) ? MakeDir(fd, path) : -kEFAULT;
+    case 133: return ReadString(a, &path) ? MakeNode(-100, path, static_cast<uint32_t>(b)) : -kEFAULT;
+    case 259: return ReadString(b, &path) ? MakeNode(fd, path, static_cast<uint32_t>(c)) : -kEFAULT;
     case 84: return ReadString(a, &path) ? RemovePath(-100, path, true) : -kEFAULT;
     case 87: return ReadString(a, &path) ? RemovePath(-100, path, false) : -kEFAULT;
     case 263: return ReadString(b, &path) ? RemovePath(fd, path, c & 0x200) : -kEFAULT;
@@ -709,7 +711,7 @@ void HandleSyscall(Thread* t) {
   const Regs before = t->r;
   const int64_t result = Dispatch(t);
   t->r.rax = result;
-  Thread::Call& last = t->calls[t->call_count++ % 16];
+  Thread::Call& last = t->calls[t->call_count++ % 40];
   last = {number, {before.rdi, before.rsi, before.rdx, before.r10}, result};
   if (g_verbose > 1) {
     std::string text;

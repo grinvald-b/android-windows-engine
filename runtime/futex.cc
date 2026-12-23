@@ -11,7 +11,7 @@ namespace {
 
 struct Waiter {
   HANDLE event;
-  uint64_t address;
+  uint64_t address;  // or SharedKey
   uint32_t bits;
   bool woken;
 };
@@ -36,8 +36,8 @@ int WakeLocked(uint64_t address, int count, uint32_t bits) {
   return woken;
 }
 
-int64_t Wait(Thread* t, uint64_t address, uint32_t value, uint32_t bits, uint64_t deadline) {
-  Waiter w{t->event, address, bits, false};
+int64_t Wait(Thread* t, uint64_t address, uint64_t key, uint32_t value, uint32_t bits, uint64_t deadline) {
+  Waiter w{t->event, key, bits, false};
   if (!Usable(address, 4, kProtRead)) return -kEFAULT;
   ResetEvent(t->event);
   {
@@ -45,7 +45,7 @@ int64_t Wait(Thread* t, uint64_t address, uint32_t value, uint32_t bits, uint64_
     if (__atomic_load_n(reinterpret_cast<uint32_t*>(address), __ATOMIC_SEQ_CST) != value) {
       return -kEAGAIN;
     }
-    g_waiters[address].push_back(&w);
+    g_waiters[key].push_back(&w);
   }
   for (;;) {
     DWORD wait = INFINITE;
@@ -79,6 +79,7 @@ int64_t Futex(Thread* t, uint64_t address, int op, uint32_t value, uint64_t time
               uint64_t address2, uint32_t value3) {
   const int command = op & 127;
   if (address & 3) return -kEINVAL;
+  const auto key = [op](uint64_t a) { return op & 128 ? a : SharedKey(a); };
   switch (command) {
     case 0:    // WAIT: the timeout is relative
     case 9: {  // WAIT_BITSET: it is a point in time
@@ -99,30 +100,31 @@ int64_t Futex(Thread* t, uint64_t address, int op, uint32_t value, uint64_t time
         }
       }
       if (command == 9 && value3 == 0) return -kEINVAL;
-      return Wait(t, address, value, command == 9 ? value3 : ~0u, deadline);
+      return Wait(t, address, key(address), value, command == 9 ? value3 : ~0u, deadline);
     }
-    case 1: return FutexWake(address, static_cast<int>(value), ~0u);
-    case 10: return FutexWake(address, static_cast<int>(value), value3);
+    case 1: return FutexWake(key(address), static_cast<int>(value), ~0u);
+    case 10: return FutexWake(key(address), static_cast<int>(value), value3);
     case 3:    // REQUEUE
     case 4: {  // CMP_REQUEUE
       if (!Usable(address, 4, kProtRead)) return -kEFAULT;
+      const uint64_t from = key(address), next = key(address2);
       Lock lock(&g_lock);
       if (command == 4 &&
           __atomic_load_n(reinterpret_cast<uint32_t*>(address), __ATOMIC_SEQ_CST) != value3) {
         return -kEAGAIN;
       }
-      int done = WakeLocked(address, static_cast<int>(value), ~0u);
-      auto it = g_waiters.find(address);
+      int done = WakeLocked(from, static_cast<int>(value), ~0u);
+      auto it = g_waiters.find(from);
       const int limit = static_cast<int>(timeout);  // the argument has another meaning here
-      if (it != g_waiters.end() && address != address2) {
+      if (it != g_waiters.end() && from != next) {
         std::list<Waiter*> moved;
         for (int i = 0; i < limit && !it->second.empty(); i++, done++) {
-          it->second.front()->address = address2;
+          it->second.front()->address = next;
           moved.splice(moved.end(), it->second, it->second.begin());
         }
         if (it->second.empty()) g_waiters.erase(it);
         if (!moved.empty()) {
-          auto& to = g_waiters[address2];
+          auto& to = g_waiters[next];
           to.splice(to.end(), moved);
         }
       }

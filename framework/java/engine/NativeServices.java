@@ -17,7 +17,83 @@ final class NativeServices extends android.os.IServiceManager.Stub {
     private static final Map<String, IBinder> sAll = new TreeMap<>(Map.of(
             Buffers.NAME + "/default", new Buffers(),
             "media.audio_flinger", new Sound.Player(),
-            "media.audio_policy", new Sound.Policy()));
+            "media.audio_policy", new Sound.Policy(),
+            "package_native", new Features()));
+
+    /** What the codecs ask about this phone. */
+    private static final class Features extends android.content.pm.IPackageManagerNative.Stub {
+
+        @Override public String[] getNamesForUids(int[] uids) {
+            String[] names = new String[uids.length];
+            for (int i = 0; i < uids.length; i++) names[i] = uids[i] == android.os.Process.myUid() ? app() : "";
+            return names;
+        }
+
+        @Override public android.content.pm.PackageInfoNative getPackageInfoWithSigningInfo(String name, int user) {
+            return null;
+        }
+
+        @Override public android.content.pm.PackageInfoNative[] getPackageInfoWithSigningInfoForUid(int uid) {
+            return new android.content.pm.PackageInfoNative[0];
+        }
+
+        @Override public int getPackageUid(String name, long flags, int user) {
+            return name.equals(app()) ? android.os.Process.myUid() : -1;
+        }
+
+        @Override public int checkPermission(String right, String name, int user) {
+            return android.app.ActivityThread.currentApplication() == null ? -1
+                    : android.app.ActivityThread.currentApplication().checkSelfPermission(right);
+        }
+
+        @Override public String getInstallerForPackage(String name) {
+            return "";
+        }
+
+        @Override public long getVersionCodeForPackage(String name) {
+            return 0;
+        }
+
+        @Override public int getTargetSdkVersionForPackage(String name) {
+            return dalvik.system.VMRuntime.getRuntime().getTargetSdkVersion();
+        }
+
+        @Override public boolean isPackageDebuggable(String name) {
+            return false;
+        }
+
+        @Override public boolean[] isAudioPlaybackCaptureAllowed(String[] names) {
+            return new boolean[names.length];
+        }
+
+        @Override public int getLocationFlags(String name) {
+            return 0;
+        }
+
+        @Override public String getModuleMetadataPackageName() {
+            return "";
+        }
+
+        @Override public boolean hasSha256SigningCertificate(String name, byte[] certificate) {
+            return false;
+        }
+
+        @Override public boolean hasSystemFeature(String name, int version) {
+            return name.equals("android.hardware.touchscreen");
+        }
+
+        @Override public void registerStagedApexObserver(android.content.pm.IStagedApexObserver observer) {}
+
+        @Override public void unregisterStagedApexObserver(android.content.pm.IStagedApexObserver observer) {}
+
+        @Override public android.content.pm.StagedApexInfo[] getStagedApexInfos() {
+            return new android.content.pm.StagedApexInfo[0];
+        }
+
+        private static String app() {
+            return android.app.ActivityThread.currentPackageName();
+        }
+    }
 
     static void keep() {
         for (IBinder one : sAll.values()) Native.keep(one);
@@ -66,11 +142,15 @@ final class NativeServices extends android.os.IServiceManager.Stub {
         return wrap(checkService(name));
     }
 
-    @Override public void addService(String name, IBinder service, boolean isolated, int priority) {
+    static void put(String name, IBinder service) {
         synchronized (sAll) {
             sAll.put(name, service);
             sAll.notifyAll();
         }
+    }
+
+    @Override public void addService(String name, IBinder service, boolean isolated, int priority) {
+        put(name, service);
     }
 
     @Override public String[] listServices(int priority) {

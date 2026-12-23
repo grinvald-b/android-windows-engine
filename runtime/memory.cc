@@ -31,6 +31,7 @@ struct Mapping {
   // Views are outside the zones, where Windows chooses.
   uint64_t view = 0;
   bool view_writable = false;
+  uint64_t identity = 0;  // which file
 };
 
 SRWLOCK g_lock = SRWLOCK_INIT;
@@ -195,6 +196,11 @@ int64_t MapShared(uint64_t length, int prot, int flags, File* file, uint64_t off
   Mapping m{end, prot, flags, file->path, offset, true, false};
   m.view = view;
   m.view_writable = writable;
+  BY_HANDLE_FILE_INFORMATION about;
+  if (GetFileInformationByHandle(file->Handle(), &about)) {
+    m.identity = (static_cast<uint64_t>(about.nFileIndexHigh) << 32 | about.nFileIndexLow) ^
+                 static_cast<uint64_t>(about.dwVolumeSerialNumber) << 20;
+  }
   m.committed = true;
   Lock lock(&g_lock);
   SetProt(at, end, prot);
@@ -526,6 +532,15 @@ uint8_t* AllocateNear(uint64_t address, uint64_t size) {
   if (at == 0 || !Commit(at, at + size, 7)) return nullptr;
   g_map[at] = Mapping{at + size, 7, kMapPrivate, "[engine]", 0, true, true};
   return reinterpret_cast<uint8_t*>(at);
+}
+
+// A word in a shared file has many addresses, and one key.
+uint64_t SharedKey(uint64_t address) {
+  Lock lock(&g_lock);
+  auto it = Find(address);
+  if (it == g_map.end() || it->second.identity == 0) return address;
+  const uint64_t place = address - it->first + it->second.offset;
+  return 1ull << 63 | ((it->second.identity * 0x9E3779B97F4A7C15ull) ^ place);
 }
 
 std::string MemoryMaps() {

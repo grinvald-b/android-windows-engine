@@ -21,6 +21,8 @@ final class Players {
                 return new String[] {"libmediaplayerservice.so", "_ZN7android18MediaPlayerService11instantiateEv"};
             case "media.resource_manager":
                 return new String[] {"libresourcemanagerservice.so", "_ZN7android22ResourceManagerService11instantiateEv"};
+            case "media.extractor":
+                return new String[] {null, "extractors"};
             case CODECS:
                 return new String[] {"libmedia_codecserviceregistrant.so", "RegisterCodecServices"};
             default:
@@ -39,6 +41,11 @@ final class Players {
         synchronized (sStarted) {
             if (sStarted.add(name)) {
                 Thread thread = new Thread(() -> {
+                    if (program[0] == null) {
+                        IBinder made = Native.extractors();
+                        if (made != null) NativeServices.put(name, made);
+                        return;
+                    }
                     if (!Native.run(program[0], program[1])) Main.step("no " + program[1] + " in " + program[0]);
                 }, name);  // some of them stay in there
                 thread.setDaemon(true);

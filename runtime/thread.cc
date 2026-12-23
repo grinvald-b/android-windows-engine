@@ -116,7 +116,7 @@ void ExitThisThread(Thread* t) {
     g_threads.erase(t->tid);
     last = g_threads.empty();
   }
-  if (t->clear_tid != 0 && WriteGuest<int>(t->clear_tid, 0)) FutexWake(t->clear_tid, 1, ~0u);
+  if (t->clear_tid != 0 && WriteGuest<int>(t->clear_tid, 0)) FutexWake(SharedKey(t->clear_tid), 1, ~0u);
   if (last) ExitAll(0);
   // `t` stays: another thread may just have found it.  It is small.
   CloseHandle(t->event);

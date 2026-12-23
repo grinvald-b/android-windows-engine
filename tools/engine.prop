@@ -33,5 +33,5 @@ ro.hwui.use_vulkan=false
 ro.vendor.api_level=202404
 hwservicemanager.disabled=true
 media.c2.hal.selection=aidl
-media.stagefright.extractremote=false
+media.stagefright.extractremote=true
 debug.stagefright.c2-poolmask=786432

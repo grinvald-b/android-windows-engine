@@ -177,6 +177,8 @@ public final class ChecksActivity extends Activity {
     private void runAll(String only) {
         check(only, "files", this::files);
         check(only, "mapped file", this::mapped);
+        check(only, "named pipe", this::namedPipe);
+        check(only, "kinds of files", this::kinds);
         check(only, "preferences", this::preferences);
         check(only, "database", this::database);
         check(only, "shared storage", this::shared);
@@ -243,6 +245,37 @@ public final class ChecksActivity extends Activity {
         }
         must(file.delete(), "not deleted");
         return "ok";
+    }
+
+    private String namedPipe() throws Exception {
+        File file = new File(getCacheDir(), "pipe");
+        file.delete();
+        android.system.Os.mkfifo(file.getPath(), 0600);
+        must(android.system.OsConstants.S_ISFIFO(android.system.Os.stat(file.getPath()).st_mode), "not a pipe");
+        Thread writer = new Thread(() -> {
+            try (FileOutputStream out = new FileOutputStream(file)) {
+                out.write(new byte[200_000]);
+            } catch (java.io.IOException e) {
+                e.printStackTrace();
+            }
+        });
+        writer.start();
+        int size = 0;
+        try (FileInputStream in = new FileInputStream(file)) {
+            byte[] part = new byte[5000];
+            for (int n; (n = in.read(part)) > 0;) size += n;
+        }
+        must(size == 200_000, "read " + size);
+        must(file.delete(), "not deleted");
+        return "ok";
+    }
+
+    private String kinds() {
+        android.webkit.MimeTypeMap map = android.webkit.MimeTypeMap.getSingleton();
+        must("image/png".equals(map.getMimeTypeFromExtension("png")), "png: " + map.getMimeTypeFromExtension("png"));
+        must("pdf".equals(map.getExtensionFromMimeType("application/pdf")), "no pdf");
+        must(String.valueOf(System.getProperty("http.agent")).startsWith("Dalvik/"), "agent: " + System.getProperty("http.agent"));
+        return System.getProperty("http.agent");
     }
 
     private String preferences() {

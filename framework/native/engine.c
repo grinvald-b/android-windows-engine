@@ -477,6 +477,27 @@ JNIEXPORT jboolean JNICALL Java_engine_Native_run(JNIEnv* env, jclass c, jstring
   return code ? JNI_TRUE : JNI_FALSE;
 }
 
+// Android's service that opens films, songs and pictures.  Its library has all but the
+// function that makes one.
+JNIEXPORT jobject JNICALL Java_engine_Native_extractors(JNIEnv* env, jclass c) {
+  void* library = dlopen("libmediaextractorservice.so", RTLD_NOW);
+  void* binders = dlopen("libbinder.so", RTLD_NOW);
+  void* runtime = dlopen("libandroid_runtime.so", RTLD_NOW);
+  void (*make)(void*) = library ? dlsym(library, "_ZN7android21MediaExtractorServiceC1Ev") : 0;
+  void (*asBinder)(void**, const void*) = dlsym(binders, "_ZN7android10IInterface8asBinderEPKS0_");
+  jobject (*toJava)(JNIEnv*, void* const*) =
+      dlsym(runtime, "_ZN7android20javaObjectForIBinderEP7_JNIEnvRKNS_2spINS_7IBinderEEE");
+  if (!make || !asBinder || !toJava) {
+    LOGE("no extractors: %p %p %p", make, asBinder, toJava);
+    return 0;
+  }
+  void* service = calloc(1, 4096);  // more than it needs; it lives for ever
+  make(service);
+  void* binder = 0;
+  asBinder(&binder, service);
+  return binder ? toJava(env, &binder) : 0;
+}
+
 JNIEXPORT void JNICALL Java_engine_Native_serviceManager(JNIEnv* env, jclass c, jobject binder) {
   if (!g_vm) (*env)->GetJavaVM(env, &g_vm);
   void* library = dlopen("libbinder.so", RTLD_NOW);

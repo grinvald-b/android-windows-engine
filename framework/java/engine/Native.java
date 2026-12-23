@@ -30,6 +30,9 @@ final class Native {
     /** Calls a function of one of Android's own libraries. */
     static native boolean run(String library, String function);
 
+    /** Android's service that opens films and songs. */
+    static native android.os.IBinder extractors();
+
     // native/sound.c
     static native long soundOpen(int file, long size, int frames, int channels, int layout, int format, int rate,
             int stream, int fixed, long offset);

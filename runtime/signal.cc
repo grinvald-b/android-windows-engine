@@ -60,8 +60,8 @@ void Dump(Thread* t, int signal, uint64_t address) {
     for (int i = 0; i < 16; i++) snprintf(text + 3 * i, 4, "%02x ", code[i]);
     Log("code %s", text);
   }
-  for (uint32_t i = t->call_count < 16 ? 0 : t->call_count - 16; i < t->call_count; i++) {
-    const Thread::Call& c = t->calls[i % 16];
+  for (uint32_t i = t->call_count < 40 ? 0 : t->call_count - 40; i < t->call_count; i++) {
+    const Thread::Call& c = t->calls[i % 40];
     Log("  call %lld(%llx, %llx, %llx, %llx) = %lld", c.number, c.words[0], c.words[1], c.words[2], c.words[3], c.result);
   }
   int shown = 0;

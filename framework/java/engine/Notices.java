@@ -103,7 +103,7 @@ final class Notices {
             }
             try {
                 if (intent != null) intent.send();
-            } catch (PendingIntent.CanceledException e) {
+            } catch (Exception e) {
                 System.err.println("engine: an old notification");
             }
         }

@@ -132,6 +132,7 @@ int64_t StatHandle(HANDLE h, const std::string& path, Stat* s) {
   const bool directory = i.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY;
   s->mode = ModeOf(path, directory);
   if (!directory && (i.dwFileAttributes & FILE_ATTRIBUTE_READONLY)) s->mode &= ~0222;
+  if (!directory && (i.dwFileAttributes & FILE_ATTRIBUTE_SYSTEM)) s->mode = kFifo | (s->mode & 0777);
   s->size = directory ? 4096 : static_cast<uint64_t>(i.nFileSizeHigh) << 32 | i.nFileSizeLow;
   s->blksize = 4096;
   s->blocks = (s->size + 511) / 512;
@@ -373,23 +374,32 @@ struct PipeData {
   SRWLOCK lock = SRWLOCK_INIT;
   CONDITION_VARIABLE changed = CONDITION_VARIABLE_INIT;
   std::deque<char> bytes;
-  bool closed[2] = {};  // reader, writer
+  int ends[2] = {};     // readers, writers
+  bool written = false;  // there was a writer
 };
 
 class PipeEnd : public File {
  public:
-  PipeEnd(std::shared_ptr<PipeData> data, int side) : d_(std::move(data)), side_(side) {}
+  PipeEnd(std::shared_ptr<PipeData> data, bool reads, bool writes)
+      : d_(std::move(data)), reads_(reads), writes_(writes) {
+    Lock lock(&d_->lock);
+    d_->ends[0] += reads_;
+    d_->ends[1] += writes_;
+    d_->written |= writes_;
+    WakeAllConditionVariable(&d_->changed);
+  }
   ~PipeEnd() override {
     Lock lock(&d_->lock);
-    d_->closed[side_] = true;
+    d_->ends[0] -= reads_;
+    d_->ends[1] -= writes_;
     WakeAllConditionVariable(&d_->changed);
     FileChanged();
   }
   int64_t Read(void* data, uint64_t size, int64_t) override {
-    if (side_ != 0) return -kEBADF;
+    if (!reads_) return -kEBADF;
     Lock lock(&d_->lock);
     while (d_->bytes.empty()) {
-      if (d_->closed[1]) return 0;
+      if (d_->ends[1] == 0) return 0;
       if (flags & kNonBlock) return -kEAGAIN;
       SleepConditionVariableSRW(&d_->changed, &d_->lock, INFINITE, 0);
     }
@@ -401,13 +411,13 @@ class PipeEnd : public File {
     return n;
   }
   int64_t Write(const void* data, uint64_t size, int64_t) override {
-    if (side_ != 1) return -kEBADF;
+    if (!writes_) return -kEBADF;
     Lock lock(&d_->lock);
-    while (d_->bytes.size() >= 65536 && !d_->closed[0]) {
+    while (d_->bytes.size() >= 65536 && d_->ends[0] != 0) {
       if (flags & kNonBlock) return -kEAGAIN;
       SleepConditionVariableSRW(&d_->changed, &d_->lock, INFINITE, 0);
     }
-    if (d_->closed[0]) return -kEPIPE;
+    if (d_->ends[0] == 0) return -kEPIPE;
     const char* p = static_cast<const char*>(data);
     d_->bytes.insert(d_->bytes.end(), p, p + size);
     WakeAllConditionVariable(&d_->changed);
@@ -423,16 +433,45 @@ class PipeEnd : public File {
   int Poll(int events) override {
     Lock lock(&d_->lock);
     int ready = 0;
-    if (side_ == 0 && !d_->bytes.empty()) ready |= 1;
-    if (side_ == 1 && d_->bytes.size() < 65536) ready |= 4;
-    if (d_->closed[1 - side_]) ready |= side_ == 0 ? 0x10 : 8;
+    if (reads_ && !d_->bytes.empty()) ready |= 1;
+    if (writes_ && d_->bytes.size() < 65536) ready |= 4;
+    if (reads_ && d_->ends[1] == 0 && d_->written) ready |= 0x10;
+    if (writes_ && d_->ends[0] == 0) ready |= 8;
     return ready & (events | 0x18);
   }
 
  private:
   std::shared_ptr<PipeData> d_;
-  int side_;
+  const bool reads_, writes_;
 };
+
+// Pipes that have a name.  In Windows an empty file with this mark holds the name.
+constexpr DWORD kPipeMark = FILE_ATTRIBUTE_SYSTEM;
+SRWLOCK g_pipes_lock = SRWLOCK_INIT;
+std::map<std::string, std::weak_ptr<PipeData>> g_pipes;
+
+int64_t OpenNamedPipe(const std::string& path, int flags, FileRef* out) {
+  std::shared_ptr<PipeData> data;
+  {
+    Lock lock(&g_pipes_lock);
+    data = g_pipes[path].lock();
+    if (data == nullptr) g_pipes[path] = data = std::make_shared<PipeData>();
+  }
+  const int access = flags & 3;
+  const bool reads = access != kWrOnly, writes = access != 0;
+  if (writes && !reads && (flags & kNonBlock)) {
+    Lock lock(&data->lock);
+    if (data->ends[0] == 0) return -6;  // ENXIO
+  }
+  *out = std::make_shared<PipeEnd>(data, reads, writes);
+  if (!(flags & kNonBlock) && !(reads && writes)) {  // until somebody is at the other end
+    Lock lock(&data->lock);
+    while (reads ? !data->written : data->ends[0] == 0) {
+      SleepConditionVariableSRW(&data->changed, &data->lock, INFINITE, 0);
+    }
+  }
+  return 0;
+}
 
 class EventFd : public File {
  public:
@@ -817,7 +856,8 @@ bool List(const std::string& path, std::vector<DirEntry>* out) {
     const std::string name = Narrow(d.cFileName);
     if (name == "." || name == "..") continue;
     out->push_back({name, static_cast<uint8_t>(
-                              d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ? 4 : 8)});
+                              d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ? 4
+                              : d.dwFileAttributes & kPipeMark ? 1 : 8)});
   } while (FindNextFileW(h, &d));
   FindClose(h);
   const std::string prefix = path == "/" ? "/" : path + "/";
@@ -1045,6 +1085,14 @@ int64_t OpenPath(int dir, const std::string& name, int flags, int, FileRef* out)
       f = std::make_shared<Directory>(path, entries);
     } else {
       if (exists && (flags & kDirectory)) return -kENOTDIR;
+      if (exists && (attributes & kPipeMark)) {
+        if ((flags & kCreat) && (flags & kExcl)) return -kEEXIST;
+        if (int64_t e = OpenNamedPipe(path, flags, &f)) return e;
+        f->path = path;
+        f->flags = flags & ~(kCreat | kExcl | kTrunc | 02000000);
+        *out = std::move(f);
+        return 0;
+      }
       DWORD wanted = access == 0 ? GENERIC_READ
                      : access == kWrOnly ? GENERIC_WRITE
                                          : GENERIC_READ | GENERIC_WRITE;
@@ -1125,6 +1173,20 @@ int64_t MakeDir(int dir, const std::string& name) {
   std::string path;
   if (int64_t e = Resolve(dir, name, true, &path)) return e;
   return CreateDirectoryW(HostPath(path).c_str(), nullptr) ? 0 : LastError();
+}
+
+// mknod: files and pipes; an app may not make devices.
+int64_t MakeNode(int dir, const std::string& name, uint32_t mode) {
+  const uint32_t kind = mode & 0170000;
+  if (kind != 0 && kind != kReg && kind != kFifo) return -1;  // EPERM
+  std::string path;
+  if (int64_t e = Resolve(dir, name, true, &path)) return e;
+  HANDLE h = CreateFileW(HostPath(path).c_str(), GENERIC_WRITE,
+                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, CREATE_NEW,
+                         kind == kFifo ? kPipeMark : FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return LastError();
+  CloseHandle(h);
+  return 0;
 }
 
 static bool SetWritable(const std::wstring& host) {
@@ -1236,9 +1298,9 @@ std::string CurrentDir() {
 
 FileRef NewPipeEnd(FileRef* other) {
   auto data = std::make_shared<PipeData>();
-  *other = std::make_shared<PipeEnd>(data, 1);
+  *other = std::make_shared<PipeEnd>(data, false, true);
   (*other)->path = "pipe:[1]";
-  FileRef reader = std::make_shared<PipeEnd>(data, 0);
+  FileRef reader = std::make_shared<PipeEnd>(data, true, false);
   reader->path = "pipe:[1]";
   return reader;
 }
