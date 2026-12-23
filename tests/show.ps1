@@ -37,3 +37,4 @@ foreach ($file in Get-ChildItem "$Root/data/shown/$name-*.png") {
   "PNG pictures/$($file.Name) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($file))
 }
 if (-not $ended -or $process.ExitCode -ne 0 -or $said -match '(?m)^FAIL ') { exit 1 }
+exit 0

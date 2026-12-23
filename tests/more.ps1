@@ -1,0 +1,65 @@
+# Copyright 2026 The android-windows-engine authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Runs a list of apps on Windows, two at a time, and shows what each said and
+# its pictures as base64 (for a log).  Lines are as in more_apps.txt.
+#   more.ps1 <android-run.exe> <Android folder> <list> <folder with APKs> <where to put pictures> [-Part 2/4] [-Limit s]
+param([string]$Exe, [string]$Root, [string]$List, [string]$Apks, [string]$Out, [string]$Part = '1/1', [int]$Limit = 60, [int]$Lines = 45)
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+$Exe = Resolve-Path $Exe; $Root = Resolve-Path $Root
+New-Item -ItemType Directory -Force $Out, $Apks, "$Root/data/apps" | Out-Null
+$boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
+$which, $of = $Part -split '/' | ForEach-Object { [int]$_ }
+$at = 0
+$mine = Get-Content $List -Encoding utf8 | Where-Object { $_.Trim() } | Where-Object { $at++; ($at - $which) % $of -eq 0 }
+$results = $mine | ForEach-Object -ThrottleLimit 2 -Parallel {
+  $app, $steps = $_.Trim() -split '\s+'
+  $Root = $using:Root; $word = "/data/apps/$app.apk"
+  if ($app -like 'engine.*') {
+    $word = $app -replace ':.*'; $app = $app -replace ':', '-'
+  } elseif (Test-Path "$using:Apks/$app.apk") {
+    Copy-Item "$using:Apks/$app.apk" "$Root/data/apps/"
+  } else {
+    return
+  }
+  $n = 0
+  $steps = @($steps | ForEach-Object { if ($_ -eq 'shot') { $n++; "shot=/data/apps/$app-$n.png" } else { $_ } }) + 'quit'
+  $info = [Diagnostics.ProcessStartInfo]::new($using:Exe)
+  @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$using:boot",
+    "-Xbootclasspath-locations:$using:boot", '-Xusejit:false', '-Ximage:/none', '-Xmx512m', 'engine.Main',
+    '--verbose', $word) + $steps | ForEach-Object { $info.ArgumentList.Add($_) }
+  $info.RedirectStandardOutput = $info.RedirectStandardError = $true
+  $info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
+  $info.Environment['ANDROID_RUN_LOG'] = '1'
+  $info.Environment['ANDROID_RUN_TIMEZONE'] = 'Asia/Jerusalem'
+  $watch = [Diagnostics.Stopwatch]::StartNew()
+  $process = [Diagnostics.Process]::Start($info)
+  $stdout = $process.StandardOutput.ReadToEndAsync(); $stderr = $process.StandardError.ReadToEndAsync()
+  $ended = $process.WaitForExit($using:Limit * 1000)
+  $memory = if ($ended) { 0 } else { [int]($process.PeakWorkingSet64 / 1MB) }
+  if (-not $ended) { $process.Kill(); $process.WaitForExit() }
+  [pscustomobject]@{ App = $app; Shots = $n; Code = if ($ended) { $process.ExitCode } else { "too long, $memory MB" }
+                     Seconds = $watch.Elapsed.TotalSeconds; Said = $stdout.Result; Log = $stderr.Result }
+}
+$bad = 0
+foreach ($r in $results | Sort-Object App) {
+  $files = @(for ($i = 1; $i -le $r.Shots; $i++) { "$Root/data/apps/$($r.App)-$i.png" })
+  $missing = @($files | Where-Object { -not (Test-Path $_) }).Count
+  $ok = $r.Code -eq 0 -and -not $missing -and $r.Said -notmatch '(?m)^FAIL '
+  if (-not $ok) { $bad++ }
+  '######## {0}: exit {1}  {2:n1} s  {3}' -f $r.App, $r.Code, $r.Seconds, $(if ($ok) { 'PASS' } else { "FAIL, $missing pictures missing" })
+  ($r.Said -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch 'not done' } | ForEach-Object { $_.Substring(0, [Math]::Min(300, $_.Length)) } | Select-Object -First $Lines) -join "`n"
+  '==== log'
+  # A crash is told at the end, and the reason before it.
+  $log = @($r.Log -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^[VDI][/ ]|hiddenapi|setting boot class path|not done|RippleDrawable|Aconfig|PackageParser: Unknown|FeatureFlagsImplExport|OverlayConfig|ServiceSingleton|registerForNotif' } |
+    ForEach-Object { $_.Substring(0, [Math]::Min(260, $_.Length)) })
+  ($log | Select-Object -First $Lines) -join "`n"
+  if (-not $ok -and $log.Count -gt $Lines) { '...'; ($log | Select-Object -Skip $Lines | Select-Object -Last $Lines) -join "`n" }
+  foreach ($file in $files | Where-Object { Test-Path $_ }) {
+    Copy-Item $file $Out
+    "PNG pictures/$(Split-Path $file -Leaf) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($file))
+  }
+}
+"$(@($results).Count) apps, $bad failed"
+if ($bad) { exit 1 }
+exit 0

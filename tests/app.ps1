@@ -48,3 +48,4 @@ New-Item -ItemType Directory -Force "$Root/data" | Out-Null
 $first = $results | Where-Object Ok | Select-Object -First 1
 if ($first) { Copy-Item "$($first.Dir)/*.png" "$Root/data/" }
 if ($bad) { exit 1 }
+exit 0

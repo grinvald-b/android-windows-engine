@@ -73,3 +73,4 @@ foreach ($r in $results | Sort-Object App) {
 }
 "$bad failed"
 if ($bad) { exit 1 }
+exit 0

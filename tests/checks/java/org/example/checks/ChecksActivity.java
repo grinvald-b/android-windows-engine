@@ -199,14 +199,14 @@ public final class ChecksActivity extends Activity {
         check(only, "crash report", this::exitReason);
         check(only, "sound", this::sound);
         check(only, "tone", this::tone);
-        check(only, "graphics", this::graphics);
-        check(only, "texture view", this::texture);
-        check(only, "web page", this::webPage);
         check(only, "codecs", this::codecs);
         check(only, "player", this::player);
         check(only, "film sound", () -> film(false));
         check(only, "film pictures", () -> film(true));
+        check(only, "graphics", this::graphics);
+        check(only, "texture view", this::texture);
         check(only, "cinema", this::cinema);
+        check(only, "web page", this::webPage);
     }
 
     // ---------------------------------------------------------------- storage

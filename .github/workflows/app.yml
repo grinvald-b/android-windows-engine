@@ -1,7 +1,7 @@
 name: app
 on:
   push:
-    paths: ['framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/window.ps1', 'compat/utf8.*', '.github/workflows/app.yml']
+    paths: ['framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/*.ps1', 'tests/*_apps.txt', 'tests/home.txt', 'tests/checks/**', 'home/**', 'compat/utf8.*', '.github/workflows/app.yml']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -90,12 +90,14 @@ jobs:
       - name: Build
         run: |
           bash framework/build.sh root
+          bash home/build.sh root
           bash tests/app/build.sh root/data/hello.apk
           mkdir -p overlay/system/{framework,lib64} overlay/data overlay/vendor/lib64/egl
           cp root/system/framework/engine.jar overlay/system/framework/
           cp root/system/lib64/{libengine,mapper.engine}.so overlay/system/lib64/
           cp root/vendor/lib64/egl/libGLES_engine.so overlay/vendor/lib64/egl/
           cp root/data/hello.apk overlay/data/
+          mkdir -p overlay/system/app && cp -r root/system/app/engine.home overlay/system/app/
           bash tests/app/build.sh overlay/data/checks.apk tests/checks
       - uses: actions/upload-artifact@v7
         with: {name: overlay, path: overlay, retention-days: 1}
@@ -128,7 +130,11 @@ jobs:
   windows:
     needs: [exe, linux]
     runs-on: windows-2025
-    timeout-minutes: 14
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [apps, phone, window, home, more1, more2, more3, more4, more5, more6, chats]
     env:
       MSYS_NO_PATHCONV: 1
       MSYS2_ARG_CONV_EXCL: '*'
@@ -150,42 +156,61 @@ jobs:
           time tar -C 'תיקייה שלי/root' -xzf packed/root.tar.gz 2> /dev/null || true
           cp -r overlay/. 'תיקייה שלי/root/'; cp -r android-run.exe angle 'תיקייה שלי/'; ls 'תיקייה שלי/root'
       - uses: actions/download-artifact@v8
+        if: matrix.what == 'apps' || matrix.what == 'window'
         with: {name: expected, path: expected}
-      - name: The same pictures as on Linux
-        shell: pwsh
-        run: ./tests/app.ps1 'תיקייה שלי/android-run.exe' 'תיקייה שלי/root' expected pictures
       - uses: actions/cache/restore@v6
+        if: matrix.what == 'apps'
         with:
           path: apps
           key: apps2-${{ hashFiles('tests/apps.txt', 'tests/fetch_apps.py') }}
           enableCrossOsArchive: true
           fail-on-cache-miss: true
-      - name: Real apps
-        if: success() || failure()
+      - uses: actions/cache@v6
+        if: startsWith(matrix.what, 'more') || matrix.what == 'chats'
+        with:
+          path: more
+          key: windows-${{ matrix.what }}-${{ hashFiles('tests/more_apps.txt', 'tests/fetch_*.py') }}
+      - name: Test
         shell: pwsh
-        run: ./tests/apps.ps1 'תיקייה שלי/android-run.exe' 'תיקייה שלי/root' apps expected/apps pictures/apps
-      - name: Real apps with the graphics card
-        if: success() || failure()
-        shell: pwsh
-        run: ./tests/apps.ps1 'תיקייה שלי/android-run.exe' 'תיקייה שלי/root' apps expected/apps pictures/card -Card
-      - name: What a phone can do
-        if: success() || failure()
-        shell: pwsh
-        run: ./tests/show.ps1 'תיקייה שלי/android-run.exe' 'תיקייה שלי/root' pictures/checks 100 /data/checks.apk wait=60000 shot
-      - name: In a window
-        if: success() || failure()
-        shell: pwsh
+        env:
+          WHAT: ${{ matrix.what }}
+          PYTHONUTF8: 1
         run: |
-          Set-DisplayResolution -Width 1920 -Height 1080 -Force | Out-Null
-          ./tests/window.ps1 'תיקייה שלי/android-run.exe' 'תיקייה שלי/root' expected pictures/large
-          exit $LASTEXITCODE
-      - name: On a small screen
-        if: success() || failure()
-        shell: pwsh
-        run: |
-          Set-DisplayResolution -Width 1024 -Height 768 -Force | Out-Null
-          ./tests/window.ps1 'תיקייה שלי/android-run.exe' 'תיקייה שלי/root' expected pictures/small
-          exit $LASTEXITCODE
+          $run = 'תיקייה שלי/android-run.exe', 'תיקייה שלי/root'; $bad = 0
+          switch -Regex ($env:WHAT) {
+            'apps' {
+              ./tests/app.ps1 @run expected pictures; $bad += $LASTEXITCODE
+              ./tests/apps.ps1 @run apps expected/apps pictures/apps; $bad += $LASTEXITCODE
+              ./tests/apps.ps1 @run apps expected/apps pictures/card -Card; $bad += $LASTEXITCODE
+            }
+            'phone' { ./tests/show.ps1 @run pictures/checks 200 /data/checks.apk wait=100000 shot; $bad += $LASTEXITCODE }
+            'window' {
+              foreach ($size in (1920, 1080), (1024, 768)) {
+                Set-DisplayResolution -Width $size[0] -Height $size[1] -Force | Out-Null
+                "==== a screen of $size"
+                ./tests/window.ps1 @run expected "pictures/$($size[0])"; $bad += $LASTEXITCODE
+              }
+            }
+            'home' {
+              Get-Content tests/home.txt | Where-Object { $_ -like 'engine.*' } | Out-File home.txt
+              ./tests/more.ps1 @run home.txt more pictures/home -Lines 120; $bad += $LASTEXITCODE
+            }
+            'more|chats' {
+              $list = if ($env:WHAT -eq 'chats') { 'tests/official_apps.txt' } else { 'tests/more_apps.txt' }
+              if ($env:WHAT -match '\d') { $part = $Matches[0] + '/6' } else { $part = '1/1' }
+              if (-not (Test-Path more)) {
+                if ($env:WHAT -eq 'chats') {
+                  python tests/fetch_official.py more
+                } else {
+                  $n = 0
+                  Get-Content $list | Where-Object { $n++; ($n - [int]$Matches[0]) % 6 -eq 0 } | Out-File mine.txt
+                  python tests/fetch_apps.py mine.txt more
+                }
+              }
+              ./tests/more.ps1 @run $list more pictures/more -Part $part; $bad += $LASTEXITCODE
+            }
+          }
+          exit [int]($bad -ne 0)
       - uses: actions/upload-artifact@v7
-        if: success() || failure()
-        with: {name: pictures, path: pictures, retention-days: 14}
+        if: (success() || failure()) && matrix.what != 'chats'
+        with: {name: 'pictures-${{ matrix.what }}', path: pictures, retention-days: 14}
