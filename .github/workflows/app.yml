@@ -54,7 +54,7 @@ jobs:
           path: |
             root
             stubs.jar
-          key: root2-${{ hashFiles('tools/make_root.sh', 'tools/make_*.py', 'tools/*.txt', 'tools/read_image.py') }}
+          key: root2-${{ hashFiles('tools/make_root.sh', 'tools/make_*.py', 'tools/*.txt', 'tools/*.xml', 'tools/read_image.py') }}
       - name: Folder
         run: |
           [ -f root/links.txt ] || bash tools/make_root.sh root
@@ -74,7 +74,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: packed
-          key: packed2-${{ hashFiles('tools/make_root.sh', 'tools/make_*.py', 'tools/*.txt', 'tools/read_image.py', 'tools/engine.prop') }}
+          key: packed2-${{ hashFiles('tools/make_root.sh', 'tools/make_*.py', 'tools/*.txt', 'tools/*.xml', 'tools/read_image.py', 'tools/engine.prop') }}
           enableCrossOsArchive: true
           lookup-only: true
       - name: Pack
@@ -251,7 +251,7 @@ jobs:
               $env:ANDROID_RUN_CAMERA = "$PWD/camera.raw"
               # (The question whether an app may use the camera is in the test "home".)
               New-Item -ItemType Directory -Force "$($run[1])/data/system/permissions" | Out-Null
-              Get-Content tests/camera_apps.txt | Where-Object { $_.Trim() } | ForEach-Object { 'camera=true', 'microphone=true' | Out-File "$($run[1])/data/system/permissions/$(($_ -split ' ')[0])" }
+              Get-Content tests/camera_apps.txt | Where-Object { $_.Trim() } | ForEach-Object { 'camera=true', 'files=true', 'microphone=true' | Out-File "$($run[1])/data/system/permissions/$(($_ -split ' ')[0])" }
               ./tests/more.ps1 @run tests/camera_apps.txt more pictures/camera -Lines 120; $bad += $LASTEXITCODE
             }
             'web' {

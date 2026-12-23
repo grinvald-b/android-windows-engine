@@ -93,6 +93,7 @@ python3 "$here/make_properties.py" "$out/dev/__properties__" "$out/system/build.
 # The system libraries that programs may load, as in Android's own list.  Only
 # the small ones are loaded before a program asks.
 cp "$here/public.libraries.txt" "$out/system/etc/public.libraries.txt"
+cp "$here/media_profiles.xml" "$out/system/etc/media_profiles_V1_0.xml"
 ln -s /system/bin "$out/bin"; ln -s /system/etc "$out/etc"
 (cd "$out"; find . -type l -printf '/%P\t%l\n' | sort > links.txt)
 du -sh "$out"

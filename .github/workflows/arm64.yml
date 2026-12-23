@@ -51,7 +51,7 @@ jobs:
           path: |
             root
             stubs.jar
-          key: root2-${{ hashFiles('tools/make_root.sh', 'tools/make_*.py', 'tools/*.txt', 'tools/read_image.py') }}
+          key: root2-${{ hashFiles('tools/make_root.sh', 'tools/make_*.py', 'tools/*.txt', 'tools/*.xml', 'tools/read_image.py') }}
       - name: Folder
         run: |
           [ -f root/links.txt ] || bash tools/make_root.sh root
@@ -71,7 +71,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: packed
-          key: packed2-${{ hashFiles('tools/make_root.sh', 'tools/make_*.py', 'tools/*.txt', 'tools/read_image.py', 'tools/engine.prop') }}
+          key: packed2-${{ hashFiles('tools/make_root.sh', 'tools/make_*.py', 'tools/*.txt', 'tools/*.xml', 'tools/read_image.py', 'tools/engine.prop') }}
           enableCrossOsArchive: true
           lookup-only: true
       - name: Pack

@@ -287,6 +287,7 @@ public final class ChecksActivity extends Activity {
         check(only, "graphics", this::graphics);
         check(only, "texture view", this::texture);
         check(only, "cinema", this::cinema);
+        check(only, "surface size", this::surfaceSize);
         check(only, "web page", this::webPage);
         check(only, "camera", () -> camera(false));
         check(only, "front camera", () -> camera(true));
@@ -1197,6 +1198,59 @@ public final class ChecksActivity extends Activity {
         }
     }
 
+    /** Pictures that are smaller than the surface they are for fill it, as those of a camera or a film do. */
+    private String surfaceSize() throws Exception {
+        android.view.SurfaceView[] view = new android.view.SurfaceView[1];
+        java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(1);
+        runOnUiThread(() -> {
+            view[0] = new android.view.SurfaceView(this);
+            view[0].setZOrderOnTop(true);
+            view[0].getHolder().setFixedSize(640, 480);
+            view[0].getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
+                @Override public void surfaceCreated(android.view.SurfaceHolder holder) {}
+                @Override public void surfaceDestroyed(android.view.SurfaceHolder holder) {}
+                @Override public void surfaceChanged(android.view.SurfaceHolder holder, int format, int w, int h) {
+                    if (w == 640 && h == 480) ready.countDown();
+                }
+            });
+            addContentView(view[0], new ViewGroup.LayoutParams(320, 240));
+        });
+        try {
+            must(ready.await(10, java.util.concurrent.TimeUnit.SECONDS), "no surface");
+            Bitmap seen = null;
+            try (android.media.ImageWriter writer = new android.media.ImageWriter.Builder(view[0].getHolder().getSurface())
+                    .setWidthAndHeight(160, 120).setImageFormat(android.graphics.PixelFormat.RGBA_8888).build()) {
+                for (int i = 0; i < 20 && (seen == null || !"rgbw".equals(corners(seen))); i++) {
+                    android.media.Image image = writer.dequeueInputImage();
+                    android.media.Image.Plane plane = image.getPlanes()[0];
+                    for (int y = 0; y < 120; y++) {
+                        for (int x = 0; x < 160; x++) {
+                            int c = y < 60 ? x < 80 ? Color.RED : Color.GREEN : x < 80 ? Color.BLUE : Color.WHITE;
+                            plane.getBuffer().putInt(y * plane.getRowStride() + x * 4, Color.alpha(c) << 24 | Color.blue(c) << 16
+                                    | Color.green(c) << 8 | Color.red(c));
+                        }
+                    }
+                    writer.queueInputImage(image);
+                    SystemClock.sleep(100);
+                    seen = screen(view[0]);
+                }
+            }
+            must("rgbw".equals(corners(seen)), "on the screen it is " + corners(seen));
+            return "160x120 in 640x480 in 320x240";
+        } finally {
+            runOnUiThread(() -> ((ViewGroup) view[0].getParent()).removeView(view[0]));
+        }
+    }
+
+    /** What the person sees where this view is.  (PixelCopy copies one surface; this is the picture made of all of them.) */
+    private Bitmap screen(android.view.View view) throws Exception {
+        java.lang.reflect.Field whole = Class.forName("engine.Windows").getDeclaredField("sPicture");
+        whole.setAccessible(true);
+        int[] at = new int[2];
+        view.getLocationOnScreen(at);
+        return Bitmap.createBitmap((Bitmap) whole.get(null), at[0], at[1], view.getWidth(), view.getHeight());
+    }
+
     // ---------------------------------------------------------------- camera
     /** Red, green, blue or white: the corners of what the camera of the test sees (show.ps1). */
     private static char colour(int c) {
@@ -1492,6 +1546,11 @@ public final class ChecksActivity extends Activity {
     }
 
     private String cameraFilm() throws Exception {
+        for (int id = 0; id < 2; id++) {
+            must(android.media.CamcorderProfile.hasProfile(id, android.media.CamcorderProfile.QUALITY_480P)
+                    && android.media.CamcorderProfile.get(id, android.media.CamcorderProfile.QUALITY_HIGH).videoFrameHeight == 720,
+                    "the qualities of camera " + id);
+        }
         File file = new File(getCacheDir(), "camera.mp4");
         android.media.MediaRecorder recorder = new android.media.MediaRecorder(this);
         try (Filming camera = new Filming(true)) {

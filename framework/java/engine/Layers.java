@@ -30,6 +30,7 @@ final class Layers {
         boolean hidden;
         float[] color;
         Bitmap front;
+        Queue queue;  // that the picture came from
     }
 
     private static final class Queue {
@@ -210,6 +211,7 @@ final class Layers {
             if (layer == null) return;
             Bitmap old = layer.front;
             layer.front = queue.back;
+            layer.queue = queue;
             queue.back = old;
         }
         Screen.sFrames++;
@@ -276,7 +278,14 @@ final class Layers {
                 paint = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
                 paint.setAlpha(root ? 255 : alpha);
             }
-            canvas.drawBitmap(layer.front, 0, 0, paint);
+            // A camera or a film gives pictures of its own size; they fill the surface, whatever its size is by now.
+            Queue from = layer.queue;
+            if (from == null || from.width == layer.front.getWidth() && from.height == layer.front.getHeight()) {
+                canvas.drawBitmap(layer.front, 0, 0, paint);
+            } else {
+                if (paint == null) paint = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
+                canvas.drawBitmap(layer.front, null, new android.graphics.RectF(0, 0, from.width, from.height), paint);
+            }
         }
         for (Map.Entry<Long, Layer> other : inside) if (other.getValue().order >= 0) drawInside(canvas, id, other);
         canvas.restoreToCount(state);
