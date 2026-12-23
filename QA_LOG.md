@@ -3,6 +3,16 @@
 ## ביקורת 1 — QA-001 עד QA-010
 סקירת קוד ותצורת בדיקות ב־`c3ace7d`. הסיכונים להלן זוהו בקוד. לא הוזרקו כשלים ולא שונו בדיקות.
 
+### [QA-044] אפליקציות לא מקבלות את שרתי ה־DNS ואת כתובת הנתב
+- **Status:** `FIXED`
+- **Severity:** `MEDIUM`
+- **Commit / Build:** נמצא בטבלת התאימות ב־`2449483`, באפליקציה `RKNHardering`.
+- **Repro (Claude):** `ConnectivityManager.getLinkProperties(getActiveNetwork())`: אין בו שרתי DNS ואין נתיב ברירת מחדל, ו־`WifiManager.getDhcpInfo()` מחזיר אפסים.
+- **Root Cause (Claude):** המנוע מסר ב־`LinkProperties` רק את הכתובת של המחשב. שאר הנתונים של כרטיס הרשת לא נקראו כלל מ־Windows.
+- **Fix Strategy (Claude):** הנתב, שרתי ה־DNS ושרת ה־DHCP נקראים מ־Windows עבור אותו כרטיס רשת (`GetAdaptersAddresses`), ומשם נבנים הנתיבים, השרתים ו־`DhcpInfo`. אין ערכי ברירת מחדל: מה ש־Windows לא יודע נשאר ריק.
+- **סדר העבודה (Claude):** הגורם והאסטרטגיה נכתבו כאן אחרי הקוד ולא לפניו, בניגוד לכלל.
+- **תוצאה (Claude):** `checks` בודק שיש שרת DNS, נתב ו־`DhcpInfo` תואם, ועבר ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/25dd490b3272784a6a74713d648998fe2e15e56b/checks/159032614918). **Fix Commit:** `25dd490`.
+
 ### [ARCH-001] תנאי הצלחה שונים לאותה אפליקציה בפתיחה חוזרת
 - **Status:** `FIXED` ב־`46b8571` וב־`b926cd4`
 - **Pattern Observed:** ב[בדיקה הראשונה](https://github.com/grinvald-b/android-windows-engine/blob/c3ace7d70c2d2df3cb85894d334d0eaa2eeba1f9/tests/more.ps1#L78) פלט שמתחיל בשורה `FAIL` או יומן עם `shows nothing to touch` מכשילים את ההרצה. [בבדיקה החוזרת](https://github.com/grinvald-b/android-windows-engine/blob/c3ace7d70c2d2df3cb85894d334d0eaa2eeba1f9/tests/more.ps1#L110-L115) שתי הבדיקות חסרות. קוד יציאה אפס, צילום שאינו ריק וסיכום ניווט יכולים להספיק לדיווח PASS גם כשיש שורת כשל. הסיכון חל על כל רשימות היישומים שמופעלות עם ‎-Twice.
