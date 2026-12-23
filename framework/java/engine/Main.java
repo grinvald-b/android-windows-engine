@@ -68,6 +68,9 @@ public final class Main {
         if (result != 0) throw new IllegalStateException("the native framework did not start: " + result);
         step("native framework");
         Looper.prepareMainLooper();
+        // (An app may put its own in place of the second one, and then only the first tells what happened.)
+        Thread.setUncaughtExceptionPreHandler((Thread.UncaughtExceptionHandler)
+                Native.make(Class.forName("com.android.internal.os.RuntimeInit$LoggingHandler")));
         Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
             System.err.println("engine: the app stopped, thread " + thread.getName());
             error.printStackTrace();
@@ -161,6 +164,7 @@ public final class Main {
         // (what ActivityThread.main does)
         Native.setStatic(thread.getClass(), "sMainThreadHandler", ((android.app.ActivityThread) thread).getHandler());
         Looper.loop();
+        throw new IllegalStateException("the main thread has nothing more to do");
     }
 
     /** Folders that belong to everybody, and then the rights of an app instead of those of the system. */

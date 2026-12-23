@@ -69,9 +69,9 @@ function Get-Why($Run) {
   $all = @($Run.Log -split "`n" | ForEach-Object { $_.TrimEnd() } | Where-Object { $_.Trim() })
   $words = ''
   # What nobody caught, and there the cause of it.  (Others that the log tells were caught, by Android or the app.)
-  $at = [Array]::FindIndex([string[]]$all, [Predicate[string]] { param($l) $l -match '^engine: the app stopped, thread ' })
+  $at = [Array]::FindIndex([string[]]$all, [Predicate[string]] { param($l) $l -match '^(engine: the app stopped, thread |E/AndroidRuntime: FATAL EXCEPTION)' })
   if ($at -ge 0) {
-    $trace = @(for ($i = $at + 1; $i -lt $all.Count -and $all[$i] -notmatch '^(engine: |\[engine )'; $i++) { if ($all[$i] -notmatch '^\s') { $all[$i] } })
+    $trace = @(for ($i = $at + 1; $i -lt $all.Count -and $all[$i] -notmatch '^(engine: |\[engine )'; $i++) { if ($all[$i] -notmatch '^(\s|Process: |PID: |E/AndroidRuntime: )') { $all[$i] } })
     $cause = @($trace -match '^Caused by: ')
     $words = if ($cause.Count) { $cause[-1] -replace '^Caused by: ' } elseif ($trace.Count) { $trace[0] } else { 'it stopped' }
   }
