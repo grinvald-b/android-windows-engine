@@ -17,13 +17,15 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
 $image = if (Test-Path "$Root/data/boot/x86_64/boot.art") { '/data/boot/boot.art' } else { '/none' }
 $names = @(Get-Content $List -Encoding utf8 | Where-Object { $_.Trim() } | ForEach-Object { ($_.Trim() -split '\s+')[0] })
+# In a closer look at a few apps ART tells of every native library, and what its JNI_OnLoad answers.
+$wordy = @(if (Test-Path "$PSScriptRoot/table_only.txt") { '-verbose:jni' })
 $results = $names | ForEach-Object -ThrottleLimit $Together -Parallel {
-  $app = $_; $Root = $using:Root; $Exe = $using:Exe; $boot = $using:boot; $image = $using:image
+  $app = $_; $Root = $using:Root; $Exe = $using:Exe; $boot = $using:boot; $image = $using:image; $wordy = $using:wordy
   if (-not (Test-Path "$using:Apks/$app.apk")) { return [pscustomobject]@{ App = $app; There = $false } }
   $open = { param([string[]]$words, [int]$most)
     $info = [Diagnostics.ProcessStartInfo]::new($Exe)
     @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false',
-      '-XX:NativeBridge=libengine_bridge.so', "-Ximage:$image", '-Xmx512m', 'engine.Main', '--verbose') + $words | ForEach-Object { $info.ArgumentList.Add($_) }
+      '-XX:NativeBridge=libengine_bridge.so', "-Ximage:$image", '-Xmx512m') + $wordy + @('engine.Main', '--verbose') + $words | ForEach-Object { $info.ArgumentList.Add($_) }
     $info.RedirectStandardOutput = $info.RedirectStandardError = $true
     $info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
     $info.Environment['ANDROID_RUN_LOG'] = '1'; $info.Environment['ANDROID_RUN_STUCK'] = '100'  # (then every thread tells where it is)
@@ -98,12 +100,17 @@ $rows = foreach ($r in $results | Sort-Object App) {
     $shown = @(@("$at-1.png") + $touched | Where-Object { (Test-Path $_) -and -not [Pictures]::Empty($_) }).Count -gt 0
     $row.opened = $shown; $row.used = [bool]($v.Ok -and -not $r.One.Crash); $row.again = [bool]($w.Ok -and -not $r.Two.Crash)
     $closed = -not $row.used -and $shown -and $r.One.Code -eq 0 -and -not $r.One.Crash -and $r.One.Said -notmatch '(?m)^explored: '
+    # Some apps start themselves again once they are set up.  That is no fault, but the test does not see
+    # what becomes of it: the second opening shows whether it works, and a person has to look.
+    $restarted = -not $row.used -and $shown -and -not $r.One.Crash -and $r.One.Log -match "(?m)^engine: \d+ open again $([regex]::Escape($r.App)) "
+    if ($restarted) { $row.used = $row.again }
     $row.boxed = $r.One.Box -and $r.Two.Box; $row.asked = $r.One.Asked
     $row.look = [bool]($v.Error -or $w.Error -or $v.Wrong)  # (it told an error, or hardly changed: a person has to look)
     if ($row.look) {
       $error1 = @("$($r.One.Said)`n$($r.Two.Said)" -split "`n" | ForEach-Object { if ($_ -match '^shows an error: (.*)') { $Matches[1].Trim() } }) | Select-Object -First 1
       $row.note = if ($error1) { "it says: $($error1.Substring(0, [Math]::Min(120, $error1.Length)))" } else { 'few different screens were seen' }
     }
+    if ($restarted) { $row.look = $true; $row.note = 'it started itself again while it was used' }
     if ($r.One.Log -match 'the first picture came after (\d+) ms') { $row.first = [int]$Matches[1] }
     $row.why = if ($closed) { 'closed itself while it was used, without an error' } elseif (-not $row.used) { if ($v.Wrong) { "$($v.Wrong)".ToLower() } else { Get-Why $r.One } } elseif (-not $row.again) { "the second time: $(Get-Why $r.Two)" } elseif (-not $row.boxed) { 'it ran outside of a box' } else { '' }
     foreach ($file in "$at-1.png", "$at-x2.png", "$at-again.png") { if (Test-Path $file) { Copy-Item $file $Out } }
@@ -116,6 +123,11 @@ $rows = foreach ($r in $results | Sort-Object App) {
     # Where native code stopped is told first, and its last calls and its stack after that.
     $at = [Array]::FindIndex([string[]]$told, [Predicate[string]] { param($l) $l -match '\] thread \d+ \(.*\), signal \d+' })
     if ($at -ge 0 -and $at -lt $told.Count - 40) { Write-Host (($told[([Math]::Max(0, $at - 8))..($at + 14)] -join "`n") + "`n...") }
+    # Programs in Go tell first why they stop, and then hundreds of lines about where they are.
+    $go = @($told -match '^[EF]/Go\s*: ')
+    if ($go.Count) { Write-Host (($go | Select-Object -First 25) -join "`n") }
+    $jni = @($bad.Log -split "`n" -match 'JNI_ERR|JNI_OnLoad|UnsatisfiedLink|dlopen\(')
+    if ($jni.Count) { Write-Host (($jni | Select-Object -Last 25 | ForEach-Object { $_.Substring(0, [Math]::Min(400, $_.Length)) }) -join "`n") }
     if ($bad.Code -eq 'too long') {  # what the threads of the app wait for, the first time that it was told
       $first = [Array]::FindIndex([string[]]$told, [Predicate[string]] { param($l) $l -match '\] thread \d+ \(main\), at ' })
       if ($first -ge 0) { Write-Host (($told[$first..($first + 220)] | Where-Object { $_ -match '^\[engine ' }) -join "`n"); continue }
