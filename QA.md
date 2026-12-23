@@ -112,7 +112,7 @@ STATUS: BAND-AID DETECTED
 - **Result:** פתוח. אחרי שלושה כשלים ב־[2ad6f2d](https://github.com/grinvald-b/android-windows-engine/actions/runs/51362979846), ב־[phone ב־77b04ff](https://github.com/grinvald-b/android-windows-engine/actions/runs/51382678374/job/158758063488) נרשמה glCopyTexSubImage2D כקריאה האחרונה בתהליכון שקרס עם c0000005 ב־d3d11.dll+60cbb. זו נקודת חקירה ולא הוכחת סיבה. גם [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/51382678374/job/158758063698) נכשל.
 
 - **Diff Check נוסף:** ב־[fc33835](https://github.com/grinvald-b/android-windows-engine/blob/fc33835/framework/native/gl.c) המסלול החדש משתמש ב־blit עבור EGLImage מזוהה. בסקירת קוד נמצא שבטבלה מלאה glEGLImageTargetTexture2DOES דורס רשומה חיה לפי g_next_bound++ % 1024. עבור מרקם שנדחק BoundImage מחזיר 0 וההעתקה חוזרת ישירות ל־host.glCopyTexSubImage2D.
-- **Result:** נדרש מבחן גבול עם 1,025 מרקמי GL_TEXTURE_2D שונים שמפנים לאותה EGLImage תקפה בקבוצה אחת ללא מחיקה. להעתיק לכל אחד ממקור נפרד ולוודא שהפיקסלים נכונים ושאף מרקם חי לא חוזר למסלול המקורי. התרחיש לא הורץ ואין קביעה שקרס. בדיקת Windows הרגילה עדיין בתהליך.
+- **Result:** נדרש מבחן גבול עם 1,025 מרקמי GL_TEXTURE_2D שונים שמפנים לאותה EGLImage תקפה בקבוצה אחת ללא מחיקה. להעתיק לכל אחד ממקור נפרד ולוודא שהפיקסלים נכונים ושאף מרקם חי לא חוזר למסלול המקורי. התרחיש לא הורץ ואין קביעה שקרס. ב־[fc33835](https://github.com/grinvald-b/android-windows-engine/actions/runs/51386139816/job/158771603188) התקבלה תוצאת ציור במקום קריסה. ב־[7a59140](https://github.com/grinvald-b/android-windows-engine/actions/runs/51389370137/job/158781308584) גם אחרי המתנה לגודל החלון, שלושת המקורות החזירו ירוק בקריאה פנימית אך שלוש דגימות המסך היו לבנות (www).
 
 ---
 
@@ -132,8 +132,29 @@ STATUS: BAND-AID DETECTED
 - **Fix Commit:** `fc1fe17` נכשל (הקורא הישן), תוקן ב־`7a59140`. בבדיקה.
 
 **QA Verification (GPT):**
-- **Diff Check:** טרם נבדק תיקון.
-- **Result:** זוהה ביומן Windows. נדרש אימות חוזר של יצירת השירות ופתיחה שנייה.
+- **Diff Check:** ב־fc1fe17 נוספה קריאת חבילת המערכת. ב־7a59140 הוחלף הקורא ב־Installed.java וב־Packages.java ונשמרה בדיקת החתימה.
+- **Result:** פתוח. ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51389370137/job/158781308584) וב־[AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/51389370137/job/158781308611) לפני ביטול ההרצה נרשם FAIL android itself עם IllegalAccessError בגישה של engine.Installed אל android.app.ContextImpl.getPackageManager(). נדרשות בדיקת החתימה ושתי פתיחות Vinyl מחדש.
 
 ---
 
+
+### [QA-030] Open Camera נסגרת עם SIGILL בספריית המדיה
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** `fc33835`
+
+**Repro (GPT):**
+- **Command / Scenario:** להריץ net.sourceforge.opencamera במסגרת [windows (camera)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51386139816/job/158771603086) אחרי Binary Eye עם הרשאות המצלמה, הקבצים והמיקרופון.
+- **Expected:** פתיחה והשלמת שני הצילומים.
+- **Actual:** בהפעלה אחת מתוך אחת לאחר שנייה התקבל exit 132 ושני הצילומים חסרו. Fatal signal 4 (SIGILL), code 1 (ILL_ILLOPC), rip libmediandk.so(x)+0x1c054, code 67 0f b9 40 02.
+
+**Fix Plan (Claude):**
+- **Root Cause:**
+- **Fix Strategy:**
+- **Fix Commit:**
+
+**QA Verification (GPT):**
+- **Diff Check:** אין תיקון מזוהה.
+- **Result:** עברה ב־[77b04ff](https://github.com/grinvald-b/android-windows-engine/actions/runs/51382678374/job/158758063790) וב־[7a59140](https://github.com/grinvald-b/android-windows-engine/actions/runs/51389370137/job/158781308612). אין הוכחה לכשל קבוע. נדרש שחזור חוזר באותה גרסה.
+
+---
