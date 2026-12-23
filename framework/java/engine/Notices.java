@@ -121,7 +121,17 @@ final class Notices {
     }
 
     void enqueueNotificationWithTag(String name, String caller, String tag, int id, Notification notice, int user) {
-        if (areNotificationsEnabled(name)) post(tag, id, notice);
+        if (areNotificationsEnabled(name)) {
+            post(tag, id, notice);
+        } else if (Installed.get(name) != null && Installed.get(name).app.targetSdkVersion < 33 && Permissions.open("notifications")) {
+            // The app does not know that it has to ask, so the phone does.
+            String[] names = {"android.permission.POST_NOTIFICATIONS"};
+            Main.post(() -> {
+                if (Permissions.open("notifications")) Permissions.ask(Activities.front(), names, results -> {
+                    if (results[0] == 0) post(tag, id, notice);
+                });
+            });
+        }
     }
 
     void cancelNotificationWithTag(String name, String caller, String tag, int id, int user) {

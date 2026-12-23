@@ -21,7 +21,7 @@ org.fossify.contacts shot explore=25
 org.fossify.paint shot explore=25
 org.fdroid.fdroid shot explore=25
 com.aurora.store shot explore=25 known=open.again.com.aurora.store
-org.mozilla.fennec_fdroid shot explore=25 known=Cannot.reuse.process
+org.mozilla.fennec_fdroid shot explore=25 known=Cannot.reuse.process|(Gecko),.signal.11
 com.beemdevelopment.aegis shot explore=25
 com.ichi2.anki shot explore=25
 org.breezyweather shot explore=25

@@ -119,10 +119,35 @@ public final class ChecksActivity extends Activity {
             mList.postDelayed(() -> { throw new IllegalStateException("as asked"); }, 1500);
             return;
         }
+        if ("ask".equals(only)) {  // (tests/google.txt: another hand touches the answer)
+            mAsked = SystemClock.uptimeMillis();
+            requestPermissions(new String[] {"android.permission.READ_CALENDAR", "android.permission.POST_NOTIFICATIONS"}, 7);
+            mList.postDelayed(() -> { if (mAsked != 0) say("FAIL ask: no answer came", Color.RED); }, 14_000);
+            return;
+        }
         new Thread(() -> {
             runAll(only);
             say("CHECKS " + mPassed + " passed, " + mFailed + " failed", mFailed == 0 ? 0xFF1B7F3B : Color.RED);
         }, "checks").start();
+    }
+
+    private long mAsked;
+    private int mResumed;
+
+    @Override protected void onResume() {
+        super.onResume();
+        mResumed++;
+        // (Many apps go on only here, after the answer.)
+        if (mAsked == -1) say(mResumed == 2 ? "PASS ask: goes on" : "FAIL ask: resumed " + mResumed, Color.BLACK);
+        if (mAsked == -1) mAsked = 0;
+    }
+
+    @Override public void onRequestPermissionsResult(int request, String[] names, int[] results) {
+        long after = SystemClock.uptimeMillis() - mAsked;
+        boolean right = after > 700 && request == 7 && results.length == 2;
+        for (int i = 0; right && i < 2; i++) right = checkSelfPermission(names[i]) == results[i];
+        say((right ? "PASS" : "FAIL") + " ask: " + Arrays.toString(results) + " after " + after + " ms", Color.BLACK);
+        mAsked = -1;
     }
 
     private void say(String words, int color) {

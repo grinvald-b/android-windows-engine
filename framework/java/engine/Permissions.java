@@ -100,8 +100,14 @@ final class Permissions {
             return this;
         }
 
+        /** The person said no twice: as on a phone, the app cannot ask any more, only the settings can. */
+        boolean closed(String group) {
+            return load().said.getOrDefault(group + ".closed", false);
+        }
+
         void put(String group, boolean yes) {
             load().said.put(group, yes);
+            if (!group.endsWith(".closed")) said.remove(group + ".closed");
             StringBuilder text = new StringBuilder();
             said.forEach((name, value) -> text.append(name).append('=').append(value).append('\n'));
             try {
@@ -207,7 +213,7 @@ final class Permissions {
         for (String name : names) {
             String group = group(name);
             if (group != null && sOwn.pkg.requestedPermissions.contains(name)
-                    && check(name) != PackageManager.PERMISSION_GRANTED) groups.put(group, true);
+                    && !sOwn.closed(group) && check(name) != PackageManager.PERMISSION_GRANTED) groups.put(group, true);
         }
         askNext(activity, new ArrayList<>(groups.keySet()), () ->
                 done.accept(Arrays.stream(names).mapToInt(Permissions::check).toArray()));
@@ -221,16 +227,19 @@ final class Permissions {
         String group = groups.remove(0);
         boolean hebrew = activity.getResources().getConfiguration().getLocales().get(0).getLanguage().equals("iw");
         CharSequence app = activity.getApplicationInfo().loadLabel(activity.getPackageManager());
-        boolean[] said = new boolean[1];
+        Boolean[] said = new Boolean[1];
+        boolean again = Boolean.FALSE.equals(sOwn.load().said.get(group));
+        Main.step("ask for " + group);
         boolean dark = (activity.getResources().getConfiguration().uiMode & 0x30) == 0x20;
         new AlertDialog.Builder(activity, dark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                 : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                 .setMessage(hebrew ? "לאפשר לאפליקציה \u2068" + app + "\u2069 " + sWords.get(group)[0] + "?"
                         : "Allow " + app + " to " + sWords.get(group)[1] + "?")
                 .setPositiveButton(hebrew ? "אישור" : "Allow", (dialog, which) -> said[0] = true)
-                .setNegativeButton(hebrew ? "לא" : "Don't allow", null)
+                .setNegativeButton(hebrew ? "לא" : "Don't allow", (dialog, which) -> said[0] = false)
                 .setOnDismissListener(dialog -> {
-                    sOwn.put(group, said[0]);
+                    if (said[0] != null) sOwn.put(group, said[0]);
+                    if (said[0] == Boolean.FALSE && again) sOwn.put(group + ".closed", true);
                     askNext(activity, groups, done);
                 })
                 .show();
@@ -249,8 +258,22 @@ final class Permissions {
     boolean shouldShowRequestPermissionRationale(String name, String permission, int device, int user) {
         String group = group(permission);
         synchronized (Permissions.class) {
-            return group != null && Boolean.FALSE.equals(of(name).said.get(group));
+            return group != null && Boolean.FALSE.equals(of(name).said.get(group)) && !of(name).closed(group);
         }
+    }
+
+    /** Whether an app may ask: 0 it has the permission, 1 it may, 2 it may not. */
+    int getPermissionRequestState(String name, String permission, int device) {
+        Answers app = of(name);
+        if (check(app, permission) == PackageManager.PERMISSION_GRANTED) return 0;
+        String group = group(permission);
+        return app == null || group == null || app.closed(group)
+                || !app.pkg.requestedPermissions.contains(permission) ? 2 : 1;
+    }
+
+    /** Whether the person was not asked yet about something. */
+    static boolean open(String group) {
+        return sOwn != null && !sOwn.load().said.containsKey(group);
     }
 
     PermissionInfo getPermissionInfo(String permission, String caller, int flags) {

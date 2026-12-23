@@ -433,7 +433,9 @@ final class Activities {
         if (to == null || to.finishing || request < 0) return;
         ResultInfo result = new ResultInfo(who, request, code, data);
         if (to == top() && !to.stopped) {
-            send(new ActivityResultItem(to.token, List.of(result)), new ResumeActivityItem(to.token, true, false));
+            // (Apps go on in onResume: on a phone another screen was in front in the meantime.)
+            send(new PauseActivityItem(to.token), new ActivityResultItem(to.token, List.of(result)),
+                    new ResumeActivityItem(to.token, true, false));
         } else {
             to.results.add(result);
         }

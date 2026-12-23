@@ -55,6 +55,9 @@ final class Installed {
         app.nativeLibraryDir = "/data/app-lib/" + name;
         app.primaryCpuAbi = "x86_64";
         if (app.processName == null) app.processName = name;
+        // Apps from before this permission was: the phone itself asks for them (Notices).
+        String notices = "android.permission.POST_NOTIFICATIONS";
+        if (app.targetSdkVersion < 33 && !pkg.requestedPermissions.contains(notices)) pkg.requestedPermissions.add(notices);
         if (system) app.flags |= ApplicationInfo.FLAG_SYSTEM;
         for (PackageParser.Activity a : (List<PackageParser.Activity>) pkg.activities) a.info.applicationInfo = app;
         for (PackageParser.Activity a : (List<PackageParser.Activity>) pkg.receivers) a.info.applicationInfo = app;
