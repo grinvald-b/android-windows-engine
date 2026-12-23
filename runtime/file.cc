@@ -1351,7 +1351,7 @@ FileRef NewMemoryFile(const std::string& name) {
   wchar_t folder[MAX_PATH + 1], file[MAX_PATH + 1];
   HANDLE h = INVALID_HANDLE_VALUE;
   if (GetTempPathW(MAX_PATH, folder) && GetTempFileNameW(folder, L"mem", 0, file)) {
-    h = CreateFileW(file, GENERIC_READ | GENERIC_WRITE | DELETE,
+    h = CreateFileW(file, GENERIC_READ | GENERIC_WRITE | GENERIC_EXECUTE | DELETE,
                     FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
                     FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
   }

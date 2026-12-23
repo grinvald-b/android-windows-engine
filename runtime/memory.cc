@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include <algorithm>
+#include <memory>
 
 #include "engine.h"
 
@@ -32,6 +33,9 @@ struct Mapping {
   uint64_t view = 0;
   bool view_writable = false;
   uint64_t identity = 0;  // which file
+  // A view inside a zone, at the page that the program chose: see Place.
+  std::shared_ptr<void> section;
+  bool view_executable = false;
 };
 
 SRWLOCK g_lock = SRWLOCK_INIT;
@@ -39,6 +43,30 @@ Zone g_small, g_big;            // high addresses, for sizes below and above kBi
 std::vector<Zone> g_low;        // below 4 GiB
 std::map<uint64_t, Mapping> g_map;  // by start address
 constexpr uint64_t kBig = 256ull << 20;
+
+// Windows 10 of 2018 and later can put a view of a file, or of a memfd, at any page of
+// a range that was reserved in a certain way: as a "placeholder".
+constexpr DWORD kPlaceholder = 0x40000, kReplace = 0x4000, kPreserve = 2, kCoalesce = 1;
+using VirtualAlloc2Fn = void*(WINAPI*)(HANDLE, void*, SIZE_T, ULONG, ULONG, void*, ULONG);
+using MapViewOfFile3Fn = void*(WINAPI*)(HANDLE, HANDLE, void*, ULONG64, SIZE_T, ULONG, ULONG, void*, ULONG);
+using UnmapViewOfFile2Fn = BOOL(WINAPI*)(HANDLE, void*, ULONG);
+VirtualAlloc2Fn g_alloc2;
+MapViewOfFile3Fn g_map3;
+UnmapViewOfFile2Fn g_unmap2;
+
+void* Pointer(uint64_t address) { return reinterpret_cast<void*>(address); }
+
+uint64_t Reserve(uint64_t at, uint64_t size) {
+  if (g_alloc2 != nullptr) {
+    void* p = g_alloc2(GetCurrentProcess(), Pointer(at), size, MEM_RESERVE | kPlaceholder, PAGE_NOACCESS, nullptr, 0);
+    if (p == nullptr) return 0;
+    if (g_alloc2(GetCurrentProcess(), p, size, MEM_RESERVE | kReplace, PAGE_NOACCESS, nullptr, 0) == p) {
+      return reinterpret_cast<uint64_t>(p);
+    }
+    VirtualFree(p, 0, MEM_RELEASE);
+  }
+  return reinterpret_cast<uint64_t>(VirtualAlloc(Pointer(at), size, MEM_RESERVE, PAGE_NOACCESS));
+}
 
 DWORD WindowsProt(int prot) {
   switch (prot & 7) {
@@ -126,7 +154,8 @@ bool Commit(uint64_t start, uint64_t end, int prot) {
 bool CommitWritable(uint64_t start, uint64_t end, int prot) {
   constexpr uint64_t kMost = 2ull << 30;
   return (prot & kProtWrite) && end - start <= kMost &&
-         VirtualAlloc(reinterpret_cast<void*>(start), end - start, MEM_COMMIT, WindowsProt(prot));
+         (VirtualAlloc(reinterpret_cast<void*>(start), end - start, MEM_COMMIT, WindowsProt(prot)) ||
+          Commit(start, end, prot));  // (where a view was, there are several reservations)
 }
 
 void SetProt(uint64_t start, uint64_t end, int prot) {
@@ -143,15 +172,115 @@ void SetProt(uint64_t start, uint64_t end, int prot) {
 
 void Decommit(uint64_t start, uint64_t end) {
   // (it does not matter if some of it is not there)
-  if (!VirtualFree(reinterpret_cast<void*>(start), end - start, MEM_DECOMMIT)) {
-    Die("VirtualFree %llx-%llx: %lu", start, end, GetLastError());
+  if (VirtualFree(reinterpret_cast<void*>(start), end - start, MEM_DECOMMIT)) return;
+  ForEachPart(start, end, [&](uint64_t a, uint64_t b, bool committed) {
+    if (committed && !VirtualFree(reinterpret_cast<void*>(a), b - a, MEM_DECOMMIT)) {
+      Die("VirtualFree %llx-%llx: %lu", a, b, GetLastError());
+    }
+  });
+}
+
+// Back from a placeholder to an ordinary part of the zone.
+void Restore(uint64_t start, uint64_t end) {
+  if (!g_alloc2(GetCurrentProcess(), Pointer(start), end - start, MEM_RESERVE | kReplace, PAGE_NOACCESS, nullptr, 0)) {
+    Die("cannot reserve %llx-%llx again: %lu", start, end, GetLastError());
   }
+}
+
+bool PlaceView(uint64_t start, uint64_t end, const Mapping& m) {
+  const DWORD prot = m.view_executable ? (m.view_writable ? PAGE_EXECUTE_READWRITE : PAGE_EXECUTE_READ)
+                                       : (m.view_writable ? PAGE_READWRITE : PAGE_READONLY);
+  return g_map3(m.section.get(), GetCurrentProcess(), Pointer(start), m.offset, end - start, kReplace, prot, nullptr, 0) !=
+         nullptr;
+}
+
+// Takes a view out of its zone.  What is outside start-end stays, as views of its own.
+void Unplace(uint64_t view, uint64_t start, uint64_t end) {
+  std::vector<std::map<uint64_t, Mapping>::iterator> parts;
+  uint64_t last = view;
+  for (auto it = g_map.find(view); it != g_map.end() && it->second.section && it->second.view == view; ++it) {
+    parts.push_back(it);
+    last = it->second.end;
+  }
+  if (!g_unmap2(GetCurrentProcess(), Pointer(view), kPreserve)) Die("UnmapViewOfFile2 %llx: %lu", view, GetLastError());
+  for (auto it : parts) {
+    const uint64_t a = it->first, b = it->second.end;
+    if (b != last && !VirtualFree(Pointer(a), b - a, MEM_RELEASE | kPreserve)) {
+      Die("cannot split a view at %llx: %lu", a, GetLastError());
+    }
+    if (a >= start && b <= end) {
+      Restore(a, b);
+    } else {
+      if (!PlaceView(a, b, it->second)) Die("cannot place a view at %llx again: %lu", a, GetLastError());
+      it->second.view = a;
+      SetProt(a, b, it->second.prot);
+    }
+  }
+}
+
+// A shared mapping of a file at a certain place, or one with code in it: a program that
+// makes code writes it at one address and runs it at another.  The range is free.
+bool Place(uint64_t at, uint64_t length, int prot, File* file, Mapping* m) {
+  const bool memory = file->path.compare(0, 7, "/memfd:") == 0;
+  if (g_map3 == nullptr || g_unmap2 == nullptr || ((prot & kProtExec) && !memory)) return false;
+  m->view_writable = (file->flags & 3) != 0 && !(file->seals & 24);
+  LARGE_INTEGER size;
+  if (!GetFileSizeEx(file->Handle(), &size) || PageUp(size.QuadPart) < m->offset + length) return false;
+  HANDLE section = nullptr;
+  if (memory) {
+    section = CreateFileMappingW(file->Handle(), nullptr, m->view_writable ? PAGE_EXECUTE_READWRITE : PAGE_EXECUTE_READ, 0, 0, nullptr);
+    m->view_executable = section != nullptr;
+  }
+  if (section == nullptr && !(prot & kProtExec)) {
+    section = CreateFileMappingW(file->Handle(), nullptr, m->view_writable ? PAGE_READWRITE : PAGE_READONLY, 0, 0, nullptr);
+  }
+  if (section == nullptr) return false;
+  m->section = std::shared_ptr<void>(section, CloseHandle);
+  int parts = 0;
+  ForEachPart(at, at + length, [&](uint64_t a, uint64_t b, bool) {
+    if (!VirtualFree(Pointer(a), b - a, MEM_RELEASE | kPreserve)) Die("cannot make room at %llx: %lu", a, GetLastError());
+    parts++;
+  });
+  if (parts > 1 && !VirtualFree(Pointer(at), length, MEM_RELEASE | kCoalesce)) {
+    Die("cannot join %llx, %llu bytes: %lu", at, length, GetLastError());
+  }
+  if (!PlaceView(at, at + length, *m)) {
+    Log("cannot place %s at %llx: %lu", file->path.c_str(), at, GetLastError());
+    Restore(at, at + length);
+    m->section.reset();
+    return false;
+  }
+  SetProt(at, at + length, prot);
+  m->view = at;
+  m->committed = true;
+  BY_HANDLE_FILE_INFORMATION about;
+  if (GetFileInformationByHandle(file->Handle(), &about)) {
+    m->identity = (static_cast<uint64_t>(about.nFileIndexHigh) << 32 | about.nFileIndexLow) ^
+                  static_cast<uint64_t>(about.dwVolumeSerialNumber) << 20;
+  }
+  return true;
 }
 
 void Remove(uint64_t start, uint64_t end) {
   Split(start);
   Split(end);
   bool code = false;
+  for (auto it = g_map.lower_bound(start); it != g_map.end() && it->first < end;) {
+    if (!it->second.section) {
+      ++it;
+      continue;
+    }
+    const uint64_t at = it->first;
+    Unplace(it->second.view, start, end);
+    code |= (it->second.prot & kProtExec) != 0;
+    for (it = g_map.find(at); it != g_map.end() && it->first < end && it->second.section;) {
+      // (those that Unplace gave back; another view may follow at once)
+      MEMORY_BASIC_INFORMATION info;
+      VirtualQuery(Pointer(it->first), &info, sizeof info);
+      if (info.State != MEM_RESERVE) break;
+      it = g_map.erase(it);
+    }
+  }
   for (auto it = g_map.lower_bound(start); it != g_map.end() && it->first < end;) {
     code |= (it->second.prot & kProtExec) != 0;
     const uint64_t view = it->second.view;
@@ -211,10 +340,16 @@ int64_t MapShared(uint64_t length, int prot, int flags, File* file, uint64_t off
 }  // namespace
 
 void MemoryInit() {
+  if (HMODULE base = GetModuleHandleW(L"kernelbase.dll")) {
+    g_alloc2 = reinterpret_cast<VirtualAlloc2Fn>(reinterpret_cast<void*>(GetProcAddress(base, "VirtualAlloc2")));
+    g_map3 = reinterpret_cast<MapViewOfFile3Fn>(reinterpret_cast<void*>(GetProcAddress(base, "MapViewOfFile3")));
+    g_unmap2 = reinterpret_cast<UnmapViewOfFile2Fn>(reinterpret_cast<void*>(GetProcAddress(base, "UnmapViewOfFile2")));
+    if (g_alloc2 == nullptr) g_map3 = nullptr;
+  }
   auto reserve = [](uint64_t size, uint64_t least) {
     Zone z;
     for (;; size /= 2) {
-      z.start = reinterpret_cast<uint64_t>(VirtualAlloc(nullptr, size, MEM_RESERVE, PAGE_NOACCESS));
+      z.start = Reserve(0, size);
       if (z.start != 0 || size / 2 < least) break;
     }
     if (z.start == 0) Die("cannot reserve %llu GiB: error %lu", size >> 30, GetLastError());
@@ -233,7 +368,7 @@ void MemoryInit() {
     uint64_t next = reinterpret_cast<uint64_t>(info.BaseAddress) + info.RegionSize;
     uint64_t end = std::min(next, 0x100000000ull);
     if (info.State == MEM_FREE && end > start && end - start >= (16 << 20)) {
-      if (VirtualAlloc(reinterpret_cast<void*>(start), end - start, MEM_RESERVE, PAGE_NOACCESS)) {
+      if (Reserve(start, end - start) != 0) {
         g_low.push_back({start, end});
         if (g_verbose) Log("low memory %llx-%llx", start, end);
       }
@@ -249,7 +384,8 @@ int64_t Map(uint64_t hint, uint64_t size, int prot, int flags, File* file, uint6
   const bool fixed = flags & (kMapFixed | kMapNoReplace);
   if (fixed && (hint & (kPage - 1))) return -kEINVAL;
   hint = PageDown(hint);
-  if (file != nullptr && (flags & kMapShared) && !(prot & kProtExec) && !fixed && file->Handle()) {
+  if (file != nullptr && (flags & kMapShared) && !(prot & kProtExec) && !fixed &&
+      !(flags & kMap32Bit) && file->Handle()) {
     const int64_t at = MapShared(length, prot, flags, file, offset);
     if (at != 0) return at;
   }
@@ -281,7 +417,9 @@ int64_t Map(uint64_t hint, uint64_t size, int prot, int flags, File* file, uint6
     if (at == 0) return -kENOMEM;
   }
   Mapping m{at + length, prot, flags, file ? file->path : "", offset, file != nullptr, false};
-  if (file != nullptr) {
+  if (file != nullptr && (flags & kMapShared) && file->Handle() && Place(at, length, prot, file, &m)) {
+    if (g_verbose) Log("%s is shared at %llx, %llu bytes", file->path.c_str(), at, length);
+  } else if (file != nullptr) {
     // A copy, even for the shared mappings that MapShared did not take.
     if ((flags & kMapShared) && (prot & kProtWrite)) Log("shared mapping of %s", file->path.c_str());
     if (!Commit(at, at + length, kProtRead | kProtWrite)) return -kENOMEM;
@@ -331,7 +469,7 @@ int64_t Protect(uint64_t address, uint64_t size, int prot) {
       auto it = Find(at);
       if (it == g_map.end()) return -kENOMEM;
       const Mapping& m = it->second;
-      if (m.view != 0 && ((prot & kProtExec) || ((prot & kProtWrite) && !m.view_writable))) {
+      if (m.view != 0 && (((prot & kProtExec) && !m.view_executable) || ((prot & kProtWrite) && !m.view_writable))) {
         return -kEACCES;
       }
       at = m.end;
@@ -339,7 +477,8 @@ int64_t Protect(uint64_t address, uint64_t size, int prot) {
     Split(address);
     Split(end);
     for (auto it = g_map.lower_bound(address); it != g_map.end() && it->first < end; ++it) {
-      if ((prot & kProtExec) && !(it->second.prot & kProtExec)) new_code = true;
+      // (code in shared memory comes there through another address)
+      if ((prot & kProtExec) && !(it->second.prot & kProtExec) && !it->second.section) new_code = true;
       it->second.prot = prot;
     }
     if (!new_code) {
