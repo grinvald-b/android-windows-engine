@@ -30,7 +30,7 @@ $film = [IO.File]::Create("$Root/data/system/camera.raw"); $film.Write([Text.Enc
 foreach ($half in (76, 150), (29, 255)) { $row = [byte[]](@($half[0]) * 320 + @($half[1]) * 320); foreach ($i in 1..240) { $film.Write($row) } }
 foreach ($half in ((85, 255), (44, 21)), ((255, 107), (128, 128))) { $row = [byte[]]($half[0] * 160 + $half[1] * 160); foreach ($i in 1..120) { $film.Write($row) } }
 $film.Close()
-$info.Environment['ANDROID_RUN_CAMERA'] = "$Root/data/system/camera.raw"
+$info.Environment['ANDROID_RUN_CAMERA'] = if ($env:ANDROID_RUN_CAMERA) { $env:ANDROID_RUN_CAMERA } else { "$Root/data/system/camera.raw" }
 $process = [Diagnostics.Process]::Start($info)
 $stdout = $process.StandardOutput.ReadToEndAsync(); $stderr = $process.StandardError.ReadToEndAsync()
 $ended = $process.WaitForExit($Limit * 1000)
