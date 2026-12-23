@@ -263,12 +263,17 @@ final class Effects {
             if (client != null) Main.post(() -> say(code, yes));
         }
 
+        /** (The classes that this is compiled with do not say what they throw.) */
+        private void send(int code, Parcel in) throws android.os.RemoteException {
+            client.transact(code, in, null, FLAG_ONEWAY);
+        }
+
         private void say(int code, boolean yes) {
             Parcel in = Parcel.obtain();
             try {
                 in.writeInterfaceToken("android.media.IEffectClient");
                 in.writeBoolean(yes);
-                client.transact(code, in, null, FLAG_ONEWAY);
+                send(code, in);
             } catch (android.os.RemoteException e) {  // (its process has ended, and binderDied comes)
                 Main.step("an effect of a process that ended");
             } finally {
