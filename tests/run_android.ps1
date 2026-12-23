@@ -31,6 +31,21 @@ function Get-Words([string]$Command) {
   }
 }
 
+# The first line that is not as with Linux, and what the program said besides its output.
+function Show-Difference([string]$Want, $R) {
+  $a = $Want -split "`n"; $b = $R.Out -split "`n"
+  $at = 0
+  while ($at -lt $a.Count -and $at -lt $b.Count -and $a[$at] -ceq $b[$at]) { $at++ }
+  if ($R.Out -ceq $Want) { '--- the output is as it should be' }
+  else {
+    "--- the output differs from line $($at + 1), of $($a.Count) lines ($($b.Count) came)"
+    $a | Select-Object -Skip $at -First 4 | ForEach-Object { "want  $_" }
+    $b | Select-Object -Skip $at -First 4 | ForEach-Object { "got   $_" }
+    '--- the end of the output'; $R.Out.Substring([Math]::Max(0, $R.Out.Length - 500))
+  }
+  '--- errors'; $R.Err.Substring(0, [Math]::Min(3000, $R.Err.Length))
+}
+
 # Each program alone, and then all of them again and again, several at a time:
 # mistakes between threads show up only sometimes.
 $programs = Get-Content "$Expected/programs.txt" -Encoding utf8 | ForEach-Object {
@@ -48,8 +63,7 @@ foreach ($p in $programs) {
   $failed++; $bad += $p.Name
   '{0,-13} FAIL  {1:n1} s, exit code {2}, ended {3}' -f $p.Name, $r.Seconds, $r.Code, $r.Ended
   if ($failed -gt 4) { continue }
-  '--- output'; $r.Out.Substring([Math]::Max(0, $r.Out.Length - 900))
-  '--- errors'; $r.Err.Substring(0, [Math]::Min(3500, $r.Err.Length))
+  Show-Difference $p.Want $r
 }
 $good = $programs | Where-Object { $_.Name -notin $bad -and $_.Name -notlike '*files' }
 $start = ${function:Start-Android}.ToString()
@@ -60,7 +74,7 @@ $results = $again | ForEach-Object -ThrottleLimit 4 -Parallel {
   $Exe = $using:Exe; $Root = $using:Root; $Limit = $using:Limit
   ${function:Start-Android} = $using:start
   $r = Start-Android $_.Words
-  [pscustomobject]@{ Name = $_.Name; Ok = $r.Ended -and $r.Code -eq 0 -and $r.Out -ceq $_.Want; R = $r }
+  [pscustomobject]@{ Name = $_.Name; Ok = $r.Ended -and $r.Code -eq 0 -and $r.Out -ceq $_.Want; R = $r; Want = $_.Want }
 }
 '--- repeated, 4 at a time'
 $results | Group-Object Name | ForEach-Object {
@@ -70,7 +84,7 @@ $wrong = @($results | Where-Object { -not $_.Ok })
 $failed += $wrong.Count
 $wrong | Select-Object -First 3 | ForEach-Object {
   "--- $($_.Name): exit code $($_.R.Code), ended $($_.R.Ended)"
-  $_.R.Out.Substring([Math]::Max(0, $_.R.Out.Length - 500)); $_.R.Err.Substring(0, [Math]::Min(2500, $_.R.Err.Length))
+  Show-Difference $_.Want $_.R
 }
 if ($failed) { "$failed failed"; exit 1 }
 'all passed'
