@@ -189,7 +189,7 @@ final class Explore {
         if (v.getVisibility() != View.VISIBLE) return;
         if (v instanceof TextView && ERROR.matcher(((TextView) v).getText()).matches()) {
             String all = String.valueOf(words(window, -12)).replace('\n', ' ');
-            all = all.substring(0, Math.min(300, all.length()));
+            all = all.substring(0, Math.min(3000, all.length()));
             if (mErrors.add(all)) Main.OUT.println("shows an error: " + all);
         }
         if (!(v instanceof ViewGroup)) return;
