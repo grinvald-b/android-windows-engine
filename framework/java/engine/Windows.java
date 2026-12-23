@@ -51,6 +51,25 @@ final class Windows {
     /** All windows together, as a person sees them. */
     static Bitmap sPicture;
 
+    /** Whether there is more than one colour in the picture, as pictures.ps1 asks too. */
+    static boolean showsSomething() {
+        int[] all;
+        synchronized (Layers.class) {
+            if (sPicture == null) return false;
+            all = new int[sPicture.getWidth() * sPicture.getHeight()];
+            sPicture.getPixels(all, 0, sPicture.getWidth(), 0, 0, sPicture.getWidth(), sPicture.getHeight());
+        }
+        int one = 0, votes = 0, other = 0;
+        for (int p : all) {  // what is more than half of it
+            if (votes == 0) one = p;
+            votes += p == one ? 1 : -1;
+        }
+        for (int p : all) {
+            if (p != one) other++;
+        }
+        return other > all.length / 5000;
+    }
+
     // ---------------------------------------------------------------- IWindowManager
     static final class Manager {
         IWindowSession openSession(android.view.IWindowSessionCallback callback) {

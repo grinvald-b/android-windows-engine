@@ -192,9 +192,36 @@ public final class Main {
     private static int sStep, sSeen = -1, sQuiet;
     private static long sSince;
 
+    /** How long an app may show nothing before its first picture is taken as it is. */
+    private static final int LONGEST_START = 60000;
+    private static boolean sDrawn;
+    private static long sWaits;
+
+    /**
+     * An app may need long until it draws anything, and a window without a picture is quiet too.
+     * If nothing comes, its empty picture is what the test sees.
+     */
+    private static boolean drawn() {
+        if (sDrawn) return true;
+        if (sWaits == 0) sWaits = SystemClock.uptimeMillis();
+        final long waited = SystemClock.uptimeMillis() - sWaits;
+        if (Windows.showsSomething()) {
+            step("the first picture came after " + waited + " ms");
+        } else if (waited < LONGEST_START) {
+            return false;
+        } else {
+            step("no picture came in " + waited + " ms");
+        }
+        return sDrawn = true;
+    }
+
     /** Does the next step once the picture has not changed for a while. */
     private static void next() {
         if (sStep >= sSteps.length) return;
+        if ((sSteps[sStep].startsWith("shot=") || sSteps[sStep].startsWith("explore=")) && !drawn()) {
+            sHandler.postDelayed(Main::next, 250);
+            return;
+        }
         sQuiet = Screen.sFrames == sSeen && sSeen > 0 ? sQuiet + 1 : 0;
         sSeen = Screen.sFrames;
         // (Some pictures move all the time.)

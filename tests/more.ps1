@@ -8,6 +8,7 @@
 # differ=1,2: pictures 1 and 2 must be different ones (a page was turned); same=2,4: these not.
 # -Twice: each app is opened a second time, with what it kept from the first.
 # again=--pick=/data/sent/a.pdf: an option for that second time (here, what is chosen when it asks for a file).
+#   Without "--" it is a step before its picture (again=wait=45000).
 # An app whose pictures all are empty fails, whatever its exit code; one that hardly changes when
 # it is touched is told apart from those that were really used.
 # -Together 1 is for a list with the same app more than once, which on a phone too is open once.
@@ -26,6 +27,7 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $app, $steps = $_.Trim() -split '\s+'
   $known = @($steps | Where-Object { $_ -like 'known=*' }) -replace '^known='
   $later = @(@($steps) -like 'again=*' -replace '^again=')
+  $first = @($later | Where-Object { $_ -notlike '--*' }); $later = @($later | Where-Object { $_ -like '--*' })
   $pairs = @(@($steps) -match '^(differ|same)=')
   $steps = @($steps | Where-Object { $_ -notmatch '^(known|differ|same|again)=' })
   $Root = $using:Root; $word = "/data/apps/$app.apk"
@@ -62,7 +64,7 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   }
   $one = & $open $options $steps $using:Limit
   # An app that starts itself again after its first screens is seen in full only now.
-  $two = if ($using:Twice) { & $open $later @("shot=/data/apps/$app-again.png", "explore=$(if ("$known" -match 'open.again') { 25 } else { 5 }):/data/apps/$app-again-x", 'quit') 100 }
+  $two = if ($using:Twice) { & $open $later ($first + @("shot=/data/apps/$app-again.png", "explore=$(if ("$known" -match 'open.again') { 25 } else { 5 }):/data/apps/$app-again-x", 'quit')) 150 }
   [pscustomobject]@{ App = $app; Known = "$known"; Pairs = $pairs; Shots = $n; Explores = [bool]($steps -like 'explore=*'); Code = $one.Code; Seconds = $one.Seconds; Said = $one.Said; Log = $one.Log; Two = $two }
 }
 $bad = 0
