@@ -22,7 +22,8 @@ final class NativeServices extends android.os.IServiceManager.Stub {
             "permission_checker", new Checker(),
             "SurfaceFlingerAIDL", new Composer(),
             "activity", new Activity(),
-            "sensorservice", new Sensors()));
+            "sensorservice", new Sensors(),
+            "media.camera", new NoVendorTags()));
 
     /**
      * The part of the activity manager that native code knows: players wait for it without an end.
@@ -76,6 +77,31 @@ final class NativeServices extends android.os.IServiceManager.Stub {
                 default:
                     break;
             }
+            return true;
+        }
+    }
+
+    /**
+     * The first look at the list of cameras asks for tags of the maker of the phone, and waits five
+     * seconds for whoever answers.  The error is the one for "there are none".
+     */
+    private static final class NoVendorTags extends Binder {
+        private static final int ERROR_DISCONNECTED = 4;  // (ICameraService.aidl)
+
+        NoVendorTags() {
+            attachInterface(null, "android.hardware.ICameraService");
+        }
+
+        @Override protected boolean onTransact(int code, android.os.Parcel in, android.os.Parcel out, int flags) {
+            if (code > LAST_CALL_TRANSACTION) {
+                try {
+                    return super.onTransact(code, in, out, flags);
+                } catch (Exception e) {
+                    return false;
+                }
+            }
+            in.enforceInterface("android.hardware.ICameraService");
+            if (out != null) out.writeException(new android.os.ServiceSpecificException(ERROR_DISCONNECTED, "native code has no cameras here"));
             return true;
         }
     }
