@@ -42,7 +42,12 @@ function Fail([string]$Why, $Run) {
 function Get-Far([string[]]$Two, [int[]]$Except) {
   if (@($Two | Where-Object { Test-Path $_ }).Count -eq 2) { [Pictures]::Far($Two[0], $Two[1], $Except) } else { 100 }
 }
-foreach ($file in Get-ChildItem "$Apks/*.apk" | Sort-Object Length) {
+$wanted = @("org.example.speed") + @(Get-Apps | ForEach-Object { ($_.Trim() -split "\s+")[0] })
+foreach ($app in $wanted | Where-Object { -not (Test-Path "$Apks/$_.apk") }) {
+  $bad++; "FAIL  $app is NOT TESTED: its APK was not downloaded"
+  $table += [pscustomobject]@{ App = $app; Ok = "NOT TESTED" }
+}
+foreach ($file in $wanted | Where-Object { Test-Path "$Apks/$_.apk" } | ForEach-Object { Get-Item "$Apks/$_.apk" } | Sort-Object Length) {
   $app = $file.BaseName
   Copy-Item $file "$Root/data/apps/"
   foreach ($place in 'user/0', 'user_de/0', 'app', 'app-lib') { Remove-Item -Recurse -Force "$Root/data/$place/$app" -ErrorAction Ignore }
@@ -80,7 +85,8 @@ foreach ($file in Get-ChildItem "$Apks/*.apk" | Sort-Object Length) {
 # The test itself: a picture of something else, and one that is missing, must not pass.
 $some = @(Get-ChildItem "$Out/*-s1.png" | Select-Object -First 2 | ForEach-Object { $_.FullName })
 if ($some.Count -ne 2 -or (Get-Far $some) -le 1 -or (Get-Far $some[0], "$Out/none.png") -le 1 -or (Get-Far $some[0], $some[0]) -ne 0) { $bad++; 'FAIL  the comparison of pictures' } else { 'PASS  the comparison of pictures' }
-$table | Format-Table -AutoSize | Out-String -Width 200
+"$($wanted.Count) apps, $(@($table | Where-Object { $_.Ok -eq $true }).Count) as they should be, $(@($table | Where-Object { "$($_.Ok)" -eq "NOT TESTED" }).Count) not tested"
+$table | Sort-Object { "$($_.Ok)" -eq "NOT TESTED" } | Format-Table App, Ok, Differ, APK, Compiling, Size, Shown, Work, Memory -AutoSize | Out-String -Width 200
 foreach ($file in Get-ChildItem "$Out/*-s[12].png") { "PNG pictures/speed/$($file.Name) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($file)) }
 if ($bad) { "$bad failed"; exit 1 }
 exit 0

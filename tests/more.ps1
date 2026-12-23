@@ -74,23 +74,42 @@ function Get-Doubt([string[]]$Pictures, [string]$Said) {
   if ($there.Count -and -not @($there | Where-Object { -not [Pictures]::Empty($_) }).Count) { return 'EMPTY' }
   if ($Said -match '(?m)^explored: (\d+) touches, \d+ things, (\d+) screens' -and [int]$Matches[1] -ge 40 -and [int]$Matches[2] -le 2) { return 'STILL' }
 }
+# How one opening of an app went, the first as the second: all that has to be true is here.
+#   $Files: pictures that must be there; $Touched: those that were taken while it was touched
+function Get-Verdict($Run, [string[]]$Files, [string[]]$Touched, [bool]$Explores, [string]$Known) {
+  $missing = @($Files | Where-Object { -not (Test-Path $_) }).Count
+  # Games end their own process when "back" leaves their last screen, as System.exit does in others.
+  $left = $Run.Code -eq 137 -and $Run.Log -match 'the app ended itself' -and @($Run.Log -split "`n" | Where-Object { $_ -match 'engine: \S+ explore: ' })[-1] -match 'explore: back'
+  $doubt = Get-Doubt ($Files + $Touched) $Run.Said
+  $ok = ($Run.Code -eq 0 -or $left) -and -not $missing -and $Run.Said -notmatch '(?m)^FAIL ' -and $Run.Log -notmatch 'shows nothing to touch' -and
+    (-not $Explores -or $left -or $Run.Said -match '(?m)^explored: ') -and $doubt -ne 'EMPTY'
+  $wrong = @(if ($doubt -eq 'EMPTY') { 'ITS PICTURES ARE EMPTY' } elseif ($ok -and $doubt -eq 'STILL') { 'BUT IT HARDLY CHANGES: LOOK AT IT' })
+  [pscustomobject]@{ Ok = $ok; Missing = $missing; Left = $left; Wrong = $wrong; Known = -not $ok -and $Known -and $Run.Log -match $Known; Pattern = $Known
+    Error = $Run.Said -match '(?m)^shows an error: ' }
+}
+function Get-Words($v) {
+  (@(if ($v.Ok -and $v.Error) { 'PASS, BUT IT SHOWS AN ERROR' } elseif ($v.Ok) { 'PASS' } elseif ($v.Known) { "KNOWN, $($v.Pattern)" } else { "FAIL, $($v.Missing) pictures missing" }) +
+    @(if ($v.Ok -and $v.Left) { 'back ended it' }) + $v.Wrong) -join ', '
+}
+function Get-Pictures([string]$Name) { @(Get-ChildItem "$Root/data/apps/$Name*.png" -ErrorAction Ignore | ForEach-Object FullName) }
+# The test itself: what says FAIL, or has no picture, passes in no opening.
+$right = [pscustomobject]@{ Code = 0; Said = "explored: 9 touches, 9 things, 9 screens"; Log = '' }
+$itself = @((Get-Verdict $right @() @() $true '').Ok, -not (Get-Verdict $right @("$Root/none.png") @() $true '').Ok,
+  -not (Get-Verdict ([pscustomobject]@{ Code = 0; Said = "FAIL x`n$($right.Said)"; Log = '' }) @() @() $true '').Ok,
+  -not (Get-Verdict ([pscustomobject]@{ Code = 0; Said = $right.Said; Log = 'the app shows nothing to touch' }) @() @() $true '').Ok,
+  -not (Get-Verdict ([pscustomobject]@{ Code = 137; Said = $right.Said; Log = 'the app ended itself' }) @() @() $true '').Ok)
+if ($itself -contains $false) { $bad++; "FAIL  the judgement itself: $itself" }
 foreach ($r in $results | Sort-Object App) {
   $files = @(for ($i = 1; $i -le $r.Shots; $i++) { "$Root/data/apps/$($r.App)-$i.png" })
-  $missing = @($files | Where-Object { -not (Test-Path $_) }).Count
-  # Games end their own process when "back" leaves their last screen, as System.exit does in others.
-  $left = $r.Code -eq 137 -and $r.Log -match "the app ended itself" -and @($r.Log -split "`n" | Where-Object { $_ -match "engine: \S+ explore: " })[-1] -match "explore: back"
-  $ok = ($r.Code -eq 0 -or $left) -and -not $missing -and $r.Said -notmatch '(?m)^FAIL ' -and (-not $r.Explores -or $left -or $r.Said -match '(?m)^explored: ') -and $r.Log -notmatch 'shows nothing to touch'
-  $wrong = @(if (-not $missing) { foreach ($pair in $r.Pairs) {
+  $v = Get-Verdict $r $files (Get-Pictures "$($r.App)-x") $r.Explores $r.Known
+  if (-not $v.Missing) { foreach ($pair in $r.Pairs) {
     $what, $one, $two = $pair -split '[=,]'; $far = [Pictures]::Far($files[$one - 1], $files[$two - 1], $null)
-    "pictures $one and $two differ in $('{0:n1}' -f $far)%"
-    if (($far -gt 10) -ne ($what -eq 'differ')) { $ok = $false; 'WHICH IS WRONG' }
-  } }) -join ', '
-  $doubt = Get-Doubt ($files + @(Get-ChildItem "$Root/data/apps/$($r.App)-x*.png" -ErrorAction Ignore | ForEach-Object FullName)) $r.Said
-  if ($doubt -eq 'EMPTY') { $ok = $false; $wrong += ' ITS PICTURES ARE EMPTY' }
-  if ($ok -and $doubt -eq 'STILL') { $wrong += ' BUT IT HARDLY CHANGES: LOOK AT IT' }
-  $known = -not $ok -and $r.Known -and $r.Log -match $r.Known
+    $v.Wrong += "pictures $one and $two differ in $('{0:n1}' -f $far)%"
+    if (($far -gt 10) -ne ($what -eq 'differ')) { $v.Ok = $false; $v.Wrong += 'WHICH IS WRONG' }
+  } }
+  $ok = $v.Ok; $known = $v.Known
   if (-not $ok -and -not $known) { $bad++ }
-  '######## {0}: exit {1}  {2:n1} s  {3}' -f $r.App, $r.Code, $r.Seconds, $(if ($ok -and $r.Said -match '(?m)^shows an error: ') { 'PASS, BUT IT SHOWS AN ERROR' } elseif ($ok) { "PASS$(if ($left) { ', and back ended it' })" } elseif ($known) { "KNOWN, $($r.Known)" } else { "FAIL, $missing pictures missing" }) + $(if ($wrong) { ", $wrong" })
+  '######## {0}: exit {1}  {2:n1} s  {3}' -f $r.App, $r.Code, $r.Seconds, (Get-Words $v)
   ($r.Said -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch 'not done' } | ForEach-Object { $_.Substring(0, [Math]::Min(300, $_.Length)) } | Select-Object -First $Lines) -join "`n"
   '==== log'
   # A crash is told at the end, and the reason before it.
@@ -112,12 +131,10 @@ foreach ($r in $results | Sort-Object App) {
   }
 
   if ($r.Two) {
-    $empty = (Get-Doubt @("$Root/data/apps/$($r.App)-again.png", (Get-ChildItem "$Root/data/apps/$($r.App)-again-x*.png" -ErrorAction Ignore | ForEach-Object FullName) | ForEach-Object { $_ }) '') -eq 'EMPTY'
-    $fine = -not $empty -and $r.Two.Code -eq 0 -and $r.Two.Said -match '(?m)^explored: ' -and (Test-Path "$Root/data/apps/$($r.App)-again.png")
-    $gap = -not $fine -and $r.Known -and $r.Two.Log -match $r.Known
-    "######## $($r.App), the second time: exit $($r.Two.Code)  $('{0:n1}' -f $r.Two.Seconds) s  $(if ($fine) { 'PASS' } elseif ($gap) { 'KNOWN' } else { 'FAIL' })$(if ($empty) { ', ITS PICTURES ARE EMPTY' })"
-    $r.Two.Said -split "`n" | Where-Object { $_ -match '^(explored|shows an error): ' }
-    if (-not $fine -and -not $gap) {
+    $w = Get-Verdict $r.Two @("$Root/data/apps/$($r.App)-again.png") (Get-Pictures "$($r.App)-again-x") $true $r.Known
+    "######## $($r.App), the second time: exit $($r.Two.Code)  $('{0:n1}' -f $r.Two.Seconds) s  $(Get-Words $w)"
+    $r.Two.Said -split "`n" | Where-Object { $_ -match '^((explored|shows an error): |FAIL )' }
+    if (-not $w.Ok -and -not $w.Known) {
       if ($ok -or $known) { $bad++ }
       @($r.Two.Log -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^[VDI][/ ]|hiddenapi|not done|setting boot class path' } | ForEach-Object { $_.Substring(0, [Math]::Min(260, $_.Length)) }) | Select-Object -Last 90
     }
