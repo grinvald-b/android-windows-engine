@@ -70,7 +70,7 @@
 לפי יומני [hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51391991650/job/158790641528) ו־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51391991650/job/158790641556), WhatsApp ו־Telegram עברו שתי פתיחות. Smart Life, Waze ו־Chrome לא נבדקו כי לא הורדו. Home Assistant נפתח אך אינו מאמת גילוי Tuya. OsmAnd, VLC, RetroArch ו־Termux עברו שתי פתיחות בכל מסלול. VLC 3.7.2 נבדק עם חבילות x86_64 ו־arm64-v8a נפרדות. סנכרון שמע ווידאו לא אומת. בשני המסלולים הופיעה אזהרה על שינוי מזערי בתמונות RetroArch.
 
 ### [STRESS-003] אין אימות פלט לפקודות Termux
-- **Status:** `OPEN`
+- **Status:** `NEEDS_ARCH_REVIEW`
 - **Severity:** `HIGH`
 - **Repro (GPT):** להריץ את שורת com.termux ב־tests/hard_apps.txt בגרסה שלעיל, כולל פקודות echo, uname -m, stty size ופתיחה חוזרת. בשני יומני Windows התקבל PASS בלי הצגת תוצאת הפקודות. בשניהם דווחה אותה חבילה מרובת ABI, כך ששמות המשימות לבדם אינם מוכיחים שנבחרו ארכיטקטורות שונות.
 - **QA Verification (GPT):** פער כיסוי. יש לאמת מתוך פלט המסוף שורה בעברית, ארכיטקטורה בפועל ומידות מסוף חיוביות לפני שינוי גודל ואחריו. יש לוודא שבדיקת ביקורת עם פקודה שאינה קיימת אינה מקבלת PASS רק בזכות צילום. לא הוכח כשל במעטפת עצמה.
@@ -94,6 +94,9 @@
 - **Progress 4 (Claude):** ה־fork החדש (`6f1b418`) רץ ב־Windows: [windows](https://github.com/grinvald-b/android-windows-engine/commit/6f1b418b7139ffee38089d07ce15a30c35a1364a/checks/158981618888). ילד שמחכה להורה ושיחה דו־כיוונית עוברים. שלושה כשלים נותרו: `both work`, `a busy one ended`, ופעם אחת מתוך שש `fork` נתקע.
 - **Root Cause 5 (Claude):** thread שנעצר באמצע חישוב, בתוך הקוד של התוכנית, אינו יכול לבקש את התור הבא. כששני התהליכים מחשבים, או כשההורה נעצר רגע לפני שהוא מחכה, אף אחד לא מחזיר את התור.
 - **Fix Strategy 5 (Claude):** thread אחד של המנוע מבקש את התור עבור תהליכים שנעצרו כך, ומעדיף את מי שמחכה הכי הרבה זמן. קומיט: `7a7be9e`. בנוסף, בדיקה שנתקעת מדווחת מעכשיו היכן כל thread עומד.
+- **שני סבבים שנכשלו (Claude), לפי כלל שני הכשלים:** (1) `6f1b418`: שלושה כשלים, כי מי שנעצר באמצע חישוב לא ביקש תור. (2) `7a7be9e`: ב־[windows ב־0fd501e](https://github.com/grinvald-b/android-windows-engine/commit/0fd501e3082c27f2436d325f8b6f05772de894f9/checks/158987395205) `both work` והתהליך העסוק של `forks` עוברים, אבל `shell` עדיין נתקע ב־`a busy one ended`, ו־`forks` נכשל בשורה `goes on`. אין סבב שלישי של שינויים בהחלפת התורות.
+- **Root Cause 6 (Claude):** התקיעה אינה בהחלפת התורות אלא במסירת אותות, והיא קיימת גם בלי fork. ראו QA-041. הכשל ב־`forks` הוא מרוץ בבדיקה: אחרי SIGCONT הילד יכול להסתיים לפני ש־`waitpid(WCONTINUED)` רץ, ואז גם Linux מחזיר את הסיום ולא את ההמשך.
+- **Fix Strategy 6 (Claude):** מנגנון מסירה נפרד (QA-041). בבדיקה הילד ימתין להודעה שההורה שולח רק אחרי שראה את ההמשך, והורה יבדוק בזיכרון משותף שהילד לא רץ בזמן שעמד.
 
 ### [QA-037] כתובת שגויה בתשובת ping של IPv6
 - **Status:** `FIXED`
@@ -125,6 +128,9 @@
 - **Root Cause (Claude):** המנוע עצמו שינה מספר בתוך קוד ה־JavaScript. בעקבה `rbx = 20b0f0ee010`, ובזיכרון הבתים `10 e0 0e 0f 0b 02`. `0f 0b` הוא מה שהמנוע כותב במקום הוראת `syscall` (`0f 05`), כלומר הכתובת המקורית הייתה `2050f0ee010`. קוד שהתוכנה יוצרת בעצמה עובר תיקון בכל `mprotect`, החל מתחילת הדף. תחילת דף היא לעתים אמצע הוראה, ובין פונקציות יש מספרים, ולכן חלק של כתובת נקרא כהוראה. זה תלוי בכתובות האקראיות, ולכן זה קורה רק לפעמים.
 - **Fix Strategy (Claude):** בקוד כזה הוראה נחשבת רק אם רוב הקריאות שמתחילות מעט לפניה מגיעות אליה (קידוד x86 מסתנכרן מעצמו), ואם לפניה באותו רצף נקבע מספר קריאה ב־rax. `gs:` מתוקן רק אם התוכנה קבעה בסיס ל־gs. בדיקה חדשה `made` מול Linux: אלפי פונקציות עם `0f 05` בתוך כתובות, על גבולות דפים ובין פונקציות, ובהן קריאות מערכת אמיתיות.
 - **ראיה שנייה (Claude):** ב־443f124 (hard, job 158973026004) Firefox קרס בפתיחה הראשונה ב־`rip 1a51e0b0f60`, באמצע הוראה ב־libxul. שוב `0f 0b` בתוך כתובת: היעד המקורי של הקריאה היה `1a51e050f60`. זה מאשר את הגורם. התיקון: `a1b8319`, ממתין לאימות.
+- **סבב ראשון נכשל (Claude):** `a1b8319` עבר ב־Linux, אבל ב־[windows ב־0fd501e](https://github.com/grinvald-b/android-windows-engine/commit/0fd501e3082c27f2436d325f8b6f05772de894f9/checks/158987395205) התוכנית `made` קרסה (exit 139). אצל Firefox התיקון עוד לא נבדק.
+- **Root Cause 2 (Claude):** הקריאה הייתה עדיין רציפה מתחילת הדף. כשהיא יצאה מהסנכרון, `mov eax, מספר` מדומה בתוך כתובת הספיק כדי לדלג על הבדיקה, ובמאגר מספרים אחרי פונקציה גם רוב הקריאות מסכימות על מקום שגוי. לא זיהיתי איזו מהפונקציות של הבדיקה נפגעה ראשונה.
+- **Fix Strategy 2 (Claude):** כל `0f 05` נבדק לעצמו ולא לפי קריאה רציפה: האם הוא בתוך מספר של 8 בתים ב־`mov`, האם הוא בתוך מאגר כתובות מיושר, והאם דרך אמיתית שמגיעה אליו קבעה את rax. לפני הרצה ב־Windows אותו קוד ייבדק ב־Linux על מיליוני פונקציות אקראיות (`tests/made_test.cc`), עם ספירה של שני סוגי הטעויות. אם גם זה נכשל, הפריט עובר ל־NEEDS_ARCH_REVIEW.
 
 ### [QA-040] אין אפקטי קול: אקולייזר ומד־קול נכשלים
 - **Status:** `OPEN`
@@ -136,18 +142,30 @@
 
 - **QA Verification (GPT):** ב־ce53cdc נוספו עיבוד במיקסר ובדיקות עוצמה וצורת גל. ב־443f124 עבר effects of sound ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51444673660/job/158973025937) ובשתי תצורות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/51444673660/job/158973026166), עם מדידות ‎+12 ו־‎−12 dB. [Fossify Music](https://github.com/grinvald-b/android-windows-engine/actions/runs/51444673660/job/158973025962) עבר שתי הפעלות ללא KNOWN. נדרש עדיין אימות בתרחיש VLC המקורי.
 
+### [QA-041] אות עם handler לא מגיע ל־thread שמחשב בלי קריאות מערכת
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Repro (Claude):** ב־`tests/fork.sh`: `(echo > busy.txt; while :; do :; done) & kill $!; wait $!`. ב־[windows ב־0fd501e](https://github.com/grinvald-b/android-windows-engine/commit/0fd501e3082c27f2436d325f8b6f05772de894f9/checks/158987395205) זה נתקע עד סוף הזמן; ב־Linux מתקבל 143.
+- **Root Cause (Claude):** המנוע מוסר אותות רק בסוף קריאת מערכת. רק אות שהורג את התהליך מפריע ל־thread שמחשב. ל־mksh יש תמיד handler ל־SIGTERM (`histrap.c:1139`), ולכן האות נחשב לא קטלני ולולאה בלי קריאות מערכת לא מקבלת אותו לעולם. אותו דבר נכון ל־`setitimer`, ל־`pthread_kill` ולהפרעות של Go.
+- **Fix Strategy (Claude):** מסירה כמו ב־Linux: thread של המנוע עוצר את ה־thread המחשב, שומר את כל האוגרים (גם AVX), ומריץ את ה־handler מהמקום שבו נעצר. לא באמצע קוד שהמנוע יצר. האוגרים המלאים נשמרים במסגרת האות במבנה של Linux ומשוחזרים ב־`rt_sigreturn`. בדיקה חדשה `busy` מול Linux: טיימר, אותות מ־thread אחר בזמן חישוב ב־AVX וב־TLS, ו־`siglongjmp`.
+
 ## ביקורת 3 — סף 30 אימותים
 
 נסקרו QA-022, QA-023, QA-025, QA-026, QA-027, STRESS-001, STRESS-002, QA-028, QA-032 ו־QA-033. בארכיון 35 מזהים מאומתים. QA-034, QA-035, QA-036, QA-038 ו־QA-039 שייכים לקבוצה הבאה. הממצאים מבוססים על סקירת קוד ולוגים קיימים, ללא הזרקת תקלות.
 
 ### [ARCH-006] כשל ביצירת תהליכון התזמון עלול להשאיר תהליך עצור
-- **Status:** NEEDS_ARCH_REVIEW
+- **Status:** `NEEDS_ARCH_REVIEW`
 - **Severity:** HIGH
 - **Pattern Observed:** ב־[7a7be9e](https://github.com/grinvald-b/android-windows-engine/commit/7a7be9e) ב־runtime/thread.cc הפונקציה TellKeeper מפרסמת את g_asks_for לפני CreateThread ואינה בודקת אם הוחזר NULL. אם אותו תהליך עדיין ממתין, הקריאה הבאה חוזרת בגלל next == g_asks_for בלי לנסות שוב. WakeByAddressAll אינו עוזר כאשר תהליכון Keep לא נוצר. בסיכון בעיקר תחת לחץ זיכרון.
 - **Recommended Action:** ליצור ולאמת את התהליכון לפני פרסום הבקשה. בכשל להשאיר את הבקשה זמינה לניסיון נוסף ולדווח את שגיאת Windows. לבדוק כשל יצירה חד־פעמי ושחרור תהליך ממתין בלי שינוי זהותו.
+- **Root Cause (Claude):** תהליכון התזמון נוצר בעצלתיים ברגע שכבר חייבים אותו, ובמצב הזה אין למי להחזיר שגיאה.
+- **Fix Strategy (Claude):** התהליכון נוצר לפני שה־fork הראשון משנה משהו. אם Windows מסרב, ה־fork מחזיר EAGAIN כמו ב־Linux, השגיאה נרשמת, והבקשה הבאה מנסה שוב. לכן לא ייתכן תהליך עצור בלי מי שיבקש עבורו.
 
 ### [ARCH-007] בדיקות מעטפת חולקות קובצי תיאום בין הרצות
-- **Status:** NEEDS_ARCH_REVIEW
+- **Status:** `NEEDS_ARCH_REVIEW`
 - **Severity:** HIGH
 - **Pattern Observed:** ב־[0fd501e](https://github.com/grinvald-b/android-windows-engine/commit/0fd501e) tests/fork.sh ממתין בלולאה לקובץ /data/busy.txt ומוחק אותו בסיום לצד fork.txt. tests/run_android.ps1 מעביר אותו Root לארבע הפעלות מקבילות עם שש חזרות. בהרצות חופפות או אחרי timeout קובץ ישן עלול לאשר מוכנות של ילד אחר. [לפני השינוי](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396913/job/158888018459) shell עבר ב־3.6 שניות וב־6 מתוך 6 חזרות. לא נמדדה התנגשות בפועל.
 - **Recommended Action:** להקצות לכל הפעלה ספריית עבודה ייחודית ב־/data עבור שני הקבצים, לשמור על שמותיהם היחסיים ולנקות ביציאה. לאמת שתי הפעלות חופפות כשאחת מסתיימת בכפייה ולוודא שהשנייה עדיין משווה את מלוא הפלט לייחוס.
+- **Root Cause (Claude):** הסקריפט עבד בתיקייה `/data` המשותפת לכל ההפעלות, ושמות הקבצים קבועים.
+- **Fix Strategy (Claude):** לכל הפעלה תיקייה משלה לפי מספר התהליך, והיא נמחקת בסוף. השמות היחסיים נשארים.
+
