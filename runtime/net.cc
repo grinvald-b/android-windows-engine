@@ -533,7 +533,7 @@ class InetSocket : public SocketFile {
       flags = on ? flags | kNonBlock : flags & ~kNonBlock;
       return 0;
     }
-    return -kENOTTY;
+    return SocketFile::Ioctl(request, argument);
   }
 
   int64_t SetOption(int level, int name, const std::string& value) override {

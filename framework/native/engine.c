@@ -110,7 +110,6 @@ static struct {
   void (*describe)(const AHardwareBuffer*, AHardwareBuffer_Desc*);
   int (*lock)(AHardwareBuffer*, uint64_t, int32_t, const ARect*, void**);
   int (*unlock)(AHardwareBuffer*, int32_t*);
-  void (*acquire)(ANativeWindow*);
   jobject (*toSurface)(JNIEnv*, ANativeWindow*);
   int (*lockPixels)(JNIEnv*, jobject, void**);
   int (*unlockPixels)(JNIEnv*, jobject);
@@ -126,13 +125,13 @@ static void FindCalls(void) {
   *(void**)&calls.describe = dlsym(w, "AHardwareBuffer_describe");
   *(void**)&calls.lock = dlsym(w, "AHardwareBuffer_lock");
   *(void**)&calls.unlock = dlsym(w, "AHardwareBuffer_unlock");
-  *(void**)&calls.acquire = dlsym(w, "ANativeWindow_acquire");
   *(void**)&calls.toSurface = dlsym(dlopen("libandroid.so", RTLD_NOW), "ANativeWindow_toSurface");
   void* g = dlopen("libjnigraphics.so", RTLD_NOW);
   *(void**)&calls.lockPixels = dlsym(g, "AndroidBitmap_lockPixels");
   *(void**)&calls.unlockPixels = dlsym(g, "AndroidBitmap_unlockPixels");
 }
 
+static const int kHolder;  // the name by which a reference is held
 static uint32_t Mix(uint32_t rgb) { return rgb | 0xFF000000; }
 
 static void CopyRow(uint32_t* to, const uint8_t* from, int width, uint32_t format) {
@@ -268,11 +267,25 @@ JNIEXPORT jobject JNICALL Java_engine_Native_toSurface(JNIEnv* env, jclass c, jl
   return calls.toSurface(env, (ANativeWindow*)window);
 }
 
-// The window of a queue for a Surface, which already may have it.
+// The native object of a Surface that writes to a queue.  "own" is the one it already has.
+// It is not the address of the window: only android::Surface itself knows where that lies in it.
 static jlong queueWindow(JNIEnv* env, jclass c, jlong own, jlong q) {
+  static jfieldID field;
+  static jclass kind;
+  static void (*hold)(const void*, const void*);
   const jlong window = queueWindowOf(env, c, own, q);
-  if (window && window != own) calls.acquire((ANativeWindow*)window);
-  return window;
+  if (!window) return 0;
+  if (!hold) {
+    kind = (*env)->NewGlobalRef(env, (*env)->FindClass(env, "android/view/Surface"));
+    field = (*env)->GetFieldID(env, kind, "mNativeObject", "J");
+    hold = dlsym(dlopen("libutils.so", RTLD_NOW), "_ZNK7android7RefBase9incStrongEPKv");
+  }
+  const jobject surface = calls.toSurface(env, (ANativeWindow*)window);
+  if (!surface) return 0;
+  const jlong object = (*env)->GetLongField(env, surface, field);
+  if (object != own) hold((void*)object, &kHolder);
+  (*env)->DeleteLocalRef(env, surface);
+  return object;
 }
 
 HOOK(Long, jlong, frameReceiver, "(Ljava/lang/ref/WeakReference;)J",

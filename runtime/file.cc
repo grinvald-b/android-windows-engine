@@ -866,11 +866,16 @@ const std::wstring& HostRoot() { return g_root; }
 void FilesInit(const std::wstring& root) {
   wchar_t full[32768];
   GetFullPathNameW(root.c_str(), 32768, full, nullptr);
-  g_root = std::wstring(L"\\\\?\\") + full;
+  // Paths can be long.  A program that an app starts gets the folder in this form already.
+  g_root = full;
+  if (g_root.compare(0, 4, L"\\\\?\\") != 0) {
+    const bool share = g_root.compare(0, 2, L"\\\\") == 0;
+    g_root = share ? L"\\\\?\\UNC" + g_root.substr(1) : L"\\\\?\\" + g_root;
+  }
   while (g_root.back() == L'\\' || g_root.back() == L'/') g_root.pop_back();
   HANDLE h = CreateFileW((g_root + L"\\links.txt").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
                          OPEN_EXISTING, 0, nullptr);
-  if (h == INVALID_HANDLE_VALUE) Die("not an Android folder (no links.txt): %ls", root.c_str());
+  if (h == INVALID_HANDLE_VALUE) Die("not an Android folder (no links.txt): %s", Narrow(root.c_str()).c_str());
   std::string text(GetFileSize(h, nullptr), 0);
   DWORD n;
   ReadFile(h, text.data(), static_cast<DWORD>(text.size()), &n, nullptr);

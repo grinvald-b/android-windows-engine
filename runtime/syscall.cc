@@ -47,6 +47,8 @@ uint32_t g_user = 0, g_group = 0;
 
 namespace {
 
+enum { kSealSeal = 1, kSealShrink = 2, kSealGrow = 4, kSealWrite = 8 | 16 };
+
 struct Iov {
   uint64_t base, size;
 };
@@ -56,6 +58,7 @@ int64_t Transfer(int fd, uint64_t data, uint64_t size, int64_t offset, bool writ
   if (f == nullptr) return -kEBADF;
   if (!Usable(data, size, write ? kProtRead : kProtWrite)) return -kEFAULT;
   void* p = reinterpret_cast<void*>(data);
+  if (write && (f->seals & kSealWrite)) return -kEPERM;
   return write ? f->Write(p, size, offset) : f->Read(p, size, offset);
 }
 
@@ -70,6 +73,7 @@ int64_t TransferV(int fd, uint64_t list, uint64_t count, int64_t offset, bool wr
       all.append(reinterpret_cast<const char*>(v[i].base), v[i].size);
     }
     FileRef f = GetFile(fd);
+    if (f && (f->seals & kSealWrite)) return -kEPERM;
     return f ? f->Write(all.data(), all.size(), offset) : -kEBADF;
   }
   int64_t done = 0;
@@ -82,6 +86,15 @@ int64_t TransferV(int fd, uint64_t list, uint64_t count, int64_t offset, bool wr
     if (n < static_cast<int64_t>(v[i].size)) break;
   }
   return done;
+}
+
+int64_t Resize(File* file, uint64_t size) {
+  if (file->seals & (kSealShrink | kSealGrow)) {
+    Stat s;
+    if (int64_t e = file->GetStat(&s)) return e;
+    if (file->seals & (size < static_cast<uint64_t>(s.size) ? kSealShrink : size > static_cast<uint64_t>(s.size) ? kSealGrow : 0)) return -kEPERM;
+  }
+  return file->Truncate(size);
 }
 
 int64_t Fcntl(int fd, int command, uint64_t argument) {
@@ -99,7 +112,12 @@ int64_t Fcntl(int fd, int command, uint64_t argument) {
       return WriteGuest(argument, none) ? 0 : -kEFAULT;
     }
     case 6: case 7: case 37: case 38: return 0;
-    case 1033: case 1034: return 0;                               // memfd seals
+    case 1033:  // F_ADD_SEALS
+      if (f->path.compare(0, 7, "/memfd:") != 0) return -kEINVAL;
+      if (f->seals & kSealSeal) return -kEPERM;
+      f->seals |= argument & 31;
+      return 0;
+    case 1034: return f->path.compare(0, 7, "/memfd:") == 0 ? f->seals : -kEINVAL;
     case 1031: return argument;                                   // size of a pipe
     case 1032: return 65536;
     default: return -kEINVAL;
@@ -310,6 +328,7 @@ int64_t Dispatch(Thread* t) {
       if (!(d & kMapAnonymous)) {
         file = GetFile(static_cast<int>(e));
         if (file == nullptr) return -kEBADF;
+        if ((d & kMapShared) && (c & kProtWrite) && (file->seals & kSealWrite)) return -kEPERM;
       }
       return Map(a, b, static_cast<int>(c), static_cast<int>(d), file.get(), f);
     case 10: return Protect(a, b, static_cast<int>(c));
@@ -417,7 +436,7 @@ int64_t Dispatch(Thread* t) {
     case 73: case 74: case 75: return 0;
     case 77:
       file = GetFile(fd);
-      return file ? file->Truncate(b) : -kEBADF;
+      return file ? Resize(file.get(), b) : -kEBADF;
     case 79: {
       const std::string cwd = CurrentDir();
       if (b < cwd.size() + 1) return -kERANGE;
@@ -568,7 +587,7 @@ int64_t Dispatch(Thread* t) {
       if (file == nullptr) return -kEBADF;
       if (b != 0) return -95;
       if (int64_t error = file->GetStat(&s)) return error;
-      return s.size >= c + d ? 0 : file->Truncate(c + d);
+      return s.size >= c + d ? 0 : Resize(file.get(), c + d);
     }
     case 228: {
       const uint64_t now = Nanoseconds(fd), ts[2] = {now / 1000000000, now % 1000000000};
@@ -619,7 +638,9 @@ int64_t Dispatch(Thread* t) {
       return SystemFunction036(reinterpret_cast<void*>(a), static_cast<ULONG>(b)) ? b : -kEIO;
     case 319:
       if (!ReadString(a, &path)) return -kEFAULT;
-      return AddFile(NewMemoryFile(path), b & 1);
+      file = NewMemoryFile(path);
+      file->seals = b & 2 ? 0 : kSealSeal;  // MFD_ALLOW_SEALING
+      return AddFile(file, b & 1);
     case 188: case 189: case 190:    // setxattr, lsetxattr, fsetxattr
     case 191: case 192: case 193:    // getxattr...
     case 194: case 195: case 196:    // listxattr...
@@ -681,6 +702,8 @@ void HandleSyscall(Thread* t) {
   const Regs before = t->r;
   const int64_t result = Dispatch(t);
   t->r.rax = result;
+  Thread::Call& last = t->calls[t->call_count++ % 16];
+  last = {number, {before.rdi, before.rsi, before.rdx, before.r10}, result};
   if (g_verbose > 1) {
     std::string text;
     uint64_t p = number == 257 || number == 262 || number == 267 || number == 269 ? before.rsi : 0;

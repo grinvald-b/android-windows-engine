@@ -55,6 +55,11 @@ final class Workers {
         ResolveInfo found = mPackages.first(Packages.SERVICE, intent, type, 0);
         if (found == null) return null;
         ComponentName name = new ComponentName(found.serviceInfo.packageName, found.serviceInfo.name);
+        // Such a service locks its process up to run code that nobody trusts, so it may never run here.
+        if ((found.serviceInfo.flags & ServiceInfo.FLAG_ISOLATED_PROCESS) != 0) {
+            Main.say("isolated service not started: " + name.flattenToShortString());
+            return null;
+        }
         Worker worker = mWorkers.get(name);
         if (worker == null && create) {
             worker = new Worker();
@@ -119,7 +124,8 @@ final class Workers {
             throws RemoteException {
         Worker worker = get(intent, type, (flags & Context.BIND_AUTO_CREATE) != 0);
         if (worker == null) {
-            return mPackages.first(Packages.SERVICE, intent, type, 0) == null ? 0 : 1;
+            ResolveInfo found = mPackages.first(Packages.SERVICE, intent, type, 0);
+            return found == null || (found.serviceInfo.flags & ServiceInfo.FLAG_ISOLATED_PROCESS) != 0 ? 0 : 1;
         }
         Bond bond = worker.bonds.computeIfAbsent(new Intent.FilterComparison(intent), i -> new Bond());
         boolean first = bond.intent == null, again = !first && bond.connections.isEmpty();

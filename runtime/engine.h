@@ -76,6 +76,11 @@ struct alignas(64) Thread {
   int alt_flags;
   char name[16];
   struct Child* child;    // process.cc: the thread plays a process that it made
+  struct Call {
+    uint64_t number, words[4];
+    int64_t result;
+  } calls[16];            // the last system calls, for the report of a crash
+  uint32_t call_count;
 };
 static_assert(offsetof(Thread, r) == 32 && offsetof(Thread, full) == 176 &&
               offsetof(Thread, fx) == 192);
@@ -200,6 +205,7 @@ class File {
   virtual int Poll(int events) { return events & 5; }
   std::string path;  // as the program sees it
   int flags = 0;     // O_*
+  int seals = 1;     // F_SEAL_*: what may not be done with a memfd any more
 };
 using FileRef = std::shared_ptr<File>;
 

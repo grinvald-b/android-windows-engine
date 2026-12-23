@@ -176,7 +176,8 @@ int main() {
   std::vector<std::string> arguments, environment;
   std::string program_path;
   if (words[2][0] == L'@') {
-    if (!ReadTask(words[2] + 1, &program_path, &arguments, &environment)) Die("no task in %ls", words[2] + 1);
+    SetEnvironmentVariableW(L"ANDROID_RUN_LOG", nullptr);  // the app reads what this program writes
+    if (!ReadTask(words[2] + 1, &program_path, &arguments, &environment)) Die("no task in %s", Utf8(words[2] + 1).c_str());
   } else {
     for (int i = 2; i < count; i++) arguments.push_back(Utf8(words[i]));
     program_path = arguments[0];

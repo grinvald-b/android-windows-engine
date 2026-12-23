@@ -175,7 +175,7 @@ bool Allows(int prot, int access) {
 // A shared mapping of a file: the same memory as in Windows' own file cache, so
 // changes reach the file and whoever else has it.  0 if that is not possible.
 int64_t MapShared(uint64_t length, int prot, int flags, File* file, uint64_t offset) {
-  const bool writable = (file->flags & 3) != 0;
+  const bool writable = (file->flags & 3) != 0 && !(file->seals & 24);
   if ((prot & kProtWrite) && !writable) return -kEACCES;
   LARGE_INTEGER size;
   if (!GetFileSizeEx(file->Handle(), &size)) return 0;
