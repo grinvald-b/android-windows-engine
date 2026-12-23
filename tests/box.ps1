@@ -39,7 +39,7 @@ public static class Box {
     if (e == 0) CloseHandle(h);
     return e;
   }
-  public static int Process(int id, uint access) {
+  public static int Other(int id, uint access) {
     Must(SetThreadToken(IntPtr.Zero, token), "SetThreadToken");
     IntPtr h = OpenProcess(access, false, id); int e = h == IntPtr.Zero ? Marshal.GetLastWin32Error() : 0;
     SetThreadToken(IntPtr.Zero, IntPtr.Zero);
@@ -102,7 +102,7 @@ try {
     Check "its own $($path.Replace("$Root", '')) is open to it" ($e -eq 0) "error $e"
   }
   foreach ($other in @($PID, $a.Process.Id)) {
-    $e = [Box]::Process($other, 0x10 -bor 0x20 -bor 0x8 -bor 0x40)  # its memory, and its handles
+    $e = [Box]::Other([int]$other, [uint32]0x78)  # its memory, and its handles
     Check "process $other is closed to it" ($e -eq 5) "error $e"
   }
   foreach ($i in 1..450) { if (@($a.Said) -match '^APART ' -or $a.Process.HasExited) { break }; Start-Sleep -Milliseconds 200 }

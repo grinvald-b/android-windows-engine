@@ -70,7 +70,9 @@ Start-Sleep -Seconds 6
 $work = [W]::Work(); $inside = 0; $memory = 0; $aside = 0
 foreach ($app in $apps) {
   $r = [W]::Seen($app.Window); if ($r.L -ge $work.L -and $r.T -ge $work.T -and $r.R -le $work.R -and $r.B -le $work.B) { $inside++ }
-  $app.Process.Refresh(); $memory += $app.Process.WorkingSet64; $aside += $app.Process.PrivateMemorySize64
+  foreach ($one in @($app.Process.Id, [W]::Process($app.Window)) | Sort-Object -Unique) {  # (and the process outside of a box)
+    $p = Get-Process -Id $one -ErrorAction Ignore; $memory += $p.WorkingSet64; $aside += $p.PrivateMemorySize64
+  }
 }
 Check 'all of them on the screen' ($inside -eq 5) $inside
 Check 'their memory' ($memory -lt 4GB) "$([int]($memory / 1MB)) MB together, $([int]($aside / 1MB)) MB set aside"

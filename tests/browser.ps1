@@ -69,9 +69,19 @@ function Start-App([string[]]$Words) {
   $script:errors = $p.StandardError.ReadToEndAsync()
   $p
 }
+function Get-Boxes { Get-ChildItem "$env:LOCALAPPDATA\Packages\androidEngine.*" -ErrorAction Ignore | ForEach-Object Name }
+function Wait-For-Box { foreach ($i in 1..50) { if (Get-Boxes) { return $true }; Start-Sleep -Milliseconds 100 }; $false }
 function Send([string]$Keys) { [Windows.Forms.SendKeys]::SendWait($Keys); Start-Sleep -Milliseconds 150 }
 
 $logs = @()
+# Windows keeps what runs in a box from the servers of its own computer, which is good: a phone does
+# not reach them as localhost either.  But this site is on this computer, so the browser gets leave.
+$process = Start-App 'engine.browser'
+$w = Wait-Window 'AndroidEngineWindow' 30
+Check 'the browser has a box' (Wait-For-Box) "$(Get-Boxes)"
+foreach ($one in Get-Boxes) { CheckNetIsolation.exe LoopbackExempt -a "-n=$one" | Out-Null; if ($LASTEXITCODE) { "CheckNetIsolation: $LASTEXITCODE" } }
+[void][W]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+if (-not $process.WaitForExit(20000)) { $process.Kill($true) }
 $process = Start-App @('--intent=intent://localhost:8123/#Intent;scheme=http;action=android.intent.action.VIEW;end', 'engine.browser')
 try {
   $w = Wait-Window 'AndroidEngineWindow' 15
