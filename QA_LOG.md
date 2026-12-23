@@ -180,12 +180,14 @@ STATUS: BAND-AID DETECTED
 - **QA Verification:** 337f95d מאפשר קיטוע המתנה בצינור. ב־[2f387da](https://github.com/grinvald-b/android-windows-engine/actions/runs/51419548364/job/158885135985) וב־[b76f1b7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396913/job/158888018459) עברו again ושש החזרות בכל גרסה. נבדקה תוצאת read עם ובלי SA_RESTART. בקיטוע נשלחים אותות חוזרים ולכן זמן התגובה לאות יחיד לא אומת.
 
 ### [QA-035] שירות מבודד רץ בלי משתמש מבודד
-- **Status:** `OPEN`
+- **Status:** `VERIFIED`
 - **Severity:** `CRITICAL`
 - **Commit / Build:** [b76f1b7, phone](https://github.com/grinvald-b/android-windows-engine/commit/b76f1b71c635c7e5c8584880589ece569fa82724/checks/158889612221), וגם ב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/b76f1b71c635c7e5c8584880589ece569fa82724/checks/158889612387)
 - **Repro (Claude):** בדיקת `isolated services` באפליקציית הבדיקות. **Trace:** `java.lang.AssertionError: not isolated: org.example.checks:alone:org.example.checks.Far$Alone:number0 at Far.checkAlone(Far.java:253)`.
 - **Root Cause (Claude):** המנוע פתח תהליך שירות עם המשתמש של התהליך שביקש אותו, ולא כ־root כמו ה־zygote. `Main.becomeApp` ראתה שהמשתמש כבר אינו root, חזרה מיד, והתעלמה מ־`--user`. לכן כל תהליך שירות קיבל את משתמש האפליקציה.
 - **Fix Strategy (Claude):** תהליך שהמנוע פותח לאפליקציה מתחיל כ־root ואז הופך למשתמש שנקבע לו, כמו ב־Android. תהליך שלא התחיל כ־root הוא מעכשיו שגיאה ולא דילוג שקט. קומיט: `463a865`, ממתין לאימות.
+
+- **QA Verification (GPT):** ב־463a865 שונה אתחול זהות תהליך השירות ב־runtime/process.cc ונמנעה חזרה שקטה מ־Main.becomeApp. בדיקת Far.java לא השתנתה. ב־1f717e0 עבר isolated services ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51422885584/job/158898189183) ובשתי תצורות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/51422885584/job/158898189171). האימות מוגבל לתרחיש הנבדק.
 
 ### [QA-036] מנוע הדיבור לא מתחבר
 - **Status:** `OPEN`
@@ -203,10 +205,12 @@ STATUS: BAND-AID DETECTED
 - **Fix Strategy (Claude):** קריאת הכתובת לפי המבנה שבתיעוד של Windows, והתרת ping במכונת הייחוס כמו ב־Android. קומיט: `a7b2926`, ממתין לאימות.
 
 ### [QA-038] עוצמת הקול בנתב המדיה אינה מתעדכנת בשתי תצורות AOT
-- **Status:** `OPEN`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Repro (GPT):** ב־b76f1b7 להריץ where sound goes בשתי תצורות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158889612387) ולהשוות ל־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158889612221).
 - **QA Verification (GPT):** בשתיהן אחרי שינוי STREAM_MUSIC והודעת העדכון התקבל `the router has another volume: 15` ב־ChecksActivity.java. ב־phone הבדיקה עברה. יש לבדוק את סדר עדכון הערך ומסירת ההודעה. לא הוכח שההבדל נגרם מהידור AOT.
+
+- **QA Verification (GPT):** ב־1070b7e הבדיקה ממתינה להודעה עם העוצמה המבוקשת ולא לכל הודעה. נשמרו מגבלת חמש שניות ושתי השוואות העוצמה. ב־1f717e0 עבר where sound goes ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51422885584/job/158898189183) ובשתי תצורות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/51422885584/job/158898189171). זהו תיקון סנכרון הבדיקה. speech עדיין נכשל בשלושתן.
 
 ### [STRESS-004] בדיקת סרט VLC נכשלת בפתיחה הראשונה בשני מסלולים
 - **Severity:** `HIGH`
@@ -216,3 +220,9 @@ STATUS: BAND-AID DETECTED
 - **QA Verification (GPT):** ב־hard חסרו שני צילומים. ב־hardarm התקבל `pictures 1 and 2 differ in 0.9%, WHICH IS WRONG`. בשני המסלולים exit 0 ושתי הפתיחות החוזרות עברו. אין ראיה לקריסה. יש להשוות מיקום ניגון ופריימים באזור הווידאו כדי להבדיל בין עיכוב פתיחה, כשל צילום וכשל פענוח.
 
 - **QA Verification חוזר:** ב־[שחזור העצמאי ב־b76f1b7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158906464672) שוב חסרו שני צילומים בפתיחה הראשונה. בצילום vlc-film-1 נראה פריים עם פסי צבע. בצילום vlc-film-again מופיע דפדפן התיקיות של VLC. ה־PASS בפתיחה החוזרת אינו מאמת ניגון. יש לשלוח שוב את כוונת פתיחת הסרט ולוודא התקדמות בתוך אזור התמונה.
+
+### [STRESS-005] קריסת Firefox בתהליכון Gecko בפתיחה הראשונה
+- **Status:** `OPEN`
+- **Severity:** `CRITICAL`
+- **Repro (GPT):** ב־[1f717e0, hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51422885584/job/158898189086) להפעיל org.mozilla.firefox בתרחיש ACTION_VIEW של tests/hard_apps.txt ולפתוח שוב. ב־[b76f1b7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158906464672) שתי הפתיחות עברו.
+- **QA Verification (GPT):** בפתיחה הראשונה exit 11 אחרי 7.4 שניות ושני צילומים חסרים. `thread 7452 (Gecko), signal 11`, `js-executable-memory(x)+0xa010`. הפתיחה השנייה עברה. שונה מהעקבה של STRESS-001. אין ראיה לסיבת הקריסה או לקשר לתיקון הבידוד.
