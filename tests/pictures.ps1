@@ -1,0 +1,34 @@
+# Copyright 2026 The android-windows-engine authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# [Pictures]: how much two pictures differ.
+Add-Type -AssemblyName System.Drawing
+$source = @'
+using System; using System.Drawing; using System.Drawing.Imaging; using System.Runtime.InteropServices;
+public static class Pictures {
+  static int[] Read(string file, out Size size) {
+    using (var b = new Bitmap(file)) {
+      size = b.Size; var all = new int[size.Width * size.Height];
+      var d = b.LockBits(new Rectangle(Point.Empty, size), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+      Marshal.Copy(d.Scan0, all, 0, all.Length); b.UnlockBits(d); return all;
+    }
+  }
+  /** How many pixels differ; -1 if the sizes do. */
+  public static int Different(string one, string two) {
+    Size s, t; var a = Read(one, out s); var b = Read(two, out t); if (s != t) return -1;
+    int n = 0; for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) n++; return n;
+  }
+  /** Percent of the pixels that anybody would see differ: by more than 24 of 255 in a colour. */
+  public static double Far(string one, string two, int[] except) {
+    Size s, t; var a = Read(one, out s); var b = Read(two, out t); if (s != t) return 100;
+    int n = 0;
+    for (int i = 0; i < a.Length; i++) {
+      int x = i % s.Width, y = i / s.Width;
+      if (except != null && x >= except[0] && x < except[0] + except[2] && y >= except[1] && y < except[1] + except[3]) continue;
+      for (int c = 0; c < 24; c += 8) if (Math.Abs((a[i] >> c & 255) - (b[i] >> c & 255)) > 24) { n++; break; }
+    }
+    return 100.0 * n / a.Length;
+  }
+}
+'@
+Add-Type -TypeDefinition $source -ReferencedAssemblies System.Drawing.Common, System.Drawing.Primitives, System.Runtime.InteropServices, System.Private.Windows.GdiPlus, System.Private.Windows.Core -ErrorAction Stop
