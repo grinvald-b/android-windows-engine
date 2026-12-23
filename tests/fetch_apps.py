@@ -14,17 +14,39 @@ import time
 import urllib.request
 
 REPO = "https://f-droid.org/repo/"
+# Mirrors that F-Droid itself names in its index.  Only for the apps: the hashes always come from f-droid.org.
+MIRRORS = [REPO, "https://ftp.fau.de/fdroid/repo/", "https://mirror.cyberbits.eu/fdroid/repo/"]
+SLOWEST = 200 * 1024  # bytes a second, over 20 seconds: a server slower than this is left for the next one
 
 
-def get(name):
+def read(url):
+    """The whole file, or an error if it comes too slowly (a timeout of urlopen is only for each piece)."""
+    with urllib.request.urlopen(url, timeout=30) as answer:
+        length = answer.headers.get("Content-Length")
+        parts, size, since, before = [], 0, time.monotonic(), 0
+        while part := answer.read1(1 << 20):
+            parts.append(part)
+            size += len(part)
+            passed = time.monotonic() - since
+            if passed >= 20:
+                if size - before < SLOWEST * passed:
+                    raise TimeoutError(f"only {(size - before) / passed / 1024:.0f} KB a second")
+                since, before = time.monotonic(), size
+        if length and size != int(length):
+            raise ConnectionError(f"{size} bytes of {length}")
+        return b"".join(parts)
+
+
+def get(name, servers=(REPO,)):
     for wait in (3, 10, 30, 0):
-        try:
-            return urllib.request.urlopen(REPO + name, timeout=120).read()
-        except OSError as error:
-            if not wait:
-                raise
-            print(name, error, "- again")
-            time.sleep(wait)
+        for server in servers:
+            try:
+                return read(server + name)
+            except OSError as error:
+                last = error
+                print(server + name, error, "- again", flush=True)
+        time.sleep(wait)
+    raise last
 
 
 KINDS = os.environ.get("FETCH_ABI", "x86_64").split(",")
@@ -48,7 +70,7 @@ for name in names:
         print(name, "has no build for", " or ".join(KINDS))
         continue
     build = max(builds, key=lambda b: b["versionCode"])
-    data = get(build["apkName"])
+    data = get(build["apkName"], MIRRORS)
     if hashlib.sha256(data).hexdigest() != build["hash"]:
         sys.exit(name + ": the file is damaged")
     open(os.path.join(sys.argv[2], name + ".apk"), "wb").write(data)
