@@ -18,6 +18,8 @@ while IFS=$'\t' read -r name command; do
       fcntl.ioctl(open(sys.argv[1]), 0xC1086201, bytearray(b"binder".ljust(264, b"\0")))'
     sudo ln -sf binderfs/binder "$root/dev/binder"
   fi
+  # (Linux lets only the groups of this list ping, and Android all of them)
+  [ "$name" != ping ] || sudo sysctl -qw net.ipv4.ping_group_range="0 2147483647"
   set -f; bash "$here/../tools/run_on_linux.sh" "$root" $command > "$out/$name.txt" 2> err.txt < /dev/null || { echo "$name failed"; tail -c 3000 "$out/$name.txt" err.txt; failed=1; }
   [ "$name" != binder ] || { sudo rm "$root/dev/binder"; sudo umount "$root/dev/binderfs"; }
   echo "== $name"; head -c 1200 "$out/$name.txt"; echo

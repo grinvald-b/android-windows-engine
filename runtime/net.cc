@@ -1499,7 +1499,10 @@ class PingSocket : public SocketFile, public std::enable_shared_from_this<PingSo
       if (error == ERROR_ACCESS_DENIED) return s.Fails(error);
       const ICMPV6_ECHO_REPLY& a = *reinterpret_cast<const ICMPV6_ECHO_REPLY*>(room.data());
       if (count == 0 || a.Status != IP_SUCCESS) return 0;
-      who = s.Address({reinterpret_cast<const char*>(&a.Address.sin6_addr), 16}, 0, a.Address.sin6_scope_id);
+      // Windows packs IPV6_ADDRESS_EX, but the header of MinGW does not: the port, the flow, the address and the scope.
+      uint32_t scope;
+      memcpy(&scope, room.data() + 22, 4);
+      who = s.Address({room.data() + 6, 16}, 0, scope);
       data.assign(room.data() + sizeof a, std::min(ask->data.size(), room.size() - sizeof a));
     }
     std::string message(8, 0);
