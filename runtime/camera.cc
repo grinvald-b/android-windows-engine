@@ -5,6 +5,9 @@
 //
 // /dev/engine/cameras: one line for each, "1920x1080 1280x720 640x480\tits name".
 //
+// /dev/engine/cameras-there: not empty if there is any.  Every app looks here when it
+// starts, so no camera is opened for it and Media Foundation is not loaded.
+//
 // /dev/engine/camera-<n>-<width>x<height>: each read gives the next picture, as
 // NV12 with all 256 levels, whatever the camera itself makes.  Windows shows that
 // the camera is in use from the first read until this is closed.  Reading fails
@@ -15,6 +18,7 @@
 // a line "NV12 640 480" and then pictures, which are shown over and over.
 #include "engine.h"
 
+#include <cfgmgr32.h>
 #include <initguid.h>
 #include <mfapi.h>
 #include <mfidl.h>
@@ -231,6 +235,14 @@ std::string ListCameras() {
     device->Release();
   }
   return all;
+}
+
+std::string AnyCamera() {
+  if (!Test().path.empty()) return "1\n";
+  GUID cameras = {0xe5323777, 0xf976, 0x4f5b, {0x9b, 0x55, 0xb9, 0x46, 0x99, 0xc4, 0x6e, 0x44}};  // KSCATEGORY_VIDEO_CAMERA
+  ULONG size = 0;  // of a list of names; an empty one has only its end
+  if (CM_Get_Device_Interface_List_SizeW(&size, &cameras, nullptr, CM_GET_DEVICE_INTERFACE_LIST_PRESENT) != CR_SUCCESS) return "";
+  return size > 1 ? "1\n" : "";
 }
 
 // Cuts the middle of a picture in the wanted shape and brings it to the wanted size.
@@ -525,7 +537,7 @@ class CameraFile : public File {
 
 class CameraList : public File {
  public:
-  CameraList() : text_(ListCameras()) {}
+  explicit CameraList(std::string text) : text_(std::move(text)) {}
 
   int64_t Read(void* data, uint64_t size, int64_t offset) override {
     const uint64_t at = std::min<uint64_t>(offset < 0 ? at_ : offset, text_.size());
@@ -557,8 +569,9 @@ class CameraList : public File {
 FileRef NewCamera(const std::string& name) {
   if (name == "s") {
     Waits waits;  // (Windows may need seconds for it.)
-    return std::make_shared<CameraList>();
+    return std::make_shared<CameraList>(ListCameras());
   }
+  if (name == "s-there") return std::make_shared<CameraList>(AnyCamera());
   unsigned index = 0, width = 0, height = 0;
   if (sscanf(name.c_str(), "-%u-%ux%u", &index, &width, &height) != 3 || width < 16 || height < 16 || width > 8192 ||
       height > 8192 || width % 2 || height % 2) {

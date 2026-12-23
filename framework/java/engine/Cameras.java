@@ -125,9 +125,15 @@ final class Cameras {
         return sAll = all;
     }
 
-    /** What the phone says that it has. */
+    /** What the phone says that it has.  (Each app asks when it starts: this opens no camera.) */
     static Set<String> features() {
-        return all().isEmpty() ? Set.of() : Set.of(PackageManager.FEATURE_CAMERA_ANY, PackageManager.FEATURE_CAMERA,
+        boolean any;
+        try (FileInputStream in = new FileInputStream("/dev/engine/cameras-there")) {
+            any = in.read() >= 0;
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+        return !any ? Set.of() : Set.of(PackageManager.FEATURE_CAMERA_ANY, PackageManager.FEATURE_CAMERA,
                 PackageManager.FEATURE_CAMERA_FRONT, PackageManager.FEATURE_CAMERA_AUTOFOCUS);
     }
 
