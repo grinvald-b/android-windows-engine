@@ -441,6 +441,15 @@ final class Activities {
         return ActivityThread.currentActivityThread().getActivity(r.token);
     }
 
+    /** For tests: the screens and how far each is. */
+    void tell() {
+        for (Record r : mRecords) {
+            Activity a = activity(r);
+            Main.step("screen " + r.info.name + (r.stopped ? ", stopped" : "") + (r.finishing ? ", finishing" : "") + ": "
+                    + (a == null ? "none" : a + (a.isResumed() ? ", resumed" : ", not resumed") + (a.isDestroyed() ? ", destroyed" : "")));
+        }
+    }
+
     void giveResult(IBinder token, String who, int request, int code, Intent data) {
         giveResult(find(token), who, request, code, data);
     }

@@ -8,6 +8,7 @@ import android.os.SystemClock;
 import android.view.MotionEvent;
 
 import java.io.FileOutputStream;
+import java.util.Map;
 
 /** Opens an app: engine.Main [options] app.apk [steps]. */
 public final class Main {
@@ -303,6 +304,14 @@ public final class Main {
                         return;
                     case "texts":
                         OUT.println("texts at " + System.currentTimeMillis() + ": " + Explore.texts());
+                        break;
+                    case "threads":  // where all of them are, and the screens
+                        Activities.sThis.tell();
+                        for (Map.Entry<Thread, StackTraceElement[]> t : Thread.getAllStackTraces().entrySet()) {
+                            StringBuilder text = new StringBuilder("thread " + t.getKey().getName() + " " + t.getKey().getState());
+                            for (StackTraceElement at : t.getValue()) text.append("\n    ").append(at);
+                            step(text.toString());
+                        }
                         break;
                     case "wait":
                         sHandler.postDelayed(Main::next, Integer.parseInt(step[1]));

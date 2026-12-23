@@ -122,9 +122,9 @@ foreach ($r in $results | Sort-Object App) {
   } }
   foreach ($one in $r.Must) { if ($r.Said -notmatch $one) { $v.Ok = $false; $v.Wrong += "IT DOES NOT SAY $one" } }
   $shown = @(foreach ($one in $r.Logged) {
-    $lines = @($r.Log -split "`n" | Where-Object { $_ -match $one })
-    if (-not $lines.Count) { $v.Ok = $false; $v.Wrong += "ITS LOG HAS NO $one" }
-    $lines | Select-Object -First 25 | ForEach-Object { '  ' + $_.Substring(0, [Math]::Min(200, $_.Length)) }
+    $told = @($r.Log -split "`n" | Where-Object { $_ -match $one })
+    if (-not $told.Count) { $v.Ok = $false; $v.Wrong += "ITS LOG HAS NO $one" }
+    $told | Select-Object -First 25 | ForEach-Object { '  ' + $_.Substring(0, [Math]::Min(200, $_.Length)) }
   })
   $ok = $v.Ok; $known = $v.Known
   if (-not $ok -and -not $known) { $bad++ }
@@ -143,7 +143,7 @@ foreach ($r in $results | Sort-Object App) {
   if (-not $ok -and $walk.Count) { "==== the last touches"; ($walk | Select-Object -Last 12) -join "`n" }
   if (-not $ok) {  # what the app and Android say to nobody in particular
     '==== the last it said, all of it'
-    (@($r.Log -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch 'hiddenapi|not done|mediametrics' }) | Select-Object -Last 160 |
+    (@($r.Log -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch 'hiddenapi|not done|mediametrics' }) | Select-Object -Last $(if ($r.Log -match "engine: \d+ thread ") { 900 } else { 160 }) |
       ForEach-Object { $_.Substring(0, [Math]::Min(260, $_.Length)) }) -join "`n"
   }
   if (-not $ok -and $log.Count -gt $Lines) {
