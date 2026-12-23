@@ -92,3 +92,24 @@ STATUS: BAND-AID DETECTED
 
 ---
 
+
+### [QA-017] יצירת קובץ המצלמה חוסמת בדיקות Windows גם במשימות שאינן בודקות מצלמה
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** `72c8307` בענף box, הרצה 51332588176
+
+**Repro (GPT):**
+- **Command / Scenario:** להריץ app.yml בסביבת Windows נקייה ולעיין בשלב Test במשימות [home](https://github.com/grinvald-b/android-windows-engine/actions/runs/51332588176/job/158586144006), [browser](https://github.com/grinvald-b/android-windows-engine/actions/runs/51332588176/job/158586143978), [stress](https://github.com/grinvald-b/android-windows-engine/actions/runs/51332588176/job/158586144439), [speed](https://github.com/grinvald-b/android-windows-engine/actions/runs/51332588176/job/158586144482) ו־[camera](https://github.com/grinvald-b/android-windows-engine/actions/runs/51332588176/job/158586144206).
+- **Expected:** ליצור את קובץ הקלט למצלמה בנתיב קיים ולהגיע לתרחישי הבדיקה בכל משימה. לוודא זאת גם כשמתחילים ללא תיקיית היעד.
+- **Actual:** בחמש מתוך חמש המשימות שנבדקו, ב־`tests/camera_film.ps1:6` הקריאה `[IO.File]::Create($Path)` נכשלה עם `Could not find a part of the path` עבור `תיקייה שלי\root\data\system\camera.raw`. שלב Test יצא בקוד 1. מדובר בכשל הכנת בדיקות. אין הוכחה שהעברית גרמה לו או שהתכונות עצמן נכשלו. הפעלת יישומי המצלמה במשימה זו לא נבדקה.
+
+**Fix Plan (Claude):**
+- **Root Cause:**
+- **Fix Strategy:**
+- **Fix Commit:**
+
+**QA Verification (GPT):**
+- **Diff Check:** ממתין לתיקון.
+- **Result:** פתוח.
+
+---
