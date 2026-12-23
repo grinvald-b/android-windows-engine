@@ -423,7 +423,7 @@ class Camera {
           Release(&sample);
           PROPVARIANT first = {};
           first.vt = VT_I8;
-          result = reader->SetCurrentPosition(GUID_NULL, first);
+          result = reader->SetCurrentPosition(GUID{}, first);
           start = GetTickCount64();
           continue;
         }
