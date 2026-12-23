@@ -105,7 +105,7 @@
   <string name="no_app">אף אפליקציה</string>
   <string name="blocked">Windows לא מאפשר עכשיו לאפליקציות: %1$s. גם האפליקציות בטלפון לא יקבלו את זה.</string>
   <string name="later">לא עכשיו</string>
-  <string name="reading">קורא את הקובץ…</string>
+  <string name="reading_file">קורא את הקובץ…</string>
   <string name="not_an_app">הקובץ פגום, או שאינו אפליקציית אנדרואיד.</string>
   <string name="same_version">הגרסה הזאת כבר מותקנת.</string>
   <string name="installed_version">מותקנת עכשיו גרסה %1$s. הנתונים יישמרו.</string>

@@ -58,7 +58,7 @@ public final class InstallActivity extends Activity {
         mParts.clear();
         mName = null;
         mBody = Ui.page(this, getText(R.string.install));
-        mBody.addView(Ui.text(this, getText(R.string.reading), 16, getColor(R.color.soft)));
+        mBody.addView(Ui.text(this, getText(R.string.reading_file), 16, getColor(R.color.soft)));
         String path = String.valueOf(getIntent().getStringExtra("file"));
         mFile = new File(path);
         // Only what Android.exe put there.
