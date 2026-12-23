@@ -365,13 +365,49 @@ static void Pace(struct Surface* s) {
   s->next += frame;
 }
 
+static __thread int t_pictures, t_drawn[2];
+static atomic_int g_debug = -1;
+
+// For tests: where it draws.
+static void Drawn(void) {
+  if (g_debug <= 0) return;
+  GLint to = 0;
+  host.glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &to);
+  t_drawn[to != 0]++;
+}
+EXPORT void glDrawArrays(GLenum mode, GLint first, GLsizei count) {
+  host.glDrawArrays(mode, first, count);
+  Drawn();
+}
+EXPORT void glDrawElements(GLenum mode, GLsizei count, GLenum type, const void* indices) {
+  host.glDrawElements(mode, count, type, indices);
+  Drawn();
+}
+
 // For tests: what ANGLE says against the app's use of OpenGL.
 static void Complaints(void) {
-  static atomic_int wanted = -1, said = 0;
-  if (wanted < 0) wanted = access("/data/system/gl_debug", F_OK) == 0;
-  if (!wanted || said > 40) return;
+  static atomic_int said = 0;
+  if (g_debug < 0) g_debug = access("/data/system/gl_debug", F_OK) == 0;
+  if (!g_debug || said > 40) return;
   host.glEnable(0x92E0);  // GL_DEBUG_OUTPUT
   char text[600];
+  // What is in the picture, for some of them.
+  const int number = ++t_pictures;
+  if (number <= 3 || (number <= 600 && number % 60 == 0)) {
+    GLint view[4], bound = 0;
+    uint8_t some[4 * 16 * 16];
+    long sum[4] = {0};
+    host.glGetIntegerv(GL_VIEWPORT, view);
+    host.glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &bound);
+    host.glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    host.glReadPixels(t_draw->width / 2 - 8, t_draw->height / 2 - 8, 16, 16, GL_RGBA, GL_UNSIGNED_BYTE, some);
+    host.glBindFramebuffer(GL_READ_FRAMEBUFFER, bound);
+    for (int i = 0; i < (int)sizeof some; i++) sum[i & 3] += some[i];
+    LOGE("OpenGL: picture %d of %dx%d: %d drawings on it and %d elsewhere, view %d,%d %dx%d, the middle is %ld,%ld,%ld,%ld, error %x", number,
+         t_draw->width, t_draw->height, t_drawn[0], t_drawn[1], view[0], view[1], view[2], view[3], sum[0] / 256, sum[1] / 256,
+         sum[2] / 256, sum[3] / 256, host.glGetError());
+  }
+  t_drawn[0] = t_drawn[1] = 0;
   GLenum source, type, severity;
   GLuint id;
   GLsizei length = 0;

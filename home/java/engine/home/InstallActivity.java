@@ -108,10 +108,16 @@ public final class InstallActivity extends Activity {
         List<File> parts = new ArrayList<>();
         long size = 0;
         try (ZipFile zip = new ZipFile(file)) {
+            // Code for ARM64 is translated, so what runs as it is comes first.
+            boolean own = false;
+            for (Enumeration<? extends ZipEntry> all = zip.entries(); all.hasMoreElements();) {
+                own |= isFor(all.nextElement().getName(), "x86_64");
+            }
+            String kind = own || !new File("/system/lib64/libberberis_arm64.so").exists() ? "x86_64" : "arm64_v8a";
             for (Enumeration<? extends ZipEntry> all = zip.entries(); all.hasMoreElements();) {
                 ZipEntry entry = all.nextElement();
                 String name = entry.getName().substring(entry.getName().lastIndexOf('/') + 1);
-                if (entry.isDirectory() || !name.endsWith(".apk") || !fits(entry.getName())) continue;
+                if (entry.isDirectory() || !name.endsWith(".apk") || !fits(entry.getName(), kind)) continue;
                 File to = new File(folder, name.replaceAll("[^A-Za-z0-9_.-]", "_"));
                 if (to.exists() || (size += Math.max(0, entry.getSize())) > MOST) throw new IOException("a strange bundle");
                 try (InputStream in = zip.getInputStream(entry)) {
@@ -124,12 +130,16 @@ public final class InstallActivity extends Activity {
     }
 
     /** Parts for other processors and other tools are left out. */
-    private static boolean fits(String path) {
+    private static boolean fits(String path, String kind) {
         if (path.startsWith("standalones/") || path.startsWith("instant/")) return false;
-        for (String other : new String[] {"arm64_v8a", "armeabi_v7a", "armeabi", "x86", "mips", "mips64"}) {
-            if (path.endsWith("config." + other + ".apk") || path.endsWith("-" + other + ".apk")) return false;
+        for (String other : new String[] {"x86_64", "arm64_v8a", "armeabi_v7a", "armeabi", "x86", "mips", "mips64"}) {
+            if (!other.equals(kind) && isFor(path, other)) return false;
         }
         return true;
+    }
+
+    private static boolean isFor(String path, String kind) {
+        return path.endsWith("config." + kind + ".apk") || path.endsWith("-" + kind + ".apk");
     }
 
     private PackageInfo read(List<File> parts) {

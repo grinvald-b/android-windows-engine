@@ -8,7 +8,9 @@
 #include <string.h>
 
 #include <algorithm>
+#include <atomic>
 #include <deque>
+#include <map>
 #include <set>
 
 #include "engine.h"
@@ -126,6 +128,71 @@ uint32_t ModeOf(const std::string& path, bool directory) {
   return kReg | (program ? 0755 : data ? 0600 : 0644);
 }
 
+// Linux cuts a file also while it is mapped, Windows only when no view of it is left.
+// Until then its new end is remembered here, and what comes after it is zero.
+struct Cut {
+  uint64_t size;
+  HANDLE handle;
+};
+SRWLOCK g_cuts_lock = SRWLOCK_INIT;
+std::map<uint64_t, Cut> g_cuts;
+std::atomic<int> g_cut_count = 0;
+
+uint64_t FileId(HANDLE h) {
+  BY_HANDLE_FILE_INFORMATION i;
+  if (!GetFileInformationByHandle(h, &i)) return 0;
+  return (static_cast<uint64_t>(i.nFileIndexHigh) << 32 | i.nFileIndexLow) ^ static_cast<uint64_t>(i.dwVolumeSerialNumber) << 20;
+}
+
+bool SetEnd(HANDLE h, uint64_t size) {
+  FILE_END_OF_FILE_INFO info;
+  info.EndOfFile.QuadPart = size;
+  return SetFileInformationByHandle(h, FileEndOfFileInfo, &info, sizeof info);
+}
+
+// The size as the program sees it.
+uint64_t SeenSize(HANDLE h, uint64_t size) {
+  if (g_cut_count == 0) return size;
+  const uint64_t id = FileId(h);
+  Lock lock(&g_cuts_lock);
+  const auto it = g_cuts.find(id);
+  return it == g_cuts.end() ? size : std::min(size, it->second.size);
+}
+
+int64_t CutFile(HANDLE h, uint64_t size) {
+  const bool done = SetEnd(h, size);
+  if (done && g_cut_count == 0) return 0;
+  const DWORD error = GetLastError();
+  const uint64_t id = FileId(h);
+  Lock lock(&g_cuts_lock);
+  const auto it = g_cuts.find(id);
+  if (it != g_cuts.end()) {
+    CloseHandle(it->second.handle);
+    g_cuts.erase(it);
+    g_cut_count--;
+  }
+  if (done) return 0;
+  LARGE_INTEGER now;
+  if (error != ERROR_USER_MAPPED_FILE || !GetFileSizeEx(h, &now)) {
+    SetLastError(error);
+    return LastError();
+  }
+  static const char kZero[65536] = {};
+  for (uint64_t at = size; at < static_cast<uint64_t>(now.QuadPart);) {
+    DWORD n = 0;
+    OVERLAPPED o = {};
+    o.Offset = static_cast<DWORD>(at);
+    o.OffsetHigh = static_cast<DWORD>(at >> 32);
+    if (!WriteFile(h, kZero, static_cast<DWORD>(std::min<uint64_t>(sizeof kZero, now.QuadPart - at)), &n, &o) || n == 0) return LastError();
+    at += n;
+  }
+  HANDLE own;
+  if (!DuplicateHandle(GetCurrentProcess(), h, GetCurrentProcess(), &own, 0, FALSE, DUPLICATE_SAME_ACCESS)) return LastError();
+  g_cuts[id] = {size, own};
+  g_cut_count++;
+  return 0;
+}
+
 int64_t StatHandle(HANDLE h, const std::string& path, Stat* s) {
   BY_HANDLE_FILE_INFORMATION i;
   if (!GetFileInformationByHandle(h, &i)) return LastError();
@@ -137,7 +204,7 @@ int64_t StatHandle(HANDLE h, const std::string& path, Stat* s) {
   s->mode = ModeOf(path, directory);
   if (!directory && (i.dwFileAttributes & FILE_ATTRIBUTE_READONLY)) s->mode &= ~0222;
   if (!directory && (i.dwFileAttributes & FILE_ATTRIBUTE_SYSTEM)) s->mode = kFifo | (s->mode & 0777);
-  s->size = directory ? 4096 : static_cast<uint64_t>(i.nFileSizeHigh) << 32 | i.nFileSizeLow;
+  s->size = directory ? 4096 : SeenSize(h, static_cast<uint64_t>(i.nFileSizeHigh) << 32 | i.nFileSizeLow);
   s->blksize = 4096;
   s->blocks = (s->size + 511) / 512;
   s->mtime = UnixTime(i.ftLastWriteTime, &s->mtime_ns);
@@ -163,7 +230,12 @@ class HostFile : public File {
   int64_t Read(void* data, uint64_t size, int64_t offset) override {
     Lock lock(&lock_);
     DWORD n = 0;
-    OVERLAPPED o = At(offset < 0 ? position_ : offset);
+    const uint64_t at = offset < 0 ? position_ : offset;
+    OVERLAPPED o = At(at);
+    if (g_cut_count != 0) {
+      const uint64_t end = SeenSize(handle_, UINT64_MAX);
+      size = at >= end ? 0 : std::min(size, end - at);
+    }
     if (!ReadFile(handle_, data, Limit(size), &n, &o) && GetLastError() != ERROR_HANDLE_EOF) {
       return LastError();
     }
@@ -175,13 +247,20 @@ class HostFile : public File {
     if (flags & kAppend) {
       LARGE_INTEGER end;
       GetFileSizeEx(handle_, &end);
-      position_ = end.QuadPart;
+      position_ = SeenSize(handle_, end.QuadPart);
       offset = -1;
     }
     DWORD n = 0;
-    OVERLAPPED o = At(offset < 0 ? position_ : offset);
+    const uint64_t at = offset < 0 ? position_ : offset;
+    OVERLAPPED o = At(at);
     if (!WriteFile(handle_, data, Limit(size), &n, &o)) {
       return GetLastError() == ERROR_ACCESS_DENIED ? -kEBADF : LastError();
+    }
+    if (g_cut_count != 0) {
+      const uint64_t id = FileId(handle_);
+      Lock cuts(&g_cuts_lock);
+      const auto it = g_cuts.find(id);
+      if (it != g_cuts.end()) it->second.size = std::max(it->second.size, at + n);
     }
     if (offset < 0) position_ += n;
     return n;
@@ -191,6 +270,7 @@ class HostFile : public File {
     int64_t base = whence == 1 ? position_ : 0;
     LARGE_INTEGER end;
     if (!GetFileSizeEx(handle_, &end)) return LastError();
+    end.QuadPart = SeenSize(handle_, end.QuadPart);
     if (whence == 2) base = end.QuadPart;
     if (whence == 3 || whence == 4) {  // SEEK_DATA, SEEK_HOLE: no holes
       if (offset >= end.QuadPart) return -6;
@@ -200,14 +280,7 @@ class HostFile : public File {
     return position_ = base + offset;
   }
   int64_t GetStat(Stat* out) override { return StatHandle(handle_, path, out); }
-  int64_t Truncate(uint64_t size) override {
-    FILE_END_OF_FILE_INFO info;
-    info.EndOfFile.QuadPart = size;
-    if (!SetFileInformationByHandle(handle_, FileEndOfFileInfo, &info, sizeof info)) {
-      return LastError();
-    }
-    return 0;
-  }
+  int64_t Truncate(uint64_t size) override { return CutFile(handle_, size); }
 
  private:
   static DWORD Limit(uint64_t size) { return static_cast<DWORD>(std::min<uint64_t>(size, 1 << 30)); }
@@ -420,7 +493,10 @@ class PipeEnd : public File {
   int64_t Write(const void* data, uint64_t size, int64_t) override {
     if (!writes_) return -kEBADF;
     Lock lock(&d_->lock);
-    while (d_->bytes.size() >= 65536 && d_->ends[0] != 0) {
+    // (Its reader may be the parent, which goes on only after this child.)
+    const Thread* me = CurrentThread();
+    const size_t most = me && me->child ? 256 << 20 : 65536;
+    while (d_->bytes.size() >= most && d_->ends[0] != 0) {
       if (flags & kNonBlock) return -kEAGAIN;
       SleepConditionVariableSRW(&d_->changed, &d_->lock, INFINITE, 0);
     }
@@ -913,6 +989,21 @@ FileRef OpenDevice(const std::string& path) {
 }  // namespace
 
 int64_t File::Seek(int64_t, int) { return -kESPIPE; }
+bool CutsLeft() { return g_cut_count != 0; }
+
+void TryCuts() {
+  Lock lock(&g_cuts_lock);
+  for (auto it = g_cuts.begin(); it != g_cuts.end();) {
+    if (!SetEnd(it->second.handle, it->second.size) && GetLastError() == ERROR_USER_MAPPED_FILE) {
+      ++it;
+      continue;
+    }
+    CloseHandle(it->second.handle);
+    it = g_cuts.erase(it);
+    g_cut_count--;
+  }
+}
+
 int64_t File::Truncate(uint64_t) { return -kEINVAL; }
 int64_t File::ReadDir(void*, uint64_t) { return -kENOTDIR; }
 int64_t StatSpecial(uint32_t mode, Stat* s) {
@@ -1023,7 +1114,7 @@ std::vector<Descriptor>& Fds() {
 
 void* CopyFds() {
   Lock lock(&g_lock);
-  g_child_fds = new ChildFds{g_fds, CurrentThread(), g_child_fds};
+  g_child_fds = new ChildFds{Fds(), CurrentThread(), g_child_fds};
   return g_child_fds;
 }
 

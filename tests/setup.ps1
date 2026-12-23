@@ -4,8 +4,8 @@
 # Installs the engine as a person gets it, from an image of Google that is here
 # already, compares the Android folder with the one made on Linux, opens the
 # phone, installs an APK file with it, and removes everything.
-#   setup.ps1 <Setup.exe> <system.img> <root.tar.gz of Linux> <an app.apk> <where to put pictures>
-param([string]$Setup, [string]$Image, [string]$Packed, [string]$Apk, [string]$Out)
+#   setup.ps1 <Setup.exe> <system.img> <root.tar.gz of Linux> <an app.apk> <where to put pictures> <an app for ARM64.apk>
+param([string]$Setup, [string]$Image, [string]$Packed, [string]$Apk, [string]$Out, [string]$Arm)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 . "$PSScriptRoot/windows.ps1"
@@ -98,6 +98,15 @@ Save (Wait-Quiet $w) 'installed'; Show 'installed'
 $apps = @(Get-ChildItem "$folder/root/data/app" -Directory -ErrorAction Ignore | ForEach-Object Name)
 Check 'the app is installed' ($apps.Count -gt 0) "$apps"
 Get-Process android-run -ErrorAction Ignore | ForEach-Object { [void]$_.CloseMainWindow() }; Start-Sleep 5
+
+# An app that has code only for ARM64.
+$boot = (Get-Content "$folder/root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
+Copy-Item $Arm "$folder/root/data/arm.apk"
+$said = & "$folder/android-run.exe" "$folder/root" /apex/com.android.art/bin/dalvikvm64 "-Xbootclasspath:$boot" "-Xbootclasspath-locations:$boot" '-Xusejit:false' `
+  '-XX:NativeBridge=libengine_bridge.so' '-Xforce-nb-testing' '-Ximage:/data/boot/boot.art' '-Xmx512m' engine.Main --software /data/arm.apk wait=12000 quit 2>&1 | Out-String
+Check 'an app for ARM64 runs' ($said -match '(?m)^ARM64 (\d+) passed, 0 failed') "$($Matches[0])"
+if ($said -notmatch '(?m)^ARM64 \d+ passed, 0 failed') { $said }
+Remove-Item "$folder/root/data/arm.apk"
 
 # Again over it: what apps keep stays.
 $code = Run-Setup '/quiet', "/folder:$folder"; $said

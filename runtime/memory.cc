@@ -450,9 +450,84 @@ int64_t Map(uint64_t hint, uint64_t size, int prot, int flags, File* file, uint6
   return at;
 }
 
+// ---------------------------------------------------------------- fork
+// The thread of the parent plays its child in the same memory, and afterwards all
+// is as it was: what could be written is kept here meanwhile.
+struct MemoryCopy {
+  struct Part {
+    uint64_t start, end;
+    int prot;
+    std::unique_ptr<uint8_t[]> data;
+  };
+  std::vector<Part> parts;
+  std::vector<Zone> all;  // what was mapped; empty if only the stack is kept
+  MemoryCopy* outer;      // of a child that has a child
+};
+namespace {
+MemoryCopy* g_copy;
+
+bool Had(const MemoryCopy& c, uint64_t start, uint64_t end) {
+  return std::any_of(c.all.begin(), c.all.end(), [&](const Zone& z) { return z.start < end && start < z.end; });
+}
+}  // namespace
+
+MemoryCopy* SaveMemory(uint64_t stack, bool whole) {
+  constexpr uint64_t kMost = 1ull << 30;
+  auto c = std::make_unique<MemoryCopy>();
+  uint64_t sum = 0;
+  const auto keep = [&](uint64_t start, uint64_t end, int prot) {
+    if ((sum += end - start) > kMost) return;
+    MemoryCopy::Part p{start, end, prot, std::unique_ptr<uint8_t[]>(new uint8_t[end - start])};
+    memcpy(p.data.get(), Pointer(start), end - start);
+    c->parts.push_back(std::move(p));
+  };
+  Lock lock(&g_lock);
+  if (!whole) {  // other threads go on, so only what is of this one
+    const auto it = Find(stack);
+    if (it == g_map.end()) return nullptr;
+    // (128 bytes below the pointer are the program's too)
+    ForEachPart(std::max(it->first, stack - 128), it->second.end, [&](uint64_t a, uint64_t b, bool committed) {
+      if (committed && (it->second.prot & kProtWrite)) keep(a, b, it->second.prot);
+    });
+    return sum > kMost ? nullptr : c.release();
+  }
+  for (const auto& [start, m] : g_map) {
+    c->all.push_back({start, m.end});
+    // (Shared memory is shared with a child too.)
+    if (m.engine || m.view != 0 || m.section || !(m.prot & kProtWrite)) continue;
+    ForEachPart(start, m.end, [&](uint64_t a, uint64_t b, bool committed) {
+      if (committed) keep(a, b, m.prot);
+    });
+  }
+  if (sum > kMost) return nullptr;
+  c->outer = g_copy;
+  return g_copy = c.release();
+}
+
+void LoadMemory(MemoryCopy* c) {
+  Lock lock(&g_lock);
+  if (!c->all.empty()) {
+    g_copy = c->outer;
+    std::vector<Zone> fresh;
+    for (const auto& [start, m] : g_map) {
+      if (!m.engine && !Had(*c, start, m.end)) fresh.push_back({start, m.end});
+    }
+    for (const Zone& z : fresh) Remove(z.start, z.end);
+  }
+  for (const MemoryCopy::Part& p : c->parts) {
+    if (!Commit(p.start, p.end, p.prot)) Die("no memory for %llx-%llx after a fork", p.start, p.end);
+    SetProt(p.start, p.end, kProtRead | kProtWrite);
+    memcpy(Pointer(p.start), p.data.get(), p.end - p.start);
+    SetProt(p.start, p.end, p.prot);
+    for (auto it = g_map.lower_bound(p.start); it != g_map.end() && it->second.end <= p.end; ++it) it->second.prot = p.prot;
+  }
+  delete c;
+}
+
 int64_t Unmap(uint64_t address, uint64_t size) {
   if ((address & (kPage - 1)) || size == 0) return -kEINVAL;
   Lock lock(&g_lock);
+  if (g_copy && Had(*g_copy, address, address + PageUp(size))) return 0;  // the parent has it still
   if (!ZoneOf(address, address + PageUp(size)) && Find(address) == g_map.end()) return 0;
   Remove(address, address + PageUp(size));
   return 0;
@@ -711,6 +786,19 @@ uint64_t SharedKey(uint64_t address) {
   if (it == g_map.end() || it->second.identity == 0) return address;
   const uint64_t place = address - it->first + it->second.offset;
   return 1ull << 63 | ((it->second.identity * 0x9E3779B97F4A7C15ull) ^ place);
+}
+
+volatile bool g_ending;
+
+void EndViews() {
+  g_ending = true;  // (other threads may still run: see OnException)
+  Lock lock(&g_lock);
+  uint64_t last = 0;
+  for (auto& [start, m] : g_map) {
+    if (m.view != 0 && m.view != last) UnmapViewOfFile(Pointer(m.view));
+    last = m.view;
+    m.section.reset();
+  }
 }
 
 std::string MemoryMaps() {

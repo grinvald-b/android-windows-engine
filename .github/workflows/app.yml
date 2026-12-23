@@ -1,8 +1,7 @@
 name: app
 on:
   push:
-    branches-ignore: [arm64]  # (arm64.yml, until it is merged)
-    paths: ['setup/**', 'framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/*.ps1', 'tests/*_apps.txt', 'tests/home.txt', 'tests/checks/**', 'tests/speed/**', 'tests/apart/**', 'home/**', 'browser/**', 'devices/**', 'compat/utf8.*', '.github/workflows/app.yml']
+    paths: ['setup/**', 'framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/*.ps1', 'tests/*_apps.txt', 'tests/home.txt', 'tests/checks/**', 'tests/speed/**', 'tests/apart/**', 'tests/arm/**', 'home/**', 'browser/**', 'devices/**', 'compat/utf8.*', '.github/workflows/app.yml']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -104,6 +103,8 @@ jobs:
           bash tests/app/build.sh overlay/data/checks.apk tests/checks
           bash tests/app/build.sh overlay/data/speed.apk tests/speed
           bash tests/app/build.sh overlay/data/apart.apk tests/apart
+          bash tests/arm/build.sh overlay/data/arm.apk
+          bash tools/fetch_translator.sh overlay
           bash tests/make_installs.sh overlay/data/installs
       - uses: actions/upload-artifact@v7
         with: {name: overlay, path: overlay, retention-days: 1}
@@ -294,7 +295,7 @@ jobs:
           Get-ChildItem "$env:ANDROID_HOME/system-images/android-37.0/default/x86_64"
       - name: Test
         shell: pwsh
-        run: ./tests/setup.ps1 built/Setup.exe "$env:ANDROID_HOME/system-images/android-37.0/default/x86_64/system.img" packed/root.tar.gz overlay/data/hello.apk pictures/setup
+        run: ./tests/setup.ps1 built/Setup.exe "$env:ANDROID_HOME/system-images/android-37.0/default/x86_64/system.img" packed/root.tar.gz overlay/data/hello.apk pictures/setup overlay/data/arm.apk
       - uses: actions/upload-artifact@v7
         if: success() || failure()
         with: {name: pictures-setup, path: pictures, retention-days: 14}

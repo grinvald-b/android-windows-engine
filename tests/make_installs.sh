@@ -10,7 +10,7 @@ KEY=$tmp/one build 1
 VERSION=2 KEY=$tmp/one build 2
 VERSION=3 KEY=$tmp/two build other
 VERSION=3 UNSIGNED=1 build unsigned
-mkdir -p "$tmp/add/lib/arm64-v8a"; head -c 5000 /dev/urandom > "$tmp/add/lib/arm64-v8a/libphone.so"
+mkdir -p "$tmp/add/lib/armeabi-v7a"; head -c 5000 /dev/urandom > "$tmp/add/lib/armeabi-v7a/libphone.so"
 VERSION=3 KEY=$tmp/one ADD=$tmp/add build arm
 VERSION=3 KEY=$tmp/one build 3
 size=$(stat -c %s "$out/3.apk")

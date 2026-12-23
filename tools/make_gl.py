@@ -16,7 +16,8 @@ HEADERS = ['GLES/gl.h', 'GLES/glext.h', 'GLES3/gl32.h', 'GLES2/gl2ext.h']
 OWN = {'glGetString', 'glDebugMessageCallback', 'glDebugMessageCallbackKHR', 'glEGLImageTargetTexture2DOES',
        'glEGLImageTargetRenderbufferStorageOES', 'glEGLImageTargetTexStorageEXT', 'glEGLImageTargetTextureStorageEXT',
        'glFramebufferTexture2D', 'glTexSubImage2D', 'glTexImage2D', 'glClientWaitSync',
-       'glGetIntegerv', 'glGetStringi', 'glCompressedTexImage2D', 'glCompressedTexSubImage2D'}
+       'glGetIntegerv', 'glGetStringi', 'glCompressedTexImage2D', 'glCompressedTexSubImage2D',
+       'glDrawArrays', 'glDrawElements'}
 
 
 def main():

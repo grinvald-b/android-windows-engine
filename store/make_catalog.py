@@ -5,8 +5,8 @@
   make_catalog.py <output folder>
 
 Only apps that can run here are in it: those without native code, or with code
-for x86-64.  The list is small and simple to read, so that the store opens at
-once: catalog.txt.gz has one app in a line, with tabs between the fields that
+for x86-64, or for ARM64, which is translated.  The list is small and simple to
+read, so that the store opens at once: catalog.txt.gz has one app in a line, with tabs between the fields that
 FIELDS names.  Every APK has its SHA-256, which the store checks.
 """
 import gzip
@@ -98,14 +98,21 @@ def make_rows(out, repo, index, own):
         if own and name not in own:
             continue
         meta = package["metadata"]
-        best = None
+        best = other = None  # one that runs as it is, and one that is translated
         for version in package["versions"].values():
             manifest = version["manifest"]
             native = manifest.get("nativecode")
-            if native and "x86_64" not in native or "releaseChannels" in version and version["releaseChannels"]:
+            if version.get("releaseChannels"):
                 continue
-            if best is None or manifest["versionCode"] > best["manifest"]["versionCode"]:
-                best = version
+            if not native or "x86_64" in native:
+                if best is None or manifest["versionCode"] > best["manifest"]["versionCode"]:
+                    best = version
+            elif "arm64-v8a" in native:
+                if other is None or manifest["versionCode"] > other["manifest"]["versionCode"]:
+                    other = version
+        # (Some have stopped making it for x86-64: half a year later the new one is better.)
+        if other and (best is None or other.get("added", 0) - best.get("added", 0) > 180 * 86400 * 1000):
+            best = other
         if best is None:
             continue
         manifest, file = best["manifest"], best["file"]

@@ -4,8 +4,13 @@
 // Programs that a program starts.  vfork gives the child the memory and the
 // thread of its parent until it runs another program, so it can be done here:
 // the thread plays the child, with a file table of its own.  At exec, another
-// android-run.exe starts, and the thread is the parent again.  A real fork,
-// with a copy of the memory, does not exist.
+// android-run.exe starts, and the thread is the parent again.
+//
+// fork is the same, only that the memory is afterwards as it was before.  So the
+// parent waits until its child runs a program or ends.  Shells work with that;
+// a child that goes on for long beside its parent does not.  In a program with
+// more threads, where a child may hardly do anything but run a program, only the
+// stack is brought back, for the others go on.
 #include "engine.h"
 
 #include <string.h>
@@ -19,6 +24,9 @@ struct Child {
   uint64_t fs_base, gs_base, signal_mask;
   std::string cwd;
   void* fds;
+  MemoryCopy* memory;
+  void* actions;
+  Child* outer;  // it is itself a child of one
 };
 
 namespace {
@@ -28,6 +36,7 @@ struct Started {
   HANDLE process = nullptr;
   bool ended = false;
   int status = 0;
+  const Child* parent = nullptr;  // who can wait for it
 };
 std::map<int, Started> g_started;
 std::atomic<int> g_never = 0x40000000;  // numbers for children that ran no program
@@ -36,8 +45,21 @@ constexpr int kECHILD = 10, kENOEXEC = 8, kE2BIG = 7;
 
 int64_t BackToParent(Thread* t, int64_t result) {
   Child* c = t->child;
-  t->child = nullptr;
+  t->child = c->outer;
   DropFds(c->fds);
+  if (c->memory) LoadMemory(c->memory);
+  if (c->actions) DropActions(c->actions);
+  {  // nobody waits for its children any more
+    Lock lock(&g_lock);
+    for (auto it = g_started.begin(); it != g_started.end();) {
+      if (it->second.parent != c) {
+        ++it;
+        continue;
+      }
+      if (it->second.process) CloseHandle(it->second.process);
+      it = g_started.erase(it);
+    }
+  }
   t->r = c->regs;
   memcpy(t->fx, c->fx, sizeof t->fx);
   SetFsBase(t, c->fs_base);
@@ -111,7 +133,7 @@ struct Watched {
 
 DWORD WINAPI Watch(void* argument) {
   Watched* w = static_cast<Watched*>(argument);
-  WaitForSingleObject(w->process, INFINITE);
+  WaitForSingleObject(w->process, INFINITE);  // (a handle of its own)
   // All that it said is there before its end is.
   for (HANDLE pump : w->pumps) {
     WaitForSingleObject(pump, 2000);
@@ -121,10 +143,13 @@ DWORD WINAPI Watch(void* argument) {
   GetExitCodeProcess(w->process, &code);
   {
     Lock lock(&g_lock);
-    Started& s = g_started[w->pid];
-    s.ended = true;
-    s.status = static_cast<int>(code & 0xFF) << 8;
+    const auto it = g_started.find(w->pid);
+    if (it != g_started.end()) {
+      it->second.ended = true;
+      it->second.status = static_cast<int>(code & 0xFF) << 8;
+    }
   }
+  CloseHandle(w->process);
   FileChanged();
   delete w;
   return 0;
@@ -164,7 +189,7 @@ bool WriteTask(const std::vector<std::string>& all, std::wstring* name) {
 }
 
 int64_t Start(std::string program, std::vector<std::string> words, std::vector<std::string> environment,
-              int* pid) {
+              const Child* parent, int* pid) {
   // Which program it is, also for scripts.
   for (int depth = 0;; depth++) {
     Stat s;
@@ -289,20 +314,22 @@ int64_t Start(std::string program, std::vector<std::string> words, std::vector<s
   *pid = static_cast<int>(made.dwProcessId);
   {
     Lock lock(&g_lock);
-    g_started[*pid] = {made.hProcess};
+    g_started[*pid] = {made.hProcess, false, 0, parent};
   }
-  CloseHandle(CreateThread(nullptr, 0, Watch, new Watched{*pid, made.hProcess, threads}, 0, nullptr));
+  HANDLE watched = nullptr;
+  DuplicateHandle(GetCurrentProcess(), made.hProcess, GetCurrentProcess(), &watched, 0, FALSE, DUPLICATE_SAME_ACCESS);
+  CloseHandle(CreateThread(nullptr, 0, Watch, new Watched{*pid, watched, threads}, 0, nullptr));
   ResumeThread(made.hThread);
   CloseHandle(made.hThread);
   return 0;
 }
 
 // The child that has ended (or 0), and whether there is any to wait for.
-int Ended(int wanted, bool keep, int* status, bool* any) {
+int Ended(const Child* parent, int wanted, bool keep, int* status, bool* any) {
   Lock lock(&g_lock);
   *any = false;
   for (auto it = g_started.begin(); it != g_started.end(); ++it) {
-    if (wanted > 0 && it->first != wanted) continue;
+    if (it->second.parent != parent || (wanted > 0 && it->first != wanted)) continue;
     *any = true;
     if (!it->second.ended) continue;
     const int pid = it->first;
@@ -320,7 +347,7 @@ int64_t Await(Thread* t, int wanted, int options, int* status) {
   for (;;) {
     const uint32_t seen = FileChanges();
     bool any;
-    if (int pid = Ended(wanted, options & 0x01000000, status, &any)) return pid;
+    if (int pid = Ended(t->child, wanted, options & 0x01000000, status, &any)) return pid;
     if (!any) return -kECHILD;
     if (options & 1) return 0;  // WNOHANG
     if (t->pending & ~t->signal_mask) return -kEINTR;
@@ -330,9 +357,13 @@ int64_t Await(Thread* t, int wanted, int options, int* status) {
 
 }  // namespace
 
-int64_t StartChild(Thread* t, uint64_t stack) {
-  if (t->child) return -kEAGAIN;
+int64_t StartChild(Thread* t, uint64_t stack, bool fork) {
+  MemoryCopy* memory = nullptr;
+  if (fork && !(memory = SaveMemory(t->r.rsp, ThreadIds().size() == 1))) return -kENOMEM;
   Child* c = new Child;
+  c->memory = memory;
+  c->actions = fork ? CopyActions() : nullptr;
+  c->outer = t->child;
   c->regs = t->r;
   memcpy(c->fx, t->fx, sizeof c->fx);
   c->fs_base = t->fs_base;
@@ -352,6 +383,7 @@ int64_t EndChild(Thread* t, int code) {
     Started s;
     s.ended = true;
     s.status = (code & 0xFF) << 8;
+    s.parent = t->child->outer;
     g_started[pid] = s;
   }
   return BackToParent(t, pid);
@@ -361,7 +393,7 @@ int64_t Execute(Thread* t, const std::string& program, uint64_t words_at, uint64
   std::vector<std::string> words, environment;
   if (!ReadList(words_at, &words) || !ReadList(environment_at, &environment)) return -kEFAULT;
   int pid;
-  if (int64_t e = Start(program, words, environment, &pid)) return e;
+  if (int64_t e = Start(program, words, environment, t->child ? t->child->outer : nullptr, &pid)) return e;
   if (t->child) return BackToParent(t, pid);
   // The program becomes another one.
   int status = 0;

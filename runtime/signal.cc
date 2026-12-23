@@ -26,6 +26,9 @@ enum { kSigIll = 4, kSigTrap = 5, kSigAbrt = 6, kSigBus = 7, kSigFpe = 8, kSigKi
 
 SRWLOCK g_lock = SRWLOCK_INIT;
 Action g_actions[65];
+struct Actions {
+  Action all[65];
+};
 
 struct SignalContext {
   uint64_t r8, r9, r10, r11, r12, r13, r14, r15, rdi, rsi, rbp, rbx, rdx, rax, rcx, rsp, rip, flags;
@@ -216,6 +219,7 @@ void ToContext(const Thread* t, CONTEXT* c) {
 }
 
 LONG CALLBACK OnException(EXCEPTION_POINTERS* e) {
+  if (g_ending) Sleep(INFINITE);
   Thread* t = CurrentThread();
   const EXCEPTION_RECORD* x = e->ExceptionRecord;
   CONTEXT* c = e->ContextRecord;
@@ -422,6 +426,22 @@ int64_t SigAction(int signal, uint64_t action, uint64_t old) {
   }
   if (old != 0 && !WriteGuest(old, before)) return -kEFAULT;
   return 0;
+}
+
+void* CopyActions() {
+  Lock lock(&g_lock);
+  Actions* copy = new Actions;
+  memcpy(copy->all, g_actions, sizeof g_actions);
+  return copy;
+}
+
+void DropActions(void* copy) {
+  Actions* old = static_cast<Actions*>(copy);
+  {
+    Lock lock(&g_lock);
+    memcpy(g_actions, old->all, sizeof g_actions);
+  }
+  delete old;
 }
 
 int64_t SigReturn(Thread* t) {

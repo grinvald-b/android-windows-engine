@@ -328,7 +328,11 @@ int64_t Dispatch(Thread* t) {
       }
       return Map(a, b, static_cast<int>(c), static_cast<int>(d), file.get(), f);
     case 10: return Protect(a, b, static_cast<int>(c));
-    case 11: return Unmap(a, b);
+    case 11: {
+      const int64_t result = Unmap(a, b);
+      if (CutsLeft()) TryCuts();
+      return result;
+    }
     case 12: return 0;  // brk: not used by Android's allocator
     case 13: return SigAction(fd, b, c);
     case 14: {
@@ -395,6 +399,7 @@ int64_t Dispatch(Thread* t) {
     case 51: case 52: case 53: case 54: case 55: case 288: case 299: case 307:
       return SocketCall(static_cast<int>(r.rax), a, b, c, d, e, f);
     case 56: return Clone(t, a, b, c, d, e);
+    case 57: return StartChild(t, 0, true);
     case 58: return StartChild(t, 0);
     case 59: return ReadString(a, &path) ? Execute(t, path, b, c) : -kEFAULT;
     case 60:

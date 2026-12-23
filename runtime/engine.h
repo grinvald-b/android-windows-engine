@@ -130,6 +130,8 @@ void CommitMapping(uint64_t address);
 bool Usable(uint64_t address, uint64_t size, int access);
 bool IsGuest(uint64_t address);
 bool IsMapped(uint64_t address, uint64_t size);  // all of it
+void EndViews();  // of files, when the program ends
+extern volatile bool g_ending;
 std::string MemoryMaps();
 uint64_t SharedKey(uint64_t address);              // for futexes that are not private
 std::string Describe(uint64_t address);  // "libc.so+0x1234"
@@ -224,6 +226,8 @@ class File {
 using FileRef = std::shared_ptr<File>;
 
 void FilesInit(const std::wstring& root);
+bool CutsLeft();  // files that could not be cut yet, because they are mapped
+void TryCuts();
 int AddFile(FileRef file, bool close_on_exec, int lowest = 0);
 FileRef GetFile(int fd);
 int64_t CloseFile(int fd);
@@ -254,6 +258,11 @@ FileRef NewEventFd(uint64_t value, bool semaphore);
 FileRef NewTimer(int clock);
 int64_t SetTimer(File* timer, bool absolute, const uint64_t* wanted);  // {every, first} in nanoseconds
 int64_t GetTimer(File* timer, uint64_t* left);
+// For a child in the memory of its parent: keeps what it could change, and brings it back.
+// whole: all of the memory, otherwise the stack from there.
+struct MemoryCopy;
+MemoryCopy* SaveMemory(uint64_t stack, bool whole);
+void LoadMemory(MemoryCopy* copy);
 void* CopyFds();  // the file table, for a child of this thread
 void DropFds(void* fds);
 FileRef NewMemoryFile(const std::string& name);
@@ -294,7 +303,9 @@ int64_t GetAttribute(int dir, const std::string& path, bool follow, const std::s
                      std::string* value);
 int64_t RemoveAttribute(int dir, const std::string& path, bool follow, const std::string& name);
 // ---------------------------------------------------------------- process.cc
-int64_t StartChild(Thread* t, uint64_t stack);
+int64_t StartChild(Thread* t, uint64_t stack, bool fork = false);
+void* CopyActions();  // signal.cc: what the program does at each signal
+void DropActions(void* copy);
 int64_t EndChild(Thread* t, int code);
 int64_t Execute(Thread* t, const std::string& program, uint64_t words, uint64_t environment);
 int64_t WaitChild(Thread* t, int pid, uint64_t status, int options);

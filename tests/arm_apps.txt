@@ -11,7 +11,7 @@ org.thunderdog.challegram shot explore=25
 org.koreader.launcher.fdroid shot explore=25
 org.linphone shot explore=25
 net.gcompris.full shot explore=25
-org.tuxpaint shot explore=25
+org.tuxpaint wait=45000 shot explore=25
 chat.simplex.app shot explore=25
 io.ente.photos.fdroid shot explore=25
 dev.jdtech.jellyfin shot explore=25

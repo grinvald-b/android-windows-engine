@@ -35,7 +35,7 @@ Check 'a newer version replaces it' ($code -eq 0 -and $two -ne $one -and $two -n
 Check 'and what it kept is still there' ((Get-Content "$kept/note.txt" -ErrorAction Ignore) -eq 'mine')
 $code = Wait-App (Start-App '/data/installs/1.apk', 'shot=/data/installs/3.png', 'quit')
 Check 'opening the old file opens the newer app' ($code -eq 0 -and (Get-Current) -eq $two) "exit $code"
-foreach ($case in @('other', 'another author'), @('unsigned', ''), @('changed', ''), @('half', ''), @('arm', 'arm64'), @('text', ''), @('empty', ''), @('none', '')) {
+foreach ($case in @('other', 'another author'), @('unsigned', ''), @('changed', ''), @('half', ''), @('arm', 'armeabi-v7a'), @('text', ''), @('empty', ''), @('none', '')) {
   $code = Wait-App (Start-App "/data/installs/$($case[0]).apk", 'quit')
   Check "refused: $($case[0])" ($code -eq 1 -and (Get-Current) -eq $two -and $said -match $case[1]) "exit $code, $(Get-Reason)"
 }

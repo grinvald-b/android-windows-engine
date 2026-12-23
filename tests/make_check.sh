@@ -9,4 +9,5 @@ bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 lib=$(ls -d "$ANDROID_HOME"/platforms/android-*/android.jar | sort -V | tail -1)
 javac -nowarn -encoding UTF-8 --release 11 -d "$tmp" "$here"/java/{Hello,Check,Network}.java
 "$bt/d8" --release --min-api 26 --lib "$lib" --output "$tmp" "$tmp"/*.class
+cp "$here/fork.sh" "$(dirname "$out")/"
 rm -f "$out"; (cd "$tmp" && zip -q "$out" classes.dex); rm -rf "$tmp"

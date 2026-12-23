@@ -170,6 +170,7 @@ jobs:
             New-Item -ItemType File -Force "$($run[1])/data/system/arm64_first" | Out-Null
             Copy-Item tests/arm/sample.pdf "$(New-Item -ItemType Directory -Force "$($run[1])/data/apps")/"
             Copy-Item tests/arm/sample.pdf "$(New-Item -ItemType Directory -Force "$($run[1])/data/sent/test")/"
+            ./tests/look_app.ps1 real
             ./tests/more.ps1 @run mine.txt real pictures/arm -Twice -Lines 160 -Limit 240; $bad += $LASTEXITCODE
           }
           exit [int]($bad -ne 0)

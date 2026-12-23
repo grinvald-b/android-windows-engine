@@ -74,8 +74,9 @@ int64_t Clone(Thread* t, uint64_t flags, uint64_t stack, uint64_t parent_tid, ui
   constexpr uint64_t kVm = 0x100, kThread = 0x10000, kSetTls = 0x80000, kParentSetTid = 0x100000,
                      kChildClearTid = 0x200000, kChildSetTid = 0x1000000;
   if ((flags & 0x4100) == 0x4100 && !(flags & kThread)) return StartChild(t, stack);  // vfork
+  if ((flags & 0xFF) == 17 && !(flags & (kVm | kThread | 0x7C020000))) return StartChild(t, stack, true);  // fork
   if ((flags & (kVm | kThread)) != (kVm | kThread)) {
-    Log("new processes are not supported yet (clone flags %llx)", flags);
+    Log("such processes are not supported (clone flags %llx)", flags);
     return -kENOSYS;
   }
   if (!(flags & 0x400)) Crashed(t);  // files of its own: only the handler of crashes wants that
@@ -128,6 +129,10 @@ void ExitThisThread(Thread* t) {
 
 void ExitAll(int code) {
   ShellEnds();
+  if (CutsLeft()) {
+    EndViews();
+    TryCuts();
+  }
   TerminateProcess(GetCurrentProcess(), code);
   for (;;) Sleep(INFINITE);
 }

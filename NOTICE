@@ -17,6 +17,14 @@ The graphics of android-run.exe come from ANGLE (BSD 3-Clause), taken by
 tools/fetch_angle.sh from a release of Electron (MIT) together with its list of
 licenses.
 
+The translator of ARM64 code comes from Digitalis (Apache License 2.0), which adds
+ARM64 to Berberis of the Android Open Source Project; tools/fetch_translator.sh
+takes a pinned release of it from github.com/DigitalisX64/digitalis_prebuilts,
+and the branch "translator" builds the same from its sources.  With it come
+libraries of the Android Open Source Project for ARM64: Bionic (BSD licenses),
+ICU (Unicode License), BoringSSL (Apache License 2.0, ISC), SQLite (public
+domain), zlib, and compiler-rt (Apache 2.0 with LLVM exceptions).
+
 android-run.exe holds no Android code.  The Android folder that it runs is made
 on the build machine from Google's SDK package system-images;android-37.0;default
 (AOSP).  It is used for tests only, and is neither in this repository nor
