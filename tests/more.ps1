@@ -5,8 +5,8 @@
 # its pictures as base64 (for a log).  Lines are as in more_apps.txt; "known=<pattern>"
 # is an end that is not the engine's fault, or a gap that the README tells about.
 #   more.ps1 <android-run.exe> <Android folder> <list> <folder with APKs> <where to put pictures> [-Part 2/4] [-Limit s]
-# -At 1 is for a list with the same app more than once, which on a phone too is open once.
-param([string]$Exe, [string]$Root, [string]$List, [string]$Apks, [string]$Out, [string]$Part = '1/1', [int]$Limit = 150, [int]$Lines = 45, [int]$At = 2)
+# -Together 1 is for a list with the same app more than once, which on a phone too is open once.
+param([string]$Exe, [string]$Root, [string]$List, [string]$Apks, [string]$Out, [string]$Part = '1/1', [int]$Limit = 150, [int]$Lines = 45, [int]$Together = 2)
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $Exe = Resolve-Path $Exe; $Root = Resolve-Path $Root
 New-Item -ItemType Directory -Force $Out, $Apks, "$Root/data/apps", "$Root/data/system" | Out-Null
@@ -15,7 +15,7 @@ $boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/sy
 $which, $of = $Part -split '/' | ForEach-Object { [int]$_ }
 $at = 0
 $mine = Get-Content $List -Encoding utf8 | Where-Object { $_.Trim() } | Where-Object { $at++; ($at - $which) % $of -eq 0 }
-$results = $mine | ForEach-Object -ThrottleLimit $At -Parallel {
+$results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $app, $steps = $_.Trim() -split '\s+'
   $known = @($steps | Where-Object { $_ -like 'known=*' }) -replace '^known='
   $steps = @($steps | Where-Object { $_ -notlike 'known=*' })

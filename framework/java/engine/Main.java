@@ -122,6 +122,7 @@ public final class Main {
         Services.add("android.app.IUriGrantsManager", new Documents.Grants(app.app.packageName));
         Services.add("android.os.IThermalService", new Device.Thermal());
         Services.add("android.os.IPowerManager", new Device.Power());
+        Services.add("android.os.IDeviceIdentifiersPolicyService", new Device.Number());
         Services.add("android.net.INetworkStatsService", new Device.Traffic());
         Services.add("android.content.IClipboard", new Clipboard());
         Services.add("android.hardware.input.IInputManager", new Inputs());

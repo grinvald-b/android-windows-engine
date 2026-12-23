@@ -50,10 +50,12 @@ final class Explore {
     private final long mEnd;
     private final Runnable mDone;
     private int mCount, mPictureCount, mBack;
+    static boolean sWorks;
 
     /** @param how seconds, and where to put pictures: "30:/data/apps/name-x" */
     static void run(String how, Runnable done) {
         String[] parts = how.split(":", 2);
+        sWorks = true;
         new Explore(Integer.parseInt(parts[0]), parts.length > 1 ? parts[1] : null, done).step();
     }
 
@@ -66,6 +68,7 @@ final class Explore {
     private void step() {
         if (SystemClock.uptimeMillis() > mEnd) {
             System.out.println("explored: " + mCount + " touches, " + mTouched.size() + " things, " + mScreens.size() + " screens");
+            sWorks = false;
             mDone.run();
             return;
         }

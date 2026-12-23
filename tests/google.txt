@@ -1,4 +1,4 @@
-com.google.android.gms:login intent=intent:#Intent;component=com.google.android.gms/org.microg.gms.auth.login.LoginActivity;end wait=3000 shot wait=22000 shot
+com.google.android.gms:login intent=intent:#Intent;component=com.google.android.gms/org.microg.gms.auth.login.LoginActivity;end wait=3000 shot tap=334,694 wait=25000 shot
 com.google.android.gms:settings wait=2000 shot explore=15
 engine.home:accounts intent=intent:#Intent;action=android.settings.SYNC_SETTINGS;component=engine.home/.SettingsActivity;end shot
 org.example.checks:google intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=google,accounts,service;end wait=30000 shot

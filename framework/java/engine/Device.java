@@ -40,6 +40,17 @@ final class Device {
         }
     }
 
+    /** No app learns the number of a phone. */
+    static final class Number {
+        String getSerial() {
+            return android.os.Build.UNKNOWN;
+        }
+
+        String getSerialForPackage(String app, String part) {
+            return android.os.Build.UNKNOWN;
+        }
+    }
+
     /** INetworkStatsService: how much each app used the network.  Windows counts that. */
     static final class Traffic {
         Object getRateLimitCacheConfig() throws ReflectiveOperationException {

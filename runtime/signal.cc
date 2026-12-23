@@ -6,6 +6,9 @@
 #include <immintrin.h>
 #include <string.h>
 
+#include <algorithm>
+#include <map>
+
 #include "engine.h"
 #include "x86.h"
 
@@ -343,8 +346,26 @@ void Crashed(Thread* t) {
   if (t->fault != 0) Fatal(t, t->fault, t->fault_address);
 }
 
+// Those that worked most since the last time first, and of the others only a little.
 void ShowThreads() {
+  static SRWLOCK lock_of = SRWLOCK_INIT;
+  static std::map<int, uint64_t> before;
+  Lock lock(&lock_of);
+  std::vector<std::pair<uint64_t, int>> all;
   for (int tid : ThreadIds()) {
+    uint64_t work = 0;
+    if (HANDLE h = OpenThread(THREAD_QUERY_INFORMATION, FALSE, tid)) {
+      FILETIME began, ended, kernel = {}, user = {};
+      GetThreadTimes(h, &began, &ended, &kernel, &user);
+      CloseHandle(h);
+      work = (static_cast<uint64_t>(user.dwHighDateTime) << 32 | user.dwLowDateTime) +
+             (static_cast<uint64_t>(kernel.dwHighDateTime) << 32 | kernel.dwLowDateTime);
+    }
+    all.push_back({work - before[tid], tid});
+    before[tid] = work;
+  }
+  std::sort(all.rbegin(), all.rend());
+  for (const auto& [worked, tid] : all) {
     Thread* t = FindThread(tid);
     if (t == nullptr) continue;
     const Thread::Call& c = t->calls[(t->call_count + 39) % 40];
@@ -366,9 +387,19 @@ void ShowThreads() {
       if (known && IsGuest(context.Rip)) {  // it runs
         Log("  now at %s%s", Describe(context.Rip).c_str(), Symbol(context.Rip).c_str());
         now.rsp = context.Rsp;
+      } else if (known) {
+        HMODULE module = nullptr;
+        wchar_t name[MAX_PATH] = L"";
+        if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                               reinterpret_cast<const wchar_t*>(context.Rip), &module)) {
+          GetModuleFileNameW(module, name, MAX_PATH);
+        }
+        const wchar_t* file = wcsrchr(name, L'\\');
+        Log("  now in %ls+%llx", file ? file + 1 : L"other code",
+            static_cast<unsigned long long>(context.Rip - reinterpret_cast<uint64_t>(module)));
       }
     }
-    Stack(now, 24);
+    Stack(now, worked > 100000 ? 24 : 7);  // (10 ms)
   }
 }
 

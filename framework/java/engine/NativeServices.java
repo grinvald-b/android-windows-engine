@@ -20,6 +20,7 @@ final class NativeServices extends android.os.IServiceManager.Stub {
             "media.audio_policy", new Sound.Policy(),
             "package_native", new Features(),
             "permission_checker", new Checker(),
+            "SurfaceFlingerAIDL", new Composer(),
             "activity", new Activity()));
 
     /**
@@ -75,6 +76,13 @@ final class NativeServices extends android.os.IServiceManager.Stub {
                     break;
             }
             return true;
+        }
+    }
+
+    /** Native code waits without an end for whoever puts the screen together.  Here nobody does that for it. */
+    private static final class Composer extends Binder {
+        Composer() {
+            attachInterface(null, "android.gui.ISurfaceComposer");
         }
     }
 

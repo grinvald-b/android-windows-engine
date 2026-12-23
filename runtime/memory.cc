@@ -535,10 +535,16 @@ bool IsGuest(uint64_t address) {
   return Find(address) != g_map.end();
 }
 
+// What is outside our ranges belongs to Windows, so it is taken too.  (ART would
+// otherwise try it again and again: dex2oat never came to an end.)
 bool IsMapped(uint64_t address, uint64_t size) {
   Lock lock(&g_lock);
   const uint64_t end = address + PageUp(size);
   while (address < end) {
+    if (address < 1ull << 32 && !ZoneOf(address, address + 1)) {
+      address += kPage;
+      continue;
+    }
     auto it = Find(address);
     if (it == g_map.end()) return false;
     address = it->second.end;

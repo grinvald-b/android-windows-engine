@@ -32,8 +32,8 @@ public static class W {
   [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr w);
   [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr p, IntPtr after, string c, string t);
   [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr w, out int p);
-  // A window of that process; others with that name are asked to close: Windows has messages of its own on a new machine.
-  public static IntPtr Own(string c, int process) { IntPtr w = IntPtr.Zero; while ((w = FindWindowEx(IntPtr.Zero, w, c, null)) != IntPtr.Zero) { int p; GetWindowThreadProcessId(w, out p); if (p == process && IsWindowVisible(w)) return w; if (IsWindowVisible(w)) PostMessage(w, 0x10, IntPtr.Zero, IntPtr.Zero); } return w; }
+  // A window of that process; other dialogs are asked to close: Windows has messages of its own on a new machine.
+  public static IntPtr Own(string c, int process) { IntPtr w = IntPtr.Zero; while ((w = FindWindowEx(IntPtr.Zero, w, c, null)) != IntPtr.Zero) { int p; GetWindowThreadProcessId(w, out p); if (p == process && IsWindowVisible(w)) return w; if (c[0] == '#' && IsWindowVisible(w)) PostMessage(w, 0x10, IntPtr.Zero, IntPtr.Zero); } return w; }
   [DllImport("dwmapi")] static extern int DwmGetWindowAttribute(IntPtr w, int a, out Rect r, int n);
   // How many pixels in a thousand are clearly different.  The card draws edges in another way than memory.
   public static double Far(byte[] a, byte[] b) { if (a.Length != b.Length) return 1000; long n = 0; for (int i = 0; i + 2 < a.Length; i += 3) if (Math.Abs(a[i] - b[i]) > 40 || Math.Abs(a[i + 1] - b[i + 1]) > 40 || Math.Abs(a[i + 2] - b[i + 2]) > 40) n++; return n * 3000.0 / a.Length; }

@@ -326,6 +326,10 @@ final class Activities {
             intent.setComponent(new ComponentName("engine.home", "engine.home.SettingsActivity"));
             found = mPackages.first(Packages.ACTIVITY, intent, type, 0);
         }
+        if (found != null && part == null && Intent.ACTION_VIEW.equals(action) && found.activityInfo.packageName.equals("engine.browser")
+                && "windows".equals(Store.get("global", "engine_links")) && intent.getData() != null && Shell.web(intent.getData())) {
+            return ActivityManager.START_SUCCESS;  // the person wants links there
+        }
         if (found == null) {
             if (intent.getData() != null && Shell.web(intent.getData())) return ActivityManager.START_SUCCESS;
             if (Pick.windows(intent)) return ActivityManager.START_SUCCESS;
@@ -599,7 +603,9 @@ final class Activities {
     void activityDestroyed(IBinder token) {
         mRecords.remove(find(token));
         if (mRecords.isEmpty()) Main.post(() -> {
-            if (mRecords.isEmpty() && !mAway && !away()) Activities.exit();
+            if (!mRecords.isEmpty() || mAway || away()) return;
+            if (Explore.sWorks) first();  // (the test goes on)
+            else Activities.exit();
         });
     }
 

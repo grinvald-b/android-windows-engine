@@ -58,6 +58,11 @@
   <string name="theme_dark">כהה</string>
   <string name="text_size">גודל הטקסט</string>
   <string name="text_example">כך ייראה הטקסט באפליקציות.</string>
+  <string name="links">פתיחת קישורים מאפליקציות</string>
+  <string name="links_here">בדפדפן של הטלפון</string>
+  <string name="links_windows">בדפדפן של Windows</string>
+  <string name="graphics">האצת גרפיקה</string>
+  <string name="graphics_note">ציור בעזרת כרטיס המסך. אפשר לכבות אם התמונה משובשת. חל על אפליקציות שייפתחו מעכשיו.</string>
   <string name="small">קטן</string>
   <string name="normal">רגיל</string>
   <string name="large">גדול</string>

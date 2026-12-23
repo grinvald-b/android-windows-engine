@@ -97,8 +97,19 @@ for address in {a[4][0] for a in socket.getaddrinfo(socket.gethostname(), None, 
         print("listens at", address, flush=True)
     except OSError as error:
         print(address, error, flush=True)
+# Whether this computer lets them hear anything: one question as a program for IPv4 asks, one as Android does.
+for family, to in ((socket.AF_INET, "224.0.0.251"), (socket.AF_INET6, "::ffff:224.0.0.251")):
+    try:
+        with socket.socket(family, socket.SOCK_DGRAM) as mouth:
+            if family == socket.AF_INET6:
+                mouth.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+            mouth.sendto(b"trial by " + family.name.encode(), (to, 5353))
+    except OSError as error:
+        print("trial", family.name, error, flush=True)
 while True:
     data, sender = ear.recvfrom(9000)
+    if data.startswith(b"trial"):
+        print(data.decode(), "is heard", flush=True)
     if b"_shelly" in data and sender[1] != 5353:
         print("mdns", sender[0], flush=True)
         ear.sendto(data[:2] + b"\x84\x00" + data[4:], sender)

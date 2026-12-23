@@ -58,6 +58,11 @@
   <string name="theme_dark">Dark</string>
   <string name="text_size">Text size</string>
   <string name="text_example">This is how text will look in apps.</string>
+  <string name="links">Links from apps open in</string>
+  <string name="links_here">The browser of the phone</string>
+  <string name="links_windows">The browser of Windows</string>
+  <string name="graphics">Graphics acceleration</string>
+  <string name="graphics_note">Draws with the graphics card. Turn it off if the picture is broken. For apps that you open from now on.</string>
   <string name="small">Small</string>
   <string name="normal">Normal</string>
   <string name="large">Large</string>

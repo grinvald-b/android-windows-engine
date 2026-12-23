@@ -204,6 +204,16 @@ public final class SettingsActivity extends Activity {
             line(card, Ui.item(this, Ui.tile(this, R.drawable.wifi, 0xFFF2A33A, 38), getText(R.string.devices),
                     getText(R.string.devices_note), null, v -> startActivity(devices)));
         }
+        mBody.addView(Ui.heading(this, getText(R.string.links)));
+        card = card();
+        boolean there = "windows".equals(Settings.Global.getString(getContentResolver(), "engine_links"));
+        choice(card, R.string.links_here, !there, () -> put("engine_links", "phone"));
+        choice(card, R.string.links_windows, there, () -> put("engine_links", "windows"));
+    }
+
+    private void put(String name, String value) {
+        Settings.Global.putString(getContentResolver(), name, value);
+        fill();
     }
 
     private void display() {
@@ -229,6 +239,10 @@ public final class SettingsActivity extends Activity {
                     getContentResolver(), Settings.System.FONT_SCALE, value));
         }
         note(getText(R.string.text_example));
+        card = card();
+        boolean fast = !"0".equals(Settings.Global.getString(getContentResolver(), "engine_graphics"));
+        line(card, Ui.item(this, Ui.tile(this, R.drawable.palette, 0xFF2A9BB5, 38), getText(R.string.graphics),
+                getText(R.string.graphics_note), toggle(fast), v -> put("engine_graphics", fast ? "0" : "1")));
     }
 
     private void sound() {

@@ -63,6 +63,10 @@ final class Desktop {
             int kind = in.getInt(), a = in.getInt(), b = in.getInt(), c = in.getInt(), d = in.getInt(),
                     e = in.getInt();
             long time = in.getLong();
+            if (Activities.sThis == null) {  // the app is not there yet
+                if (kind == CLOSE) Runtime.getRuntime().halt(0);
+                if (kind != SIZE && kind != FOCUS) continue;
+            }
             switch (kind) {
                 case SIZE:
                     boolean first = sWidth == 0;

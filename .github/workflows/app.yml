@@ -204,7 +204,7 @@ jobs:
             'home' {
               $fake = Start-Process python -ArgumentList '-u', 'tests/fake_devices.py', 'fake.txt' -PassThru -NoNewWindow
               Get-Content tests/home.txt | Where-Object { $_ -like 'engine.*' } | Out-File home.txt
-              ./tests/more.ps1 @run home.txt more pictures/home -Lines 120 -At 1; $bad += $LASTEXITCODE
+              ./tests/more.ps1 @run home.txt more pictures/home -Lines 120 -Together 1; $bad += $LASTEXITCODE
               $fake.Kill(); '==== what the devices heard'; Get-Content fake.txt | Select-Object -Unique
               foreach ($order in 'relay/0\?turn=', 'Switch.Set', 'Power', 'mdns', '10\.\S* .*/shelly') {
                 $heard = [bool](Select-String $order fake.txt -Quiet); if (-not $heard) { $bad++ }
@@ -217,9 +217,9 @@ jobs:
               # (The first ones install them.  The second has no screen of its own.)
               'com.google.android.gms wait=1 shot', 'com.android.vending wait=1', 'org.example.checks wait=1' | Out-File first.txt
               ./tests/more.ps1 @run first.txt more pictures/google
-              ./tests/more.ps1 @run tests/google.txt more pictures/google -Lines 90 -At 1; $bad += $LASTEXITCODE
+              ./tests/more.ps1 @run tests/google.txt more pictures/google -Lines 90 -Together 1; $bad += $LASTEXITCODE
             }
-            'web' { ./tests/more.ps1 @run tests/web.txt more pictures/web -At 1; $bad += $LASTEXITCODE }
+            'web' { ./tests/more.ps1 @run tests/web.txt more pictures/web -Together 1; $bad += $LASTEXITCODE }
             'more|chats' {
               $list = if ($env:WHAT -eq 'chats') { 'tests/official_apps.txt' } else { 'tests/more_apps.txt' }
               if ($env:WHAT -match '\d') { $part = $Matches[0] + '/6' } else { $part = '1/1' }
