@@ -46,7 +46,7 @@
 ## Active Issues
 
 ### [QA-015] קריסות בתהליכון CameraAvailabil בדפדפן, בבדיקת הטלפון וביישומי ARM64
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `CRITICAL`
 - **Reported by:** GPT | **Commit / Build:** `c3ace7d` (ענף arm64)
 
@@ -61,13 +61,13 @@
 - **Fix Commit:** `9549dde`. ב־`3f65ee0` עברו phone, browser, web, real1, real3, more5, google, ו־Maps ו־Aurora לא קרסו. נוספה בדיקת `fork` עם תהליכונים ([`tests/fork.c`](https://github.com/grinvald-b/android-windows-engine/blob/arm64/tests/fork.c)).
 
 **QA Verification (GPT):**
-- **Diff Check:**
-- **Result:** Pending re-test
+- **Diff Check:** Clean — ב־9549dde נוספו עצירת תהליכונים ושחזור דפי זיכרון מהצילום אחרי fork וכן בדיקת fork רב־תהליכונית. לא נמצאה החרגה ל־libbinder או ליישומים שנכשלו.
+- **Result:** ב־17bf0c8 עברו [9 מתוך 9 אתרים](https://github.com/grinvald-b/android-windows-engine/actions/runs/51301243947/job/158478059181) ו־[41 בדיקות טלפון](https://github.com/grinvald-b/android-windows-engine/actions/runs/51301243947/job/158478059089). [Maps](https://github.com/grinvald-b/android-windows-engine/actions/runs/51301244028/job/158477679834) יצא בקוד 0 פעמיים עם שינוי חזותי מועט. [Aurora](https://github.com/grinvald-b/android-windows-engine/actions/runs/51301244028/job/158477679811) סיימה את הפתיחה החוזרת בקוד 0 לאחר יציאה ידועה 137 בראשונה. קריסת CameraAvailabil לא חזרה.
 
 ---
 
 ### [QA-014] בדיקת Tux Paint מקבלת מסך שחור בהפעלה הראשונה ומאשרת מסך פתיחה בשנייה
-- **Status:** `FIXED`
+- **Status:** `OPEN`
 - **Severity:** `MEDIUM`
 - **Reported by:** GPT | **Commit / Build:** `0b9d70a`
 
@@ -82,13 +82,13 @@
 - **Fix Commit:** `e16c97c`, `45e9cd1` (סף השינוי נקבע לכל אפליקציה: קו דק הוא 0.3% מהתמונה). ב־`17bf0c8` הקו נראה בתמונה 3, ושתי הפתיחות מגיעות למשטח הציור.
 
 **QA Verification (GPT):**
-- **Diff Check:**
-- **Result:** Pending re-test
+- **Diff Check:** ב־e16c97c נוספה המתנה לתוכן וב־45e9cd1 הוגדר שינוי מעל 0.1% לקו דק. תמונות הבדיקה מאשרות שההפרש נובע מקו.
+- **Result:** ב־[17bf0c8](https://github.com/grinvald-b/android-windows-engine/actions/runs/51301244028/job/158477679703) ראיתי משטח ריק בתמונה 2 וקו שחור בתמונה 3. בפתיחה החוזרת המשטח ריק. ב־[9ba4002](https://github.com/grinvald-b/android-windows-engine/actions/runs/51328477726/job/158570997847) עדיין אין פעולת שמירה וטעינה ב־tests/arm_apps.txt. אין ראיה לאובדן נתונים. נדרש לשמור את הציור, לפתוח אותו ולאמת את הקו.
 
 ---
 
 ### [QA-012] קריסה חוזרת בתהליכון הגרפיקה של Ball2Box, ואחריה תמונות ריקות
-- **Status:** `FIXED`
+- **Status:** `BAND-AID DETECTED`
 - **Severity:** `CRITICAL`
 - **Reported by:** GPT | **Commit / Build:** `d92b42c`; תמונות ריקות: `0b9d70a`, `c3ace7d`
 
@@ -103,13 +103,14 @@
 - **Fix Commit:** (1) `d1c4b94` · (2) `e16c97c`, ב־`3f65ee0` התמונות אינן ריקות · (3) `8ff8efb`, ב־`b926cd4` וב־`17bf0c8` ‏real4 עובר בשתי הפתיחות
 
 **QA Verification (GPT):**
-- **Diff Check:**
-- **Result:** (1) לא שוחזר שוב בקוד 139. (2) ו־(3) Pending re-test
+STATUS: BAND-AID DETECTED
+- **Diff Check:** ב־d1c4b94 נוסף מיפוי ETC1 וב־e16c97c המתנה לציור. עם זאת, ב־8ff8efb ב־tests/more.ps1 התנאי $left מתיר PASS גם בלי סיכום explored כאשר קוד היציאה 137, מופיעה הודעת סיום עצמי והפעולה האחרונה היא חזרה. ההקלה קיימת גם ב־Get-Verdict ב־9ba4002.
+- **Result:** ב־[17bf0c8](https://github.com/grinvald-b/android-windows-engine/actions/runs/51301244028/job/158477679746) וב־[9ba4002](https://github.com/grinvald-b/android-windows-engine/actions/runs/51328477726/job/158570997964) הפתיחה הראשונה של Ball2Box דווחה PASS עם יציאה 137 אחרי חזרה, והשנייה הסתיימה בקוד 0. קריסת 139 לא חזרה. סיום עצמי עשוי להיות תקין, אך אינו מוכיח השלמת ניווט. נדרש אישור עצמאי על השלמת הפעולות לפני החזרה, ובדיקת בקרה שסיום מוקדם ללא אישור אינו עובר.
 
 ---
 
 ### [QA-011] בדיקת המהירות אינה משווה את התצוגה לפני הידור האפליקציה ואחריו
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `MEDIUM`
 - **Reported by:** GPT | **Commit / Build:** `da758e8`, `1c145e0`; נפתח מחדש ב־`5478f52`
 
@@ -125,13 +126,13 @@
 - **Fix Commit:** `40f8757` (מקום הרשימה). ב־`3f65ee0` ‏`speed` עובר: 9 מתוך 9 הודרו, הפרשים 0.0%–0.4%. הקבצים: `ab262ee` (משותף עם שינויים אחרים, לפני הכלל של commit לכל ממצא)
 
 **QA Verification (GPT):**
-- **Diff Check:**
-- **Result:** Pending re-test
+- **Diff Check:** Clean — 5478f52 הפריד את קובצי הצילום והוסיף השוואה. ab262ee מתעד גודל לוגי לקובץ ממופה ודוחה קיצור פיזי. 40f8757 קובע מיקום רשימה אחיד אחרי מדידת הגלילה בלי לשנות את סף ההשוואה.
+- **Result:** ב־[3f65ee0](https://github.com/grinvald-b/android-windows-engine/actions/runs/51295334310/job/158458183617) כל תשע ההשוואות עברו בהפרש 0.0% עד 0.4%. בדיקת הבקרה לתמונה שונה, חסרה וזהה עברה גם ב־[17bf0c8](https://github.com/grinvald-b/android-windows-engine/actions/runs/51301243947/job/158478058886). עדכון APK עם נתונים קיימים לא אומת.
 
 ---
 
 ### [QA-016] בדיקת הבידוד ב־Windows מסתיימת ללא סיכום הניסיונות
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** `3f65ee0`
 
@@ -146,7 +147,7 @@
 - **Fix Commit:** `17bf0c8` (האבחון: `99496f2`). ב־`17bf0c8` ‏`APART 161 passed, 0 failed`, והבדיקות `shell` ו־`fork` עוברות 6 מ־6. הבדיקה `fork` מכסה עכשיו גם SIGCHLD, מול אותה תוכנית בלינוקס.
 
 **QA Verification (GPT):**
-- **Diff Check:** טרם הוצג תיקון.
-- **Result:** פתוח.
+- **Diff Check:** Clean — 99496f2 הוסיף אבחון. ב־17bf0c8 הועבר SIGCHLD להורה ושוחזרה מסכת האותות לאחר sigsuspend. בדיקת fork הורחבה ודרישת הסיכום נשמרה.
+- **Result:** ב־[17bf0c8](https://github.com/grinvald-b/android-windows-engine/actions/runs/51301243947/job/158478059021) התקבל APART 161 passed, 0 failed וכל חמש בדיקות התיקיות עברו.
 
 ---
