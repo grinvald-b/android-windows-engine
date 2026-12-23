@@ -293,6 +293,7 @@ public final class ChecksActivity extends Activity {
         check(only, "crash report", this::exitReason);
         check(only, "sound", this::sound);
         check(only, "tone", this::tone);
+        check(only, "effects of sound", this::effects);
         check(only, "microphone", this::microphone);
         check(only, "codecs", this::codecs);
         check(only, "player", this::player);
@@ -1106,6 +1107,104 @@ public final class ChecksActivity extends Activity {
         track.release();
         must(heard > 0, "nothing was played");
         return heard + " samples, volume " + getSystemService(AudioManager.class).getStreamVolume(AudioManager.STREAM_MUSIC);
+    }
+
+    /** The equalizer changes what is heard, by as much as it says. */
+    private String effects() throws Exception {
+        int rate = 48000;
+        AudioTrack track = new AudioTrack.Builder()
+                .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
+                .setAudioFormat(new AudioFormat.Builder().setSampleRate(rate)
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(rate * 2).build();
+        short[] wave = new short[rate];  // 910 Hz, in the middle of the third band
+        for (int i = 0; i < wave.length; i++) wave[i] = (short) (2000 * Math.sin(i * 2 * Math.PI * 910 / rate));
+        must(track.write(wave, 0, wave.length) == wave.length, "not written");
+        must(track.setLoopPoints(0, rate, -1) == AudioTrack.SUCCESS, "no loop");
+        int session = track.getAudioSessionId();
+        android.media.audiofx.Visualizer ear = new android.media.audiofx.Visualizer(session);
+        android.media.audiofx.Equalizer equalizer = new android.media.audiofx.Equalizer(0, session);
+        android.media.audiofx.BassBoost bass = new android.media.audiofx.BassBoost(0, session);
+        android.media.audiofx.Virtualizer wide = new android.media.audiofx.Virtualizer(0, session);
+        android.media.audiofx.LoudnessEnhancer loud = new android.media.audiofx.LoudnessEnhancer(session);
+        try {
+            must(ear.setCaptureSize(1024) == 0 && ear.getCaptureSize() == 1024, "the size of the wave");
+            must(ear.setMeasurementMode(android.media.audiofx.Visualizer.MEASUREMENT_MODE_PEAK_RMS) == 0, "no measures");
+            must(ear.setEnabled(true) == 0, "no wave");
+            track.play();
+            int plain = level(ear);
+            must(plain > -4000 && plain < -1500, "without effects: " + plain);
+
+            short[] range = equalizer.getBandLevelRange();
+            must(equalizer.getNumberOfBands() == 5 && range[0] == -1500 && range[1] == 1500, "bands");
+            short band = equalizer.getBand(910_000);
+            must(band == 2 && equalizer.getCenterFreq(band) == 910_000, "the band is " + band);
+            must(equalizer.getNumberOfPresets() > 0 && !equalizer.getPresetName((short) 0).isEmpty(), "no presets");
+            equalizer.setBandLevel(band, (short) 1200);
+            must(Math.abs(level(ear) - plain) < 50, "it works though it is off");
+            must(equalizer.setEnabled(true) == 0 && equalizer.getEnabled(), "it stays off");
+            int more = level(ear) - plain;
+            must(Math.abs(more - 1200) < 100, "12 dB more are " + more);
+            equalizer.setBandLevel(band, (short) -1200);
+            must(equalizer.getBandLevel(band) == -1200, "another level: " + equalizer.getBandLevel(band));
+            int less = level(ear) - plain;
+            must(Math.abs(less + 1200) < 100, "12 dB less are " + less);
+            try {
+                equalizer.setBandLevel(band, (short) 5000);
+                throw new AssertionError("a level that is none");
+            } catch (IllegalArgumentException e) {
+                must(equalizer.getBandLevel(band) == -1200, "it changed");
+            }
+
+            // Another one of a higher priority decides, until it is gone.
+            android.media.audiofx.Equalizer other = new android.media.audiofx.Equalizer(5, session);
+            must(other.hasControl() && other.getBandLevel(band) == -1200, "the other one");
+            SystemClock.sleep(200);
+            must(!equalizer.hasControl(), "both decide");
+            try {
+                equalizer.setBandLevel(band, (short) 0);
+                throw new AssertionError("it may without control");
+            } catch (UnsupportedOperationException e) {
+                must(equalizer.getBandLevel(band) == -1200, "it changed");
+            }
+            other.release();
+            SystemClock.sleep(200);
+            must(equalizer.hasControl(), "nobody decides");
+            must(equalizer.setEnabled(false) == 0, "it stays on");
+
+            loud.setTargetGain(600);
+            must(loud.setEnabled(true) == 0, "no loudness");
+            int louder = level(ear) - plain;
+            must(Math.abs(louder - 600) < 100, "6 dB more are " + louder);
+            loud.setEnabled(false);
+            bass.setStrength((short) 1000);
+            wide.setStrength((short) 500);
+            must(bass.setEnabled(true) == 0 && wide.setEnabled(true) == 0 && wide.getRoundedStrength() == 500, "bass and room");
+            int both = level(ear) - plain;
+            must(Math.abs(both) < 150, "bass and room change a tone of 910 Hz by " + both);
+
+            byte[] seen = new byte[1024];
+            must(ear.getWaveForm(seen) == 0, "no wave");
+            int least = 255, most = 0;
+            for (byte b : seen) {
+                least = Math.min(least, b & 0xFF);
+                most = Math.max(most, b & 0xFF);
+            }
+            must(least < 10 && most > 245, "the wave is from " + least + " to " + most);
+            return more + " and " + less + ", in hundredths of dB";
+        } finally {
+            track.stop();
+            track.release();
+            for (android.media.audiofx.AudioEffect one : java.util.List.of(equalizer, bass, wide, loud)) one.release();
+            ear.release();
+        }
+    }
+
+    private int level(android.media.audiofx.Visualizer ear) {
+        SystemClock.sleep(300);
+        android.media.audiofx.Visualizer.MeasurementPeakRms now = new android.media.audiofx.Visualizer.MeasurementPeakRms();
+        must(ear.getMeasurementPeakRms(now) == 0, "it cannot be measured");
+        return now.mRms;
     }
 
     private String tone() {

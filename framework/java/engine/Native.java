@@ -54,7 +54,7 @@ final class Native {
 
     // native/sound.c
     static native long soundOpen(int file, long size, int frames, int channels, int layout, int format, int rate,
-            int stream, int fixed, long offset);
+            int stream, int session, int fixed, long offset);
 
     static native void soundStart(long track);
 
@@ -67,6 +67,19 @@ final class Native {
     static native void soundVolume(int stream, float volume);
 
     static native boolean soundActive();
+
+    // native/effects.c
+    static native long effectOpen(int session, int kind);
+
+    static native void effectClose(long effect);
+
+    static native void effectSwitch(long effect, boolean on);
+
+    static native void effectSet(long effect, int which, int value);
+
+    static native void effectWave(long effect, byte[] to, int late, boolean full);
+
+    static native void effectLevels(long effect, int[] to);
 
     static native long hearOpen(int file, long size, int frames, int channels, int format, int rate);
 

@@ -18,7 +18,7 @@ sudo rm -f "$root/system/framework/engine.jar"
 (cd "$tmp" && zip -q "$root/system/framework/engine.jar" classes.dex)
 ndk=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}
 clang=("$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android35-clang" -O2 -Wall -shared -fPIC -fvisibility=hidden)
-"${clang[@]}" -o "$root/system/lib64/libengine.so" "$here/native/engine.c" "$here/native/sound.c" "$here/native/camera.c" "$here/native/player.c" -llog -ldl -lm
+"${clang[@]}" -o "$root/system/lib64/libengine.so" "$here/native/engine.c" "$here/native/sound.c" "$here/native/effects.c" "$here/native/camera.c" "$here/native/player.c" -llog -ldl -lm
 "${clang[@]}" -o "$root/system/lib64/libengine_bridge.so" "$here/native/bridge.c" -llog -ldl
 "${clang[@]}" -fvisibility=default -o "$root/system/lib64/mapper.engine.so" "$here/native/mapper.c" -llog
 sudo mkdir -p "$root/vendor/lib64/egl"; sudo chmod 777 "$root/vendor/lib64/egl"

@@ -5,6 +5,8 @@
 // app from the memory that they share with android::AudioTrack, and gives one
 // stream to /dev/engine/sound.  Sound.java answers the calls about tracks.
 
+#include "effects.h"
+
 #include <android/log.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -84,8 +86,8 @@ struct Track {
   const uint8_t* data;
   void* fixed_map;  // of a track whose sound is there from the start
   uint32_t frames, ring;
-  int channels, layout, format, bytes, rate, stream;
-  int on, stopping, filling, missing;
+  int channels, layout, format, bytes, rate, stream, session;
+  int on, stopping, filling, missing, mixed;
   int32_t flush, stop_seen, playback_seen, wanted_seen;
   uint32_t position, loop_start, loop_end, loop_sequence, position_sequence;
   int32_t loops;
@@ -441,11 +443,25 @@ static void* Run(void* unused) {
     float mix[kBlock * 2] = {0};
     int any = 0;
     const int64_t now = Now();
+    for (struct Track* t = g_tracks; t; t = t->next) t->mixed = !t->on;
     for (struct Track* t = g_tracks; t; t = t->next) {
-      if (!t->on) continue;
+      if (t->mixed) continue;
       any = 1;
-      Mix(t, mix, now);
+      if (!EffectsOn(t->session)) {
+        Mix(t, mix, now);
+        continue;
+      }
+      // The tracks of a session go through its effects together.
+      float part[kBlock * 2] = {0};
+      for (struct Track* o = t; o; o = o->next) {
+        if (o->mixed || o->session != t->session) continue;
+        o->mixed = 1;
+        Mix(o, part, now);
+      }
+      EffectsRun(t->session, part, kBlock);
+      for (int i = 0; i < kBlock * 2; i++) mix[i] += part[i];
     }
+    if (any && EffectsOn(0)) EffectsRun(0, mix, kBlock);
     silent = any ? 0 : silent + 1;
     if (silent > 100) {  // a second: let Windows rest
       if (out >= 0) close(out);
@@ -485,7 +501,7 @@ static void* Run(void* unused) {
 #define CALL(type, name, ...) JNIEXPORT type JNICALL Java_engine_Native_##name(JNIEnv* env, jclass c, ##__VA_ARGS__)
 
 CALL(jlong, soundOpen, jint file, jlong size, jint frames, jint channels, jint layout, jint format, jint rate,
-     jint stream, jint fixed, jlong offset) {
+     jint stream, jint session, jint fixed, jlong offset) {
   static const int kBytes[] = {1, 2, 4, 4, 4, 3};
   if (format < 0 || format > 5 || channels < 1 || channels > 32 || frames < 1 || rate < 100) return 0;
   struct Track* t = calloc(1, sizeof *t);
@@ -517,6 +533,7 @@ CALL(jlong, soundOpen, jint file, jlong size, jint frames, jint channels, jint l
   t->format = format;
   t->rate = rate;
   t->stream = stream & 15;
+  t->session = session;
   t->speed = t->pitch = 1;
   t->shared->volume = 0xE000E000;
   t->shared->threshold = frames;

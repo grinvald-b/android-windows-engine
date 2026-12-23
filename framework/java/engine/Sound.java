@@ -29,20 +29,20 @@ final class Sound {
 
     // ---------------------------------------------------------------- parcels
     /** Enters a structure.  The result is where it ends. */
-    private static int enter(Parcel in) {
+    static int enter(Parcel in) {
         if (in.readInt() == 0) throw new IllegalArgumentException("a part is missing");
         int start = in.dataPosition();
         return start + in.readInt();
     }
 
-    private static int begin(Parcel out) {
+    static int begin(Parcel out) {
         out.writeInt(1);
         int start = out.dataPosition();
         out.writeInt(0);
         return start;
     }
 
-    private static void end(Parcel out, int start) {
+    static void end(Parcel out, int start) {
         int now = out.dataPosition();
         out.setDataPosition(start);
         out.writeInt(now - start);
@@ -72,7 +72,7 @@ final class Sound {
         end(out, start);
     }
 
-    private static void refuse(Parcel out, int error) {
+    static void refuse(Parcel out, int error) {
         out.setDataSize(0);
         out.setDataPosition(0);
         out.writeException(new ServiceSpecificException(error));
@@ -90,7 +90,7 @@ final class Sound {
         return 3;
     }
 
-    private abstract static class Base extends Binder {
+    abstract static class Base extends Binder {
         final String mName;
 
         Base(String name) {
@@ -126,14 +126,14 @@ final class Sound {
         private FileDescriptor mFile;
         private long mNative;
 
-        Track(int frames, int ring, int size, int channels, int layout, int format, int rate, int stream,
+        Track(int frames, int ring, int size, int channels, int layout, int format, int rate, int stream, int session,
                 ParcelFileDescriptor fixed, long offset) throws Exception {
             super("android.media.IAudioTrack");
             mSize = CONTROL + (fixed != null ? 0 : (long) ring * size);
             mFile = Os.memfd_create("sound", 0);
             Os.ftruncate(mFile, mSize);
             try (ParcelFileDescriptor file = ParcelFileDescriptor.dup(mFile)) {
-                mNative = Native.soundOpen(file.getFd(), mSize, frames, channels, layout, format, rate, stream,
+                mNative = Native.soundOpen(file.getFd(), mSize, frames, channels, layout, format, rate, stream, session,
                         fixed != null ? fixed.getFd() : -1, offset);
             }
             if (mNative == 0) throw new IllegalStateException("no track");
@@ -265,7 +265,7 @@ final class Sound {
             int flags = in.readInt();
             long frames = in.readLong(), told = in.readLong();
             in.readInt();
-            int session = in.readInt();
+            int wanted = in.readInt(), session = wanted != 0 ? wanted : id(1);
 
             int channels = Integer.bitCount(mask), layout = kind == 3 ? mask : 0;
             if (rate == 0) rate = RATE;
@@ -292,7 +292,7 @@ final class Sound {
                 int ring = Integer.highestOneBit((int) frames);
                 if (ring < frames) ring <<= 1;
                 Audio.loud();
-                Track track = new Track((int) frames, ring, size, channels, layout, format, rate, stream, fixed, offset);
+                Track track = new Track((int) frames, ring, size, channels, layout, format, rate, stream, session, fixed, offset);
                 long held = Native.hold(track);
 
                 out.writeNoException();
@@ -301,7 +301,7 @@ final class Sound {
                 out.writeLong(frames);
                 out.writeLong(told);
                 out.writeInt(0);  // devices
-                out.writeInt(session != 0 ? session : id(1));
+                out.writeInt(session);
                 out.writeInt(rate);
                 out.writeInt(stream);
                 out.writeLong(FRAMES);
@@ -413,7 +413,11 @@ final class Sound {
                 case 1: track(in, out); return;
                 case 2: record(in, out); return;
                 case 21: inputSize(in, out); return;
-                case 27: case 29: case 38: case 39: case 71: refuse(out, CANNOT); return;
+                case 36: out.writeNoException(); out.writeInt(Effects.count()); return;
+                case 37: Effects.describe(in.readInt(), out); return;
+                case 38: Effects.describe(in, out); return;
+                case 39: Effects.create(in, out, () -> id(3)); return;
+                case 27: case 29: case 71: refuse(out, CANNOT); return;
                 case 3: case 43: out.writeNoException(); out.writeInt(RATE); return;
                 case 4: out.writeNoException(); writeFormat(out); return;
                 case 5: case 44: case 54: out.writeNoException(); out.writeLong(FRAMES); return;
