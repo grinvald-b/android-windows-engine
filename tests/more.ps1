@@ -63,7 +63,7 @@ foreach ($r in $results | Sort-Object App) {
   ($log | Select-Object -First $Lines) -join "`n"
   $walk = @($r.Log -split "`n" | Where-Object { $_ -match "engine: \S+ explore" })
   $all = $r.Log -split "`n"; $hang = [Array]::FindIndex([string[]]$all, [Predicate[string]] { $args[0] -match 'the app does not answer' })
-  if ($hang -ge 0) { '==== where it stands'; ($all | Select-Object -Skip $hang -First 170) -join "`n" }
+  if ($hang -ge 0) { '==== where it stands'; ($all | Select-Object -Skip $hang -First 330) -join "`n" }
   if (-not $ok -and $walk.Count) { "==== the last touches"; ($walk | Select-Object -Last 12) -join "`n" }
   if (-not $ok -and $log.Count -gt $Lines) {
     $rest = @($log | Select-Object -Skip $Lines)

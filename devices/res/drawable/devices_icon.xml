@@ -1,0 +1,5 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+  <item><shape><corners android:radius="13dp" /><size android:width="48dp" android:height="48dp" />
+    <gradient android:startColor="#F2A33A" android:endColor="#E8505B" android:angle="315" /></shape></item>
+  <item android:drawable="@drawable/bulb" android:gravity="center" android:width="28dp" android:height="28dp" />
+</layer-list>

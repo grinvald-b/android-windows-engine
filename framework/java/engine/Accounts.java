@@ -197,7 +197,7 @@ final class Accounts {
         if (context == null) return result;
         PackageManager packages = context.getPackageManager();
         String action = AccountManager.ACTION_AUTHENTICATOR_INTENT;
-        for (ResolveInfo found : mPackages.find(Packages.SERVICE, new Intent(action), null, PackageManager.GET_META_DATA)) {
+        for (ResolveInfo found : mPackages.find(Packages.SERVICE, new Intent(action), null, PackageManager.GET_META_DATA | Packages.SYSTEM)) {
             ServiceInfo info = found.serviceInfo;
             try (android.content.res.XmlResourceParser xml = info.loadXmlMetaData(packages, action)) {
                 if (xml == null) continue;

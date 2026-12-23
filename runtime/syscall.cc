@@ -107,11 +107,7 @@ int64_t Fcntl(int fd, int command, uint64_t argument) {
     case 2: SetFdFlags(fd, static_cast<int>(argument)); return 0;
     case 3: return f->flags;
     case 4: f->flags = (f->flags & ~06000) | (argument & 06000); return 0;
-    case 5: case 36: {  // Who has a lock?  Nobody: it is all one process.
-      const int16_t none = 2;
-      return WriteGuest(argument, none) ? 0 : -kEFAULT;
-    }
-    case 6: case 7: case 37: case 38: return 0;
+    case 5: case 6: case 7: case 36: case 37: case 38: return LockRange(f.get(), command, argument);
     case 1033:  // F_ADD_SEALS
       if (f->path.compare(0, 7, "/memfd:") != 0) return -kEINVAL;
       if (f->seals & kSealSeal) return -kEPERM;
@@ -436,7 +432,11 @@ int64_t Dispatch(Thread* t) {
     }
     case 63: return Uname(a);
     case 72: return Fcntl(fd, static_cast<int>(b), c);
-    case 73: case 74: case 75: return 0;
+    case 73: {
+      FileRef f = GetFile(fd);
+      return f ? LockWhole(f.get(), static_cast<int>(b)) : -kEBADF;
+    }
+    case 74: case 75: return 0;
     case 77:
       file = GetFile(fd);
       return file ? Resize(file.get(), b) : -kEBADF;

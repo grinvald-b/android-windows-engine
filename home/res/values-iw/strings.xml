@@ -121,4 +121,6 @@
   <string name="google_services">שירותי Google (microG)</string>
   <string name="google_get">לא מותקן. אפשר להתקין מהחנות</string>
   <string name="google_note">microG היא תוכנה חופשית במקום שירותי Google Play. האפליקציות כאן מופרדות זו מזו פחות מאשר בטלפון אמיתי, ולכן עדיף להתחבר עם חשבון Google משני ולא עם החשבון הראשי. אפליקציות שבודקות אצל Google אם המכשיר מאושר, כמו הרבה אפליקציות של בנקים, עלולות לסרב לעבוד.</string>
+  <string name="devices">מכשירים חכמים</string>
+  <string name="devices_note">שקעים, מתגים ונורות ברשת ה־Wi\u2011Fi שלך</string>
 </resources>

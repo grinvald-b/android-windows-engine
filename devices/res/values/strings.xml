@@ -1,0 +1,18 @@
+<resources>
+  <string name="look">Look for devices</string>
+  <string name="looking">Looking in the network…</string>
+  <string name="add">Add by address</string>
+  <string name="address">Address in the network, such as 192.168.1.20</string>
+  <string name="none">No devices yet. A device has to be in the same Wi\u2011Fi network as this computer.</string>
+  <string name="not_known">Nothing that can be controlled here answers at this address.</string>
+  <string name="silent">It does not answer now</string>
+  <string name="locked">It has a password. Touch to open its own page</string>
+  <string name="part">Switch %1$d</string>
+  <string name="new_name">Another name</string>
+  <string name="own_page">Open its own page</string>
+  <string name="remove_device">Remove from the list</string>
+  <string name="did_not">The device did not do it. Is it connected?</string>
+  <string name="tuya">Tuya device</string>
+  <string name="tuya_note">Devices of Tuya (Smart Life) accept commands only from the app and the account they were added with. It was found in your network, but it cannot be controlled from here.</string>
+  <string name="which">Works with Shelly, Tasmota and WLED: plugs, switches and lamps that are controlled inside the house, without an account and without a server on the internet. A new device is first connected to Wi\u2011Fi as its maker says.</string>
+</resources>

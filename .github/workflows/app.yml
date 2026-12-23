@@ -1,7 +1,7 @@
 name: app
 on:
   push:
-    paths: ['setup/**', 'framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/*.ps1', 'tests/*_apps.txt', 'tests/home.txt', 'tests/checks/**', 'home/**', 'browser/**', 'compat/utf8.*', '.github/workflows/app.yml']
+    paths: ['setup/**', 'framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/*.ps1', 'tests/*_apps.txt', 'tests/home.txt', 'tests/checks/**', 'home/**', 'browser/**', 'devices/**', 'compat/utf8.*', '.github/workflows/app.yml']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -99,7 +99,7 @@ jobs:
           cp root/system/lib64/{libengine,mapper.engine}.so overlay/system/lib64/
           cp root/vendor/lib64/egl/libGLES_engine.so overlay/vendor/lib64/egl/
           cp root/data/hello.apk overlay/data/
-          mkdir -p overlay/system/app && cp -r root/system/app/engine.{home,browser} overlay/system/app/
+          mkdir -p overlay/system/app && cp -r root/system/app/engine.{home,browser,devices} overlay/system/app/
           bash tests/app/build.sh overlay/data/checks.apk tests/checks
           bash tests/make_installs.sh overlay/data/installs
       - uses: actions/upload-artifact@v7
@@ -137,7 +137,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [apps, phone, window, browser, install, home, more1, more2, more3, more4, more5, more6, chats, google, web]
+        what: [apps, phone, window, browser, install, home, more1, more2, more3, more4, more5, more6, chats, google, web, aot]
     env:
       MSYS_NO_PATHCONV: 1
       MSYS2_ARG_CONV_EXCL: '*'
@@ -186,6 +186,7 @@ jobs:
               ./tests/apps.ps1 @run apps expected/apps pictures/apps; $bad += $LASTEXITCODE
               ./tests/apps.ps1 @run apps expected/apps pictures/card -Card; $bad += $LASTEXITCODE
             }
+            'aot' { ./tests/aot.ps1 @run pictures/aot; $bad += $LASTEXITCODE }
             'phone' { ./tests/show.ps1 @run pictures/checks 200 /data/checks.apk wait=100000 shot; $bad += $LASTEXITCODE }
             'window' {
               foreach ($size in (1920, 1080), (1024, 768)) {
@@ -200,8 +201,14 @@ jobs:
               ./tests/background.ps1 @run; $bad += $LASTEXITCODE
             }
             'home' {
+              $fake = Start-Process python -ArgumentList '-u', 'tests/fake_devices.py' -PassThru -NoNewWindow -RedirectStandardOutput fake.txt
               Get-Content tests/home.txt | Where-Object { $_ -like 'engine.*' } | Out-File home.txt
               ./tests/more.ps1 @run home.txt more pictures/home -Lines 120; $bad += $LASTEXITCODE
+              $fake.Kill(); '==== what the devices heard'; Get-Content fake.txt | Select-Object -Unique
+              foreach ($order in 'relay/0\?turn=', 'Switch.Set', 'Power', 'mdns', '10\.\S* .*/shelly') {
+                $heard = [bool](Select-String $order fake.txt -Quiet); if (-not $heard) { $bad++ }
+                "$(if ($heard) { 'PASS' } else { 'FAIL' })  the devices heard $order"
+              }
             }
             'google' {
               if (-not (Test-Path more)) { python tests/fetch_official.py more google }

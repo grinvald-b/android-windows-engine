@@ -51,7 +51,12 @@ final class Watch extends Thread {
         for (Map.Entry<Thread, StackTraceElement[]> one : Thread.getAllStackTraces().entrySet()) {
             String name = one.getKey().getName();
             if (one.getKey() == main || one.getKey() == Thread.currentThread() || name.endsWith("Daemon")) continue;
-            add(all, one.getKey(), one.getValue());
+            boolean idle = false;  // waits for work
+            for (StackTraceElement at : one.getValue()) {
+                idle |= at.getMethodName().equals("getTask") && at.getClassName().endsWith("ThreadPoolExecutor")
+                        || at.getMethodName().equals("nativePollOnce") || at.getMethodName().equals("awaitWork");
+            }
+            if (!idle) add(all, one.getKey(), one.getValue());
         }
         if (Main.sVerbose) {
             System.err.print(all);

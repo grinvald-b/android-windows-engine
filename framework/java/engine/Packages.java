@@ -183,6 +183,9 @@ final class Packages {
      * The parts that an intent means, the best first and those of this app before
      * others.  Other apps are processes of their own: only their screens are here.
      */
+    /** Android itself asks, which may use all parts of apps. */
+    static final long SYSTEM = 1L << 62;
+
     List<ResolveInfo> find(int kind, Intent intent, String type, long flags) {
         List<ResolveInfo> result = new ArrayList<>();
         Intent wanted = intent.getSelector() == null ? intent : intent.getSelector();
@@ -230,7 +233,7 @@ final class Packages {
         for (PackageParser.Component part : parts(app, kind)) {
             ComponentInfo base = component(part);
             boolean off = own || guest ? !enabled(part, base.enabled) : !base.enabled;
-            if (!own && !base.exported) continue;
+            if (!own && !base.exported && (flags & SYSTEM) == 0) continue;
             if (off && (flags & PackageManager.MATCH_DISABLED_COMPONENTS) == 0) continue;
             ResolveInfo found = null;
             if (name != null) {

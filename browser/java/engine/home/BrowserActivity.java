@@ -468,7 +468,7 @@ public final class BrowserActivity extends Activity {
                 case "http": case "https": case "about": case "data": case "blob": case "javascript":
                     return false;
                 default:
-                    if (request.isForMainFrame()) outside(view, request.getUrl().toString(), request.hasGesture() && !request.isRedirect());
+                    if (request.isForMainFrame() && request.hasGesture()) outside(view, request.getUrl().toString(), request.hasGesture() && !request.isRedirect());
                     return true;
             }
         }
@@ -691,6 +691,11 @@ public final class BrowserActivity extends Activity {
                 else say(getText(R.string.no_app_for));
             }
         };
+        if (getPackageManager().resolveActivity(intent, 0) == null) {  // nothing to ask about
+            if (instead != null && instead.startsWith("http")) from.loadUrl(instead);
+            else if (touched) say(getText(R.string.no_app_for));
+            return;
+        }
         if (touched) {
             go.run();
             return;

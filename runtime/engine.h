@@ -194,7 +194,8 @@ static_assert(sizeof(Stat) == 144);
 
 class File {
  public:
-  virtual ~File() {}
+  File();
+  virtual ~File();
   virtual HANDLE Handle() { return nullptr; }  // if Windows can map it
   virtual HANDLE Stream() { return nullptr; }  // for programs of Windows, as it is
   // offset -1: at the current position, which moves.
@@ -209,6 +210,9 @@ class File {
   std::string path;  // as the program sees it
   int flags = 0;     // O_*
   int seals = 1;     // F_SEAL_*: what may not be done with a memfd any more
+  int whole = 0;     // what flock gave
+  bool locked = false;               // it asked for locks of the process
+  std::unique_ptr<struct FileLocks> locks;  // of this open file
 };
 using FileRef = std::shared_ptr<File>;
 
@@ -234,6 +238,10 @@ int64_t ChangeDir(const std::string& path);
 int64_t SetTimes(int dir, const std::string& name, bool follow, const int64_t* times);
 std::string CurrentDir();
 FileRef NewPipeEnd(FileRef* other);
+// lock.cc: fcntl's F_*LK*, flock, and the end of a file that had any.
+int64_t LockRange(File* file, int command, uint64_t argument);
+int64_t LockWhole(File* file, int operation);
+void EndLocks(File* file);
 FileRef NewEventFd(uint64_t value, bool semaphore);
 FileRef NewTimer(int clock);
 int64_t SetTimer(File* timer, bool absolute, const uint64_t* wanted);  // {every, first} in nanoseconds

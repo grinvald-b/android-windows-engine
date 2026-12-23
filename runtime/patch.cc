@@ -291,6 +291,36 @@ struct Elf {
 };
 static std::map<std::string, std::map<uint64_t, Elf>> g_elfs;
 
+static bool Compiled(const std::string& path) {
+  const size_t dot = path.rfind('.');
+  return dot != std::string::npos && (path.compare(dot, 5, ".oat") == 0 || path.compare(dot, 6, ".odex") == 0);
+}
+
+// Code that Android's compiler made has other things between the methods, but its
+// list of names says where each one is.
+static void Methods(File* file, uint64_t offset, const std::vector<uint64_t>& sections, Elf* elf) {
+  std::vector<std::pair<uint64_t, uint64_t>> all;
+  for (size_t i = 0; i + 8 <= sections.size(); i += 8) {
+    const uint64_t* s = &sections[i];
+    if (s[0] >> 32 != 2 /* SHT_SYMTAB */ || s[4] % 24 != 0) continue;
+    std::vector<uint64_t> names(s[4] / 8);
+    if (file->Read(names.data(), s[4], offset + s[3]) != static_cast<int64_t>(s[4])) continue;
+    for (size_t n = 0; n + 3 <= names.size(); n += 3) {
+      const uint64_t kind = names[n] >> 32 & 15, section = names[n] >> 48, size = names[n + 2];
+      if (kind != 2 /* STT_FUNC */ || size == 0 || section * 8 >= sections.size()) continue;
+      const uint64_t* in = &sections[section * 8];
+      const uint64_t at = names[n + 1] - in[2] + in[3];  // from its address to its place in the file
+      if (at < in[3] || at + size > in[3] + in[4]) continue;
+      all.push_back({offset + at, offset + at + size});
+    }
+  }
+  if (all.empty()) return;
+  std::sort(all.begin(), all.end());
+  all.erase(std::unique(all.begin(), all.end()), all.end());
+  if (g_verbose) Log("%s: %zu methods", file->path.c_str(), all.size());
+  elf->code = std::move(all);
+}
+
 void NoteElf(File* file, uint64_t offset) {
   uint8_t header[64];
   if (file->Read(header, sizeof header, offset) != sizeof header || header[4] != 2) return;
@@ -309,6 +339,7 @@ void NoteElf(File* file, uint64_t offset) {
         const uint32_t type = static_cast<uint32_t>(s[0] >> 32);
         if ((s[1] & 4) && type != 8) elf.code.push_back({offset + s[3], offset + s[3] + s[4]});
       }
+      if (Compiled(file->path)) Methods(file, offset, table, &elf);
     }
   }
   Lock lock(&g_lock);

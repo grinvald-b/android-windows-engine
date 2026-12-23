@@ -1,0 +1,100 @@
+# Copyright 2026 The android-windows-engine authors
+# SPDX-License-Identifier: Apache-2.0
+"""Plugs and lamps that are not there, for the test of engine.devices: one of each kind at the
+ports 8131 to 8134, and one at port 80 that is found by mDNS.  Prints what they hear."""
+import json
+import socket
+import struct
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, unquote, urlsplit
+
+
+class Fake(BaseHTTPRequestHandler):
+    def log_message(self, *words):
+        pass
+
+    def answer(self, value):
+        data = json.dumps(value).encode()
+        self.send_response(200 if value is not None else 404)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        self.do_POST()
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+        print(self.headers["Host"], self.path, body, flush=True)
+        path, query = urlsplit(self.path).path, parse_qs(urlsplit(self.path).query)
+        self.answer(self.server.kind(self.server.state, path, query, body))
+
+
+def shelly1(s, path, query, body):
+    if path == "/shelly":
+        return {"type": "SHSW-1", "mac": s["mac"], "auth": False, "num_outputs": 1}
+    if path == "/relay/0":
+        s["on"] = query["turn"][0] == "on"
+        return {"ison": s["on"]}
+    return {"relays": [{"ison": s["on"]}]} if path == "/status" else None
+
+
+def shelly2(s, path, query, body):
+    if path == "/shelly":
+        return {"name": "מנורת סלון", "id": "shellyplus2", "mac": s["mac"], "gen": 2, "app": "Plus2PM", "auth_en": False}
+    if path in ("/rpc/Switch.Set", "/rpc/Light.Set"):
+        s["on" + query["id"][0]] = query["on"][0] == "true"
+        return {"was_on": True}
+    if path == "/rpc/Shelly.GetStatus":
+        return {"sys": {}, "switch:0": {"id": 0, "output": s.get("on0", False)}, "switch:1": {"id": 1, "output": s.get("on1", True)}}
+
+
+def tasmota(s, path, query, body):
+    if path != "/cm":
+        return None
+    words = unquote(query["cmnd"][0]).split()
+    if words[0] == "Status":
+        return {"Status": {"DeviceName": "שקע דוד"}, "StatusNET": {"Mac": "AA:BB:CC:00:00:03"}}
+    if words[0].startswith("Power"):
+        s["on"] = words[1] == "On"
+    if words[0] == "Dimmer":
+        s["dim"] = int(words[1])
+    return {"POWER": "ON" if s["on"] else "OFF", "Dimmer": s.get("dim", 40)}
+
+
+def wled(s, path, query, body):
+    if path == "/json/info":
+        return {"brand": "WLED", "name": "פס אורות", "mac": s["mac"], "leds": {"count": 30}}
+    if path == "/json/state":
+        if body:
+            s.update(json.loads(body))
+        return {"on": s["on"], "bri": s.get("bri", 128)}
+
+
+def serve(port, kind, mac):
+    try:
+        server = ThreadingHTTPServer(("0.0.0.0", port), Fake)
+    except OSError as error:
+        print("port", port, error, flush=True)
+        return
+    server.kind, server.state = kind, {"on": False, "mac": mac}
+    threading.Thread(target=server.serve_forever).start()
+
+
+for n, (port, kind) in enumerate(((8131, shelly1), (8132, shelly2), (8133, tasmota), (8134, wled), (80, shelly1))):
+    serve(port, kind, f"AABBCC00000{n}")
+ear = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+ear.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+ear.bind(("", 5353))
+for address in {a[4][0] for a in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)}:
+    try:
+        ear.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, struct.pack("4s4s", socket.inet_aton("224.0.0.251"), socket.inet_aton(address)))
+        print("listens at", address, flush=True)
+    except OSError as error:
+        print(address, error, flush=True)
+while True:
+    data, sender = ear.recvfrom(9000)
+    if b"_shelly" in data and sender[1] != 5353:
+        print("mdns", sender[0], flush=True)
+        ear.sendto(data[:2] + b"\x84\x00" + data[4:], sender)

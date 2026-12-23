@@ -1,0 +1,18 @@
+<resources>
+  <string name="look">חיפוש מכשירים</string>
+  <string name="looking">מחפש ברשת…</string>
+  <string name="add">הוספה לפי כתובת</string>
+  <string name="address">כתובת ברשת, למשל 192.168.1.20</string>
+  <string name="none">אין עדיין מכשירים. המכשיר צריך להיות באותה רשת Wi\u2011Fi של המחשב הזה.</string>
+  <string name="not_known">אין בכתובת הזאת מכשיר שאפשר לשלוט בו מכאן.</string>
+  <string name="silent">לא עונה כרגע</string>
+  <string name="locked">מוגן בסיסמה. נגיעה פותחת את הדף שלו</string>
+  <string name="part">מתג %1$d</string>
+  <string name="new_name">שינוי שם</string>
+  <string name="own_page">פתיחת הדף של המכשיר</string>
+  <string name="remove_device">הסרה מהרשימה</string>
+  <string name="did_not">המכשיר לא ביצע את הפעולה. האם הוא מחובר?</string>
+  <string name="tuya">מכשיר Tuya</string>
+  <string name="tuya_note">מכשירי Tuya (Smart Life) מקבלים פקודות רק מהאפליקציה ומהחשבון שאיתם הוסיפו אותם. המכשיר נמצא ברשת שלך, אבל אי אפשר לשלוט בו מכאן.</string>
+  <string name="which">עובד עם Shelly,‏ Tasmota ו־WLED: שקעים, מתגים ונורות שנשלטים בתוך הבית, בלי חשבון ובלי שרת באינטרנט. מכשיר חדש מחברים קודם ל־Wi\u2011Fi לפי הוראות היצרן.</string>
+</resources>

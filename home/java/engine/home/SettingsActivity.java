@@ -199,6 +199,11 @@ public final class SettingsActivity extends Activity {
         line(card, Ui.item(this, Ui.tile(this, R.drawable.wifi, online() ? 0xFF1E8E5A : 0xFFC4314B, 38),
                 getText(online() ? R.string.network_on : R.string.network_off), getText(R.string.network_note), null, null));
         windows(card, R.drawable.settings, 0xFF2F74E8, R.string.network_open, null, "network");
+        Intent devices = getPackageManager().getLaunchIntentForPackage("engine.devices");
+        if (devices != null) {
+            line(card, Ui.item(this, Ui.tile(this, R.drawable.wifi, 0xFFF2A33A, 38), getText(R.string.devices),
+                    getText(R.string.devices_note), null, v -> startActivity(devices)));
+        }
     }
 
     private void display() {

@@ -119,13 +119,17 @@ final class Activities {
 
     private ContentProviderHolder guestProvider(String name) {
         ProviderInfo info = mPackages.resolveContentProvider(name, 0, 0);
-        if (info == null || !Guests.has(info.packageName)) return null;
-        Guests.prepareNow(info.packageName);
+        if (info == null) return null;
+        boolean own = info.packageName.equals(mPackages.mPackage.packageName);
+        if (!own && !Guests.has(info.packageName)) return null;
+        if (!own) Guests.prepareNow(info.packageName);
         ActivityThread thread = ActivityThread.currentActivityThread();
         ContentProviderHolder holder = new ContentProviderHolder(info);
-        holder.provider = thread.acquireExistingProvider(ActivityThread.currentApplication(), name, 0, true);
+        if (!own) holder.provider = thread.acquireExistingProvider(ActivityThread.currentApplication(), name, 0, true);
         holder.noReleaseNeeded = true;
-        return holder.provider == null ? null : holder;
+        // One provider asks another while the app starts: then the app makes that one now.
+        holder.mLocal = holder.provider == null;
+        return holder;
     }
 
     // ---------------------------------------------------------------- activities

@@ -1,0 +1,60 @@
+# Copyright 2026 The android-windows-engine authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Lets Android's own compiler make machine code of the framework on Windows, and
+# shows what it takes and what it gives.
+#   aot.ps1 <android-run.exe> <Android folder> <where to put pictures>
+param([string]$Exe, [string]$Root, [string]$Out)
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+$Exe = Resolve-Path $Exe; $Root = Resolve-Path $Root
+New-Item -ItemType Directory -Force $Out, "$Root/data/boot/x86_64", "$Root/data/shown" | Out-Null
+$frame = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim(); $boot = "${frame}:/system/framework/engine.jar"
+function Run([int]$Limit, [string[]]$Words, [string]$Verbose) {
+  $info = [Diagnostics.ProcessStartInfo]::new($Exe)
+  @("$Root") + $Words | ForEach-Object { $info.ArgumentList.Add($_) }
+  $info.RedirectStandardOutput = $info.RedirectStandardError = $true
+  $info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
+  $info.Environment['ANDROID_RUN_LOG'] = '1'
+  if ($Verbose) { $info.Environment['ANDROID_RUN_VERBOSE'] = $Verbose }
+  $watch = [Diagnostics.Stopwatch]::StartNew()
+  $process = [Diagnostics.Process]::Start($info)
+  $a = $process.StandardOutput.ReadToEndAsync(); $b = $process.StandardError.ReadToEndAsync()
+  $peak = 0; while (-not $process.WaitForExit(200) -and $watch.Elapsed.TotalSeconds -lt $Limit) { $process.Refresh(); $peak = [Math]::Max($peak, $process.PeakWorkingSet64) }
+  if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit(); $code = 'too long' } else { $code = $process.ExitCode }
+  [pscustomobject]@{ Code = $code; Seconds = $watch.Elapsed.TotalSeconds; Memory = [int]($peak / 1MB); Said = $a.Result + $b.Result }
+}
+function Show($r, [string]$Name, [int]$Lines) {
+  "######## ${Name}: exit $($r.Code)  $('{0:n1}' -f $r.Seconds) s  $($r.Memory) MB"
+  $log = @($r.Said -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch 'hiddenapi|not done|Failed to find field|^[VDI]/|setting boot class' } | ForEach-Object { $_.Substring(0, [Math]::Min(260, $_.Length)) })
+  if ($log.Count -gt $Lines) { $log = $log[0..($Lines / 2)] + '...' + $log[(-$Lines / 2)..-1] }
+  $log -join "`n"
+}
+$bad = 0
+foreach ($filter in 'speed-profile', 'speed') {
+  Remove-Item "$Root/data/boot/x86_64/*"
+  $words = @('/apex/com.android.art/bin/dex2oat64', '--instruction-set=x86_64', '--instruction-set-variant=x86_64', '--instruction-set-features=default',
+    '--runtime-arg', "-Xbootclasspath:$frame", '--runtime-arg', "-Xbootclasspath-locations:$frame", '--runtime-arg', '-Xms64m', '--runtime-arg', '-Xmx1024m',
+    '--base=0x70000000', '--image=/data/boot/x86_64/boot.art', '--oat-file=/data/boot/x86_64/boot.oat', '--image-format=uncompressed',
+    '--android-root=/system', '--avoid-storing-invocation', '--generate-debug-info', "--compiler-filter=$filter",
+    '--profile-file=/apex/com.android.art/etc/boot-image.prof', '--profile-file=/system/etc/boot-image.prof',
+    '--preloaded-classes=/system/etc/preloaded-classes', '--dirty-image-objects=/system/etc/dirty-image-objects')
+  foreach ($jar in $frame -split ':') { $words += "--dex-file=$jar", "--dex-location=$jar" }
+  $made = Run 240 $words
+  Show $made "dex2oat $filter" 40
+  if ($made.Code -ne 0) { $bad++ }
+  $files = Get-ChildItem "$Root/data/boot/x86_64"
+  "$($files.Count) files, $([int](($files | Measure-Object Length -Sum).Sum / 1MB)) MB"; $files | Sort-Object Length -Descending | Select-Object -First 6 | ForEach-Object { "  $($_.Name) $($_.Length)" }
+  foreach ($image in '/none', '/data/boot/boot.art') {
+    foreach ($app in '/data/hello.apk', 'engine.home', '/data/checks.apk') {
+      $name = "$filter-$(($image -split '/')[-1])-$(($app -split '/')[-1])"
+      $steps = if ($app -like '*checks*') { @('wait=100000') } else { @() }
+      $r = Run 150 (@('/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false', "-Ximage:$image", '-Xmx512m',
+        'engine.Main', '--verbose', $app) + $steps + "shot=/data/shown/$name.png" + 'quit')
+      if ($r.Code -ne 0) { $bad++ }
+      if ($app -like '*checks*') { "######## ${name}: exit $($r.Code)  $($r.Seconds) s  $($r.Memory) MB"; $r.Said -split "`n" | Where-Object { $_ -match '^(PASS|FAIL|CHECKS) |^F/|stopped|image' } }
+      else { Show $r $name 50 }
+      if (Test-Path "$Root/data/shown/$name.png") { "PNG $Out/$name.png " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$Root/data/shown/$name.png")) } else { $bad++; 'no picture' }
+    }
+  }
+}
+exit $bad
