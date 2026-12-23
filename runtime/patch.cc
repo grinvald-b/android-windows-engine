@@ -318,7 +318,6 @@ uint8_t* SegmentStub(const uint8_t* p, const Insn& in, uint64_t after, int slot)
 }
 
 constexpr uint8_t kTrap[] = {0x0F, 0x0B};  // ud2
-constexpr uint8_t kShortTrap = 0xF4;       // hlt
 
 // Android's code looks for the end of the stack 8 KiB ahead, by reading there:
 // test [rsp - 8192], rax.  That leaves too little for Windows, which reports

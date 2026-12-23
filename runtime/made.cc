@@ -25,13 +25,22 @@ bool SetsRax(const Insn& in, const uint8_t* p) {
 }
 
 // The number of a system call, in the 4 bytes at p.
-bool SmallNumber(const uint8_t* p) { return p[1] < 4 && p[2] == 0 && p[3] == 0; }
+bool SmallNumber(const uint8_t* p) { return p[1] < 2 && p[2] == 0 && p[3] == 0; }
 
 // Programs that make code keep what they need in it as 8 bytes, at multiples of 8.
 bool IsAddress(const uint8_t* p) {
   uint64_t v;
   memcpy(&v, p, 8);
   return v >> 48 == 0 && v >> 32 != 0;
+}
+
+// If PatchCode changed a system call here: what follows that, where the code goes on.  Or null.
+const uint8_t* ChangedCall(const uint8_t* at, const uint8_t* end) {
+  if (at[0] == kShortTrap && at[1] == 0x05) return at + 2;
+  if (at[0] != 0xE9 || end - at < 7) return nullptr;
+  const uint8_t* trap = at + 5;
+  while (trap < at + 7 && *trap == 0x90) trap++;
+  return end - trap >= 2 && trap[0] == 0x0F && trap[1] == 0x0B ? trap + 2 : nullptr;
 }
 
 }  // namespace
@@ -41,30 +50,44 @@ bool IsFiller(const Insn& in) {
 }
 
 Way WayTo(const uint8_t* readable, const uint8_t* p, const uint8_t* end) {
-  constexpr int kNear = 16, kFar = 64;
-  int come = 0, pass = 0;
-  const uint8_t* first = nullptr;
-  for (const uint8_t* start = p - std::min<ptrdiff_t>(p - readable, kFar); start < p; start++) {
-    const uint8_t *at = start, *rax = nullptr;
-    bool ended = false;
-    Insn in;
-    while (at < p) {
-      if (ended && (reinterpret_cast<uint64_t>(at) & 7) == 0 && end - at >= 8 && IsAddress(at)) {
-        at += 8;  // (numbers behind a function)
-        continue;
+  constexpr int kNear = 16;
+  struct Place {
+    int ways = 0, most = 0;  // how many come here, and how many of them together from one place before
+    bool ended = false;      // there the code does not go on after
+    const uint8_t* rax = nullptr;
+  };
+  Place all[kAround + 1];
+  const uint8_t* first = p - std::min<ptrdiff_t>(p - readable, kAround);
+  int pass = 0;
+  for (const uint8_t* at = first; at < p; at++) {
+    Place& here = all[at - first];
+    if (at + kNear <= p) here.ways++;
+    if (at == readable && p - readable < kAround) here.ways += kAround / 4;  // nothing is before: so an instruction, most likely
+    if (here.ways == 0) continue;
+    Place next = here;
+    const uint8_t* to = at + 8;
+    if (!here.ended || (reinterpret_cast<uint64_t>(at) & 7) != 0 || end - at < 8 || !IsAddress(at)) {  // (or numbers behind a function)
+      Insn in;
+      if (!Decode(at, end - at, &in)) continue;
+      to = at + in.length;
+      if (EndsFlow(in, at)) next.ended = true, next.rax = nullptr;
+      else if (!IsFiller(in)) next.ended = false;
+      if (SetsRax(in, at)) next.rax = at;
+      if (const uint8_t* after = ChangedCall(at, end)) {
+        to = after;
+        next.ended = false;
       }
-      if (!Decode(at, end - at, &in)) break;
-      if (EndsFlow(in, at)) ended = true, rax = nullptr;
-      else if (!IsFiller(in)) ended = false;
-      if (SetsRax(in, at)) rax = at;
-      at += in.length;
     }
-    if (at == p && come == 0 && rax != nullptr) first = rax;
-    if (start + kNear > p) continue;
-    come += at == p;
-    pass += at > p;
+    if (to > p) {
+      pass += here.ways;
+      continue;
+    }
+    Place& there = all[to - first];
+    there.ways += here.ways;
+    if (here.ways > there.most) there.most = here.ways, there.ended = next.ended, there.rax = next.rax;
   }
-  return {come >= pass, first};  // (nothing before: the memory begins, and an instruction with it)
+  const Place& last = all[p - first];
+  return {last.ways > pass || p == first, last.ended, last.rax};
 }
 
 bool IsSyscall(const uint8_t* readable, const uint8_t* p, const uint8_t* end, bool* direct) {
@@ -80,11 +103,12 @@ bool IsSyscall(const uint8_t* readable, const uint8_t* p, const uint8_t* end, bo
   }
   const bool other = there(6) && (p[-6] & 0xF0) == 0x40 && (p[-6] & 1);  // (REX.B: that is r8d)
   *direct = small && ((p[-5] == 0xB8 && !other) || (there(7) && p[-7] == 0x48 && p[-6] == 0xC7 && p[-5] == 0xC0));
-  if (*direct) return true;
   const Way way = WayTo(readable, p, end);
-  if (!way.good || (way.rax == nullptr && !(end - p > 2 && p[2] == 0xC3))) return false;
-  const uint8_t* words = p - (reinterpret_cast<uint64_t>(p) & 7);
-  if (words < readable || end - words < 8 || !IsAddress(words)) return true;
-  while (words - readable >= 8 && IsAddress(words - 8)) words -= 8;
-  return way.rax != nullptr && way.rax < words;  // among addresses it is a part of one
+  if (!*direct && (!way.good || (way.rax == nullptr && !(end - p > 2 && p[2] == 0xC3)))) return false;
+  // Or is it a part of an address, among others behind a function?
+  for (const uint8_t* word = p - (reinterpret_cast<uint64_t>(p) & 7); word >= readable && end - word >= 8 && IsAddress(word); word -= 8) {
+    const Way list = WayTo(readable, word, end);
+    if (list.good && list.ended) return false;
+  }
+  return true;
 }

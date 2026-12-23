@@ -81,6 +81,7 @@ static void MakePool(void) {
 
 static void MakeAll(void) {
   made = 0, used = 0;
+  memset(code, 0, kSize);
   while (used < kSize - 64) {
     if (Random() % 6) Make(Random() % 16);
     else MakePool();

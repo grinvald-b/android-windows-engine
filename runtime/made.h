@@ -17,11 +17,15 @@ bool IsFiller(const Insn& in);
 // and what it changed may begin in the middle of an instruction.  Read from a wrong place, a
 // part of an address looks like a system call, and a change would make it another address.
 // But who begins at a wrong place soon comes to the right ones: an instruction begins at p if
-// most of those who start a little before it come there.
+// most of those who start before it come there.
 struct Way {
   bool good;           // to p
+  bool ended;          // what is just before p does not go on there
   const uint8_t* rax;  // on it: where rax was set, since the last place that the code does not go on after; or null
 };
+constexpr uint8_t kShortTrap = 0xF4;  // hlt: in the place of 0F, where 05 is in the next page
+
+constexpr int kAround = 256;  // how far before p it looks, if it can
 Way WayTo(const uint8_t* readable, const uint8_t* p, const uint8_t* end);
 
 // Whether 0F 05 at p is a system call.  "Direct": mov eax, number is just before it.

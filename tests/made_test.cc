@@ -29,7 +29,7 @@ int main(int, char** argv) {
       const std::set<uint32_t>& expected = before ? none : real;
       const int pages = std::min<int>(kPages - page, 1 + Random() % 2);
       uint8_t *from = code + page * 4096, *last = from + pages * 4096;
-      ForEachSyscall(page ? from - 64 : from, from, last, page + pages < kPages ? last + 16 : last, [&](uint8_t* p, uint8_t* mov) {
+      ForEachSyscall(page ? from - kAround : from, from, last, page + pages < kPages ? last + 16 : last, [&](uint8_t* p, uint8_t* mov) {
         const uint32_t at = static_cast<uint32_t>(p - code);
         found.insert(at);
         if (!expected.count(at) && wrong++ < 10) {
