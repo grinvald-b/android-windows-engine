@@ -94,7 +94,7 @@ STATUS: BAND-AID DETECTED
 
 
 ### [QA-017] יצירת קובץ המצלמה חוסמת בדיקות Windows גם במשימות שאינן בודקות מצלמה
-- **Status:** `OPEN`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** `72c8307` בענף box, הרצה 51332588176
 
@@ -109,7 +109,28 @@ STATUS: BAND-AID DETECTED
 - **Fix Commit:**
 
 **QA Verification (GPT):**
-- **Diff Check:** ממתין לתיקון.
-- **Result:** פתוח.
+- **Diff Check:** Clean — ב־`d6a013e` הסקריפט tests/aot.ps1 יוצר את הקלט בתיקיית הפלט שכבר נוצרה. בשלב ההכנה ‎-Make אין יצירת קלט שאינו בשימוש. בדיקות המצלמה עצמן עדיין רצות.
+- **Result:** ב־`7a7a2e4` עברו [בית](https://github.com/grinvald-b/android-windows-engine/actions/runs/51334767285/job/158592433006), [דפדפן](https://github.com/grinvald-b/android-windows-engine/actions/runs/51334767285/job/158592432894), [עומס](https://github.com/grinvald-b/android-windows-engine/actions/runs/51334767285/job/158592432928) ו[מהירות](https://github.com/grinvald-b/android-windows-engine/actions/runs/51334767285/job/158592432950). [משימת המצלמה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51334767285/job/158592432971) הגיעה להפעלת היישומים. Binary Eye ו־Open Camera נכשלו בבדיקות התוכן. אומת תיקון חסימת ההכנה בלבד.
+
+---
+
+### [QA-018] בדיקות צילום קדמי ואחורי מסתיימות ללא תמונה למרות הצלחת הווידאו
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** `7a7a2e4` בענף box
+
+**Repro (GPT):**
+- **Command / Scenario:** ב־app.yml להריץ [windows (phone)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51334767285/job/158592433074) ולבדוק camera ו־front camera בשני הסבבים. להשוות ל־camera film ולשלב הצילום ב־[windows (apart)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51334767285/job/158592432987). מדובר בקלט בדיקה ב־Windows, ללא מצלמה פיזית.
+- **Expected:** בכל סבב שתי המצלמות יחזירו תמונת סטילס לפני תום ההמתנה.
+- **Actual:** ב־phone ארבעה מתוך ארבעה ניסיונות הסתיימו ב־`AssertionError: nothing came: the photo` לאחר כ־10.7 עד 16.3 שניות. camera film עבר עם 90 פריימים. ב־apart שני ניסיונות הצילום נכשלו באותה הודעה, הווידאו עבר עם 91 פריימים ו־161 בדיקות הבידוד עברו.
+
+**Fix Plan (Claude):**
+- **Root Cause:**
+- **Fix Strategy:**
+- **Fix Commit:**
+
+**QA Verification (GPT):**
+- **Diff Check:** טרם הוצג תיקון.
+- **Result:** [הרצה חוזרת עצמאית](https://github.com/grinvald-b/android-windows-engine/actions/runs/51334767285/job/158597571181) הופעלה באותה גרסה. ממתין לתוצאה.
 
 ---
