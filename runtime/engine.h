@@ -416,7 +416,7 @@ FileRef TakeTerminal(int number);           // there
 // ---------------------------------------------------------------- process.cc
 int ProcessOf(const Thread* t);  // the number of the process that this thread is, or plays
 void SignalsArrive();            // from other processes
-Thread* Listener(Thread* t, int signal);  // who of its process gets that
+Thread* WhoListens(Thread* t, int signal);  // who of its process gets that
 int64_t StartChild(Thread* t, uint64_t stack, bool fork = false, uint64_t child_tid = 0);
 void* CopyActions();  // signal.cc: what the program does at each signal
 void DropActions(void* copy);

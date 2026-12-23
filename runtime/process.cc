@@ -477,7 +477,7 @@ int64_t Await(Thread* t, int wanted, int options, int* status) {
 
 int ProcessOf(const Thread* t) { return t && t->child ? t->child->pid : g_pid; }
 
-Thread* Listener(Thread* t, int signal) {
+Thread* WhoListens(Thread* t, int signal) {
   Lock lock(&g_lock);
   Thread* hears = WhoHears(t->child, signal);
   return hears ? hears : t;
@@ -596,7 +596,7 @@ int64_t WaitId(Thread* t, int kind, int wanted, uint64_t info_at, int options) {
 
 int64_t Kill(Thread* t, int pid, int signal) {
   const int self = ProcessOf(t);
-  if (pid == self) return SendSignal(Listener(t, signal), signal, nullptr);
+  if (pid == self) return SendSignal(WhoListens(t, signal), signal, nullptr);
   if (signal == 9) {  // A child ends, whatever it does.
     Lock lock(&g_lock);
     const auto it = g_started.find(pid);

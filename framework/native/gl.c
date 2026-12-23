@@ -824,7 +824,7 @@ static struct Sync* Known(EGLSyncKHR s) {
 }
 
 // With the lock.
-static void Leave(struct Sync* s) {
+static void LetSyncGo(struct Sync* s) {
   if (--s->users) return;
   Helper();
   host.glDeleteSync(s->fence);
@@ -871,7 +871,7 @@ EXPORT EGLBoolean eglDestroySyncKHR(EGLDisplay d, EGLSyncKHR which) {
     struct Sync** at = &g_syncs;
     while (*at != s) at = &(*at)->next;
     *at = s->next;
-    Leave(s);
+    LetSyncGo(s);
   }
   pthread_mutex_unlock(&g_lock);
   return s ? EGL_TRUE : Fail(EGL_BAD_PARAMETER);
@@ -895,7 +895,7 @@ EXPORT EGLint eglClientWaitSyncKHR(EGLDisplay d, EGLSyncKHR which, EGLint flags,
   if (!s) return Fail(EGL_BAD_PARAMETER);
   const EGLint result = WaitFor(s, flags, time);
   pthread_mutex_lock(&g_lock);
-  Leave(s);
+  LetSyncGo(s);
   pthread_mutex_unlock(&g_lock);
   return result;
 }
