@@ -100,13 +100,14 @@
 - **תוצאה (Claude), ארכיטקטורת x86-64:** ב־[hard](https://github.com/grinvald-b/android-windows-engine/commit/99a4927b054e049d840520ad2981f3b6875e2fc9/checks/159023273014) שתי הפתיחות עברו. בקבצים: `a` = `שלום x86_64 42 56`, `b` = `37 127` (המידות השתנו אחרי שינוי הגודל), `c` = `1` (לפני ואחרי שונים), `e` = `nosuchthing: command not found`. בתמונות רואים את אותו פלט במסוף. מסלול ARM64 של אותו commit עוד רץ, ולכן הסטטוס לא שונה.
 
 ### [QA-037] כתובת שגויה בתשובת ping של IPv6
-- **Status:** `FIXED`
-- **Severity:** `LOW`
+- **Status:** `VERIFIED`
+- **Severity:** `HIGH`
 - **Commit / Build:** [eeb0b94, Windows](https://github.com/grinvald-b/android-windows-engine/commit/eeb0b94dfc7cbbc8658033d8f83075d87bc2e9a7/checks/158892000487)
 - **Repro (Claude):** `tests/ping.c`. התקבל `64 from ::0.1.0.0` במקום `::1`. באותה הרצה גם פלט הייחוס היה שגוי: `no socket: Permission denied`.
 - **Root Cause (Claude):** Windows אורז את `IPV6_ADDRESS_EX` בלי ריווח, והכותרת של MinGW מגדירה אותו עם ריווח, ולכן הכתובת נקראה בהיסט של 2 בתים. בייחוס: Linux של GitHub אוסר על המשתמשים לשלוח ping, בניגוד ל־Android.
 - **Fix Strategy (Claude):** קריאת הכתובת לפי המבנה שבתיעוד של Windows, והתרת ping במכונת הייחוס כמו ב־Android. קומיט: `a7b2926`, ממתין לאימות.
 - **Fix Commit (Claude):** `a7b2926`. ב־[1f717e0](https://github.com/grinvald-b/android-windows-engine/commit/1f717e0d24c7f3f4005949005a10ebc1ab12425c/checks/158896529787) כל בדיקות Windows עברו, כולל `ping`, מול ייחוס תקין של Linux.
+- **QA Verification (GPT):** ב־25dd490 ב־[Windows בהרצה העצמאית](https://github.com/grinvald-b/android-windows-engine/actions/runs/51462083349/job/159032929586) עבר `ping` לבד וב־6/6 חזרות מול [ייחוס Linux](https://github.com/grinvald-b/android-windows-engine/actions/runs/51462083349/job/159029720317) עם שלוש תשובות `64 from ::1`, סוג 129, קוד 0 ונתונים זהים. ב־a7b2926 הקריאה של 16 בתי הכתובת מתחילה בהיסט 6 ושל מזהה התחום ב־22. הרשאת ping הוגדרה בייחוס והבדיקה עדיין קוראת את כתובת המקור בפועל. האימות מוגבל לכתובת המקומית.
 
 ### [STRESS-004] בדיקת סרט VLC נכשלת בפתיחה הראשונה בשני מסלולים
 - **Severity:** `HIGH`
