@@ -25,7 +25,7 @@ $results = $names | ForEach-Object -ThrottleLimit $Together -Parallel {
   $open = { param([string[]]$words, [int]$most)
     $info = [Diagnostics.ProcessStartInfo]::new($Exe)
     @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false',
-      '-XX:NativeBridge=libengine_bridge.so', "-Ximage:$image", '-Xmx512m') + $wordy + @('engine.Main', '--verbose') + $words | ForEach-Object { $info.ArgumentList.Add($_) }
+      '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', "-Ximage:$image", '-Xmx512m') + $wordy + @('engine.Main', '--verbose') + $words | ForEach-Object { $info.ArgumentList.Add($_) }
     $info.RedirectStandardOutput = $info.RedirectStandardError = $true
     $info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
     $info.Environment['ANDROID_RUN_LOG'] = '1'; $info.Environment['ANDROID_RUN_STUCK'] = '100'  # (then every thread tells where it is)

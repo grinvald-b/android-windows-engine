@@ -25,6 +25,7 @@ jobs:
         with:
           path: toolchain
           key: toolchain-${{ hashFiles('tools/fetch_toolchain.sh') }}
+      - run: bash tests/same_start.sh
       - name: Build
         run: |
           [ -d toolchain ] || bash tools/fetch_toolchain.sh "$PWD/toolchain"
