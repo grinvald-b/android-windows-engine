@@ -69,6 +69,10 @@ struct Stopped {
   HANDLE host;
 };
 std::map<uint32_t, std::vector<Stopped>> g_stopped;  // the threads of each that were stopped in Android's code
+// Who was stopped there cannot ask for the next turn.  The keeper, a thread of the engine, does.
+std::map<uint32_t, uint64_t> g_left;     // when the turn of each ended
+std::atomic<uint32_t> g_asks_for = ~0u;  // the one that it asks for, or ~0
+constexpr int kKeeper = -1;              // in the place of a thread's number
 constexpr uint64_t kSlice = 50000000, kFirstSlice = 200000000;  // (most children of fork soon run a program)
 
 bool MayGo(const Thread* t) {
@@ -97,7 +101,7 @@ bool Lives(uint32_t image) {
   return false;
 }
 
-// Brings all threads of the process whose turn it is to a stop, but not t.
+// Brings all threads of the process whose turn it is to a stop, but not t (if any).
 bool Still(const Thread* t) {
   std::set<Thread*> still;
   const uint64_t late = Nanoseconds(1) + 5000000000ull;
@@ -141,21 +145,23 @@ bool Still(const Thread* t) {
   }
 }
 
-// Puts the memory of t's process in the place of the one that is there.
-bool TakeTurn(Thread* t) {
+// Puts the memory of the process "image" in the place of the one that is there.  Its thread t
+// asks for that, or the keeper.
+bool TakeTurn(Thread* t, uint32_t image) {
   int none = 0;
-  if (!g_alone.compare_exchange_strong(none, t->tid)) return false;
+  if (!g_alone.compare_exchange_strong(none, t ? t->tid : kKeeper)) return false;
   g_turns = 1;
   const uint32_t from = g_image;
-  bool good = from == t->image;
+  bool good = from == image;
   if (!good) {
     const uint64_t began = Nanoseconds(1);
     good = Still(t) && (!Lives(from) || KeepMemory(from));
     if (good) {
-      BringMemory(t->image);
-      g_image = t->image;
+      BringMemory(image);
+      g_image = image;
     }
     const uint64_t now = Nanoseconds(1);
+    if (good) g_left[from] = now;
     g_since = now;
     g_slice = std::max(kSlice, 10 * (now - began));  // (what is large is not moved all the time)
   }
@@ -163,21 +169,54 @@ bool TakeTurn(Thread* t) {
   return good;
 }
 
+// Takes the turn if the others rest or had theirs, or waits until that may be so.
+void AskForTurn(Thread* t, uint32_t image, uint32_t seen) {
+  const uint64_t time = Nanoseconds(1), end = g_since + g_slice;
+  if (time >= end || AllRest(g_image)) {
+    if (!TakeTurn(t, image) && g_alone == 0) ::Sleep(1);
+  } else {
+    WaitOnAddress(&g_rests, &seen, sizeof seen, static_cast<DWORD>((end - time) / 1000000 + 1));
+  }
+}
+
 void WantsIn(Thread* t) {
   __atomic_add_fetch(&g_wanted, 1, __ATOMIC_SEQ_CST);
   for (;;) {
-    uint32_t seen = g_rests;
-    const uint32_t now = g_image;
-    if (now == t->image || g_alone != 0) break;
-    if (__atomic_load_n(&t->gone, __ATOMIC_SEQ_CST)) break;
-    const uint64_t time = Nanoseconds(1), end = g_since + g_slice;
-    if (time >= end || AllRest(now)) {
-      if (!TakeTurn(t) && g_alone == 0) ::Sleep(1);
-      continue;
-    }
-    WaitOnAddress(&g_rests, &seen, sizeof seen, static_cast<DWORD>((end - time) / 1000000 + 1));
+    const uint32_t seen = g_rests;
+    if (g_image == t->image || g_alone != 0 || __atomic_load_n(&t->gone, __ATOMIC_SEQ_CST)) break;
+    AskForTurn(t, t->image, seen);
   }
   __atomic_sub_fetch(&g_wanted, 1, __ATOMIC_SEQ_CST);
+}
+
+DWORD WINAPI Keep(void*) {
+  bool wants = false;
+  for (;;) {
+    const uint32_t seen = g_rests;
+    uint32_t image = g_asks_for;
+    if (wants != (image != ~0u)) {  // (then everyone who begins to wait tells it, and seen is read again)
+      wants = !wants;
+      __atomic_add_fetch(&g_wanted, wants ? 1 : -1, __ATOMIC_SEQ_CST);
+      continue;
+    }
+    if (int alone = g_alone; alone != 0) WaitOnAddress(&g_alone, &alone, sizeof alone, INFINITE);
+    else if (wants) AskForTurn(nullptr, image, seen);
+    else WaitOnAddress(&g_asks_for, &image, sizeof image, INFINITE);
+  }
+}
+
+// Whoever is alone tells the keeper for whom it has to ask: of those with stopped threads,
+// the one that waits the longest.
+void TellKeeper() {
+  static HANDLE keeper = nullptr;
+  uint32_t next = ~0u;
+  for (const auto& [image, stopped] : g_stopped) {
+    if (image != g_image && !stopped.empty() && (next == ~0u || g_left[image] < g_left[next])) next = image;
+  }
+  if (next == g_asks_for) return;
+  g_asks_for = next;
+  if (next != ~0u && keeper == nullptr) keeper = CreateThread(nullptr, 1 << 20, Keep, nullptr, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
+  WakeByAddressAll(&g_asks_for);
 }
 }  // namespace
 
@@ -245,6 +284,7 @@ void LetOthersGo(Thread*) {
     ResumeThread(s.host);
     CloseHandle(s.host);
   }
+  TellKeeper();
   g_alone = 0;
   WakeByAddressAll(&g_alone);
 }

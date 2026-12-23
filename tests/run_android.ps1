@@ -14,6 +14,7 @@ function Start-Android([string[]]$Words, [hashtable]$Environment = @{}) {
   $Words | ForEach-Object { $info.ArgumentList.Add($_) }
   $info.RedirectStandardInput = $info.RedirectStandardOutput = $info.RedirectStandardError = $true
   $info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
+  $info.Environment['ANDROID_RUN_STUCK'] = "$($Limit - 5)"  # (one that hangs tells where, before its end)
   $Environment.GetEnumerator() | ForEach-Object { $info.Environment[$_.Key] = $_.Value }
   $watch = [Diagnostics.Stopwatch]::StartNew()
   $process = [Diagnostics.Process]::Start($info)
