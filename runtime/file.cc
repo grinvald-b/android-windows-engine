@@ -54,6 +54,7 @@ int64_t LastError() {
     case ERROR_SHARING_VIOLATION: return -kEACCES;
     case ERROR_ALREADY_EXISTS:
     case ERROR_FILE_EXISTS: return -kEEXIST;
+    case ERROR_NOT_SAME_DEVICE: return -kEXDEV;
     case ERROR_DIR_NOT_EMPTY: return -kENOTEMPTY;
     case ERROR_DISK_FULL: return -kENOSPC;
     case ERROR_DIRECTORY: return -kENOTDIR;
@@ -778,7 +779,7 @@ bool ProcFd(const std::string& path, FileRef* out) {
 std::string g_only;  // the app of this process, or nothing if it may see all
 bool Foreign(const std::string& path) {
   if (g_only.empty()) return false;
-  for (const char* folder : {"/data/user/0/", "/data/user_de/0/", "/data/data/", "/data/system/keys/",
+  for (const char* folder : {"/data/user/0/", "/data/user_de/0/", "/data/data/", "/data/system/keys/", "/data/system/boxes/",
                              "/storage/emulated/0/Android/data/", "/storage/emulated/0/Android/obb/"}) {
     // (For Windows big and small letters are the same.)
     const size_t n = strlen(folder);
@@ -949,17 +950,15 @@ bool List(const std::string& path, std::vector<DirEntry>* out) {
     for (int fd : OpenFds()) out->push_back({std::to_string(fd), 10});
     return true;
   }
-  WIN32_FIND_DATAW d;
-  HANDLE h = FindFirstFileW((HostPath(path) + L"\\*").c_str(), &d);
-  if (h == INVALID_HANDLE_VALUE) return false;
-  do {
-    const std::string name = Narrow(d.cFileName);
+  std::vector<HostEntry> entries;
+  if (!ListHost(HostPath(path), &entries)) return false;
+  for (const HostEntry& e : entries) {
+    const std::string name = Narrow(e.name.c_str());
     if (name == "." || name == ".." || Foreign(Join(path, name))) continue;
     out->push_back({name, static_cast<uint8_t>(
-                              d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ? 4
-                              : d.dwFileAttributes & kPipeMark ? 1 : 8)});
-  } while (FindNextFileW(h, &d));
-  FindClose(h);
+                              e.attributes & FILE_ATTRIBUTE_DIRECTORY ? 4
+                              : e.attributes & kPipeMark ? 1 : 8)});
+  }
   const std::string prefix = path == "/" ? "/" : path + "/";
   Lock lock(&g_lock);
   for (auto it = g_links.lower_bound(prefix);
@@ -1033,6 +1032,11 @@ void AddMount(const std::string& path, const std::wstring& place) {
   Lock lock(&g_mounts_lock);
   for (const auto& m : g_mounts) if (m.first == path) return;
   g_mounts.emplace_back(path, L"\\\\?\\" + place);
+}
+
+std::vector<std::pair<std::string, std::wstring>> Mounts() {
+  Lock lock(&g_mounts_lock);
+  return g_mounts;
 }
 
 std::wstring PlaceOf(const std::string& path) { return HostPath(path); }
@@ -1203,7 +1207,7 @@ int64_t OpenPath(int dir, const std::string& name, int flags, int, FileRef* out)
   }
   if (f == nullptr) {
     const std::wstring host = HostPath(path);
-    const DWORD attributes = GetFileAttributesW(host.c_str());
+    const DWORD attributes = HostAttributes(host);
     const bool exists = attributes != INVALID_FILE_ATTRIBUTES;
     const int access = flags & 3;
     if (!exists) {
@@ -1236,9 +1240,7 @@ int64_t OpenPath(int dir, const std::string& name, int flags, int, FileRef* out)
         how = TRUNCATE_EXISTING;
         wanted |= GENERIC_WRITE;
       }
-      HANDLE h = CreateFileW(host.c_str(), wanted,
-                             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, how,
-                             FILE_ATTRIBUTE_NORMAL, nullptr);
+      HANDLE h = OpenHost(host, wanted, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, how, FILE_ATTRIBUTE_NORMAL);
       if (h == INVALID_HANDLE_VALUE) return LastError();
       f = std::make_shared<HostFile>(h);
     }
@@ -1289,9 +1291,8 @@ static int64_t StatResolved(int dir, const std::string& name, const std::string&
   if (path.compare(0, 6, "/proc/") == 0 || path.compare(0, 5, "/sys/") == 0) {
     return SystemText(path, &text) ? StatSpecial(kReg | 0444, out) : -kENOENT;
   }
-  HANDLE h = CreateFileW(HostPath(path).c_str(), FILE_READ_ATTRIBUTES,
-                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
-                         OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+  HANDLE h = OpenHost(HostPath(path), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                      OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS);
   if (h == INVALID_HANDLE_VALUE) return LastError();
   const int64_t result = StatHandle(h, path, out);
   CloseHandle(h);
@@ -1319,14 +1320,14 @@ int64_t ReadLink(int dir, const std::string& name, std::string* out) {
       return 0;
     }
   }
-  return GetFileAttributesW(HostPath(path).c_str()) == INVALID_FILE_ATTRIBUTES ? -kENOENT
+  return HostAttributes(HostPath(path)) == INVALID_FILE_ATTRIBUTES ? -kENOENT
                                                                                : -kEINVAL;
 }
 
 int64_t MakeDir(int dir, const std::string& name) {
   std::string path;
   if (int64_t e = Resolve(dir, name, true, &path)) return e;
-  return CreateDirectoryW(HostPath(path).c_str(), nullptr) ? 0 : LastError();
+  return MakeHostFolder(HostPath(path)) ? 0 : LastError();
 }
 
 // mknod: files and pipes; an app may not make devices.
@@ -1335,19 +1336,18 @@ int64_t MakeNode(int dir, const std::string& name, uint32_t mode) {
   if (kind != 0 && kind != kReg && kind != kFifo) return -1;  // EPERM
   std::string path;
   if (int64_t e = Resolve(dir, name, true, &path)) return e;
-  HANDLE h = CreateFileW(HostPath(path).c_str(), GENERIC_WRITE,
-                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, CREATE_NEW,
-                         kind == kFifo ? kPipeMark : FILE_ATTRIBUTE_NORMAL, nullptr);
+  HANDLE h = OpenHost(HostPath(path), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, CREATE_NEW,
+                      kind == kFifo ? kPipeMark : FILE_ATTRIBUTE_NORMAL);
   if (h == INVALID_HANDLE_VALUE) return LastError();
   CloseHandle(h);
   return 0;
 }
 
 static bool SetWritable(const std::wstring& host) {
-  const DWORD now = GetFileAttributesW(host.c_str());
+  const DWORD now = HostAttributes(host);
   if (now == INVALID_FILE_ATTRIBUTES || !(now & FILE_ATTRIBUTE_READONLY)) return false;
   const DWORD want = now & ~FILE_ATTRIBUTE_READONLY;
-  return SetFileAttributesW(host.c_str(), want ? want : FILE_ATTRIBUTE_NORMAL);
+  return SetHostAttributes(host, want ? want : FILE_ATTRIBUTE_NORMAL);
 }
 
 int64_t RemovePath(int dir, const std::string& name, bool directory) {
@@ -1358,11 +1358,11 @@ int64_t RemovePath(int dir, const std::string& name, bool directory) {
     if (!directory && g_links.erase(path)) return 0;
   }
   const std::wstring host = HostPath(path);
-  if (directory) return RemoveDirectoryW(host.c_str()) ? 0 : LastError();
-  if (DeleteFileW(host.c_str())) return 0;
+  if (directory) return RemoveHostFolder(host) ? 0 : LastError();
+  if (DeleteHost(host)) return 0;
   // In Linux the rights of the folder count here, and not those of the file.
   const DWORD error = GetLastError();
-  if (error == ERROR_ACCESS_DENIED && SetWritable(host) && DeleteFileW(host.c_str())) return 0;
+  if (error == ERROR_ACCESS_DENIED && SetWritable(host) && DeleteHost(host)) return 0;
   SetLastError(error);
   return LastError();
 }
@@ -1372,10 +1372,10 @@ int64_t RenamePath(int from_dir, const std::string& from, int to_dir, const std:
   if (int64_t e = Resolve(from_dir, from, false, &a)) return e;
   if (int64_t e = Resolve(to_dir, to, false, &b)) return e;
   const std::wstring host_a = HostPath(a), host_b = HostPath(b);
-  if (MoveFileExW(host_a.c_str(), host_b.c_str(), MOVEFILE_REPLACE_EXISTING)) return 0;
+  if (MoveHost(host_a, host_b)) return 0;
   const DWORD error = GetLastError();
   if (error == ERROR_ACCESS_DENIED && SetWritable(host_b) &&
-      MoveFileExW(host_a.c_str(), host_b.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+      MoveHost(host_a, host_b)) {
     return 0;
   }
   SetLastError(error);
@@ -1388,11 +1388,11 @@ int64_t ChangeMode(int dir, const std::string& name, uint32_t mode) {
   if (int64_t e = Resolve(dir, name, true, &path)) return e;
   if (path.compare(0, 5, "/dev/") == 0 || path.compare(0, 6, "/proc/") == 0) return 0;
   const std::wstring host = HostPath(path);
-  const DWORD now = GetFileAttributesW(host.c_str());
+  const DWORD now = HostAttributes(host);
   if (now == INVALID_FILE_ATTRIBUTES) return LastError();
   if (now & FILE_ATTRIBUTE_DIRECTORY) return 0;
   const DWORD want = mode & 0222 ? now & ~FILE_ATTRIBUTE_READONLY : now | FILE_ATTRIBUTE_READONLY;
-  return want == now || SetFileAttributesW(host.c_str(), want ? want : FILE_ATTRIBUTE_NORMAL)
+  return want == now || SetHostAttributes(host, want ? want : FILE_ATTRIBUTE_NORMAL)
              ? 0
              : LastError();
 }
@@ -1401,9 +1401,8 @@ int64_t SetTimes(int dir, const std::string& name, bool follow, const int64_t* t
   std::string path;
   if (int64_t e = Resolve(dir, name, follow, &path)) return e;
   if (path.compare(0, 5, "/dev/") == 0 || path.compare(0, 6, "/proc/") == 0) return 0;
-  HANDLE h = CreateFileW(HostPath(path).c_str(), FILE_WRITE_ATTRIBUTES,
-                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
-                         FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+  HANDLE h = OpenHost(HostPath(path), FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                      OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS);
   if (h == INVALID_HANDLE_VALUE) return LastError();
   FILETIME when[2];
   bool set[2];
@@ -1483,13 +1482,11 @@ int64_t GetTimer(File* timer, uint64_t* left) {
 }
 FileRef NewMemoryFile(const std::string& name) {
   // A file that Windows keeps in memory if it can, since programs map it.
-  wchar_t folder[MAX_PATH + 1], file[MAX_PATH + 1];
-  HANDLE h = INVALID_HANDLE_VALUE;
-  if (GetTempPathW(MAX_PATH, folder) && GetTempFileNameW(folder, L"mem", 0, file)) {
-    h = CreateFileW(file, GENERIC_READ | GENERIC_WRITE | GENERIC_EXECUTE | DELETE,
-                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
-                    FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
-  }
+  static std::atomic<int> number = 0;
+  const std::wstring file = TemporaryFolder() + L"mem" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(number++) + L".tmp";
+  HANDLE h = CreateFileW(file.c_str(), GENERIC_READ | GENERIC_WRITE | GENERIC_EXECUTE | DELETE,
+                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, CREATE_ALWAYS,
+                         FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
   FileRef f;
   if (h != INVALID_HANDLE_VALUE) {
     f = std::make_shared<HostFile>(h);
@@ -1508,7 +1505,7 @@ static int64_t AttributeStream(int dir, const std::string& name, bool follow, co
   std::string path;
   if (int64_t e = Resolve(dir, name, follow, &path)) return e;
   const std::wstring host = HostPath(path);
-  if (GetFileAttributesW(host.c_str()) == INVALID_FILE_ATTRIBUTES) return LastError();
+  if (HostAttributes(host) == INVALID_FILE_ATTRIBUTES) return LastError();
   *out = host + L":" + std::wstring(key.begin(), key.end());
   return 0;
 }
@@ -1518,7 +1515,7 @@ int64_t SetAttribute(int dir, const std::string& path, bool follow, const std::s
   std::wstring stream;
   if (int64_t e = AttributeStream(dir, path, follow, name, &stream)) return e;
   const DWORD how = flags & 1 ? CREATE_NEW : flags & 2 ? TRUNCATE_EXISTING : CREATE_ALWAYS;
-  HANDLE h = CreateFileW(stream.c_str(), GENERIC_WRITE, 7, nullptr, how, 0, nullptr);
+  HANDLE h = OpenHost(stream, GENERIC_WRITE, 7, how, 0);
   if (h == INVALID_HANDLE_VALUE) {
     if (flags & 2) return -kENODATA;
     return flags & 1 && GetLastError() == ERROR_FILE_EXISTS ? -kEEXIST : -kEOPNOTSUPP;
@@ -1533,7 +1530,7 @@ int64_t GetAttribute(int dir, const std::string& path, bool follow, const std::s
                      std::string* value) {
   std::wstring stream;
   if (int64_t e = AttributeStream(dir, path, follow, name, &stream)) return e == -kEOPNOTSUPP ? -kENODATA : e;
-  HANDLE h = CreateFileW(stream.c_str(), GENERIC_READ, 7, nullptr, OPEN_EXISTING, 0, nullptr);
+  HANDLE h = OpenHost(stream, GENERIC_READ, 7, OPEN_EXISTING, 0);
   if (h == INVALID_HANDLE_VALUE) return -kENODATA;
   value->resize(std::min<DWORD>(GetFileSize(h, nullptr), 65536));
   DWORD n = 0;
@@ -1546,7 +1543,7 @@ int64_t GetAttribute(int dir, const std::string& path, bool follow, const std::s
 int64_t RemoveAttribute(int dir, const std::string& path, bool follow, const std::string& name) {
   std::wstring stream;
   if (int64_t e = AttributeStream(dir, path, follow, name, &stream)) return e == -kEOPNOTSUPP ? -kENODATA : e;
-  return DeleteFileW(stream.c_str()) ? 0 : -kENODATA;
+  return DeleteHost(stream) ? 0 : -kENODATA;
 }
 
 FileRef NewEpoll() { return std::make_shared<Epoll>(); }

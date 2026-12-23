@@ -172,7 +172,7 @@ int64_t OpenAddress(const std::string& address) {
   return ShellExecuteExW(&info) ? 0 : -kEINVAL;
 }
 
-std::string g_app;  // the package of this process
+std::string g_app;  // the package of this process, or outside of a box that of the box
 
 // What the person chose stays there for the app, also after a new start: a list
 // next to the Android folder, where no app can write.  <package> <id> <place>
@@ -294,6 +294,28 @@ DWORD WINAPI Choose(void* data) {
   return 0;
 }
 
+// From the process outside: a path and a place in each line.
+void TakePicked(const std::string& lines, std::string* paths) {
+  for (size_t at = 0; at < lines.size();) {
+    const size_t end = std::min(lines.find('\n', at), lines.size()), tab = lines.find('\t', at);
+    if (tab < end) {
+      const std::string path = lines.substr(at, tab - at);
+      AddMount(path, Wide(lines.substr(tab + 1, end - tab - 1)));
+      if (paths) *paths += path + "\n";
+    }
+    at = end + 1;
+  }
+}
+// And there: these paths, or all.
+std::string PickedLines(const std::string* paths) {
+  std::string out;
+  for (const auto& [path, place] : Mounts()) {
+    if (path.compare(0, 16, "/storage/picked/") != 0) continue;
+    if (paths == nullptr || ("\n" + *paths).find("\n" + path + "\n") != std::string::npos) out += path + "\t" + Utf8(place.substr(4)) + "\n";
+  }
+  return out;
+}
+
 // Waits until the person has chosen.
 int64_t PickFiles(const std::vector<std::string>& request, std::string* answer) {
   Question q = {request[1], Wide(request[2]), Wide(request[3]), nullptr, {}};
@@ -349,6 +371,44 @@ int64_t ShowFile(const std::string& path) {
   return ShellExecuteExW(&info) ? 0 : -kEINVAL;
 }
 
+// This process is the app from now on.  The answer is what was chosen for it before.
+int64_t BecomeApp(const std::vector<std::string>& request) {
+  int64_t result = 0;
+  std::string picked;
+  if (Boxed()) {
+    result = AskOutside(request, &picked);
+  } else if (request[0] == "own") {
+    result = OwnApp(request);
+  }
+  if (result != 0 || !g_app.empty()) return result;  // (only the engine asks this, before the app runs)
+  g_app = request[1];
+  if (Boxed()) {
+    TakePicked(picked, nullptr);
+  } else {
+    LoadPicked();
+  }
+  SeeOnly(g_app);
+  return 0;
+}
+
+// What Windows does for an app and no box may do itself.
+int64_t Outside(const std::vector<std::string>& request) {
+  if (request.size() < 2) return -kEINVAL;
+  if (request[0] == "running") {
+    HANDLE memory = OpenFileMappingW(FILE_MAP_READ, FALSE, PlaceName(request[1]).c_str());
+    if (memory) CloseHandle(memory);
+    return memory ? 0 : -kENOENT;
+  }
+  if (request[0] == "app") return OpenApp(request);
+  if (request[0] == "again" && request.size() == 3) {
+    if (g_place) InterlockedExchange64(g_place, 0);  // this process is not the app any more
+    return StartApp(request);
+  }
+  if (request[0] == "file") return ShowFile(request[1]);
+  if (request[0] == "web") return OpenAddress(request[1]);
+  return -kEINVAL;
+}
+
 std::vector<std::string> g_crash;
 
 class Shell : public File {
@@ -382,31 +442,15 @@ class Shell : public File {
       }
     }
     int64_t result = -kEINVAL;
-    if (request[0] == "own") {
-      result = OwnApp(request);
-      if (result == 0 && g_app.empty()) {  // (only the engine asks this, before the app runs)
-        g_app = request[1];
-        LoadPicked();
-        SeeOnly(g_app);
-      }
-    }
+    if (request[0] == "own" && request.size() >= 2) result = BecomeApp(request);
     if (request[0] == "name" && request.size() == 2 && !request[1].empty()) {  // as "own", for a test without a window
-      if (g_app.empty()) {
-        g_app = request[1];
-        LoadPicked();
-        SeeOnly(g_app);
-      }
-      result = g_app == request[1] ? 0 : -kEEXIST;
+      result = !g_app.empty() ? 0 : BecomeApp(request);
+      if (g_app != request[1]) result = -kEEXIST;
     }
-    if (request[0] == "running" && request.size() == 2) {
-      HANDLE memory = OpenFileMappingW(FILE_MAP_READ, FALSE, PlaceName(request[1]).c_str());
-      result = memory ? 0 : -kENOENT;
-      if (memory) CloseHandle(memory);
-    }
-    if (request[0] == "app") result = OpenApp(request);
-    if (request[0] == "again" && request.size() == 3) {
-      if (g_place) InterlockedExchange64(g_place, 0);  // this process is not the app any more
-      result = StartApp(request);
+    if (request[0] == "running" || request[0] == "app" || request[0] == "again" || request[0] == "file" || request[0] == "web") {
+      // The person sees this app now, and so the one outside may put a window in front of it.
+      if (Boxed()) AllowSetForegroundWindow(ASFW_ANY);
+      result = Boxed() ? AskOutside(request) : Outside(request);
     }
     if (request[0] == "crash" && request.size() == 4) {
       Lock lock(&g_lock);
@@ -421,9 +465,16 @@ class Shell : public File {
       ShellCrashed();
       result = 0;
     }
-    if (request[0] == "pick" && request.size() == 4) result = PickFiles(request, &answer_);
-    if (request[0] == "file" && request.size() == 2) result = ShowFile(request[1]);
-    if (request[0] == "web" && request.size() == 2) result = OpenAddress(request[1]);
+    if (request[0] == "pick" && request.size() == 4) {
+      if (Boxed()) {
+        std::string picked;
+        Waits waits;
+        result = AskOutside(request, &picked);
+        TakePicked(picked, &answer_);
+      } else {
+        result = PickFiles(request, &answer_);
+      }
+    }
     return result < 0 ? result : static_cast<int64_t>(size);
   }
 
@@ -540,6 +591,11 @@ FileRef NewClipboard() { return std::make_shared<Clipboard>(); }
 
 // What the person allows desktop programs in the settings of Windows.
 std::string WindowsAllows() {
+  if (Boxed()) {
+    std::string text;
+    AskOutside({"allows"}, &text);
+    return text;
+  }
   const auto allowed = [](const std::wstring& what) {
     const std::wstring place = L"Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\" + what;
     for (HKEY root : {HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER}) {
@@ -566,7 +622,21 @@ std::string WindowsAllows() {
   return text;
 }
 
+bool WindowsIsDark() {
+  if (Boxed()) return AskOutside({"dark"}) == 1;
+  DWORD light = 1, size = sizeof light;
+  RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+               L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &size);
+  return !light;
+}
+
+bool TrayIcon(DWORD what, NOTIFYICONDATAW* data) {
+  if (!Boxed()) return Shell_NotifyIconW(what, data);
+  return AskOutside({"tray", std::to_string(what), std::string(reinterpret_cast<const char*>(data), sizeof *data)}) == 1;
+}
+
 void ShellWindow(HWND window) {
+  if (Boxed()) AskOutside({"window", std::to_string(reinterpret_cast<uint64_t>(window))});
   Lock lock(&g_lock);
   g_window = window;
   if (g_place) InterlockedExchange64(g_place, reinterpret_cast<LONG64>(window));
@@ -586,7 +656,7 @@ void ShellEnds() {
     tray.cbSize = sizeof tray;
     tray.hWnd = window;
     tray.uID = 1;
-    Shell_NotifyIconW(NIM_DELETE, &tray);
+    TrayIcon(NIM_DELETE, &tray);
   }
 }
 
@@ -633,6 +703,8 @@ DWORD WINAPI Ask(void* arg) {
 
 }  // namespace
 
+static void AskToOpenAgain(const std::string& app, const std::string& title, const std::string& words);
+
 void ShellCrashed() {
   std::vector<std::string> what;
   if (!TryAcquireSRWLockExclusive(&g_lock)) return;  // the crash may be anywhere
@@ -640,7 +712,15 @@ void ShellCrashed() {
   ReleaseSRWLockExclusive(&g_lock);
   if (what.empty() || !g_window) return;
   ShellEnds();
-  CrashNote question = {Wide(what[2]), Wide(what[3]), IDNO};
+  if (Boxed()) {
+    AskOutside({"crashed", what[2], what[3]});
+    return;
+  }
+  AskToOpenAgain(what[1], what[2], what[3]);
+}
+
+static void AskToOpenAgain(const std::string& app, const std::string& title, const std::string& words) {
+  CrashNote question = {Wide(title), Wide(words), IDNO};
   // (In a thread of its own: this one crashed, and may have little stack left.)
   HANDLE thread = CreateThread(nullptr, 1 << 20, Ask, &question, 0, nullptr);
   if (thread == nullptr) return;
@@ -648,7 +728,62 @@ void ShellCrashed() {
   CloseHandle(thread);
   if (question.answer != IDYES) return;
   if (g_place) InterlockedExchange64(g_place, 0);  // this process is not the app any more
-  StartApp({"app", what[1]});
+  StartApp({"app", app});
+}
+
+void ShellServes(const std::string& app) { g_app = app; }
+
+// The process outside answers whoever is in the box, and that may be bad code: only for the
+// app of this box, and only what the person sees or what any app may do.
+int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer) {
+  const std::string& what = words[0];
+  if ((what == "own" || what == "name") && words.size() >= 2) {
+    if (words[1] != g_app) return -kEPERM;
+    static SRWLOCK once = SRWLOCK_INIT;
+    Lock lock(&once);
+    static bool open = false;
+    const int64_t result = open || what == "name" ? 0 : OwnApp(words);
+    if (result != 0) return result;
+    if (!open) LoadPicked();
+    open = true;
+    *answer = PickedLines(nullptr);
+    return 0;
+  }
+  if (what == "window" && words.size() == 2) {
+    const HWND window = reinterpret_cast<HWND>(strtoull(words[1].c_str(), nullptr, 10));
+    if (!OfBox(window)) return -kEPERM;
+    ShellWindow(window);
+    return 0;
+  }
+  if (what == "tray" && words.size() == 3 && words[2].size() == sizeof(NOTIFYICONDATAW)) {
+    NOTIFYICONDATAW data;
+    memcpy(&data, words[2].data(), sizeof data);
+    data.cbSize = sizeof data;
+    data.uFlags &= ~static_cast<UINT>(NIF_GUID);
+    return OfBox(data.hWnd) && data.uID == 1 && Shell_NotifyIconW(static_cast<DWORD>(strtoul(words[1].c_str(), nullptr, 10)), &data);
+  }
+  if (what == "allows") {
+    *answer = WindowsAllows();
+    return 0;
+  }
+  if (what == "dark") return WindowsIsDark();
+  if (what == "pick" && words.size() == 4) {
+    std::string paths;
+    const int64_t result = PickFiles(words, &paths);
+    *answer = PickedLines(&paths);
+    return result;
+  }
+  if (what == "crashed" && words.size() == 3) {
+    AskToOpenAgain(g_app, words[1], words[2]);
+    return 0;
+  }
+  if (what == "app" || what == "again") {
+    // No option of the engine but the intent, and no file: those the person opens.
+    if (words.size() < 2 || words.size() > 3 || words[1].find_first_of("/\\: ") != std::string::npos || words[1][0] == '-') return -kEINVAL;
+    if (words.size() == 3 && words[2].compare(0, 9, "--intent=") != 0) return -kEINVAL;
+    if (what == "again" && words[1] != g_app) return -kEPERM;
+  }
+  return Outside(words);
 }
 
 FileRef NewShell() { return std::make_shared<Shell>(); }

@@ -355,7 +355,7 @@ class Window : public File {
   void ShowTray(const Notice* loud) {
     NOTIFYICONDATAW tray = Tray();
     if (notices_.empty()) {
-      if (in_tray_) Shell_NotifyIconW(NIM_DELETE, &tray);
+      if (in_tray_) TrayIcon(NIM_DELETE, &tray);
       in_tray_ = false;
       return;
     }
@@ -367,11 +367,11 @@ class Window : public File {
     GetWindowTextW(window_, title, 128);
     Fit(tray.szTip, 128, title);
     if (!in_tray_) {
-      in_tray_ = Shell_NotifyIconW(NIM_ADD, &tray);
+      in_tray_ = TrayIcon(NIM_ADD, &tray);
       tray.uVersion = NOTIFYICON_VERSION_4;
-      if (in_tray_) Shell_NotifyIconW(NIM_SETVERSION, &tray);
+      if (in_tray_) TrayIcon(NIM_SETVERSION, &tray);
     } else {
-      Shell_NotifyIconW(NIM_MODIFY, &tray);
+      TrayIcon(NIM_MODIFY, &tray);
     }
     if (!loud) return;
     NOTIFYICONDATAW balloon = Tray();
@@ -381,7 +381,7 @@ class Window : public File {
     if (!balloon.hBalloonIcon) balloon.dwInfoFlags = NIIF_INFO | NIIF_RESPECT_QUIET_TIME;
     Fit(balloon.szInfoTitle, 64, loud->words[0].empty() ? title : loud->words[0]);
     Fit(balloon.szInfo, 256, loud->words[1].empty() ? L" " : loud->words[1]);
-    Shell_NotifyIconW(NIM_MODIFY, &balloon);
+    TrayIcon(NIM_MODIFY, &balloon);
     last_ = loud->id;
   }
 

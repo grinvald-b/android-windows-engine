@@ -122,10 +122,7 @@ std::vector<std::string> Environment() {
     out.push_back("WINDOWS_TIMEZONE=" + Utf8(z.TimeZoneKeyName));
   }
   // Whether apps are light or dark in Windows.
-  DWORD light = 1, size = sizeof light;
-  RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
-               L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &size);
-  if (!light) out.push_back("WINDOWS_DARK=1");
+  if (WindowsIsDark()) out.push_back("WINDOWS_DARK=1");
   return out;
 }
 
@@ -183,7 +180,9 @@ int main() {
   ThreadsInit();
   MemoryInit();
   FilesInit(words[1]);
-  AddWindowsRoots();
+  DWORD code = 0;
+  if (RunInBox(count, words, &code)) return static_cast<int>(code);
+  if (!Boxed()) AddWindowsRoots();
   std::vector<std::string> arguments, environment;
   std::string program_path;
   if (words[2][0] == L'@') {

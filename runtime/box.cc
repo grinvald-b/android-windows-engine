@@ -1,0 +1,647 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+//
+// Each app in a box of its own (an AppContainer of Windows), so that its native code too
+// reaches only what is the app's: not the person's files, not what other apps keep, and
+// not other programs.
+//
+// The first process of an app starts itself once more inside the box and stays outside of
+// it, to do there for the app what Windows lets no box do: show the dialog that chooses a
+// file, open another app or a page, the picture next to the clock, and files of the person
+// in the folders of mounts.txt and those that were chosen.  Everybody inside the box may
+// ask, also native code of the app, so each question is checked here as if a stranger asked.
+//
+// What a box may touch says the access list of each folder:
+//   the Android folder, the program    to read, for all boxes
+//   data, storage                      to change, for all boxes; so apps share what they do on a phone
+//   kPrivate, a folder for each app    to change, for the box of that app only
+
+#include "engine.h"
+
+#include <aclapi.h>
+#include <sddl.h>
+#include <userenv.h>
+
+#include <algorithm>
+
+namespace {
+
+// Folders with a folder for each app in it.
+const char* const kPrivate[] = {"/data/data", "/data/user/0", "/data/user_de/0", "/data/system/keys", "/data/system/boxes",
+                                "/storage/emulated/0/Android/data", "/storage/emulated/0/Android/obb"};
+constexpr wchar_t kPipeVariable[] = L"ENGINE_BOX";
+constexpr char kForm[] = "1";  // of the access lists; another number and they are made anew
+
+std::wstring g_pipe;  // where the box asks; empty outside of one
+HANDLE g_job;
+
+uint64_t Hash(const std::wstring& s) {
+  uint64_t hash = 14695981039346656037ull;
+  for (wchar_t c : s) hash = (hash ^ towlower(c)) * 1099511628211ull;
+  return hash;
+}
+
+std::wstring Number(uint64_t n) {
+  wchar_t text[20];
+  swprintf(text, 20, L"%016llx", static_cast<unsigned long long>(n));
+  return text;
+}
+
+template <typename T>
+T From(const wchar_t* library, const char* name) {
+  return reinterpret_cast<T>(reinterpret_cast<void*>(GetProcAddress(LoadLibraryW(library), name)));
+}
+
+// ---------------------------------------------------------------- who
+struct Identities {
+  PSID app = nullptr;                 // this app only
+  PSID all = nullptr;                 // every app of this Android folder
+  std::vector<SID_AND_ATTRIBUTES> capabilities;
+};
+
+PSID Capability(const std::wstring& name) {
+  using Derive = BOOL(WINAPI*)(LPCWSTR, PSID**, DWORD*, PSID**, DWORD*);
+  static const auto derive = From<Derive>(L"kernelbase.dll", "DeriveCapabilitySidsFromName");
+  PSID *groups = nullptr, *sids = nullptr;
+  DWORD group_count = 0, count = 0;
+  if (!derive || !derive(name.c_str(), &groups, &group_count, &sids, &count) || count == 0) return nullptr;
+  return sids[0];  // (they live as long as the process)
+}
+
+bool Identify(const std::string& app, Identities* out) {
+  using Derive = HRESULT(WINAPI*)(PCWSTR, PSID*);
+  const auto derive = From<Derive>(L"userenv.dll", "DeriveAppContainerSidFromAppContainerName");
+  const std::wstring phone = Number(Hash(HostRoot())), name(app.begin(), app.end());
+  if (!derive || FAILED(derive((L"androidEngine." + Number(Hash(phone + name))).c_str(), &out->app))) return false;
+  if (!(out->all = Capability(L"androidEngine." + phone))) return false;
+  out->capabilities.push_back({out->all, SE_GROUP_ENABLED});
+  for (const wchar_t* one : {L"internetClient", L"internetClientServer", L"privateNetworkClientServer", L"microphone", L"webcam"}) {
+    if (PSID sid = Capability(one)) out->capabilities.push_back({sid, SE_GROUP_ENABLED});
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------- what they may touch
+constexpr DWORD kLook = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
+constexpr DWORD kChange = kLook | FILE_GENERIC_WRITE | DELETE | FILE_DELETE_CHILD;
+constexpr DWORD kBelow = SUB_CONTAINERS_AND_OBJECTS_INHERIT;
+
+// Adds one right to the list of a file or folder; alone: nothing comes from the folders above
+// any more but what the person, Windows and the administrators have.
+bool Allow(const std::wstring& place, PSID who, DWORD what, DWORD below, bool alone = false) {
+  PACL old = nullptr, now = nullptr;
+  PSECURITY_DESCRIPTOR all = nullptr;
+  std::wstring path = place;
+  DWORD e = GetNamedSecurityInfoW(path.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, &old, nullptr, &all);
+  if (e == 0) {
+    std::vector<EXPLICIT_ACCESSW> entries;
+    const auto add = [&entries](PSID sid, DWORD rights, DWORD inherit) {
+      EXPLICIT_ACCESSW a = {};
+      a.grfAccessPermissions = rights;
+      a.grfAccessMode = SET_ACCESS;
+      a.grfInheritance = inherit;
+      a.Trustee.TrusteeForm = TRUSTEE_IS_SID;
+      a.Trustee.TrusteeType = TRUSTEE_IS_UNKNOWN;
+      a.Trustee.ptstrName = static_cast<LPWSTR>(sid);
+      entries.push_back(a);
+    };
+    std::vector<uint8_t> user(256), system(SECURITY_MAX_SID_SIZE), administrators(SECURITY_MAX_SID_SIZE);
+    if (alone) {
+      HANDLE token = nullptr;
+      DWORD n = static_cast<DWORD>(user.size()), a = SECURITY_MAX_SID_SIZE, b = a;
+      if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token) ||
+          !GetTokenInformation(token, TokenUser, user.data(), n, &n) ||
+          !CreateWellKnownSid(WinLocalSystemSid, nullptr, system.data(), &a) ||
+          !CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, administrators.data(), &b)) {
+        e = GetLastError();
+      }
+      if (token) CloseHandle(token);
+      add(reinterpret_cast<TOKEN_USER*>(user.data())->User.Sid, FILE_ALL_ACCESS, kBelow);
+      add(system.data(), FILE_ALL_ACCESS, kBelow);
+      add(administrators.data(), FILE_ALL_ACCESS, kBelow);
+      old = nullptr;
+    }
+    add(who, what, below);
+    if (e == 0) e = SetEntriesInAclW(static_cast<ULONG>(entries.size()), entries.data(), old, &now);
+    if (e == 0) {
+      e = SetNamedSecurityInfoW(path.data(), SE_FILE_OBJECT,
+                                DACL_SECURITY_INFORMATION | (alone ? PROTECTED_DACL_SECURITY_INFORMATION : 0u), nullptr, nullptr,
+                                now, nullptr);
+    }
+  }
+  if (now) LocalFree(now);
+  if (all) LocalFree(all);
+  if (e) Log("no box: the access list of %ls: error %lu", place.c_str(), e);
+  return e == 0;
+}
+
+// Whether the list has a right for this one already, that did not come from the folders above.
+// (To write it goes through every file below.)
+bool Allowed(const std::wstring& place, PSID who) {
+  PACL list = nullptr;
+  PSECURITY_DESCRIPTOR all = nullptr;
+  if (GetNamedSecurityInfoW(place.c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, &list, nullptr, &all)) return false;
+  bool found = false;
+  void* entry;
+  for (DWORD i = 0; list && !found && GetAce(list, i, &entry); i++) {
+    const auto* a = static_cast<const ACCESS_ALLOWED_ACE*>(entry);
+    found = a->Header.AceType == ACCESS_ALLOWED_ACE_TYPE && !(a->Header.AceFlags & INHERITED_ACE) &&
+            EqualSid(const_cast<DWORD*>(&a->SidStart), who);
+  }
+  LocalFree(all);
+  return found;
+}
+
+bool MakeFolder(const std::wstring& place) {
+  return CreateDirectoryW(place.c_str(), nullptr) || GetLastError() == ERROR_ALREADY_EXISTS;
+}
+
+std::wstring ProgramFolder() {
+  wchar_t own[32768];
+  const std::wstring program(own, GetModuleFileNameW(nullptr, own, 32768));
+  return program.substr(0, program.find_last_of(L'\\'));
+}
+
+// Once for an Android folder.  Files that are made later take the rights of their folder.
+bool OpenFolders(const Identities& who) {
+  const std::wstring root = HostRoot(), note = root + L"\\data\\system\\boxes\\.made";
+  const std::string wanted = kForm + std::string(" ") + std::to_string(Hash(root + ProgramFolder()));
+  HANDLE h = CreateFileW(note.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+  if (h != INVALID_HANDLE_VALUE) {
+    char text[64] = {};
+    DWORD n = 0;
+    const bool same = ReadFile(h, text, sizeof text - 1, &n, nullptr) && wanted == text;
+    CloseHandle(h);
+    if (same) return true;
+  }
+  const uint64_t began = Nanoseconds(1);
+  MakeFolder(root + L"\\data\\system");
+  if (!Allow(ProgramFolder(), who.all, kLook, kBelow) || !Allow(root, who.all, kLook, kBelow)) return false;
+  for (const wchar_t* shared : {L"\\data", L"\\storage"}) {
+    MakeFolder(root + shared);
+    if (!Allow(root + shared, who.all, kChange, kBelow)) return false;
+  }
+  for (const char* one : kPrivate) {
+    Stat s;
+    const std::wstring place = PlaceOf(one);
+    if (StatPath(-100, one, false, &s) == 0 && (s.mode & 0170000) == 0120000) continue;  // a link to one of the others
+    for (size_t at = root.size() + 1; at < place.size(); at++) {
+      if (place[at] == L'\\') MakeFolder(place.substr(0, at));
+    }
+    if (!MakeFolder(place) || !Allow(place, who.all, kLook, NO_INHERITANCE, true)) return false;
+  }
+  h = CreateFileW(note.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return false;
+  DWORD n;
+  WriteFile(h, wanted.data(), static_cast<DWORD>(wanted.size()), &n, nullptr);
+  CloseHandle(h);
+  if (g_verbose) Log("the folders are ready for boxes, in %llu ms", (Nanoseconds(1) - began) / 1000000);
+  return true;
+}
+
+bool OwnFolders(const Identities& who, const std::string& app) {
+  for (const char* one : kPrivate) {
+    Stat s;
+    if (StatPath(-100, one, false, &s) == 0 && (s.mode & 0170000) == 0120000) continue;
+    const std::wstring place = PlaceOf(one + ("/" + app));
+    if (!MakeFolder(place) || (!Allowed(place, who.app) && !Allow(place, who.app, kChange, kBelow))) return false;
+    // microG works inside each app that asks it, and its folder is for all of them.
+    for (const char* shared : {"/com.google.android.gms", "/com.android.vending"}) {
+      const std::wstring theirs = PlaceOf(one + std::string(shared));
+      if (GetFileAttributesW(theirs.c_str()) != INVALID_FILE_ATTRIBUTES && !Allowed(theirs, who.all) &&
+          !Allow(theirs, who.all, kChange, kBelow)) {
+        return false;
+      }
+    }
+  }
+  // Its own code, which is compiled there.
+  const std::wstring code = PlaceOf("/data/app/" + app);
+  return GetFileAttributesW(code.c_str()) == INVALID_FILE_ATTRIBUTES || Allowed(code, who.app) || Allow(code, who.app, kChange, kBelow);
+}
+
+// ---------------------------------------------------------------- questions
+// Each on a connection of its own:  how many words, and each with its length;
+// back: the result, a handle for the one who asks, and an answer.
+struct Reply {
+  int64_t result;
+  uint64_t handle;
+  uint32_t error, size;
+};
+
+bool ReadAll(HANDLE h, void* data, size_t size) {
+  for (DWORD n; size != 0; size -= n, data = static_cast<char*>(data) + n) {
+    if (!ReadFile(h, data, static_cast<DWORD>(size), &n, nullptr) || n == 0) return false;
+  }
+  return true;
+}
+bool WriteAll(HANDLE h, const void* data, size_t size) {
+  for (DWORD n; size != 0; size -= n, data = static_cast<const char*>(data) + n) {
+    if (!WriteFile(h, data, static_cast<DWORD>(size), &n, nullptr) || n == 0) return false;
+  }
+  return true;
+}
+
+std::string Bytes(const std::wstring& w) { return std::string(reinterpret_cast<const char*>(w.data()), w.size() * 2); }
+std::wstring Letters(const std::string& s) {
+  std::wstring w(s.size() / 2, 0);
+  memcpy(w.data(), s.data(), w.size() * 2);
+  return w;
+}
+
+// Whether this lies in a folder that was given to the app, also after links in Windows.
+bool Given(const std::wstring& place, bool there) {
+  const auto within = [](const std::wstring& what, const std::wstring& folder) {
+    return what.size() >= folder.size() && _wcsnicmp(what.c_str(), folder.c_str(), folder.size()) == 0 &&
+           (what.size() == folder.size() || folder.back() == L'\\' || what[folder.size()] == L'\\');
+  };
+  const auto real = [](const std::wstring& what, std::wstring* out) {
+    HANDLE h = CreateFileW(what.c_str(), FILE_READ_ATTRIBUTES, 7, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    wchar_t text[32768];
+    const DWORD n = GetFinalPathNameByHandleW(h, text, 32768, 0);
+    CloseHandle(h);
+    if (n == 0 || n >= 32768) return false;
+    out->assign(text, n);
+    return true;
+  };
+  if (place.find(L"\\..") != std::wstring::npos || place.find(L'/') != std::wstring::npos) return false;
+  // (Another stream of a file is as the file.)
+  const std::wstring file = place.substr(0, place.find(L':', 7));
+  const std::wstring look = there ? file : file.substr(0, file.find_last_of(L'\\'));
+  std::wstring here, folder;
+  for (const auto& [path, mount] : Mounts()) {
+    if (!within(file, mount)) continue;
+    // What was chosen to be saved may be gone; then only this one file may come again.
+    if (!there && file.size() == mount.size()) return true;
+    return real(look, &here) && real(mount, &folder) && within(here, folder);
+  }
+  return false;
+}
+
+int64_t Files(const std::vector<std::string>& words, HANDLE* handle, std::string* answer) {
+  const auto number = [&words](size_t i) { return i < words.size() ? static_cast<DWORD>(strtoul(words[i].c_str(), nullptr, 10)) : 0; };
+  if (words.size() < 3) return -kEINVAL;
+  const std::string& what = words[1];
+  const std::wstring place = Letters(words[2]);
+  const bool there = GetFileAttributesW(place.c_str()) != INVALID_FILE_ATTRIBUTES;
+  if (!Given(place, there)) {
+    SetLastError(ERROR_ACCESS_DENIED);
+    return 0;
+  }
+  if (what == "open" && words.size() == 7) {
+    constexpr DWORD kMay = GENERIC_READ | GENERIC_WRITE | FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES | DELETE;
+    const DWORD flags = number(6) & (FILE_FLAG_BACKUP_SEMANTICS | 0xFFFF);
+    *handle = CreateFileW(place.c_str(), number(3) & kMay, number(4), nullptr, number(5), flags, nullptr);
+    if (*handle == INVALID_HANDLE_VALUE) *handle = nullptr;
+    return *handle != nullptr;
+  }
+  if (what == "attributes") {
+    const DWORD now = GetFileAttributesW(place.c_str());
+    *answer = std::to_string(now);
+    return now != INVALID_FILE_ATTRIBUTES;
+  }
+  if (what == "set") return SetFileAttributesW(place.c_str(), number(3));
+  if (what == "delete") return DeleteFileW(place.c_str());
+  if (what == "folder") return CreateDirectoryW(place.c_str(), nullptr);
+  if (what == "away") return RemoveDirectoryW(place.c_str());
+  if (what == "move" && words.size() == 4) {
+    const std::wstring to = Letters(words[3]);
+    if (!Given(to, GetFileAttributesW(to.c_str()) != INVALID_FILE_ATTRIBUTES)) {
+      SetLastError(ERROR_ACCESS_DENIED);  // (as between two disks, a program copies then)
+      return 0;
+    }
+    return MoveFileExW(place.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED);
+  }
+  if (what == "list") {
+    std::vector<HostEntry> all;
+    if (!ListHost(place, &all)) return 0;
+    for (const HostEntry& e : all) *answer += std::to_string(e.attributes) + " " + Bytes(e.name) + std::string(2, '\0');
+    return 1;
+  }
+  SetLastError(ERROR_INVALID_PARAMETER);
+  return 0;
+}
+
+DWORD WINAPI Serve(void* connection) {
+  HANDLE pipe = connection;
+  ULONG id = 0;
+  BOOL ours = FALSE;
+  HANDLE process = GetNamedPipeClientProcessId(pipe, &id)
+                       ? OpenProcess(PROCESS_DUP_HANDLE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, id) : nullptr;
+  uint32_t count = 0, size = 0, all = 0;
+  std::vector<std::string> words;
+  bool good = process && IsProcessInJob(process, g_job, &ours) && ours && ReadAll(pipe, &count, 4) && count > 0 && count <= 64;
+  for (uint32_t i = 0; good && i < count; i++) {
+    good = ReadAll(pipe, &size, 4) && (all += size) <= 1 << 20 && size <= 1 << 20;
+    if (!good) break;
+    words.emplace_back(size, 0);
+    good = ReadAll(pipe, words.back().data(), size);
+  }
+  if (good) {
+    Reply r = {};
+    std::string answer;
+    HANDLE handle = nullptr;
+    SetLastError(0);
+    r.result = words[0] == "files" ? Files(words, &handle, &answer) : ShellAnswers(words, &answer);
+    r.error = GetLastError();
+    if (handle) {
+      HANDLE theirs = nullptr;
+      if (DuplicateHandle(GetCurrentProcess(), handle, process, &theirs, 0, FALSE, DUPLICATE_SAME_ACCESS | DUPLICATE_CLOSE_SOURCE)) {
+        r.handle = reinterpret_cast<uint64_t>(theirs);
+      } else {
+        r.result = 0;
+      }
+    }
+    r.size = static_cast<uint32_t>(answer.size());
+    WriteAll(pipe, &r, sizeof r) && WriteAll(pipe, answer.data(), answer.size());
+    FlushFileBuffers(pipe);
+  }
+  if (process) CloseHandle(process);
+  DisconnectNamedPipe(pipe);
+  CloseHandle(pipe);
+  return 0;
+}
+
+struct Listener {
+  std::wstring name;
+  SECURITY_ATTRIBUTES rights;
+  HANDLE first;
+};
+
+HANDLE NewPipe(const Listener& l, DWORD more) {
+  return CreateNamedPipeW(l.name.c_str(), PIPE_ACCESS_DUPLEX | more, PIPE_TYPE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+                          PIPE_UNLIMITED_INSTANCES, 65536, 65536, 0, const_cast<SECURITY_ATTRIBUTES*>(&l.rights));
+}
+
+DWORD WINAPI Listen(void* data) {
+  Listener* l = static_cast<Listener*>(data);
+  for (HANDLE pipe = l->first;;) {
+    if (!ConnectNamedPipe(pipe, nullptr) && GetLastError() != ERROR_PIPE_CONNECTED) {
+      Log("the pipe of the box: error %lu", GetLastError());
+      return 1;
+    }
+    HANDLE next = NewPipe(*l, 0), thread = CreateThread(nullptr, 1 << 20, Serve, pipe, 0, nullptr);
+    if (thread) CloseHandle(thread);
+    if (next == INVALID_HANDLE_VALUE) {
+      Log("another pipe for the box: error %lu", GetLastError());
+      return 1;
+    }
+    pipe = next;
+  }
+}
+
+// The app that this command line opens, if it goes in a box: a package in a window.  Not a
+// file, which is installed first, and not the home screen, which installs and removes apps.
+std::string AppOf(int count, wchar_t** words) {
+  bool window = false, engine = false;
+  for (int i = 3; i < count; i++) {
+    const std::wstring word = words[i];
+    if (word == L"engine.Main") {
+      engine = true;
+    } else if (!engine) {
+      continue;
+    } else if (word == L"--window") {
+      window = true;
+    } else if (word.compare(0, 2, L"--") != 0) {
+      if (!window || word.find_first_of(L"/\\:") != std::wstring::npos || word == L"engine.home") return "";
+      std::string app;
+      for (wchar_t c : word) app += static_cast<char>(c < 128 ? c : '/');
+      return app.size() <= 200 && app.find_first_of("/|") == std::string::npos && app.find("..") == std::string::npos ? app : "";
+    }
+  }
+  return "";
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------- inside
+bool Boxed() { return !g_pipe.empty(); }
+
+int64_t AskOutside(const std::vector<std::string>& words, std::string* answer, HANDLE* handle) {
+  if (answer) answer->clear();
+  HANDLE pipe = INVALID_HANDLE_VALUE;
+  for (int i = 0; i < 100 && pipe == INVALID_HANDLE_VALUE; i++) {
+    pipe = CreateFileW(g_pipe.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (pipe == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PIPE_BUSY) WaitNamedPipeW(g_pipe.c_str(), 100);
+    else if (pipe == INVALID_HANDLE_VALUE) break;
+  }
+  if (pipe == INVALID_HANDLE_VALUE) {
+    Log("nobody outside of the box answers: error %lu", GetLastError());
+    return -kEIO;
+  }
+  std::string text;
+  const auto number = [&text](uint32_t n) { text.append(reinterpret_cast<const char*>(&n), 4); };
+  number(static_cast<uint32_t>(words.size()));
+  for (const std::string& w : words) {
+    number(static_cast<uint32_t>(w.size()));
+    text += w;
+  }
+  Reply r;
+  std::string back;
+  bool good = WriteAll(pipe, text.data(), text.size()) && ReadAll(pipe, &r, sizeof r);
+  if (good) {
+    back.resize(r.size);
+    good = ReadAll(pipe, back.data(), back.size());
+  }
+  CloseHandle(pipe);
+  if (!good) return -kEIO;
+  if (answer) *answer = std::move(back);
+  if (handle) *handle = reinterpret_cast<HANDLE>(r.handle);
+  SetLastError(r.error);
+  return r.result;
+}
+
+// Windows' functions for files.  In a box, those of the person are reached through the
+// process outside; for all others the function itself is called.
+static bool Outside(const std::wstring& place) {
+  if (!Boxed()) return false;
+  const std::wstring& root = HostRoot();
+  return _wcsnicmp(place.c_str(), root.c_str(), root.size()) != 0;
+}
+
+HANDLE OpenHost(const std::wstring& place, DWORD access, DWORD share, DWORD how, DWORD flags) {
+  if (!Outside(place)) return CreateFileW(place.c_str(), access, share, nullptr, how, flags, nullptr);
+  HANDLE h = nullptr;
+  const int64_t done = AskOutside({"files", "open", Bytes(place), std::to_string(access), std::to_string(share), std::to_string(how),
+                                   std::to_string(flags)}, nullptr, &h);
+  return done == 1 && h ? h : INVALID_HANDLE_VALUE;
+}
+DWORD HostAttributes(const std::wstring& place) {
+  if (!Outside(place)) return GetFileAttributesW(place.c_str());
+  std::string answer;
+  return AskOutside({"files", "attributes", Bytes(place)}, &answer) == 1 ? static_cast<DWORD>(strtoul(answer.c_str(), nullptr, 10))
+                                                                      : INVALID_FILE_ATTRIBUTES;
+}
+bool SetHostAttributes(const std::wstring& place, DWORD attributes) {
+  return Outside(place) ? AskOutside({"files", "set", Bytes(place), std::to_string(attributes)}) == 1
+                        : SetFileAttributesW(place.c_str(), attributes);
+}
+bool DeleteHost(const std::wstring& place) {
+  return Outside(place) ? AskOutside({"files", "delete", Bytes(place)}) == 1 : DeleteFileW(place.c_str());
+}
+bool MakeHostFolder(const std::wstring& place) {
+  return Outside(place) ? AskOutside({"files", "folder", Bytes(place)}) == 1 : CreateDirectoryW(place.c_str(), nullptr);
+}
+bool RemoveHostFolder(const std::wstring& place) {
+  return Outside(place) ? AskOutside({"files", "away", Bytes(place)}) == 1 : RemoveDirectoryW(place.c_str());
+}
+bool MoveHost(const std::wstring& from, const std::wstring& to) {
+  const bool a = Outside(from), b = Outside(to);
+  if (!a && !b) return MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING);
+  if (a != b) {
+    SetLastError(ERROR_NOT_SAME_DEVICE);  // the program copies then, as between two disks of a phone
+    return false;
+  }
+  return AskOutside({"files", "move", Bytes(from), Bytes(to)}) == 1;
+}
+bool ListHost(const std::wstring& place, std::vector<HostEntry>* out) {
+  if (!Outside(place)) {
+    WIN32_FIND_DATAW d;
+    HANDLE h = FindFirstFileW((place + L"\\*").c_str(), &d);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    do {
+      out->push_back({d.cFileName, d.dwFileAttributes});
+    } while (FindNextFileW(h, &d));
+    FindClose(h);
+    return true;
+  }
+  std::string answer;
+  if (AskOutside({"files", "list", Bytes(place)}, &answer) != 1) return false;
+  for (size_t at = 0; at < answer.size();) {
+    const size_t space = answer.find(' ', at);
+    if (space == std::string::npos) break;
+    const DWORD attributes = static_cast<DWORD>(strtoul(answer.c_str() + at, nullptr, 10));
+    std::wstring name;
+    for (at = space + 1; at + 1 < answer.size(); at += 2) {
+      wchar_t c;
+      memcpy(&c, answer.data() + at, 2);
+      if (c == 0) break;
+      name += c;
+    }
+    at += 2;
+    out->push_back({name, attributes});
+  }
+  return true;
+}
+
+// Files that nobody else shall see, such as memory with a name.
+std::wstring TemporaryFolder() {
+  if (Boxed()) return HostRoot() + L"\\data\\system\\boxes\\" + std::wstring(OnlyApp().begin(), OnlyApp().end()) + L"\\";
+  wchar_t folder[MAX_PATH + 1];
+  const DWORD n = GetTempPathW(MAX_PATH, folder);
+  return std::wstring(folder, n <= MAX_PATH ? n : 0);
+}
+
+// ---------------------------------------------------------------- outside
+bool OfBox(HWND window) {
+  DWORD id = 0;
+  BOOL ours = FALSE;
+  GetWindowThreadProcessId(window, &id);
+  HANDLE process = id ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, id) : nullptr;
+  if (process) {
+    IsProcessInJob(process, g_job, &ours);
+    CloseHandle(process);
+  }
+  return ours;
+}
+
+bool RunInBox(int count, wchar_t** words, DWORD* code) {
+  wchar_t name[512] = L"";
+  if (GetEnvironmentVariableW(kPipeVariable, name, 512)) {
+    // (Programs that the app starts are in its box too.)
+    const std::wstring both = name;
+    const size_t end = both.find(L'|');
+    g_pipe = both.substr(end + 1);
+    SeeOnly(std::string(both.begin(), both.begin() + end));
+    return false;
+  }
+  const std::string app = AppOf(count, words);
+  if (app.empty() || GetEnvironmentVariableW(L"ENGINE_NO_BOX", nullptr, 0) != 0) return false;
+  AddWindowsRoots();  // (its lists of certificates are not for boxes to change)
+
+  Identities who;
+  if (!Identify(app, &who)) {
+    Log("no box: this Windows has none");
+    return false;
+  }
+  HANDLE one = CreateMutexW(nullptr, FALSE, (L"Local\\android-run boxes " + Number(Hash(HostRoot()))).c_str());
+  WaitForSingleObject(one, 60000);
+  const bool ready = OpenFolders(who) && OwnFolders(who, app);
+  ReleaseMutex(one);
+  CloseHandle(one);
+  if (!ready) return false;
+
+  // Only this box, and the person, may connect.  (A box is of low integrity.)
+  LPWSTR sid = nullptr;
+  PSECURITY_DESCRIPTOR rights = nullptr;
+  uint64_t random[2];
+  FileRef source;
+  if (OpenPath(-100, "/dev/urandom", 0, 0, &source) != 0 || source->Read(random, sizeof random, 0) != sizeof random) return false;
+  if (!ConvertSidToStringSidW(who.app, &sid) ||
+      !ConvertStringSecurityDescriptorToSecurityDescriptorW((L"D:P(A;;GA;;;OW)(A;;GRGW;;;" + std::wstring(sid) + L")S:(ML;;NW;;;LW)").c_str(),
+                                                            SDDL_REVISION_1, &rights, nullptr)) {
+    Log("no box: the rights of its pipe: error %lu", GetLastError());
+    return false;
+  }
+  Listener* l = new Listener{L"\\\\.\\pipe\\androidEngine-" + Number(random[0]) + Number(random[1]), {sizeof(SECURITY_ATTRIBUTES), rights, FALSE}, nullptr};
+  l->first = NewPipe(*l, FILE_FLAG_FIRST_PIPE_INSTANCE);
+  if (l->first == INVALID_HANDLE_VALUE) {
+    Log("no box: its pipe: error %lu", GetLastError());
+    return false;
+  }
+
+  // It ends with this process, and nothing of it stays behind.
+  g_job = CreateJobObjectW(nullptr, nullptr);
+  JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit = {};
+  limit.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+  SetInformationJobObject(g_job, JobObjectExtendedLimitInformation, &limit, sizeof limit);
+
+  SECURITY_CAPABILITIES box = {who.app, who.capabilities.data(), static_cast<DWORD>(who.capabilities.size()), 0};
+  STARTUPINFOEXW info = {};
+  info.StartupInfo.cb = sizeof info;
+  std::vector<HANDLE> theirs;
+  const HANDLE me = GetCurrentProcess();
+  HANDLE* const slots[] = {&info.StartupInfo.hStdInput, &info.StartupInfo.hStdOutput, &info.StartupInfo.hStdError};
+  const DWORD kinds[] = {STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE};
+  for (int i = 0; i < 3; i++) {
+    HANDLE h = GetStdHandle(kinds[i]);
+    if (h == nullptr || h == INVALID_HANDLE_VALUE || GetFileType(h) == FILE_TYPE_CHAR) continue;  // (a console is not for boxes)
+    if (DuplicateHandle(me, h, me, slots[i], 0, TRUE, DUPLICATE_SAME_ACCESS)) theirs.push_back(*slots[i]);
+  }
+  if (!theirs.empty()) info.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+  SIZE_T size = 0;
+  InitializeProcThreadAttributeList(nullptr, 2, 0, &size);
+  std::vector<char> attributes(size);
+  info.lpAttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attributes.data());
+  InitializeProcThreadAttributeList(info.lpAttributeList, 2, 0, &size);
+  UpdateProcThreadAttribute(info.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &box, sizeof box, nullptr, nullptr);
+  if (!theirs.empty()) {
+    UpdateProcThreadAttribute(info.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, theirs.data(), theirs.size() * sizeof(HANDLE),
+                              nullptr, nullptr);
+  }
+  SetEnvironmentVariableW(kPipeVariable, (std::wstring(app.begin(), app.end()) + L"|" + l->name).c_str());
+  wchar_t own[32768];
+  GetModuleFileNameW(nullptr, own, 32768);
+  std::wstring line = GetCommandLineW();
+  PROCESS_INFORMATION made = {};
+  ShellServes(app);
+  const bool good = CreateProcessW(own, line.data(), nullptr, nullptr, !theirs.empty(),
+                                   EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | CREATE_NO_WINDOW, nullptr, HostRoot().substr(HostRoot().compare(0, 8, L"\\\\?\\UNC\\") == 0 ? 0 : 4).c_str(),
+                                   &info.StartupInfo, &made);
+  const DWORD error = GetLastError();
+  SetEnvironmentVariableW(kPipeVariable, nullptr);  // (what this process starts is not in the box)
+  DeleteProcThreadAttributeList(info.lpAttributeList);
+  for (HANDLE h : theirs) CloseHandle(h);
+  if (!good || !AssignProcessToJobObject(g_job, made.hProcess)) {
+    Die("the box of %s cannot start: error %lu", app.c_str(), good ? GetLastError() : error);
+  }
+  CloseHandle(CreateThread(nullptr, 1 << 20, Listen, l, 0, nullptr));
+  AllowSetForegroundWindow(made.dwProcessId);
+  if (g_verbose) Log("%s runs in a box, process %lu", app.c_str(), made.dwProcessId);
+  ResumeThread(made.hThread);
+  CloseHandle(made.hThread);
+  WaitForSingleObject(made.hProcess, INFINITE);
+  GetExitCodeProcess(made.hProcess, code);
+  ShellEnds();
+  return true;
+}

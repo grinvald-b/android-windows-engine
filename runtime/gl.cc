@@ -144,7 +144,8 @@ EGLBoolean WINAPI DestroyContext(EGLDisplay display, EGLContext context) {
 // the result to keep, for the next time and for other apps.
 std::wstring KeptAt(const void* key, intptr_t size) {
   static const std::wstring folder = [] {
-    std::wstring f = HostRoot() + L"\\data\\cache";
+    // (What one app keeps must not run in another: in a box it is the app's own.)
+    std::wstring f = Boxed() ? TemporaryFolder() + L"cache" : HostRoot() + L"\\data\\cache";
     CreateDirectoryW(f.c_str(), nullptr);
     f += L"\\gl";
     CreateDirectoryW(f.c_str(), nullptr);

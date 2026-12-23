@@ -310,7 +310,33 @@ FileRef NewSound();    // sound.cc: null if there is no loudspeaker
 FileRef NewMicrophone(const std::string& name);  // "16000-1": rate and channels; null if there is none
 bool HasGl();
 std::string GlName(uint64_t address);             // the function of OpenGL ES that this may be in
+// box.cc: each app in an AppContainer of Windows, and a process outside that helps it
+// The process outside comes back only when the box has ended, with true and its exit code.
+bool RunInBox(int count, wchar_t** words, DWORD* code);
+bool OfBox(HWND window);  // whether it is a window of our box
+bool Boxed();  // whether this process is inside
+// Inside: asks the process outside.  Its result; Windows' last error is set as it was there.
+int64_t AskOutside(const std::vector<std::string>& words, std::string* answer = nullptr, HANDLE* handle = nullptr);
+// Windows' functions for files, by the whole path there, also for files that only the process outside reaches.
+struct HostEntry {
+  std::wstring name;
+  DWORD attributes;
+};
+HANDLE OpenHost(const std::wstring& place, DWORD access, DWORD share, DWORD how, DWORD flags);
+DWORD HostAttributes(const std::wstring& place);
+bool SetHostAttributes(const std::wstring& place, DWORD attributes);
+bool DeleteHost(const std::wstring& place);
+bool MakeHostFolder(const std::wstring& place);
+bool RemoveHostFolder(const std::wstring& place);
+bool MoveHost(const std::wstring& from, const std::wstring& to);
+bool ListHost(const std::wstring& place, std::vector<HostEntry>* out);
+std::wstring TemporaryFolder();  // with a backslash at its end
 // shell.cc
+void ShellServes(const std::string& app);         // outside: whom this process helps
+int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer);
+bool WindowsIsDark();
+struct _NOTIFYICONDATAW;
+bool TrayIcon(DWORD what, struct _NOTIFYICONDATAW* data);  // Shell_NotifyIconW
 std::string WindowsAllows();                       // lines such as "camera=1"
 void ShellWindow(HWND window);                    // the window of this process
 bool ShellAsked(const COPYDATASTRUCT* data);     // another process sent an intent
@@ -320,6 +346,7 @@ void SeeOnly(const std::string& app);            // from now on the private fold
 const std::string& OnlyApp();
 const std::wstring& HostRoot();                  // the Android folder
 void AddMount(const std::string& path, const std::wstring& place);  // a file or folder of Windows
+std::vector<std::pair<std::string, std::wstring>> Mounts();         // all of them, and where they are
 std::wstring PlaceOf(const std::string& path);   // where it is in Windows, as \\\\?\\...
 extern uint32_t g_user, g_group;  // syscall.cc
 // Extended attributes: small named values that a program keeps with a file.
@@ -351,7 +378,7 @@ extern "C" void SyscallEntry();
 uint64_t Nanoseconds(int clock);
 
 enum {
-  kEPERM = 1, kENOENT = 2, kESRCH = 3, kEINTR = 4, kEIO = 5, kEBADF = 9, kEAGAIN = 11,
+  kEPERM = 1, kENOENT = 2, kESRCH = 3, kEXDEV = 18, kEINTR = 4, kEIO = 5, kEBADF = 9, kEAGAIN = 11,
   kENOMEM = 12, kEACCES = 13, kEFAULT = 14, kEEXIST = 17, kENOTDIR = 20, kEISDIR = 21,
   kEINVAL = 22, kENODATA = 61, kEOPNOTSUPP = 95, kEMFILE = 24, kENOTTY = 25, kENOSPC = 28, kESPIPE = 29, kEROFS = 30, kEPIPE = 32,
   kERANGE = 34, kENAMETOOLONG = 36, kENOSYS = 38, kENOTEMPTY = 39, kELOOP = 40,

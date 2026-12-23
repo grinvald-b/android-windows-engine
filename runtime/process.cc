@@ -192,12 +192,15 @@ HANDLE Shared(HANDLE h) {
 
 // What main() reads: the program, the folder, who it is, its words and its environment.
 bool WriteTask(const std::vector<std::string>& all, std::wstring* name) {
-  wchar_t folder[MAX_PATH + 1], file[MAX_PATH + 1];
-  if (!GetTempPathW(MAX_PATH, folder) || !GetTempFileNameW(folder, L"run", 0, file)) return false;
+  static std::atomic<int> number = 0;
+  const std::wstring file = TemporaryFolder() + L"run" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(number++) + L".tmp";
   std::string text;
   for (const std::string& s : all) text += s + '\0';
-  HANDLE h = CreateFileW(file, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY, nullptr);
-  if (h == INVALID_HANDLE_VALUE) return false;
+  HANDLE h = CreateFileW(file.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_TEMPORARY, nullptr);
+  if (h == INVALID_HANDLE_VALUE) {
+    Log("no file for a new program: error %lu", GetLastError());
+    return false;
+  }
   DWORD n;
   const bool good = WriteFile(h, text.data(), static_cast<DWORD>(text.size()), &n, nullptr);
   CloseHandle(h);
