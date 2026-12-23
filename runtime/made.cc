@@ -3,8 +3,6 @@
 
 #include "made.h"
 
-#include <string.h>
-
 #include <algorithm>
 
 namespace {
@@ -27,12 +25,8 @@ bool SetsRax(const Insn& in, const uint8_t* p) {
 // The number of a system call, in the 4 bytes at p.
 bool SmallNumber(const uint8_t* p) { return p[1] < 2 && p[2] == 0 && p[3] == 0; }
 
-// Programs that make code keep what they need in it as 8 bytes, at multiples of 8.
-bool IsAddress(const uint8_t* p) {
-  uint64_t v;
-  memcpy(&v, p, 8);
-  return v >> 48 == 0 && v >> 32 != 0;
-}
+// Programs that make code keep what they need in it as 8 bytes, at multiples of 8: addresses and small numbers.
+bool IsAddress(const uint8_t* p) { return p[6] == 0 && p[7] == 0; }
 
 // If PatchCode changed a system call here: what follows that, where the code goes on.  Or null.
 const uint8_t* ChangedCall(const uint8_t* at, const uint8_t* end) {
