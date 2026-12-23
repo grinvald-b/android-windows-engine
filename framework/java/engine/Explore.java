@@ -68,6 +68,7 @@ final class Explore {
     private void step() {
         if (SystemClock.uptimeMillis() > mEnd) {
             Main.OUT.println("explored: " + mCount + " touches, " + mTouched.size() + " things, " + mScreens.size() + " screens");
+            Main.OUT.flush();
             sWorks = false;
             if (mTouched.isEmpty() && Main.sVerbose) Watch.tell("the app shows nothing to touch");
             mDone.run();
@@ -80,6 +81,15 @@ final class Explore {
         String screen = front == null ? "" : front.getClass().getSimpleName();
         List<Target> all = new ArrayList<>();
         if (top != null) collect(top, screen + "/", all, 0);
+        if (top != null) errors(top, top);
+        if (top != null && all.isEmpty()) {  // it draws everything itself, and finds out itself what was touched
+            Rect place = new Rect();
+            top.getGlobalVisibleRect(place);
+            for (int i = 0; i < 9; i++) {
+                int x = place.left + place.width() * (1 + i % 3 * 2) / 6, y = place.top + place.height() * (1 + i / 3 * 2) / 6;
+                add(all, screen + "/place" + i, null, new Rect(x - 4, y - 4, x + 4, y + 4), false);
+            }
+        }
         StringBuilder names = new StringBuilder(screen);
         for (Target t : all) names.append(t.name);
         if (mScreens.add(names.toString()) && mPictures != null && mPictureCount < MOST_PICTURES && mCount % 3 == 0) picture();
@@ -117,6 +127,21 @@ final class Explore {
             }, 250);
         }
         Main.handler().postDelayed(this::step, PAUSE);
+    }
+
+    private static final Pattern ERROR = Pattern.compile("(?is)\\s*(fatal |internal )?(error|exception|שגיאה|crash)[\\s!.:]*|.*(CANNOT LINK|has stopped|UnsatisfiedLink|Exception:).*");
+    private final Set<String> mErrors = new HashSet<>();
+
+    /** An app that goes on, but tells the person about an error, did not do what it should. */
+    private void errors(View v, View window) {
+        if (v.getVisibility() != View.VISIBLE) return;
+        if (v instanceof TextView && ERROR.matcher(((TextView) v).getText()).matches()) {
+            String all = String.valueOf(words(window, -12)).replace('\n', ' ');
+            all = all.substring(0, Math.min(300, all.length()));
+            if (mErrors.add(all)) Main.OUT.println("shows an error: " + all);
+        }
+        if (!(v instanceof ViewGroup)) return;
+        for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) errors(((ViewGroup) v).getChildAt(i), window);
     }
 
     private static void key(int code) {

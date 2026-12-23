@@ -57,7 +57,7 @@ foreach ($r in $results | Sort-Object App) {
   $ok = $r.Code -eq 0 -and -not $missing -and $r.Said -notmatch '(?m)^FAIL ' -and (-not $r.Explores -or $r.Said -match '(?m)^explored: ') -and $r.Log -notmatch 'shows nothing to touch'
   $known = -not $ok -and $r.Known -and $r.Log -match $r.Known
   if (-not $ok -and -not $known) { $bad++ }
-  '######## {0}: exit {1}  {2:n1} s  {3}' -f $r.App, $r.Code, $r.Seconds, $(if ($ok) { 'PASS' } elseif ($known) { "KNOWN, $($r.Known)" } else { "FAIL, $missing pictures missing" })
+  '######## {0}: exit {1}  {2:n1} s  {3}' -f $r.App, $r.Code, $r.Seconds, $(if ($ok -and $r.Said -match '(?m)^shows an error: ') { 'PASS, BUT IT SHOWS AN ERROR' } elseif ($ok) { 'PASS' } elseif ($known) { "KNOWN, $($r.Known)" } else { "FAIL, $missing pictures missing" })
   ($r.Said -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch 'not done' } | ForEach-Object { $_.Substring(0, [Math]::Min(300, $_.Length)) } | Select-Object -First $Lines) -join "`n"
   '==== log'
   # A crash is told at the end, and the reason before it.

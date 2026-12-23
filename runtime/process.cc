@@ -163,7 +163,7 @@ bool WriteTask(const std::vector<std::string>& all, std::wstring* name) {
   return good;
 }
 
-int64_t Start(std::string program, std::vector<std::string> words, const std::vector<std::string>& environment,
+int64_t Start(std::string program, std::vector<std::string> words, std::vector<std::string> environment,
               int* pid) {
   // Which program it is, also for scripts.
   for (int depth = 0;; depth++) {
@@ -183,6 +183,15 @@ int64_t Start(std::string program, std::vector<std::string> words, const std::ve
       if (static_cast<uint8_t>(head[18]) != 183 || StatPath(-100, kTranslator, true, &there) != 0) return -kENOEXEC;
       words.empty() ? words.push_back(program) : void(words[0] = program);
       words.insert(words.begin(), kTranslator);
+      // What is for the linker is for that of ARM64, not for the translator's own.
+      for (std::string& e : environment) {
+        for (const char* name : {"LD_LIBRARY_PATH=", "LD_PRELOAD=", "LD_DEBUG=", "LD_CONFIG_FILE="}) {
+          if (e.compare(0, strlen(name), name) == 0) {
+            e.insert(0, "BERBERIS_GUEST_");
+            break;
+          }
+        }
+      }
       program = kTranslator;
       continue;
     }

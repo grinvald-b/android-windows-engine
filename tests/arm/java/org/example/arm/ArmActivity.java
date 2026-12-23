@@ -85,6 +85,16 @@ public class ArmActivity extends Activity {
             }
         });
         check("a file", "from ARM64 64", () -> file(new File(getFilesDir(), "arm.txt").getPath()));
+        check("a program", "9592 primes, 3 words, מתוך Java|3", () -> {
+            String folder = getApplicationInfo().nativeLibraryDir;
+            ProcessBuilder all = new ProcessBuilder(folder + "/libprogram.so", "100000", "--other").redirectErrorStream(true);
+            all.environment().put("LD_LIBRARY_PATH", folder);
+            Process process = all.start();
+            process.getOutputStream().write("מתוך Java\n".getBytes("UTF-8"));
+            process.getOutputStream().close();
+            String said = new java.io.BufferedReader(new java.io.InputStreamReader(process.getInputStream(), "UTF-8")).readLine();
+            return said + "|" + process.waitFor();
+        });
         check("a registered method", 6_000_000_000_000L, () -> registered(2_000_000, 3_000_000));
         long start = SystemClock.elapsedRealtimeNanos();
         try {
