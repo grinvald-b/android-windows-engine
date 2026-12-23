@@ -753,9 +753,10 @@ static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct Copy* g_copies;
 static atomic_int g_count;
 // Which textures of programs are images: those of buffers have a copy, others are of something else in OpenGL.
-static struct { GLuint texture; unsigned group; int used; struct Copy* copy; } g_bound[1024];
+// As many as there are: one that is forgotten would be written without its buffer hearing of it.
+static struct Bound { GLuint texture; unsigned group; int used; struct Copy* copy; } *g_bound;
+static int g_bounds;
 static atomic_int g_any;  // there has been one
-static int g_next_bound;
 
 static int Clamp(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
 
@@ -896,7 +897,7 @@ static void Drop(struct Copy* c) {
       break;
     }
   }
-  for (size_t i = 0; i < 1024; i++) {
+  for (int i = 0; i < g_bounds; i++) {
     if (g_bound[i].copy == c) g_bound[i].copy = NULL;
   }
   Helper();
@@ -963,10 +964,21 @@ EXPORT void glEGLImageTargetTexture2DOES(GLenum target, GLeglImageOES which) {
     GLint texture = 0;
     host.glGetIntegerv(target == GL_TEXTURE_EXTERNAL_OES ? GL_TEXTURE_BINDING_EXTERNAL_OES : GL_TEXTURE_BINDING_2D, &texture);
     int at = 0, free_one = -1;
-    for (; at < 1024 && !(g_bound[at].texture == (GLuint)texture && g_bound[at].group == t_group); at++) {
+    for (; at < g_bounds && !(g_bound[at].texture == (GLuint)texture && g_bound[at].group == t_group); at++) {
       if (free_one < 0 && !g_bound[at].used) free_one = at;
     }
-    if (at == 1024) at = free_one >= 0 ? free_one : g_next_bound++ % 1024;
+    if (at == g_bounds && free_one >= 0) at = free_one;
+    if (at == g_bounds) {
+      const int more = g_bounds ? g_bounds * 2 : 64;
+      struct Bound* all = realloc(g_bound, more * sizeof *all);
+      if (!all) {
+        LOGE("no memory for %d textures", more);
+        abort();
+      }
+      memset(all + g_bounds, 0, (more - g_bounds) * sizeof *all);
+      g_bound = all;
+      g_bounds = more;
+    }
     g_bound[at].texture = texture;
     g_bound[at].group = t_group;
     g_bound[at].used = 1;
@@ -991,7 +1003,7 @@ EXPORT void glEGLImageTargetTextureStorageEXT(GLuint texture, GLeglImageOES imag
 // The card writes into a buffer through the texture that is its image.
 static void Wrote(GLuint texture, int target) {
   pthread_mutex_lock(&g_lock);
-  for (int i = 0; i < 1024; i++) {
+  for (int i = 0; i < g_bounds; i++) {
     if (g_bound[i].copy && g_bound[i].texture == texture && g_bound[i].group == t_group) {
       g_bound[i].copy->dirty = 1;
       g_bound[i].copy->target |= target;
@@ -1023,7 +1035,7 @@ static GLuint BoundImage(GLenum target) {
   GLuint found = 0;
   host.glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
   pthread_mutex_lock(&g_lock);
-  for (int i = 0; i < 1024 && texture && !found; i++) {
+  for (int i = 0; i < g_bounds && texture && !found; i++) {
     if (g_bound[i].used && g_bound[i].texture == (GLuint)texture && g_bound[i].group == t_group) found = texture;
   }
   pthread_mutex_unlock(&g_lock);
@@ -1031,7 +1043,7 @@ static GLuint BoundImage(GLenum target) {
 }
 static void Forget(GLuint texture) {
   pthread_mutex_lock(&g_lock);
-  for (int i = 0; i < 1024; i++) {
+  for (int i = 0; i < g_bounds; i++) {
     if (g_bound[i].texture == texture && g_bound[i].group == t_group) {
       g_bound[i].copy = NULL;
       g_bound[i].used = 0;

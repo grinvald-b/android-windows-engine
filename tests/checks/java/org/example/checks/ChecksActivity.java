@@ -299,6 +299,7 @@ public final class ChecksActivity extends Activity {
         check(only, "web page", this::webPage);
         check(only, "web layers", this::webLayers);
         check(only, "web drawings", this::webDrawings);
+        check(only, "images", this::images);
         check(only, "android itself", this::androidItself);
         check(only, "camera", () -> camera(false));
         check(only, "front camera", () -> camera(true));
@@ -2059,6 +2060,19 @@ public final class ChecksActivity extends Activity {
     }
 
     /** What pages draw themselves: in two dimensions, small and as large as a map, and with WebGL. */
+    /** What libown.so (native/images.c) finds wrong, or null. */
+    private static native String copyIntoImages(int version, int count);
+
+    /** More textures of one buffer than any small table has room for, and each is written. */
+    private String images() {
+        System.loadLibrary("own");
+        for (int version = 2; version <= 3; version++) {
+            String wrong = copyIntoImages(version, 1025);
+            must(wrong == null, "OpenGL ES " + version + ": " + wrong);
+        }
+        return "1025 textures of one buffer, in OpenGL ES 2 and 3";
+    }
+
     private String webDrawings() throws Exception {
         Bridge bridge = new Bridge();
         WebView web = onScreen(() -> {
