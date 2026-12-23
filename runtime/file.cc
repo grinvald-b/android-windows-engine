@@ -502,9 +502,14 @@ class Console : public File {
   BOOL terminal_;
 };
 
+// A signal waits for this thread: a call that would wait ends then.
+bool Interrupted() {
+  const Thread* t = CurrentThread();
+  return t && (__atomic_load_n(&t->pending, __ATOMIC_SEQ_CST) & ~t->signal_mask);
+}
+
 struct PipeData {
   SRWLOCK lock = SRWLOCK_INIT;
-  CONDITION_VARIABLE changed = CONDITION_VARIABLE_INIT;
   std::deque<char> bytes;
   int ends[2] = {};     // readers, writers
   bool written = false;  // there was a writer
@@ -518,46 +523,54 @@ class PipeEnd : public File {
     d_->ends[0] += reads_;
     d_->ends[1] += writes_;
     d_->written |= writes_;
-    WakeAllConditionVariable(&d_->changed);
+    FileChanged();
   }
   ~PipeEnd() override {
     Lock lock(&d_->lock);
     d_->ends[0] -= reads_;
     d_->ends[1] -= writes_;
-    WakeAllConditionVariable(&d_->changed);
     FileChanged();
   }
   int64_t Read(void* data, uint64_t size, int64_t) override {
     if (!reads_) return -kEBADF;
-    Lock lock(&d_->lock);
-    while (d_->bytes.empty()) {
-      if (d_->ends[1] == 0) return 0;
+    for (;;) {
+      const uint32_t seen = FileChanges();
+      {
+        Lock lock(&d_->lock);
+        if (const size_t n = std::min<uint64_t>(size, d_->bytes.size())) {
+          std::copy_n(d_->bytes.begin(), n, static_cast<char*>(data));
+          d_->bytes.erase(d_->bytes.begin(), d_->bytes.begin() + n);
+          FileChanged();
+          return n;
+        }
+        if (size == 0 || d_->ends[1] == 0) return 0;
+      }
       if (!MayWait(*this)) return -kEAGAIN;
-      WaitChanged(&d_->changed, &d_->lock);
+      if (Interrupted()) return -kEINTR;
+      WaitForFileChange(seen, UINT64_MAX);
     }
-    const size_t n = std::min<uint64_t>(size, d_->bytes.size());
-    std::copy_n(d_->bytes.begin(), n, static_cast<char*>(data));
-    d_->bytes.erase(d_->bytes.begin(), d_->bytes.begin() + n);
-    WakeAllConditionVariable(&d_->changed);
-    FileChanged();
-    return n;
   }
   int64_t Write(const void* data, uint64_t size, int64_t) override {
     if (!writes_) return -kEBADF;
-    Lock lock(&d_->lock);
     // (Its reader may be the parent, which goes on only after this child.)
     const Thread* me = CurrentThread();
     const size_t most = me && me->child ? 256 << 20 : 65536;
-    while (d_->bytes.size() >= most && d_->ends[0] != 0) {
+    for (;;) {
+      const uint32_t seen = FileChanges();
+      {
+        Lock lock(&d_->lock);
+        if (d_->ends[0] == 0) return -kEPIPE;
+        if (d_->bytes.size() < most) {
+          const char* p = static_cast<const char*>(data);
+          d_->bytes.insert(d_->bytes.end(), p, p + size);
+          FileChanged();
+          return size;
+        }
+      }
       if (!MayWait(*this)) return -kEAGAIN;
-      WaitChanged(&d_->changed, &d_->lock);
+      if (Interrupted()) return -kEINTR;
+      WaitForFileChange(seen, UINT64_MAX);
     }
-    if (d_->ends[0] == 0) return -kEPIPE;
-    const char* p = static_cast<const char*>(data);
-    d_->bytes.insert(d_->bytes.end(), p, p + size);
-    WakeAllConditionVariable(&d_->changed);
-    FileChanged();
-    return size;
   }
   int64_t GetStat(Stat* out) override { return StatSpecial(kFifo | 0600, out); }
   int64_t Ioctl(uint64_t request, uint64_t argument) override {
@@ -600,9 +613,14 @@ int64_t OpenNamedPipe(const std::string& path, int flags, FileRef* out) {
   }
   *out = std::make_shared<PipeEnd>(data, reads, writes);
   if (!(flags & kNonBlock) && !(reads && writes)) {  // until somebody is at the other end
-    Lock lock(&data->lock);
-    while (reads ? !data->written : data->ends[0] == 0) {
-      WaitChanged(&data->changed, &data->lock);
+    for (;;) {
+      const uint32_t seen = FileChanges();
+      {
+        Lock lock(&data->lock);
+        if (reads ? data->written : data->ends[0] != 0) return 0;
+      }
+      if (Interrupted()) return -kEINTR;
+      WaitForFileChange(seen, UINT64_MAX);
     }
   }
   return 0;
@@ -613,15 +631,21 @@ class EventFd : public File {
   EventFd(uint64_t value, bool semaphore) : value_(value), semaphore_(semaphore) {}
   int64_t Read(void* data, uint64_t size, int64_t) override {
     if (size < 8) return -kEINVAL;
-    Lock lock(&lock_);
-    while (value_ == 0) {
+    for (;;) {
+      const uint32_t seen = FileChanges();
+      {
+        Lock lock(&lock_);
+        if (value_ != 0) {
+          const uint64_t n = semaphore_ ? 1 : value_;
+          value_ -= n;
+          memcpy(data, &n, 8);
+          return 8;
+        }
+      }
       if (!MayWait(*this)) return -kEAGAIN;
-      WaitChanged(&changed_, &lock_);
+      if (Interrupted()) return -kEINTR;
+      WaitForFileChange(seen, UINT64_MAX);
     }
-    const uint64_t n = semaphore_ ? 1 : value_;
-    value_ -= n;
-    memcpy(data, &n, 8);
-    return 8;
   }
   int64_t Write(const void* data, uint64_t size, int64_t) override {
     if (size < 8) return -kEINVAL;
@@ -629,7 +653,6 @@ class EventFd : public File {
     memcpy(&n, data, 8);
     Lock lock(&lock_);
     value_ += n;
-    WakeAllConditionVariable(&changed_);
     FileChanged();
     return 8;
   }
@@ -641,7 +664,6 @@ class EventFd : public File {
 
  private:
   SRWLOCK lock_ = SRWLOCK_INIT;
-  CONDITION_VARIABLE changed_ = CONDITION_VARIABLE_INIT;
   uint64_t value_;
   bool semaphore_;
 };
@@ -669,8 +691,7 @@ class Timer : public File {
         }
       }
       if (!MayWait(*this)) return -kEAGAIN;
-      const Thread* t = CurrentThread();
-      if (t && (t->pending & ~t->signal_mask)) return -kEINTR;
+      if (Interrupted()) return -kEINTR;
       WaitForFileChange(seen, UINT64_MAX);
     }
   }

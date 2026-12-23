@@ -728,11 +728,20 @@ int64_t Dispatch(Thread* t) {
 bool GoesOn(uint64_t call, const Regs& r) {
   if (call == 72) return r.rsi == 7;  // fcntl: F_SETLKW
   if (call == 202) return r.r10 == 0;  // futex without a time
-  // read, write, ioctl, readv, writev, accept, sendto, recvfrom, sendmsg, recvmsg, wait4, flock, waitid, accept4
-  for (uint64_t one : {0, 1, 16, 19, 20, 43, 44, 45, 46, 47, 61, 73, 247, 288}) {
+  // read, write, open, ioctl, readv, writev, connect, accept, sendto, recvfrom, sendmsg, recvmsg, wait4, flock,
+  // waitid, openat, accept4
+  for (uint64_t one : {0, 1, 2, 16, 19, 20, 42, 43, 44, 45, 46, 47, 61, 73, 247, 257, 288}) {
     if (call == one) return true;
   }
   return false;
+}
+
+// Calls that a pipe or socket without a reader answers with a signal too.
+bool Writes(uint64_t call, const Regs& r) {
+  constexpr uint64_t kNoSignal = 0x4000;
+  if (call == 44) return !(r.r10 & kNoSignal);  // sendto
+  if (call == 46) return !(r.rdx & kNoSignal);  // sendmsg
+  return call == 1 || call == 20 || call == 40 || call == 275;  // write, writev, sendfile, splice
 }
 
 }  // namespace
@@ -755,6 +764,7 @@ again:
     __atomic_and_fetch(&t->pending, ~kKill, __ATOMIC_SEQ_CST);
     result = EndChild(t, 0, 9);
   }
+  if (result == -kEPIPE && Writes(number, before)) SendSignal(t, 13, nullptr);  // SIGPIPE
   t->r.rax = result;
   Thread::Call& last = t->calls[t->call_count++ % 40];
   last = {number, {before.rdi, before.rsi, before.rdx, before.r10}, result};

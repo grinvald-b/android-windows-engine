@@ -103,6 +103,18 @@ int main(void) {
   End(t);
   g_pipe[1] = kept;
 
+  // Nobody reads any more.
+  int dead[2];
+  if (pipe(dead)) return 1;
+  close(dead[0]);
+  Use(SIGPIPE, OnFirst, SA_RESTART);
+  Tell("write to nobody", write(dead[1], "x", 1));
+  close(two[1]);
+  Tell("send to nobody", send(two[0], "x", 1, 0));
+  Tell("send to nobody, quietly", send(two[0], "x", 1, MSG_NOSIGNAL));
+  signal(SIGPIPE, SIG_IGN);
+  Tell("ignored", write(dead[1], "x", 1));
+
   // The end of a child is a signal too.
   Use(SIGCHLD, OnFirst, SA_RESTART);
   const pid_t quick = fork();
