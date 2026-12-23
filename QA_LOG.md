@@ -47,11 +47,23 @@
 5. VLC נכשל בפתיחה הראשונה ב־fc33835. [מסלול ARM64](https://github.com/grinvald-b/android-windows-engine/actions/runs/51362979742/job/158688769272) ב־2ad6f2d עבר שתי פתיחות. חסרה השוואת ABI על אותה גרסה עם ניגון וסנכרון. RetroArch או מבחן גרפי חלופי ו־Termux לא נבדקו.
 
 ### [STRESS-001] Fennec נכשל בשימוש חוזר בתהליך
+- **Severity:** `CRITICAL`
 - **Status:** מגבלה ידועה. [fc33835, windows (more6)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51386139816/job/158771603187).
 - **Repro:** להפעיל את org.mozilla.fennec_fdroid פעמיים דרך tests/more.ps1 עם ‎-Part 6 -Twice. בשתי הפתיחות התקבל exit 1 וסיווג KNOWN.
 - **Trace:** `Caused by: java.lang.RuntimeException: Cannot reuse process tab22: STARTED`
 
 ### [STRESS-002] VLC נכשל בפתיחה ראשונה בקריאת חבילת המערכת
-- **Status:** OPEN. [fc33835, windows (more4)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51386139816/job/158771603256). קשור לבדיקת QA-029.
+- **Severity:** `CRITICAL`
+- **Status:** `VERIFIED` לתרחיש הפתיחה. [fc33835, windows (more4)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51386139816/job/158771603256). קשור לבדיקת QA-029.
 - **Repro:** להריץ org.videolan.vlc דרך tests/more.ps1 עם ‎-Part 4 -Twice. הפתיחה הראשונה נכשלה לאחר 25.2 שניות עם exit 1. השנייה עברה לאחר 17.2 שניות. יש לבדוק שוב משורש נתונים נקי.
 - **Trace:** `E/AndroidRuntime: FATAL EXCEPTION: main` → `Caused by: java.lang.IllegalStateException: /system/framework/framework-res.apk` → `Caused by: android.content.pm.PackageParser$PackageParserException: /system/framework/framework-res.apk (at Binary XML file line #912): <permission>  protectionLevel specifies a non-instant flag but is not based on signature type`
+- **QA Verification:** ב־e2f5064 הקריאה למנהל החבילות ב־Installed.java עוברת דרך Context הציבורי. ב־ce702df נשמרו שתי הפתיחות ובדיקת החתימה. [VLC](https://github.com/grinvald-b/android-windows-engine/actions/runs/51391991650/job/158790641371) חזר עם exit 0 פעמיים ובדיקת android itself עברה ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51391991650/job/158790641231) ובשתי הפעלות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/51391991650/job/158790641620). אין בכך אימות ניגון או סגירה של QA-029 עד בדיקה חוזרת של Vinyl.
+
+### [QA-031] תוצאה לא עקבית בבדיקת Go בעומס מקבילי
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Commit / Build:** ce702df, Windows 2025
+- **Repro (GPT):** להריץ runtime.yml, משימת windows, בשלב repeated, 4 at a time. צפויות שש הצלחות. [בהרצה אחת](https://github.com/grinvald-b/android-windows-engine/actions/runs/51392001170/job/158789543850) נרשם `go 5 of 6` והמשימה נכשלה. [בהרצה מקבילה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51391991654/job/158789572487) באותו commit התקבלו 6 מתוך 6.
+- **QA Verification (GPT):** בפלט הניסיון החריג נרשם `exit code 0, ended True` וגם `120000 calls, 0 wrong`. אין ראיה לקריסה. נדרשת הצגת ההפרש מול פלט הייחוס של אותו ניסיון, כולל stderr בנפרד, בלי לרכך את ההשוואה.
+
+יש לדחות פריטי BACKLOG עד שכל פריטי CRITICAL ו־HIGH יהיו VERIFIED.
