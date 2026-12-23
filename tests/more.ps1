@@ -80,7 +80,7 @@ function Get-Verdict($Run, [string[]]$Files, [string[]]$Touched, [bool]$Explores
   $missing = @($Files | Where-Object { -not (Test-Path $_) }).Count
   # Games end their own process when "back" leaves their last screen, as System.exit does in others.
   $left = $Run.Code -eq 137 -and $Run.Log -match 'the app ended itself' -and @($Run.Log -split "`n" | Where-Object { $_ -match 'engine: \S+ explore: ' })[-1] -match 'explore: back'
-  $doubt = Get-Doubt ($Files + $Touched) $Run.Said
+  $doubt = Get-Doubt @(@($Files) + @($Touched) | Where-Object { $_ }) $Run.Said
   $ok = ($Run.Code -eq 0 -or $left) -and -not $missing -and $Run.Said -notmatch '(?m)^FAIL ' -and $Run.Log -notmatch 'shows nothing to touch' -and
     (-not $Explores -or $left -or $Run.Said -match '(?m)^explored: ') -and $doubt -ne 'EMPTY'
   $wrong = @(if ($doubt -eq 'EMPTY') { 'ITS PICTURES ARE EMPTY' } elseif ($ok -and $doubt -eq 'STILL') { 'BUT IT HARDLY CHANGES: LOOK AT IT' })
