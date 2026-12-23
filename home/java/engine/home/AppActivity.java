@@ -127,6 +127,14 @@ public final class AppActivity extends Activity implements Downloads.Watcher {
             HorizontalScrollView scroll = new HorizontalScrollView(this);
             scroll.setHorizontalScrollBarEnabled(false);
             scroll.addView(row);
+            // The place is counted from the left.  In Hebrew the first picture is on the right, so when one
+            // comes and makes the strip wider, the same pictures are in sight only further on.
+            row.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                int wider = right - left - (oldRight - oldLeft);
+                if (wider != 0 && oldRight != oldLeft && v.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL) {
+                    scroll.post(() -> scroll.scrollBy(wider, 0));
+                }
+            });
             mBody.addView(scroll, Ui.margin(Ui.wide(), this, 0, 10, 0, 0));
         }
 
