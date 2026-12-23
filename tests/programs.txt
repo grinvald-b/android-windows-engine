@@ -6,6 +6,7 @@ fork	/data/fork
 remap	/data/remap
 links	/data/links
 tty	/data/tty
+names	/data/names
 shell	/system/bin/sh /data/fork.sh
 go	/data/gocheck
 hello	/apex/com.android.art/bin/dalvikvm64 @boot -Xusejit:false -Xint -Ximage:/none -cp /data/check.jar Hello

@@ -90,6 +90,33 @@ std::string Narrow(const wchar_t* s) {
   return out;
 }
 
+// In the folder of an app "a" and "A" are two files, as on every phone, and for Windows they are one.
+// So a name there that has large letters goes to Windows with a mark behind it, which says where they
+// are.  (What apps share, as pictures and downloads, does not tell them apart on phones either.)
+constexpr wchar_t kLetters = 0xF100;
+
+void MarkLetters(std::wstring* name, size_t start) {
+  std::wstring mark;
+  for (size_t i = start; i < name->size(); i++) {
+    const wchar_t c = (*name)[i];
+    if (c < L'A' || reinterpret_cast<uintptr_t>(CharLowerW(reinterpret_cast<LPWSTR>(static_cast<uintptr_t>(c)))) == c) continue;
+    const size_t at = (i - start) / 12;
+    if (mark.size() <= at) mark.resize(at + 1, 0xE000);
+    mark[at] |= 1 << (i - start) % 12;
+  }
+  if (!mark.empty()) *name += kLetters + mark;
+}
+
+std::wstring NameWithout(const std::wstring& name) { return name.substr(0, name.find(kLetters)); }
+
+// Where the names begin that are told apart, in the path of Windows below its root: \data\user\0\<app>\...
+size_t OwnNames(const std::wstring& w) {
+  if (!w.starts_with(L"\\data\\user\\") && !w.starts_with(L"\\data\\user_de\\")) return std::wstring::npos;
+  size_t at = 0;
+  for (int i = 0; i < 4 && at != std::wstring::npos; i++) at = w.find(L'\\', at + 1);
+  return at;
+}
+
 // Characters that Windows does not allow in names go to a private range.
 std::wstring HostPath(const std::string& path) {
   size_t cut = 0;
@@ -114,7 +141,17 @@ std::wstring HostPath(const std::string& path) {
     }
   }
   while (!w.empty() && w.back() == L'\\') w.pop_back();
-  return (cut ? there : g_root) + w;
+  if (cut) return there + w;
+  const size_t own = OwnNames(w);
+  if (own == std::wstring::npos) return g_root + w;
+  std::wstring out = g_root + w.substr(0, own);
+  for (size_t at = own; at < w.size();) {
+    const size_t end = std::min(w.find(L'\\', at + 1), w.size()), start = out.size() + 1;
+    out += w.substr(at, end - at);
+    MarkLetters(&out, start);
+    at = end;
+  }
+  return out;
 }
 
 uint64_t UnixTime(const FILETIME& t, uint64_t* ns) {
@@ -1048,7 +1085,7 @@ bool List(const std::string& path, std::vector<DirEntry>* out) {
   std::vector<HostEntry> entries;
   if (!ListHost(HostPath(path), &entries)) return false;
   for (const HostEntry& e : entries) {
-    const std::string name = Narrow(e.name.c_str());
+    const std::string name = Narrow(NameWithout(e.name).c_str());
     if (name == "." || name == ".." || Foreign(Join(path, name))) continue;
     out->push_back({name, static_cast<uint8_t>(
                               e.attributes & FILE_ATTRIBUTE_DIRECTORY ? 4
