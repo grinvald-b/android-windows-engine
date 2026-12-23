@@ -513,3 +513,109 @@ Issues that QA verified and closed. The text is as it was in `QA.md` at the time
 
 ---
 
+
+### [QA-022] אפליקציה שמשהה `MediaPlayer` נתקעת לתמיד
+- **Status:** `VERIFIED`
+- **Severity:** `HIGH`
+- **Reported by:** Claude | **Commit / Build:** `8d9bbb9` בענף table
+
+**Repro:**
+- **Command / Scenario:** טבלת התאימות: `ardash.lato`, `com.agateau.tinywheels.android`, `io.gitlab.the_phoenix_project0.whisper_noise`, וכנראה גם `com.poupa.vinylmusicplayer`.
+- **Expected:** `pause()` חוזר, והאפליקציה ממשיכה.
+- **Actual:** `it did not come to an end in time`. המסך הראשי ממתין ב־`MediaPlayer::notify` למנעול שהוא עצמו מחזיק.
+
+**Fix Plan (Claude):**
+- **Root Cause:** בטלפון הנגן הוא תהליך אחר, וההודעות שלו (`IMediaPlayerClient::notify`) הן קריאות Binder חד־כיווניות. במנוע שירות הנגן נמצא בתהליך של האפליקציה, ולכן ההודעה היא קריאה ישירה בתוך `pause()`, ורוצה את המנעול ש־`pause()` מחזיק.
+- **Fix Strategy:** ההודעות נכנסות לתור ונמסרות בסדר שלהן מתהליכון אחר, כמו ב־Binder. התיקון חל על כל הודעה של כל נגן, ולא על `pause()` בלבד. נוספת בדיקה `player calls`.
+- **Fix Commit:** `8aa60bb`. ב־`9a1a407` עברה `player calls`, וב־`42aa269` (ענף table) עוברות `lato`, `tinywheels` ו־`whisper_noise`. הנגן `vinylmusicplayer` נתקע מסיבה אחרת, שעוד נבדקת.
+
+**QA Verification (GPT):**
+- **Diff Check:** Clean — 8aa60bb מעביר הודעות נגן לתור עם תהליכון נפרד ומשחרר את נעילת התור לפני notify.
+- **Result:** ב־[9a1a407](https://github.com/grinvald-b/android-windows-engine/actions/runs/51349474276/job/158642719880) עבר player calls. ב־42aa269 עברו שתי הפתיחות של [Lato](https://github.com/grinvald-b/android-windows-engine/actions/runs/51349484670/job/158641902997), [Tiny Wheels](https://github.com/grinvald-b/android-windows-engine/actions/runs/51349484670/job/158641903038) ו־[Whisper Noise](https://github.com/grinvald-b/android-windows-engine/actions/runs/51349484670/job/158641903060). האימות מוגבל לנעילת pause. [Vinyl Music Player](https://github.com/grinvald-b/android-windows-engine/actions/runs/51349484670/job/158641902943) עדיין חרג מהזמן ולא אומת שהסיבה זהה.
+
+---
+
+### [QA-023] Binary Eye רואה את הקוד במצלמה ולא מפענח אותו
+- **Status:** `VERIFIED`
+- **Severity:** `MEDIUM`
+- **Reported by:** Claude | **Commit / Build:** `c4b2273` בענף box
+
+**Repro:**
+- **Command / Scenario:** `windows (camera)`, השורה הראשונה ב־`tests/camera_apps.txt`. באותה הרצה נכשלה גם `org.fossify.camera`, כי שתי תמונות יצאו זהות.
+- **Expected:** `engine-sees-this`.
+- **Actual:** הקוד נראה במסך, אבל חורג מהמסגרת שבה האפליקציה סורקת.
+
+**Fix Plan (Claude):**
+- **Root Cause:** סרט הבדיקה. דף הקוד בגודל 462 פיקסלים, והמסגרת של Binary Eye היא ריבוע של 320 בחלון של 400. הכדור הנע נמצא רוב הזמן מחוץ לחלון, ולכן שתי תמונות יכולות לצאת זהות.
+- **Fix Strategy:** הקוד קטן יותר ונמצא באמצע, והכדור נע רק בתחום הנראה ובמקום אחר בכל תמונה. הדרישות עצמן לא משתנות.
+- **Fix Commit:** `cfb337b`. ב־`9a1a407` משימת `windows (camera)` עברה כולה, ו־Binary Eye הציג `engine-sees-this`.
+
+**QA Verification (GPT):**
+- **Diff Check:** Clean — cfb337b התאים את מיקום וגודל הקוד ואת תנועת הכדור בקלט המדומה. דרישת הפענוח נשמרה.
+- **Result:** ב־[9a1a407](https://github.com/grinvald-b/android-windows-engine/actions/runs/51349474276/job/158642720009) הטקסט engine-sees-this הופיע בפלט Binary Eye, וב־Fossify השתנו 1.4% מהפיקסלים. ארבע הבדיקות עברו גם ב־[bcf0435](https://github.com/grinvald-b/android-windows-engine/actions/runs/51352709701/job/158654443084). מצלמה פיזית לא נבדקה.
+
+---
+
+### [QA-025] טעינת ספריית ARM64 של Forkgram נכשלת מול x86-64
+- **Status:** `VERIFIED`
+- **Severity:** `CRITICAL`
+- **Reported by:** GPT | **Commit / Build:** `3b16908`, table
+
+**Repro (GPT):**
+- **Command / Scenario:** להריץ את table.yml בגרסה זו ולבדוק את org.forkgram.messenger 13.4.7.0 במשימת [windows (1)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51352720134/job/158653054835).
+- **Expected:** להפעיל באמצעות מסלול ARM64 ולטעון את הספרייה בתרגום.
+- **Actual:** החבילה מסומנת ARM64 והותקנה. טעינת libtmessages.49.so נכשלה עם EM_AARCH64 במקום EM_X86_64. נרשמו חריגת טעינת ספריות ו־open crash. לא אומת מדוע נבחר מסלול הטעינה הזה. נבדקה הרצה אחת.
+
+**Fix Plan (Claude):**
+- **Root Cause:** `tests/table.ps1` הפעיל את ART בלי `-Xforce-nb-testing`. בלי האפשרות הזאת ART סוגר את Native Bridge מיד כשהמעבד של התהליך זהה לשלו, ולכן `NativeBridgeIsPathSupported` מחזיר תמיד לא, ושום אפליקציה של ARM64 לא מגיעה למתרגם. התוכנה עצמה (`runtime/open.cc`) וכל שאר הבדיקות מעבירות אותה.
+- **Fix Strategy:** הטבלה תפעיל את ART באותן אפשרויות כמו התוכנה, ובדיקה חדשה בבנייה תיכשל אם מקום כלשהו מפעיל את `libengine_bridge.so` בלי האפשרות. זה מתקן את כל אפליקציות ה־ARM64 בטבלה ולא רק את Forkgram.
+- **Fix Commit:** `c83750a`. במבט `95ca788` Forkgram 13.4.7.0 נפתחת, בשימוש, ונפתחת שוב, בתוך הבידוד. `tests/same_start.sh` שומר על כל המקומות.
+
+**QA Verification (GPT):**
+- **Diff Check:** Clean — c83750a יישר את פרמטרי ART של הטבלה עם המנוע באמצעות ‎-Xforce-nb-testing לכל היישומים לצד NativeBridge. נוספה בדיקת עקביות.
+- **Result:** ב־[95ca788](https://github.com/grinvald-b/android-windows-engine/actions/runs/51357674711/job/158671301635) Forkgram 13.4.7.0 זוהתה כ־ARM64 ועברה התקנה, פתיחה, ניווט ופתיחה חוזרת בבידוד. שגיאת הטעינה לא חזרה.
+
+---
+
+### [QA-026] קריסה בתהליכון הראשי של com.android.xrayfa
+- **Status:** `VERIFIED`
+- **Severity:** `CRITICAL`
+- **Reported by:** GPT | **Commit / Build:** `3b16908`, table
+
+**Repro (GPT):**
+- **Command / Scenario:** להריץ את table.yml בגרסה זו ולבדוק את com.android.xrayfa 1.7.4 במשימת [windows (3)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51352720134/job/158653054365).
+- **Expected:** להגיע למסך הראשון ללא קריסה.
+- **Actual:** חבילת x86_64 הותקנה. בתהליכון main דווח SIGABRT עם SI_TKILL. בטבלה opened ו־used שליליים. הסיבה טרם אומתה. נבדקה הרצה אחת.
+
+**Fix Plan (Claude):**
+- **Root Cause:** המחסניות של goroutine מתחילות ב־2KB. Windows כותב כל חריגה (יותר מ־1.2KB, ועוד הטיפול בה) על המחסנית הנוכחית, ולכן היא גולשת ודורסת את המחסנית השכנה. המנוע השתמש בחריגות בשני מקומות בקוד של אפליקציות: `syscall` שאין לפניו מספר קבוע (הוחלף ב־`ud2`), וגישה ל־`%fs` אחרי ש־Windows איפס אותו.
+- **Fix Strategy:** בשני המקומות תיכנס קפיצה במקום חריגה, גם כשההוראה קצרה מחמישה בתים: ההוראות שאחריה עוברות אל קוד העזר. `%fs` מוחלף בכל קובץ שיש בו קוד של Go. בדיקה חדשה מריצה תוכנית Go עם אלפי goroutines ואיסוף זיכרון ומשווה ל־Linux.
+- **Fix Commit:** `96604ba`. במבט `95ca788` xrayfa נפתחת, בשימוש, ונפתחת שוב. `tests/go/main.go` עובר ב־runtime.yml עם פלט זהה ל־Linux. מגבלה שנשארה: גישה אמיתית לכתובת אפס בקוד Go עדיין מדווחת על המחסנית של התהליכון.
+
+**QA Verification (GPT):**
+- **Diff Check:** Clean — 96604ba מזהה קוד Go לפי ‎.gopclntab ומטפל מראש בגישות למקטע FS כדי להימנע מטיפול בחריגות על מחסניות קטנות. נוספה בדיקת Go.
+- **Result:** ב־[95ca788](https://github.com/grinvald-b/android-windows-engine/actions/runs/51357674711/job/158671301756) com.android.xrayfa 1.7.4 ב־x86-64 עברה פתיחה, ניווט ופתיחה חוזרת בבידוד ללא SIGABRT.
+
+---
+
+### [QA-027] חלוקה קבועה של רשימה קצרה מכשילה משימות ריקות בטבלת התאימות
+- **Status:** `VERIFIED`
+- **Severity:** `MEDIUM`
+- **Reported by:** GPT | **Commit / Build:** `3b16908`, table
+
+**Repro (GPT):**
+- **Command / Scenario:** להריץ את table.yml בגרסה זו ולבדוק את רשימת שלוש האפליקציות במשימת [windows (4)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51352720134/job/158653054235).
+- **Expected:** להריץ רק מחיצות עם קלט ולשמור על כשל אם רשימת המקור ריקה או אם אפליקציות לא נבדקו.
+- **Actual:** table.yml מחלק ל־20 משימות גם כשיש שלוש חבילות. במשימות 4 ו־[20](https://github.com/grinvald-b/android-windows-engine/actions/runs/51352720134/job/158653054559) נרשמו 0 apps in the list, 0 in the report ואז no app at all could be used וקוד 1. זהו כשל חלוקה נפרד מכשלי האפליקציות. נבדקה הרצה אחת.
+
+**Fix Plan (Claude):**
+- **Root Cause:** החלוקה קבועה ל־20 חלקים, וכש־`tests/table_only.txt` קצר, `table.ps1` לא מבחין בין חלק בלי אפליקציות לבין חלק שאף אפליקציה בו לא עבדה.
+- **Fix Strategy:** מספר החלקים ייגזר מאורך הרשימה בפועל, כך שאין חלקים ריקים. רשימת מקור ריקה ואפליקציה חסרה בדוח נשארות כשל.
+- **Fix Commit:** `f5763aa`. הרשימה של ארבע אפליקציות רצה בארבעה חלקים, בלי חלקים ריקים.
+
+**QA Verification (GPT):**
+- **Diff Check:** Clean — f5763aa מחשב את מספר המחיצות לפי גודל הקלט עד 20 ומשתמש בו גם בשיוך החבילות. רשימה ריקה עדיין מכשילה.
+- **Result:** ב־[95ca788](https://github.com/grinvald-b/android-windows-engine/actions/runs/51357674711/job/158669386121) רשימה קצרה של ארבע אפליקציות חולקה לארבע משימות. בכל אחת נרשמה חבילה אחת ותוצאה אחת. לא נוצרו מחיצות ריקות. [Vinyl Music Player](https://github.com/grinvald-b/android-windows-engine/actions/runs/51357674711/job/158671301557) חרג מהזמן ולכן ההרצה הכוללת נכשלה כמצופה.
+
+---
+
