@@ -49,7 +49,7 @@ struct Window {
 
 enum { kQueryFormat = 2, kQueryLeastKept = 3 };
 enum {
-  kSetCount = 4, kSetTime = 7, kSetSize = 8, kSetFormat = 9, kSetScaling = 10, kConnect = 13, kDisconnect = 14,
+  kSetCount = 4, kSetTurn = 6, kSetTime = 7, kSetSize = 8, kSetFormat = 9, kSetScaling = 10, kConnect = 13, kDisconnect = 14,
   kSetSpace = 19, kSetUsage = 30, kSetPatience = 37
 };
 enum { kApiCamera = 4, kScaleToWindow = 1 };
@@ -247,6 +247,13 @@ JNIEXPORT void JNICALL Java_engine_Native_sinkClose(JNIEnv* env, jclass c, jlong
   FreeSink(sink);
 }
 
+// How the preview is shown.  (The numbers are those of ANativeWindowTransform.)
+JNIEXPORT void JNICALL Java_engine_Native_sinkTurn(JNIEnv* env, jclass c, jlong handle, jint degrees) {
+  struct Sink* sink = (struct Sink*)handle;
+  const int wrong = sink->window->perform(sink->window, kSetTurn, degrees == 90 ? 4 : degrees == 180 ? 3 : degrees == 270 ? 7 : 0);
+  if (wrong) LOGE("the preview cannot be turned: %s", strerror(-wrong));
+}
+
 static uint8_t Limit(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
 
 static void PutRgba(const struct Sink* sink, uint8_t* to, size_t row) {
@@ -354,4 +361,56 @@ JNIEXPORT void JNICALL Java_engine_Native_cameraCopy(JNIEnv* env, jclass c, jlon
   (*env)->SetByteArrayRegion(env, to, 0, light, (const jbyte*)sink->light);
   (*env)->SetByteArrayRegion(env, to, light, light / 2, (const jbyte*)sink->colour);
   FreeSink(sink);
+}
+
+// ---------------------------------------------------------------- android.hardware.Camera
+// Its native methods call those of engine.OldCamera that have the same names.
+#define SELF "Landroid/hardware/Camera;"
+#define OLD(kind, result, name, signature, parameters, ...)                                 \
+  static result name parameters {                                                           \
+    static jclass where;                                                                    \
+    static jmethodID id;                                                                    \
+    if (!id) {                                                                              \
+      const jclass found = (*env)->FindClass(env, "engine/OldCamera");                      \
+      if (!found) return (result)0;                                                         \
+      where = (*env)->NewGlobalRef(env, found);                                             \
+      id = (*env)->GetStaticMethodID(env, where, #name, signature);                         \
+      if (!id) return (result)0;                                                            \
+    }                                                                                       \
+    return (result)(*env)->CallStatic##kind##Method(env, where, id, ##__VA_ARGS__);         \
+  }
+#define ME JNIEnv *env, jobject self
+OLD(Int, jint, _getNumberOfCameras, "()I", (JNIEnv* env, jclass c, jobject client, jint policy))
+OLD(Void, void, _getCameraInfo, "(ILandroid/hardware/Camera$CameraInfo;)V",
+    (JNIEnv* env, jclass c, jint id_, jobject compatibility, jobject client, jint policy, jobject info), id_, info)
+OLD(Int, jint, native_setup, "(" SELF "Ljava/lang/Object;I)I",
+    (ME, jobject app, jint id_, jobject compatibility, jboolean slow, jobject client, jint policy), self, app, id_)
+OLD(Void, void, native_release, "(" SELF ")V", (ME), self)
+OLD(Void, void, setPreviewSurface, "(" SELF "Landroid/view/Surface;)V", (ME, jobject surface), self, surface)
+OLD(Void, void, setPreviewTexture, "(" SELF "Landroid/graphics/SurfaceTexture;)V", (ME, jobject texture), self, texture)
+OLD(Void, void, startPreview, "(" SELF ")V", (ME), self)
+OLD(Void, void, _stopPreview, "(" SELF ")V", (ME), self)
+OLD(Boolean, jboolean, previewEnabled, "(" SELF ")Z", (ME), self)
+OLD(Void, void, setHasPreviewCallback, "(" SELF "ZZ)V", (ME, jboolean installed, jboolean buffers), self, installed, buffers)
+OLD(Void, void, _addCallbackBuffer, "(" SELF "[BI)V", (ME, jbyteArray buffer, jint what), self, buffer, what)
+OLD(Void, void, setPreviewCallbackSurface, "(" SELF "Landroid/view/Surface;)V", (ME, jobject surface), self, surface)
+OLD(Void, void, native_autoFocus, "(" SELF ")V", (ME), self)
+OLD(Void, void, native_takePicture, "(" SELF "I)V", (ME, jint messages), self, messages)
+OLD(Void, void, startSmoothZoom, "(" SELF "I)V", (ME, jint value), self, value)
+OLD(Void, void, setDisplayOrientation, "(" SELF "I)V", (ME, jint degrees), self, degrees)
+OLD(Void, void, _startFaceDetection, "(" SELF "I)V", (ME, jint kind), self, kind)
+OLD(Void, void, native_setParameters, "(" SELF "Ljava/lang/String;)V", (ME, jstring text), self, text)
+OLD(Object, jstring, native_getParameters, "(" SELF ")Ljava/lang/String;", (ME), self)
+
+void* OldCameraFunction(const char* name) {
+  static const struct { const char* name; void* function; } all[] = {
+#define F(name) {#name, (void*)name}
+      F(_getNumberOfCameras), F(_getCameraInfo), F(native_setup), F(native_release), F(setPreviewSurface), F(setPreviewTexture),
+      F(startPreview), F(_stopPreview), F(previewEnabled), F(setHasPreviewCallback), F(_addCallbackBuffer),
+      F(setPreviewCallbackSurface), F(native_autoFocus), F(native_takePicture), F(startSmoothZoom), F(setDisplayOrientation),
+      F(_startFaceDetection), F(native_setParameters), F(native_getParameters),
+#undef F
+  };
+  for (size_t i = 0; i < sizeof(all) / sizeof(all[0]); i++) if (!strcmp(all[i].name, name)) return all[i].function;
+  return NULL;
 }

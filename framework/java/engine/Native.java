@@ -27,6 +27,13 @@ final class Native {
 
     static native void letGo(long held);
 
+    private static final Method sNumber = method(java.io.FileDescriptor.class, "getInt$");
+
+    /** The number of an open file, for native code. */
+    static int number(java.io.FileDescriptor file) {
+        return (Integer) call(sNumber, file);
+    }
+
     /** Calls a function of one of Android's own libraries. */
     static native boolean run(String library, String function);
 
@@ -71,6 +78,8 @@ final class Native {
     /** Puts a part of the picture on a surface.  0 or an error number. */
     static native int sinkPut(long sink, long camera, double x, double y, double width, double height, boolean flip,
             long time, long patience);
+
+    static native void sinkTurn(long sink, int degrees);
 
     static native int sinkPutPhoto(long sink, byte[] photo, int length, long time, long patience);
 

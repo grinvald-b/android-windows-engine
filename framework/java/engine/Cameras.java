@@ -69,10 +69,23 @@ final class Cameras {
         }
     }
 
+    /** A camera that an app has open. */
+    interface Open {
+        String id();
+
+        /** Another part of the app opens a camera, which only one can have. */
+        void evict();
+    }
+
+    static Cameras sSelf;
     private static List<Camera> sAll;
     private final List<ICameraServiceListener> mListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
-    private CameraWork mOpen;
+    private Open mOpen;
     private boolean mReady;
+
+    Cameras() {
+        sSelf = this;
+    }
 
     /** An app may ask often, and the cameras of a computer rarely change while it is open. */
     static synchronized List<Camera> all() {
@@ -392,10 +405,8 @@ final class Cameras {
             throw new ServiceSpecificException(DENIED, "the app does not have the permission for the camera");
         }
         if (shared) throw new ServiceSpecificException(BAD, "the camera is not shared");
-        CameraWork before;
+        makeRoom();
         synchronized (this) {
-            before = mOpen;
-            mOpen = null;
             if (!mReady) {
                 // Results are handed over as they are, not through a queue in shared memory.
                 Native.replaceSome(android.hardware.camera2.impl.CameraDeviceImpl.class,
@@ -403,17 +414,29 @@ final class Cameras {
                 mReady = true;
             }
         }
-        if (before != null) before.evict();
         CameraWork work = new CameraWork(this, camera, id, callbacks);
-        synchronized (this) {
-            mOpen = work;
-        }
-        work.tell(() -> status(NOT_AVAILABLE, id));
+        opened(work);
         return Services.make(ICameraDeviceUser.class, work);
     }
 
+    void makeRoom() {
+        Open before;
+        synchronized (this) {
+            before = mOpen;
+            mOpen = null;
+        }
+        if (before != null) before.evict();
+    }
+
+    void opened(Open work) {
+        synchronized (this) {
+            mOpen = work;
+        }
+        status(NOT_AVAILABLE, work.id());
+    }
+
     /** A device was closed.  On the thread that tells its app. */
-    void closed(CameraWork work, String id) {
+    void closed(Open work, String id) {
         synchronized (this) {
             if (mOpen == work) mOpen = null;
             else if (mOpen != null && mOpen.id().equals(id)) return;

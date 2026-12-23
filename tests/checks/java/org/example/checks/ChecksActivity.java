@@ -265,6 +265,7 @@ public final class ChecksActivity extends Activity {
         check(only, "camera", () -> camera(false));
         check(only, "front camera", () -> camera(true));
         check(only, "camera film", this::cameraFilm);
+        check(only, "old camera", this::oldCamera);
     }
 
     // ---------------------------------------------------------------- storage
@@ -1369,6 +1370,97 @@ public final class ChecksActivity extends Activity {
             preview.release();
             photos.close();
             dots.close();
+            runOnUiThread(() -> ((ViewGroup) view[0].getParent()).removeView(view[0]));
+        }
+    }
+
+    /** android.hardware.Camera, as scanners of codes use it. */
+    @SuppressWarnings("deprecation")
+    private String oldCamera() throws Exception {
+        android.view.SurfaceView[] view = new android.view.SurfaceView[1];
+        java.util.concurrent.CompletableFuture<android.view.SurfaceHolder> made = new java.util.concurrent.CompletableFuture<>();
+        runOnUiThread(() -> {
+            view[0] = new android.view.SurfaceView(this);
+            view[0].getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
+                @Override public void surfaceCreated(android.view.SurfaceHolder holder) {
+                    made.complete(holder);
+                }
+                @Override public void surfaceChanged(android.view.SurfaceHolder holder, int format, int w, int h) {}
+                @Override public void surfaceDestroyed(android.view.SurfaceHolder holder) {}
+            });
+            addContentView(view[0], new ViewGroup.LayoutParams(320, 240));
+        });
+        android.view.SurfaceHolder holder = get(made, "the surface");
+        must(android.hardware.Camera.getNumberOfCameras() > 0, "no cameras");
+        android.hardware.Camera.CameraInfo info = new android.hardware.Camera.CameraInfo();
+        android.hardware.Camera.getCameraInfo(0, info);
+        must(info.facing == android.hardware.Camera.CameraInfo.CAMERA_FACING_BACK, "the first camera is not on the back");
+        android.hardware.Camera camera = android.hardware.Camera.open();
+        try {
+            android.hardware.Camera.Parameters facts = camera.getParameters();
+            android.hardware.Camera.Size size = facts.getPreviewSize();
+            must(size.width == 640 && size.height == 480 && facts.getSupportedPreviewSizes().contains(size)
+                    && facts.getSupportedPictureSizes().contains(size), "sizes: " + facts.flatten());
+            facts.setPictureSize(640, 480);
+            facts.setRotation(90);
+            facts.setFocusMode(android.hardware.Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE);
+            facts.setZoom(facts.getMaxZoom());
+            camera.setParameters(facts);
+            facts.setZoom(0);
+            camera.setParameters(facts);
+            must(camera.getParameters().getZoom() == 0, "the zoom stays");
+            facts.setPreviewSize(641, 480);
+            try {
+                camera.setParameters(facts);
+                must(false, "a size that does not exist is taken");
+            } catch (RuntimeException expected) {
+                must(camera.getParameters().getPreviewSize().width == 640, "the size changed");
+            }
+
+            java.util.concurrent.LinkedBlockingQueue<byte[]> pictures = new java.util.concurrent.LinkedBlockingQueue<>();
+            int length = 640 * 480 * 3 / 2;
+            camera.setPreviewDisplay(holder);
+            camera.setDisplayOrientation(0);
+            for (int i = 0; i < 2; i++) camera.addCallbackBuffer(new byte[length]);
+            camera.setPreviewCallbackWithBuffer((data, c) -> {
+                pictures.add(data.clone());
+                c.addCallbackBuffer(data);
+            });
+            camera.startPreview();
+            long begin = SystemClock.uptimeMillis();
+            byte[] one = null;
+            for (int i = 0; i < 20; i++) {
+                one = pictures.poll(10, TimeUnit.SECONDS);
+                must(one != null, "only " + i + " pictures");
+            }
+            long took = SystemClock.uptimeMillis() - begin;
+            StringBuilder seen = new StringBuilder();
+            for (int[] at : new int[][] {{160, 120}, {480, 120}, {160, 360}, {480, 360}}) {
+                int l = one[at[1] * 640 + at[0]] & 0xFF, uv = 640 * 480 + at[1] / 2 * 640 + at[0];
+                int v = (one[uv] & 0xFF) - 128, u = (one[uv + 1] & 0xFF) - 128;
+                seen.append(colour(Color.rgb(Math.max(0, Math.min(255, (int) (l + 1.402 * v))),
+                        Math.max(0, Math.min(255, (int) (l - 0.344 * u - 0.714 * v))), Math.max(0, Math.min(255, (int) (l + 1.772 * u))))));
+            }
+            must("rgbw".contentEquals(seen), "the dots are " + seen);
+
+            java.util.concurrent.CompletableFuture<Boolean> sharp = new java.util.concurrent.CompletableFuture<>();
+            camera.autoFocus((good, c) -> sharp.complete(good));
+            must(get(sharp, "the focus"), "it does not focus");
+            for (int i = 0; i < 2; i++) {  // (the preview stops for a photo, and can be started again)
+                java.util.concurrent.CompletableFuture<byte[]> photo = new java.util.concurrent.CompletableFuture<>();
+                camera.takePicture(null, null, (data, c) -> photo.complete(data));
+                byte[] file = get(photo, "the photo");
+                Bitmap picture = android.graphics.BitmapFactory.decodeByteArray(file, 0, file.length);
+                must(picture != null && picture.getWidth() == 640 && "rgbw".equals(corners(picture)), "the photo is "
+                        + (picture == null ? "nothing" : corners(picture)));
+                int turn = new android.media.ExifInterface(new java.io.ByteArrayInputStream(file)).getAttributeInt("Orientation", 0);
+                must(turn == 6, "the photo is turned " + turn);
+                camera.startPreview();
+            }
+            camera.stopPreview();
+            return 20_000 / Math.max(1, took) + " pictures a second";
+        } finally {
+            camera.release();
             runOnUiThread(() -> ((ViewGroup) view[0].getParent()).removeView(view[0]));
         }
     }

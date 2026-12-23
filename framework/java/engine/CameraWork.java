@@ -39,7 +39,7 @@ import java.util.concurrent.LinkedBlockingQueue;
  * it on the surfaces.  Another tells the app: Android holds a lock while it asks this class to
  * wait until the camera rests, and needs the same lock when it is told something.
  */
-final class CameraWork {
+final class CameraWork implements Cameras.Open {
     private static final int NONE = -1;
     // ICameraDeviceCallbacks
     private static final int DISCONNECTED = 0, DEVICE = 1, REQUEST = 3, BUFFER = 5, DISABLED = 6;
@@ -152,7 +152,7 @@ final class CameraWork {
 
     private final Runnable mLast = () -> {};
 
-    String id() {
+    @Override public String id() {
         return mId;
     }
 
@@ -205,20 +205,25 @@ final class CameraWork {
         // A person expects to see themselves as in a mirror, but not to be seen like that in a film or a photo.
         boolean flip = mirror == OutputConfiguration.MIRROR_MODE_AUTO
                 ? mCamera.front() && shown && (usage & ENCODER) == 0 : mirror == OutputConfiguration.MIRROR_MODE_H;
-        // The camera has its own end of the queue, as it does on a phone: what it sets must not be
-        // seen in the Surface of the app, which tells the size that the app asked for.
-        android.os.Parcel parcel = android.os.Parcel.obtain();
-        Surface own;
-        try {
-            surface.writeToParcel(parcel, 0);
-            parcel.setDataPosition(0);
-            own = (Surface) Surface.CREATOR.createFromParcel(parcel);
-        } finally {
-            parcel.recycle();
-        }
+        Surface own = copy(surface);
         long[] made = own.isValid() ? Native.sinkOpen(own, size.getWidth(), size.getHeight()) : null;
         own.release();  // (the sink holds the queue itself)
         return made == null ? null : new Sink(surface, made[0], (int) made[1], size.getWidth(), size.getHeight(), flip);
+    }
+
+    /**
+     * The camera has its own end of the queue, as it does on a phone: what it sets must not be
+     * seen in the Surface of the app, which tells the size that the app asked for.
+     */
+    static Surface copy(Surface surface) {
+        android.os.Parcel parcel = android.os.Parcel.obtain();
+        try {
+            surface.writeToParcel(parcel, 0);
+            parcel.setDataPosition(0);
+            return (Surface) Surface.CREATOR.createFromParcel(parcel);
+        } finally {
+            parcel.recycle();
+        }
     }
 
     private Stream add(OutputConfiguration output) {
@@ -234,17 +239,26 @@ final class CameraWork {
         for (Sink sink : stream.sinks) Native.sinkClose(sink.handle);
     }
 
-    /** The smallest picture of the camera from which all streams can be cut. */
+    /** The smallest picture of the camera from which one of this size can be cut. */
+    static Size mode(Cameras.Camera camera, int width, int height) {
+        Size mode = camera.own[0];
+        for (Size size : camera.own) {  // (the largest is the first)
+            if (size.getWidth() >= width && size.getHeight() >= height) mode = size;
+        }
+        return mode;
+    }
+
+    static FileDescriptor device(Cameras.Camera camera, Size mode) throws android.system.ErrnoException {
+        return Os.open("/dev/engine/camera-" + camera.device + "-" + mode.getWidth() + "x" + mode.getHeight(), OsConstants.O_RDONLY, 0);
+    }
+
     private void choose() {
         int width = 0, height = 0;
         for (Stream stream : mStreams.values()) {
             width = Math.max(width, stream.size.getWidth());
             height = Math.max(height, stream.size.getHeight());
         }
-        mMode = mCamera.own[0];
-        for (Size size : mCamera.own) {  // (the largest is the first)
-            if (size.getWidth() >= width && size.getHeight() >= height) mMode = size;
-        }
+        mMode = mode(mCamera, width, height);
     }
 
     synchronized OutputAndInputStreamIds configureStreams(SessionConfigurationAndStreamIds wanted) {
@@ -455,7 +469,7 @@ final class CameraWork {
     }
 
     /** Another part of the app opens a camera, which only one can have. */
-    void evict() {
+    @Override public void evict() {
         CaptureResultExtras about = new CaptureResultExtras(NONE, 0, 0, 0, NONE, 0, NONE, null, NONE, NONE, NONE, false, 0);
         tell(() -> mApp.onDeviceError(DISCONNECTED, about));
         disconnect();
@@ -505,10 +519,9 @@ final class CameraWork {
                     if (picture != 0) Native.cameraClose(picture);
                     mode = wanted;
                     picture = Native.cameraOpen(mode.getWidth(), mode.getHeight());
-                    file = Os.open("/dev/engine/camera-" + mCamera.device + "-" + mode.getWidth() + "x" + mode.getHeight(),
-                            OsConstants.O_RDONLY, 0);
+                    file = device(mCamera, mode);
                 }
-                int error = Native.cameraRead(picture, file.getInt$());
+                int error = Native.cameraRead(picture, Native.number(file));
                 if (error != 0) {
                     fail(error);
                     return;
@@ -516,6 +529,8 @@ final class CameraWork {
                 take(shot, frame, targets, picture, mode);
                 mDone = frame;
             }
+        } catch (android.system.ErrnoException e) {  // of opening it
+            fail(e.errno);
         } catch (Exception e) {
             e.printStackTrace();
             fail(OsConstants.EIO);
@@ -599,7 +614,6 @@ final class CameraWork {
         return Native.sinkPutPhoto(sink.handle, photo, photo.length, time, patience);
     }
 
-    /** Which part of the picture a surface shows: {x, y, width, height}.  Nothing is stretched. */
     private double[] part(Shot shot, Size mode, int width, int height) {
         Size all = mCamera.sizes[0];
         Rect crop = (Rect) shot.settings.get(CaptureRequest.SCALER_CROP_REGION);
@@ -614,7 +628,14 @@ final class CameraWork {
         }
         x = 0.5 + (x - 0.5) / ratio;
         y = 0.5 + (y - 0.5) / ratio;
-        share /= ratio;
+        return cut(mode, width, height, x, y, share / ratio);
+    }
+
+    /**
+     * Which part of the picture a surface shows: {x, y, width, height}.  Nothing is stretched.
+     * x, y: the middle, and share: how much, as parts of what the camera sees.
+     */
+    static double[] cut(Size mode, int width, int height, double x, double y, double share) {
         double wide = mode.getWidth() * share, high = mode.getHeight() * share;
         if (wide * height > high * width) wide = high * width / height;
         else high = wide * height / width;
