@@ -1426,9 +1426,18 @@ public final class ChecksActivity extends Activity {
 
     /** What the person sees where this view is.  (PixelCopy copies one surface; this is the picture made of all of them.) */
     private Bitmap screen(android.view.View view) throws Exception {
+        int[] at = new int[2];
+        if (!"engine".equals(android.os.Build.BRAND)) {  // Google's emulator (reference.sh): this window alone
+            view.getLocationInWindow(at);
+            Bitmap copy = Bitmap.createBitmap(view.getWidth(), view.getHeight(), Bitmap.Config.ARGB_8888);
+            java.util.concurrent.CompletableFuture<Integer> copied = new java.util.concurrent.CompletableFuture<>();
+            android.view.PixelCopy.request(getWindow(), new android.graphics.Rect(at[0], at[1], at[0] + view.getWidth(),
+                    at[1] + view.getHeight()), copy, copied::complete, new android.os.Handler(getMainLooper()));
+            must(get(copied, "the screen") == android.view.PixelCopy.SUCCESS, "copy of the screen: " + copied.get());
+            return copy;
+        }
         java.lang.reflect.Field whole = Class.forName("engine.Windows").getDeclaredField("sPicture");
         whole.setAccessible(true);
-        int[] at = new int[2];
         view.getLocationOnScreen(at);
         return Bitmap.createBitmap((Bitmap) whole.get(null), at[0], at[1], view.getWidth(), view.getHeight());
     }

@@ -30,3 +30,4 @@ run() {  # <seconds> [names]
 }
 echo "######## pages"; run 180 "web page,web layers,web drawings,android itself"
 echo "######## all"; run 600
+# (some of these are only about the engine: what matters is what differs without a reason)

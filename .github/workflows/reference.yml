@@ -3,7 +3,7 @@ name: reference
 # say there is what a phone does, and what the engine is compared with.
 on:
   push:
-    paths: ['.github/workflows/reference.yml', 'tests/reference.sh']
+    paths: ['.github/workflows/reference.yml', 'tests/reference.sh', 'tests/checks/**']
   workflow_dispatch:
 permissions:
   contents: read

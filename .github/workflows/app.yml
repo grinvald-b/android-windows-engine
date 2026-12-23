@@ -1,7 +1,7 @@
 name: app
 on:
   push:
-    branches-ignore: [table, arm64]  # (they test the same commit in ways of their own)
+    branches-ignore: [table, arm64, reference]  # (they test the same commit in ways of their own)
     paths: ['setup/**', 'framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/*.ps1', 'tests/*_apps.txt', 'tests/home.txt', 'tests/checks/**', 'tests/speed/**', 'tests/apart/**', 'tests/arm/**', 'home/**', 'browser/**', 'devices/**', 'compat/utf8.*', '.github/workflows/app.yml']
   pull_request:
   workflow_dispatch:
