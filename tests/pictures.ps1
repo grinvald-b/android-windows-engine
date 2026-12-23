@@ -18,6 +18,12 @@ public static class Pictures {
     Size s, t; var a = Read(one, out s); var b = Read(two, out t); if (s != t) return -1;
     int n = 0; for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) n++; return n;
   }
+  /** Whether it shows nothing at all: one colour, except for a few pixels in ten thousand. */
+  public static bool Empty(string file) {
+    Size s; var all = Read(file, out s); var count = new System.Collections.Generic.Dictionary<int, int>(); int most = 0;
+    foreach (int p in all) { int n; count.TryGetValue(p, out n); count[p] = ++n; if (n > most) most = n; }
+    return all.Length - most <= all.Length / 5000;
+  }
   /** Percent of the pixels that anybody would see differ: by more than 24 of 255 in a colour. */
   public static double Far(string one, string two, int[] except) {
     Size s, t; var a = Read(one, out s); var b = Read(two, out t); if (s != t) return 100;

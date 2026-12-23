@@ -8,6 +8,8 @@
 # differ=1,2: pictures 1 and 2 must be different ones (a page was turned); same=2,4: these not.
 # -Twice: each app is opened a second time, with what it kept from the first.
 # again=--pick=/data/sent/a.pdf: an option for that second time (here, what is chosen when it asks for a file).
+# An app whose pictures all are empty fails, whatever its exit code; one that hardly changes when
+# it is touched is told apart from those that were really used.
 # -Together 1 is for a list with the same app more than once, which on a phone too is open once.
 param([string]$Exe, [string]$Root, [string]$List, [string]$Apks, [string]$Out, [string]$Part = '1/1', [int]$Limit = 150, [int]$Lines = 45, [int]$Together = 2, [switch]$Twice)
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -64,6 +66,12 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   [pscustomobject]@{ App = $app; Known = "$known"; Pairs = $pairs; Shots = $n; Explores = [bool]($steps -like 'explore=*'); Code = $one.Code; Seconds = $one.Seconds; Said = $one.Said; Log = $one.Log; Two = $two }
 }
 $bad = 0
+# What pictures and touches say about an app that did not stop by itself: nothing, or what is wrong.
+function Get-Doubt([string[]]$Pictures, [string]$Said) {
+  $there = @($Pictures | Where-Object { Test-Path $_ })
+  if ($there.Count -and -not @($there | Where-Object { -not [Pictures]::Empty($_) }).Count) { return 'EMPTY' }
+  if ($Said -match '(?m)^explored: (\d+) touches, \d+ things, (\d+) screens' -and [int]$Matches[1] -ge 40 -and [int]$Matches[2] -le 2) { return 'STILL' }
+}
 foreach ($r in $results | Sort-Object App) {
   $files = @(for ($i = 1; $i -le $r.Shots; $i++) { "$Root/data/apps/$($r.App)-$i.png" })
   $missing = @($files | Where-Object { -not (Test-Path $_) }).Count
@@ -73,6 +81,9 @@ foreach ($r in $results | Sort-Object App) {
     "pictures $one and $two differ in $('{0:n1}' -f $far)%"
     if (($far -gt 10) -ne ($what -eq 'differ')) { $ok = $false; 'WHICH IS WRONG' }
   } }) -join ', '
+  $doubt = Get-Doubt ($files + @(Get-ChildItem "$Root/data/apps/$($r.App)-x*.png" -ErrorAction Ignore | ForEach-Object FullName)) $r.Said
+  if ($doubt -eq 'EMPTY') { $ok = $false; $wrong += ' ITS PICTURES ARE EMPTY' }
+  if ($ok -and $doubt -eq 'STILL') { $wrong += ' BUT IT HARDLY CHANGES: LOOK AT IT' }
   $known = -not $ok -and $r.Known -and $r.Log -match $r.Known
   if (-not $ok -and -not $known) { $bad++ }
   '######## {0}: exit {1}  {2:n1} s  {3}' -f $r.App, $r.Code, $r.Seconds, $(if ($ok -and $r.Said -match '(?m)^shows an error: ') { 'PASS, BUT IT SHOWS AN ERROR' } elseif ($ok) { 'PASS' } elseif ($known) { "KNOWN, $($r.Known)" } else { "FAIL, $missing pictures missing" }) + $(if ($wrong) { ", $wrong" })
@@ -97,9 +108,10 @@ foreach ($r in $results | Sort-Object App) {
   }
 
   if ($r.Two) {
-    $fine = $r.Two.Code -eq 0 -and $r.Two.Said -match '(?m)^explored: ' -and (Test-Path "$Root/data/apps/$($r.App)-again.png")
+    $empty = (Get-Doubt @("$Root/data/apps/$($r.App)-again.png", (Get-ChildItem "$Root/data/apps/$($r.App)-again-x*.png" -ErrorAction Ignore | ForEach-Object FullName) | ForEach-Object { $_ }) '') -eq 'EMPTY'
+    $fine = -not $empty -and $r.Two.Code -eq 0 -and $r.Two.Said -match '(?m)^explored: ' -and (Test-Path "$Root/data/apps/$($r.App)-again.png")
     $gap = -not $fine -and $r.Known -and $r.Two.Log -match $r.Known
-    "######## $($r.App), the second time: exit $($r.Two.Code)  $('{0:n1}' -f $r.Two.Seconds) s  $(if ($fine) { 'PASS' } elseif ($gap) { 'KNOWN' } else { 'FAIL' })"
+    "######## $($r.App), the second time: exit $($r.Two.Code)  $('{0:n1}' -f $r.Two.Seconds) s  $(if ($fine) { 'PASS' } elseif ($gap) { 'KNOWN' } else { 'FAIL' })$(if ($empty) { ', ITS PICTURES ARE EMPTY' })"
     $r.Two.Said -split "`n" | Where-Object { $_ -match '^(explored|shows an error): ' }
     if (-not $fine -and -not $gap) {
       if ($ok -or $known) { $bad++ }
