@@ -66,6 +66,7 @@ public final class HomeActivity extends Activity {
     private final Apps mAdapter = new Apps();
     private TextView mClock, mDate, mEmpty;
     private EditText mSearch;
+    private View mSearchPlace;
     private GridView mGrid;
     private boolean mRead;
     private String mSeen = "";
@@ -120,8 +121,8 @@ public final class HomeActivity extends Activity {
         search.addView(mSearch, Ui.margin(Ui.rest(), this, 10, 0, 0, 0));
         LinearLayout middle = Ui.row(this);
         middle.setGravity(Gravity.CENTER);
-        middle.addView(search, new LinearLayout.LayoutParams(Math.min(getResources().getDisplayMetrics().widthPixels
-                - Ui.dp(this, 40), Ui.dp(this, 560)), Ui.dp(this, 48)));
+        middle.addView(search, new LinearLayout.LayoutParams(searchWidth(), Ui.dp(this, 48)));
+        mSearchPlace = search;
         all.addView(middle, Ui.wide());
 
         mEmpty = Ui.text(this, getText(R.string.empty_home), 16, Color.WHITE);
@@ -165,6 +166,11 @@ public final class HomeActivity extends Activity {
         mTick.run();
     }
 
+    /** As wide as is good for it. */
+    private int searchWidth() {
+        return Math.min(getResources().getDisplayMetrics().widthPixels - Ui.dp(this, 40), Ui.dp(this, 560));
+    }
+
     private boolean night() {
         return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
@@ -172,7 +178,8 @@ public final class HomeActivity extends Activity {
 
     @Override public void onConfigurationChanged(Configuration now) {
         super.onConfigurationChanged(now);
-        recreate();  // (a new size: the search is as wide as is good for it)
+        mSearchPlace.getLayoutParams().width = searchWidth();  // (not recreate(): the person may be touching something)
+        mSearchPlace.requestLayout();
     }
 
     @Override protected void onResume() {

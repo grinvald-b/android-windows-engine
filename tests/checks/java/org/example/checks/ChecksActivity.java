@@ -133,7 +133,7 @@ public final class ChecksActivity extends Activity {
     }
 
     /** The engine writes to the log where every thread waits. */
-    private void threads() {
+    private void tellThreads() {
         if (mTold) return;
         mTold = true;
         try (java.io.FileOutputStream shell = new java.io.FileOutputStream("/dev/engine/shell")) {
@@ -167,7 +167,7 @@ public final class ChecksActivity extends Activity {
             Exception e = new Exception("still at it after 30 s");
             e.setStackTrace(t.getStackTrace());
             wrong.set(e);
-            threads();
+            tellThreads();
         }
         long took = SystemClock.uptimeMillis() - start;
         if (wrong.get() == null) {

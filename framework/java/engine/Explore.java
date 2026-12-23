@@ -183,7 +183,7 @@ final class Explore {
             }
             return;
         }
-        if (kind.equals("AndroidComposeView")) {
+        if (v instanceof ViewGroup && !(v instanceof android.widget.AdapterView)) {  // (Compose, whose class has another name in most apps)
             try {
                 AccessibilityNodeProvider nodes = v.getAccessibilityNodeProvider();
                 if (nodes != null) compose(nodes, AccessibilityNodeProvider.HOST_VIEW_ID, path + "compose", all, 0);
