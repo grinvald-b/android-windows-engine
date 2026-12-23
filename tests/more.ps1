@@ -19,19 +19,21 @@ $results = $mine | ForEach-Object -ThrottleLimit 2 -Parallel {
   $known = @($steps | Where-Object { $_ -like 'known=*' }) -replace '^known='
   $steps = @($steps | Where-Object { $_ -notlike 'known=*' })
   $Root = $using:Root; $word = "/data/apps/$app.apk"
-  if ($app -like 'engine.*') {
+  if ($app -like 'engine.*' -or $app -like '*:*') {  # (installed before; what comes after ":" is only for the names of the pictures)
     $word = $app -replace ':.*'; $app = $app -replace ':', '-'
   } elseif (Test-Path "$using:Apks/$app.apk") {
     Copy-Item "$using:Apks/$app.apk" "$Root/data/apps/"
   } else {
     return
   }
+  $options = @($steps | Where-Object { $_ -like 'intent=*' } | ForEach-Object { "--$_" })
+  $steps = @($steps | Where-Object { $_ -notlike 'intent=*' })
   $n = 0
   $steps = @($steps | ForEach-Object { if ($_ -eq 'shot') { $n++; "shot=/data/apps/$app-$n.png" } elseif ($_ -like "explore=*") { "${_}:/data/apps/$app-x" } else { $_ } }) + 'quit'
   $info = [Diagnostics.ProcessStartInfo]::new($using:Exe)
   @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$using:boot",
     "-Xbootclasspath-locations:$using:boot", '-Xusejit:false', '-Ximage:/none', '-Xmx512m', 'engine.Main',
-    '--verbose', $word) + $steps | ForEach-Object { $info.ArgumentList.Add($_) }
+    '--verbose') + $options + $word + $steps | ForEach-Object { $info.ArgumentList.Add($_) }
   $info.RedirectStandardOutput = $info.RedirectStandardError = $true
   $info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
   $info.Environment['ANDROID_RUN_LOG'] = '1'
@@ -60,6 +62,8 @@ foreach ($r in $results | Sort-Object App) {
     ForEach-Object { $_.Substring(0, [Math]::Min(260, $_.Length)) })
   ($log | Select-Object -First $Lines) -join "`n"
   $walk = @($r.Log -split "`n" | Where-Object { $_ -match "engine: \S+ explore" })
+  $all = $r.Log -split "`n"; $hang = [Array]::FindIndex([string[]]$all, [Predicate[string]] { $args[0] -match 'the app does not answer' })
+  if ($hang -ge 0) { '==== where it stands'; ($all | Select-Object -Skip $hang -First 170) -join "`n" }
   if (-not $ok -and $walk.Count) { "==== the last touches"; ($walk | Select-Object -Last 12) -join "`n" }
   if (-not $ok -and $log.Count -gt $Lines) {
     $rest = @($log | Select-Object -Skip $Lines)

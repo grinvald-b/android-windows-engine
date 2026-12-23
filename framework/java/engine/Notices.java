@@ -85,6 +85,17 @@ final class Notices {
         if (shown != null) Desktop.post(shown.number, 2, "");
     }
 
+    static void remove(String tag, int id) {
+        remove(tag + '|' + id);
+    }
+
+    static synchronized boolean seen(String tag, int id) {
+        Shown shown = sNotices.get(tag + '|' + id);
+        if (shown == null) return false;
+        NotificationChannel channel = sChannels.get(String.valueOf(shown.notice.getChannelId()));
+        return channel == null || channel.getImportance() != 0;
+    }
+
     /** The person chose a notification (-1), one of its buttons, or to clear them all (-2). */
     static void chosen(int number, int what) {
         List<Shown> chosen = new ArrayList<>();

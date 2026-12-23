@@ -1,6 +1,6 @@
 # Copyright 2026 The android-windows-engine authors
 # SPDX-License-Identifier: Apache-2.0
-"""Makes the list that the store shows, from the index of F-Droid:
+"""Makes the list that the store shows, from the index of F-Droid and that of microG:
 
   make_catalog.py <output folder>
 
@@ -19,6 +19,18 @@ import time
 import urllib.request
 
 REPO = "https://f-droid.org/repo"
+# Free software in place of Google's own services, by those who make it.  F-Droid does not have it.
+MICROG = "https://microg.org/fdroid/repo"
+MICROG_APPS = {
+    "com.google.android.gms": {
+        "name_en": "Google services (microG)", "name_he": "שירותי Google (microG)",
+        "summary_en": "A Google account, notifications and maps for apps that need Google Play services",
+        "summary_he": "חשבון Google, התראות ומפות לאפליקציות שצריכות את שירותי Google Play"},
+    "com.android.vending": {
+        "name_en": "microG Companion", "name_he": "microG Companion – השלמה לשירותי Google",
+        "summary_en": "For apps that look for Google's store before they open",
+        "summary_he": "לאפליקציות שמחפשות את החנות של Google לפני שהן נפתחות"},
+}
 FIELDS = ["package", "name_en", "name_he", "summary_en", "summary_he", "icon", "categories", "version",
           "version_code", "apk", "size", "sha256", "min_sdk", "updated", "license", "author", "screenshots",
           "popular", "anti"]
@@ -63,14 +75,20 @@ def files(value, language):
     return found or (next(iter(value.values())) if value else "")
 
 
-def main(out):
-    entry = json.loads(get(REPO + "/entry.json"))
-    data = get(REPO + entry["index"]["name"])
+def read(repo):
+    entry = json.loads(get(repo + "/entry.json"))
+    data = get(repo + entry["index"]["name"])
     if hashlib.sha256(data).hexdigest() != entry["index"]["sha256"]:
-        sys.exit("the index is damaged")
-    index = json.loads(data)
-    rows = []
+        sys.exit("the index is damaged: " + repo)
+    return json.loads(data)
+
+
+def make_rows(out, repo, index, own):
+    """The lines of one repository.  own: only these, with these texts and whole addresses."""
+    rows, prefix = [], repo if own else ""
     for name, package in index["packages"].items():
+        if own and name not in own:
+            continue
         meta = package["metadata"]
         best = None
         for version in package["versions"].values():
@@ -92,30 +110,41 @@ def main(out):
             "name_he": words(meta.get("name"), "he", "iw"),
             "summary_en": words(meta.get("summary"), "en"),
             "summary_he": words(meta.get("summary"), "he", "iw"),
-            "icon": icon["name"] if icon else "",
+            "icon": prefix + icon["name"] if icon else "",
             "categories": ",".join(meta.get("categories", [])),
             "version": manifest.get("versionName", ""),
             "version_code": manifest["versionCode"],
-            "apk": file["name"],
+            "apk": prefix + file["name"],
             "size": file["size"],
             "sha256": file["sha256"],
             "min_sdk": manifest.get("usesSdk", {}).get("minSdkVersion", 1),
             "updated": meta.get("lastUpdated", 0) // 1000,
             "license": meta.get("license", ""),
             "author": meta.get("authorName", ""),
-            "screenshots": ",".join(s["name"] for s in shots[:5]),
+            "screenshots": ",".join(prefix + s["name"] for s in shots[:5]),
             "popular": POPULAR.index(name) + 1 if name in POPULAR else 0,
             "anti": ",".join(anti),
         }
+        row.update(own.get(name, {}))
         rows.append("\t".join(clean(row[f]) for f in FIELDS))
         folder = os.path.join(out, "about", name[:2])
         text = words(meta.get("description"), "he", "iw") or words(meta.get("description"), "en")
         if text:
             os.makedirs(folder, exist_ok=True)
             open(os.path.join(folder, name + ".html"), "w", encoding="utf-8").write(text)
+    return rows
+
+
+def main(out):
+    index = read(REPO)
+    rows = make_rows(out, REPO, index, {})
     if len(rows) < 1000:
         sys.exit(f"only {len(rows)} apps: something is wrong")
-    rows.sort()
+    google = make_rows(out, MICROG, read(MICROG), MICROG_APPS)
+    if len(google) != len(MICROG_APPS):
+        sys.exit("microG has other names now")
+    # (Theirs take the place of others with these names.)
+    rows = sorted([r for r in rows if r.split("\t")[0] not in MICROG_APPS] + google)
     text = "\t".join(["#" + REPO, str(index["repo"]["timestamp"] // 1000)] + FIELDS) + "\n" + "\n".join(rows) + "\n"
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, "catalog.txt.gz"), "wb") as f:

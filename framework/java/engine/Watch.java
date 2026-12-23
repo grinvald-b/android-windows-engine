@@ -7,16 +7,17 @@ import java.util.Map;
 
 /** Notices when the app no longer answers, and writes down what it was doing. */
 final class Watch extends Thread {
-    private static final long LATE = 3000;
+    private final long mLate;
     private volatile long mAnswered;
 
-    private Watch() {
+    private Watch(long late) {
         super("engine watch");
+        mLate = late;
         setDaemon(true);
     }
 
-    static void begin() {
-        new Watch().start();
+    static void begin(long late) {
+        new Watch(late).start();
     }
 
     @Override public void run() {
@@ -31,7 +32,7 @@ final class Watch extends Thread {
                 asked = now;
                 long question = now;
                 Main.post(() -> mAnswered = question);
-            } else if (!told && now - asked > LATE) {
+            } else if (!told && now - asked > mLate) {
                 told = true;
                 tell();
             }

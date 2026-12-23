@@ -113,4 +113,12 @@
   <string name="close">Close</string>
   <string name="may_ask">The app may ask for</string>
   <string name="unknown_author">Install only files from a source you trust. The app asks for each permission itself, and you can refuse.</string>
+  <string name="accounts">Accounts</string>
+  <string name="accounts_note">A Google account, and accounts of apps</string>
+  <string name="account_add">Add a Google account</string>
+  <string name="account_add_note">Google\'s own page opens. The password goes only there.</string>
+  <string name="account_remove">Remove %s from this phone? Apps that use the account will ask for it again.</string>
+  <string name="google_services">Google services (microG)</string>
+  <string name="google_get">Not installed. Get it in the store</string>
+  <string name="google_note">microG is free software in place of Google Play services. Apps on this phone are less apart from each other than on a real one, so a second Google account is better than your main one. Apps that ask Google whether the device is certified, such as many banking apps, may refuse to work.</string>
 </resources>

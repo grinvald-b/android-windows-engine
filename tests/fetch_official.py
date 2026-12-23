@@ -1,6 +1,7 @@
 # Copyright 2026 The android-windows-engine authors
 # SPDX-License-Identifier: Apache-2.0
-"""Downloads chat apps from the sites of their authors:  fetch_official.py <folder>
+"""Downloads chat apps, or Google services as microG makes them, from the sites of
+their authors:  fetch_official.py <folder> [google]
 
 They are only for a test run and never published.  The installer of the engine
 checks their signatures.
@@ -37,9 +38,20 @@ def whatsapp():
     return get(html.unescape(re.search(r'https:[^"]*\.apk[^"]*', page)[0]))
 
 
+def microg(name):
+    repo = "https://microg.org/fdroid/repo"
+    versions = json.loads(get(repo + "/index-v2.json"))["packages"][name]["versions"].values()
+    best = max((v for v in versions if not v.get("releaseChannels")), key=lambda v: v["manifest"]["versionCode"])
+    data = get(repo + best["file"]["name"])
+    if hashlib.sha256(data).hexdigest() != best["file"]["sha256"]:
+        raise ValueError("the file is damaged")
+    return data
+
+
+CHATS = (("org.telegram.messenger.web", telegram), ("org.thoughtcrime.securesms", signal), ("com.whatsapp", whatsapp))
+GOOGLE = [(name, lambda name=name: microg(name)) for name in ("com.google.android.gms", "com.android.vending")]
 os.makedirs(sys.argv[1], exist_ok=True)
-for name, source in (("org.telegram.messenger.web", telegram), ("org.thoughtcrime.securesms", signal),
-                     ("com.whatsapp", whatsapp)):
+for name, source in GOOGLE if sys.argv[2:] == ["google"] else CHATS:
     try:
         data = source()
     except Exception as error:  # the others are still worth a try

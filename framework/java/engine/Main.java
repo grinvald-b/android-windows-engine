@@ -74,7 +74,9 @@ public final class Main {
         if (window && named && !Shell.own(words[at], sIntent)) Runtime.getRuntime().halt(0);
         if (window) {
             Desktop.open();
-            Watch.begin();
+            Watch.begin(3000);
+        } else {
+            Watch.begin(15000);  // (a test, which tells where it stands)
         }
         Hooks.install();
         Services.install();

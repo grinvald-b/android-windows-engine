@@ -113,4 +113,12 @@
   <string name="close">סגירה</string>
   <string name="may_ask">האפליקציה תוכל לבקש</string>
   <string name="unknown_author">כדאי להתקין רק קבצים ממקור שסומכים עליו. אפליקציה מבקשת כל הרשאה בעצמה, ואפשר לסרב.</string>
+  <string name="accounts">חשבונות</string>
+  <string name="accounts_note">חשבון Google וחשבונות של אפליקציות</string>
+  <string name="account_add">הוספת חשבון Google</string>
+  <string name="account_add_note">נפתח הדף של Google עצמה. הסיסמה נמסרת רק שם.</string>
+  <string name="account_remove">להסיר את %s מהטלפון הזה? אפליקציות שמשתמשות בחשבון יבקשו אותו שוב.</string>
+  <string name="google_services">שירותי Google (microG)</string>
+  <string name="google_get">לא מותקן. אפשר להתקין מהחנות</string>
+  <string name="google_note">microG היא תוכנה חופשית במקום שירותי Google Play. האפליקציות כאן מופרדות זו מזו פחות מאשר בטלפון אמיתי, ולכן עדיף להתחבר עם חשבון Google משני ולא עם החשבון הראשי. אפליקציות שבודקות אצל Google אם המכשיר מאושר, כמו הרבה אפליקציות של בנקים, עלולות לסרב לעבוד.</string>
 </resources>

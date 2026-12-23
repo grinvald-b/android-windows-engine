@@ -211,16 +211,21 @@ int64_t MapShared(uint64_t length, int prot, int flags, File* file, uint64_t off
 }  // namespace
 
 void MemoryInit() {
-  auto reserve = [](uint64_t size) {
+  auto reserve = [](uint64_t size, uint64_t least) {
     Zone z;
-    z.start = reinterpret_cast<uint64_t>(
-        VirtualAlloc(nullptr, size, MEM_RESERVE, PAGE_NOACCESS));
+    for (;; size /= 2) {
+      z.start = reinterpret_cast<uint64_t>(VirtualAlloc(nullptr, size, MEM_RESERVE, PAGE_NOACCESS));
+      if (z.start != 0 || size / 2 < least) break;
+    }
     if (z.start == 0) Die("cannot reserve %llu GiB: error %lu", size >> 30, GetLastError());
     z.end = z.start + size;
     return z;
   };
-  g_small = reserve(32ull << 30);
-  g_big = reserve(256ull << 30);
+  g_small = reserve(32ull << 30, 32ull << 30);
+  // Only addresses.  The JavaScript of a browser wants 1 TiB of them for itself; with less it
+  // takes what there is, and then nothing is left for the rest of the browser.
+  g_big = reserve(4ull << 40, 256ull << 30);
+  if (g_verbose) Log("%llu GiB of addresses", (g_big.end - g_big.start) >> 30);
   MEMORY_BASIC_INFORMATION info;
   for (uint64_t at = 0x10000; at < 0x100000000ull;) {
     if (VirtualQuery(reinterpret_cast<void*>(at), &info, sizeof info) == 0) break;

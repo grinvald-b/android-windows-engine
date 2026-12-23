@@ -1,0 +1,9 @@
+engine.browser:aliexpress intent=intent://he.aliexpress.com/#Intent;scheme=https;action=android.intent.action.VIEW;end wait=20000 shot swipe=200,600,200,150 wait=4000 shot swipe=200,600,200,150 wait=4000 shot
+engine.browser:aliexpress-item intent=intent://he.aliexpress.com/w/wholesale-usb-cable.html#Intent;scheme=https;action=android.intent.action.VIEW;end wait=20000 shot tap=110,400 wait=15000 shot swipe=200,600,200,150 wait=3000 shot
+engine.browser:google-account intent=intent://accounts.google.com/signin#Intent;scheme=https;action=android.intent.action.VIEW;end wait=15000 shot
+engine.browser:hapoalim intent=intent://www.bankhapoalim.co.il/he#Intent;scheme=https;action=android.intent.action.VIEW;end wait=20000 shot
+engine.browser:leumi intent=intent://www.leumi.co.il/#Intent;scheme=https;action=android.intent.action.VIEW;end wait=20000 shot
+engine.browser:mizrahi intent=intent://www.mizrahi-tefahot.co.il/#Intent;scheme=https;action=android.intent.action.VIEW;end wait=20000 shot
+engine.browser:discount intent=intent://www.discountbank.co.il/#Intent;scheme=https;action=android.intent.action.VIEW;end wait=20000 shot
+engine.browser:wikipedia intent=intent://he.m.wikipedia.org/#Intent;scheme=https;action=android.intent.action.VIEW;end wait=10000 shot explore=20
+engine.browser:maps intent=intent://www.openstreetmap.org/#Intent;scheme=https;action=android.intent.action.VIEW;end wait=15000 shot

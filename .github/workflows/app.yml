@@ -137,7 +137,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [apps, phone, window, browser, install, home, more1, more2, more3, more4, more5, more6, chats]
+        what: [apps, phone, window, browser, install, home, more1, more2, more3, more4, more5, more6, chats, google, web]
     env:
       MSYS_NO_PATHCONV: 1
       MSYS2_ARG_CONV_EXCL: '*'
@@ -169,7 +169,7 @@ jobs:
           enableCrossOsArchive: true
           fail-on-cache-miss: true
       - uses: actions/cache@v6
-        if: startsWith(matrix.what, 'more') || matrix.what == 'chats'
+        if: startsWith(matrix.what, 'more') || matrix.what == 'chats' || matrix.what == 'google'
         with:
           path: more
           key: windows-${{ matrix.what }}-${{ hashFiles('tests/more_apps.txt', 'tests/fetch_*.py') }}
@@ -195,11 +195,23 @@ jobs:
               }
             }
             'browser' { ./tests/browser.ps1 @run pictures/browser; $bad += $LASTEXITCODE }
-            'install' { ./tests/install.ps1 @run; $bad += $LASTEXITCODE }
+            'install' {
+              ./tests/install.ps1 @run; $bad += $LASTEXITCODE
+              ./tests/background.ps1 @run; $bad += $LASTEXITCODE
+            }
             'home' {
               Get-Content tests/home.txt | Where-Object { $_ -like 'engine.*' } | Out-File home.txt
               ./tests/more.ps1 @run home.txt more pictures/home -Lines 120; $bad += $LASTEXITCODE
             }
+            'google' {
+              if (-not (Test-Path more)) { python tests/fetch_official.py more google }
+              Copy-Item 'תיקייה שלי/root/data/checks.apk' more/org.example.checks.apk
+              # (The first ones install them.  The second has no screen of its own.)
+              'com.google.android.gms shot', 'com.android.vending', 'org.example.checks' | Out-File first.txt
+              ./tests/more.ps1 @run first.txt more pictures/google
+              ./tests/more.ps1 @run tests/google.txt more pictures/google -Lines 90; $bad += $LASTEXITCODE
+            }
+            'web' { ./tests/more.ps1 @run tests/web.txt more pictures/web; $bad += $LASTEXITCODE }
             'more|chats' {
               $list = if ($env:WHAT -eq 'chats') { 'tests/official_apps.txt' } else { 'tests/more_apps.txt' }
               if ($env:WHAT -match '\d') { $part = $Matches[0] + '/6' } else { $part = '1/1' }

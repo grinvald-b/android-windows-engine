@@ -568,6 +568,42 @@ JNIEXPORT void JNICALL Java_engine_Native_letGo(JNIEnv* env, jclass c, jlong nat
   }
 }
 
+// A codec asks to be told when the app dies, and holds a lock while it asks.  The app is in this
+// process, so the answer is "no" at once, by a call that wants the same lock: it would wait for
+// ever.  Here the codec hears "yes"; there is nothing to tell, since both end together.
+static int LinkToDeath(void* binder, void* recipient, void* cookie) { return 0; }
+
+static int DeathPart(struct dl_phdr_info* info, size_t size, void* done) {
+  const char* name = info->dlpi_name ? strrchr(info->dlpi_name, '/') : 0;
+  if (!name || strncmp(name, "/libcodec2_", 11) || !strstr(name, "aidl")) return 0;
+  const ElfW(Dyn)* d = 0;
+  for (int i = 0; i < info->dlpi_phnum; i++) {
+    if (info->dlpi_phdr[i].p_type == PT_DYNAMIC) d = (const void*)(info->dlpi_addr + info->dlpi_phdr[i].p_vaddr);
+  }
+  const ElfW(Rela)* calls = 0;
+  const ElfW(Sym)* symbols = 0;
+  const char* names = 0;
+  size_t length = 0;
+  for (; d && d->d_tag != DT_NULL; d++) {
+    if (d->d_tag == DT_JMPREL) calls = (const void*)(info->dlpi_addr + d->d_un.d_ptr);
+    if (d->d_tag == DT_PLTRELSZ) length = d->d_un.d_val / sizeof *calls;
+    if (d->d_tag == DT_SYMTAB) symbols = (const void*)(info->dlpi_addr + d->d_un.d_ptr);
+    if (d->d_tag == DT_STRTAB) names = (const void*)(info->dlpi_addr + d->d_un.d_ptr);
+  }
+  if (!calls || !symbols || !names) return 0;
+  for (size_t i = 0; i < length; i++) {
+    if (strcmp(names + symbols[ELF64_R_SYM(calls[i].r_info)].st_name, "AIBinder_linkToDeath")) continue;
+    void** place = (void**)(info->dlpi_addr + calls[i].r_offset);
+    if (*place == (void*)LinkToDeath) return 0;
+    void* page = (void*)((uintptr_t)place & ~4095ul);
+    if (mprotect(page, 4096, PROT_READ | PROT_WRITE)) return 0;
+    *place = (void*)LinkToDeath;
+    mprotect(page, 4096, PROT_READ);  // as the linker leaves it
+    ++*(int*)done;
+  }
+  return 0;
+}
+
 JNIEXPORT jboolean JNICALL Java_engine_Native_run(JNIEnv* env, jclass c, jstring library, jstring function) {
   const char* l = (*env)->GetStringUTFChars(env, library, 0);
   const char* f = (*env)->GetStringUTFChars(env, function, 0);
@@ -576,6 +612,9 @@ JNIEXPORT jboolean JNICALL Java_engine_Native_run(JNIEnv* env, jclass c, jstring
   void (*code)(void) = opened ? dlsym(opened, f) : 0;
   (*env)->ReleaseStringUTFChars(env, library, l);
   (*env)->ReleaseStringUTFChars(env, function, f);
+  int done = 0;
+  dl_iterate_phdr(DeathPart, &done);
+  if (done) __android_log_print(ANDROID_LOG_INFO, "engine", "%d codec libraries do not ask about the end of the app", done);
   if (code) code();
   return code ? JNI_TRUE : JNI_FALSE;
 }

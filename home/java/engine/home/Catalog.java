@@ -72,13 +72,18 @@ final class Catalog {
 
         String url(String field) {
             String path = get(field);
-            return path.isEmpty() ? null : catalog.repo + path;
+            return path.isEmpty() ? null : whole(path);
+        }
+
+        /** Apps that do not come from F-Droid have whole addresses. */
+        private String whole(String path) {
+            return path.startsWith("https://") ? path : catalog.repo + path;
         }
 
         /** The addresses of a field that has several. */
         List<String> urls(String field) {
             List<String> result = new ArrayList<>();
-            for (String path : get(field).split(",")) if (!path.isEmpty()) result.add(catalog.repo + path);
+            for (String path : get(field).split(",")) if (!path.isEmpty()) result.add(whole(path));
             return result;
         }
 

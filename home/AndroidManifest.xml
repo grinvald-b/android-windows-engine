@@ -31,6 +31,8 @@
       <intent-filter>
         <action android:name="android.settings.SETTINGS" />
         <action android:name="android.settings.WIFI_SETTINGS" />
+        <action android:name="android.settings.SYNC_SETTINGS" />
+        <action android:name="android.settings.ADD_ACCOUNT_SETTINGS" />
         <action android:name="android.settings.WIRELESS_SETTINGS" />
         <action android:name="android.settings.DISPLAY_SETTINGS" />
         <action android:name="android.settings.SOUND_SETTINGS" />

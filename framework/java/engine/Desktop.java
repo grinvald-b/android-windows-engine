@@ -82,7 +82,7 @@ final class Desktop {
                 case NOTICE: Notices.chosen(a, b); break;
                 case SHOWN: Activities.sThis.shown(a != 0); break;
                 case COPIED: Clipboard.changed(); break;
-                case CLOSE: Activities.sThis.close(); break;
+                case CLOSE: Activities.sThis.close(a != 0); break;
                 default: break;
             }
         }
@@ -126,9 +126,20 @@ final class Desktop {
         });
     }
 
+    static boolean there() {
+        return sWindow != null;
+    }
+
     static void minimize() {
         if (sWindow == null) return;
         message(MINIMIZE, 0, 0, 0);
+        send();
+    }
+
+    /** The window goes away and the app does not: its notifications bring the window back. */
+    static void hide() {
+        if (sWindow == null) return;
+        message(MINIMIZE, 1, 0, 0);
         send();
     }
 

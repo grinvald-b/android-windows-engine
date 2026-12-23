@@ -87,6 +87,11 @@ final class Activities {
             if (start(null, Main.sIntent, null, null, null, -1) >= 0) return;
             System.err.println("engine: the app does not open " + Main.sIntent);
         }
+        first();
+    }
+
+    /** Opens the screen that the picture on the home screen opens. */
+    private void first() {
         ActivityInfo first = mPackages.launcher();
         if (first == null) throw new IllegalStateException("the app has no screen to open");
         Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -462,18 +467,49 @@ final class Activities {
 
     // ---------------------------------------------------------------- the end of a screen
     /** The person closed the window: the app stops, which saves its data, and then the process ends. */
-    void close() {
+    void close(boolean all) {
         if (mClosing > 0) return;
+        if (!all && away()) return;
         Main.step("close");
         for (Record r : mRecords) if (!r.stopped && !r.finishing) mClosing++;
         if (mClosing == 0) Activities.exit();
         for (Record r : mRecords) if (!r.stopped && !r.finishing) send(new StopActivityItem(r.token));
     }
 
+    private boolean mAway;  // there is no window, and a service goes on
+
+    /** An app that plays music, or does other work that the person knows of, goes on without a window. */
+    private boolean away() {
+        if (!Workers.sThis.known() || !Desktop.there()) return false;
+        Main.step("goes on without a window");
+        mAway = true;
+        Desktop.hide();
+        return true;
+    }
+
+    /** A service has ended, or no longer says what it does.  Without a window the app then ends too, a little later. */
+    static void idle() {
+        Main.post(() -> {
+            if (!sThis.mAway) return;
+            Main.handler().removeCallbacks(sEnd);
+            // (Music that stands still may go on in a while.)
+            Main.handler().postDelayed(sEnd, Workers.sThis.any() ? 600_000 : 3000);
+        });
+    }
+
+    private static final Runnable sEnd = () -> {
+        if (sThis.mAway && !Workers.sThis.known()) sThis.close(true);
+    };
+
     /** The window is minimized, or back. */
     void shown(boolean seen) {
+        if (mClosing > 0) return;
+        if (seen) mAway = false;
         Record front = top();
-        if (mClosing > 0 || front == null) return;
+        if (front == null) {
+            if (seen) first();
+            return;
+        }
         if (seen) {
             if (front.stopped) resume(front);
             return;
@@ -559,7 +595,7 @@ final class Activities {
     void activityDestroyed(IBinder token) {
         mRecords.remove(find(token));
         if (mRecords.isEmpty()) Main.post(() -> {
-            if (mRecords.isEmpty()) Activities.exit();
+            if (mRecords.isEmpty() && !mAway && !away()) Activities.exit();
         });
     }
 

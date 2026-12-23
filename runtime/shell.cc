@@ -76,6 +76,7 @@ bool Forward(HANDLE memory, const std::string& intent) {
   HWND window = reinterpret_cast<HWND>(*static_cast<const LONG64 volatile*>(view));
   UnmapViewOfFile(view);
   if (!window || !IsWindow(window)) return false;
+  if (!IsWindowVisible(window)) ShowWindowAsync(window, SW_SHOW);
   if (IsIconic(window)) ShowWindowAsync(window, SW_RESTORE);
   SetForegroundWindow(window);
   COPYDATASTRUCT data = {kOpen, static_cast<DWORD>(intent.size()), const_cast<char*>(intent.data())};

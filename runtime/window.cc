@@ -34,7 +34,7 @@ struct Message {
 };
 
 constexpr int kFirstWidth = 400, kFirstHeight = 720, kLeast = 200;  // for 96 dots per inch
-constexpr UINT kNewTitle = WM_APP, kNewIcon = WM_APP + 1, kNewNotice = WM_APP + 2, kTray = WM_APP + 3;
+constexpr UINT kNewTitle = WM_APP, kNewIcon = WM_APP + 1, kNewNotice = WM_APP + 2, kTray = WM_APP + 3, kHide = WM_APP + 4;
 constexpr UINT_PTR kCloseTimer = 1;
 
 // A notification of the app.  Message::width is its number; Message::height is one of kPost*;
@@ -44,7 +44,7 @@ struct Notice {
   std::vector<std::wstring> words;
 };
 enum { kPostLoud, kPostQuiet, kPostGone };   // quiet: only in the list, as when a download goes on
-enum { kNoticeOpened = -1, kNoticeClosed = -2 };  // Event::b; otherwise the number of a button
+enum { kNoticeOpened = -1, kNoticeClosed = -2, kEndApp = -3 };  // Event::b; otherwise the number of a button
 
 class Window : public File {
  public:
@@ -120,7 +120,11 @@ class Window : public File {
       notice->words.resize(std::max<size_t>(notice->words.size(), 2));
       PostMessageW(window_, kNewNotice, 0, reinterpret_cast<LPARAM>(notice));
     } else if (m.kind == kMinimize) {
-      ShowWindowAsync(window_, SW_MINIMIZE);
+      if (m.width) {
+        PostMessageW(window_, kHide, 0, 0);  // the app goes on without a window, next to the clock
+      } else {
+        ShowWindowAsync(window_, SW_MINIMIZE);
+      }
     } else {
       return -kEINVAL;
     }
@@ -399,6 +403,7 @@ class Window : public File {
   }
 
   void ToFront() {
+    if (!IsWindowVisible(window_)) ShowWindow(window_, SW_SHOW);
     if (IsIconic(window_)) ShowWindow(window_, SW_RESTORE);
     SetForegroundWindow(window_);
   }
@@ -435,6 +440,10 @@ class Window : public File {
     const bool hebrew = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_HEBREW;
     choices.push_back({0, kNoticeClosed});
     AppendMenuW(menu, MF_STRING, choices.size(), hebrew ? L"\u05E0\u05D9\u05E7\u05D5\u05D9 \u05D4\u05DB\u05D5\u05DC" : L"Clear all");
+    if (!IsWindowVisible(window_)) {
+      choices.push_back({0, kEndApp});
+      AppendMenuW(menu, MF_STRING, choices.size(), hebrew ? L"\u05E1\u05D2\u05D9\u05E8\u05EA \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4" : L"Close the app");
+    }
     SetForegroundWindow(window_);  // or the menu would stay when the person clicks elsewhere
     const UINT chosen = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | (hebrew ? TPM_LAYOUTRTL : 0), x, y, 0,
                                        window_, nullptr);
@@ -443,9 +452,18 @@ class Window : public File {
     const Choice c = choices[chosen - 1];
     if (c.what == kNoticeOpened) {
       OpenNotice(c.id);
+    } else if (c.what == kEndApp) {
+      Close(1);
     } else {
       Tell(kNotice, c.id, c.what);  // the app says which notices go away
     }
+  }
+
+  // The app saves what it has to and ends, or goes on without a window (not if "all" is 1).
+  // One that hangs is ended.
+  void Close(int all) {
+    Tell(kClose, all);
+    SetTimer(window_, kCloseTimer, 4000, nullptr);
   }
 
   void TrayEvent(UINT what, int x, int y) {
@@ -605,9 +623,7 @@ class Window : public File {
       case WM_CHAR: Character(static_cast<wchar_t>(w)); return 0;
 
       case WM_CLOSE:
-        // The app saves what it has to and ends.  One that hangs is ended.
-        Tell(kClose);
-        SetTimer(window_, kCloseTimer, 4000, nullptr);
+        Close(0);
         return 0;
       case WM_TIMER:
         if (w == kCloseTimer) {
@@ -619,8 +635,18 @@ class Window : public File {
         if (ShellAsked(reinterpret_cast<const COPYDATASTRUCT*>(l))) Tell(kOpen);
         return TRUE;
       case WM_CLIPBOARDUPDATE: Tell(kCopied); return 0;
-      case WM_QUERYENDSESSION: Tell(kClose); return TRUE;
+      case WM_QUERYENDSESSION: Tell(kClose, 1); return TRUE;
 
+      case kHide:
+        KillTimer(window_, kCloseTimer);
+        ShowWindow(window_, SW_HIDE);
+        return 0;
+      case WM_SHOWWINDOW:
+        if (l == 0 && placed_ && (w != 0) != seen_ && !IsIconic(window_)) {
+          seen_ = w != 0;
+          Tell(kShown, seen_);
+        }
+        break;
       case kNewNotice: TakeNotice(reinterpret_cast<Notice*>(l)); return 0;
       case kTray: TrayEvent(LOWORD(l), GET_X_LPARAM(w), GET_Y_LPARAM(w)); return 0;
       case kNewTitle: {

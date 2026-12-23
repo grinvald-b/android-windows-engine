@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package engine.home;
 
+import android.accounts.Account;
+import android.accounts.AccountManager;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.UiModeManager;
@@ -54,6 +56,7 @@ public final class SettingsActivity extends Activity {
         actions("storage", "INTERNAL_STORAGE_SETTINGS", "MEMORY_CARD_SETTINGS");
         actions("time", "DATE_SETTINGS", "LOCALE_SETTINGS", "INPUT_METHOD_SETTINGS", "HARD_KEYBOARD_SETTINGS");
         actions("about", "DEVICE_INFO_SETTINGS");
+        actions("accounts", "SYNC_SETTINGS", "ADD_ACCOUNT_SETTINGS");
     }
 
     /** The groups of permissions: the name in the engine, words and a colour. */
@@ -95,6 +98,7 @@ public final class SettingsActivity extends Activity {
             case "storage": storage(); break;
             case "time": time(); break;
             case "about": about(); break;
+            case "accounts": accounts(); break;
             default: main(); break;
         }
         View scroller = (View) mBody.getParent().getParent();
@@ -174,6 +178,7 @@ public final class SettingsActivity extends Activity {
         go(card, R.drawable.apps, 0xFF0F9D77, R.string.app_list, getString(R.string.app_count, installed().size()), "apps");
         go(card, R.drawable.lock, 0xFFE8505B, R.string.privacy, getText(R.string.privacy_note), "privacy");
         card = card();
+        go(card, R.drawable.person, 0xFF2F74E8, R.string.accounts, getText(R.string.accounts_note), "accounts");
         go(card, R.drawable.storage, 0xFFB9791B, R.string.storage, free(), "storage");
         go(card, R.drawable.clock, 0xFFD64C8B, R.string.time, null, "time");
         go(card, R.drawable.info, 0xFF55607A, R.string.about_phone, null, "about");
@@ -251,6 +256,55 @@ public final class SettingsActivity extends Activity {
                 getString(R.string.android, "\u2068" + Build.VERSION.RELEASE + "\u2069"),
                 "\u2066" + Build.DISPLAY + "\u2069", null, null));
         note(getText(R.string.about_note));
+    }
+
+    // ---------------------------------------------------------------- accounts
+    /** What takes the place of Google's services, and its page to sign in. */
+    private static final String SERVICES = "com.google.android.gms", COMPANION = "com.android.vending",
+            LOGIN = "org.microg.gms.auth.login.LoginActivity";
+
+    private void accounts() {
+        page(R.string.accounts);
+        AccountManager manager = AccountManager.get(this);
+        Account[] all = manager.getAccounts();
+        boolean there = Catalog.installed(this, SERVICES) != null;
+        if (all.length > 0) {
+            LinearLayout card = card();
+            for (Account account : all) {
+                line(card, Ui.item(this, Ui.tile(this, R.drawable.person, 0xFF2F74E8, 38), "\u2066" + account.name + "\u2069",
+                        account.type.equals("com.google") ? "Google" : "\u2066" + account.type + "\u2069", null,
+                        v -> new AlertDialog.Builder(this)
+                                .setMessage(getString(R.string.account_remove, "\u2068" + account.name + "\u2069"))
+                                .setNegativeButton(R.string.cancel, null)
+                                .setPositiveButton(R.string.remove, (dialog, which) -> {
+                                    manager.removeAccountExplicitly(account);
+                                    fill();
+                                }).show()));
+            }
+        }
+        mBody.addView(Ui.heading(this, "Google"));
+        LinearLayout card = card();
+        if (there) {
+            line(card, Ui.item(this, Ui.tile(this, R.drawable.person, 0xFF0F9D77, 38), getText(R.string.account_add),
+                    getText(R.string.account_add_note), null, v -> {
+                try {
+                    startActivity(new Intent().setClassName(SERVICES, LOGIN));
+                } catch (RuntimeException e) {
+                    Ui.message(this, String.valueOf(e.getMessage()));
+                }
+            }));
+        }
+        part(card, SERVICES, "\u2068" + getString(R.string.google_services) + "\u2069");
+        part(card, COMPANION, "\u2066microG Companion\u2069");
+        note(getText(R.string.google_note));
+    }
+
+    /** A part of microG: whether it is there.  Its page in the store installs and removes it. */
+    private void part(LinearLayout card, String name, CharSequence label) {
+        PackageInfo info = Catalog.installed(this, name);
+        line(card, Ui.item(this, Ui.tile(this, R.drawable.store, 0xFF8A5CE0, 38), label,
+                info == null ? getText(R.string.google_get) : getString(R.string.version, "\u2068" + info.versionName + "\u2069"),
+                null, v -> startActivity(new Intent(this, AppActivity.class).putExtra("app", name))));
     }
 
     // ---------------------------------------------------------------- apps

@@ -36,7 +36,8 @@ final class Workers {
         final Binder token = new Binder();
         ServiceInfo info;
         ComponentName name;
-        boolean started;
+        boolean started, known;  // known: a notification tells the person of it
+        int notice;
         int lastStart;
         final Map<Intent.FilterComparison, Bond> bonds = new HashMap<>();
     }
@@ -82,6 +83,8 @@ final class Workers {
         if (worker.started) return;
         for (Bond bond : worker.bonds.values()) if (!bond.connections.isEmpty()) return;
         mWorkers.remove(worker.name);
+        if (worker.notice != 0) Notices.remove(null, worker.notice);
+        Activities.idle();
         Activities.app().scheduleStopService(worker.token);
     }
 
@@ -168,7 +171,28 @@ final class Workers {
         return found;
     }
 
-    void setServiceForeground(ComponentName name, IBinder token, int id, Notification notice, int flags, int type) {
-        if (notice != null && id != 0) Notices.post(null, id, notice);
+    synchronized void setServiceForeground(ComponentName name, IBinder token, int id, Notification notice, int flags, int type) {
+        Worker worker = byToken(token);
+        if (worker == null) return;
+        worker.known = id != 0;
+        if (id != 0) {
+            worker.notice = id;
+            if (notice != null) Notices.post(null, id, notice);
+            return;
+        }
+        if ((flags & 1) != 0 && worker.notice != 0) Notices.remove(null, worker.notice);  // STOP_FOREGROUND_REMOVE
+        if ((flags & 3) != 0) worker.notice = 0;  // (or STOP_FOREGROUND_DETACH: it stays, on its own)
+        Activities.idle();
+    }
+
+    /** Does a service work that the person can see among the notifications? */
+    synchronized boolean known() {
+        for (Worker w : mWorkers.values()) if (w.known && Notices.seen(null, w.notice)) return true;
+        return false;
+    }
+
+    synchronized boolean any() {
+        for (Worker w : mWorkers.values()) if (w.started) return true;
+        return false;
     }
 }

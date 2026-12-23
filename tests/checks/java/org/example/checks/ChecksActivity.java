@@ -114,6 +114,7 @@ public final class ChecksActivity extends Activity {
         all.addView(scroll);
         setContentView(all);
         String only = getIntent().getStringExtra("only");
+        if ("background".equals(only)) startForegroundService(new Intent(this, Parts.Player.class));  // (tests/background.ps1)
         new Thread(() -> {
             runAll(only);
             say("CHECKS " + mPassed + " passed, " + mFailed + " failed", mFailed == 0 ? 0xFF1B7F3B : Color.RED);
@@ -204,6 +205,8 @@ public final class ChecksActivity extends Activity {
         check(only, "service", this::service);
         check(only, "broadcast", this::broadcast);
         check(only, "provider", this::provider);
+        check(only, "accounts", this::accounts);
+        check(only, "google", this::google);
         check(only, "alarm", this::alarm);
         check(only, "clipboard", this::clipboard);
         check(only, "notification", this::notification);
@@ -416,6 +419,94 @@ public final class ChecksActivity extends Activity {
         v.put("name", "x");
         must(getContentResolver().insert(uri, v).getLastPathSegment().equals("x"), "not put in");
         return "ok";
+    }
+
+    /** The app makes accounts of its own kind, and uses them as another app would. */
+    private String accounts() throws Exception {
+        android.accounts.AccountManager manager = android.accounts.AccountManager.get(this);
+        String kind = "org.example.checks";
+        boolean known = false;
+        for (android.accounts.AuthenticatorDescription one : manager.getAuthenticatorTypes()) known |= one.type.equals(kind);
+        must(known, "nobody makes the accounts");
+        for (android.accounts.Account old : manager.getAccountsByType(kind)) must(manager.removeAccountExplicitly(old), "not removed");
+        android.accounts.Account account = new android.accounts.Account("דנה@example.org", kind);
+        Bundle data = new Bundle();
+        data.putString("city", "חיפה");
+        CountDownLatch changed = new CountDownLatch(2);
+        android.accounts.OnAccountsUpdateListener listener = all -> changed.countDown();
+        onScreen(() -> {
+            manager.addOnAccountsUpdatedListener(listener, null, true);
+            return null;
+        });
+        must(manager.addAccountExplicitly(account, "secret", data), "not added");
+        must(!manager.addAccountExplicitly(account, "secret", data), "added twice");
+        must("secret".equals(manager.getPassword(account)), "another password");
+        must("חיפה".equals(manager.getUserData(account, "city")), "other data");
+        must(Arrays.asList(manager.getAccounts()).contains(account), "not in the list");
+        must(changed.await(5, TimeUnit.SECONDS), "nobody is told");
+        manager.removeOnAccountsUpdatedListener(listener);
+        String token = manager.getAuthToken(account, "read", null, false, null, null).getResult(10, TimeUnit.SECONDS)
+                .getString(android.accounts.AccountManager.KEY_AUTHTOKEN);
+        must("read of דנה@example.org".equals(token), "token: " + token);
+        must(token.equals(manager.peekAuthToken(account, "read")), "it is not kept");
+        manager.invalidateAuthToken(kind, token);
+        must(manager.peekAuthToken(account, "read") == null, "it is still there");
+        must(manager.hasFeatures(account, new String[] {"good"}, null, null).getResult(10, TimeUnit.SECONDS), "not good");
+        must(manager.getAccountsByTypeAndFeatures(kind, new String[] {"bad"}, null, null)
+                .getResult(10, TimeUnit.SECONDS).length == 0, "bad");
+        Bundle added = manager.addAccount(kind, null, null, null, null, null, null).getResult(10, TimeUnit.SECONDS);
+        must("new".equals(added.getString(android.accounts.AccountManager.KEY_ACCOUNT_NAME)), "added: " + added);
+        must(manager.getAccountsByType(kind).length == 2, "not two");
+        for (android.accounts.Account one : manager.getAccountsByType(kind)) {
+            must(manager.removeAccount(one, null, null, null).getResult(10, TimeUnit.SECONDS)
+                    .getBoolean(android.accounts.AccountManager.KEY_BOOLEAN_RESULT), "not removed");
+        }
+        must(manager.getAccountsByType(kind).length == 0, "still there");
+        try {
+            manager.getPassword(new android.accounts.Account("x", "com.google"));
+            throw new AssertionError("it reads the password of Google");
+        } catch (SecurityException e) {
+            return "ok";
+        }
+    }
+
+    /** What apps look at before they use Google's services. */
+    private String google() throws Exception {
+        android.content.pm.PackageInfo services;
+        try {
+            services = getPackageManager().getPackageInfo("com.google.android.gms",
+                    android.content.pm.PackageManager.GET_SIGNATURES);
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return "not installed";
+        }
+        StringBuilder key = new StringBuilder();
+        for (byte b : java.security.MessageDigest.getInstance("SHA-1").digest(services.signatures[0].toByteArray())) {
+            key.append(String.format("%02x", b));
+        }
+        must(key.toString().equals("38918a453d07199354f8b19af05ec6562ced5788"), "another certificate: " + key);
+        boolean known = false;
+        for (android.accounts.AuthenticatorDescription one : android.accounts.AccountManager.get(this).getAuthenticatorTypes()) {
+            known |= one.type.equals("com.google");
+        }
+        must(known, "nobody makes accounts of Google");
+        // The way of every library of Google: bind, and ask for a service by its number.
+        CountDownLatch there = new CountDownLatch(1);
+        IBinder[] found = new IBinder[1];
+        android.content.ServiceConnection link = new android.content.ServiceConnection() {
+            @Override public void onServiceConnected(android.content.ComponentName name, IBinder service) {
+                found[0] = service;
+                there.countDown();
+            }
+
+            @Override public void onServiceDisconnected(android.content.ComponentName name) {}
+        };
+        must(bindService(new Intent("com.google.android.gms.auth.api.identity.service.signin.START")
+                .setPackage("com.google.android.gms"), link, BIND_AUTO_CREATE), "it does not bind");
+        must(there.await(20, TimeUnit.SECONDS), "nobody answers");
+        String broker = found[0].getInterfaceDescriptor();
+        unbindService(link);
+        must("com.google.android.gms.common.internal.IGmsServiceBroker".equals(broker), "it is " + broker);
+        return services.versionName;
     }
 
     private String alarm() throws Exception {
