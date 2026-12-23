@@ -26,7 +26,7 @@ function Wait-For([scriptblock]$What, [double]$Seconds) {
   $false
 }
 function Wait-Shown($App, [double]$Seconds = 40) {
-  Wait-For { $App.Window = [W]::Own('AndroidEngineWindow', $App.Process.Id); $App.Process.HasExited -or ($App.Window -ne [IntPtr]::Zero -and [W]::Title($App.Window) -ne '') } $Seconds
+  Wait-For { $App.Window = [W]::Started('AndroidEngineWindow', $App.Process.Id); $App.Process.HasExited -or ($App.Window -ne [IntPtr]::Zero -and [W]::Title($App.Window) -ne '') } $Seconds
 }
 function Close-App($App, [double]$Seconds = 20) {
   [void][W]::PostMessage($App.Window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
