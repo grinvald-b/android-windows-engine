@@ -84,7 +84,18 @@ static bool Initialize(const void* runtime, const char* folder, const char* isa)
   g_runtime = runtime;
   return true;
 }
-static void* Load(const char* path, int flags) { return Real() ? g_real->load(path, flags) : NULL; }
+// Apps catch the error of a library that does not load, and stop later with another one.  So it is
+// told here, and kept for ART, since the translator tells it only once.
+static char g_why[1024];
+static void* Told(void* handle, const char* path) {
+  if (!handle && Running()) {
+    const char* why = g_real->error();
+    strlcpy(g_why, why ? why : "no reason was given", sizeof g_why);
+    __android_log_print(ANDROID_LOG_WARN, "bridge", "%s does not load: %s", path, g_why);
+  }
+  return handle;
+}
+static void* Load(const char* path, int flags) { return Real() ? Told(g_real->load(path, flags), path) : NULL; }
 static void* TrampolineFor(void* handle, const char* name, const char* shorty, uint32_t length, int type) {
   return Real() ? g_real->trampoline_for(handle, name, shorty, length, type) : NULL;
 }
@@ -99,7 +110,10 @@ static const void* Environment(const char* isa) { return NULL; }
 static bool Compatible(uint32_t version) { return version >= 2 && version <= 8; }
 static void* SignalHandler(int signal) { return NULL; }
 static int Unload(void* handle) { return Running() ? g_real->unload(handle) : 0; }
-static const char* Error(void) { return Running() ? g_real->error() : "there is no translator for ARM64 code"; }
+static const char* Error(void) {
+  if (!Running()) return "there is no translator for ARM64 code";
+  return g_why[0] ? g_why : g_real->error();
+}
 static bool Anonymous(const char* names, const char* path) { return Real() && g_real->anonymous(names, path); }
 static Space* Create(const char* name, const char* path, const char* default_path, uint64_t type,
                      const char* permitted, Space* parent) {
@@ -107,7 +121,7 @@ static Space* Create(const char* name, const char* path, const char* default_pat
 }
 static bool Link(Space* from, Space* to, const char* names) { return Real() && g_real->link(from, to, names); }
 static void* LoadIn(const char* path, int flags, Space* space) {
-  return Real() ? g_real->load_in(path, flags, space) : NULL;
+  return Real() ? Told(g_real->load_in(path, flags, space), path) : NULL;
 }
 static Space* Exported(const char* name) {
   // (The engine has all of the system in "default"; see tools/ld.config.txt.)

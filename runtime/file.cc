@@ -1311,6 +1311,10 @@ static int64_t StatResolved(int dir, const std::string& name, const std::string&
   // (Codecs see here that their memory comes from engine.Buffers.  Without it they map it as
   // memory of Linux' DMA heaps, which is not there.)
   if (path == "/dev/ion") return StatSpecial(kChr | 0666, out);
+  // (net.cc serves it.  The runtime of Go looks whether it is there before it tells why it stops.)
+  if (path == "/dev/socket/logdw" && GetEnvironmentVariableW(L"ANDROID_RUN_LOG", nullptr, 0) != 0) {
+    return StatSpecial(0140000 | 0222, out);  // a socket
+  }
   std::string text;
   if (path == "/proc/self" || path == "/proc/self/fd" || path == "/proc/self/task") {
     return StatSpecial(kDirMode | 0555, out);

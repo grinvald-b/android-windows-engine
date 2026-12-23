@@ -97,6 +97,7 @@ $rows = foreach ($r in $results | Sort-Object App) {
     $w = Get-Verdict $r.Two @("$at-again.png") @(Get-ChildItem "$at-again-x*.png" -ErrorAction Ignore | ForEach-Object FullName) $true ''
     $shown = @(@("$at-1.png") + $touched | Where-Object { (Test-Path $_) -and -not [Pictures]::Empty($_) }).Count -gt 0
     $row.opened = $shown; $row.used = [bool]($v.Ok -and -not $r.One.Crash); $row.again = [bool]($w.Ok -and -not $r.Two.Crash)
+    $closed = -not $row.used -and $shown -and $r.One.Code -eq 0 -and -not $r.One.Crash -and $r.One.Said -notmatch '(?m)^explored: '
     $row.boxed = $r.One.Box -and $r.Two.Box; $row.asked = $r.One.Asked
     $row.look = [bool]($v.Error -or $w.Error -or $v.Wrong)  # (it told an error, or hardly changed: a person has to look)
     if ($row.look) {
@@ -104,7 +105,7 @@ $rows = foreach ($r in $results | Sort-Object App) {
       $row.note = if ($error1) { "it says: $($error1.Substring(0, [Math]::Min(120, $error1.Length)))" } else { 'few different screens were seen' }
     }
     if ($r.One.Log -match 'the first picture came after (\d+) ms') { $row.first = [int]$Matches[1] }
-    $row.why = if (-not $row.used) { if ($v.Wrong) { "$($v.Wrong)".ToLower() } else { Get-Why $r.One } } elseif (-not $row.again) { "the second time: $(Get-Why $r.Two)" } elseif (-not $row.boxed) { 'it ran outside of a box' } else { '' }
+    $row.why = if ($closed) { 'closed itself while it was used, without an error' } elseif (-not $row.used) { if ($v.Wrong) { "$($v.Wrong)".ToLower() } else { Get-Why $r.One } } elseif (-not $row.again) { "the second time: $(Get-Why $r.Two)" } elseif (-not $row.boxed) { 'it ran outside of a box' } else { '' }
     foreach ($file in "$at-1.png", "$at-x2.png", "$at-again.png") { if (Test-Path $file) { Copy-Item $file $Out } }
   }
   [pscustomobject]$row

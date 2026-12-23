@@ -38,7 +38,7 @@ def level(row):
     if not row["opened"]:
         return "does not open"
     if not row["used"]:
-        return "opens, then fails"
+        return "look at it" if row["why"].startswith("closed itself") else "opens, then fails"
     if not row["again"]:
         return "fails the second time"
     return "look at it" if row["look"] or not row["boxed"] else "works"
