@@ -262,6 +262,9 @@ public final class ChecksActivity extends Activity {
         check(only, "texture view", this::texture);
         check(only, "cinema", this::cinema);
         check(only, "web page", this::webPage);
+        check(only, "camera", () -> camera(false));
+        check(only, "front camera", () -> camera(true));
+        check(only, "camera film", this::cameraFilm);
     }
 
     // ---------------------------------------------------------------- storage
@@ -1164,6 +1167,245 @@ public final class ChecksActivity extends Activity {
         } finally {
             player.release();
             runOnUiThread(() -> ((ViewGroup) view[0].getParent()).removeView(view[0]));
+        }
+    }
+
+    // ---------------------------------------------------------------- camera
+    /** Red, green, blue or white: the corners of what the camera of the test sees (show.ps1). */
+    private static char colour(int c) {
+        boolean r = Color.red(c) > 150, g = Color.green(c) > 150, b = Color.blue(c) > 150;
+        return r && g && b ? 'w' : r && !g && !b ? 'r' : g && !r && !b ? 'g' : b && !r && !g ? 'b' : '?';
+    }
+
+    private static String corners(Bitmap b) {
+        int w = b.getWidth(), h = b.getHeight();
+        return "" + colour(b.getPixel(w / 4, h / 4)) + colour(b.getPixel(w * 3 / 4, h / 4))
+                + colour(b.getPixel(w / 4, h * 3 / 4)) + colour(b.getPixel(w * 3 / 4, h * 3 / 4));
+    }
+
+    private static int yuv(android.media.Image.Plane[] p, int x, int y) {
+        int l = p[0].getBuffer().get(y * p[0].getRowStride() + x * p[0].getPixelStride()) & 0xFF;
+        int u = (p[1].getBuffer().get(y / 2 * p[1].getRowStride() + x / 2 * p[1].getPixelStride()) & 0xFF) - 128;
+        int v = (p[2].getBuffer().get(y / 2 * p[2].getRowStride() + x / 2 * p[2].getPixelStride()) & 0xFF) - 128;
+        return Color.rgb(Math.max(0, Math.min(255, (int) (l + 1.402 * v))),
+                Math.max(0, Math.min(255, (int) (l - 0.344 * u - 0.714 * v))), Math.max(0, Math.min(255, (int) (l + 1.772 * u))));
+    }
+
+    private static <T> T get(java.util.concurrent.CompletableFuture<T> what, String name) throws Exception {
+        try {
+            return what.get(10, TimeUnit.SECONDS);
+        } catch (java.util.concurrent.TimeoutException e) {
+            throw new AssertionError("nothing came: " + name);
+        }
+    }
+
+    /** One open camera, with the surfaces that it fills. */
+    private final class Filming implements AutoCloseable {
+        final android.hardware.camera2.CameraManager manager = getSystemService(android.hardware.camera2.CameraManager.class);
+        final android.os.HandlerThread thread = new android.os.HandlerThread("camera of the test");
+        final java.util.concurrent.CompletableFuture<Void> closed = new java.util.concurrent.CompletableFuture<>();
+        final android.os.Handler handler;
+        android.hardware.camera2.CameraCharacteristics facts;
+        android.hardware.camera2.CameraDevice device;
+        android.hardware.camera2.CameraCaptureSession session;
+
+        Filming(boolean front) throws Exception {
+            thread.start();
+            handler = new android.os.Handler(thread.getLooper());
+            String id = null;
+            for (String one : manager.getCameraIdList()) {
+                android.hardware.camera2.CameraCharacteristics c = manager.getCameraCharacteristics(one);
+                if (c.get(android.hardware.camera2.CameraCharacteristics.LENS_FACING) == (front ? 0 : 1)) {
+                    id = one;
+                    facts = c;
+                }
+            }
+            must(id != null, "no such camera among " + Arrays.toString(manager.getCameraIdList()));
+            java.util.concurrent.CompletableFuture<android.hardware.camera2.CameraDevice> open = new java.util.concurrent.CompletableFuture<>();
+            manager.openCamera(id, new android.hardware.camera2.CameraDevice.StateCallback() {
+                @Override public void onOpened(android.hardware.camera2.CameraDevice c) {
+                    open.complete(c);
+                }
+                @Override public void onDisconnected(android.hardware.camera2.CameraDevice c) {
+                    open.completeExceptionally(new Exception("disconnected"));
+                }
+                @Override public void onError(android.hardware.camera2.CameraDevice c, int error) {
+                    System.out.println("the camera says error " + error);
+                    open.completeExceptionally(new Exception("error " + error));
+                }
+                @Override public void onClosed(android.hardware.camera2.CameraDevice c) {
+                    closed.complete(null);
+                }
+            }, handler);
+            device = get(open, "the camera");
+        }
+
+        void begin(Surface... surfaces) throws Exception {
+            java.util.concurrent.CompletableFuture<android.hardware.camera2.CameraCaptureSession> ready = new java.util.concurrent.CompletableFuture<>();
+            device.createCaptureSession(Arrays.asList(surfaces), new android.hardware.camera2.CameraCaptureSession.StateCallback() {
+                @Override public void onConfigured(android.hardware.camera2.CameraCaptureSession s) {
+                    ready.complete(s);
+                }
+                @Override public void onConfigureFailed(android.hardware.camera2.CameraCaptureSession s) {
+                    ready.completeExceptionally(new Exception("the surfaces are refused"));
+                }
+            }, handler);
+            session = get(ready, "the session");
+        }
+
+        @Override public void close() throws Exception {
+            if (device != null) {
+                device.close();
+                get(closed, "the end of the camera");
+            }
+            thread.quitSafely();
+        }
+    }
+
+    /** Shows the camera, reads its dots and takes a photo. */
+    private String camera(boolean front) throws Exception {
+        android.util.Size size = new android.util.Size(640, 480);
+        android.view.TextureView[] view = new android.view.TextureView[1];
+        java.util.concurrent.CompletableFuture<SurfaceTexture> made = new java.util.concurrent.CompletableFuture<>();
+        runOnUiThread(() -> {
+            view[0] = new TextureView(this);
+            view[0].setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+                @Override public void onSurfaceTextureAvailable(SurfaceTexture s, int w, int h) {
+                    made.complete(s);
+                }
+                @Override public void onSurfaceTextureSizeChanged(SurfaceTexture s, int w, int h) {}
+                @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture s) { return true; }
+                @Override public void onSurfaceTextureUpdated(SurfaceTexture s) {}
+            });
+            addContentView(view[0], new ViewGroup.LayoutParams(320, 240));
+        });
+        SurfaceTexture texture = get(made, "the surface");
+        texture.setDefaultBufferSize(size.getWidth(), size.getHeight());
+        Surface preview = new Surface(texture);
+        android.media.ImageReader photos = android.media.ImageReader.newInstance(640, 480, android.graphics.ImageFormat.JPEG, 2);
+        android.media.ImageReader dots = android.media.ImageReader.newInstance(640, 480, android.graphics.ImageFormat.YUV_420_888, 2);
+        try (Filming camera = new Filming(front)) {
+            android.hardware.camera2.params.StreamConfigurationMap map =
+                    camera.facts.get(android.hardware.camera2.CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+            must(Arrays.asList(map.getOutputSizes(SurfaceTexture.class)).contains(size)
+                    && Arrays.asList(map.getOutputSizes(android.graphics.ImageFormat.JPEG)).contains(size)
+                    && Arrays.asList(map.getOutputSizes(android.graphics.ImageFormat.YUV_420_888)).contains(size), "sizes: " + map);
+            must(getPackageManager().hasSystemFeature("android.hardware.camera.any"), "the phone says that it has no camera");
+            camera.begin(preview, photos.getSurface(), dots.getSurface());
+
+            AtomicReference<String> read = new AtomicReference<>();
+            java.util.concurrent.atomic.AtomicInteger pictures = new java.util.concurrent.atomic.AtomicInteger();
+            dots.setOnImageAvailableListener(reader -> {
+                try (android.media.Image image = reader.acquireLatestImage()) {
+                    if (image == null) return;
+                    android.media.Image.Plane[] p = image.getPlanes();
+                    read.set("" + colour(yuv(p, 160, 120)) + colour(yuv(p, 480, 120)) + colour(yuv(p, 160, 360)) + colour(yuv(p, 480, 360)));
+                    pictures.incrementAndGet();
+                }
+            }, camera.handler);
+            java.util.concurrent.CountDownLatch results = new java.util.concurrent.CountDownLatch(20);
+            AtomicReference<String> wrong = new AtomicReference<>();
+            long[] last = {0, -1};
+            android.hardware.camera2.CaptureRequest.Builder show =
+                    camera.device.createCaptureRequest(android.hardware.camera2.CameraDevice.TEMPLATE_PREVIEW);
+            show.addTarget(preview);
+            show.addTarget(dots.getSurface());
+            camera.session.setRepeatingRequest(show.build(), new android.hardware.camera2.CameraCaptureSession.CaptureCallback() {
+                @Override public void onCaptureCompleted(android.hardware.camera2.CameraCaptureSession s,
+                        android.hardware.camera2.CaptureRequest r, android.hardware.camera2.TotalCaptureResult result) {
+                    long time = result.get(android.hardware.camera2.CaptureResult.SENSOR_TIMESTAMP);
+                    if (time <= last[0]) wrong.set("the time goes back");
+                    if (result.getFrameNumber() != last[1] + 1) wrong.set("picture " + result.getFrameNumber() + " after " + last[1]);
+                    last[0] = time;
+                    last[1] = result.getFrameNumber();
+                    results.countDown();
+                }
+                @Override public void onCaptureFailed(android.hardware.camera2.CameraCaptureSession s,
+                        android.hardware.camera2.CaptureRequest r, android.hardware.camera2.CaptureFailure f) {
+                    wrong.set("a picture failed: " + f.getReason());
+                }
+            }, camera.handler);
+            long begin = SystemClock.uptimeMillis();
+            must(results.await(10, TimeUnit.SECONDS), "only " + (20 - results.getCount()) + " results");
+            long took = SystemClock.uptimeMillis() - begin;
+            must(wrong.get() == null, wrong.get());
+            must("rgbw".equals(read.get()) && pictures.get() >= 5, "the dots are " + read.get() + " in " + pictures + " pictures");
+
+            java.util.concurrent.CompletableFuture<byte[]> photo = new java.util.concurrent.CompletableFuture<>();
+            photos.setOnImageAvailableListener(reader -> {
+                try (android.media.Image image = reader.acquireNextImage()) {
+                    byte[] data = new byte[image.getPlanes()[0].getBuffer().remaining()];
+                    image.getPlanes()[0].getBuffer().get(data);
+                    photo.complete(data);
+                }
+            }, camera.handler);
+            android.hardware.camera2.CaptureRequest.Builder take =
+                    camera.device.createCaptureRequest(android.hardware.camera2.CameraDevice.TEMPLATE_STILL_CAPTURE);
+            take.addTarget(photos.getSurface());
+            take.set(android.hardware.camera2.CaptureRequest.JPEG_ORIENTATION, 90);
+            camera.session.capture(take.build(), null, camera.handler);
+            byte[] file = get(photo, "the photo");
+            Bitmap picture = android.graphics.BitmapFactory.decodeByteArray(file, 0, file.length);
+            must(picture != null && picture.getWidth() == 640 && picture.getHeight() == 480, "no photo in " + file.length + " bytes");
+            must("rgbw".equals(corners(picture)), "the photo is " + corners(picture));
+            android.media.ExifInterface exif = new android.media.ExifInterface(new java.io.ByteArrayInputStream(file));
+            must(exif.getAttributeInt("Orientation", 0) == 6 && exif.getAttribute("DateTimeOriginal") != null,
+                    "facts: " + exif.getAttribute("Orientation") + ", " + exif.getAttribute("DateTimeOriginal"));
+
+            Bitmap[] seen = {Bitmap.createBitmap(320, 240, Bitmap.Config.ARGB_8888)};
+            java.util.concurrent.CompletableFuture<Integer> copied = new java.util.concurrent.CompletableFuture<>();
+            runOnUiThread(() -> {
+                int[] at = new int[2];
+                view[0].getLocationInWindow(at);
+                android.view.PixelCopy.request(getWindow(), new android.graphics.Rect(at[0], at[1], at[0] + view[0].getWidth(),
+                        at[1] + view[0].getHeight()), seen[0], copied::complete, new android.os.Handler(android.os.Looper.getMainLooper()));
+            });
+            must(get(copied, "the screen") == android.view.PixelCopy.SUCCESS, "copy of the screen: " + copied.get());
+            // (People see themselves as in a mirror.)
+            must((front ? "grwb" : "rgbw").equals(corners(seen[0])), "on the screen it is " + corners(seen[0]));
+            camera.session.stopRepeating();
+            return 20_000 / Math.max(1, took) + " pictures a second, photo of " + file.length + " bytes";
+        } finally {
+            preview.release();
+            photos.close();
+            dots.close();
+            runOnUiThread(() -> ((ViewGroup) view[0].getParent()).removeView(view[0]));
+        }
+    }
+
+    private String cameraFilm() throws Exception {
+        File file = new File(getCacheDir(), "camera.mp4");
+        android.media.MediaRecorder recorder = new android.media.MediaRecorder(this);
+        try (Filming camera = new Filming(true)) {
+            recorder.setVideoSource(android.media.MediaRecorder.VideoSource.SURFACE);
+            recorder.setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4);
+            recorder.setVideoEncoder(android.media.MediaRecorder.VideoEncoder.H264);
+            recorder.setVideoSize(640, 480);
+            recorder.setVideoFrameRate(30);
+            recorder.setVideoEncodingBitRate(2_000_000);
+            recorder.setOutputFile(file.getPath());
+            recorder.prepare();
+            Surface to = recorder.getSurface();
+            camera.begin(to);
+            android.hardware.camera2.CaptureRequest.Builder film =
+                    camera.device.createCaptureRequest(android.hardware.camera2.CameraDevice.TEMPLATE_RECORD);
+            film.addTarget(to);
+            camera.session.setRepeatingRequest(film.build(), null, camera.handler);
+            recorder.start();
+            SystemClock.sleep(3000);
+            camera.session.stopRepeating();
+            recorder.stop();
+        } finally {
+            recorder.release();
+        }
+        try (android.media.MediaMetadataRetriever facts = new android.media.MediaMetadataRetriever()) {
+            facts.setDataSource(file.getPath());
+            int length = Integer.parseInt(facts.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION));
+            int count = Integer.parseInt(facts.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT));
+            Bitmap one = facts.getFrameAtTime(500_000);
+            must(one != null && one.getWidth() == 640 && "rgbw".equals(corners(one)), "in the film it is " + (one == null ? "nothing" : corners(one)));
+            must(length > 1500 && count > 10, length + " ms, " + count + " pictures");
+            return length + " ms, " + count + " pictures, " + file.length() + " bytes";
         }
     }
 

@@ -253,7 +253,8 @@ JNIEXPORT jlongArray JNICALL Java_engine_Native_openReader(JNIEnv* env, jclass c
   AImageReader* reader = 0;
   ANativeWindow* window = 0;
   if (!media.AImageReader_newWithUsage ||
-      media.AImageReader_newWithUsage(width, height, AIMAGE_FORMAT_RGBA_8888, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, 3, &reader) ||
+      media.AImageReader_newWithUsage(width, height, AIMAGE_FORMAT_RGBA_8888,
+                                       AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN | AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY, 3, &reader) ||
       media.AImageReader_getWindow(reader, &window)) {
     LOGE("no queue of %dx%d", width, height);
     return 0;
