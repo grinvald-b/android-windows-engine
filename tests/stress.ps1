@@ -70,7 +70,7 @@ Start-Sleep -Seconds 6
 $work = [W]::Work(); $inside = 0; $memory = 0; $aside = 0
 foreach ($app in $apps) {
   $r = [W]::Seen($app.Window); if ($r.L -ge $work.L -and $r.T -ge $work.T -and $r.R -le $work.R -and $r.B -le $work.B) { $inside++ }
-  foreach ($one in @($app.Process.Id, [W]::Process($app.Window)) | Sort-Object -Unique) {  # (and the process outside of a box)
+  foreach ($one in @($app.Process.Id, [W]::Owner($app.Window)) | Sort-Object -Unique) {  # (and the process outside of a box)
     $p = Get-Process -Id $one -ErrorAction Ignore; $memory += $p.WorkingSet64; $aside += $p.PrivateMemorySize64
   }
 }

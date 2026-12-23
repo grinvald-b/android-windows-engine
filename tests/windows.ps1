@@ -39,7 +39,7 @@ public static class W {
   [DllImport("kernel32")] static extern bool CloseHandle(IntPtr h);
   static int Parent(int process) { IntPtr h = OpenProcess(0x1000, false, process); if (h == IntPtr.Zero) return 0; About a; int e = NtQueryInformationProcess(h, 0, out a, Marshal.SizeOf(typeof(About)), IntPtr.Zero); CloseHandle(h); return e == 0 ? (int)a.Parent : 0; }
   // The process that has a window: an app in a box runs in a child of the process that was started.
-  public static int Process(IntPtr w) { int p; GetWindowThreadProcessId(w, out p); return p; }
+  public static int Owner(IntPtr w) { int p; GetWindowThreadProcessId(w, out p); return p; }
   public static IntPtr Own(string c, int process) { IntPtr w = IntPtr.Zero; while ((w = FindWindowEx(IntPtr.Zero, w, c, null)) != IntPtr.Zero) { int p; GetWindowThreadProcessId(w, out p); if (IsWindowVisible(w) && (p == process || Parent(p) == process)) return w; if (c[0] == '#' && IsWindowVisible(w)) PostMessage(w, 0x10, IntPtr.Zero, IntPtr.Zero); } return w; }
   [DllImport("dwmapi")] static extern int DwmGetWindowAttribute(IntPtr w, int a, out Rect r, int n);
   // How many pixels in a thousand are clearly different.  The card draws edges in another way than memory.
