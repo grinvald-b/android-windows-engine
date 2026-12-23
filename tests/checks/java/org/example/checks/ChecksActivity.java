@@ -2058,7 +2058,8 @@ public final class ChecksActivity extends Activity {
             w.addJavascriptInterface(bridge, "phone");
             addContentView(w, new ViewGroup.LayoutParams(-1, -1));
             w.loadDataWithBaseURL("https://example.org/", "<body style='margin:0;background:#fff'><script>"
-                    + "const said = [], make = (top, high, wide, tall) => {"
+                    + "const said = []; said.push = t => { console.log('drawing ' + t); return Array.prototype.push.call(said, t) };"
+                    + "const make = (top, high, wide, tall) => {"
                     + "  const c = document.createElement('canvas'); c.width = wide; c.height = tall;"
                     + "  c.style.cssText = `position:fixed;left:0;width:100%;top:${top}%;height:${high}%`;"
                     + "  c.addEventListener('webglcontextcreationerror', e => said.push('error: ' + e.statusMessage));"

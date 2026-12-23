@@ -59,6 +59,16 @@ struct Leaving {
 thread_local Leaving t_leaving;
 thread_local uint64_t t_function;  // that this thread called last
 
+// The last calls of all threads, for the report of a crash.  With g_card.
+struct GlCall {
+  uint64_t function;
+  DWORD thread;
+  uint64_t words[4];
+};
+constexpr size_t kCalls = 256;
+GlCall g_calls[kCalls];
+size_t g_call_count;
+
 bool InUse(void* object) {
   for (const auto& [thread, c] : g_current) {
     if (c.draw == object || c.read == object || c.context == object) return true;
@@ -353,7 +363,7 @@ class Gl : public File {
 }  // namespace
 
 // Before and after each call of ANGLE (enter.S).
-extern "C" void GateEnter(uint64_t function) {
+extern "C" void GateEnter(uint64_t function, const uint64_t* words) {
   ComesIn(CurrentThread());
   t_function = function;
   const int64_t second = g_second;
@@ -361,7 +371,10 @@ extern "C" void GateEnter(uint64_t function) {
   for (int turns = 0;; turns++) {
     AcquireSRWLockExclusive(&g_card);
     const int64_t now = g_entered = Ticks();
-    if (g_owner == me) return;
+    if (g_owner == me) {
+      g_calls[g_call_count++ % kCalls] = {function, me, {words[0], words[1], words[2], words[3]}};
+      return;
+    }
     // Changing takes long, so whoever draws keeps the device for a while.
     if (g_owner != 0 && now - g_last < second / 10000 && now - g_since < second / 250) {
       ReleaseSRWLockExclusive(&g_card);
@@ -373,6 +386,7 @@ extern "C" void GateEnter(uint64_t function) {
       continue;
     }
     g_owner = me;
+    g_calls[g_call_count++ % kCalls] = {function, me, {words[0], words[1], words[2], words[3]}};
     g_since = g_last = now;
     if (const auto it = g_current.find(me); it != g_current.end()) {
       const Current c = it->second;
@@ -395,6 +409,16 @@ extern "C" void GateLeave() {
 bool HasGl() { return g_gles != nullptr; }
 
 std::string GlCalled() { return t_function ? GlName(t_function) : ""; }
+
+// Only while the program ends: the lock may be held by the thread that crashed.
+void ShowGlCalls() {
+  const size_t end = g_call_count;
+  for (size_t i = end > kCalls ? end - kCalls : 0; i < end; i++) {
+    const GlCall& c = g_calls[i % kCalls];
+    Log("  %lu %s(%llx, %llx, %llx, %llx)", c.thread, GlName(c.function).c_str(), c.words[0], c.words[1], c.words[2],
+        c.words[3]);
+  }
+}
 
 std::string GlName(uint64_t address) {
   if (!TryAcquireSRWLockShared(&g_names_lock)) return "";

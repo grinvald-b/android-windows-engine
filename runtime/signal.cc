@@ -365,6 +365,7 @@ LONG WINAPI Unhandled(EXCEPTION_POINTERS* e) {
       c.Rsp += 8;
     }
   }
+  if (!GlCalled().empty()) ShowGlCalls();
   ShellCrashed();
   ExitAll(128 + kSigSegv);
   return EXCEPTION_EXECUTE_HANDLER;
