@@ -37,13 +37,26 @@ $results = $lines | ForEach-Object -ThrottleLimit 4 -Parallel {
   $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
   $info.Environment['ANDROID_RUN_LOG'] = '1'
   $info.Environment['ANDROID_RUN_TIMEZONE'] = 'Asia/Jerusalem'  # as on Linux
-  $watch = [Diagnostics.Stopwatch]::StartNew()
+  $watch = [Diagnostics.Stopwatch]::StartNew(); $from = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
   $process = [Diagnostics.Process]::Start($info)
   $stdout = $process.StandardOutput.ReadToEndAsync(); $stderr = $process.StandardError.ReadToEndAsync()
   $ended = $process.WaitForExit($Limit * 1000)
   if (-not $ended) { $process.Kill(); $process.WaitForExit() }
-  [pscustomobject]@{ App = $app; Shots = $n; Except = $(if ($except) { [int[]]($except -split ',') }); Code = if ($ended) { $process.ExitCode } else { 'too long' }
+  [pscustomobject]@{ From = $from; To = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); Said = $stdout.Result; Clock = $steps -contains 'texts'
+                     App = $app; Shots = $n; Except = $(if ($except) { [int[]]($except -split ',') }); Code = if ($ended) { $process.ExitCode } else { 'too long' }
                      Seconds = $watch.Elapsed.TotalSeconds; Err = $stderr.Result + $stdout.Result }
+}
+# What a clock shows (step texts) must be the time of Windows, in the zone that it was given.
+function Test-Time([string]$Said, [long]$From, [long]$To) {
+  if ($Said -notmatch '(?m)^texts at (\d+): (.*)$') { return 'no text of the clock' }
+  $at = [long]$Matches[1]; $text = $Matches[2] -replace '[\u200e\u200f\u2066-\u2069]'
+  if ($at -lt $From -or $at -gt $To) { return "its clock says $at, but it ran from $From to $To" }
+  $zone = [TimeZoneInfo]::FindSystemTimeZoneById('Asia/Jerusalem')
+  foreach ($late in 0, 1000, 2000) {  # (the text changes once in a second)
+    $time = [TimeZoneInfo]::ConvertTime([DateTimeOffset]::FromUnixTimeMilliseconds($at - $late), $zone)
+    foreach ($form in 'H:mm:ss', 'h:mm:ss') { if ($text -match ('(?<!\d)0?' + $time.ToString($form, [cultureinfo]::InvariantCulture) + '(?!\d)')) { return } }
+  }
+  "it does not show $($time.ToString('HH:mm:ss')): $text"
 }
 $bad = 0; $most = if ($Card) { 3 } else { 1 }  # percent of the pixels
 foreach ($r in $results | Sort-Object App) {
@@ -58,6 +71,12 @@ foreach ($r in $results | Sort-Object App) {
     $notes += "picture $i differs in $n pixels, clearly in $('{0:n1}' -f $far)%"
     if ($n -lt 0 -or $far -gt $most) { $ok = $false; $notes += "THAT IS ANOTHER PICTURE"; Copy-Item $there "$Out/$($r.App)-$i-expected.png"
       foreach ($p in "$($r.App)-$i", "$($r.App)-$i-expected") { "PNG $p.png " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$Out/$p.png")) } }
+  }
+  if ($r.Clock) {
+    $wrong = Test-Time $r.Said $r.From $r.To
+    $notes += if ($wrong) { $ok = $false; $wrong } else { 'it shows the time of Windows' }
+    # (The check itself: an hour later it must not pass.)
+    if (-not $wrong -and -not (Test-Time ($r.Said -replace '(?<=texts at )\d+', { [string]([long]$_.Value - 3600000) }) 0 ([long]::MaxValue))) { $ok = $false; $notes += 'THE CHECK OF THE TIME PASSES A WRONG TIME' }
   }
   '{0}  {1,-36} {2,5:n1} s  exit {3}  {4}' -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $r.App, $r.Seconds, $r.Code, ($notes -join ', ')
   if ($ok) { continue }
