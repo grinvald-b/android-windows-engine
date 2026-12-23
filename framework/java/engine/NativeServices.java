@@ -266,7 +266,12 @@ final class NativeServices extends android.os.IServiceManager.Stub {
             try {
                 android.system.Os.write(mWrite, event);
             } catch (Exception e) {
-                return;  // (nobody has read many of them, or it was closed)
+                // Whoever has not read many of them wants the later ones all the same; this one is left out, as on a phone.
+                boolean full = e instanceof android.system.ErrnoException error && error.errno == android.system.OsConstants.EAGAIN;
+                if (!full) {
+                    System.err.println("engine: nobody hears of the frames any more: " + e);
+                    return;
+                }
             }
             if (mEach > 0) ask(mEach);
         }
