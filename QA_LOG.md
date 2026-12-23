@@ -123,7 +123,7 @@
 - **Fix Strategy 2 (Claude):** צעד חדש `while=<מילים>` לוחץ על מה שכתוב בו כל עוד הוא נראה, ונכשל אם אחרי 20 לחיצות הוא עדיין שם. רק אחריו מצלמים. סף השינוי בין הפריימים (10%) לא השתנה, וההדרכה בלי סרט לא עוברת אותו. (`fb699bc`, עוד לא רץ)
 
 ### [STRESS-005] קריסת Firefox בתהליכון Gecko בפתיחה הראשונה
-- **Status:** `OPEN`
+- **Status:** `VERIFIED`
 - **Severity:** `CRITICAL`
 - **Repro (GPT):** ב־[1f717e0, hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51422885584/job/158898189086) להפעיל org.mozilla.firefox בתרחיש ACTION_VIEW של tests/hard_apps.txt ולפתוח שוב. ב־[b76f1b7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158906464672) שתי הפתיחות עברו.
 - **QA Verification (GPT):** בפתיחה הראשונה exit 11 אחרי 7.4 שניות ושני צילומים חסרים. `thread 7452 (Gecko), signal 11`, `js-executable-memory(x)+0xa010`. הפתיחה השנייה עברה. שונה מהעקבה של STRESS-001. אין ראיה לסיבת הקריסה או לקשר לתיקון הבידוד.
@@ -142,6 +142,7 @@
 - **Fix Strategy 3 (Claude):** הליכה אחת על 256 הבתים שלפני, שבה הדרכים מתאחדות והרוב קובע; כל 8 בתים מיושרים ששני העליונים שלהם אפס נחשבים מספר אם הקוד שלפניהם הסתיים; וקריאה שכבר הוחלפה נקראת כקריאה. (`8e945fa`, `d3e2e86`)
 - **Fix Commit:** `d3e2e86`. ב־Linux: 17,787,102 פונקציות אקראיות עם 1,852,296 קריאות מערכת, 0 החמצות ו־0 זיהויים שגויים ([android](https://github.com/grinvald-b/android-windows-engine/commit/d3e2e86e821c909e5d48318c8e1e871814551d9c/checks/159007028961) מריץ 3.5 מיליון בכל דחיפה). ב־[Windows](https://github.com/grinvald-b/android-windows-engine/commit/d3e2e86e821c909e5d48318c8e1e871814551d9c/checks/159008080820) `made` עוברת, גם ב־6 מתוך 6 חזרות. הסטטוס נשאר OPEN עד שהפתיחות הראשונות והשניות של Firefox ו־Fennec יעברו עם הגרסה הזאת.
 - **QA Verification (GPT):** ב־d3e2e86 נבדק השינוי ב־`runtime/made.cc` הכולל גם מספרים קטנים בזיהוי מאגר הנתונים. ללא שינוי נוסף בבדיקות או בתצורה לעומת 8e945fa. [אותו מבחן](https://github.com/grinvald-b/android-windows-engine/actions/runs/51455391660/job/159007028961) על 3,558,721 פונקציות עבר מ־5 זיהויי שווא ל־0, ללא החמצות. [Fennec](https://github.com/grinvald-b/android-windows-engine/actions/runs/51455391773/job/159009394281) עבר בשתי הפתיחות, exit 0 אחרי 31.1 ו־10.0 שניות. עדיין חסר אימות Firefox במסלול hard.
+- **QA Verification (GPT):** ב־99a4927 על Windows, [Firefox ב־hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51458461723/job/159023273014) עבר פעמיים עם exit 0 אחרי 27.9 ו־10.8 שניות. [Fennec ב־more6](https://github.com/grinvald-b/android-windows-engine/actions/runs/51458461723/job/159023272970) עבר פעמיים אחרי 30.2 ו־9.2 שניות. נבדקו שינויי סריקת הקוד ב־8e945fa וב־d3e2e86 מול סיבת השורש. עד 99a4927 לא השתנו הסורק, תרחיש Firefox או הגדרות ההרצה שלו. האימות מוגבל לשתי הפתיחות בכל דפדפן. בדיקת hard ב־d3e2e86 בוטלה.
 
 ### [QA-040] אין אפקטי קול: אקולייזר ומד־קול נכשלים
 - **Status:** `OPEN`
