@@ -30,3 +30,4 @@ org.billthefarmer.diary shot explore=25
 com.kunzisoft.keepass.libre shot explore=25
 org.tasks shot explore=25
 org.wikipedia shot explore=25
+com.github.m374lx.alexvsbus shot explore=25

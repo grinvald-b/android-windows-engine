@@ -32,6 +32,16 @@ struct Segment {
   uint64_t offset, vaddr, paddr, filesz, memsz, align;
 };
 
+struct Dynamic {
+  uint64_t tag, value;
+};
+struct Symbol {
+  uint32_t name;
+  uint8_t info, other;
+  uint16_t section;
+  uint64_t value, size;
+};
+
 struct Loaded {
   uint64_t base, entry, headers, header_count;
   std::string interpreter;
@@ -90,6 +100,43 @@ Loaded Load(const std::string& path) {
   out.entry = h.entry + bias;
   out.header_count = h.phnum;
   return out;
+}
+
+// The linker looks for a name first in the program and then in the library that asks for it.  In a
+// phone the program that apps run in, app_process64, shows no name of its own.  dalvikvm64, which is
+// in its place here, shows its main: games whose code has one too, and calls it, came to that one.
+void HideMain(const Loaded& program) {
+  const auto* segments = reinterpret_cast<const Segment*>(program.headers);
+  const Dynamic* d = nullptr;
+  for (uint64_t i = 0; i < program.header_count; i++) {
+    if (segments[i].type == 2) d = reinterpret_cast<const Dynamic*>(program.base + segments[i].vaddr);
+  }
+  const char* names = nullptr;
+  Symbol* symbols = nullptr;
+  const uint32_t* hash = nullptr;
+  for (; d && d->tag != 0; d++) {
+    if (d->tag == 5) names = reinterpret_cast<const char*>(program.base + d->value);
+    if (d->tag == 6) symbols = reinterpret_cast<Symbol*>(program.base + d->value);
+    if (d->tag == 0x6ffffef5) hash = reinterpret_cast<const uint32_t*>(program.base + d->value);
+  }
+  if (!names || !symbols || !hash) return;
+  uint32_t wanted = 5381;
+  for (const char* c = "main"; *c; c++) wanted = wanted * 33 + *c;
+  const uint32_t count = hash[0], first = hash[1];
+  const uint32_t* buckets = hash + 4 + 2 * hash[2];
+  const uint32_t* chains = buckets + count;
+  for (uint32_t i = buckets[wanted % count]; i >= first; i++) {
+    const uint32_t link = chains[i - first];
+    if ((link | 1) == (wanted | 1) && strcmp(names + symbols[i].name, "main") == 0) {
+      const uint64_t page = PageDown(reinterpret_cast<uint64_t>(symbols + i));
+      const uint64_t size = PageUp(reinterpret_cast<uint64_t>(symbols + i + 1)) - page;
+      if (Protect(page, size, kProtRead | kProtWrite) != 0) Die("cannot change the names of the program");
+      symbols[i].info &= 15;  // STB_LOCAL
+      Protect(page, size, kProtRead);
+      return;
+    }
+    if (link & 1) return;
+  }
 }
 
 std::string Utf8(const wchar_t* w) {
@@ -207,6 +254,7 @@ int main() {
     OpenPath(-100, program_path, 0, 0, &f);
     g_program = f->path;
   }
+  if (g_program.ends_with("/dalvikvm64")) HideMain(program);
   Loaded linker = {};
   if (!program.interpreter.empty()) linker = Load(program.interpreter);
 
