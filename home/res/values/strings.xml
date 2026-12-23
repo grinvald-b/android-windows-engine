@@ -105,4 +105,12 @@
   <string name="no_app">No app</string>
   <string name="blocked">Windows does not allow apps to use: %1$s. Apps on the phone will not get it either.</string>
   <string name="later">Not now</string>
+  <string name="reading">Reading the file…</string>
+  <string name="not_an_app">The file is damaged, or is not an Android app.</string>
+  <string name="same_version">This version is installed already.</string>
+  <string name="installed_version">Version %1$s is installed now. Its data stays.</string>
+  <string name="is_installed">The app is installed.</string>
+  <string name="close">Close</string>
+  <string name="may_ask">The app may ask for</string>
+  <string name="unknown_author">Install only files from a source you trust. The app asks for each permission itself, and you can refuse.</string>
 </resources>

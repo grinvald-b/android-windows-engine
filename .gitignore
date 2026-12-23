@@ -3,3 +3,8 @@ build/
 out/
 toolchain/
 build.log
+icon.ico
+setup/engine.zip
+setup/icon.png
+setup/bin/
+setup/obj/

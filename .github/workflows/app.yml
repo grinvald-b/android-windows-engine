@@ -1,7 +1,7 @@
 name: app
 on:
   push:
-    paths: ['framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/*.ps1', 'tests/*_apps.txt', 'tests/home.txt', 'tests/checks/**', 'home/**', 'compat/utf8.*', '.github/workflows/app.yml']
+    paths: ['setup/**', 'framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/*.ps1', 'tests/*_apps.txt', 'tests/home.txt', 'tests/checks/**', 'home/**', 'compat/utf8.*', '.github/workflows/app.yml']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -28,9 +28,11 @@ jobs:
         run: |
           [ -d toolchain ] || bash tools/fetch_toolchain.sh "$PWD/toolchain"
           command -v ninja || sudo apt-get install -y ninja-build > /dev/null
+          command -v rsvg-convert || sudo apt-get install -y librsvg2-bin > /dev/null
+          mkdir -p out/icon; python3 setup/make_icon.py setup/icon.svg runtime/icon.ico out/icon/icon.png; cp runtime/icon.ico out/icon/
           LLVM_MINGW="$PWD/toolchain" cmake -S runtime -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/llvm-mingw.cmake" > /dev/null
           cmake --build build -- -k 0
-          mkdir out; cp build/android-run.exe out/
+          cp build/android-run.exe build/Android.exe out/
       - uses: actions/cache@v6
         with:
           path: angle
@@ -214,3 +216,46 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: (success() || failure()) && matrix.what != 'chats'
         with: {name: 'pictures-${{ matrix.what }}', path: pictures, retention-days: 14}
+  # What people download.  It has nothing of Google: that is downloaded by whoever accepts its terms.
+  setup:
+    needs: [exe, linux]
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: {name: exe, path: exe}
+      - uses: actions/download-artifact@v8
+        with: {name: overlay, path: overlay}
+      - name: Build
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory pack/root | Out-Null
+          Copy-Item exe/android-run.exe, exe/Android.exe, LICENSE, NOTICE pack
+          Copy-Item -Recurse exe/angle pack/angle
+          Copy-Item -Recurse overlay/system, overlay/vendor pack/root
+          Copy-Item exe/icon/* setup
+          [IO.Compression.ZipFile]::CreateFromDirectory("$PWD/pack", "$PWD/setup/engine.zip", 'SmallestSize', $false)
+          dotnet build setup/Setup.csproj -c Release -o built --nologo -v q
+          if ($LASTEXITCODE) { exit 1 }
+          Get-ChildItem built, pack | Format-Table Name, Length
+      - uses: actions/upload-artifact@v7
+        with: {name: Setup, path: built/Setup.exe, retention-days: 30}
+      - uses: actions/cache/restore@v6
+        with:
+          path: packed
+          key: ${{ needs.linux.outputs.key }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Image
+        shell: pwsh
+        run: |
+          # Works only where the terms were accepted, as on GitHub's own machines.
+          $null | & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" 'system-images;android-37.0;default;x86_64' | Select-Object -Last 3
+          Get-ChildItem "$env:ANDROID_HOME/system-images/android-37.0/default/x86_64"
+      - name: Test
+        shell: pwsh
+        run: ./tests/setup.ps1 built/Setup.exe "$env:ANDROID_HOME/system-images/android-37.0/default/x86_64/system.img" packed/root.tar.gz overlay/data/hello.apk pictures/setup
+      - uses: actions/upload-artifact@v7
+        if: success() || failure()
+        with: {name: pictures-setup, path: pictures, retention-days: 14}

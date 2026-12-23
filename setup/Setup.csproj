@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>Setup</AssemblyName>
+    <RootNamespace>Engine.Setup</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <UseWPF>true</UseWPF>
+    <EnableDefaultPageItems>false</EnableDefaultPageItems>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <AssemblyTitle>Android Engine Setup</AssemblyTitle>
+    <Version>0.1</Version>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>icon.ico</ApplicationIcon>
+    <DebugType>none</DebugType>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <EmbeddedResource Include="engine.zip" LogicalName="engine.zip" />
+    <EmbeddedResource Include="icon.png" LogicalName="icon.png" />
+    <EmbeddedResource Include="../tools/android.env" LogicalName="android.env" />
+    <EmbeddedResource Include="../tools/public.libraries.txt" LogicalName="public.libraries.txt" />
+    <EmbeddedResource Include="../tools/ld.config.txt" LogicalName="ld.config.txt" />
+    <EmbeddedResource Include="../tools/engine.prop" LogicalName="engine.prop" />
+  </ItemGroup>
+</Project>

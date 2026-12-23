@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // The way between Android code and ours.  Offsets are those of struct Thread.
+//
+// Windows finds no way back through Android code when something fails in one of
+// its libraries, and would end the process without a word.  So it gets to
+// GateFault (signal.cc) at the last frame of ours.
 
         .text
         .globl  SyscallEntry
@@ -11,7 +15,9 @@
 // which the instruction itself would change.  Our side runs on the Windows
 // stack of the thread, and every register is kept, as Linux does.
         .p2align 4
+        .seh_proc SyscallEntry
 SyscallEntry:
+        .seh_handler GateFault, @except
         movq    %rax, 32(%rcx)
         movq    %rbx, 40(%rcx)
         movq    %r11, 48(%rcx)
@@ -37,10 +43,13 @@ SyscallEntry:
         movq    %rax, 120(%rcx)
         movq    %rcx, %rbx
         subq    $32, %rsp
+        .seh_stackalloc 32
+        .seh_endprologue
         callq   HandleSyscall
 
 RestoreGuest:                           // %rbx is the Thread
         movq    %rbx, %rcx
+        .seh_endproc
         fxrstor64 192(%rcx)
         movq    16(%rcx), %rax
         wrfsbase %rax
@@ -90,12 +99,16 @@ RestoreGuest:                           // %rbx is the Thread
 // Windows stack of the thread, with up to 12 parameters from the other one.
         .globl  HostGate
         .p2align 4
+        .seh_proc HostGate
 HostGate:
+        .seh_handler GateFault, @except
         pushq   %rbp
         movq    %rsp, %rbp
         movq    %gs:0x1480+8*60, %r10
         movq    8(%r10), %rsp
         subq    $0x80, %rsp
+        .seh_stackalloc 0x80
+        .seh_endprologue
         .set    i, 0
         .rept   12
         movq    0x30+8*i(%rbp), %rax
@@ -109,6 +122,7 @@ HostGate:
         movq    %rbp, %rsp
         popq    %rbp
         retq
+        .seh_endproc
 
 // void EnterGuest(Thread*): starts Android code, and never returns.
         .p2align 4

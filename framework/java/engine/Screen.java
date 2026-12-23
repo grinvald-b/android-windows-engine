@@ -111,6 +111,8 @@ final class Screen {
         info.supportedModes = new Display.Mode[] {new Display.Mode(1, sWidth, sHeight, 60)};
         info.appVsyncOffsetNanos = 1000000;
         info.presentationDeadlineNanos = 16666666;
+        info.frameRateCategoryRate = new android.view.FrameRateCategoryRate(60, 90);
+        info.frameRateVelocityMapping = new java.util.ArrayList<>();
         info.state = info.committedState = Display.STATE_ON;
         return info;
     }

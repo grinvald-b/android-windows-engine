@@ -240,7 +240,7 @@ LONG WINAPI Unhandled(EXCEPTION_POINTERS* e) {
   Log("error %lx outside the program, thread %lu, address %llx", x->ExceptionCode, GetCurrentThreadId(),
       x->NumberParameters > 1 ? x->ExceptionInformation[1] : 0);
   CONTEXT c = *e->ContextRecord;
-  for (int i = 0; i < 24 && c.Rip != 0; i++) {
+  for (int i = 0; i < 32 && c.Rip != 0; i++) {
     HMODULE module = nullptr;
     wchar_t name[MAX_PATH] = L"?";
     if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
@@ -263,6 +263,14 @@ LONG WINAPI Unhandled(EXCEPTION_POINTERS* e) {
   ShellCrashed();
   ExitAll(128 + kSigSegv);
   return EXCEPTION_EXECUTE_HANDLER;
+}
+
+extern "C" EXCEPTION_DISPOSITION GateFault(EXCEPTION_RECORD* x, void*, CONTEXT* c, void*) {
+  if (x->ExceptionFlags & 6) return ExceptionContinueSearch;  // the stack is being left
+  if ((x->ExceptionCode >> 30) != 3) return ExceptionContinueExecution;  // a word for a debugger
+  EXCEPTION_POINTERS e = {x, c};
+  Unhandled(&e);
+  return ExceptionContinueSearch;
 }
 
 void SignalsInit() {

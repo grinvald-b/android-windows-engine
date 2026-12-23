@@ -392,6 +392,18 @@ public final class SettingsActivity extends Activity {
         };
     }
 
+    /** Words for the group of a permission, or null if nobody has to be asked for it. */
+    static Integer group(android.content.Context c, String permission) {
+        try {
+            PermissionInfo one = c.getPackageManager().getPermissionInfo(permission, 0);
+            if (one.group == null || !one.group.startsWith("android.permission-group.")) return null;
+            for (Object[] group : GROUPS) if (one.group.endsWith("." + group[0])) return (Integer) group[1];
+        } catch (PackageManager.NameNotFoundException e) {
+            // One that only another app knows.
+        }
+        return null;
+    }
+
     static int words(String group) {
         for (Object[] one : GROUPS) if (one[0].equals(group)) return (int) one[1];
         return R.string.privacy;

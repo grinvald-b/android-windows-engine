@@ -493,6 +493,13 @@ JNIEXPORT jobject JNICALL Java_engine_Native_extractors(JNIEnv* env, jclass c) {
   }
   void* service = calloc(1, 4096);  // more than it needs; it lives for ever
   make(service);
+  void (*inc)(const void*, const void*) = dlsym(dlopen("libutils.so", RTLD_NOW), "_ZNK7android7RefBase9incStrongEPKv");
+  const intptr_t offset = (*(intptr_t**)service)[-3];  // as in letGo
+  if (!inc || offset <= 0 || offset >= 4096) {
+    LOGE("a service of another shape: %ld", (long)offset);
+    return 0;
+  }
+  inc((char*)service + offset, 0);
   void* binder = 0;
   asBinder(&binder, service);
   return binder ? toJava(env, &binder) : 0;

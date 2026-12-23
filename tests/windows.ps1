@@ -1,0 +1,101 @@
+# Copyright 2026 The android-windows-engine authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# What the tests with real windows share.  $Out is where pictures go.
+Add-Type -AssemblyName System.Drawing
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class W {
+  [StructLayout(LayoutKind.Sequential)] public struct Rect { public int L, T, R, B; public override string ToString() { return L + "," + T + " " + (R - L) + "x" + (B - T); } }
+  [StructLayout(LayoutKind.Sequential)] public struct Point { public int X, Y; }
+  [StructLayout(LayoutKind.Sequential)] struct Input { public int type; int pad; public long a, b, c, d; }
+  [DllImport("user32", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+  [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr w, StringBuilder s, int n);
+  [DllImport("user32")] public static extern bool GetWindowRect(IntPtr w, out Rect r);
+  [DllImport("user32")] public static extern bool GetClientRect(IntPtr w, out Rect r);
+  [DllImport("user32")] static extern bool ClientToScreen(IntPtr w, ref Point p);
+  [DllImport("user32")] public static extern bool SetWindowPos(IntPtr w, IntPtr after, int x, int y, int cx, int cy, uint f);
+  [DllImport("user32")] public static extern bool PostMessage(IntPtr w, uint m, IntPtr a, IntPtr b);
+  [DllImport("user32")] public static extern bool SetForegroundWindow(IntPtr w);
+  [DllImport("user32")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32")] public static extern bool PrintWindow(IntPtr w, IntPtr dc, uint f);
+  [DllImport("user32")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32")] static extern void mouse_event(uint f, int x, int y, int d, IntPtr e);
+  [DllImport("user32")] static extern void keybd_event(byte k, byte s, uint f, IntPtr e);
+  [DllImport("user32")] static extern bool SystemParametersInfo(uint a, uint b, out Rect r, uint f);
+  [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr LoadKeyboardLayout(string n, uint f);
+  [DllImport("user32")] static extern IntPtr SendMessageTimeout(IntPtr w, uint m, IntPtr a, IntPtr b, uint f, uint t, out IntPtr r);
+  [DllImport("user32")] public static extern bool ShowWindow(IntPtr w, int c);
+  [DllImport("user32")] public static extern bool IsIconic(IntPtr w);
+  [DllImport("dwmapi")] static extern int DwmGetWindowAttribute(IntPtr w, int a, out Rect r, int n);
+  // How many pixels in a thousand are clearly different.  The card draws edges in another way than memory.
+  public static double Far(byte[] a, byte[] b) { if (a.Length != b.Length) return 1000; long n = 0; for (int i = 0; i + 2 < a.Length; i += 3) if (Math.Abs(a[i] - b[i]) > 40 || Math.Abs(a[i + 1] - b[i + 1]) > 40 || Math.Abs(a[i + 2] - b[i + 2]) > 40) n++; return n * 3000.0 / a.Length; }
+  public static Rect Work() { Rect r; SystemParametersInfo(0x30, 0, out r, 0); return r; }
+  public static Rect Seen(IntPtr w) { Rect r; if (DwmGetWindowAttribute(w, 9, out r, 16) != 0) GetWindowRect(w, out r); return r; }
+  public static Rect Client(IntPtr w) { Rect r; GetClientRect(w, out r); var p = new Point(); ClientToScreen(w, ref p); return new Rect { L = p.X, T = p.Y, R = p.X + r.R, B = p.Y + r.B }; }
+  public static string Title(IntPtr w) { var s = new StringBuilder(200); GetWindowText(w, s, 200); return s.ToString(); }
+  public static void Move(int x, int y) { SetCursorPos(x, y); mouse_event(1, 0, 0, 0, IntPtr.Zero); }
+  public static void Button(bool down) { mouse_event(down ? 2u : 4u, 0, 0, 0, IntPtr.Zero); }
+  public static void Key(byte k) { keybd_event(k, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(30); keybd_event(k, 0, 2, IntPtr.Zero); System.Threading.Thread.Sleep(30); }
+  public static void Hebrew(IntPtr w) { IntPtr r; SendMessageTimeout(w, 0x50, IntPtr.Zero, LoadKeyboardLayout("0000040D", 0), 2, 2000, out r); }
+}
+'@
+$script:failed = 0
+function Check([string]$What, [bool]$Good, $Detail = '') {
+  if (-not $Good) { $script:failed++ }
+  '{0}  {1}  {2}' -f ($(if ($Good) { 'PASS' } else { 'FAIL' })), $What, $Detail
+}
+function Get-Picture([IntPtr]$Window) {
+  $c = [W]::Client($Window)
+  $b = [Drawing.Bitmap]::new([Math]::Max(1, $c.R - $c.L), [Math]::Max(1, $c.B - $c.T))
+  $g = [Drawing.Graphics]::FromImage($b); $dc = $g.GetHdc()
+  [void][W]::PrintWindow($Window, $dc, 3)
+  $g.ReleaseHdc($dc); $g.Dispose()
+  $b
+}
+function Get-Bytes([Drawing.Bitmap]$b) {
+  $d = $b.LockBits([Drawing.Rectangle]::new(0, 0, $b.Width, $b.Height), 'ReadOnly', 'Format24bppRgb')
+  $a = [byte[]]::new($d.Stride * $b.Height)
+  [Runtime.InteropServices.Marshal]::Copy($d.Scan0, $a, 0, $a.Length); $b.UnlockBits($d)
+  , $a
+}
+function Test-Same($a, $b) {
+  $a.Width -eq $b.Width -and $a.Height -eq $b.Height -and
+    [Linq.Enumerable]::SequenceEqual([byte[]](Get-Bytes $a), [byte[]](Get-Bytes $b))
+}
+function Get-Far($a, $b) { [W]::Far((Get-Bytes $a), (Get-Bytes $b)) }
+# The picture once it no longer changes.
+function Wait-Quiet([IntPtr]$Window) {
+  $last = Get-Picture $Window; $same = 0
+  foreach ($i in 1..60) {
+    Start-Sleep -Milliseconds 120
+    $now = Get-Picture $Window
+    if (Test-Same $last $now) { $same++ } else { $same = 0 }
+    $last = $now
+    if ($same -ge 5) { break }
+  }
+  $last
+}
+function Click([IntPtr]$Window, [int]$X, [int]$Y) {
+  $c = [W]::Client($Window)
+  [W]::Move($c.L + $X, $c.T + $Y); Start-Sleep -Milliseconds 60
+  [W]::Button($true); Start-Sleep -Milliseconds 80; [W]::Button($false)
+}
+function Test-Inside([IntPtr]$Window) {
+  $r = [W]::Seen($Window); $w = [W]::Work()
+  $r.L -ge $w.L -and $r.T -ge $w.T -and $r.R -le $w.R -and $r.B -le $w.B
+}
+function Save($Picture, [string]$Name) { $Picture.Save("$Out/$Name.png") }
+# As base64, for a log.
+function Show([string]$Name) { "PNG $(Split-Path $Out -Leaf)/$Name.png " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$Out/$Name.png")) }
+function Wait-Window([string]$Class, [int]$Seconds) {
+  $watch = [Diagnostics.Stopwatch]::StartNew()
+  while ($watch.Elapsed.TotalSeconds -lt $Seconds) {
+    $w = [W]::FindWindow($Class, [NullString]::Value)
+    if ($w -ne [IntPtr]::Zero) { return $w }
+    Start-Sleep -Milliseconds 100
+  }
+  [IntPtr]::Zero
+}

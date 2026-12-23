@@ -3,6 +3,7 @@
 
 #include <string.h>
 
+#include <algorithm>
 #include <map>
 
 #include "engine.h"
@@ -21,20 +22,30 @@ std::vector<Chunk> g_chunks;
 
 bool InReach(uint64_t a, uint64_t b) { return (a > b ? a - b : b - a) < 0x7F000000; }
 
+// Within reach of a jump if there is room; a program such as a browser may have
+// reserved everything around it.
 uint8_t* AllocateStub(uint64_t place, size_t size) {
-  for (Chunk& c : g_chunks) {
-    if (c.size - c.used >= size && InReach(reinterpret_cast<uint64_t>(c.data), place)) {
-      uint8_t* out = c.data + c.used;
-      c.used += (size + 15) & ~size_t{15};
-      if (c.used > c.size) c.used = c.size;
-      return out;
+  static uint64_t full = 0;  // no room around it
+  for (const bool nearby : {true, false}) {
+    for (Chunk& c : g_chunks) {
+      if (c.size - c.used >= size && (!nearby || InReach(reinterpret_cast<uint64_t>(c.data), place))) {
+        uint8_t* out = c.data + c.used;
+        c.used = std::min(c.size, c.used + ((size + 15) & ~size_t{15}));
+        return out;
+      }
     }
+    if (nearby && full != 0 && (full > place ? full - place : place - full) < 64 << 20) continue;
+    constexpr uint64_t kChunk = 256 << 10;
+    uint8_t* data = AllocateNear(place, kChunk);
+    if (data == nullptr) Die("no memory for generated code near %llx", place);
+    if (!InReach(reinterpret_cast<uint64_t>(data), place)) {
+      full = place;
+      if (g_verbose) Log("code for %llx is far away, at %p", place, data);
+    }
+    g_chunks.push_back({data, kChunk, (size + 15) & ~size_t{15}});
+    return data;
   }
-  constexpr uint64_t kChunk = 256 << 10;
-  uint8_t* data = AllocateNear(place, kChunk);
-  if (data == nullptr) Die("no memory for generated code near %llx", place);
-  g_chunks.push_back({data, kChunk, 0});
-  return AllocateStub(place, size);
+  return nullptr;
 }
 
 class Emitter {
@@ -60,10 +71,18 @@ class Emitter {
     target_ = target;
   }
   uint8_t* Place(uint64_t place) {
-    uint8_t* out = AllocateStub(place, size_);
+    uint8_t* out = AllocateStub(place, size_ + 9);
     if (target_ != 0) {
-      const int32_t relative = static_cast<int32_t>(target_ - reinterpret_cast<uint64_t>(out + size_));
-      memcpy(code_ + size_ - 4, &relative, 4);
+      if (InReach(target_, reinterpret_cast<uint64_t>(out))) {
+        const int32_t relative = static_cast<int32_t>(target_ - reinterpret_cast<uint64_t>(out + size_));
+        memcpy(code_ + size_ - 4, &relative, 4);
+      } else {
+        size_ -= 5;
+        Byte(0xFF);  // jmp [rip]
+        Byte(0x25);
+        Word(0);
+        Bytes(&target_, 8);
+      }
     }
     memcpy(out, code_, size_);
     return out;
@@ -226,7 +245,8 @@ void PatchCode(uint8_t* code, uint64_t size, bool fs) {
       if (previous_mov == address - 5) {
         uint32_t number;
         memcpy(&number, p - 4, 4);
-        Jump(p - 5, 0xE9, SyscallStub(after, true, number));
+        const uint8_t* stub = SyscallStub(after, true, number);
+        if (InReach(reinterpret_cast<uint64_t>(stub), address)) Jump(p - 5, 0xE9, stub);
       }
       syscalls++;
     } else if (in.map == 0 && in.opcode == 0x85 && in.disp_size == 4 && in.segment == 0 &&
@@ -239,7 +259,7 @@ void PatchCode(uint8_t* code, uint64_t size, bool fs) {
       if (stub == nullptr) {
         if (in.segment == 0x64) continue;
         failed++;
-      } else if (in.length >= 5) {
+      } else if (in.length >= 5 && InReach(reinterpret_cast<uint64_t>(stub), address)) {
         // At the end of the instruction, so that a call returns to the place
         // that the program expects.
         const uint8_t reg = p[in.modrm_at] >> 3 & 7;
@@ -248,6 +268,8 @@ void PatchCode(uint8_t* code, uint64_t size, bool fs) {
         Jump(p + pad, call ? 0xE8 : 0xE9, stub);
         for (int i = 0; i < pad; i++) p[i] = i == pad - 1 ? 0x90 : 0x66;
         segments++;
+      } else if (const uint8_t* op = p + in.modrm_at; in.map == 0 && in.opcode == 0xFF && (*op >> 3 & 7) == 2) {
+        failed++;  // (a call would need its return address)
       } else {
         g_sites[address] = reinterpret_cast<uint64_t>(stub);
         memcpy(p, kTrap, 2);

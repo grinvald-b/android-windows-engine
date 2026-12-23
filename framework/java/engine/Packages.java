@@ -44,7 +44,7 @@ final class Packages {
     private static final Set<String> sFeatures = Set.of(PackageManager.FEATURE_TOUCHSCREEN,
             PackageManager.FEATURE_FAKETOUCH, PackageManager.FEATURE_SCREEN_PORTRAIT,
             PackageManager.FEATURE_SCREEN_LANDSCAPE, PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT,
-            PackageManager.FEATURE_WEBVIEW, PackageManager.FEATURE_WIFI);
+            PackageManager.FEATURE_WEBVIEW, PackageManager.FEATURE_WIFI, PackageManager.FEATURE_AUDIO_OUTPUT);
     final PackageParser.Package mPackage;
     private final Installed mMain;
     final ApplicationInfo mApp;
@@ -351,6 +351,14 @@ final class Packages {
 
     int checkPermission(String permission, String name, int user) {
         return Permissions.check(permission);
+    }
+
+    ParceledListSlice getSystemAvailableFeatures() {
+        List<FeatureInfo> result = features();
+        FeatureInfo gl = new FeatureInfo();  // without a name: the version of OpenGL ES
+        gl.reqGlEsVersion = 0x30000;
+        result.add(gl);
+        return new ParceledListSlice(result);
     }
 
     boolean hasSystemFeature(String name, int version) {

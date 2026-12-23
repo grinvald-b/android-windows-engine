@@ -14,3 +14,13 @@ target_compile_options(android-run PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wext
     -Wno-missing-field-initializers -g -fno-exceptions -mfsgsbase -mfxsr -mno-avx>)
 target_link_options(android-run PRIVATE -static)
 target_link_libraries(android-run PRIVATE advapi32 crypt32 dwmapi gdi32 iphlpapi ole32 shell32 synchronization user32 ws2_32)
+
+# What a person opens; it starts android-run without a console.
+# (icon.ico comes from setup/make_icon.py.)
+if(EXISTS ${CMAKE_SOURCE_DIR}/icon.ico)
+  add_executable(Android WIN32 open.cc open.rc)
+  target_compile_definitions(Android PRIVATE UNICODE _UNICODE _WIN32_WINNT=0x0A00)
+  target_compile_options(Android PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra -fno-exceptions>)
+  target_link_options(Android PRIVATE -static -municode)
+  target_link_libraries(Android PRIVATE shell32 user32)
+endif()
