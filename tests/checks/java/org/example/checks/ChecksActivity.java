@@ -1202,11 +1202,58 @@ public final class ChecksActivity extends Activity {
         GLES20.glReadPixels(5, 5, 1, 1, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixel);
         must(pixel.get(0) == 0 && pixel.get(1) == -1, "another colour " + pixel.get(0) + " " + pixel.get(1));
         String name = GLES20.glGetString(GLES20.GL_RENDERER);
+        if (to == null) packed();
         if (to != null) must(EGL14.eglSwapBuffers(sDisplay, surface), "not shown");
         EGL14.eglMakeCurrent(sDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);
         EGL14.eglDestroySurface(sDisplay, surface);
         EGL14.eglDestroyContext(sDisplay, context);
         return name;
+    }
+
+    /** Textures as games bring them; the context of draw() is current. */
+    private static void packed() {
+        must(android.opengl.ETC1Util.isETC1Supported(), "no ETC1");
+        int side = 16;
+        ByteBuffer in = ByteBuffer.allocateDirect(side * side * 3), out = ByteBuffer.allocateDirect(android.opengl.ETC1.getEncodedDataSize(side, side));
+        in.order(java.nio.ByteOrder.nativeOrder());
+        out.order(java.nio.ByteOrder.nativeOrder());
+        for (int i = 0; i < side * side; i++) in.put((byte) 200).put((byte) 100).put((byte) 40);
+        in.position(0);
+        android.opengl.ETC1.encodeImage(in, side, side, 3, side * 3, out);
+        out.position(0);
+        int[] texture = new int[1];
+        GLES20.glGenTextures(1, texture, 0);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture[0]);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST);
+        GLES20.glCompressedTexImage2D(GLES20.GL_TEXTURE_2D, 0, android.opengl.ETC1.ETC1_RGB8_OES, side, side, 0, out.capacity(), out);
+        must(GLES20.glGetError() == 0, "an ETC1 texture is refused");
+        int program = GLES20.glCreateProgram();
+        String[] code = {"attribute vec2 p; varying vec2 t; void main() { t = p * .5 + .5; gl_Position = vec4(p, 0, 1); }",
+                "precision mediump float; varying vec2 t; uniform sampler2D s; void main() { gl_FragColor = texture2D(s, t); }"};
+        for (int i = 0; i < 2; i++) {
+            int shader = GLES20.glCreateShader(i == 0 ? GLES20.GL_VERTEX_SHADER : GLES20.GL_FRAGMENT_SHADER);
+            GLES20.glShaderSource(shader, code[i]);
+            GLES20.glCompileShader(shader);
+            GLES20.glAttachShader(program, shader);
+        }
+        GLES20.glBindAttribLocation(program, 0, "p");
+        GLES20.glLinkProgram(program);
+        GLES20.glUseProgram(program);
+        java.nio.FloatBuffer corners = ByteBuffer.allocateDirect(32).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer();
+        corners.put(new float[] {-1, -1, 1, -1, -1, 1, 1, 1}).position(0);
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0);
+        GLES20.glEnableVertexAttribArray(0);
+        GLES20.glVertexAttribPointer(0, 2, GLES20.GL_FLOAT, false, 0, corners);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
+        ByteBuffer seen = ByteBuffer.allocateDirect(4);
+        GLES20.glReadPixels(5, 5, 1, 1, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, seen);
+        int r = seen.get(0) & 255, g = seen.get(1) & 255, b = seen.get(2) & 255;
+        must(Math.abs(r - 200) < 12 && Math.abs(g - 100) < 12 && Math.abs(b - 40) < 12, "ETC1 shows " + r + ", " + g + ", " + b);
+        must(GLES20.glGetError() == 0, "a texture: an error");
+        GLES20.glDisableVertexAttribArray(0);
+        GLES20.glDeleteTextures(1, texture, 0);
+        GLES20.glDeleteProgram(program);
     }
 
     private String graphics() {
