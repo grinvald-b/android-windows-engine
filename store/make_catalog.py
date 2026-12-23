@@ -5,7 +5,8 @@
   make_catalog.py <output folder>
 
 Only apps that can run here are in it: those without native code, or with code
-for x86-64, or for ARM64, which is translated.  The list is small and simple to
+for x86-64.  catalog_arm64.txt.gz has also those with code for ARM64, for engines
+that translate it; older ones read only the first.  The list is small and simple to
 read, so that the store opens at once: catalog.txt.gz has one app in a line, with tabs between the fields that
 FIELDS names.  Every APK has its SHA-256, which the store checks.
 """
@@ -91,7 +92,7 @@ def read(repo):
     return json.loads(data)
 
 
-def make_rows(out, repo, index, own):
+def make_rows(out, repo, index, own, arm=False):
     """The lines of one repository.  own: only these, with these texts and whole addresses."""
     rows, prefix = [], repo if own else ""
     for name, package in index["packages"].items():
@@ -107,7 +108,7 @@ def make_rows(out, repo, index, own):
             if not native or "x86_64" in native:
                 if best is None or manifest["versionCode"] > best["manifest"]["versionCode"]:
                     best = version
-            elif "arm64-v8a" in native:
+            elif arm and "arm64-v8a" in native:
                 if other is None or manifest["versionCode"] > other["manifest"]["versionCode"]:
                     other = version
         # (Some have stopped making it for x86-64: half a year later the new one is better.)
@@ -151,20 +152,27 @@ def make_rows(out, repo, index, own):
 
 
 def main(out):
-    index = read(REPO)
-    rows = make_rows(out, REPO, index, {})
+    index, google = read(REPO), read(MICROG)
+    count = write(out, "catalog.txt.gz", index, google, False)
+    if write(out, "catalog_arm64.txt.gz", index, google, True) <= count:
+        sys.exit("no apps for ARM64: something is wrong")
+
+
+def write(out, file, index, microg, arm):
+    rows = make_rows(out, REPO, index, {}, arm)
     if len(rows) < 1000:
         sys.exit(f"only {len(rows)} apps: something is wrong")
-    google = make_rows(out, MICROG, read(MICROG), MICROG_APPS)
+    google = make_rows(out, MICROG, microg, MICROG_APPS, arm)
     if len(google) != len(MICROG_APPS):
         sys.exit("microG has other names now")
     # (Theirs take the place of others with these names.)
     rows = sorted([r for r in rows if r.split("\t")[0] not in MICROG_APPS] + google)
     text = "\t".join(["#" + REPO, str(index["repo"]["timestamp"] // 1000)] + FIELDS) + "\n" + "\n".join(rows) + "\n"
     os.makedirs(out, exist_ok=True)
-    with open(os.path.join(out, "catalog.txt.gz"), "wb") as f:
+    with open(os.path.join(out, file), "wb") as f:
         f.write(gzip.compress(text.encode(), 9, mtime=0))
-    print(len(rows), "apps,", os.path.getsize(os.path.join(out, "catalog.txt.gz")) // 1024, "KB")
+    print(file, len(rows), "apps,", os.path.getsize(os.path.join(out, file)) // 1024, "KB")
+    return len(rows)
 
 
 main(sys.argv[1])

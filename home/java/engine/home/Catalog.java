@@ -151,13 +151,16 @@ final class Catalog {
 
     /** The list, from the disk if it is new enough.  Not on the main thread. */
     static synchronized Catalog get(Context c) throws IOException {
-        File file = new File(c.getFilesDir(), "catalog.txt.gz");
+        // With the translator, also apps that have code only for ARM64.
+        boolean arm = new File("/system/lib64/libberberis_arm64.so").exists();
+        String name = arm ? "catalog_arm64.txt.gz" : "catalog.txt.gz";
+        File file = new File(c.getFilesDir(), name);
         boolean old = System.currentTimeMillis() - file.lastModified() > DAY;
         if (sNow != null && !old) return sNow;
         if (old) {
             try {
                 File part = new File(c.getFilesDir(), "catalog.part");
-                fetch(SOURCE + "catalog.txt.gz", part, 64 << 20, null);
+                fetch(SOURCE + name, part, 64 << 20, null);
                 Catalog fresh = new Catalog(part);  // (only a good one takes the place of the old one)
                 if (!part.renameTo(file)) throw new IOException("cannot keep the list of apps");
                 return sNow = fresh;
