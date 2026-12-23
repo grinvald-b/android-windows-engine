@@ -49,6 +49,7 @@ final class Ui {
         t.setTextSize(size);
         t.setTextColor(color);
         t.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        t.setTextDirection(View.TEXT_DIRECTION_LOCALE);
         return t;
     }
 

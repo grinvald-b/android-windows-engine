@@ -1,0 +1,694 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+package org.example.checks;
+
+import android.app.Activity;
+import android.app.AlarmManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.ComponentName;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.content.ServiceConnection;
+import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.SurfaceTexture;
+import android.media.AudioAttributes;
+import android.media.AudioFormat;
+import android.media.AudioManager;
+import android.media.AudioTrack;
+import android.media.MediaCodecList;
+import android.media.ToneGenerator;
+import android.net.ConnectivityManager;
+import android.net.Uri;
+import android.opengl.EGL14;
+import android.opengl.EGLConfig;
+import android.opengl.EGLContext;
+import android.opengl.EGLDisplay;
+import android.opengl.EGLSurface;
+import android.opengl.GLES20;
+import android.os.Bundle;
+import android.os.Environment;
+import android.os.IBinder;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.view.Surface;
+import android.view.TextureView;
+import android.view.ViewGroup;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.RandomAccessFile;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.file.Files;
+import java.security.KeyPairGenerator;
+import java.security.KeyStore;
+import java.security.PrivateKey;
+import java.security.Signature;
+import java.util.Arrays;
+import java.util.Random;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.Mac;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+
+/** Tries what apps use of a phone, one after the other, and says what works. */
+public final class ChecksActivity extends Activity {
+    private interface Check {
+        /** Returns a few words about what it saw, or fails. */
+        String run() throws Exception;
+    }
+
+    private LinearLayout mList;
+    private ViewGroup mStage;
+    private int mPassed, mFailed;
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        LinearLayout all = new LinearLayout(this);
+        all.setOrientation(LinearLayout.VERTICAL);
+        mStage = new LinearLayout(this);
+        all.addView(mStage, new LinearLayout.LayoutParams(-1, 120));
+        ScrollView scroll = new ScrollView(this);
+        mList = new LinearLayout(this);
+        mList.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(mList);
+        all.addView(scroll);
+        setContentView(all);
+        String only = getIntent().getStringExtra("only");
+        new Thread(() -> {
+            runAll(only);
+            say("CHECKS " + mPassed + " passed, " + mFailed + " failed", mFailed == 0 ? 0xFF1B7F3B : Color.RED);
+        }, "checks").start();
+    }
+
+    private void say(String words, int color) {
+        System.out.println(words);
+        System.out.flush();
+        runOnUiThread(() -> {
+            TextView t = new TextView(this);
+            t.setText(words);
+            t.setTextSize(11);
+            t.setTextColor(color);
+            mList.addView(t);
+        });
+    }
+
+    private void check(String only, String name, Check check) {
+        if (only != null && !Arrays.asList(only.split(",")).contains(name)) return;
+        long start = SystemClock.uptimeMillis();
+        AtomicReference<String> said = new AtomicReference<>();
+        AtomicReference<Throwable> wrong = new AtomicReference<>();
+        Thread t = new Thread(() -> {
+            try {
+                said.set(check.run());
+            } catch (Throwable e) {
+                wrong.set(e);
+            }
+        }, name);
+        t.start();
+        try {
+            t.join(30_000);
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
+        if (t.isAlive()) {
+            Exception e = new Exception("still at it after 30 s");
+            e.setStackTrace(t.getStackTrace());
+            wrong.set(e);
+        }
+        long took = SystemClock.uptimeMillis() - start;
+        if (wrong.get() == null) {
+            mPassed++;
+            say("PASS " + name + ": " + said.get() + " (" + took + " ms)", 0xFF1B7F3B);
+        } else {
+            mFailed++;
+            say("FAIL " + name + ": " + wrong.get() + " (" + took + " ms)", Color.RED);
+            wrong.get().printStackTrace(System.out);
+        }
+    }
+
+    private static void must(boolean yes, String otherwise) {
+        if (!yes) throw new AssertionError(otherwise);
+    }
+
+    private <T> T onScreen(java.util.concurrent.Callable<T> work) throws Exception {
+        java.util.concurrent.FutureTask<T> task = new java.util.concurrent.FutureTask<>(work);
+        runOnUiThread(task);
+        return task.get(20, TimeUnit.SECONDS);
+    }
+
+    private void runAll(String only) {
+        check(only, "files", this::files);
+        check(only, "mapped file", this::mapped);
+        check(only, "preferences", this::preferences);
+        check(only, "database", this::database);
+        check(only, "shared storage", this::shared);
+        check(only, "threads", this::threads);
+        check(only, "memory", this::memory);
+        check(only, "pictures", this::pictures);
+        check(only, "service", this::service);
+        check(only, "broadcast", this::broadcast);
+        check(only, "provider", this::provider);
+        check(only, "alarm", this::alarm);
+        check(only, "clipboard", this::clipboard);
+        check(only, "notification", this::notification);
+        check(only, "power", this::power);
+        check(only, "secret key", this::secretKey);
+        check(only, "key pair", this::keyPair);
+        check(only, "local network", this::localNetwork);
+        check(only, "internet", this::internet);
+        check(only, "sound", this::sound);
+        check(only, "tone", this::tone);
+        check(only, "codecs", this::codecs);
+        check(only, "graphics", this::graphics);
+        check(only, "texture view", this::texture);
+        check(only, "web page", this::webPage);
+        check(only, "vibration", this::vibration);
+        check(only, "process", this::process);
+        check(only, "crash report", this::exitReason);
+    }
+
+    // ---------------------------------------------------------------- storage
+    private String files() throws Exception {
+        File file = new File(getFilesDir(), "שלום עולם.bin"), other = new File(getFilesDir(), "b/c/d");
+        byte[] data = new byte[3_000_001];
+        new Random(7).nextBytes(data);
+        Files.write(file.toPath(), data);
+        must(Arrays.equals(Files.readAllBytes(file.toPath()), data), "other bytes");
+        must(other.mkdirs() || other.isDirectory(), "no folder");
+        File to = new File(other, "moved");
+        must(file.renameTo(to), "not moved");
+        must(!file.exists() && to.length() == data.length, "not there");
+        must(to.setLastModified(1_600_000_000_000L), "no time");
+        must(to.lastModified() == 1_600_000_000_000L, "another time: " + to.lastModified());
+        must(to.delete(), "not deleted");
+        for (int i = 0; i < 300; i++) Files.write(new File(other, "f" + i).toPath(), new byte[i]);
+        must(other.list().length == 300, "files: " + other.list().length);
+        for (File f : other.listFiles()) must(f.delete(), "not deleted: " + f);
+        return "ok";
+    }
+
+    private String mapped() throws Exception {
+        File file = new File(getCacheDir(), "map");
+        try (RandomAccessFile f = new RandomAccessFile(file, "rw")) {
+            f.setLength(1 << 20);
+            ByteBuffer map = f.getChannel().map(FileChannel.MapMode.READ_WRITE, 0, 1 << 20);
+            map.putLong(70_000, 0x1122334455667788L);
+            f.seek(70_000);
+            must(f.readLong() == 0x1122334455667788L, "the file does not see it");
+            f.seek(80_000);
+            f.writeInt(42);
+            must(map.getInt(80_000) == 42, "the memory does not see it");
+        }
+        must(file.delete(), "not deleted");
+        return "ok";
+    }
+
+    private String preferences() {
+        SharedPreferences p = getSharedPreferences("p", MODE_PRIVATE);
+        int runs = p.getInt("runs", 0);
+        must(p.edit().putInt("runs", runs + 1).putString("שם", "ערך").commit(), "not saved");
+        return "run " + (runs + 1);
+    }
+
+    private String database() {
+        SQLiteDatabase db = openOrCreateDatabase("d", MODE_ENABLE_WRITE_AHEAD_LOGGING, null);
+        db.execSQL("create table if not exists t (id integer primary key, name text)");
+        db.execSQL("create virtual table if not exists f using fts4(words)");
+        db.delete("t", null, null);
+        db.beginTransaction();
+        for (int i = 0; i < 2000; i++) {
+            ContentValues v = new ContentValues();
+            v.put("name", "שורה " + i);
+            db.insertOrThrow("t", null, v);
+        }
+        db.setTransactionSuccessful();
+        db.endTransaction();
+        try (Cursor c = db.rawQuery("select count(*), max(name) from t where name like 'שורה%'", null)) {
+            must(c.moveToFirst() && c.getInt(0) == 2000, "rows");
+        }
+        db.close();
+        return "ok";
+    }
+
+    private String shared() throws Exception {
+        File own = getExternalFilesDir(null);
+        must(own != null && (own.isDirectory() || own.mkdirs()), "no folder: " + own);
+        Files.write(new File(own, "a").toPath(), new byte[9]);
+        return Environment.getExternalStorageState() + " " + own + " " + (own.getUsableSpace() >> 30) + " GB free";
+    }
+
+    // ---------------------------------------------------------------- load
+    private String threads() throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(64);
+        Future<?>[] all = new Future<?>[2000];
+        long[] sum = new long[1];
+        for (int i = 0; i < all.length; i++) {
+            int n = i;
+            all[i] = pool.submit(() -> {
+                synchronized (sum) {
+                    sum[0] += n;
+                }
+                Thread.sleep(1);
+                return null;
+            });
+        }
+        for (Future<?> f : all) f.get(20, TimeUnit.SECONDS);
+        pool.shutdown();
+        must(sum[0] == 1999000, "sum " + sum[0]);
+        return "ok";
+    }
+
+    private String memory() {
+        long most = Runtime.getRuntime().maxMemory();
+        int rounds = 0;
+        for (long total = 0; total < 3 * most && rounds < 3000; rounds++) {
+            byte[] block = new byte[1 << 20];
+            block[rounds] = 1;
+            total += block.length;
+        }
+        return (most >> 20) + " MB, " + rounds + " rounds";
+    }
+
+    private String pictures() {
+        Bitmap b = Bitmap.createBitmap(300, 200, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        c.drawColor(Color.RED);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setTextSize(40);
+        c.drawText("שלום 😀", 10, 100, p);
+        for (Bitmap.CompressFormat f : new Bitmap.CompressFormat[] {Bitmap.CompressFormat.PNG,
+                Bitmap.CompressFormat.JPEG, Bitmap.CompressFormat.WEBP_LOSSY}) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            must(b.compress(f, 90, out), "not written: " + f);
+            Bitmap back = BitmapFactory.decodeByteArray(out.toByteArray(), 0, out.size());
+            must(back != null && back.getWidth() == 300, "not read: " + f);
+            must(Color.red(back.getPixel(290, 190)) > 245, "another colour: " + f);
+        }
+        return "ok";
+    }
+
+    // ---------------------------------------------------------------- parts of an app
+    private String service() throws Exception {
+        CountDownLatch done = new CountDownLatch(1);
+        int[] result = new int[1];
+        ServiceConnection link = new ServiceConnection() {
+            @Override public void onServiceConnected(ComponentName name, IBinder service) {
+                result[0] = ((Parts.Helper.Link) service).twice(21);
+                done.countDown();
+            }
+
+            @Override public void onServiceDisconnected(ComponentName name) {}
+        };
+        must(bindService(new Intent(this, Parts.Helper.class), link, BIND_AUTO_CREATE), "not found");
+        must(done.await(10, TimeUnit.SECONDS), "not bound");
+        unbindService(link);
+        must(result[0] == 42, "another answer");
+        startService(new Intent(this, Parts.Helper.class));
+        must(Parts.STARTED.await(10, TimeUnit.SECONDS), "not started");
+        return "ok";
+    }
+
+    private String broadcast() throws Exception {
+        sendBroadcast(new Intent("hear").setClass(this, Parts.Listener.class));
+        must(Parts.HEARD.await(10, TimeUnit.SECONDS), "not heard");
+        return "ok";
+    }
+
+    private String provider() {
+        Uri uri = Uri.parse("content://org.example.checks.shelf/books");
+        try (Cursor c = getContentResolver().query(uri, null, null, null, null)) {
+            must(c != null && c.moveToFirst() && c.getString(0).equals("books"), "no answer");
+        }
+        ContentValues v = new ContentValues();
+        v.put("name", "x");
+        must(getContentResolver().insert(uri, v).getLastPathSegment().equals("x"), "not put in");
+        return "ok";
+    }
+
+    private String alarm() throws Exception {
+        CountDownLatch rang = new CountDownLatch(1);
+        getSystemService(AlarmManager.class).setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                SystemClock.elapsedRealtime() + 400, "a", rang::countDown, null);
+        must(rang.await(10, TimeUnit.SECONDS), "it did not ring");
+        return "ok";
+    }
+
+    private String clipboard() throws Exception {
+        ClipboardManager c = getSystemService(ClipboardManager.class);
+        c.setPrimaryClip(ClipData.newPlainText("x", "העתקה"));
+        ClipData back = onScreen(c::getPrimaryClip);
+        must(back != null && "העתקה".contentEquals(back.getItemAt(0).getText()), "got " + back);
+        return "ok";
+    }
+
+    private String notification() {
+        NotificationManager n = getSystemService(NotificationManager.class);
+        n.createNotificationChannel(new NotificationChannel("c", "Channel", NotificationManager.IMPORTANCE_DEFAULT));
+        must(n.getNotificationChannel("c") != null, "no channel");
+        n.notify(1, new Notification.Builder(this, "c").setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle("כותרת").setContentText("טקסט").setContentIntent(PendingIntent.getActivity(this, 0,
+                        new Intent(this, ChecksActivity.class), PendingIntent.FLAG_IMMUTABLE)).build());
+        boolean allowed = n.areNotificationsEnabled();
+        int now = n.getActiveNotifications().length;
+        must(!allowed || now == 1, "active: " + now);
+        n.cancel(1);
+        return allowed ? "shown" : "the person did not allow them";
+    }
+
+    private String power() {
+        PowerManager p = getSystemService(PowerManager.class);
+        must(p.isInteractive(), "the screen is off");
+        PowerManager.WakeLock lock = p.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "x:y");
+        lock.acquire(1000);
+        lock.release();
+        return "ok";
+    }
+
+    // ---------------------------------------------------------------- keys
+    private String secretKey() throws Exception {
+        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        boolean before = store.containsAlias("aes");
+        File kept = new File(getFilesDir(), "kept");
+        if (before && kept.exists()) {
+            // From an earlier run: the key must still open what it closed then.
+            byte[] all = Files.readAllBytes(kept.toPath());
+            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(Cipher.DECRYPT_MODE, store.getKey("aes", null), new GCMParameterSpec(128, all, 0, 12));
+            must(new String(c.doFinal(all, 12, all.length - 12), "UTF-8").equals("סוד"), "another secret");
+        }
+        KeyGenerator g = KeyGenerator.getInstance("AES", "AndroidKeyStore");
+        g.init(new KeyGenParameterSpec.Builder("aes", KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes("GCM").setEncryptionPaddings("NoPadding").setKeySize(256).build());
+        SecretKey key = g.generateKey();
+        must(key.getEncoded() == null, "the app can read the key");
+        Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+        c.init(Cipher.ENCRYPT_MODE, key);
+        c.updateAAD(new byte[0]);
+        byte[] closed = c.doFinal("סוד".getBytes("UTF-8")), iv = c.getIV();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(iv);
+        out.write(closed);
+        Files.write(kept.toPath(), out.toByteArray());
+        closed[3] ^= 1;
+        c.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, iv));
+        try {
+            c.doFinal(closed);
+            throw new AssertionError("a changed text was opened");
+        } catch (javax.crypto.AEADBadTagException e) {
+            // as it should be
+        }
+        KeyGenerator m = KeyGenerator.getInstance("HmacSHA256", "AndroidKeyStore");
+        m.init(new KeyGenParameterSpec.Builder("mac", KeyProperties.PURPOSE_SIGN).build());
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(m.generateKey());
+        must(mac.doFinal(new byte[100]).length == 32, "length");
+        return before ? "and the earlier key" : "new";
+    }
+
+    private String keyPair() throws Exception {
+        StringBuilder done = new StringBuilder();
+        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        for (String kind : new String[] {"EC", "RSA"}) {
+            KeyPairGenerator g = KeyPairGenerator.getInstance(kind, "AndroidKeyStore");
+            g.initialize(new KeyGenParameterSpec.Builder(kind, KeyProperties.PURPOSE_SIGN)
+                    .setDigests("SHA-256").setSignaturePaddings("PKCS1").build());
+            g.generateKeyPair();
+            String name = "SHA256with" + (kind.equals("EC") ? "ECDSA" : "RSA");
+            Signature s = Signature.getInstance(name);
+            s.initSign((PrivateKey) store.getKey(kind, null));
+            s.update("text".getBytes());
+            byte[] signed = s.sign();
+            s.initVerify(store.getCertificate(kind).getPublicKey());
+            s.update("text".getBytes());
+            must(s.verify(signed), "not its signature: " + kind);
+            done.append(kind).append(' ');
+        }
+        KeyPairGenerator g = KeyPairGenerator.getInstance("RSA", "AndroidKeyStore");
+        g.initialize(new KeyGenParameterSpec.Builder("oaep", KeyProperties.PURPOSE_DECRYPT)
+                .setDigests("SHA-256", "SHA-1").setEncryptionPaddings("OAEPPadding").build());
+        java.security.KeyPair pair = g.generateKeyPair();
+        Cipher c = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
+        c.init(Cipher.ENCRYPT_MODE, pair.getPublic());
+        byte[] closed = c.doFinal(new byte[] {1, 2, 3}), iv = c.getParameters() == null ? null : new byte[0];
+        c.init(Cipher.DECRYPT_MODE, pair.getPrivate(), new javax.crypto.spec.OAEPParameterSpec("SHA-256", "MGF1",
+                java.security.spec.MGF1ParameterSpec.SHA1, javax.crypto.spec.PSource.PSpecified.DEFAULT));
+        must(Arrays.equals(c.doFinal(closed), new byte[] {1, 2, 3}), "oaep");
+        store.deleteEntry("oaep");
+        must(!store.containsAlias("oaep"), "not deleted");
+        return done + "OAEP";
+    }
+
+    // ---------------------------------------------------------------- network
+    private String localNetwork() throws Exception {
+        try (ServerSocket server = new ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))) {
+            Thread t = new Thread(() -> {
+                try (Socket s = server.accept()) {
+                    int b;
+                    while ((b = s.getInputStream().read()) >= 0) s.getOutputStream().write(b + 1);
+                } catch (Exception e) {
+                    e.printStackTrace(System.out);
+                }
+            });
+            t.start();
+            try (Socket s = new Socket("127.0.0.1", server.getLocalPort())) {
+                for (int i = 0; i < 50; i++) {
+                    s.getOutputStream().write(i);
+                    must(s.getInputStream().read() == i + 1, "another byte");
+                }
+            }
+            t.join();
+        }
+        java.util.List<java.net.NetworkInterface> all =
+                java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces());
+        must(!all.isEmpty(), "no interfaces");
+        return all.size() + " interfaces";
+    }
+
+    private String internet() throws Exception {
+        ConnectivityManager c = getSystemService(ConnectivityManager.class);
+        if (c.getActiveNetwork() == null) return "not connected";
+        javax.net.ssl.HttpsURLConnection u = (javax.net.ssl.HttpsURLConnection)
+                new java.net.URL("https://f-droid.org/robots.txt").openConnection();
+        u.setConnectTimeout(10_000);
+        u.setReadTimeout(10_000);
+        must(u.getResponseCode() == 200, "code " + u.getResponseCode());
+        return u.getCipherSuite();
+    }
+
+    // ---------------------------------------------------------------- sound
+    private String sound() throws Exception {
+        int rate = 48000;
+        AudioTrack track = new AudioTrack.Builder()
+                .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
+                .setAudioFormat(new AudioFormat.Builder().setSampleRate(rate)
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                .setBufferSizeInBytes(rate / 2).build();
+        must(track.getState() == AudioTrack.STATE_INITIALIZED, "not made");
+        short[] wave = new short[rate / 2];
+        for (int i = 0; i < wave.length; i++) wave[i] = (short) (8000 * Math.sin(i * 2 * Math.PI * 440 / rate));
+        track.play();
+        must(track.write(wave, 0, wave.length) == wave.length, "not written");
+        SystemClock.sleep(300);
+        int heard = track.getPlaybackHeadPosition();
+        track.stop();
+        track.release();
+        must(heard > 0, "nothing was played");
+        return heard + " samples, volume " + getSystemService(AudioManager.class).getStreamVolume(AudioManager.STREAM_MUSIC);
+    }
+
+    private String tone() {
+        ToneGenerator t = new ToneGenerator(AudioManager.STREAM_MUSIC, 40);
+        must(t.startTone(ToneGenerator.TONE_PROP_BEEP, 100), "no tone");
+        SystemClock.sleep(150);
+        t.release();
+        return "ok";
+    }
+
+    private String codecs() {
+        int n = new MediaCodecList(MediaCodecList.ALL_CODECS).getCodecInfos().length;
+        must(n > 0, "none");
+        return n + " codecs";
+    }
+
+    // ---------------------------------------------------------------- graphics
+    private static EGLDisplay sDisplay;
+
+    /** Draws green with GL to a surface, or to one that nobody sees. */
+    private String draw(Surface to) {
+        sDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
+        int[] v = new int[2];
+        must(EGL14.eglInitialize(sDisplay, v, 0, v, 1), "EGL does not start");
+        EGLConfig[] configs = new EGLConfig[1];
+        int[] n = new int[1];
+        must(EGL14.eglChooseConfig(sDisplay, new int[] {EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8,
+                EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_RENDERABLE_TYPE, 4, EGL14.EGL_SURFACE_TYPE,
+                to == null ? EGL14.EGL_PBUFFER_BIT : EGL14.EGL_WINDOW_BIT, EGL14.EGL_NONE}, 0, configs, 0, 1, n, 0)
+                && n[0] > 0, "no configuration");
+        EGLContext context = EGL14.eglCreateContext(sDisplay, configs[0], EGL14.EGL_NO_CONTEXT,
+                new int[] {EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE}, 0);
+        must(context != EGL14.EGL_NO_CONTEXT, "no context");
+        EGLSurface surface = to == null ? EGL14.eglCreatePbufferSurface(sDisplay, configs[0],
+                new int[] {EGL14.EGL_WIDTH, 64, EGL14.EGL_HEIGHT, 64, EGL14.EGL_NONE}, 0)
+                : EGL14.eglCreateWindowSurface(sDisplay, configs[0], to, new int[] {EGL14.EGL_NONE}, 0);
+        must(EGL14.eglMakeCurrent(sDisplay, surface, surface, context), "not current");
+        int program = GLES20.glCreateProgram();
+        String[] code = {"attribute vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }",
+                "precision mediump float; void main() { gl_FragColor = vec4(0., 1., 0., 1.); }"};
+        for (int i = 0; i < 2; i++) {
+            int shader = GLES20.glCreateShader(i == 0 ? GLES20.GL_VERTEX_SHADER : GLES20.GL_FRAGMENT_SHADER);
+            GLES20.glShaderSource(shader, code[i]);
+            GLES20.glCompileShader(shader);
+            GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, v, 0);
+            must(v[0] == 1, "shader: " + GLES20.glGetShaderInfoLog(shader));
+            GLES20.glAttachShader(program, shader);
+        }
+        GLES20.glLinkProgram(program);
+        GLES20.glUseProgram(program);
+        java.nio.FloatBuffer points = ByteBuffer.allocateDirect(24).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer();
+        points.put(new float[] {-1, -1, 3, -1, -1, 3}).position(0);
+        GLES20.glEnableVertexAttribArray(0);
+        GLES20.glVertexAttribPointer(0, 2, GLES20.GL_FLOAT, false, 0, points);
+        GLES20.glClearColor(1, 0, 0, 1);
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 3);
+        ByteBuffer pixel = ByteBuffer.allocateDirect(4);
+        GLES20.glReadPixels(5, 5, 1, 1, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixel);
+        must(pixel.get(0) == 0 && pixel.get(1) == -1, "another colour " + pixel.get(0) + " " + pixel.get(1));
+        String name = GLES20.glGetString(GLES20.GL_RENDERER);
+        if (to != null) must(EGL14.eglSwapBuffers(sDisplay, surface), "not shown");
+        EGL14.eglMakeCurrent(sDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);
+        EGL14.eglDestroySurface(sDisplay, surface);
+        EGL14.eglDestroyContext(sDisplay, context);
+        return name;
+    }
+
+    private String graphics() {
+        return draw(null);
+    }
+
+    private String texture() throws Exception {
+        AtomicReference<SurfaceTexture> got = new AtomicReference<>();
+        CountDownLatch there = new CountDownLatch(1);
+        TextureView view = onScreen(() -> {
+            TextureView t = new TextureView(this);
+            t.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+                @Override public void onSurfaceTextureAvailable(SurfaceTexture s, int w, int h) {
+                    got.set(s);
+                    there.countDown();
+                }
+
+                @Override public void onSurfaceTextureSizeChanged(SurfaceTexture s, int w, int h) {}
+
+                @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture s) {
+                    return true;
+                }
+
+                @Override public void onSurfaceTextureUpdated(SurfaceTexture s) {}
+            });
+            mStage.removeAllViews();
+            mStage.addView(t, new LinearLayout.LayoutParams(-1, -1));
+            return t;
+        });
+        must(there.await(10, TimeUnit.SECONDS), "no surface; the window is "
+                + (view.isHardwareAccelerated() ? "" : "not ") + "accelerated");
+        draw(new Surface(got.get()));
+        SystemClock.sleep(300);
+        Bitmap seen = onScreen(view::getBitmap);
+        must(seen != null && Color.green(seen.getPixel(5, 5)) > 200, "not seen");
+        return "ok";
+    }
+
+    // ---------------------------------------------------------------- the web
+    private final class Bridge {
+        final CountDownLatch called = new CountDownLatch(1);
+        volatile String said;
+
+        @JavascriptInterface public void tell(String words) {
+            said = words;
+            called.countDown();
+        }
+    }
+
+    private String webPage() throws Exception {
+        Bridge bridge = new Bridge();
+        WebView web = onScreen(() -> {
+            WebView w = new WebView(this);
+            w.getSettings().setJavaScriptEnabled(true);
+            w.setWebViewClient(new WebViewClient());
+            w.addJavascriptInterface(bridge, "phone");
+            mStage.removeAllViews();
+            mStage.addView(w, new LinearLayout.LayoutParams(-1, -1));
+            w.loadDataWithBaseURL("https://example.org/", "<body style='background:#0a0;margin:0' dir=rtl><h1>שלום</h1>"
+                    + "<script>phone.tell(document.querySelector('h1').offsetHeight + ' ' + [1,2,3].map(x => x * x))"
+                    + "</script>", "text/html", "UTF-8", null);
+            return w;
+        });
+        must(bridge.called.await(25, TimeUnit.SECONDS), "the page did not run");
+        must(bridge.said.endsWith(" 1,4,9"), bridge.said);
+        SystemClock.sleep(1500);
+        int color = onScreen(() -> {
+            Bitmap b = Bitmap.createBitmap(web.getWidth(), web.getHeight(), Bitmap.Config.ARGB_8888);
+            web.draw(new Canvas(b));
+            return b.getPixel(3, web.getHeight() - 3);
+        });
+        must(Color.green(color) > 150 && Color.red(color) < 60, "drawn as " + Integer.toHexString(color));
+        return web.getSettings().getUserAgentString();
+    }
+
+    private String vibration() {
+        Vibrator v = getSystemService(Vibrator.class);
+        v.vibrate(VibrationEffect.createOneShot(10, 10));
+        return v.hasVibrator() ? "yes" : "none";
+    }
+
+    /** Some apps run small programs of Android. */
+    private String process() throws Exception {
+        Process p = new ProcessBuilder("/system/bin/sh", "-c", "echo hello").redirectErrorStream(true).start();
+        byte[] all = p.getInputStream().readAllBytes();
+        must(new String(all).trim().equals("hello") && p.waitFor() == 0, "it said " + new String(all));
+        return "ok";
+    }
+
+    private String exitReason() {
+        return getSystemService(android.app.ActivityManager.class).getHistoricalProcessExitReasons(null, 0, 1).size()
+                + " reasons";
+    }
+}

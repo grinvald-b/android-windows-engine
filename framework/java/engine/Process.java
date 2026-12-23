@@ -4,7 +4,9 @@ package engine;
 
 import android.app.ActivityManager;
 import android.app.ApplicationErrorReport;
+import android.content.pm.ConfigurationInfo;
 import android.content.pm.IPackageDataObserver;
+import android.content.res.Configuration;
 import android.os.IBinder;
 
 import java.util.ArrayList;
@@ -16,6 +18,15 @@ final class Process {
 
     Process(Packages packages) {
         mPackages = packages;
+    }
+
+    ConfigurationInfo getDeviceConfigurationInfo() {
+        ConfigurationInfo info = new ConfigurationInfo();
+        info.reqTouchScreen = Configuration.TOUCHSCREEN_FINGER;
+        info.reqKeyboardType = Configuration.KEYBOARD_QWERTY;
+        info.reqNavigation = Configuration.NAVIGATION_NONAV;
+        info.reqGlEsVersion = 0x30000;
+        return info;
     }
 
     List<ActivityManager.RunningAppProcessInfo> getRunningAppProcesses() {

@@ -95,11 +95,15 @@ public final class Main {
         Services.add("android.os.storage.IStorageManager", new Storage());
         Services.add("android.permission.IPermissionManager", new Permissions());
         Services.add("android.app.IActivityClientController", activities);
+        Services.add("android.system.keystore2.IKeystoreService", new Keys(own));
+        Services.add("android.os.IThermalService", new Device.Thermal());
+        Services.add("android.os.IPowerManager", new Device.Power());
         Services.add("android.hardware.input.IInputManager", new Inputs());
         Services.add("android.os.IUserManager", new Users());
         Services.add("android.view.IWindowManager", new Windows.Manager());
         Services.add("android.view.IWindowSession", new Windows.Session());
         Services.add("android.hardware.display.IDisplayManager", new Screen());
+        android.security.keystore2.AndroidKeyStoreProvider.install();
         sSteps = words;
         sStep = at;
         sHandler.postDelayed(Main::next, 50);
@@ -115,7 +119,7 @@ public final class Main {
         if (android.system.Os.getuid() != 0) return;
         for (String name : new String[] {"/data", "/data/app", "/data/app-lib", "/data/app-staging", "/data/user",
                 "/data/user/0", "/data/user_de", "/data/user_de/0", "/data/system", "/data/system/package_cache",
-                "/data/system/permissions", "/storage", "/storage/emulated", "/storage/emulated/0"}) {
+                "/data/system/permissions", Keys.FOLDER, "/storage", "/storage/emulated", "/storage/emulated/0"}) {
             new java.io.File(name).mkdirs();
             android.system.Os.chmod(name, 0777);
         }

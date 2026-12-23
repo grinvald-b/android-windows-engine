@@ -33,10 +33,10 @@ sed -n "${part/\//\~}p" "${APPS:-$(dirname "$0")/apps.txt}" | while read -r app 
     -Xusejit:false -Ximage:/none -Xmx512m engine.Main --verbose "$word" "${list[@]}" quit \
     > out.txt 2>&1 < /dev/null || code=$?
   echo "######## $app: exit $code"
-  grep -v '^$\|not done' out.txt | cut -c1-300 | head -45
+  grep -v '^$\|not done' out.txt | cut -c1-300 | head -${LINES_SHOWN:-45}
   echo "==== not done"; grep -o 'not done: .*' out.txt | cut -c11- | sort -u | tr '\n' ' '
   echo; echo "==== log"
-  grep '^[EFW]' log.txt | grep -v 'runtime.cc:\|hiddenapi: \|setting boot class path\|RippleDrawable\|GraphicsEnv\|/none\|cutils-trace\|Core settings\|OverlayConfig\|oat file name\|Aconfig\|PackageParser: Unknown\|FeatureFlagsImplExport\|registerForNotif\|ServiceSingleton\|OnBackInvokedCallback is' | cut -c1-260 | uniq | head -45
+  grep '^[EFW]' log.txt | grep -v 'runtime.cc:\|hiddenapi: \|setting boot class path\|RippleDrawable\|GraphicsEnv\|/none\|cutils-trace\|Core settings\|OverlayConfig\|oat file name\|Aconfig\|PackageParser: Unknown\|FeatureFlagsImplExport\|registerForNotif\|ServiceSingleton\|OnBackInvokedCallback is' | cut -c1-260 | uniq | head -${LINES_SHOWN:-45}
   cp "$root"/data/apps/"$app"-*.png "$out/" 2> /dev/null
 done
 sudo pkill -f dns_on_linux.py

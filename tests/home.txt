@@ -2,3 +2,4 @@ engine.home shot tap=272,667 wait=9000 shot swipe=200,600,200,200 wait=1500 shot
 engine.home:find tap=272,667 wait=6000 tap=200,80 type=מחשבון wait=2500 shot tap=250,190 wait=5000 shot swipe=200,600,200,150 wait=1000 shot
 engine.home:settings tap=128,667 shot swipe=200,600,200,200 shot tap=200,300 shot
 engine.home:wide size=1000x700 shot
+org.example.checks shot wait=40000 shot

@@ -162,6 +162,7 @@ final class Activities {
     }
 
     private void launch(Record r) {
+        Main.step("open " + r.info.name);
         mRecords.add(r);
         r.config = Screen.configuration();
         send(new LaunchActivityItem(r.token, r.intent, System.identityHashCode(r.token),
@@ -432,6 +433,7 @@ final class Activities {
     boolean finishActivity(IBinder token, int code, Intent data, int task) {
         Record r = find(token);
         if (r == null || r.finishing) return false;
+        Main.step("finish " + r.info.name);
         if (task != Activity.DONT_FINISH_TASK_WITH_ACTIVITY
                 && (task == Activity.FINISH_TASK_WITH_ACTIVITY || r == mRecords.get(0))) {
             for (Record other : new ArrayList<>(mRecords)) if (other != r) drop(other);
@@ -447,7 +449,8 @@ final class Activities {
     }
 
     boolean finishActivityAffinity(IBinder token) {
-        for (Record r : new ArrayList<>(mRecords)) if (r.token != token) drop(r);
+        Record from = find(token);
+        for (Record r : new ArrayList<>(mRecords)) if (mRecords.indexOf(r) < mRecords.indexOf(from)) drop(r);
         return finishActivity(token, Activity.RESULT_CANCELED, null, 0);
     }
 

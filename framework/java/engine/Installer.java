@@ -131,7 +131,7 @@ final class Installer {
         if (!current.delete() && current.exists()) throw new IOException("cannot change " + home);
         remove(home);
         for (String folder : new String[] {"/data/user/0/", "/data/user_de/0/", "/data/app-lib/",
-                "/data/system/permissions/", "/storage/emulated/0/Android/data/"}) {
+                "/data/system/permissions/", Keys.FOLDER, "/storage/emulated/0/Android/data/"}) {
             remove(new File(folder + name));
         }
     }
@@ -141,7 +141,7 @@ final class Installer {
         if (Installed.get(name) == null) return false;
         boolean done = true;
         for (String folder : new String[] {"/data/user/0/", "/data/user_de/0/", "/storage/emulated/0/Android/data/",
-                "/data/system/permissions/"}) {
+                "/data/system/permissions/", Keys.FOLDER}) {
             remove(new File(folder + name));
             done &= !new File(folder + name).exists();
         }
