@@ -20,9 +20,10 @@ public static class Pictures {
   }
   /** Whether it shows nothing at all: one colour, except for a few pixels in ten thousand. */
   public static bool Empty(string file) {
-    Size s; var all = Read(file, out s); var count = new System.Collections.Generic.Dictionary<int, int>(); int most = 0;
-    foreach (int p in all) { int n; count.TryGetValue(p, out n); count[p] = ++n; if (n > most) most = n; }
-    return all.Length - most <= all.Length / 5000;
+    Size s; var all = Read(file, out s); int one = 0, votes = 0, other = 0;
+    foreach (int p in all) { if (votes == 0) one = p; votes += p == one ? 1 : -1; }  // (what is more than half of it)
+    foreach (int p in all) if (p != one) other++;
+    return other <= all.Length / 5000;
   }
   /** Percent of the pixels that anybody would see differ: by more than 24 of 255 in a colour. */
   public static double Far(string one, string two, int[] except) {
