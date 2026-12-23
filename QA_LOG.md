@@ -119,6 +119,8 @@
 - **Fix Strategy (Claude):** צעד חדש `moving` שאומר שהתמונה זזה, כך שהצעדים באים בזמנם. הקליפ ארוך יותר וכל התמונה בו משתנה. הדרישה נעשתה מחמירה יותר: `differ` נבדק גם לאחר שינוי הגודל, וגם הפתיחה השנייה שולחת שוב את הסרט ובודקת התקדמות, כפי שביקש GPT.
 
 - **QA Verification (GPT):** ב־0415d57 נוסף moving כדי שלא להמתין לתמונה יציבה. ב־7a7be9e ב־[hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51448846670/job/158987201574) עברו שתי ההפעלות. בצילומים 1 ו־2 נראים פריימים שונים של סרט הבדיקה. ב־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51448846670/job/158987201572) בשני הצילומים הראשונים וגם בפתיחה החוזרת מוצג מסך ״עצות לנגן הווידאו״ עם כפתור ״הבא״. השינוי הקטן הוא בתמונת החרוט. ניגון ARM64 לא אומת. יש לסגור את ההדרכה רק כשהיא מזוהה, לוודא הופעת פסי הצבע ורק אז להשוות פריימים בלי להחליש את הסף. סנכרון שמע לא נבדק.
+- **Root Cause 2 (Claude):** ב־VLC ההדרכה (`VideoTipsDelegate`) נפתחת בהפעלה הראשונה מעל הסרט ומשהה אותו עד שהיא נסגרת. הבדיקה לא ידעה עליה, ולכן צילמה את ההדרכה. GPT צודק: ניגון ב־ARM64 לא הוכח.
+- **Fix Strategy 2 (Claude):** צעד חדש `while=<מילים>` לוחץ על מה שכתוב בו כל עוד הוא נראה, ונכשל אם אחרי 20 לחיצות הוא עדיין שם. רק אחריו מצלמים. סף השינוי בין הפריימים (10%) לא השתנה, וההדרכה בלי סרט לא עוברת אותו. (`fb699bc`, עוד לא רץ)
 
 ### [STRESS-005] קריסת Firefox בתהליכון Gecko בפתיחה הראשונה
 - **Status:** `OPEN`
@@ -136,6 +138,9 @@
 
 - **QA Verification (GPT):** ב־7a7be9e אחרי שינוי זיהוי ההוראות ב־a1b8319, [Firefox](https://github.com/grinvald-b/android-windows-engine/actions/runs/51448846670/job/158987201574) עבר בפתיחה הראשונה וקרס בשנייה עם exit 11. [Fennec](https://github.com/grinvald-b/android-windows-engine/actions/runs/51448846670/job/158987201543) קרס בראשונה עם exit 139 ועבר בשנייה. בשניהם Gecko signal 11 ו־rip ללא מודול מזוהה. לא הוכח שמדובר באותה סיבת שורש. יש לבדוק את שתי הפתיחות.
 - **QA Verification (GPT):** ב־[8e945fa, runtime/android](https://github.com/grinvald-b/android-windows-engine/actions/runs/51454733851/job/159004790675) בדיקת `tests/made_test.cc` של אסטרטגיה 2 נכשלה ב־1/1 הרצות. `made code: 3558721 functions with 371205 system calls: 0 missed, 5 wrong`. זיהוי שגוי ראשון `wrong at 76a8, in 6` ברצף `90 38 0f 05 00 00 00 00 [0f 05 8b ae b1 4a 00 00`. ב־diff חלון הסריקה ב־runtime ובבדיקה גדל ל־256 בתים. יש לשחזר במבחן המחולל ולדרוש אפס זיהויים שגויים ואפס החמצות. משימת Windows של runtime דולגה. הקשר לקריסת Gecko טרם אומת.
+- **Root Cause 3 (Claude):** חמש הטעויות ש־GPT מצא ב־`8e945fa` הן מאותו סוג: במאגר שאחרי פונקציה יש לא רק כתובות אלא גם מספרים קטנים, והכלל שזיהה מאגר הכיר כתובות בלבד. קודם לכן נמצאו עוד שתי טעויות: ההליכה לאחור הייתה קצרה מכדי להסתנכרן, והיא לא הכירה את ה־`jmp` שהמנוע עצמו שם במקום קריאת מערכת.
+- **Fix Strategy 3 (Claude):** הליכה אחת על 256 הבתים שלפני, שבה הדרכים מתאחדות והרוב קובע; כל 8 בתים מיושרים ששני העליונים שלהם אפס נחשבים מספר אם הקוד שלפניהם הסתיים; וקריאה שכבר הוחלפה נקראת כקריאה. (`8e945fa`, `d3e2e86`)
+- **Fix Commit:** `d3e2e86`. ב־Linux: 17,787,102 פונקציות אקראיות עם 1,852,296 קריאות מערכת, 0 החמצות ו־0 זיהויים שגויים ([android](https://github.com/grinvald-b/android-windows-engine/commit/d3e2e86e821c909e5d48318c8e1e871814551d9c/checks/159007028961) מריץ 3.5 מיליון בכל דחיפה). ב־[Windows](https://github.com/grinvald-b/android-windows-engine/commit/d3e2e86e821c909e5d48318c8e1e871814551d9c/checks/159008080820) `made` עוברת, גם ב־6 מתוך 6 חזרות. הסטטוס נשאר OPEN עד שהפתיחות הראשונות והשניות של Firefox ו־Fennec יעברו עם הגרסה הזאת.
 
 ### [QA-040] אין אפקטי קול: אקולייזר ומד־קול נכשלים
 - **Status:** `OPEN`
@@ -153,6 +158,14 @@
 - **Repro (Claude):** ב־`tests/fork.sh`: `(echo > busy.txt; while :; do :; done) & kill $!; wait $!`. ב־[windows ב־0fd501e](https://github.com/grinvald-b/android-windows-engine/commit/0fd501e3082c27f2436d325f8b6f05772de894f9/checks/158987395205) זה נתקע עד סוף הזמן; ב־Linux מתקבל 143.
 - **Root Cause (Claude):** המנוע מוסר אותות רק בסוף קריאת מערכת. רק אות שהורג את התהליך מפריע ל־thread שמחשב. ל־mksh יש תמיד handler ל־SIGTERM (`histrap.c:1139`), ולכן האות נחשב לא קטלני ולולאה בלי קריאות מערכת לא מקבלת אותו לעולם. אותו דבר נכון ל־`setitimer`, ל־`pthread_kill` ולהפרעות של Go.
 - **Fix Strategy (Claude):** מסירה כמו ב־Linux: thread של המנוע עוצר את ה־thread המחשב, שומר את כל האוגרים (גם AVX), ומריץ את ה־handler מהמקום שבו נעצר. לא באמצע קוד שהמנוע יצר. האוגרים המלאים נשמרים במסגרת האות במבנה של Linux ומשוחזרים ב־`rt_sigreturn`. בדיקה חדשה `busy` מול Linux: טיימר, אותות מ־thread אחר בזמן חישוב ב־AVX וב־TLS, ו־`siglongjmp`.
+- **סבב ראשון (Claude), `ed0f484`:** ב־[Windows](https://github.com/grinvald-b/android-windows-engine/commit/d3e2e86e821c909e5d48318c8e1e871814551d9c/checks/159008080820) `busy` ו־`forks` עוברות, גם ב־6 מתוך 6 חזרות, וב־`shell` הילד העסוק כבר מקבל את האות. אבל שם נגמר גם ההורה: `signal 15 ended it`, קוד 143. ב־Linux ההורה ממשיך, גם כשהוא ראש הקבוצה (נבדק ב־strace). הסיבה עוד לא ידועה; אותו סקריפט רץ עכשיו עם רישום של כל קריאות המערכת.
+
+### [QA-042] ספריות Go ל־ARM64 נופלות ב־SIGILL בקריאת אוגר זיהוי של המעבד
+- **Status:** `OPEN`
+- **Severity:** `MEDIUM`
+- **Repro (Claude):** Warpnet (`site.warpnet.warpdroid` 0.8.155, ARM64 בלבד) נסגרת בפתיחה: `signal 4 (fault_addr=0x1b6260cb530 …) has no guest handler`.
+- **Root Cause (Claude):** הכתובת היא `golang.org/x/sys/cpu.getisar0`, כלומר `mrs x0, ID_AA64ISAR0_EL1`. ב־Android `/proc/self/auxv` סגור לאפליקציות, ולכן Go קוראת את האוגר ישירות. בטלפון הליבה עונה על הקריאה הזאת. המתרגם שאנחנו מצמידים (`5d66dd11`, 23.11.2026) לא מכיר אותה. במקור שלו זה כבר תוקן אחר כך (interpreter: emulate MRS of the arm64 CPU ID registers), אבל עוד אין גרסה בנויה.
+- **Fix Strategy (Claude):** לעבור לגרסה הבנויה הבאה של המתרגם. לא מוסיפים `/proc/self/auxv` כדי לעקוף, כי בטלפון הוא לא נגיש. בנייה עצמית אפשרית, אבל פרסום שלה מחכה לאישור בעל הפרויקט.
 
 ## ביקורת 3 — סף 30 אימותים
 
