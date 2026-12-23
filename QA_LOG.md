@@ -70,10 +70,13 @@
 
 ### [STRESS-002] VLC נכשל בפתיחה ראשונה בקריאת חבילת המערכת
 - **Severity:** `CRITICAL`
-- **Status:** `VERIFIED` לתרחיש הפתיחה. [fc33835, windows (more4)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51386139816/job/158771603256). קשור לבדיקת QA-029.
+- **Status:** `OPEN` — רגרסיה ב־0fadce5. [fc33835, windows (more4)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51386139816/job/158771603256). קשור לבדיקת QA-029.
 - **Repro:** להריץ org.videolan.vlc דרך tests/more.ps1 עם ‎-Part 4 -Twice. הפתיחה הראשונה נכשלה לאחר 25.2 שניות עם exit 1. השנייה עברה לאחר 17.2 שניות. יש לבדוק שוב משורש נתונים נקי.
 - **Trace:** `E/AndroidRuntime: FATAL EXCEPTION: main` → `Caused by: java.lang.IllegalStateException: /system/framework/framework-res.apk` → `Caused by: android.content.pm.PackageParser$PackageParserException: /system/framework/framework-res.apk (at Binary XML file line #912): <permission>  protectionLevel specifies a non-instant flag but is not based on signature type`
 - **QA Verification:** ב־e2f5064 הקריאה למנהל החבילות ב־Installed.java עוברת דרך Context הציבורי. ב־ce702df נשמרו שתי הפתיחות ובדיקת החתימה. [VLC](https://github.com/grinvald-b/android-windows-engine/actions/runs/51391991650/job/158790641371) חזר עם exit 0 פעמיים ובדיקת android itself עברה ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51391991650/job/158790641231) ובשתי הפעלות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/51391991650/job/158790641620). אין בכך אימות ניגון או סגירה של QA-029 עד בדיקה חוזרת של Vinyl.
+
+- **QA Verification חוזר:** ב־[0fadce5, more4](https://github.com/grinvald-b/android-windows-engine/actions/runs/51406052358/job/158839268596) שתי הפתיחות הסתיימו ב־exit 1 במקום שתי הצלחות ב־ce702df. הפעם הקריסה בעת הצגת בקשת הרשאה. אין ראיה לחזרה של שגיאת קריאת החתימה.
+- **Repro:** להריץ VLC עם נתוני הרשאות נקיים עד Permissions.askNext ב־Permissions.java:261. הקריאה Installer.dialog(activity).show() נכשלת עם `InflateException: Binary XML file line #37 in android:layout/alert_dialog_button_bar_material: Error inflating class Button` ואז `IllegalArgumentException: The style on this component requires your app theme to be Theme.MaterialComponents (or a descendant).` אותו כשל ניפוח מופיע גם ב־[camera](https://github.com/grinvald-b/android-windows-engine/actions/runs/51406052358/job/158839268705) וב־[more2](https://github.com/grinvald-b/android-windows-engine/actions/runs/51406052358/job/158839268585). לבדוק אם LayoutInflater של הדיאלוג יורש Factory2 של האפליקציה. יש לאמת הצגה, אישור וסירוב עם ערכות Material ועם ערכת מערכת ולוודא שמירת הבחירה בפתיחה הבאה.
 
 ### [QA-031] תוצאה לא עקבית בבדיקת Go בעומס מקבילי
 - **Status:** `OPEN`
@@ -93,3 +96,9 @@
 - **Severity:** `HIGH`
 - **Repro (GPT):** להריץ את שורת com.termux ב־tests/hard_apps.txt בגרסה שלעיל, כולל פקודות echo, uname -m, stty size ופתיחה חוזרת. בשני יומני Windows התקבל PASS בלי הצגת תוצאת הפקודות. בשניהם דווחה אותה חבילה מרובת ABI, כך ששמות המשימות לבדם אינם מוכיחים שנבחרו ארכיטקטורות שונות.
 - **QA Verification (GPT):** פער כיסוי. יש לאמת מתוך פלט המסוף שורה בעברית, ארכיטקטורה בפועל ומידות מסוף חיוביות לפני שינוי גודל ואחריו. יש לוודא שבדיקת ביקורת עם פקודה שאינה קיימת אינה מקבלת PASS רק בזכות צילום. לא הוכח כשל במעטפת עצמה.
+
+### [QA-028] אימות חוזר של ציור WebView וטבלת המרקמים
+- **Severity:** `CRITICAL`
+- **Status:** `VERIFIED`
+- **Repro (GPT):** [phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51406052358/job/158839268628) ושתי הפעלות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/51406052358/job/158839268753) ב־0fadce5. בכל השלוש עברו web drawings ובדיקת 1,025 מרקמים ב־ES 2 ו־3.
+- **QA Verification (GPT):** ב־fc33835 ההעתקה ל־EGLImage משתמשת ב־blit. ב־6572e65 הטבלה גדלה דינמית ובדיקת הפיקסלים משתמשת ב־glReadPixels והשוואת תוכן. ב־84b183f ו־0fadce5 נוסף סנכרון EGL מעל ANGLE. מבחן הציור נשמר. QA-021 נפרד ועדיין לא אומת בגובה 120.
