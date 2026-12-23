@@ -581,6 +581,19 @@ std::string MemoryMaps() {
   return out;
 }
 
+uint64_t ModuleOf(uint64_t address) {
+  Lock lock(&g_lock);
+  auto it = Find(address);
+  if (it == g_map.end() || !it->second.file) return 0;
+  const std::string name = it->second.name;
+  for (int i = 0; i < 64; i++) {
+    if (it->second.name == name && it->second.offset == 0) return it->first;
+    if (it == g_map.begin()) break;
+    --it;
+  }
+  return 0;
+}
+
 std::string Describe(uint64_t address) {
   Lock lock(&g_lock);
   auto it = Find(address);

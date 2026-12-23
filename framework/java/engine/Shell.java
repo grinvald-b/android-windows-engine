@@ -48,6 +48,11 @@ final class Shell {
         }
     }
 
+    /** Writes to the log where each thread waits, also in native code. */
+    static void threads() {
+        send("threads");
+    }
+
     /** Whether an app is open in another process. */
     static boolean running(String name) {
         byte[] bytes = ("running\0" + name).getBytes(StandardCharsets.UTF_8);

@@ -395,6 +395,10 @@ class Shell : public File {
       g_crash = request;
       result = 0;
     }
+    if (request[0] == "threads") {
+      ShowThreads();
+      result = 0;
+    }
     if (request[0] == "crashed") {
       ShellCrashed();
       result = 0;

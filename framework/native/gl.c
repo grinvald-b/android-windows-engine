@@ -365,9 +365,27 @@ static void Pace(struct Surface* s) {
   s->next += frame;
 }
 
+// For tests: what ANGLE says against the app's use of OpenGL.
+static void Complaints(void) {
+  static atomic_int wanted = -1, said = 0;
+  if (wanted < 0) wanted = access("/data/system/gl_debug", F_OK) == 0;
+  if (!wanted || said > 40) return;
+  host.glEnable(0x92E0);  // GL_DEBUG_OUTPUT
+  char text[600];
+  GLenum source, type, severity;
+  GLuint id;
+  GLsizei length = 0;
+  while (said < 40 && host.glGetDebugMessageLogKHR(1, sizeof text, &source, &type, &id, &severity, &length, text) == 1) {
+    if (type != 0x824C && severity == 0x826B) continue;  // (only a remark)
+    LOGE("OpenGL: %s", text);
+    said++;
+  }
+}
+
 EXPORT EGLBoolean eglSwapBuffers(EGLDisplay d, EGLSurface surface) {
   struct Surface* s = surface;
   if (!s || s != t_draw) return Fail(EGL_BAD_SURFACE);
+  Complaints();
   if (!s->window) return EGL_TRUE;
   struct ANativeWindowBuffer* b = NULL;
   int fence = -1;
@@ -378,7 +396,7 @@ EXPORT EGLBoolean eglSwapBuffers(EGLDisplay d, EGLSurface surface) {
   }
   if (fence >= 0) close(fence);
   struct Buffer* to = window_calls.buffer(b->handle);
-  if (!to || (to->format != 1 && to->format != 2)) {
+  if (!to || (to->format != 1 && to->format != 2 && to->format != 4 && to->format != 0x2B)) {
     LOGE("a buffer in format %d", to ? to->format : -1);
     window_calls.cancelBuffer(s->window, b, -1);
     return Fail(EGL_BAD_NATIVE_WINDOW);
@@ -392,7 +410,27 @@ EXPORT EGLBoolean eglSwapBuffers(EGLDisplay d, EGLSurface surface) {
   const int width = s->width < (int)to->width ? s->width : (int)to->width;
   const int height = s->height < (int)to->height ? s->height : (int)to->height;
   if (width != (int)to->width || height != (int)to->height) memset(pixels, 0, to->size);
-  ReadInto(pixels, to->stride, width, height, 1);
+  if (to->format == 4) {  // 16 bits a dot
+    uint8_t* all = malloc(4l * width * height);
+    ReadInto(all, width, width, height, 1);
+    for (int y = 0; y < height; y++) {
+      const uint8_t* p = all + 4l * width * y;
+      uint16_t* out = (uint16_t*)pixels + (long)to->stride * y;
+      for (int x = 0; x < width; x++, p += 4) out[x] = (uint16_t)((p[0] >> 3) << 11 | (p[1] >> 2) << 5 | p[2] >> 3);
+    }
+    free(all);
+  } else {
+    ReadInto(pixels, to->stride, width, height, 1);
+    if (to->format == 0x2B) {  // 10 bits a colour
+      for (int y = 0; y < height; y++) {
+        uint32_t* p = (uint32_t*)pixels + (long)to->stride * y;
+        for (int x = 0; x < width; x++) {
+          const uint32_t v = p[x], r = v & 255, g = v >> 8 & 255, b = v >> 16 & 255;
+          p[x] = (r << 2 | r >> 6) | (g << 2 | g >> 6) << 10 | (b << 2 | b >> 6) << 20 | v >> 30 << 30;
+        }
+      }
+    }
+  }
   if (from != GL_BACK) host.glReadBuffer(from);
   if (bound) host.glBindFramebuffer(GL_READ_FRAMEBUFFER, bound);
   atomic_fetch_add(&to->written, 1);
@@ -451,7 +489,7 @@ EXPORT EGLBoolean eglGetConfigs(EGLDisplay d, EGLConfig* out, EGLint room, EGLin
 
 EXPORT EGLBoolean eglChooseConfig(EGLDisplay d, const EGLint* wanted, EGLConfig* out, EGLint room, EGLint* count) {
   EGLint keep[80];
-  int n = 0, visual = 0;
+  int n = 0, visual = 0, deep = 0;
   if (!count) return Fail(EGL_BAD_PARAMETER);
   for (const EGLint* a = wanted; a && *a != EGL_NONE && n < 76; a += 2) {
     EGLint value = a[1];
@@ -461,6 +499,7 @@ EXPORT EGLBoolean eglChooseConfig(EGLDisplay d, const EGLint* wanted, EGLConfig*
       visual = value == EGL_DONT_CARE ? 0 : value;
       continue;
     }
+    if (a[0] == EGL_RED_SIZE && value > 8) deep = 1;
     if (a[0] == EGL_SURFACE_TYPE && value != EGL_DONT_CARE) value = value & (EGL_WINDOW_BIT | EGL_PBUFFER_BIT) ? EGL_PBUFFER_BIT : 0;
     keep[n++] = a[0];
     keep[n++] = value;
@@ -472,7 +511,8 @@ EXPORT EGLBoolean eglChooseConfig(EGLDisplay d, const EGLint* wanted, EGLConfig*
   int kept = 0;
   for (int i = 0; i < found; i++) {
     EGLint id = 0;
-    if (visual && (!eglGetConfigAttrib(d, all[i], EGL_NATIVE_VISUAL_ID, &id) || id != visual)) continue;
+    if (!eglGetConfigAttrib(d, all[i], EGL_NATIVE_VISUAL_ID, &id)) continue;
+    if (visual ? id != visual : id > 4 && !deep) continue;  // (the deepest colours come first, and few want them)
     if (out && kept < room) out[kept] = all[i];
     kept++;
   }

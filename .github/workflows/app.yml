@@ -1,7 +1,7 @@
 name: app
 on:
   push:
-    paths: ['setup/**', 'framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/*.ps1', 'tests/*_apps.txt', 'tests/home.txt', 'tests/checks/**', 'home/**', 'compat/utf8.*', '.github/workflows/app.yml']
+    paths: ['setup/**', 'framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/*.ps1', 'tests/*_apps.txt', 'tests/home.txt', 'tests/checks/**', 'home/**', 'browser/**', 'compat/utf8.*', '.github/workflows/app.yml']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -101,6 +101,7 @@ jobs:
           cp root/data/hello.apk overlay/data/
           mkdir -p overlay/system/app && cp -r root/system/app/engine.{home,browser} overlay/system/app/
           bash tests/app/build.sh overlay/data/checks.apk tests/checks
+          bash tests/make_installs.sh overlay/data/installs
       - uses: actions/upload-artifact@v7
         with: {name: overlay, path: overlay, retention-days: 1}
       - name: Run
@@ -136,7 +137,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [apps, phone, window, browser, home, more1, more2, more3, more4, more5, more6, chats]
+        what: [apps, phone, window, browser, install, home, more1, more2, more3, more4, more5, more6, chats]
     env:
       MSYS_NO_PATHCONV: 1
       MSYS2_ARG_CONV_EXCL: '*'
@@ -194,6 +195,7 @@ jobs:
               }
             }
             'browser' { ./tests/browser.ps1 @run pictures/browser; $bad += $LASTEXITCODE }
+            'install' { ./tests/install.ps1 @run; $bad += $LASTEXITCODE }
             'home' {
               Get-Content tests/home.txt | Where-Object { $_ -like 'engine.*' } | Out-File home.txt
               ./tests/more.ps1 @run home.txt more pictures/home -Lines 120; $bad += $LASTEXITCODE

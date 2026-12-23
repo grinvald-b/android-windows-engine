@@ -7,7 +7,8 @@
 param([string]$Exe, [string]$Root, [string]$List, [string]$Apks, [string]$Out, [string]$Part = '1/1', [int]$Limit = 90, [int]$Lines = 45)
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $Exe = Resolve-Path $Exe; $Root = Resolve-Path $Root
-New-Item -ItemType Directory -Force $Out, $Apks, "$Root/data/apps" | Out-Null
+New-Item -ItemType Directory -Force $Out, $Apks, "$Root/data/apps", "$Root/data/system" | Out-Null
+New-Item -ItemType File -Force "$Root/data/system/gl_debug" | Out-Null  # (complaints of OpenGL go to the log)
 $boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
 $which, $of = $Part -split '/' | ForEach-Object { [int]$_ }
 $at = 0

@@ -52,7 +52,10 @@ final class Watch extends Thread {
             if (one.getKey() == main || one.getKey() == Thread.currentThread() || name.endsWith("Daemon")) continue;
             add(all, one.getKey(), one.getValue());
         }
-        if (Main.sVerbose) System.err.print(all);
+        if (Main.sVerbose) {
+            System.err.print(all);
+            Shell.threads();
+        }
         try (PrintStream out = new PrintStream("/data/system/last_hang.txt", "UTF-8")) {
             out.print(all);
         } catch (Exception e) {

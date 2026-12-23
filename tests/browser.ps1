@@ -86,7 +86,7 @@ try {
   "the page is $height of $($picture.Height) high"
   function Press([int]$n) { Click $w $middle ($top + [int]($height * (0.2 * $n + 0.1))) }
 
-  $folder = New-Item -ItemType Directory -Force "$env:TEMP/תיקייה של קבצים"
+  $folder = New-Item -ItemType Directory -Force "$(if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP })/תיקייה של קבצים"
   [IO.File]::WriteAllText("$folder/קובץ שלי.txt", 'תוכן מ־Windows')
   Press 0
   $dialog = Wait-Window '#32770' 15
@@ -95,8 +95,10 @@ try {
     Start-Sleep -Milliseconds 1200; [void][W]::SetForegroundWindow($dialog)
     $screen = [Drawing.Bitmap]::new([W]::Work().R, [W]::Work().B)
     [Drawing.Graphics]::FromImage($screen).CopyFromScreen(0, 0, 0, 0, $screen.Size); Save $screen 'b2'
-    Send "$folder\קובץ שלי.txt"; Send '{ENTER}'
+    # (Some signs mean keys to SendKeys, as in RUNNER~1.)
+    Send ("$folder\קובץ שלי.txt" -replace '[+^%~(){}\[\]]', '{$&}'); Send '{ENTER}'
     $file = Wait-Said '^file'
+    if ([W]::FindWindow('#32770', $null) -ne [IntPtr]::Zero) { Send '{ESC}'; Send '{ESC}' }
     Check 'the page has the file' ($file -eq 'file קובץ שלי.txt תוכן מ־Windows') $file
   }
 

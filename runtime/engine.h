@@ -130,6 +130,7 @@ bool IsMapped(uint64_t address, uint64_t size);  // all of it
 std::string MemoryMaps();
 uint64_t SharedKey(uint64_t address);              // for futexes that are not private
 std::string Describe(uint64_t address);  // "libc.so+0x1234"
+uint64_t ModuleOf(uint64_t address);     // the start of the file that is mapped there, or 0
 // Memory for our own code within reach of a 32-bit jump.
 uint8_t* AllocateNear(uint64_t place, uint64_t size);
 
@@ -168,6 +169,7 @@ constexpr uint32_t SlotOffset(int slot) { return 0x1480 + 8 * slot; }
 
 // ---------------------------------------------------------------- signal.cc
 void SignalsInit();
+void ShowThreads();  // where each thread waits, for the log
 int64_t SigAction(int signal, uint64_t action, uint64_t old);
 int64_t SigReturn(Thread* t);
 // Sends a signal to a thread of this process.  info: 128 bytes or null.

@@ -22,6 +22,10 @@ final class Storage {
         }
     }
 
+    boolean isCeStorageUnlocked(int user) {
+        return true;
+    }
+
     StorageVolume[] getVolumeList(int user, String name, int flags) {
         return new StorageVolume[] {new StorageVolume("emulated;0", sShared, sShared, "Internal shared storage",
                 true, false, true, false, false, 0, UserHandle.of(0), (UUID) null, null, Environment.MEDIA_MOUNTED)};

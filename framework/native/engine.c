@@ -92,6 +92,7 @@ LAYER(Long, jlong, layerCreate, "create", "(IJ)J",
       (JNIEnv* env, jclass c, jobject session, jstring name, jint w, jint h, jint format, jint flags, jlong parent,
        jobject facts), flags, parent)
 LAYER(Void, void, layerOrder, "order", "(JI)V", (TX, jint z), s, z)
+LAYER(Void, void, layerBeside, "order", "(JJI)V", (TX, jlong beside, jint z), s, beside, z)
 LAYER(Void, void, layerPlace, "place", "(JFF)V", (TX, jfloat x, jfloat y), s, x, y)
 LAYER(Void, void, layerScale, "matrix", "(JFFFF)V", (TX, jfloat x, jfloat y), s, x, 0.0, 0.0, y)
 LAYER(Void, void, layerMatrix, "matrix", "(JFFFF)V", (TX, jfloat dsdx, jfloat dtdx, jfloat dtdy, jfloat dsdy),
@@ -430,12 +431,28 @@ static jint startProcess(JNIEnv* env, jobject self, jbyteArray program, jbyteArr
   return failed ? -1 : pid;
 }
 
+// A phone's player gets a question from another process: the parcel is then at its start, and the name
+// of the interface has been read.
+static jint (*g_invoke)(JNIEnv*, jobject, jobject, jobject);
+static jint playerInvoke(JNIEnv* env, jobject player, jobject question, jobject answer) {
+  jclass parcel = (*env)->GetObjectClass(env, question);
+  (*env)->CallVoidMethod(env, question, (*env)->GetMethodID(env, parcel, "setDataPosition", "(I)V"), 0);
+  (*env)->CallVoidMethod(env, question, (*env)->GetMethodID(env, parcel, "enforceInterface", "(Ljava/lang/String;)V"),
+                         (*env)->NewStringUTF(env, "android.media.IMediaPlayer"));
+  if ((*env)->ExceptionCheck(env)) return -22;
+  return g_invoke(env, player, question, answer);
+}
+
+JNIEXPORT void JNICALL Java_engine_Native_keepOriginal(JNIEnv* env, jclass c, jlong method) {
+  *(void**)&g_invoke = *(void**)(method + 16);
+}
+
 static const struct { const char* name; void* function; } kFunctions[] = {
 #define F(name) {#name, (void*)name}
-    F(Zero), F(One), F(FullKeyboard), F(First), F(NewId), F(Finalizer), F(layerCreate), F(layerOrder),
+    F(Zero), F(One), F(FullKeyboard), F(First), F(NewId), F(Finalizer), F(layerCreate), F(layerOrder), F(layerBeside),
     F(layerPlace), F(layerScale), F(layerMatrix), F(layerAlpha), F(layerFlags), F(layerWindowCrop), F(layerCrop),
     F(layerColor), F(layerParent), F(queueCreate), F(queueDestroy), F(queueSurface), F(queueUpdate), F(queueIsSame), F(queueChanges),
-    F(queueWindow), F(startProcess),
+    F(queueWindow), F(startProcess), F(playerInvoke),
     F(frameReceiver), F(scheduleFrame), F(latestFrame), F(inputReceiver), F(inputDisposed), F(frameObserver),
 };
 

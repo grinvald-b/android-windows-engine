@@ -126,6 +126,7 @@ final class Activities {
         final List<ResultInfo> results = new ArrayList<>();
         final List<ReferrerIntent> intents = new ArrayList<>();
         boolean finishing, stopped;
+        String title;          // that it gave itself, as a page in a browser does
     }
 
     static Activities sThis;
@@ -263,6 +264,13 @@ final class Activities {
         }
         // (From the menu of our browser.)
         if (intent.getBooleanExtra("engine.windows", false) && intent.getData() != null && Shell.web(intent.getData())) {
+            return ActivityManager.START_SUCCESS;
+        }
+        ComponentName part = intent.getComponent();
+        if (part != null && part.getPackageName().equals("android") && part.getClassName().startsWith("android.accounts.")) {
+            // The list of accounts that a phone has.
+            Pick.tell(Installer.hebrew() ? "אין במכשיר חשבון שמתאים לאפליקציה הזאת." : "There is no account for this app on this device.");
+            Main.post(() -> giveResult(caller, who, request, Activity.RESULT_CANCELED, null));
             return ActivityManager.START_SUCCESS;
         }
         ResolveInfo found = mPackages.first(Packages.ACTIVITY, intent, type, PackageManager.MATCH_DEFAULT_ONLY);
@@ -430,11 +438,19 @@ final class Activities {
         if (r != null) r.sizes = sizes;
     }
 
+    void setTaskDescription(IBinder token, ActivityManager.TaskDescription about) {
+        Record r = find(token);
+        if (r == null) return;
+        r.title = about == null ? null : about.getLabel();
+        if (r == top()) Main.post(() -> Desktop.title(r.title));
+    }
+
     /** The screens behind an opaque one stop. */
     void activityResumed(IBinder token, boolean splash) {
         Main.post(() -> {
             Record front = find(token);
             if (front == null || front != top()) return;
+            Desktop.title(front.title);
             Activity activity = activity(front);
             boolean see = activity == null || activity.getWindow() == null || activity.getWindow().isFloating()
                     || activity.getWindow().getWindowStyle().getBoolean(

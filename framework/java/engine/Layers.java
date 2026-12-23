@@ -23,6 +23,7 @@ import java.util.Map;
 final class Layers {
     private static final class Layer {
         long parent;
+        long beside;  // not 0: the order is counted among the layers of this one, not of its parent
         int order;
         float x, y, dsdx = 1, dtdx, dtdy, dsdy = 1, alpha = 1;
         float left, top, right = -1, bottom = -1;  // what is seen of it; empty: all
@@ -59,7 +60,16 @@ final class Layers {
     }
 
     static synchronized void order(long id, int order) {
-        layer(id).order = order;
+        Layer l = layer(id);
+        l.order = order;
+        l.beside = 0;
+    }
+
+    /** As the picture of a SurfaceView, which lies in its view but behind the whole window. */
+    static synchronized void order(long id, long beside, int order) {
+        Layer l = layer(id);
+        l.order = order;
+        l.beside = beside;
     }
 
     static synchronized void place(long id, float x, float y) {
@@ -210,29 +220,51 @@ final class Layers {
         return layer(id).front;
     }
 
+    private static void enter(Canvas canvas, Layer layer) {
+        canvas.translate(layer.x, layer.y);
+        if (layer.dsdx != 1 || layer.dtdx != 0 || layer.dtdy != 0 || layer.dsdy != 1) {
+            Matrix matrix = new Matrix();
+            matrix.setValues(new float[] {layer.dsdx, layer.dtdx, 0, layer.dtdy, layer.dsdy, 0, 0, 0, 1});
+            canvas.concat(matrix);
+        }
+        if (layer.right > layer.left && layer.bottom > layer.top) {
+            canvas.clipRect(layer.left, layer.top, layer.right, layer.bottom);
+        }
+    }
+
+    /** Draws a layer that lies on `id`, but may belong to another layer in it, whose place then counts. */
+    private static void drawInside(Canvas canvas, long id, Map.Entry<Long, Layer> one) {
+        List<Layer> between = new ArrayList<>();
+        for (long at = one.getValue().parent; at != id && between.size() < 32; ) {
+            Layer layer = sLayers.get(at);
+            if (layer == null) {
+                between.clear();
+                break;
+            }
+            if (layer.hidden || layer.alpha <= 0) return;
+            between.add(0, layer);
+            at = layer.parent;
+        }
+        int state = canvas.save();
+        for (Layer layer : between) enter(canvas, layer);
+        draw(canvas, one.getKey(), false);
+        canvas.restoreToCount(state);
+    }
+
     /** Draws a layer and those that belong to it.  With the lock of this class. */
     static void draw(Canvas canvas, long id, boolean root) {
         Layer layer = sLayers.get(id);
         if (layer == null || !root && (layer.hidden || layer.alpha <= 0)) return;
         int state = canvas.save();
-        if (!root) {
-            canvas.translate(layer.x, layer.y);
-            if (layer.dsdx != 1 || layer.dtdx != 0 || layer.dtdy != 0 || layer.dsdy != 1) {
-                Matrix matrix = new Matrix();
-                matrix.setValues(new float[] {layer.dsdx, layer.dtdx, 0, layer.dtdy, layer.dsdy, 0, 0, 0, 1});
-                canvas.concat(matrix);
-            }
-            if (layer.right > layer.left && layer.bottom > layer.top) {
-                canvas.clipRect(layer.left, layer.top, layer.right, layer.bottom);
-            }
-        }
+        if (!root) enter(canvas, layer);
         List<Map.Entry<Long, Layer>> inside = new ArrayList<>();
         for (Map.Entry<Long, Layer> other : sLayers.entrySet()) {
-            if (other.getValue().parent == id) inside.add(other);
+            Layer l = other.getValue();
+            if ((l.beside != 0 && sLayers.containsKey(l.beside) ? l.beside : l.parent) == id) inside.add(other);
         }
         inside.sort((a, b) -> a.getValue().order != b.getValue().order
                 ? Integer.compare(a.getValue().order, b.getValue().order) : Long.compare(a.getKey(), b.getKey()));
-        for (Map.Entry<Long, Layer> other : inside) if (other.getValue().order < 0) draw(canvas, other.getKey(), false);
+        for (Map.Entry<Long, Layer> other : inside) if (other.getValue().order < 0) drawInside(canvas, id, other);
         int alpha = (int) (Math.min(1, layer.alpha) * 255);
         if (layer.color != null && layer.color.length >= 3 && layer.color[0] >= 0) {
             canvas.drawColor(alpha << 24 | (int) (layer.color[0] * 255) << 16 | (int) (layer.color[1] * 255) << 8
@@ -246,7 +278,7 @@ final class Layers {
             }
             canvas.drawBitmap(layer.front, 0, 0, paint);
         }
-        for (Map.Entry<Long, Layer> other : inside) if (other.getValue().order >= 0) draw(canvas, other.getKey(), false);
+        for (Map.Entry<Long, Layer> other : inside) if (other.getValue().order >= 0) drawInside(canvas, id, other);
         canvas.restoreToCount(state);
     }
 

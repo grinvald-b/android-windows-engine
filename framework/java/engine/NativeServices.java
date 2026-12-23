@@ -18,7 +18,8 @@ final class NativeServices extends android.os.IServiceManager.Stub {
             Buffers.NAME + "/default", new Buffers(),
             "media.audio_flinger", new Sound.Player(),
             "media.audio_policy", new Sound.Policy(),
-            "package_native", new Features()));
+            "package_native", new Features(),
+            "permission_checker", new Checker()));
 
     /** What the codecs ask about this phone. */
     private static final class Features extends android.content.pm.IPackageManagerNative.Stub {
@@ -92,6 +93,21 @@ final class NativeServices extends android.os.IServiceManager.Stub {
 
         private static String app() {
             return android.app.ActivityThread.currentPackageName();
+        }
+    }
+
+    /** Before a recording: whether the person allowed it. */
+    private static final class Checker extends android.permission.IPermissionChecker.Stub {
+        @Override public int checkPermission(String right, android.content.AttributionSourceState who, String why,
+                boolean deliver, boolean start, boolean from, int operation) {
+            android.app.Application app = android.app.ActivityThread.currentApplication();
+            return app != null && app.checkSelfPermission(right) == 0 ? 0 : 2;  // granted, or denied
+        }
+
+        @Override public void finishDataDelivery(int operation, android.content.AttributionSourceState who, boolean from) {}
+
+        @Override public int checkOp(int operation, android.content.AttributionSourceState who, String why, boolean deliver, boolean start) {
+            return 0;
         }
     }
 

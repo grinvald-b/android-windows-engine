@@ -46,7 +46,8 @@ final class Hooks {
         Native.replaceAll(android.view.SurfaceControl.class, Map.ofEntries(
                 Map.entry("nativeCreate", "layerCreate"), Map.entry("nativeCopyFromSurfaceControl", "First"),
                 Map.entry("nativeMirrorSurface", "NewId"), Map.entry("nativeCreateTransaction", "NewId"),
-                Map.entry("nativeSetLayer", "layerOrder"), Map.entry("nativeSetPosition", "layerPlace"),
+                Map.entry("nativeSetLayer", "layerOrder"), Map.entry("nativeSetRelativeLayer", "layerBeside"),
+                Map.entry("nativeSetPosition", "layerPlace"),
                 Map.entry("nativeSetScale", "layerScale"), Map.entry("nativeSetMatrix", "layerMatrix"),
                 Map.entry("nativeSetAlpha", "layerAlpha"), Map.entry("nativeSetFlags", "layerFlags"),
                 Map.entry("nativeSetWindowCrop", "layerWindowCrop"), Map.entry("nativeSetCrop", "layerCrop"),

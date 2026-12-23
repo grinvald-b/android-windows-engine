@@ -30,6 +30,17 @@ final class Players {
         }
     }
 
+    /** MediaPlayer sends some questions as a parcel, which here comes to the player unread. */
+    private static void questions() {
+        try {
+            Class<?> player = Class.forName("android.media.MediaPlayer");
+            Native.keepOriginal(Native.method(player, "native_invoke", android.os.Parcel.class, android.os.Parcel.class));
+            Native.replaceSome(player, java.util.Map.of("native_invoke", "playerInvoke"));
+        } catch (ClassNotFoundException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     static boolean known(String name) {
         return program(name) != null;
     }
@@ -40,6 +51,7 @@ final class Players {
         if (program == null) return null;
         synchronized (sStarted) {
             if (sStarted.add(name)) {
+                if (name.equals("media.player")) questions();
                 Thread thread = new Thread(() -> {
                     if (program[0] == null) {
                         IBinder made = Native.extractors();

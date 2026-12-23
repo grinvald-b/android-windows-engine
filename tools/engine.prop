@@ -32,6 +32,8 @@ ro.hwui.use_vulkan=false
 # Sound and video files are read and decoded by Android's own software, in the app's process.
 ro.vendor.api_level=202404
 hwservicemanager.disabled=true
+# Apps that look for a camera would otherwise wait for its service, for ever.
+config.disable_cameraservice=true
 media.c2.hal.selection=aidl
 media.stagefright.extractremote=true
 debug.stagefright.c2-poolmask=786432

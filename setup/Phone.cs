@@ -115,7 +115,7 @@ namespace Engine.Setup {
           var top = "/apex/" + name;
           Copy(disk, disk.Root, top, p =>
               InFolders(p, top + "/lost+found", top + "/priv-app", top + "/app", top + "/lib")
-              || p.EndsWith(".odex") || p.EndsWith(".vdex") || p.EndsWith(".art") || p.EndsWith(".oat"));
+              || p != top && (p.EndsWith(".odex") || p.EndsWith(".vdex") || p.EndsWith(".art") || p.EndsWith(".oat")));
         }
         return name;
       }

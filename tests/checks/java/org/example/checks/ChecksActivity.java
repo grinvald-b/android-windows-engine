@@ -132,6 +132,19 @@ public final class ChecksActivity extends Activity {
         });
     }
 
+    /** The engine writes to the log where every thread waits. */
+    private void threads() {
+        if (mTold) return;
+        mTold = true;
+        try (java.io.FileOutputStream shell = new java.io.FileOutputStream("/dev/engine/shell")) {
+            shell.write("threads".getBytes());
+        } catch (java.io.IOException e) {
+            System.out.println("no threads: " + e);
+        }
+    }
+
+    private boolean mTold;
+
     private void check(String only, String name, Check check) {
         if (only != null && !Arrays.asList(only.split(",")).contains(name)) return;
         long start = SystemClock.uptimeMillis();
@@ -154,6 +167,7 @@ public final class ChecksActivity extends Activity {
             Exception e = new Exception("still at it after 30 s");
             e.setStackTrace(t.getStackTrace());
             wrong.set(e);
+            threads();
         }
         long took = SystemClock.uptimeMillis() - start;
         if (wrong.get() == null) {
@@ -959,7 +973,7 @@ public final class ChecksActivity extends Activity {
             return b.getPixel(3, web.getHeight() - 3);
         });
         must(Color.green(color) > 150 && Color.red(color) < 60, "drawn as " + Integer.toHexString(color));
-        return web.getSettings().getUserAgentString();
+        return onScreen(() -> web.getSettings().getUserAgentString());
     }
 
     private String vibration() {

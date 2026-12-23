@@ -58,6 +58,19 @@ final class Native {
     /** Changes a method of a few instructions.  False: it is not as expected. */
     private static native boolean patch(long method, short[] before, short[] after);
 
+    private static native void keepOriginal(long method);
+
+    /** The code of MediaPlayer.native_invoke, which playerInvoke needs. */
+    static void keepOriginal(Method method) {
+        try {
+            Field pointer = java.lang.reflect.Executable.class.getDeclaredField("artMethod");
+            pointer.setAccessible(true);
+            keepOriginal(pointer.getLong(method));
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     static void patch(Method method, short[] before, short[] after) {
         try {
             Field pointer = java.lang.reflect.Executable.class.getDeclaredField("artMethod");

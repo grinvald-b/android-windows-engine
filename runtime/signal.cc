@@ -46,10 +46,74 @@ uint64_t Bit(int signal) { return 1ull << (signal - 1); }
 
 bool IgnoredByDefault(int signal) { return signal == 17 || signal == 18 || signal == 23 || signal == 28; }
 
+// The name of the function there, from the list that a library has for others.
+std::string Symbol(uint64_t address) {
+  const uint64_t base = ModuleOf(address);
+  uint8_t header[64];
+  if (base == 0 || !ReadGuest(base, &header) || memcmp(header, "\177ELF\2", 5) != 0) return "";
+  uint64_t parts, names = 0, symbols = 0, hash = 0, names_size = 0;
+  uint16_t count;
+  memcpy(&parts, header + 32, 8);
+  memcpy(&count, header + 56, 2);
+  for (int i = 0; i < count && i < 32; i++) {
+    uint64_t part[7];
+    if (!ReadGuest(base + parts + 56 * i, &part)) return "";
+    if (static_cast<uint32_t>(part[0]) != 2) continue;  // PT_DYNAMIC
+    for (uint64_t at = base + part[2];; at += 16) {
+      uint64_t entry[2];
+      if (!ReadGuest(at, &entry) || entry[0] == 0) break;
+      if (entry[0] == 5) names = base + entry[1];
+      if (entry[0] == 6) symbols = base + entry[1];
+      if (entry[0] == 10) names_size = entry[1];
+      if (entry[0] == 0x6ffffef5) hash = base + entry[1];
+    }
+  }
+  uint32_t table[4];  // buckets, first symbol, words of the filter, shift
+  if (!names || !symbols || !hash || !ReadGuest(hash, &table)) return "";
+  const uint64_t buckets = hash + 16 + 8ull * table[2], chains = buckets + 4ull * table[0];
+  if (!Usable(buckets, 4ull * table[0], kProtRead)) return "";
+  uint32_t last = 0;
+  for (uint32_t i = 0; i < table[0]; i++) last = std::max(last, reinterpret_cast<uint32_t*>(buckets)[i]);
+  if (last < table[1]) return "";
+  for (uint32_t link = 0; !(link & 1); last++) {
+    if (!ReadGuest(chains + 4ull * (last - table[1]), &link)) return "";
+  }
+  struct Entry {
+    uint32_t name;
+    uint8_t info, other;
+    uint16_t section;
+    uint64_t value, size;
+  };
+  if (!Usable(symbols, 24ull * last, kProtRead) || !Usable(names, names_size, kProtRead)) return "";
+  const Entry* all = reinterpret_cast<const Entry*>(symbols);
+  const Entry* best = nullptr;
+  for (uint32_t i = table[1]; i < last; i++) {
+    if ((all[i].info & 15) != 2 || all[i].value > address - base) continue;
+    if (!best || all[i].value > best->value) best = all + i;
+  }
+  if (!best || best->name >= names_size) return "";
+  char text[200];
+  const uint64_t inside = address - base - best->value;
+  snprintf(text, sizeof text, " %s%.150s+%llx", inside < best->size ? "" : "after ",
+           reinterpret_cast<const char*>(names + best->name), inside);
+  return text;
+}
+
+void Stack(const Regs& r, int most) {
+  for (int i = 0, shown = 0; i < 1024 && shown < most; i++) {
+    uint64_t value;
+    if (!ReadGuest(r.rsp + 8 * i, &value)) break;
+    const std::string where = Describe(value);
+    if (where.find("(x)") == std::string::npos) continue;
+    Log("  stack+%x: %s%s", 8 * i, where.c_str(), Symbol(value).c_str());
+    shown++;
+  }
+}
+
 void Dump(Thread* t, int signal, uint64_t address) {
   const Regs& r = t->r;
   Log("thread %d (%s), signal %d, address %llx", t->tid, t->name, signal, address);
-  Log("rip %llx %s", r.rip, Describe(r.rip).c_str());
+  Log("rip %llx %s%s", r.rip, Describe(r.rip).c_str(), Symbol(r.rip).c_str());
   Log("rax %llx rbx %llx rcx %llx rdx %llx rsi %llx rdi %llx rbp %llx rsp %llx", r.rax, r.rbx,
       r.rcx, r.rdx, r.rsi, r.rdi, r.rbp, r.rsp);
   Log("r8 %llx r9 %llx r10 %llx r11 %llx r12 %llx r13 %llx r14 %llx r15 %llx fs %llx gs %llx", r.r8,
@@ -64,16 +128,7 @@ void Dump(Thread* t, int signal, uint64_t address) {
     const Thread::Call& c = t->calls[i % 40];
     Log("  call %lld(%llx, %llx, %llx, %llx) = %lld", c.number, c.words[0], c.words[1], c.words[2], c.words[3], c.result);
   }
-  int shown = 0;
-  for (int i = 0; i < 1024 && shown < 40; i++) {
-    uint64_t value;
-    if (!ReadGuest(r.rsp + 8 * i, &value)) break;
-    std::string where = Describe(value);
-    if (where.find("(x)") != std::string::npos) {
-      Log("  stack+%x: %s", 8 * i, where.c_str());
-      shown++;
-    }
-  }
+  Stack(r, 40);
 }
 
 [[noreturn]] void Fatal(Thread* t, int signal, uint64_t address) {
@@ -271,6 +326,17 @@ extern "C" EXCEPTION_DISPOSITION GateFault(EXCEPTION_RECORD* x, void*, CONTEXT* 
   EXCEPTION_POINTERS e = {x, c};
   Unhandled(&e);
   return ExceptionContinueSearch;
+}
+
+void ShowThreads() {
+  for (int tid : ThreadIds()) {
+    Thread* t = FindThread(tid);
+    if (t == nullptr) continue;
+    const Thread::Call& c = t->calls[(t->call_count + 39) % 40];
+    Log("thread %d (%s), at %s, last call %lld(%llx, %llx, %llx) = %lld", tid, t->name, Describe(t->r.rip).c_str(),
+        c.number, c.words[0], c.words[1], c.words[2], c.result);
+    Stack(t->r, 24);
+  }
 }
 
 void SignalsInit() {

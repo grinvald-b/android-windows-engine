@@ -39,7 +39,9 @@ try {
   }
 
   [void][W]::SetForegroundWindow($w)
-  Click $w 200 177; $picture = Wait-Quiet $w; Save $picture 'w2'
+  Click $w 200 177; Start-Sleep -Milliseconds 300
+  $c = [W]::Client($w); [W]::Move($c.L + 200, $c.B - 20)  # (a button under the mouse has another colour)
+  Start-Sleep -Milliseconds 700; $picture = Wait-Quiet $w; Save $picture 'w2'
   $want = [Drawing.Bitmap]::new("$Steps/2.png")
   if ($picture.Height -eq $want.Height) { $far = Get-Far $picture $want; Check 'a click counts' ($far -lt 8) ('{0:n1} of 1000 pixels are others' -f $far)
     if ($far -ge 8) { $want.Save("$Out/w2-expected.png"); Show 'w2'; Show 'w2-expected' } }

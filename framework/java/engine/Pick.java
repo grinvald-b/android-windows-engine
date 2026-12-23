@@ -292,7 +292,7 @@ final class Pick {
         return Installer.hebrew();
     }
 
-    private static void tell(String words) {
+    static void tell(String words) {
         Main.post(() -> {
             Activity front = Activities.front();
             if (front != null && !front.isFinishing()) new AlertDialog.Builder(front).setMessage(words)

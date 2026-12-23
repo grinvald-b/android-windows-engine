@@ -276,6 +276,8 @@ public final class BrowserActivity extends Activity {
     }
 
     /** Shows the state of the tab. */
+    private String mShown;  // in the title of the window
+
     private void bar() {
         if (mTab == null) return;
         if (!mAddress.hasFocus()) address();
@@ -293,6 +295,11 @@ public final class BrowserActivity extends Activity {
         mCount.setText(String.valueOf(mTabs.size()));
         mCount.setContentDescription(getText(R.string.tabs) + ": " + mTabs.size());
         setTitle(mTab.title == null || mTab.url == null ? getText(R.string.browser) : mTab.title);
+        String now = mTab.url == null ? null : mTab.title;
+        if (!java.util.Objects.equals(now, mShown)) {
+            mShown = now;
+            setTaskDescription(new android.app.ActivityManager.TaskDescription(now));
+        }
         if (wide()) strip();
     }
 

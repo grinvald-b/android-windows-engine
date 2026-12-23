@@ -31,6 +31,7 @@ final class Desktop {
     private static FileDescriptor sWindow;
     private static ByteBuffer sOut;
     private static boolean sNamed;
+    private static String sTitle, sApp;  // what the window has now, and the name of the app
     private static int sWidth, sHeight, sDensity;
     private static final Runnable sResize = () -> Activities.sThis.resize(sWidth, sHeight, sDensity);
 
@@ -131,6 +132,16 @@ final class Desktop {
         send();
     }
 
+    /** The title of the window: the one of the screen, or else the app's name. */
+    static void title(String words) {
+        sTitle = words;
+        if (sWindow == null || sApp == null) return;
+        String all = words == null || words.isBlank() || words.equals(sApp) ? sApp : words.strip() + " \u2013 " + sApp;
+        byte[] title = all.getBytes(StandardCharsets.UTF_8);
+        message(TITLE, 0, 0, title.length).put(title);
+        send();
+    }
+
     /** The app's name and picture, for the title and the task bar. */
     private static void name() {
         Application app = ActivityThread.currentApplication();
@@ -139,9 +150,8 @@ final class Desktop {
         PackageManager packages = app.getPackageManager();
         ApplicationInfo info = app.getApplicationInfo();
         Shell.nameForCrash(info.packageName, info.loadLabel(packages).toString());
-        byte[] title = info.loadLabel(packages).toString().getBytes(StandardCharsets.UTF_8);
-        message(TITLE, 0, 0, title.length).put(title);
-        send();
+        sApp = info.loadLabel(packages).toString();
+        title(sTitle);
         Drawable icon = info.loadIcon(packages);
         if (icon == null) return;
         for (int size : new int[] {32, 256}) {
