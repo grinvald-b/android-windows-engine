@@ -44,7 +44,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: android
-          key: android-${{ hashFiles('tools/**', 'tests/**', 'runtime/x86.*', '.github/workflows/runtime.yml') }}
+          key: android-${{ hashFiles('tools/**', 'tests/**', 'runtime/x86.*', 'runtime/made.*', '.github/workflows/runtime.yml') }}
           enableCrossOsArchive: true
           lookup-only: true
       - uses: actions/cache@v6

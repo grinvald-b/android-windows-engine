@@ -206,7 +206,8 @@ bool ReadString(uint64_t address, std::string* out);
 // fs: also those that use fs, which work without it, though more slowly.
 // readable: for code that the program made itself, of which nobody says where instructions
 // begin and what are numbers: from where on it can be read.
-void PatchCode(uint8_t* code, uint64_t size, bool fs = false, const uint8_t* readable = nullptr);
+// (Of code that the program made: from where to where it can be read around it.)
+void PatchCode(uint8_t* code, uint64_t size, bool fs = false, const uint8_t* readable = nullptr, const uint8_t* end = nullptr);
 extern bool g_uses_gs;  // the program has given a thread a base for gs
 // The same for a part of a file that starts at `offset` there.  A small library
 // has its names and its code in one part; its section list tells them apart.

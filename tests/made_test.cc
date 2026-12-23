@@ -1,0 +1,62 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+//
+// Finds the system calls in much code of the kind that made.c runs, a page or two at a time as
+// the engine does, and changes them as it would.  Every one has to be found, and nothing else.
+#include "../runtime/made.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/mman.h>
+
+#include <algorithm>
+#include <set>
+
+#include "made_code.h"
+
+int main(int, char** argv) {
+  code = static_cast<unsigned char*>(mmap(nullptr, kSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
+  long functions = 0, calls = 0, missed = 0, wrong = 0;
+  for (int round = 0; round < atoi(argv[1]); round++) {
+    MakeAll();
+    std::set<uint32_t> real, found, none;
+    for (int i = 0; i < made; i++) {
+      if (all[i].syscall) real.insert(all[i].syscall);
+    }
+    // (The second time all are changed already, and nothing more may be.)
+    for (int page = 0, before = 0; page < kPages || !before; ) {
+      if (page == kPages) page = 0, before = 1;
+      const std::set<uint32_t>& expected = before ? none : real;
+      const int pages = std::min<int>(kPages - page, 1 + Random() % 2);
+      uint8_t *from = code + page * 4096, *last = from + pages * 4096;
+      ForEachSyscall(page ? from - 64 : from, from, last, page + pages < kPages ? last + 16 : last, [&](uint8_t* p, uint8_t* mov) {
+        const uint32_t at = static_cast<uint32_t>(p - code);
+        found.insert(at);
+        if (!expected.count(at) && wrong++ < 10) {
+          printf("wrong at %x, in %d:", at, page);
+          for (const uint8_t* b = std::max(code, p - 24); b < p + 12; b++) printf(b == p ? " [%02x" : " %02x", *b);
+          printf("\n");
+        }
+        if (last - p < 2) *p = 0xF4;
+        else p[0] = 0x0F, p[1] = 0x0B;
+        if (mov) {
+          const uint32_t distance = static_cast<uint32_t>(Random() & 0x7FFFFFF);
+          *mov = 0xE9;
+          memcpy(mov + 1, &distance, 4);
+          memset(mov + 5, 0x90, p - mov - 5);
+        }
+      });
+      page += pages;
+    }
+    for (uint32_t at : real) {
+      if (found.count(at) || missed++ >= 10) continue;
+      printf("missed at %x:", at);
+      for (const uint8_t* b = std::max(code, code + at - 24); b < code + at + 12; b++) printf(b == code + at ? " [%02x" : " %02x", *b);
+      printf("\n");
+    }
+    functions += made;
+    calls += static_cast<long>(real.size());
+  }
+  printf("made code: %ld functions with %ld system calls: %ld missed, %ld wrong\n", functions, calls, missed, wrong);
+  return missed || wrong;
+}

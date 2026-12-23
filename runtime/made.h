@@ -1,0 +1,40 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+//
+// Which bytes are instructions, in code that comes from no file.
+
+#pragma once
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+#include "x86.h"
+
+// What stands between functions, and does nothing.
+bool IsFiller(const Insn& in);
+
+// In code that the program made itself there are numbers too, in instructions and between them,
+// and what it changed may begin in the middle of an instruction.  Read from a wrong place, a
+// part of an address looks like a system call, and a change would make it another address.
+// But who begins at a wrong place soon comes to the right ones: an instruction begins at p if
+// most of those who start a little before it come there.
+struct Way {
+  bool good;           // to p
+  const uint8_t* rax;  // on it: where rax was set, since the last place that the code does not go on after; or null
+};
+Way WayTo(const uint8_t* readable, const uint8_t* p, const uint8_t* end);
+
+// Whether 0F 05 at p is a system call.  "Direct": mov eax, number is just before it.
+bool IsSyscall(const uint8_t* readable, const uint8_t* p, const uint8_t* end, bool* direct);
+
+// Calls f(p, mov) for each system call that begins in code-last, where mov is that of its number just before it, or
+// null.  f may change both.  What is around it can be read, from "readable" to "end".
+template <typename F>
+void ForEachSyscall(const uint8_t* readable, uint8_t* code, uint8_t* last, const uint8_t* end, F f) {
+  for (uint8_t* p = code; p < last && (p = static_cast<uint8_t*>(memchr(p, 0x0F, last - p))) != nullptr; p++) {
+    bool direct = false;
+    if (end - p < 2 || p[1] != 0x05 || !IsSyscall(readable, p, end, &direct)) continue;
+    uint8_t* mov = direct ? p - (p[-5] == 0xB8 ? 5 : 7) : nullptr;
+    f(p, mov >= code ? mov : nullptr);
+  }
+}

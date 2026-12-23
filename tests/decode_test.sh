@@ -6,8 +6,10 @@
 set -euo pipefail
 here=$(dirname "$(realpath "$0")"); root=$(realpath "$1"); work=$(mktemp -d); cd "$work"
 g++ -O2 -o decode_test "$here/decode_test.cc" "$here/../runtime/x86.cc"
-objdump=$(ls -d "$ANDROID_HOME"/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objdump | tail -1)
+g++ -O2 -Wall -Wextra -Wno-unused-function -o made_test "$here/made_test.cc" "$here/../runtime/made.cc" "$here/../runtime/x86.cc"
 failed=0
+./made_test 300 || failed=1
+objdump=$(ls -d "$ANDROID_HOME"/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objdump | tail -1)
 for f in art/lib64/lib{art,c++,openjdk}.so runtime/lib64/bionic/lib{c,m}.so runtime/bin/linker64 \
          conscrypt/lib64/libcrypto.so i18n/lib64/libicui18n.so; do
   ./decode_test "$root/apex/com.android.$f" | sort > ours
