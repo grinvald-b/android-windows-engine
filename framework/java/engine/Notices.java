@@ -9,10 +9,12 @@ import android.app.ITransientNotificationCallback;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationChannelGroup;
+import android.app.PendingIntent;
 import android.content.pm.ParceledListSlice;
 import android.graphics.PixelFormat;
 import android.os.Binder;
 import android.os.IBinder;
+import android.service.notification.StatusBarNotification;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
@@ -20,18 +22,91 @@ import android.widget.ToastPresenter;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /** INotificationManager: notifications, and the short messages called toasts. */
 final class Notices {
-    // TODO: show them in Windows.
-    private static final Map<String, Notification> sNotices = new LinkedHashMap<>();
-    private final Map<String, NotificationChannel> mChannels = new LinkedHashMap<>();
-    private final Map<String, NotificationChannelGroup> mGroups = new LinkedHashMap<>();
+    private static final class Shown {
+        final String tag;
+        final int id, number;
+        final long time = System.currentTimeMillis();
+        Notification notice;
 
+        Shown(String tag, int id, int number) {
+            this.tag = tag;
+            this.id = id;
+            this.number = number;
+        }
+    }
+
+    private static final Map<String, Shown> sNotices = new LinkedHashMap<>();
+    private static final Map<String, NotificationChannel> sChannels = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, NotificationChannelGroup> mGroups = new java.util.concurrent.ConcurrentHashMap<>();
+    private static int sLast;
+
+    /** Next to the clock of Windows, which also shows it for some seconds if it is a new one. */
     static synchronized void post(String tag, int id, Notification notice) {
-        sNotices.put(tag + '|' + id, notice);
-        Main.step("notification " + notice.extras.getCharSequence(Notification.EXTRA_TITLE));
+        String key = tag + '|' + id;
+        Shown shown = sNotices.get(key);
+        boolean known = shown != null;
+        if (!known) sNotices.put(key, shown = new Shown(tag, id, ++sLast));
+        shown.notice = notice;
+        String title = text(notice, Notification.EXTRA_TITLE), text = text(notice, Notification.EXTRA_TEXT);
+        Object[] messages = (Object[]) notice.extras.getParcelableArray(Notification.EXTRA_MESSAGES);
+        if (messages != null && messages.length > 0) {
+            CharSequence last = ((android.os.Bundle) messages[messages.length - 1]).getCharSequence("text");
+            if (last != null) text = last.toString();
+        }
+        if (text.isEmpty()) text = text(notice, Notification.EXTRA_BIG_TEXT);
+        Main.step("notification " + title);
+        NotificationChannel channel = sChannels.get(String.valueOf(notice.getChannelId()));
+        boolean quiet = channel != null && channel.getImportance() < 3  // less than "default": without a sound
+                || known && (notice.flags & (Notification.FLAG_ONLY_ALERT_ONCE | Notification.FLAG_ONGOING_EVENT
+                        | Notification.FLAG_FOREGROUND_SERVICE)) != 0
+                || (notice.flags & Notification.FLAG_GROUP_SUMMARY) != 0 && notice.getGroup() != null;
+        if (channel != null && channel.getImportance() == 0) return;
+        StringBuilder words = new StringBuilder(title.replace('\0', ' ')).append('\0').append(text.replace('\0', ' '));
+        if (notice.actions != null) {
+            for (Notification.Action action : notice.actions) {
+                words.append('\0').append(String.valueOf(action.title).replace('\0', ' '));
+            }
+        }
+        Desktop.post(shown.number, quiet ? 1 : 0, words.toString());
+    }
+
+    private static String text(Notification notice, String what) {
+        CharSequence text = notice.extras.getCharSequence(what);
+        return text == null ? "" : text.toString();
+    }
+
+    private static synchronized void remove(String key) {
+        Shown shown = sNotices.remove(key);
+        if (shown != null) Desktop.post(shown.number, 2, "");
+    }
+
+    /** The person chose a notification (-1), one of its buttons, or to clear them all (-2). */
+    static void chosen(int number, int what) {
+        List<Shown> chosen = new ArrayList<>();
+        synchronized (Notices.class) {
+            for (Shown shown : sNotices.values()) if (what == -2 || shown.number == number) chosen.add(shown);
+        }
+        for (Shown shown : chosen) {
+            Notification notice = shown.notice;
+            boolean stays = (notice.flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_NO_CLEAR
+                    | Notification.FLAG_FOREGROUND_SERVICE)) != 0;
+            PendingIntent intent = what == -1 ? notice.contentIntent : what == -2 ? notice.deleteIntent
+                    : what < notice.actions.length ? notice.actions[what].actionIntent : null;
+            if (what == -2 && stays) continue;
+            if (what == -2 || what == -1 && (notice.flags & Notification.FLAG_AUTO_CANCEL) != 0) {
+                remove(shown.tag + '|' + shown.id);
+            }
+            try {
+                if (intent != null) intent.send();
+            } catch (PendingIntent.CanceledException e) {
+                System.err.println("engine: an old notification");
+            }
+        }
     }
 
     void enqueueNotificationWithTag(String name, String caller, String tag, int id, Notification notice, int user) {
@@ -39,15 +114,26 @@ final class Notices {
     }
 
     void cancelNotificationWithTag(String name, String caller, String tag, int id, int user) {
-        synchronized (Notices.class) {
-            sNotices.remove(tag + '|' + id);
-        }
+        remove(tag + '|' + id);
     }
 
     void cancelAllNotifications(String name, int user) {
         synchronized (Notices.class) {
-            sNotices.clear();
+            for (String key : new ArrayList<>(sNotices.keySet())) {
+                if ((sNotices.get(key).notice.flags & Notification.FLAG_FOREGROUND_SERVICE) == 0) remove(key);
+            }
         }
+    }
+
+    ParceledListSlice getAppActiveNotifications(String name, int user) {
+        List<StatusBarNotification> all = new ArrayList<>();
+        synchronized (Notices.class) {
+            for (Shown shown : sNotices.values()) {
+                all.add(new StatusBarNotification(name, name, shown.id, shown.tag, android.os.Process.myUid(),
+                        android.os.Process.myPid(), shown.notice, android.os.Process.myUserHandle(), null, shown.time));
+            }
+        }
+        return new ParceledListSlice(all);
     }
 
     boolean areNotificationsEnabled(String name) {
@@ -62,40 +148,40 @@ final class Notices {
         return areNotificationsEnabled(name) ? 3 : 0;
     }
 
-    synchronized void createNotificationChannels(String name, ParceledListSlice list) {
+    void createNotificationChannels(String name, ParceledListSlice list) {
         for (Object channel : list.getList()) {
-            mChannels.putIfAbsent(((NotificationChannel) channel).getId(), (NotificationChannel) channel);
+            sChannels.putIfAbsent(((NotificationChannel) channel).getId(), (NotificationChannel) channel);
         }
     }
 
-    synchronized void createNotificationChannelGroups(String name, ParceledListSlice list) {
+    void createNotificationChannelGroups(String name, ParceledListSlice list) {
         for (Object group : list.getList()) {
             mGroups.put(((NotificationChannelGroup) group).getId(), (NotificationChannelGroup) group);
         }
     }
 
-    synchronized NotificationChannel getNotificationChannel(String caller, int user, String name, String id) {
-        return mChannels.get(id);
+    NotificationChannel getNotificationChannel(String caller, int user, String name, String id) {
+        return id == null ? null : sChannels.get(id);
     }
 
-    synchronized ParceledListSlice getNotificationChannels(String caller, String name, int user) {
-        return new ParceledListSlice(new ArrayList<>(mChannels.values()));
+    ParceledListSlice getNotificationChannels(String caller, String name, int user) {
+        return new ParceledListSlice(new ArrayList<>(sChannels.values()));
     }
 
-    synchronized NotificationChannelGroup getNotificationChannelGroup(String name, String id) {
-        return mGroups.get(id);
+    NotificationChannelGroup getNotificationChannelGroup(String name, String id) {
+        return id == null ? null : mGroups.get(id);
     }
 
-    synchronized ParceledListSlice getNotificationChannelGroups(String name) {
+    ParceledListSlice getNotificationChannelGroups(String name) {
         return new ParceledListSlice(new ArrayList<>(mGroups.values()));
     }
 
-    synchronized void deleteNotificationChannel(String name, String id) {
-        mChannels.remove(id);
+    void deleteNotificationChannel(String name, String id) {
+        if (id != null) sChannels.remove(id);
     }
 
-    synchronized void deleteNotificationChannelGroup(String name, String id) {
-        mGroups.remove(id);
+    void deleteNotificationChannelGroup(String name, String id) {
+        if (id != null) mGroups.remove(id);
     }
 
     // ---------------------------------------------------------------- toasts

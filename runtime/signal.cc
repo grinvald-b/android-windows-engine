@@ -78,6 +78,7 @@ void Dump(Thread* t, int signal, uint64_t address) {
 
 [[noreturn]] void Fatal(Thread* t, int signal, uint64_t address) {
   Dump(t, signal, address);
+  ShellCrashed();
   ExitAll(128 + signal);
 }
 
@@ -233,7 +234,41 @@ LONG CALLBACK OnException(EXCEPTION_POINTERS* e) {
 
 }  // namespace
 
-void SignalsInit() { AddVectoredExceptionHandler(1, OnException); }
+// Nobody handled it: a fault in a library of Windows, such as the driver of the graphics card.
+LONG WINAPI Unhandled(EXCEPTION_POINTERS* e) {
+  const EXCEPTION_RECORD* x = e->ExceptionRecord;
+  Log("error %lx outside the program, thread %lu, address %llx", x->ExceptionCode, GetCurrentThreadId(),
+      x->NumberParameters > 1 ? x->ExceptionInformation[1] : 0);
+  CONTEXT c = *e->ContextRecord;
+  for (int i = 0; i < 24 && c.Rip != 0; i++) {
+    HMODULE module = nullptr;
+    wchar_t name[MAX_PATH] = L"?";
+    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<const wchar_t*>(c.Rip), &module)) {
+      GetModuleFileNameW(module, name, MAX_PATH);
+    }
+    const wchar_t* last = wcsrchr(name, L'\\');
+    Log("  %ls+%llx", last ? last + 1 : name, c.Rip - reinterpret_cast<uint64_t>(module));
+    DWORD64 base, frame;
+    void* data;
+    if (RUNTIME_FUNCTION* f = RtlLookupFunctionEntry(c.Rip, &base, nullptr)) {
+      RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, c.Rip, f, &c, &data, &frame, nullptr);
+    } else {
+      uint64_t back = 0;
+      if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(c.Rsp), &back, 8, nullptr)) break;
+      c.Rip = back;
+      c.Rsp += 8;
+    }
+  }
+  ShellCrashed();
+  ExitAll(128 + kSigSegv);
+  return EXCEPTION_EXECUTE_HANDLER;
+}
+
+void SignalsInit() {
+  AddVectoredExceptionHandler(1, OnException);
+  SetUnhandledExceptionFilter(Unhandled);
+}
 
 int64_t SigAction(int signal, uint64_t action, uint64_t old) {
   if (signal < 1 || signal > 64) return -kEINVAL;

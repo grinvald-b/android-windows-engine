@@ -8,6 +8,8 @@
 //                         that window comes to the front and gets the intent
 //   running <package>        ENOENT if the app is not open
 //   web <address>             a page, a mail address or a page of the settings of Windows
+//   crash <package> <title> <text>   what to say if this process crashes
+//   crashed                  says it, and opens the app again if the person wants that
 // framework/java/engine/Shell.java is the other side.
 //
 // /dev/engine/clipboard: reading gives the text that Windows holds.  One write is a
@@ -99,17 +101,7 @@ int64_t OwnApp(const std::vector<std::string>& request) {
   return -kEEXIST;
 }
 
-int64_t OpenApp(const std::vector<std::string>& request) {
-  if (request.size() < 2) return -kEINVAL;
-  if (HANDLE memory = OpenFileMappingW(FILE_MAP_READ, FALSE, PlaceName(request[1]).c_str())) {
-    std::string intent;
-    for (const std::string& word : request) {
-      if (word.compare(0, 9, "--intent=") == 0) intent = word.substr(9);
-    }
-    const bool found = Forward(memory, intent);
-    CloseHandle(memory);
-    if (found) return 0;
-  }
+int64_t StartApp(const std::vector<std::string>& request) {
   int count;
   wchar_t** own = CommandLineToArgvW(GetCommandLineW(), &count);
   if (!own) return -kENOMEM;
@@ -142,6 +134,20 @@ int64_t OpenApp(const std::vector<std::string>& request) {
   return 0;
 }
 
+int64_t OpenApp(const std::vector<std::string>& request) {
+  if (request.size() < 2) return -kEINVAL;
+  if (HANDLE memory = OpenFileMappingW(FILE_MAP_READ, FALSE, PlaceName(request[1]).c_str())) {
+    std::string intent;
+    for (const std::string& word : request) {
+      if (word.compare(0, 9, "--intent=") == 0) intent = word.substr(9);
+    }
+    const bool found = Forward(memory, intent);
+    CloseHandle(memory);
+    if (found) return 0;
+  }
+  return StartApp(request);
+}
+
 int64_t OpenAddress(const std::string& address) {
   // Only what a web browser, a mail program or the settings of Windows open: never
   // a program or a file.
@@ -159,6 +165,8 @@ int64_t OpenAddress(const std::string& address) {
   info.nShow = SW_SHOWNORMAL;
   return ShellExecuteExW(&info) ? 0 : -kEINVAL;
 }
+
+std::vector<std::string> g_crash;
 
 class Shell : public File {
  public:
@@ -192,6 +200,15 @@ class Shell : public File {
       if (memory) CloseHandle(memory);
     }
     if (request[0] == "app") result = OpenApp(request);
+    if (request[0] == "crash" && request.size() == 4) {
+      Lock lock(&g_lock);
+      g_crash = request;
+      result = 0;
+    }
+    if (request[0] == "crashed") {
+      ShellCrashed();
+      result = 0;
+    }
     if (request[0] == "web" && request.size() == 2) result = OpenAddress(request[1]);
     return result < 0 ? result : static_cast<int64_t>(size);
   }
@@ -344,6 +361,32 @@ bool ShellAsked(const COPYDATASTRUCT* data) {
   Lock lock(&g_lock);
   g_asked.emplace_back(static_cast<const char*>(data->lpData), data->cbData);
   return true;
+}
+
+void ShellEnds() {
+  if (HWND window = g_window) {
+    NOTIFYICONDATAW tray = {};
+    tray.cbSize = sizeof tray;
+    tray.hWnd = window;
+    tray.uID = 1;
+    Shell_NotifyIconW(NIM_DELETE, &tray);
+  }
+}
+
+void ShellCrashed() {
+  std::vector<std::string> what;
+  if (!TryAcquireSRWLockExclusive(&g_lock)) return;  // the crash may be anywhere
+  what.swap(g_crash);  // once
+  ReleaseSRWLockExclusive(&g_lock);
+  if (what.empty() || !g_window) return;
+  ShellEnds();
+  const bool hebrew = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_HEBREW;
+  const int answer = MessageBoxW(nullptr, Wide(what[3]).c_str(), Wide(what[2]).c_str(),
+                                 MB_YESNO | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST |
+                                     (hebrew ? MB_RTLREADING | MB_RIGHT : 0));
+  if (answer != IDYES) return;
+  if (g_place) InterlockedExchange64(g_place, 0);  // this process is not the app any more
+  StartApp({"app", what[1]});
 }
 
 FileRef NewShell() { return std::make_shared<Shell>(); }

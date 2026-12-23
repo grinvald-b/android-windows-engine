@@ -9,6 +9,7 @@
 // The window has a thread of its own, so it can always be moved and closed,
 // even while the app is busy.
 #include <dwmapi.h>
+#include <shellapi.h>
 #include <windowsx.h>
 
 #include <algorithm>
@@ -18,8 +19,8 @@
 
 namespace {
 
-enum { kSize = 1, kTouch, kWheel, kKey, kText, kClose, kFocus, kOpen, kCopied };  // Event::kind
-enum { kPicture = 1, kTitle, kIcon, kMinimize };                  // Message::kind
+enum { kSize = 1, kTouch, kWheel, kKey, kText, kClose, kFocus, kOpen, kCopied, kNotice, kShown };  // Event::kind
+enum { kPicture = 1, kTitle, kIcon, kMinimize, kPost };                // Message::kind
 enum { kDown, kUp, kMove, kCancel };                              // MotionEvent.ACTION_*
 
 struct Event {
@@ -33,8 +34,17 @@ struct Message {
 };
 
 constexpr int kFirstWidth = 400, kFirstHeight = 720, kLeast = 200;  // for 96 dots per inch
-constexpr UINT kNewTitle = WM_APP, kNewIcon = WM_APP + 1;
+constexpr UINT kNewTitle = WM_APP, kNewIcon = WM_APP + 1, kNewNotice = WM_APP + 2, kTray = WM_APP + 3;
 constexpr UINT_PTR kCloseTimer = 1;
+
+// A notification of the app.  Message::width is its number; Message::height is one of kPost*;
+// the rest is the title, the text and the names of its buttons, with a zero byte between them.
+struct Notice {
+  int id, how;
+  std::vector<std::wstring> words;
+};
+enum { kPostLoud, kPostQuiet, kPostGone };   // quiet: only in the list, as when a download goes on
+enum { kNoticeOpened = -1, kNoticeClosed = -2 };  // Event::b; otherwise the number of a button
 
 class Window : public File {
  public:
@@ -94,6 +104,21 @@ class Window : public File {
       MultiByteToWideChar(CP_UTF8, 0, text, m.size, title, n);
       title[n] = 0;
       PostMessageW(window_, kNewTitle, 0, reinterpret_cast<LPARAM>(title));
+    } else if (m.kind == kPost) {
+      Notice* notice = new Notice{m.width, m.height, {L""}};
+      const char* text = reinterpret_cast<const char*>(rest);
+      const int n = MultiByteToWideChar(CP_UTF8, 0, text, m.size, nullptr, 0);
+      std::wstring all(n, 0);
+      MultiByteToWideChar(CP_UTF8, 0, text, m.size, all.data(), n);
+      for (wchar_t c : all) {
+        if (c) {
+          notice->words.back() += c;
+        } else {
+          notice->words.emplace_back();
+        }
+      }
+      notice->words.resize(std::max<size_t>(notice->words.size(), 2));
+      PostMessageW(window_, kNewNotice, 0, reinterpret_cast<LPARAM>(notice));
     } else if (m.kind == kMinimize) {
       ShowWindowAsync(window_, SW_MINIMIZE);
     } else {
@@ -301,6 +326,148 @@ class Window : public File {
     }
   }
 
+  // ---- notifications: a picture next to the clock, for as long as there are any
+
+  NOTIFYICONDATAW Tray() {
+    NOTIFYICONDATAW tray = {};
+    tray.cbSize = sizeof tray;
+    tray.hWnd = window_;
+    tray.uID = 1;
+    return tray;
+  }
+
+  static void Fit(wchar_t* to, size_t room, const std::wstring& from) {
+    size_t n = std::min(from.size(), room - 1);
+    if (n < from.size() && n > 1) {
+      if (from[n - 2] >= 0xD800 && from[n - 2] < 0xDC00) n--;  // not half a character
+      wmemcpy(to, from.data(), n - 1);
+      to[n - 1] = L'\u2026';
+    } else {
+      wmemcpy(to, from.data(), n);
+    }
+    to[n] = 0;
+  }
+
+  void ShowTray(const Notice* loud) {
+    NOTIFYICONDATAW tray = Tray();
+    if (notices_.empty()) {
+      if (in_tray_) Shell_NotifyIconW(NIM_DELETE, &tray);
+      in_tray_ = false;
+      return;
+    }
+    tray.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
+    tray.uCallbackMessage = kTray;
+    tray.hIcon = reinterpret_cast<HICON>(SendMessageW(window_, WM_GETICON, ICON_SMALL, 0));
+    if (!tray.hIcon) tray.hIcon = LoadIconW(nullptr, reinterpret_cast<LPCWSTR>(IDI_APPLICATION));
+    wchar_t title[128];
+    GetWindowTextW(window_, title, 128);
+    Fit(tray.szTip, 128, title);
+    if (!in_tray_) {
+      in_tray_ = Shell_NotifyIconW(NIM_ADD, &tray);
+      tray.uVersion = NOTIFYICON_VERSION_4;
+      if (in_tray_) Shell_NotifyIconW(NIM_SETVERSION, &tray);
+    } else {
+      Shell_NotifyIconW(NIM_MODIFY, &tray);
+    }
+    if (!loud) return;
+    NOTIFYICONDATAW balloon = Tray();
+    balloon.uFlags = NIF_INFO;
+    balloon.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON | NIIF_RESPECT_QUIET_TIME;
+    balloon.hBalloonIcon = reinterpret_cast<HICON>(SendMessageW(window_, WM_GETICON, ICON_BIG, 0));
+    if (!balloon.hBalloonIcon) balloon.dwInfoFlags = NIIF_INFO | NIIF_RESPECT_QUIET_TIME;
+    Fit(balloon.szInfoTitle, 64, loud->words[0].empty() ? title : loud->words[0]);
+    Fit(balloon.szInfo, 256, loud->words[1].empty() ? L" " : loud->words[1]);
+    Shell_NotifyIconW(NIM_MODIFY, &balloon);
+    last_ = loud->id;
+  }
+
+  void TakeNotice(Notice* notice) {
+    const auto old = std::find_if(notices_.begin(), notices_.end(), [&](const Notice& n) { return n.id == notice->id; });
+    if (notice->how == kPostGone) {
+      if (old != notices_.end()) notices_.erase(old);
+      ShowTray(nullptr);
+    } else {
+      if (old != notices_.end()) {
+        *old = *notice;
+      } else {
+        if (notices_.size() >= 50) notices_.erase(notices_.begin());
+        notices_.push_back(*notice);
+      }
+      ShowTray(notice->how == kPostLoud ? notice : nullptr);
+    }
+    delete notice;
+  }
+
+  void ToFront() {
+    if (IsIconic(window_)) ShowWindow(window_, SW_RESTORE);
+    SetForegroundWindow(window_);
+  }
+
+  void OpenNotice(int id) {
+    ToFront();
+    Tell(kNotice, id, kNoticeOpened);
+  }
+
+  // All notifications, the newest first, each with its buttons.
+  void NoticeMenu(int x, int y) {
+    HMENU menu = CreatePopupMenu();
+    struct Choice { int id, what; };
+    std::vector<Choice> choices;
+    const auto name = [](const std::wstring& text) {
+      std::wstring line;
+      for (wchar_t c : text.substr(0, 80)) {
+        if (c == L'&') line += L'&';
+        line += c < 32 ? L' ' : c;
+      }
+      return line;
+    };
+    for (auto n = notices_.rbegin(); n != notices_.rend(); ++n) {
+      std::wstring line = name(n->words[0]);
+      if (!n->words[1].empty()) line += (line.empty() ? L"" : L" \u2013 ") + name(n->words[1]);
+      choices.push_back({n->id, kNoticeOpened});
+      AppendMenuW(menu, MF_STRING, choices.size(), line.empty() ? L"\u2026" : line.c_str());
+      for (size_t i = 2; i < n->words.size(); i++) {
+        choices.push_back({n->id, static_cast<int>(i) - 2});
+        AppendMenuW(menu, MF_STRING, choices.size(), (L"      " + name(n->words[i])).c_str());
+      }
+      AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    }
+    const bool hebrew = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_HEBREW;
+    choices.push_back({0, kNoticeClosed});
+    AppendMenuW(menu, MF_STRING, choices.size(), hebrew ? L"\u05E0\u05D9\u05E7\u05D5\u05D9 \u05D4\u05DB\u05D5\u05DC" : L"Clear all");
+    SetForegroundWindow(window_);  // or the menu would stay when the person clicks elsewhere
+    const UINT chosen = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | (hebrew ? TPM_LAYOUTRTL : 0), x, y, 0,
+                                       window_, nullptr);
+    DestroyMenu(menu);
+    if (chosen == 0 || chosen > choices.size()) return;
+    const Choice c = choices[chosen - 1];
+    if (c.what == kNoticeOpened) {
+      OpenNotice(c.id);
+    } else {
+      Tell(kNotice, c.id, c.what);  // the app says which notices go away
+    }
+  }
+
+  void TrayEvent(UINT what, int x, int y) {
+    switch (what) {
+      case NIN_BALLOONUSERCLICK:
+        if (std::any_of(notices_.begin(), notices_.end(), [&](const Notice& n) { return n.id == last_; })) {
+          OpenNotice(last_);
+        } else {
+          ToFront();
+        }
+        break;
+      case NIN_SELECT:
+      case NIN_KEYSELECT:
+        if (notices_.size() == 1 && notices_[0].words.size() == 2) {
+          OpenNotice(notices_[0].id);
+          break;
+        }
+        [[fallthrough]];
+      case WM_CONTEXTMENU: NoticeMenu(x, y); break;
+    }
+  }
+
   // ---- messages
 
   void Paint() {
@@ -329,12 +496,22 @@ class Window : public File {
   }
 
   LRESULT Handle(UINT message, WPARAM w, LPARAM l) {
+    static const UINT new_task_bar = RegisterWindowMessageW(L"TaskbarCreated");
+    if (message == new_task_bar) {
+      in_tray_ = false;
+      ShowTray(nullptr);
+      return 0;
+    }
     const int x = GET_X_LPARAM(l), y = GET_Y_LPARAM(l);
     switch (message) {
       case WM_PAINT: Paint(); return 0;
       case WM_ERASEBKGND: return 1;
       case WM_SIZE:
-        if (w != SIZE_MINIMIZED) TellSize();
+        if ((w == SIZE_MINIMIZED) == seen_) {
+          seen_ = !seen_;
+          Tell(kShown, seen_);
+        }
+        if (seen_) TellSize();
         return 0;
       case WM_GETMINMAXINFO: {
         const int dpi = GetDpiForWindow(window_);
@@ -441,6 +618,8 @@ class Window : public File {
       case WM_CLIPBOARDUPDATE: Tell(kCopied); return 0;
       case WM_QUERYENDSESSION: Tell(kClose); return TRUE;
 
+      case kNewNotice: TakeNotice(reinterpret_cast<Notice*>(l)); return 0;
+      case kTray: TrayEvent(LOWORD(l), GET_X_LPARAM(w), GET_Y_LPARAM(w)); return 0;
       case kNewTitle: {
         wchar_t* title = reinterpret_cast<wchar_t*>(l);
         SetWindowTextW(window_, title);
@@ -501,6 +680,9 @@ class Window : public File {
   HANDLE ready_;
   bool placed_ = false, moving_ = false, touching_ = false;
   wchar_t high_ = 0;
+  bool seen_ = true, in_tray_ = false;  // (these are of the thread of the window)
+  std::vector<Notice> notices_;
+  int last_ = 0;
 
   SRWLOCK lock_ = SRWLOCK_INIT;  // for the rest
   CONDITION_VARIABLE changed_ = CONDITION_VARIABLE_INIT;

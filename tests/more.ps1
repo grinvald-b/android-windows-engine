@@ -54,7 +54,7 @@ foreach ($r in $results | Sort-Object App) {
   $log = @($r.Log -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^[VDI][/ ]|hiddenapi|setting boot class path|not done|RippleDrawable|Aconfig|PackageParser: Unknown|FeatureFlagsImplExport|OverlayConfig|ServiceSingleton|registerForNotif' } |
     ForEach-Object { $_.Substring(0, [Math]::Min(260, $_.Length)) })
   ($log | Select-Object -First $Lines) -join "`n"
-  if (-not $ok -and $log.Count -gt $Lines) { '...'; ($log | Select-Object -Skip $Lines | Select-Object -Last $Lines) -join "`n" }
+  if (-not $ok -and $log.Count -gt $Lines) { '...'; ($log | Select-Object -Skip $Lines | Select-Object -Last 100) -join "`n" }
   foreach ($file in $files | Where-Object { Test-Path $_ }) {
     Copy-Item $file $Out
     "PNG pictures/$(Split-Path $file -Leaf) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($file))

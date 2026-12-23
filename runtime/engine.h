@@ -256,6 +256,8 @@ bool HasGl();   // shell.cc
 std::string WindowsAllows();                       // lines such as "camera=1"
 void ShellWindow(HWND window);                    // the window of this process
 bool ShellAsked(const COPYDATASTRUCT* data);     // another process sent an intent
+void ShellEnds();                                 // before the process ends
+void ShellCrashed();                              // tells the person
 const std::wstring& HostRoot();                  // the Android folder
 extern uint32_t g_user, g_group;  // syscall.cc
 // Extended attributes: small named values that a program keeps with a file.

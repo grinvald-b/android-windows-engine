@@ -23,7 +23,7 @@ final class Shell {
                 Os.close(shell);
             }
         } catch (Exception e) {
-            System.err.println("engine: cannot open " + words[1] + ": " + e);
+            System.err.println("engine: cannot " + String.join(" ", words) + ": " + e);
             return false;
         }
     }
@@ -91,6 +91,24 @@ final class Shell {
     static boolean web(Uri address) {
         String scheme = String.valueOf(address.getScheme()).toLowerCase(java.util.Locale.ROOT);
         return java.util.Set.of("http", "https", "mailto", "ms-settings").contains(scheme) && send("web", address.toString());
+    }
+
+    /** What Windows tells the person if the app crashes, also if its native code does. */
+    static void nameForCrash(String name, String label) {
+        send("crash", name, label, Installer.hebrew()
+                ? "האפליקציה \u200F\"" + label + "\"\u200F נעצרה.\n\nלפתוח אותה שוב?"
+                : label + " stopped.\n\nOpen it again?");
+    }
+
+    /** The app stopped: it is written down, and the person is asked whether to open the app again. */
+    static void crashed(Throwable error) {
+        try (java.io.PrintStream out = new java.io.PrintStream("/data/system/last_crash.txt", "UTF-8")) {
+            out.println(new java.util.Date());
+            error.printStackTrace(out);
+        } catch (java.io.IOException e) {
+            System.err.println("engine: the crash is not written down: " + e);
+        }
+        send("crashed");
     }
 
     private Shell() {}

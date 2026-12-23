@@ -398,6 +398,21 @@ final class Activities {
         for (Record r : mRecords) if (!r.stopped && !r.finishing) send(new StopActivityItem(r.token));
     }
 
+    /** The window is minimized, or back. */
+    void shown(boolean seen) {
+        Record front = top();
+        if (mClosing > 0 || front == null) return;
+        if (seen) {
+            if (front.stopped) resume(front);
+            return;
+        }
+        for (Record r : new ArrayList<>(mRecords)) {
+            if (r.stopped || r.finishing) continue;
+            r.stopped = true;
+            send(new StopActivityItem(r.token));
+        }
+    }
+
     // IActivityClientController
     void reportSizeConfigurations(IBinder token, SizeConfigurationBuckets sizes) {
         Record r = find(token);
@@ -432,7 +447,7 @@ final class Activities {
 
     boolean finishActivity(IBinder token, int code, Intent data, int task) {
         Record r = find(token);
-        if (r == null || r.finishing) return false;
+        if (r == null || r.finishing) return true;  // (the app may only be late)
         Main.step("finish " + r.info.name);
         if (task != Activity.DONT_FINISH_TASK_WITH_ACTIVITY
                 && (task == Activity.FINISH_TASK_WITH_ACTIVITY || r == mRecords.get(0))) {

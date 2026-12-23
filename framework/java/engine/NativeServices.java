@@ -57,7 +57,7 @@ final class NativeServices extends android.os.IServiceManager.Stub {
     @Override public IBinder checkService(String name) {
         IBinder found;
         synchronized (sAll) { found = sAll.get(name); }
-        if (found == null) found = Media.find(name);
+        if (found == null) found = Players.find(name);
         if (found == null) Main.step("native code finds no " + name);
         return found;
     }
@@ -83,12 +83,12 @@ final class NativeServices extends android.os.IServiceManager.Stub {
 
     /** "mapper" is a library: /vendor/lib64/hw/mapper.engine.so. */
     @Override public boolean isDeclared(String name) {
-        synchronized (sAll) { return sAll.containsKey(name) || Media.known(name) || name.equals("mapper/engine"); }
+        synchronized (sAll) { return sAll.containsKey(name) || Players.known(name) || name.equals("mapper/engine"); }
     }
 
     @Override public String[] getDeclaredInstances(String type) {
         if (type.equals("mapper")) return new String[] {"engine"};
-        if (Media.CODECS.startsWith(type + "/")) return new String[] {"software"};
+        if (Players.CODECS.startsWith(type + "/")) return new String[] {"software"};
         synchronized (sAll) { return sAll.containsKey(type + "/default") ? new String[] {"default"} : new String[0]; }
     }
 

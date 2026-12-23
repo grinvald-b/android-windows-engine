@@ -2,49 +2,31 @@
 // SPDX-License-Identifier: Apache-2.0
 package engine;
 
-import android.os.IBinder;
-
-import java.util.HashSet;
-import java.util.Set;
-
-/**
- * Players, codecs and what they need: on a phone each is a program of its own.
- * Here Android's libraries for them run in the app's process, once it asks.
- */
+/** IMediaMetricsManager: players count what they play, and must have a name for each time. */
 final class Media {
-    static final String CODECS = "android.hardware.media.c2.IComponentStore/software";
-    private static final Set<String> sStarted = new HashSet<>();
+    private int mLast;
 
-    private static String[] program(String name) {
-        switch (name) {
-            case "media.player":
-                return new String[] {"libmediaplayerservice.so", "_ZN7android18MediaPlayerService11instantiateEv"};
-            case "media.resource_manager":
-                return new String[] {"libresourcemanagerservice.so", "_ZN7android22ResourceManagerService11instantiateEv"};
-            case CODECS:
-                return new String[] {"libmedia_codecserviceregistrant.so", "RegisterCodecServices"};
-            default:
-                return null;
-        }
+    private synchronized String next() {
+        return "engine-" + ++mLast;
     }
 
-    static boolean known(String name) {
-        return program(name) != null;
+    String getPlaybackSessionId(int user) {
+        return next();
     }
 
-    /** The service of that name, once it is there. */
-    static IBinder find(String name) {
-        String[] program = program(name);
-        if (program == null) return null;
-        synchronized (sStarted) {
-            if (sStarted.add(name)) {
-                Thread thread = new Thread(() -> {
-                    if (!Native.run(program[0], program[1])) Main.step("no " + program[1] + " in " + program[0]);
-                }, name);  // some of them stay in there
-                thread.setDaemon(true);
-                thread.start();
-            }
-        }
-        return NativeServices.await(name, 10000);
+    String getRecordingSessionId(int user) {
+        return next();
+    }
+
+    String getTranscodingSessionId(int user) {
+        return next();
+    }
+
+    String getEditingSessionId(int user) {
+        return next();
+    }
+
+    String getBundleSessionId(int user) {
+        return next();
     }
 }

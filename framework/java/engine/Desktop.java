@@ -23,8 +23,9 @@ import java.nio.charset.StandardCharsets;
 
 /** The window of Windows that shows the app.  runtime/window.cc is its other side. */
 final class Desktop {
-    private static final int SIZE = 1, TOUCH = 2, WHEEL = 3, KEY = 4, TEXT = 5, CLOSE = 6, FOCUS = 7, OPEN = 8, COPIED = 9;
-    private static final int PICTURE = 1, TITLE = 2, ICON = 3, MINIMIZE = 4;
+    private static final int SIZE = 1, TOUCH = 2, WHEEL = 3, KEY = 4, TEXT = 5, CLOSE = 6, FOCUS = 7, OPEN = 8, COPIED = 9,
+            NOTICE = 10, SHOWN = 11;
+    private static final int PICTURE = 1, TITLE = 2, ICON = 3, MINIMIZE = 4, POST = 5;
     private static final int HEADER = 16, EVENT = 32;
 
     private static FileDescriptor sWindow;
@@ -77,6 +78,8 @@ final class Desktop {
                 case TEXT: Windows.type(a, time); break;
                 case FOCUS: Windows.activate(a != 0); break;
                 case OPEN: Activities.asked(Shell.asked()); break;
+                case NOTICE: Notices.chosen(a, b); break;
+                case SHOWN: Activities.sThis.shown(a != 0); break;
                 case COPIED: Clipboard.changed(); break;
                 case CLOSE: Activities.sThis.close(); break;
                 default: break;
@@ -111,6 +114,17 @@ final class Desktop {
         send();
     }
 
+    /** A notification: how is 0, or 1 without a sound, or 2 to take it away.  The words have a zero between them. */
+    static void post(int number, int how, String words) {
+        Main.post(() -> {
+            if (sWindow == null) return;
+            if (!sNamed) name();
+            byte[] bytes = words.getBytes(StandardCharsets.UTF_8);
+            message(POST, number, how, bytes.length).put(bytes);
+            send();
+        });
+    }
+
     static void minimize() {
         if (sWindow == null) return;
         message(MINIMIZE, 0, 0, 0);
@@ -124,6 +138,7 @@ final class Desktop {
         sNamed = true;
         PackageManager packages = app.getPackageManager();
         ApplicationInfo info = app.getApplicationInfo();
+        Shell.nameForCrash(info.packageName, info.loadLabel(packages).toString());
         byte[] title = info.loadLabel(packages).toString().getBytes(StandardCharsets.UTF_8);
         message(TITLE, 0, 0, title.length).put(title);
         send();

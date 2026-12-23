@@ -89,7 +89,7 @@ int64_t Clone(Thread* t, uint64_t flags, uint64_t stack, uint64_t parent_tid, ui
   memcpy(n->name, t->name, sizeof n->name);
   CommitMapping(n->r.rsp - 1);
   DWORD tid;
-  HANDLE handle = CreateThread(nullptr, 1 << 20, Run, n,
+  HANDLE handle = CreateThread(nullptr, 8 << 20, Run, n,  // (the driver of a graphics card needs much)
                                CREATE_SUSPENDED | STACK_SIZE_PARAM_IS_A_RESERVATION, &tid);
   if (handle == nullptr) {
     CloseHandle(n->event);
@@ -126,6 +126,7 @@ void ExitThisThread(Thread* t) {
 }
 
 void ExitAll(int code) {
+  ShellEnds();
   TerminateProcess(GetCurrentProcess(), code);
   for (;;) Sleep(INFINITE);
 }

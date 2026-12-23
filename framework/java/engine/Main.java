@@ -55,10 +55,10 @@ public final class Main {
         if (result != 0) throw new IllegalStateException("the native framework did not start: " + result);
         step("native framework");
         Looper.prepareMainLooper();
-        // TODO: tell the person, in a window of ours.
         Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
             System.err.println("engine: the app stopped, thread " + thread.getName());
             error.printStackTrace();
+            Shell.crashed(error);
             Runtime.getRuntime().halt(1);
         });
         sHandler = new Handler(Looper.getMainLooper());
@@ -80,6 +80,7 @@ public final class Main {
         String own = app.app.packageName;
         new Thread(() -> Installer.clean(own, true), "clean").start();
         step("package " + packages.mPackage.packageName);
+        if (window) Shell.nameForCrash(own, own);
         Permissions.start(packages);
         Activities activities = new Activities(packages);
         Services.add("android.content.pm.IPackageManager", packages);

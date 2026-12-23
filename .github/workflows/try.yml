@@ -29,7 +29,7 @@ jobs:
           [ -f root/links.txt ] || bash tools/make_root.sh root
           python3 tools/make_properties.py properties root/system/build.prop tools/engine.prop
           sudo cp properties root/dev/__properties__
-          sudo modprobe binder_linux devices=binder && sudo mkdir -p /dev/binderfs && sudo mount -t binder binder /dev/binderfs
+          sudo modprobe binder_linux devices=binder,hwbinder && sudo mkdir -p /dev/binderfs && sudo mount -t binder binder /dev/binderfs
           [ -f stubs.jar ] || { IFS=: read -ra jars < root/system/etc/boot_class_path.txt; python3 tools/make_stubs.py stubs.jar "${jars[@]/#/root}"; }
           sudo mkdir -p root/dev/binderfs && sudo mount --bind /dev/binderfs root/dev/binderfs
           sudo chmod 666 /dev/binderfs/binder; sudo ln -sfn binderfs/binder root/dev/binder
