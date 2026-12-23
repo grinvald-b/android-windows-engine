@@ -17,7 +17,7 @@ OWN = {'glGetString', 'glDebugMessageCallback', 'glDebugMessageCallbackKHR', 'gl
        'glEGLImageTargetRenderbufferStorageOES', 'glEGLImageTargetTexStorageEXT', 'glEGLImageTargetTextureStorageEXT',
        'glFramebufferTexture2D', 'glTexSubImage2D', 'glTexImage2D', 'glClientWaitSync',
        'glGetIntegerv', 'glGetStringi', 'glCompressedTexImage2D', 'glCompressedTexSubImage2D',
-       'glDrawArrays', 'glDrawElements'}
+       'glDrawArrays', 'glDrawElements', 'glDeleteTextures', 'glCopyTexImage2D', 'glCopyTexSubImage2D'}
 
 
 def main():

@@ -752,7 +752,9 @@ struct Image {
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct Copy* g_copies;
 static atomic_int g_count;
-static struct { GLuint texture; unsigned group; struct Copy* copy; } g_bound[1024];  // which textures of programs are buffers
+// Which textures of programs are images: those of buffers have a copy, others are of something else in OpenGL.
+static struct { GLuint texture; unsigned group; int used; struct Copy* copy; } g_bound[1024];
+static atomic_int g_any;  // there has been one
 static int g_next_bound;
 
 static int Clamp(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
@@ -957,16 +959,18 @@ EXPORT void glEGLImageTargetTexture2DOES(GLenum target, GLeglImageOES which) {
   struct Image* image = which;
   pthread_mutex_lock(&g_lock);
   host.glEGLImageTargetTexture2DOES(target, Newest(image));
-  if (image && image->copy) {
+  if (image) {
     GLint texture = 0;
     host.glGetIntegerv(target == GL_TEXTURE_EXTERNAL_OES ? GL_TEXTURE_BINDING_EXTERNAL_OES : GL_TEXTURE_BINDING_2D, &texture);
     int at = 0, free_one = -1;
     for (; at < 1024 && !(g_bound[at].texture == (GLuint)texture && g_bound[at].group == t_group); at++) {
-      if (free_one < 0 && !g_bound[at].copy) free_one = at;
+      if (free_one < 0 && !g_bound[at].used) free_one = at;
     }
     if (at == 1024) at = free_one >= 0 ? free_one : g_next_bound++ % 1024;
     g_bound[at].texture = texture;
     g_bound[at].group = t_group;
+    g_bound[at].used = 1;
+    atomic_store(&g_any, 1);
     g_bound[at].copy = image->copy;
   }
   pthread_mutex_unlock(&g_lock);
@@ -1011,18 +1015,74 @@ EXPORT void glTexSubImage2D(GLenum target, GLint level, GLint x, GLint y, GLsize
   host.glTexSubImage2D(target, level, x, y, width, height, format, type, pixels);
   WroteBound(target);
 }
+
+// The number of this texture if it is an image, or 0.
+static GLuint BoundImage(GLenum target) {
+  if (target != GL_TEXTURE_2D || !atomic_load(&g_any)) return 0;
+  GLint texture = 0;
+  GLuint found = 0;
+  host.glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
+  pthread_mutex_lock(&g_lock);
+  for (int i = 0; i < 1024 && texture && !found; i++) {
+    if (g_bound[i].used && g_bound[i].texture == (GLuint)texture && g_bound[i].group == t_group) found = texture;
+  }
+  pthread_mutex_unlock(&g_lock);
+  return found;
+}
+static void Forget(GLuint texture) {
+  pthread_mutex_lock(&g_lock);
+  for (int i = 0; i < 1024; i++) {
+    if (g_bound[i].texture == texture && g_bound[i].group == t_group) {
+      g_bound[i].copy = NULL;
+      g_bound[i].used = 0;
+    }
+  }
+  pthread_mutex_unlock(&g_lock);
+}
+// A texture gets memory of its own again.
+static void OwnAgain(GLenum target) {
+  const GLuint texture = BoundImage(target);
+  if (texture) Forget(texture);
+}
+EXPORT void glDeleteTextures(GLsizei n, const GLuint* textures) {
+  for (GLsizei i = 0; atomic_load(&g_any) && textures && i < n; i++) Forget(textures[i]);
+  host.glDeleteTextures(n, textures);
+}
+EXPORT void glCopyTexImage2D(GLenum target, GLint level, GLenum inside, GLint x, GLint y, GLsizei width, GLsizei height,
+                             GLint border) {
+  OwnAgain(target);
+  host.glCopyTexImage2D(target, level, inside, x, y, width, height, border);
+}
+
+// ANGLE takes the memory of every texture for one of its own kind when it copies out of a framebuffer
+// (Renderer11::copyImage2D: TextureStorage11_EGLImage as TextureStorage11_2D), and crashes with images.
+// A blit gives the same pixels, and finds its target by the way that drawing takes.
+EXPORT void glCopyTexSubImage2D(GLenum target, GLint level, GLint to_x, GLint to_y, GLint x, GLint y, GLsizei width,
+                                GLsizei height) {
+  const GLuint texture = t_old ? 0 : BoundImage(target);  // (OpenGL ES 1 has no blit)
+  if (!texture) {
+    host.glCopyTexSubImage2D(target, level, to_x, to_y, x, y, width, height);
+    return;
+  }
+  GLint before = 0;
+  GLuint frame = 0;
+  const GLboolean cut = host.glIsEnabled(GL_SCISSOR_TEST);
+  host.glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &before);
+  host.glGenFramebuffers(1, &frame);
+  host.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, frame);
+  host.glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, level);
+  if (cut) host.glDisable(GL_SCISSOR_TEST);
+  host.glBlitFramebuffer(x, y, x + width, y + height, to_x, to_y, to_x + width, to_y + height,
+                         GL_COLOR_BUFFER_BIT, GL_NEAREST);
+  if (cut) host.glEnable(GL_SCISSOR_TEST);
+  host.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, before);
+  host.glDeleteFramebuffers(1, &frame);
+  Wrote(texture, 0);
+}
+
 EXPORT void glTexImage2D(GLenum target, GLint level, GLint inside, GLsizei width, GLsizei height, GLint border,
                          GLenum format, GLenum type, const void* pixels) {
-  // A texture gets memory of its own again.
-  if (target == GL_TEXTURE_2D && atomic_load(&g_count)) {
-    GLint texture = 0;
-    host.glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
-    pthread_mutex_lock(&g_lock);
-    for (int i = 0; i < 1024; i++) {
-      if (texture && g_bound[i].texture == (GLuint)texture && g_bound[i].group == t_group) g_bound[i].copy = NULL;
-    }
-    pthread_mutex_unlock(&g_lock);
-  }
+  OwnAgain(target);
   host.glTexImage2D(target, level, inside, width, height, border, format, type, pixels);
 }
 
