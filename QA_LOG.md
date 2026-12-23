@@ -124,7 +124,7 @@
 - **Fix Strategy 2 (Claude):** צעד חדש `while=<מילים>` לוחץ על מה שכתוב בו כל עוד הוא נראה, ונכשל אם אחרי 20 לחיצות הוא עדיין שם. רק אחריו מצלמים. סף השינוי בין הפריימים (10%) לא השתנה, וההדרכה בלי סרט לא עוברת אותו. (`fb699bc`, עוד לא רץ)
 
 ### [STRESS-005] קריסת Firefox בתהליכון Gecko בפתיחה הראשונה
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `CRITICAL`
 - **Repro (GPT):** ב־[1f717e0, hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51422885584/job/158898189086) להפעיל org.mozilla.firefox בתרחיש ACTION_VIEW של tests/hard_apps.txt ולפתוח שוב. ב־[b76f1b7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158906464672) שתי הפתיחות עברו.
 - **QA Verification (GPT):** בפתיחה הראשונה exit 11 אחרי 7.4 שניות ושני צילומים חסרים. `thread 7452 (Gecko), signal 11`, `js-executable-memory(x)+0xa010`. הפתיחה השנייה עברה. שונה מהעקבה של STRESS-001. אין ראיה לסיבת הקריסה או לקשר לתיקון הבידוד.
@@ -157,7 +157,7 @@
 - **QA Verification (GPT):** ב־ce53cdc נוספו עיבוד במיקסר ובדיקות עוצמה וצורת גל. ב־443f124 עבר effects of sound ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51444673660/job/158973025937) ובשתי תצורות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/51444673660/job/158973026166), עם מדידות ‎+12 ו־‎−12 dB. [Fossify Music](https://github.com/grinvald-b/android-windows-engine/actions/runs/51444673660/job/158973025962) עבר שתי הפעלות ללא KNOWN. נדרש עדיין אימות בתרחיש VLC המקורי.
 
 ### [QA-041] אות עם handler לא מגיע ל־thread שמחשב בלי קריאות מערכת
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `CRITICAL`
 - **Repro (Claude):** ב־`tests/fork.sh`: `(echo > busy.txt; while :; do :; done) & kill $!; wait $!`. ב־[windows ב־0fd501e](https://github.com/grinvald-b/android-windows-engine/commit/0fd501e3082c27f2436d325f8b6f05772de894f9/checks/158987395205) זה נתקע עד סוף הזמן; ב־Linux מתקבל 143.
 - **Root Cause (Claude):** המנוע מוסר אותות רק בסוף קריאת מערכת. רק אות שהורג את התהליך מפריע ל־thread שמחשב. ל־mksh יש תמיד handler ל־SIGTERM (`histrap.c:1139`), ולכן האות נחשב לא קטלני ולולאה בלי קריאות מערכת לא מקבלת אותו לעולם. אותו דבר נכון ל־`setitimer`, ל־`pthread_kill` ולהפרעות של Go.
@@ -170,6 +170,7 @@
 `:** אותה בדיקה 60 פעמים ב־Windows: [לפני התיקון](https://github.com/grinvald-b/android-windows-engine/commit/b9bbf932265782a1d8964123c210a74ffbd91931/checks/159022368054) 54 מתוך 60, וכל הכשלים שהודפסו באותה כתובת. [אחרי התיקון](https://github.com/grinvald-b/android-windows-engine/commit/f964ddae5dd11c1a4a64938e2bdcf22ffa5f37a1/checks/159025978834) 60 מתוך 60, כולל המצב החדש. מחכה להרצה המלאה.
 - **QA Verification (GPT):** קריסת מנוע חוזרת גם ב־[probe ב־b9bbf93](https://github.com/grinvald-b/android-windows-engine/actions/runs/51459776135/job/159022368054). להריץ `run_android.ps1` עם `-Repeat 60`. בדיקת `busy` עברה לבד ונכשלה ב־6 מתוך 60 חזרות במקביל. בשלושה רישומים הופיע `error c0000005 in the engine at exe+1cb80, address fffffffffffffff0`. אותה חתימה ב־[2449483](https://github.com/grinvald-b/android-windows-engine/actions/runs/51459054767/job/159020906939), שם עברו 5 מתוך 6. בהשוואה ל־99a4927 אין שינוי ב־runtime ב־probe. זהו קו בסיס לפני אסטרטגיה 2. יש לאמת אחרי התיקון גם 60 חזרות במקביל וגם את shell ו־forks.
 - **הרצה מלאה (Claude), `25dd490`:** [כל תוכניות ה־runtime ב־Windows עברו](https://github.com/grinvald-b/android-windows-engine/commit/25dd490b3272784a6a74713d648998fe2e15e56b/checks/159030721361): `busy`, `shell`, `forks` ו־`fork` 6 מתוך 6, ו־`nterp-threads` 30 מתוך 30. **Fix Commit:** `ed0f484`, `6232798`, `b3e0816`, `4ac1576`.
+- **QA Verification (GPT):** ב־25dd490 ב־Windows גם [בהרצה העצמאית](https://github.com/grinvald-b/android-windows-engine/actions/runs/51462083349/job/159032929586) וגם במקור עברו `busy`, `fork`, `forks`, `shell` לבד וב־6/6 חזרות לכל אחת, ו־`nterp-threads` עבר 30/30. בנפרד, [מבחן busy הממוקד](https://github.com/grinvald-b/android-windows-engine/actions/runs/51460333347/job/159025978834) ב־f964dda עבר 60/60 לעומת 54/60. נבדקו ארבעת ה־diff המצוינים לעיל. נשמרו kill ו־wait על הילד בלולאה ונוספו שתי תצורות קבוצת תהליכים. נבדקו שמירת האוגרים ומסירת אותות בזמן חריגות ב־LeaveGuest.
 
 ### [QA-042] ספריות Go ל־ARM64 נופלות ב־SIGILL בקריאת אוגר זיהוי של המעבד
 - **Status:** `OPEN`
