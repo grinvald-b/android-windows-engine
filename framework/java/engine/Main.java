@@ -16,6 +16,8 @@ public final class Main {
     static String sLocale = "he-IL";
     /** Android gives every app a user number; here each app is alone in its process. */
     static final int UID = 10057;
+    /** The user of this process: that of the app, or for an isolated service one that has no rights. */
+    private static int sUser = UID;
     /** What to open, if not the first screen. */
     static android.content.Intent sIntent;
     private static Handler sHandler;
@@ -54,6 +56,7 @@ public final class Main {
                     break;
                 case "pick": Pick.sAnswer = option[1]; break;
                 case "process": Kin.sName = option[1]; break;
+                case "user": sUser = Integer.parseInt(option[1]); break;
                 case "locale": sLocale = option[1]; break;
                 case "size":
                     String[] size = option[1].split("x");
@@ -118,7 +121,7 @@ public final class Main {
         if (window) Shell.nameForCrash(own, own);
         Permissions.start(packages);
         // As the zygote does: the C library makes no socket then, and asks for no name.
-        if (!Rights.internet(app)) com.android.internal.net.NetworkUtilsInternal.setAllowNetworkingForProcess(false);
+        if (!Rights.internet(app) || android.os.Process.isIsolated()) com.android.internal.net.NetworkUtilsInternal.setAllowNetworkingForProcess(false);
         Activities activities = new Activities(packages);
         Services.add("android.content.pm.IPackageManager", packages);
         Services.add("android.content.pm.IPackageInstaller", installer);
@@ -184,8 +187,9 @@ public final class Main {
             new java.io.File(name).mkdirs();
             android.system.Os.chmod(name, 0777);
         }
-        android.system.Os.setgid(UID);
-        if (!Native.becomeApp(UID)) throw new IllegalStateException("not the user of an app");
+        android.system.Os.setgid(sUser);
+        // (Only the first process does the work of the system, for the others.)
+        if (!Native.becomeApp(sUser, Kin.sName == null ? android.os.Process.SYSTEM_UID : sUser)) throw new IllegalStateException("not the user of an app");
     }
 
     private static void setTimeZone() throws android.system.ErrnoException {

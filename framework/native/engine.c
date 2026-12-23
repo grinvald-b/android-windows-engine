@@ -592,9 +592,9 @@ JNIEXPORT jboolean JNICALL Java_engine_Native_first(JNIEnv* env, jclass c, jobje
   return native && state && become(state) ? JNI_TRUE : JNI_FALSE;
 }
 
-// The user of an app.  1000, the system, is kept aside: see actAs.
-JNIEXPORT jboolean JNICALL Java_engine_Native_becomeApp(JNIEnv* env, jclass c, jint user) {
-  return syscall(SYS_setresuid, user, user, 1000) == 0;
+// The user of an app.  The first process keeps 1000, the system, aside: see actAs.
+JNIEXPORT jboolean JNICALL Java_engine_Native_becomeApp(JNIEnv* env, jclass c, jint user, jint kept) {
+  return syscall(SYS_setresuid, user, user, kept) == 0;
 }
 
 // Only for this thread; libc has no name for that.

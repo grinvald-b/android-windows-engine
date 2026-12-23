@@ -49,6 +49,7 @@ final class Broadcasts {
 
     Intent registerReceiverWithFeature(IApplicationThread caller, String name, String feature, String id,
             IIntentReceiver receiver, IntentFilter filter, String permission, int user, int flags) {
+        Kin.notIsolated("registerReceiver");
         if (receiver != null) {
             Listener listener = new Listener();
             listener.receiver = receiver;

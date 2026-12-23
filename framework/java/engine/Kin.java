@@ -149,15 +149,22 @@ final class Kin extends Binder {
 
     /** One process of the app, as the first one sees it. */
     static class House implements IBinder.DeathRecipient {
-        private static final long PATIENCE = 60_000, REST = 30_000;
+        private static final long PATIENCE = 60_000, REST = 30_000, LAST_WORDS = 2_000;
         final String name;
+        final int user;
         private IApplicationThread mApp;
         private final List<Order> mOrders = new ArrayList<>();  // from before it was ready
         private int mPid;
         private boolean mGone;
+        private boolean mDone;  // nothing will come into it any more
 
-        House(String name) {
+        House(String name, int user) {
             this.name = name;
+            this.user = user;
+        }
+
+        boolean isolated() {
+            return android.os.Process.isIsolatedUid(user);
         }
 
         synchronized void tell(Order order) throws RemoteException {
@@ -199,7 +206,7 @@ final class Kin extends Binder {
 
         private void begin() {
             synchronized (this) {
-                mPid = Shell.process(name);
+                mPid = Shell.process(name, user);
             }
             long late = SystemClock.uptimeMillis() + PATIENCE;
             Main.post(new Runnable() {
@@ -232,15 +239,24 @@ final class Kin extends Binder {
             Workers.sThis.gone(this);
         }
 
-        /** Its last service has ended.  A phone keeps such a process for a while too. */
+        /**
+         * Its last service has ended.  A phone keeps such a process for a while too, but not an isolated
+         * one: the next service must not find what the code of the last left there.
+         */
         void rest() {
+            if (isolated()) {
+                synchronized (sHouses) {
+                    sHouses.remove(name, this);
+                    mDone = true;
+                }
+            }
             Main.handler().postDelayed(() -> {
                 if (Workers.sThis.any(this)) return;
                 synchronized (this) {
                     if (mGone || mPid <= 0) return;
                 }
                 android.os.Process.killProcess(mPid);
-            }, REST);
+            }, isolated() ? LAST_WORDS : REST);
         }
     }
 
@@ -254,7 +270,7 @@ final class Kin extends Binder {
         }
     }
 
-    static final House FIRST = new House(null) {
+    static final House FIRST = new House(null, Main.UID) {
         @Override void tell(Order order) throws RemoteException {
             order.to(Activities.app());
         }
@@ -275,25 +291,44 @@ final class Kin extends Binder {
         return FIRST;
     }
 
-    /** The process for a service; it starts if it has to. */
-    static House of(ServiceInfo info) {
+    private static int sIsolated;
+
+    /**
+     * What an isolated process may not ask of the system.  Its user has none of the rights of the app:
+     * browsers let the code of web sites run there, and talk with it only through the service.
+     */
+    static void notIsolated(String what) {
+        if (android.os.Process.isIsolatedUid(Services.caller())) {
+            throw new SecurityException("Isolated process not allowed to call " + what);
+        }
+    }
+
+    /** The process for a service; it starts if it has to.  An isolated service has one for itself. */
+    static House of(ServiceInfo info, String isolated) {
         android.content.pm.ApplicationInfo app = Packages.sThis.mApp;
+        if (isolated != null) {
+            synchronized (sHouses) {
+                return open(info.processName + ":" + isolated, android.os.Process.FIRST_ISOLATED_UID + sIsolated++ % 1000);
+            }
+        }
         // Google's services, which other apps ask, are in the first one, as are the services of the app itself.
         if (!info.packageName.equals(app.packageName) || info.processName == null || info.processName.equals(app.processName)) {
             return FIRST;
         }
-        House house;
         synchronized (sHouses) {
-            house = sHouses.get(info.processName);
-            if (house != null) return house;
-            if (!sOpen) {
-                if (!Native.first(new Kin())) throw new IllegalStateException("no binder for other processes");
-                serve();
-                sOpen = true;
-            }
-            house = new House(info.processName);
-            sHouses.put(info.processName, house);
+            House house = sHouses.get(info.processName);
+            return house != null ? house : open(info.processName, Main.UID);
         }
+    }
+
+    private static House open(String name, int user) {
+        if (!sOpen) {
+            if (!Native.first(new Kin())) throw new IllegalStateException("no binder for other processes");
+            serve();
+            sOpen = true;
+        }
+        House house = new House(name, user);
+        sHouses.put(name, house);
         house.begin();
         return house;
     }
@@ -308,6 +343,7 @@ final class Kin extends Binder {
 
     /** Whether a process that ended may start again: not if it does nothing but end. */
     static boolean again(House house) {
+        if (house.mDone) return false;
         synchronized (sEnds) {
             ArrayDeque<Long> ends = sEnds.computeIfAbsent(house.name, n -> new ArrayDeque<>());
             long now = SystemClock.uptimeMillis();

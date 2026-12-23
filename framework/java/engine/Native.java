@@ -25,8 +25,8 @@ final class Native {
     /** Makes it number 0 for the other processes of the app. */
     static native boolean first(Object binder);
 
-    /** The rights of an app, instead of those of the system. */
-    static native boolean becomeApp(int user);
+    /** The rights of an app, instead of those of the system; "kept" is one that actAs may still take. */
+    static native boolean becomeApp(int user, int kept);
 
     /** Others see this user when this thread calls them: the one of the app, or the system, which the first process is too. */
     static native boolean actAs(int user);

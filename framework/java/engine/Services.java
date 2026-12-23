@@ -119,10 +119,13 @@ final class Services {
                     if (sides.size() == 1) throw e;
                     continue;  // it means another of them
                 }
+                sArrived.set(getCallingUid());
                 try {
                     if (Wire.call(side.getKey(), side.getValue(), code, in, out, flags)) return true;
                 } catch (RemoteException e) {
                     throw e.rethrowAsRuntimeException();
+                } finally {
+                    sArrived.remove();
                 }
             }
             return super.onTransact(code, in, out, flags);
@@ -138,6 +141,18 @@ final class Services {
             }
             return side;
         }
+    }
+
+    private static final ThreadLocal<Integer> sArrived = new ThreadLocal<>(), sCaller = new ThreadLocal<>();
+
+    /**
+     * The user whose process called the service that this thread works for.  Binder does not know: an
+     * app that answers another process may ask the system meanwhile, and on a phone that is a call of
+     * its own, but here only a method.
+     */
+    static int caller() {
+        Integer caller = sCaller.get();
+        return caller == null ? android.os.Process.myUid() : caller;
     }
 
     private static final class Side implements InvocationHandler {
@@ -185,6 +200,17 @@ final class Services {
                 if (name.equals("toString")) return "engine " + mType.getName();
             }
             if (count == 1 && name.equals("equals")) return proxy == values[0];
+            Integer arrived = sArrived.get(), before = sCaller.get();
+            if (arrived != null) sArrived.remove();
+            sCaller.set(arrived);
+            try {
+                return answer(method, name, count, values);
+            } finally {
+                sCaller.set(before);
+            }
+        }
+
+        private Object answer(Method method, String name, int count, Object[] values) throws Throwable {
             Rights.demand(mType.getName(), name, values);
             Method work = find(name + '/' + count);
             if (work != null && Kin.elsewhere(work)) return Kin.ask(mType, method, values);

@@ -121,6 +121,7 @@ final class Activities {
         if (Library.AUTHORITY.equals(name) && ActivityThread.currentApplication() != null) {
             provider = Library.get(ActivityThread.currentApplication()).getIContentProvider();
         }
+        if (provider == null) Kin.notIsolated("getContentProvider");
         if (provider == null && Kin.sName != null) {
             return Kin.theirs(android.app.IActivityManager.class).getContentProvider(app, caller, name, user, stable);
         }
@@ -522,6 +523,7 @@ final class Activities {
     @Kin.Shared
     int startActivity(IApplicationThread app, String name, String feature, Intent intent, String type, IBinder from,
             String who, int request, int flags, ProfilerInfo profiler, Bundle options) {
+        Kin.notIsolated("startActivity");
         Record r = find(from);
         return start(r, intent, type, r, who, request);
     }
@@ -535,6 +537,7 @@ final class Activities {
     @Kin.Shared
     int startActivities(IApplicationThread app, String name, String feature, Intent[] intents, String[] types,
             IBinder from, Bundle options, int user) {
+        Kin.notIsolated("startActivities");
         int result = ActivityManager.START_SUCCESS;
         for (int i = 0; i < intents.length && result >= 0; i++) {
             result = start(find(from), intents[i], types == null ? null : types[i], null, null, -1);

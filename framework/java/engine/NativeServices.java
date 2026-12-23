@@ -346,7 +346,7 @@ final class NativeServices extends android.os.IServiceManager.Stub {
         }
 
         @Override public int getPackageUid(String name, long flags, int user) {
-            return name.equals(app()) ? android.os.Process.myUid() : -1;
+            return name.equals(app()) ? Main.UID : -1;
         }
 
         @Override public int checkPermission(String right, String name, int user) {

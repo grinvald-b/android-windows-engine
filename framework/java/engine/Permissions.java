@@ -158,6 +158,7 @@ final class Permissions {
 
     static int check(String permission) {
         if (sSystem.get() != null) return PackageManager.PERMISSION_GRANTED;
+        if (android.os.Process.isIsolated()) return PackageManager.PERMISSION_DENIED;
         int own = check(sOwn == null ? null : sOwn.load(), permission);
         if (own == PackageManager.PERMISSION_GRANTED || permission == null) return own;
         // What only a guest may do is only for its own code.

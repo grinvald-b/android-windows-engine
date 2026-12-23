@@ -84,8 +84,8 @@ final class Shell {
     }
 
     /** Starts one more process of this app, for its services.  Its number, or 0 if it does not start. */
-    static int process(String name) {
-        List<String> words = new ArrayList<>(List.of("process", "--process=" + name, "--locale=" + Main.sLocale,
+    static int process(String name, int user) {
+        List<String> words = new ArrayList<>(List.of("process", "--process=" + name, "--user=" + user, "--locale=" + Main.sLocale,
                 "--size=" + Screen.sWidth + "x" + Screen.sHeight));
         if (Main.sVerbose) words.add("--verbose");
         if (Screen.sAccelerated == null) words.add("--card");

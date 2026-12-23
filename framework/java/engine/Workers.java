@@ -41,7 +41,8 @@ final class Workers {
     private static final class Worker {
         final Binder token = new Binder();
         ServiceInfo info;
-        ComponentName name;
+        ComponentName name;  // with the name of the instance, if it has one
+        String isolated;     // for an isolated service: its class and instance
         Kin.House house;  // its process
         boolean stays;    // it wants to start again if its process ends
         boolean started, known;  // known: a notification tells the person of it
@@ -60,12 +61,19 @@ final class Workers {
         sThis = this;
     }
 
-    private Worker get(Intent intent, String type, boolean create) throws RemoteException {
+    private Worker get(Intent intent, String type, String instance, boolean create) throws RemoteException {
         ResolveInfo found = mPackages.first(Packages.SERVICE, intent, type, 0);
         if (found == null) return null;
-        ComponentName name = new ComponentName(found.serviceInfo.packageName, found.serviceInfo.name);
-        // Such a service locks its process up to run code that nobody trusts, so it may never run here.
-        if ((found.serviceInfo.flags & ServiceInfo.FLAG_ISOLATED_PROCESS) != 0) {
+        boolean isolated = (found.serviceInfo.flags & ServiceInfo.FLAG_ISOLATED_PROCESS) != 0;
+        if (instance != null && !isolated) {
+            throw new IllegalArgumentException("Can't use instance name '" + instance
+                    + "' with non-isolated non-sdk sandbox service '" + found.serviceInfo.name + "'");
+        }
+        ComponentName name = new ComponentName(found.serviceInfo.packageName,
+                found.serviceInfo.name + (instance == null ? "" : ":" + instance));
+        // Such a service locks its process up to run code that nobody trusts, so it may never run here,
+        // where the code of Google's services is.
+        if (isolated && !name.getPackageName().equals(mPackages.mApp.packageName)) {
             Main.step("isolated service not started: " + name.flattenToShortString());
             return null;
         }
@@ -74,6 +82,7 @@ final class Workers {
             worker = new Worker();
             worker.info = found.serviceInfo;
             worker.name = name;
+            if (isolated) worker.isolated = name.getClassName();
             mWorkers.put(name, worker);
             Guests.prepare(name.getPackageName());
             create(worker);
@@ -82,7 +91,7 @@ final class Workers {
     }
 
     private static void create(Worker worker) throws RemoteException {
-        worker.house = Kin.of(worker.info);
+        worker.house = Kin.of(worker.info, worker.isolated);
         worker.house.tell(app -> app.scheduleCreateService(worker.token, worker.info,
                 CompatibilityInfo.DEFAULT_COMPATIBILITY_INFO, Activities.TOP));
     }
@@ -172,7 +181,8 @@ final class Workers {
 
     synchronized ComponentName startService(IApplicationThread caller, Intent intent, String type, boolean foreground,
             String name, String feature, int user) throws RemoteException {
-        Worker worker = get(intent, type, true);
+        Kin.notIsolated("startService");
+        Worker worker = get(intent, type, null, true);
         if (worker == null) return null;
         worker.started = true;
         start(worker, new Intent(intent));
@@ -181,7 +191,8 @@ final class Workers {
 
     synchronized int stopService(IApplicationThread caller, Intent intent, String type, int user)
             throws RemoteException {
-        Worker worker = get(intent, type, false);
+        Kin.notIsolated("stopService");
+        Worker worker = get(intent, type, null, false);
         if (worker == null) return 0;
         worker.started = false;
         stopIfIdle(worker);
@@ -204,11 +215,10 @@ final class Workers {
     synchronized int bindServiceInstance(IApplicationThread caller, IBinder token, Intent intent, String type,
             IServiceConnection connection, long flags, String instance, String name, int user)
             throws RemoteException {
-        Worker worker = get(intent, type, (flags & Context.BIND_AUTO_CREATE) != 0);
-        if (worker == null) {
-            ResolveInfo found = mPackages.first(Packages.SERVICE, intent, type, 0);
-            return found == null || (found.serviceInfo.flags & ServiceInfo.FLAG_ISOLATED_PROCESS) != 0 ? 0 : 1;
-        }
+        Kin.notIsolated("bindService");
+        boolean create = (flags & Context.BIND_AUTO_CREATE) != 0;
+        Worker worker = get(intent, type, instance, create);
+        if (worker == null) return create || mPackages.first(Packages.SERVICE, intent, type, 0) == null ? 0 : 1;
         Bond bond = worker.bonds.computeIfAbsent(new Intent.FilterComparison(intent), i -> new Bond());
         boolean first = bond.intent == null;
         if (first) bond.intent = new Intent(intent);

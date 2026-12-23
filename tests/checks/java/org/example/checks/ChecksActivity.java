@@ -268,6 +268,7 @@ public final class ChecksActivity extends Activity {
         check(only, "battery", this::battery);
         check(only, "name of the process", this::processName);
         check(only, "another process", () -> Far.check(this));
+        check(only, "isolated services", () -> Far.checkAlone(this));
         check(only, "broadcast", this::broadcast);
         check(only, "provider", this::provider);
         check(only, "accounts", this::accounts);
