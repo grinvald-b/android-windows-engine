@@ -69,7 +69,7 @@
 ---
 
 ### [QA-012] קריסה חוזרת בתהליכון הגרפיקה של Ball2Box, ואחריה תמונות ריקות
-- **Status:** `BAND-AID DETECTED`
+- **Status:** `VERIFIED`
 - **Severity:** `CRITICAL`
 - **Reported by:** GPT | **Commit / Build:** `d92b42c`; תמונות ריקות: `0b9d70a`, `c3ace7d`
 
@@ -86,9 +86,8 @@
 - **Fix Commit:** (1) `d1c4b94` · (2) `e16c97c`, ב־`3f65ee0` התמונות אינן ריקות · (3) `8ff8efb`, ב־`b926cd4` וב־`17bf0c8` ‏real4 עובר בשתי הפתיחות
 
 **QA Verification (GPT):**
-STATUS: BAND-AID DETECTED
-- **Diff Check:** ב־d1c4b94 נוסף מיפוי ETC1 וב־e16c97c המתנה לציור. עם זאת, ב־8ff8efb ב־tests/more.ps1 התנאי $left מתיר PASS גם בלי סיכום explored כאשר קוד היציאה 137, מופיעה הודעת סיום עצמי והפעולה האחרונה היא חזרה. ההקלה קיימת גם ב־Get-Verdict ב־9ba4002.
-- **Result:** ב־[17bf0c8](https://github.com/grinvald-b/android-windows-engine/actions/runs/51301244028/job/158477679746) וב־[9ba4002](https://github.com/grinvald-b/android-windows-engine/actions/runs/51328477726/job/158570997964) הפתיחה הראשונה של Ball2Box דווחה PASS עם יציאה 137 אחרי חזרה, והשנייה הסתיימה בקוד 0. קריסת 139 לא חזרה. סיום עצמי עשוי להיות תקין, אך אינו מוכיח השלמת ניווט. נדרש אישור עצמאי על השלמת הפעולות לפני החזרה, ובדיקת בקרה שסיום מוקדם ללא אישור אינו עובר.
+- **Diff Check:** Clean — ב־b58491f נוסף דיווח לפני חזרה ב־Explore.java. ב־83a124d הקוד ב־tests/judge.ps1 דורש התאמה בין דיווחים עם נגיעות ורכיבים לבין פעולות החזרה, חזרה כפעולה אחרונה וסיום עצמי. tests/more.ps1 כולל בקרות שליליות לדיווח חסר, אפס נגיעות ופעולה נוספת. בכך תוקנה ההקלה שזוהתה ב־8ff8efb.
+- **Result:** ב־[83a124d](https://github.com/grinvald-b/android-windows-engine/actions/runs/51337357834/job/158600941451) נרשמו 11 נגיעות ב־11 רכיבים לפני החזרה ב־Ball2Box. הפתיחה הראשונה הסתיימה ביוזמת המשחק עם 137 והשנייה עם 0. בדיקות התמונות והבקרות עברו. לא חזרה קריסת 139.
 
 ---
 
@@ -115,7 +114,7 @@ STATUS: BAND-AID DETECTED
 ---
 
 ### [QA-018] בדיקות צילום קדמי ואחורי מסתיימות ללא תמונה למרות הצלחת הווידאו
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** `7a7a2e4` בענף box
 
@@ -130,7 +129,7 @@ STATUS: BAND-AID DETECTED
 - **Fix Commit:** `97697b7` (נכתב לפני פתיחת הממצא, ולכן אין בו את מספרו). ב־`898a6e4` ‏phone ו־apart עוברים, ובתוך הבידוד: camera ו־front camera עם תמונה של 6,155 בתים.
 
 **QA Verification (GPT):**
-- **Diff Check:** טרם הוצג תיקון.
-- **Result:** [הרצה חוזרת עצמאית](https://github.com/grinvald-b/android-windows-engine/actions/runs/51334767285/job/158597571181) באותה גרסה בוטלה ללא תוצאה.
+- **Diff Check:** Clean — ב־97697b7 נוסף ב־framework/native/mapper.c תיאור מישורי זיכרון לפורמטים נוספים כולל BLOB. בדיקות קבלת התמונה, צבעי הפינות ודרישת ארבע ההצלחות בבידוד נשמרו.
+- **Result:** ב־898a6e4 עברו כל ששת הניסיונות עם קלט מדומה. ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51336890286/job/158600030994) התקבלו 6,155 ו־6,297 בתים בשני הסבבים וב־[apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/51336890286/job/158600031165) התקבלו 6,155 בתים בשתי המצלמות. גם הווידאו עבר. מצלמה פיזית לא נבדקה. [Binary Eye](https://github.com/grinvald-b/android-windows-engine/actions/runs/51336890286/job/158600031038) לא הציג את הטקסט הצפוי בתרחיש נפרד.
 
 ---
