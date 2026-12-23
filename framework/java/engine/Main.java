@@ -104,6 +104,7 @@ public final class Main {
         Services.add("android.app.IActivityManager", new Process(packages));
         Services.add("android.app.IActivityManager", new Process.Facts());
         Services.add("android.app.job.IJobScheduler", new Jobs(packages));
+        Services.add("android.accounts.IAccountManager", new Accounts(packages));
         Services.add("android.app.IActivityTaskManager", activities);
         Services.add("android.app.IActivityTaskManager", new Process.Facts());
         Services.add("android.app.IUiModeManager", new Look());
@@ -142,7 +143,7 @@ public final class Main {
         if (android.system.Os.getuid() != 0) return;
         for (String name : new String[] {"/data", "/data/app", "/data/app-lib", "/data/app-staging", "/data/user",
                 "/data/user/0", "/data/user_de", "/data/user_de/0", "/data/system", "/data/system/package_cache",
-                "/data/system/permissions", Keys.FOLDER, "/storage", "/storage/emulated", "/storage/emulated/0"}) {
+                "/data/system/permissions", Accounts.FOLDER, Keys.FOLDER, "/storage", "/storage/emulated", "/storage/emulated/0"}) {
             new java.io.File(name).mkdirs();
             android.system.Os.chmod(name, 0777);
         }

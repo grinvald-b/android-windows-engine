@@ -101,7 +101,7 @@ final class Activities {
         if (Documents.AUTHORITY.equals(name) && ActivityThread.currentApplication() != null) {
             provider = Documents.get(ActivityThread.currentApplication()).getIContentProvider();
         }
-        if (provider == null) return null;
+        if (provider == null) return guestProvider(name);
         ProviderInfo info = new ProviderInfo();
         info.authority = name;
         info.packageName = info.name = "android";
@@ -110,6 +110,17 @@ final class Activities {
         holder.provider = provider;
         holder.noReleaseNeeded = true;
         return holder;
+    }
+
+    private ContentProviderHolder guestProvider(String name) {
+        ProviderInfo info = mPackages.resolveContentProvider(name, 0, 0);
+        if (info == null || !Guests.has(info.packageName)) return null;
+        Guests.prepareNow(info.packageName);
+        ActivityThread thread = ActivityThread.currentActivityThread();
+        ContentProviderHolder holder = new ContentProviderHolder(info);
+        holder.provider = thread.acquireExistingProvider(ActivityThread.currentApplication(), name, 0, true);
+        holder.noReleaseNeeded = true;
+        return holder.provider == null ? null : holder;
     }
 
     // ---------------------------------------------------------------- activities
@@ -297,8 +308,7 @@ final class Activities {
         ComponentName part = intent.getComponent();
         if (part != null && part.getPackageName().equals("android") && part.getClassName().startsWith("android.accounts.")) {
             // The list of accounts that a phone has.
-            Pick.tell(Installer.hebrew() ? "אין במכשיר חשבון שמתאים לאפליקציה הזאת." : "There is no account for this app on this device.");
-            Main.post(() -> giveResult(caller, who, request, Activity.RESULT_CANCELED, null));
+            Main.post(() -> Accounts.sThis.choose(intent, (code, data) -> giveResult(caller, who, request, code, data)));
             return ActivityManager.START_SUCCESS;
         }
         ResolveInfo found = mPackages.first(Packages.ACTIVITY, intent, type, PackageManager.MATCH_DEFAULT_ONLY);
@@ -317,7 +327,13 @@ final class Activities {
         ActivityInfo info = found.activityInfo;
         ComponentName name = new ComponentName(info.packageName, info.name);
         intent.setComponent(name);
-        if (!info.packageName.equals(mPackages.mPackage.packageName)) {
+        // An app must not see what the person types there, so that page is in a process of its own.
+        if (info.name.equals(Accounts.LOGIN) && Guests.has(info.packageName)) {
+            Accounts.sThis.login(intent, (code, data) -> giveResult(caller, who, request, code, data));
+            return ActivityManager.START_SUCCESS;
+        }
+        Guests.prepare(info.packageName);
+        if (!info.packageName.equals(mPackages.mPackage.packageName) && !Guests.has(info.packageName)) {
             boolean opened = Pick.app(info.packageName, intent);
             if (request >= 0) giveResult(caller, who, request, Activity.RESULT_CANCELED, null);
             return opened ? ActivityManager.START_SUCCESS : ActivityManager.START_CANCELED;

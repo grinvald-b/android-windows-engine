@@ -342,9 +342,38 @@ final class Windows {
                 InputDevice.SOURCE_KEYBOARD));
     }
 
+    /** The field that is being edited, as a keyboard on the screen knows it. */
+    private static android.view.inputmethod.InputConnection field() {
+        android.app.Application app = android.app.ActivityThread.currentApplication();
+        Object keyboard = app == null ? null : app.getSystemService(android.view.inputmethod.InputMethodManager.class);
+        if (keyboard == null) return null;
+        try {
+            Object field = Native.field(android.view.inputmethod.InputMethodManager.class, "mServedInputConnection").get(keyboard);
+            return field == null ? null : (android.view.inputmethod.InputConnection) Native.call(
+                    Native.method(field.getClass(), "getInputConnection"), field);
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** A letter that Android's own keyboard map does not have. */
     static void type(int letter, long time) {
-        dispatch(sFocus, new KeyEvent(time, new String(Character.toChars(letter)),
+        String text = new String(Character.toChars(letter));
+        android.view.inputmethod.InputConnection field = sFocus == null ? null : field();
+        if (field != null) {
+            // As from a keyboard on the screen: not every app reads letters that come as keys, and
+            // Android's own fields leave what replaced a selection selected.
+            android.os.Handler handler = null;
+            try {
+                handler = field.getHandler();
+            } catch (AbstractMethodError e) {
+                // An old app's.
+            }
+            if (handler == null || handler.getLooper().isCurrentThread()) field.commitText(text, 1);
+            else handler.post(() -> field.commitText(text, 1));
+            return;
+        }
+        dispatch(sFocus, new KeyEvent(time, text,
                 android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, KeyEvent.FLAG_FROM_SYSTEM));
     }
 

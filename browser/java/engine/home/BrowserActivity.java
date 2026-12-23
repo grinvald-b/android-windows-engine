@@ -539,6 +539,7 @@ public final class BrowserActivity extends Activity {
             mTab = tab;
             mPlace.removeAllViews();
             mPlace.addView(tab.web, new FrameLayout.LayoutParams(FILL, FILL));
+            tab.web.requestFocus();
             bar();
             return true;
         }
@@ -908,6 +909,7 @@ public final class BrowserActivity extends Activity {
 
     private void type() {
         mAddress.requestFocus();
+        mAddress.selectAll();
         getSystemService(InputMethodManager.class).showSoftInput(mAddress, 0);
     }
 

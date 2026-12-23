@@ -32,6 +32,7 @@ final class Broadcasts {
     private static final class Listener {
         IIntentReceiver receiver;
         IntentFilter filter;
+        String owner;
     }
 
     static Broadcasts sThis;
@@ -49,6 +50,7 @@ final class Broadcasts {
             Listener listener = new Listener();
             listener.receiver = receiver;
             listener.filter = filter;
+            listener.owner = name;
             synchronized (mListeners) {
                 mListeners.add(listener);
             }
@@ -95,12 +97,13 @@ final class Broadcasts {
         IApplicationThread app = Activities.app();
         int uid = mPackages.mApp.uid;
         String name = mPackages.mApp.packageName;
-        if (intent.getComponent() == null && (only == null || only.equals(name))) {
+        if (intent.getComponent() == null && (only == null || only.equals(name) || Guests.has(only))) {
             List<Listener> listeners;
             synchronized (mListeners) {
                 listeners = new ArrayList<>(mListeners);
             }
             for (Listener l : listeners) {
+                if (only != null && l.owner != null && !only.equals(l.owner)) continue;
                 if (l.filter.match(intent.getAction(), type, intent.getScheme(), intent.getData(),
                         intent.getCategories(), "engine") < 0) continue;
                 app.scheduleRegisteredReceiver(l.receiver, new Intent(intent), code, data, extras, false, false,
@@ -109,6 +112,7 @@ final class Broadcasts {
         }
         if (intent.getComponent() != null || only != null) {
             for (ResolveInfo found : mPackages.find(Packages.RECEIVER, intent, type, 0)) {
+                Guests.prepare(found.activityInfo.packageName);
                 Intent one = new Intent(intent)
                         .setComponent(new ComponentName(found.activityInfo.packageName, found.activityInfo.name));
                 app.scheduleReceiver(one, found.activityInfo, CompatibilityInfo.DEFAULT_COMPATIBILITY_INFO, code,
@@ -125,7 +129,7 @@ final class Broadcasts {
     /** What a PendingIntent stands for. */
     private static final class Sender {
         int kind, request, flags;
-        String who;
+        String who, owner;
         IBinder from;
         Intent[] intents;
         String[] types;
@@ -151,6 +155,7 @@ final class Broadcasts {
             String who, int request, Intent[] intents, String[] types, int flags, Bundle options, int user) {
         Sender wanted = new Sender();
         wanted.kind = kind;
+        wanted.owner = Guests.has(name) ? name : mPackages.mApp.packageName;
         wanted.request = request;
         wanted.flags = flags;
         wanted.who = who;
@@ -184,7 +189,7 @@ final class Broadcasts {
     synchronized ActivityManager.PendingIntentInfo getInfoForIntentSender(IIntentSender side) {
         Sender sender = mSenders.get(side.asBinder());
         if (sender == null) return new ActivityManager.PendingIntentInfo(null, -1, false, 0);
-        return new ActivityManager.PendingIntentInfo(mPackages.mApp.packageName, mPackages.mApp.uid,
+        return new ActivityManager.PendingIntentInfo(sender.owner, mPackages.mApp.uid,
                 (sender.flags & PendingIntent.FLAG_IMMUTABLE) != 0, sender.kind);
     }
 

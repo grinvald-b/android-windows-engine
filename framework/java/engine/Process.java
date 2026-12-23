@@ -34,7 +34,7 @@ final class Process {
 
     List<ActivityManager.RunningAppProcessInfo> getRunningAppProcesses() {
         ActivityManager.RunningAppProcessInfo info = new ActivityManager.RunningAppProcessInfo(
-                mPackages.mApp.processName, android.os.Process.myPid(), new String[] {mPackages.mApp.packageName});
+                mPackages.mApp.processName, android.os.Process.myPid(), mPackages.own());
         getMyMemoryState(info);
         List<ActivityManager.RunningAppProcessInfo> result = new ArrayList<>();
         result.add(info);

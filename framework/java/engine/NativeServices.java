@@ -220,6 +220,22 @@ final class NativeServices extends android.os.IServiceManager.Stub {
             sAll.put(name, service);
             sAll.notifyAll();
         }
+        tell(name, service);
+    }
+
+    /** Those that wait for a service. */
+    private static final java.util.List<Map.Entry<String, IServiceCallback>> sWaiting =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    private static void tell(String name, IBinder service) {
+        for (Map.Entry<String, IServiceCallback> one : sWaiting) {
+            if (!one.getKey().equals(name)) continue;
+            try {
+                one.getValue().onRegistration(name, service);
+            } catch (Exception e) {
+                System.err.println("engine: " + name + ": " + e);
+            }
+        }
     }
 
     @Override public void addService(String name, IBinder service, boolean isolated, int priority) {
@@ -230,9 +246,22 @@ final class NativeServices extends android.os.IServiceManager.Stub {
         synchronized (sAll) { return sAll.keySet().toArray(new String[0]); }
     }
 
-    @Override public void registerForNotifications(String name, IServiceCallback callback) {}
+    @Override public void registerForNotifications(String name, IServiceCallback callback) {
+        Main.step("native code waits for " + name);
+        sWaiting.add(Map.entry(name, callback));
+        IBinder there;
+        synchronized (sAll) { there = sAll.get(name); }
+        if (there == null) return;
+        try {
+            callback.onRegistration(name, there);
+        } catch (Exception e) {
+            System.err.println("engine: " + name + ": " + e);
+        }
+    }
 
-    @Override public void unregisterForNotifications(String name, IServiceCallback callback) {}
+    @Override public void unregisterForNotifications(String name, IServiceCallback callback) {
+        sWaiting.removeIf(one -> one.getValue().asBinder() == callback.asBinder());
+    }
 
     /** "mapper" is a library: /vendor/lib64/hw/mapper.engine.so. */
     @Override public boolean isDeclared(String name) {

@@ -34,6 +34,15 @@ $said
 '==== log'
 ($stderr.Result -split "`n" | Where-Object { $_ -and $_ -notmatch '^[VD]/|hiddenapi|setting boot class path|not done|RippleDrawable|Aconfig|PackageParser: Unknown|FeatureFlagsImplExport|OverlayConfig' } |
   ForEach-Object { if ($_.Length -gt 260) { $_.Substring(0, 260) } else { $_ } } | Select-Object -First 260) -join "`n"
+if ($stderr.Result -match '(?m)^\[engine \d+\] thread \d+ \(') {
+  '==== threads that wait'
+  $blocks = $stderr.Result -split '(?m)(?=^\[engine \d+\] thread \d+ \()' | Select-Object -Skip 1
+  foreach ($b in $blocks) {
+    if ($b -notmatch 'media|codec|stagefright|audio|Player|Service|sound|futures') { continue }
+    ($b -split "`n" | Where-Object { $_ -match '^\[engine \d+\] (thread \d+|  stack)' } |
+      ForEach-Object { ($_ -replace '^\[engine \d+\] ').Substring(0, [Math]::Min(150, ($_ -replace '^\[engine \d+\] ').Trim().Length)) } | Select-Object -First 26) -join "`n"
+  }
+}
 if ((Get-Item $heard).Length) { python "$PSScriptRoot/hear.py" $heard }
 Remove-Item $heard, "$Root/data/system/microphone.raw"
 foreach ($file in Get-ChildItem "$Root/data/shown/$name-*.png") {

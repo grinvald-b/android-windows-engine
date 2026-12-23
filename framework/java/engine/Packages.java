@@ -55,23 +55,31 @@ final class Packages {
         sThis = this;
         ApplicationInfo app = mPackage.applicationInfo;
         app.uid = Main.UID;
+        prepare(main);
+        mMain = main;
+        mApp = getApplicationInfo(app.packageName, EVERYTHING, 0);
+    }
+
+    /** What an app needs before its code runs in this process. */
+    static void prepare(Installed main) throws IOException {
+        ApplicationInfo app = main.app;
         for (String dir : new String[] {app.dataDir, app.deviceProtectedDataDir, app.nativeLibraryDir}) {
             new File(dir).mkdirs();
         }
         for (String file : main.files()) unpackLibraries(new File(file), new File(app.nativeLibraryDir));
-        mMain = main;
         if (!Screen.accelerated()) {  // draw in memory
             app.flags &= ~ApplicationInfo.FLAG_HARDWARE_ACCELERATED;
-            for (PackageParser.Activity a : (List<PackageParser.Activity>) mPackage.activities) {
+            for (PackageParser.Activity a : (List<PackageParser.Activity>) main.pkg.activities) {
                 a.info.flags &= ~ActivityInfo.FLAG_HARDWARE_ACCELERATED;
             }
         }
-        mApp = getApplicationInfo(app.packageName, EVERYTHING, 0);
     }
 
     /** The app that runs here, or another one that is installed, or null. */
     private Installed get(String name) {
-        return mPackage.packageName.equals(name) ? mMain : Installed.get(name);
+        if (mPackage.packageName.equals(name)) return mMain;
+        Installed guest = Guests.get(name);
+        return guest != null ? guest : Installed.get(name);
     }
 
     /** Libraries that are packed in the APK, and cannot be used from inside it. */
@@ -109,8 +117,12 @@ final class Packages {
     }
 
     List<ProviderInfo> providers() {
+        return providers(mMain);
+    }
+
+    List<ProviderInfo> providers(Installed app) {
         List<ProviderInfo> result = new ArrayList<>();
-        for (PackageParser.Provider p : (List<PackageParser.Provider>) mPackage.providers) {
+        for (PackageParser.Provider p : (List<PackageParser.Provider>) app.pkg.providers) {
             if (enabled(p, p.info.enabled)) result.add((ProviderInfo) info(PROVIDER, p, EVERYTHING));
         }
         return result;
@@ -177,9 +189,17 @@ final class Packages {
         ComponentName name = wanted.getComponent();
         String only = name != null ? name.getPackageName() : wanted.getPackage();
         if (only == null || only.equals(mPackage.packageName)) find(mMain, kind, wanted, name, type, flags, result);
-        if (kind != ACTIVITY || mPackage.packageName.equals(only)) return result;
+        if (mPackage.packageName.equals(only)) return result;
+        for (Installed guest : Guests.all()) {
+            if (only != null && !only.equals(guest.app.packageName)) continue;
+            List<ResolveInfo> more = new ArrayList<>();
+            find(guest, kind, wanted, name, type, flags, more);
+            result.addAll(more);
+        }
+        if (kind != ACTIVITY) return result;
         for (Installed app : only == null ? Installed.all() : java.util.Collections.singleton(get(only))) {
-            if (app == null || app.app.packageName.equals(mPackage.packageName)) continue;
+            if (app == null || app.app.packageName.equals(mPackage.packageName)
+                    || Guests.has(app.app.packageName)) continue;
             List<ResolveInfo> more = new ArrayList<>();
             find(app, kind, wanted, name, type, flags, more);
             result.addAll(more);
@@ -204,10 +224,12 @@ final class Packages {
 
     private void find(Installed app, int kind, Intent wanted, ComponentName name, String type, long flags,
             List<ResolveInfo> result) {
-        boolean own = app == mMain;
+        // (A guest and the app are one process, so what a guest means by name it also gets.)
+        boolean guest = Guests.has(app.app.packageName);
+        boolean own = app == mMain || guest && (name != null || wanted.getPackage() != null);
         for (PackageParser.Component part : parts(app, kind)) {
             ComponentInfo base = component(part);
-            boolean off = own ? !enabled(part, base.enabled) : !base.enabled;
+            boolean off = own || guest ? !enabled(part, base.enabled) : !base.enabled;
             if (!own && !base.exported) continue;
             if (off && (flags & PackageManager.MATCH_DISABLED_COMPONENTS) == 0) continue;
             ResolveInfo found = null;
@@ -259,8 +281,28 @@ final class Packages {
         // The phone is unlocked.  (Without one of these, only parts for a locked phone are there.)
         long lock = PackageManager.MATCH_DIRECT_BOOT_AWARE | PackageManager.MATCH_DIRECT_BOOT_UNAWARE;
         if ((flags & lock) == 0) flags |= lock;
-        return app == null ? null : PackageParser.generatePackageInfo(app.pkg, new int[0], (int) flags, app.time,
-                app.time, Permissions.granted(app.app.packageName), FrameworkPackageUserState.DEFAULT, 0);
+        if (app == null) return null;
+        PackageInfo info = PackageParser.generatePackageInfo(app.pkg, new int[0], (int) flags, app.time, app.time,
+                Permissions.granted(app.app.packageName), FrameworkPackageUserState.DEFAULT, 0);
+        Guests.dress(info, flags);
+        return info;
+    }
+
+    boolean hasSigningCertificate(String name, byte[] certificate, int kind) {
+        Installed app = get(name);
+        return app != null && certificate != null && Guests.signed(app, certificate, kind);
+    }
+
+    boolean hasUidSigningCertificate(int uid, byte[] certificate, int kind) {
+        for (String name : getPackagesForUid(uid)) if (hasSigningCertificate(name, certificate, kind)) return true;
+        return false;
+    }
+
+    int checkSignatures(String a, String b, int user) {
+        Installed first = get(a), second = get(b);
+        if (first == null || second == null) return PackageManager.SIGNATURE_UNKNOWN_PACKAGE;
+        return Installed.same(Guests.signatures(first), Guests.signatures(second)) ? PackageManager.SIGNATURE_MATCH
+                : PackageManager.SIGNATURE_NO_MATCH;
     }
 
     ActivityInfo getActivityInfo(ComponentName name, long flags, int user) {
@@ -280,7 +322,18 @@ final class Packages {
     }
 
     ProviderInfo resolveContentProvider(String authority, long flags, int user) {
-        for (PackageParser.Provider p : (List<PackageParser.Provider>) mPackage.providers) {
+        ProviderInfo own = provider(mMain, authority, flags);
+        if (own != null) return own;
+        for (Installed guest : Guests.all()) {
+            ProviderInfo found = provider(guest, authority, flags);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private ProviderInfo provider(Installed app, String authority, long flags) {
+        for (PackageParser.Provider p : (List<PackageParser.Provider>) app.pkg.providers) {
+            if (p.info.authority == null || !enabled(p, p.info.enabled)) continue;
             for (String one : p.info.authority.split(";")) {
                 if (one.equals(authority)) return (ProviderInfo) info(PROVIDER, p, flags);
             }
@@ -363,8 +416,15 @@ final class Packages {
         return app == null ? -1 : app.app.uid;
     }
 
+    /** Who runs in this process: the app first. */
+    String[] own() {
+        List<String> names = new ArrayList<>(List.of(mPackage.packageName));
+        for (Installed guest : Guests.all()) names.add(guest.app.packageName);
+        return names.toArray(new String[0]);
+    }
+
     String[] getPackagesForUid(int uid) {
-        if (uid == mApp.uid) return new String[] {mPackage.packageName};
+        if (uid == mApp.uid) return own();
         for (Installed app : Installed.all()) if (app.app.uid == uid) return new String[] {app.app.packageName};
         return null;
     }

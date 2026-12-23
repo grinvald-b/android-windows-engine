@@ -142,8 +142,40 @@ final class Permissions {
         return null;
     }
 
+    /** Set while the engine itself asks a part of the app that only the system may ask. */
+    static final ThreadLocal<Boolean> sSystem = new ThreadLocal<>();
+
     static int check(String permission) {
-        return check(sOwn == null ? null : sOwn.load(), permission);
+        if (sSystem.get() != null) return PackageManager.PERMISSION_GRANTED;
+        int own = check(sOwn == null ? null : sOwn.load(), permission);
+        if (own == PackageManager.PERMISSION_GRANTED || permission == null) return own;
+        // What only a guest may do is only for its own code.
+        for (Installed guest : Guests.all()) {
+            if (!guest.pkg.requestedPermissions.contains(permission) && !defines(guest, permission)) continue;
+            if (Guests.caller() == null) return own;
+            return permission.startsWith(ANDROID) ? check(of(guest.app.packageName), permission)
+                    : PackageManager.PERMISSION_GRANTED;
+        }
+        return own;
+    }
+
+    private static boolean defines(Installed app, String permission) {
+        for (PackageParser.Permission one : (List<PackageParser.Permission>) app.pkg.permissions) {
+            if (one.info.name.equals(permission)) return true;
+        }
+        return false;
+    }
+
+    /** Whether the permission is one that Google's services keep for themselves. */
+    private static boolean kept(Answers app, String permission) {
+        for (Installed guest : Guests.all()) {
+            if (app.pkg == guest.pkg) continue;
+            for (PackageParser.Permission one : (List<PackageParser.Permission>) guest.pkg.permissions) {
+                if (one.info.name.equals(permission) && (one.info.getProtection() & PermissionInfo.PROTECTION_MASK_BASE)
+                        == PermissionInfo.PROTECTION_SIGNATURE) return true;
+            }
+        }
+        return false;
     }
 
     private static synchronized int check(Answers app, String permission) {
@@ -152,6 +184,7 @@ final class Permissions {
             if (own.info.name.equals(permission)) return PackageManager.PERMISSION_GRANTED;
         }
         if (!app.pkg.requestedPermissions.contains(permission)) return PackageManager.PERMISSION_DENIED;
+        if (!permission.startsWith(ANDROID) && kept(app, permission)) return PackageManager.PERMISSION_DENIED;
         String group = group(permission);
         boolean yes = group != null ? app.said.getOrDefault(group, false)
                 : !permission.startsWith(ANDROID) || !sNever.contains(permission.substring(ANDROID.length()));

@@ -66,6 +66,7 @@ final class Workers {
             worker.info = found.serviceInfo;
             worker.name = name;
             mWorkers.put(name, worker);
+            Guests.prepare(name.getPackageName());
             Activities.app().scheduleCreateService(worker.token, worker.info,
                     CompatibilityInfo.DEFAULT_COMPATIBILITY_INFO, Activities.TOP);
         }

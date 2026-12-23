@@ -58,7 +58,9 @@ final class Players {
                         if (made != null) NativeServices.put(name, made);
                         return;
                     }
+                    Main.step("starts " + name);
                     if (!Native.run(program[0], program[1])) Main.step("no " + program[1] + " in " + program[0]);
+                    Main.step("started " + name);
                 }, name);  // some of them stay in there
                 thread.setDaemon(true);
                 thread.start();

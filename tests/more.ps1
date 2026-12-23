@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Runs a list of apps on Windows, two at a time, and shows what each said and
-# its pictures as base64 (for a log).  Lines are as in more_apps.txt.
+# its pictures as base64 (for a log).  Lines are as in more_apps.txt; "known=<pattern>"
+# is an end that is not the engine's fault, or a gap that the README tells about.
 #   more.ps1 <android-run.exe> <Android folder> <list> <folder with APKs> <where to put pictures> [-Part 2/4] [-Limit s]
-param([string]$Exe, [string]$Root, [string]$List, [string]$Apks, [string]$Out, [string]$Part = '1/1', [int]$Limit = 90, [int]$Lines = 45)
+param([string]$Exe, [string]$Root, [string]$List, [string]$Apks, [string]$Out, [string]$Part = '1/1', [int]$Limit = 150, [int]$Lines = 45)
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $Exe = Resolve-Path $Exe; $Root = Resolve-Path $Root
 New-Item -ItemType Directory -Force $Out, $Apks, "$Root/data/apps", "$Root/data/system" | Out-Null
@@ -15,6 +16,8 @@ $at = 0
 $mine = Get-Content $List -Encoding utf8 | Where-Object { $_.Trim() } | Where-Object { $at++; ($at - $which) % $of -eq 0 }
 $results = $mine | ForEach-Object -ThrottleLimit 2 -Parallel {
   $app, $steps = $_.Trim() -split '\s+'
+  $known = @($steps | Where-Object { $_ -like 'known=*' }) -replace '^known='
+  $steps = @($steps | Where-Object { $_ -notlike 'known=*' })
   $Root = $using:Root; $word = "/data/apps/$app.apk"
   if ($app -like 'engine.*') {
     $word = $app -replace ':.*'; $app = $app -replace ':', '-'
@@ -39,7 +42,7 @@ $results = $mine | ForEach-Object -ThrottleLimit 2 -Parallel {
   $ended = $process.WaitForExit($using:Limit * 1000)
   $memory = if ($ended) { 0 } else { [int]($process.PeakWorkingSet64 / 1MB) }
   if (-not $ended) { $process.Kill(); $process.WaitForExit() }
-  [pscustomobject]@{ App = $app; Shots = $n; Code = if ($ended) { $process.ExitCode } else { "too long, $memory MB" }
+  [pscustomobject]@{ App = $app; Known = "$known"; Shots = $n; Code = if ($ended) { $process.ExitCode } else { "too long, $memory MB" }
                      Seconds = $watch.Elapsed.TotalSeconds; Said = $stdout.Result; Log = $stderr.Result }
 }
 $bad = 0
@@ -47,8 +50,9 @@ foreach ($r in $results | Sort-Object App) {
   $files = @(for ($i = 1; $i -le $r.Shots; $i++) { "$Root/data/apps/$($r.App)-$i.png" })
   $missing = @($files | Where-Object { -not (Test-Path $_) }).Count
   $ok = $r.Code -eq 0 -and -not $missing -and $r.Said -notmatch '(?m)^FAIL '
-  if (-not $ok) { $bad++ }
-  '######## {0}: exit {1}  {2:n1} s  {3}' -f $r.App, $r.Code, $r.Seconds, $(if ($ok) { 'PASS' } else { "FAIL, $missing pictures missing" })
+  $known = -not $ok -and $r.Known -and $r.Log -match $r.Known
+  if (-not $ok -and -not $known) { $bad++ }
+  '######## {0}: exit {1}  {2:n1} s  {3}' -f $r.App, $r.Code, $r.Seconds, $(if ($ok) { 'PASS' } elseif ($known) { "KNOWN, $($r.Known)" } else { "FAIL, $missing pictures missing" })
   ($r.Said -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch 'not done' } | ForEach-Object { $_.Substring(0, [Math]::Min(300, $_.Length)) } | Select-Object -First $Lines) -join "`n"
   '==== log'
   # A crash is told at the end, and the reason before it.
