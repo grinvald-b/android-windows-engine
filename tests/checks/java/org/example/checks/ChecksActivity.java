@@ -298,6 +298,7 @@ public final class ChecksActivity extends Activity {
         check(only, "covered dialog", this::coveredDialog);
         check(only, "web page", this::webPage);
         check(only, "web layers", this::webLayers);
+        check(only, "web drawings", this::webDrawings);
         check(only, "camera", () -> camera(false));
         check(only, "front camera", () -> camera(true));
         check(only, "camera film", this::cameraFilm);
@@ -2025,17 +2026,73 @@ public final class ChecksActivity extends Activity {
      * to 5 MB, and tiles are 256 high at least, so in a low view fourteen layers have no room on a phone either.
      */
     private String webLayers() throws Exception {
-        String all = "g".repeat(14), seen = webLayers(14, -1);
-        if (seen.equals(all)) return "all 14";
-        // How many have room in pages of other heights tells what one of them costs.
-        StringBuilder more = new StringBuilder();
-        for (int high : new int[] {120, 240, 360, 480, 600, 720}) {
-            more.append(", of 40 in ").append(high).append(": ").append(webLayers(40, high).replaceAll("[^g]", "").length());
-        }
-        throw new AssertionError("the layers are " + seen + more);
+        String all = "g".repeat(14), across = webLayers(14, -1, true), down = webLayers(14, -1, false);
+        String low = webLayers(14, 120, true).replaceAll("[^g]", "").length() + " and "
+                + webLayers(14, 120, false).replaceAll("[^g]", "").length() + " in a page 120 high";
+        must(across.equals(all) && down.equals(all), "the layers are " + across + " across and " + down + " down, " + low);
+        return "all 14 both ways, " + low;
     }
 
-    private String webLayers(int layers, int high) throws Exception {
+    /** What pages draw themselves: in two dimensions, small and as large as a map, and with WebGL. */
+    private String webDrawings() throws Exception {
+        Bridge bridge = new Bridge();
+        WebView web = onScreen(() -> {
+            WebView w = new WebView(this);
+            w.getSettings().setJavaScriptEnabled(true);
+            w.addJavascriptInterface(bridge, "phone");
+            addContentView(w, new ViewGroup.LayoutParams(-1, -1));
+            w.loadDataWithBaseURL("https://example.org/", "<body style='margin:0;background:#fff'><script>"
+                    + "const said = [], make = (top, high, wide, tall) => {"
+                    + "  const c = document.createElement('canvas'); c.width = wide; c.height = tall;"
+                    + "  c.style.cssText = `position:fixed;left:0;width:100%;top:${top}%;height:${high}%`;"
+                    + "  c.addEventListener('webglcontextcreationerror', e => said.push('error: ' + e.statusMessage));"
+                    + "  document.body.append(c); return c };"
+                    // Upper part: a large one, green over red, moved as maps do it.
+                    + "const large = make(10, 40, innerWidth, innerHeight), a = large.getContext('2d');"
+                    + "large.style.willChange = 'transform';"
+                    + "a.fillStyle = '#f00'; a.fillRect(0, 0, large.width, large.height);"
+                    + "const tile = document.createElement('canvas'); tile.width = tile.height = 256;"
+                    + "const t = tile.getContext('2d'); t.fillStyle = '#00c800'; t.fillRect(0, 0, 256, 256);"
+                    + "for (let x = 0; x < large.width; x += 256) for (let y = 0; y < large.height; y += 256) a.drawImage(tile, x, y);"
+                    + "said.push('2d: ' + [...a.getImageData(large.width / 2, large.height / 2, 1, 1).data]);"
+                    // Lower part: a triangle that covers all, in both versions of WebGL.
+                    + "['webgl', 'webgl2'].forEach((kind, i) => {"
+                    + "  const g = make(50 + 20 * i, 20, 200, 100).getContext(kind, {preserveDrawingBuffer: true});"
+                    + "  if (!g) { said.push(kind + ': none'); return }"
+                    + "  const p = g.createProgram(), add = (type, code) => { const s = g.createShader(type); g.shaderSource(s, code);"
+                    + "    g.compileShader(s); g.attachShader(p, s); if (!g.getShaderParameter(s, g.COMPILE_STATUS)) said.push(g.getShaderInfoLog(s)) };"
+                    + "  add(g.VERTEX_SHADER, 'attribute vec2 a; void main() { gl_Position = vec4(a, 0, 1); }');"
+                    + "  add(g.FRAGMENT_SHADER, 'precision mediump float; void main() { gl_FragColor = vec4(0, .8, 0, 1); }');"
+                    + "  g.linkProgram(p); g.useProgram(p); g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer());"
+                    + "  g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW);"
+                    + "  const at = g.getAttribLocation(p, 'a'); g.enableVertexAttribArray(at); g.vertexAttribPointer(at, 2, g.FLOAT, false, 0, 0);"
+                    + "  g.drawArrays(g.TRIANGLES, 0, 3); const o = new Uint8Array(4); g.readPixels(100, 50, 1, 1, g.RGBA, g.UNSIGNED_BYTE, o);"
+                    + "  const d = g.getExtension('WEBGL_debug_renderer_info');"
+                    + "  said.push(kind + ': ' + o + ' ' + g.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : g.VERSION) + ' error ' + g.getError()) });"
+                    + "requestAnimationFrame(() => requestAnimationFrame(() => phone.tell(said.join('; '))));"
+                    + "</script>", "text/html", "UTF-8", null);
+            return w;
+        });
+        must(bridge.called.await(25, TimeUnit.SECONDS), "the page did not run");
+        String seen = "";
+        for (int i = 0; i < 10 && !seen.equals("ggg"); i++) {
+            SystemClock.sleep(500);
+            Bitmap all = screen(web);
+            seen = "" + colour(all.getPixel(all.getWidth() / 2, all.getHeight() * 30 / 100))
+                    + colour(all.getPixel(all.getWidth() / 2, all.getHeight() * 60 / 100))
+                    + colour(all.getPixel(all.getWidth() / 2, all.getHeight() * 80 / 100));
+        }
+        onScreen(() -> {
+            ((ViewGroup) web.getParent()).removeView(web);
+            web.destroy();
+            return null;
+        });
+        must(seen.equals("ggg"), "2d, WebGL and WebGL 2 are seen as " + seen + "; " + bridge.said);
+        return bridge.said;
+    }
+
+    /** The stripes stand next to each other (across) or lie one below the other, away from the edges of the window. */
+    private String webLayers(int layers, int high, boolean across) throws Exception {
         Bridge bridge = new Bridge();
         WebView web = onScreen(() -> {
             WebView w = new WebView(this);
@@ -2046,7 +2103,9 @@ public final class ChecksActivity extends Activity {
                     + "for (let i = 0; i < " + layers + "; i++) {"
                     + "  const d = document.createElement('div'), s = document.createElement('div');"
                     + "  d.style.cssText = 'position:fixed;inset:0;will-change:transform;background:repeating-linear-gradient(45deg,transparent 0 9px,rgba(0,0,0,.02) 9px 10px)';"
-                    + "  s.style.cssText = `position:absolute;top:0;bottom:0;left:${100 * i / " + layers + "}%;width:${100 / " + layers + "}%;background:#00c800`;"
+                    + "  const from = 10 + 80 * i / " + layers + ", wide = 80 / " + layers + ";"
+                    + "  s.style.cssText = 'position:absolute;background:#00c800;' + (" + across
+                    + " ? `top:0;bottom:0;left:${from}%;width:${wide}%` : `left:0;right:0;top:${from}%;height:${wide}%`);"
                     + "  d.append(s); document.body.append(d);"
                     + "}"
                     + "requestAnimationFrame(() => requestAnimationFrame(() => phone.tell(innerWidth + 'x' + innerHeight + ' of ' + devicePixelRatio)));"
@@ -2059,7 +2118,10 @@ public final class ChecksActivity extends Activity {
             SystemClock.sleep(500);
             Bitmap all = screen(web);
             StringBuilder now = new StringBuilder();
-            for (int n = 0; n < layers; n++) now.append(colour(all.getPixel(all.getWidth() * (2 * n + 1) / (2 * layers), all.getHeight() / 2)));
+            for (int n = 0; n < layers; n++) {
+                float part = 0.1f + 0.8f * (2 * n + 1) / (2 * layers);
+                now.append(colour(all.getPixel(Math.round(all.getWidth() * (across ? part : 0.5f)), Math.round(all.getHeight() * (across ? 0.5f : part)))));
+            }
             seen = now.toString();
         }
         onScreen(() -> {

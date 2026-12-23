@@ -141,10 +141,12 @@ final class Explore {
                 + "  try { const x = k.getContext('2d'); middle = x ? [...x.getImageData(k.width / 2, k.height / 2, 1, 1).data].join() : 'not 2d' }"
                 + "  catch (e) { middle = e.name }"
                 + "  return k.width + 'x' + k.height + ' at ' + [r.x, r.y, r.width, r.height].map(Math.round) + ', the middle is ' + middle });"
-                + "const g = document.createElement('canvas').getContext('webgl');"
+                + "let why = 'none'; const k = document.createElement('canvas');"
+                + "k.addEventListener('webglcontextcreationerror', e => why = 'none: ' + e.statusMessage);"
+                + "const g = k.getContext('webgl');"
                 + "const got = performance.getEntriesByType('resource').map(e => e.name.slice(0, 100) + ' ' + e.responseStatus + ' ' + e.decodedBodySize);"
                 + "return [location.href, innerWidth + 'x' + innerHeight + ' of ' + devicePixelRatio, document.readyState,"
-                + "  document.querySelectorAll('*').length + ' elements', 'WebGL: ' + (g ? g.getParameter(g.VERSION) : 'none'),"
+                + "  document.querySelectorAll('*').length + ' elements', 'WebGL: ' + (g ? g.getParameter(g.VERSION) : why),"
                 + "  ...all, got.length + ' files', ...got.slice(-30)].join('\\n') })()";
         for (Object root : android.view.inspector.WindowInspector.getGlobalWindowViews()) web((View) root, script);
     }
