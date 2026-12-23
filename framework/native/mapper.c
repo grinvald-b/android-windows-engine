@@ -139,15 +139,22 @@ static void PutText(Writer* w, const char* text) {
   Put(w, text, strlen(text));
 }
 
-// A plane of pixels: `parts` colours of `bits` bits, each beginning where `at` says.
-static void PutPlane(Writer* w, int parts, const int* types, const int* at, int bits, int64_t offset, int step,
+enum { kY = 1, kCb = 2, kCr = 4, kR = 1024, kG = 2048, kB = 4096, kA = 1 << 30 };
+
+// Where the colours of a pixel begin, and how many bits they have.
+struct Places { int at[4], bits[4]; };
+static const struct Places k8 = {{0, 8, 16, 24}, {8, 8, 8, 8}}, k16 = {{0, 16, 32, 48}, {16, 16, 16, 16}},
+                           k10 = {{0, 10, 20, 30}, {10, 10, 10, 2}}, k565 = {{11, 5, 0}, {5, 6, 5}};
+
+// A plane of pixels of `parts` colours.
+static void PutPlane(Writer* w, int parts, const int* types, const struct Places* places, int64_t offset, int step,
                      int64_t stride, int width, int height, int shrink) {
   Put64(w, parts);
   for (int i = 0; i < parts; i++) {
     PutText(w, kPlaneType);
     Put64(w, types[i]);
-    Put64(w, at[i]);
-    Put64(w, bits);
+    Put64(w, places->at[i]);
+    Put64(w, places->bits[i]);
   }
   Put64(w, offset);
   Put64(w, step);
@@ -159,38 +166,47 @@ static void PutPlane(Writer* w, int parts, const int* types, const int* at, int 
   Put64(w, shrink);
 }
 
-enum { kY = 1, kCb = 2, kCr = 4, kR = 1024, kG = 2048, kB = 4096, kA = 1 << 30 };
-
 static int32_t Planes(const struct Buffer* b, Writer* w) {
   static const int kRgba[] = {kR, kG, kB, kA}, kBgra[] = {kB, kG, kR, kA};
-  static const int k8[] = {0, 8, 16, 24}, k16[] = {0, 16, 32, 48};
   const int s = b->stride, width = b->width, height = b->height;
   switch (b->format) {
     case 1: case 2: case 5:
       Put64(w, 1);
-      PutPlane(w, b->format == 2 ? 3 : 4, b->format == 5 ? kBgra : kRgba, k8, 8, 0, 32, s * 4, width, height, 1);
+      PutPlane(w, b->format == 2 ? 3 : 4, b->format == 5 ? kBgra : kRgba, &k8, 0, 32, s * 4, width, height, 1);
       return w->size;
     case 3:
       Put64(w, 1);
-      PutPlane(w, 3, kRgba, k8, 8, 0, 24, s * 3, width, height, 1);
+      PutPlane(w, 3, kRgba, &k8, 0, 24, s * 3, width, height, 1);
+      return w->size;
+    case 4:
+      Put64(w, 1);
+      PutPlane(w, 3, kRgba, &k565, 0, 16, s * 2, width, height, 1);
+      return w->size;
+    case 0x2B:
+      Put64(w, 1);
+      PutPlane(w, 4, kRgba, &k10, 0, 32, s * 4, width, height, 1);
+      return w->size;
+    case 0x21: case 0x38:  // bytes, such as those of a photo; one colour
+      Put64(w, 1);
+      PutPlane(w, 1, kRgba, &k8, 0, 8, s, width, height, 1);
       return w->size;
     case 0x16:
       Put64(w, 1);
-      PutPlane(w, 4, kRgba, k16, 16, 0, 64, s * 8, width, height, 1);
+      PutPlane(w, 4, kRgba, &k16, 0, 64, s * 8, width, height, 1);
       return w->size;
     case 0x11: case 0x23: case 0x32315659: {  // luminance, then colour at a quarter of the size
-      static const int kZero[] = {0}, kLuma[] = {kY}, kBlue[] = {kCb}, kRed[] = {kCr};
+      static const int kLuma[] = {kY}, kBlue[] = {kCb}, kRed[] = {kCr};
       const int planar = b->format == 0x32315659;
       const int64_t luma = (int64_t)s * height, half = (s / 2 + 15) & ~15, rows = (height + 1) / 2;
       Put64(w, 3);
-      PutPlane(w, 1, kLuma, kZero, 8, 0, 8, s, width, height, 1);
+      PutPlane(w, 1, kLuma, &k8, 0, 8, s, width, height, 1);
       if (planar) {
-        PutPlane(w, 1, kBlue, kZero, 8, luma + half * rows, 8, half, width / 2, rows, 2);
-        PutPlane(w, 1, kRed, kZero, 8, luma, 8, half, width / 2, rows, 2);
+        PutPlane(w, 1, kBlue, &k8, luma + half * rows, 8, half, width / 2, rows, 2);
+        PutPlane(w, 1, kRed, &k8, luma, 8, half, width / 2, rows, 2);
       } else {
         const int red_first = b->format == 0x11;
-        PutPlane(w, 1, kBlue, kZero, 8, luma + red_first, 16, s, width / 2, rows, 2);
-        PutPlane(w, 1, kRed, kZero, 8, luma + !red_first, 16, s, width / 2, rows, 2);
+        PutPlane(w, 1, kBlue, &k8, luma + red_first, 16, s, width / 2, rows, 2);
+        PutPlane(w, 1, kRed, &k8, luma + !red_first, 16, s, width / 2, rows, 2);
       }
       return w->size;
     }
