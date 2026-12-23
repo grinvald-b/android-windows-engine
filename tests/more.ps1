@@ -8,6 +8,7 @@
 # differ=1,2: pictures 1 and 2 must be different ones (a page was turned); changes=1,2: at least a
 # little (a line was drawn); same=2,4: these not.
 # said=<pattern>: must be in what the step "texts" told, so on the screen.
+# logged=<pattern>: must be in the log; the lines that have it are shown.
 # -Twice: each app is opened a second time, with what it kept from the first.
 # again=--pick=/data/sent/a.pdf: an option for that second time (here, what is chosen when it asks for a file).
 #   Without "--" it is a step before its picture (again=wait=45000); its own pictures are <app>-x-again<n>.png.
@@ -33,8 +34,8 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $known = @($steps | Where-Object { $_ -like 'known=*' }) -replace '^known='
   $later = @(@($steps) -like 'again=*' -replace '^again=')
   $first = @($later | Where-Object { $_ -notlike '--*' }); $later = @($later | Where-Object { $_ -like '--*' })
-  $pairs = @(@($steps) -match '^(differ|changes|same|kept)='); $must = @(@($steps) -match '^said=') -replace '^said='
-  $steps = @($steps | Where-Object { $_ -notmatch '^(known|differ|changes|same|kept|again|said)=' })
+  $pairs = @(@($steps) -match '^(differ|changes|same|kept)='); $must = @(@($steps) -match '^said=') -replace '^said='; $logged = @(@($steps) -match '^logged=') -replace '^logged='
+  $steps = @($steps | Where-Object { $_ -notmatch '^(known|differ|changes|same|kept|again|said|logged)=' })
   $Root = $using:Root; $word = "/data/apps/$app.apk"
   if ($app -like 'engine.*' -or $app -like '*:*') {  # (installed before; what comes after ":" is only for the names of the pictures)
     $word = $app -replace ':.*'; $app = $app -replace ':', '-'
@@ -72,7 +73,7 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $one = & $open $options $steps $using:Limit
   # An app that starts itself again after its first screens is seen in full only now.
   $two = if ($using:Twice) { & $open $later ($first + @("shot=/data/apps/$app-again.png", "explore=$(if ("$known" -match 'open.again') { 25 } else { 5 }):/data/apps/$app-again-x", 'quit')) 150 }
-  [pscustomobject]@{ App = $app; Known = "$known"; Pairs = $pairs; Must = $must; Shots = $n; Explores = [bool]($steps -like 'explore=*'); Code = $one.Code; Seconds = $one.Seconds; Said = $one.Said; Log = $one.Log; Two = $two }
+  [pscustomobject]@{ App = $app; Known = "$known"; Pairs = $pairs; Must = $must; Logged = $logged; Shots = $n; Explores = [bool]($steps -like 'explore=*'); Code = $one.Code; Seconds = $one.Seconds; Said = $one.Said; Log = $one.Log; Two = $two }
 }
 $bad = 0
 function Get-Words($v) {
@@ -120,9 +121,15 @@ foreach ($r in $results | Sort-Object App) {
     if (-not $so) { $v.Ok = $false; $v.Wrong += 'WHICH IS WRONG' }
   } }
   foreach ($one in $r.Must) { if ($r.Said -notmatch $one) { $v.Ok = $false; $v.Wrong += "IT DOES NOT SAY $one" } }
+  $shown = @(foreach ($one in $r.Logged) {
+    $lines = @($r.Log -split "`n" | Where-Object { $_ -match $one })
+    if (-not $lines.Count) { $v.Ok = $false; $v.Wrong += "ITS LOG HAS NO $one" }
+    $lines | Select-Object -First 25 | ForEach-Object { '  ' + $_.Substring(0, [Math]::Min(200, $_.Length)) }
+  })
   $ok = $v.Ok; $known = $v.Known
   if (-not $ok -and -not $known) { $bad++ }
   '######## {0}: exit {1}  {2:n1} s  {3}' -f $r.App, $r.Code, $r.Seconds, (Get-Words $v)
+  $shown
   ($r.Said -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch 'not done' } | ForEach-Object { $_.Substring(0, [Math]::Min(300, $_.Length)) } | Select-Object -First $Lines) -join "`n"
   '==== log'
   # A crash is told at the end, and the reason before it.

@@ -59,7 +59,8 @@ def microg(name):
 CHATS = (("org.telegram.messenger.web", telegram), ("org.thoughtcrime.securesms", signal), ("com.whatsapp", whatsapp))
 GOOGLE = [(name, lambda name=name: microg(name)) for name in ("com.google.android.gms", "com.android.vending")]
 os.makedirs(sys.argv[1], exist_ok=True)
-for name, source in GOOGLE if sys.argv[2:] == ["google"] else CHATS:
+# (Telegram is there to see whether an app gets its messages through them.)
+for name, source in GOOGLE + [CHATS[0]] if sys.argv[2:] == ["google"] else CHATS:
     try:
         data = source()
     except Exception as error:  # the others are still worth a try

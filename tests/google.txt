@@ -3,3 +3,4 @@ com.google.android.gms:settings wait=2000 shot explore=15
 engine.home:accounts intent=intent:#Intent;action=android.settings.SYNC_SETTINGS;component=engine.home/.SettingsActivity;end shot
 org.example.checks:google intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=google,accounts,service;end wait=30000 shot
 org.example.checks:ask intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=ask;end wait=2000 shot explore=8 shot
+org.telegram.messenger.web shot wait=45000 shot logged=Gcm|Checkin|Firebase
