@@ -265,10 +265,13 @@ final class Permissions {
     /** Whether an app may ask: 0 it has the permission, 1 it may, 2 it may not. */
     int getPermissionRequestState(String name, String permission, int device) {
         Answers app = of(name);
-        if (check(app, permission) == PackageManager.PERMISSION_GRANTED) return 0;
         String group = group(permission);
-        return app == null || group == null || app.closed(group)
+        int state = check(app, permission) == PackageManager.PERMISSION_GRANTED ? 0
+                : app == null || group == null || app.closed(group)
                 || !app.pkg.requestedPermissions.contains(permission) ? 2 : 1;
+        if (state != 1) Main.step("no question for " + permission + ": " + (state == 0 ? "it has it" : app == null ? "no app " + name
+                : "group " + group + ", answers " + app.said + ", in the manifest " + app.pkg.requestedPermissions));
+        return state;
     }
 
     /** Whether the person was not asked yet about something. */

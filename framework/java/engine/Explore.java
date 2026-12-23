@@ -179,11 +179,16 @@ final class Explore {
         v.getLocationOnScreen(at);
         Rect place = new Rect(at[0], at[1], at[0] + v.getWidth(), at[1] + v.getHeight());
         String kind = v.getClass().getSimpleName();
-        if (v instanceof WebView || kind.endsWith("SurfaceView") || kind.equals("TextureView")) {
+        boolean game = v instanceof android.view.SurfaceView || v instanceof android.view.TextureView;
+        if (v instanceof WebView || game) {
             // (only its own drawing: some places in it)
             for (int i = 0; i < 6; i++) {
                 int x = place.left + place.width() * (1 + i % 2 * 2) / 4, y = place.top + place.height() * (1 + i / 2) / 4;
                 add(all, path + kind + i, null, new Rect(x - 4, y - 4, x + 4, y + 4), false);
+            }
+            for (int i = 0; game && i < 4; i++) {  // the corners, where games have their buttons
+                int x = i % 2 == 0 ? place.right - 60 : place.left + 60, y = i < 2 ? place.top + 40 : place.bottom - 40;
+                add(all, path + kind + "corner" + i, null, new Rect(x - 4, y - 4, x + 4, y + 4), false);
             }
             return;
         }
