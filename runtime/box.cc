@@ -335,6 +335,27 @@ bool Given(const std::wstring& place, bool there) {
   return false;
 }
 
+// As in Linux: whoever has the old file open keeps it.  (Not every disk can do that.)
+bool Move(const std::wstring& from, const std::wstring& to, DWORD more) {
+  constexpr DWORD kReplace = 1, kPosix = 2, kAlsoReadOnly = 0x40;
+  const HANDLE h = CreateFileW(from.c_str(), DELETE | SYNCHRONIZE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                               OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+  if (h != INVALID_HANDLE_VALUE) {
+    const DWORD bytes = static_cast<DWORD>(to.size() * sizeof(wchar_t));
+    std::vector<uint64_t> room((sizeof(FILE_RENAME_INFO) + bytes) / 8 + 1);
+    FILE_RENAME_INFO* info = reinterpret_cast<FILE_RENAME_INFO*>(room.data());
+    const DWORD flags = kReplace | kPosix | kAlsoReadOnly;
+    memcpy(info, &flags, sizeof flags);  // (older headers call it ReplaceIfExists)
+    info->FileNameLength = bytes;
+    memcpy(info->FileName, to.data(), bytes);
+    const bool done = SetFileInformationByHandle(h, static_cast<FILE_INFO_BY_HANDLE_CLASS>(22),  // FileRenameInfoEx
+                                                 info, static_cast<DWORD>(room.size() * 8));
+    CloseHandle(h);
+    if (done) return true;
+  }
+  return MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | more);
+}
+
 int64_t Files(const std::vector<std::string>& words, HANDLE* handle, std::string* answer) {
   const auto number = [&words](size_t i) { return i < words.size() ? static_cast<DWORD>(strtoul(words[i].c_str(), nullptr, 10)) : 0; };
   if (words.size() < 3) return -kEINVAL;
@@ -367,7 +388,7 @@ int64_t Files(const std::vector<std::string>& words, HANDLE* handle, std::string
       SetLastError(ERROR_ACCESS_DENIED);  // (as between two disks, a program copies then)
       return 0;
     }
-    return MoveFileExW(place.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED);
+    return Move(place, to, MOVEFILE_COPY_ALLOWED);
   }
   if (what == "list") {
     std::vector<HostEntry> all;
@@ -557,7 +578,7 @@ bool RemoveHostFolder(const std::wstring& place) {
 }
 bool MoveHost(const std::wstring& from, const std::wstring& to) {
   const bool a = Outside(from), b = Outside(to);
-  if (!a && !b) return MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING);
+  if (!a && !b) return Move(from, to, 0);
   if (a != b) {
     SetLastError(ERROR_NOT_SAME_DEVICE);  // the program copies then, as between two disks of a phone
     return false;

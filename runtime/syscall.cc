@@ -468,12 +468,12 @@ int64_t Dispatch(Thread* t) {
     }
     case 80: return ReadString(a, &path) ? ChangeDir(path) : -kEFAULT;
     case 82:
-      return ReadString(a, &path) && ReadString(b, &path2) ? RenamePath(-100, path, -100, path2)
+      return ReadString(a, &path) && ReadString(b, &path2) ? RenamePath(-100, path, -100, path2, 0)
                                                            : -kEFAULT;
     case 264:
     case 316:
       return ReadString(b, &path) && ReadString(d, &path2)
-                 ? RenamePath(fd, path, static_cast<int>(c), path2)
+                 ? RenamePath(fd, path, static_cast<int>(c), path2, r.rax == 316 ? static_cast<uint32_t>(r.r8) : 0)
                  : -kEFAULT;
     case 83: return ReadString(a, &path) ? MakeDir(-100, path) : -kEFAULT;
     case 258: return ReadString(b, &path) ? MakeDir(fd, path) : -kEFAULT;

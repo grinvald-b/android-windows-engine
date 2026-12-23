@@ -1536,6 +1536,8 @@ int64_t RemovePath(int dir, const std::string& name, bool directory) {
   }
   const std::wstring host = HostPath(path);
   if (directory) return RemoveHostFolder(host) ? 0 : LastError();
+  const DWORD what = HostAttributes(host);
+  if (what != INVALID_FILE_ATTRIBUTES && (what & FILE_ATTRIBUTE_DIRECTORY)) return -kEISDIR;
   if (DeleteHost(host)) return 0;
   // In Linux the rights of the folder count here, and not those of the file.
   const DWORD error = GetLastError();
@@ -1544,19 +1546,58 @@ int64_t RemovePath(int dir, const std::string& name, bool directory) {
   return LastError();
 }
 
-int64_t RenamePath(int from_dir, const std::string& from, int to_dir, const std::string& to) {
+int64_t RenamePath(int from_dir, const std::string& from, int to_dir, const std::string& to, uint32_t flags) {
+  constexpr uint32_t kNoReplace = 1, kExchange = 2;
+  if (flags != 0 && flags != kNoReplace && flags != kExchange) return -kEINVAL;
+  for (const std::string& name : {from, to}) {
+    const std::string last = name.substr(name.rfind('/') + 1);
+    if (last == "." || last == "..") return -kEBUSY;
+  }
   std::string a, b;
   if (int64_t e = Resolve(from_dir, from, false, &a)) return e;
   if (int64_t e = Resolve(to_dir, to, false, &b)) return e;
   const std::wstring host_a = HostPath(a), host_b = HostPath(b);
-  if (MoveHost(host_a, host_b)) return 0;
-  const DWORD error = GetLastError();
-  if (error == ERROR_ACCESS_DENIED && SetWritable(host_b) &&
-      MoveHost(host_a, host_b)) {
-    return 0;
+  const DWORD what = HostAttributes(host_a);
+  if (what == INVALID_FILE_ATTRIBUTES) return LastError();
+  const DWORD there = HostAttributes(host_b);
+  const bool exists = there != INVALID_FILE_ATTRIBUTES;
+  const bool folder = what & FILE_ATTRIBUTE_DIRECTORY, onto_folder = exists && (there & FILE_ATTRIBUTE_DIRECTORY);
+  if (a == b) return flags & kNoReplace ? -kEEXIST : 0;
+  if (folder && b.starts_with(a + "/")) return -kEINVAL;
+  // Another case only, in a folder where Windows does not tell letters apart: there is nothing to replace.
+  const bool same = _wcsicmp(host_a.c_str(), host_b.c_str()) == 0;
+  if (exists && !same) {
+    if (flags & kNoReplace) return -kEEXIST;
+    if (!(flags & kExchange) && folder && !onto_folder) return -kENOTDIR;
+    if (!(flags & kExchange) && !folder && onto_folder) return -kEISDIR;
   }
-  SetLastError(error);
-  return LastError();
+  if (flags & kExchange) {
+    if (!exists) return -kENOENT;
+    const std::wstring aside = host_a + L".\xF03F" + std::to_wstring(g_pid);  // (a name that no program can give)
+    if (!MoveHost(host_a, aside)) return LastError();
+    if (!MoveHost(host_b, host_a)) {
+      const int64_t e = LastError();
+      MoveHost(aside, host_a);
+      return e;
+    }
+    return MoveHost(aside, host_b) ? 0 : LastError();
+  }
+  // Linux replaces an empty folder; Windows wants it to be gone.
+  if (onto_folder && !same && !RemoveHostFolder(host_b)) return LastError();
+  if (!MoveHost(host_a, host_b)) {
+    const DWORD error = GetLastError();
+    if (error != ERROR_ACCESS_DENIED || !SetWritable(host_b) || !MoveHost(host_a, host_b)) {
+      if (onto_folder && !same) MakeHostFolder(host_b);
+      if (folder) Log("rename: Windows moves no folder with an open file in it: %s, error %lu", a.c_str(), error);
+      SetLastError(error);
+      return LastError();
+    }
+  }
+  if (folder) {  // whoever stands in it goes with it
+    Lock lock(&g_lock);
+    if (g_cwd == a || g_cwd.starts_with(a + "/")) g_cwd = b + g_cwd.substr(a.size());
+  }
+  return 0;
 }
 
 // Of the rights of a file, Windows keeps whether it can be written.  That it is a program is in an
