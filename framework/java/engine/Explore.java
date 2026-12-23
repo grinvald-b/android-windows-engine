@@ -133,6 +133,31 @@ final class Explore {
         Main.handler().postDelayed(this::step, PAUSE);
     }
 
+    /** For a web page that looks wrong: its canvases, whether it has WebGL, and what it loaded. */
+    static void web() {
+        String script = "(() => {"
+                + "const all = [...document.querySelectorAll('canvas')].map(k => {"
+                + "  const r = k.getBoundingClientRect(); let middle;"
+                + "  try { const x = k.getContext('2d'); middle = x ? [...x.getImageData(k.width / 2, k.height / 2, 1, 1).data].join() : 'not 2d' }"
+                + "  catch (e) { middle = e.name }"
+                + "  return k.width + 'x' + k.height + ' at ' + [r.x, r.y, r.width, r.height].map(Math.round) + ', the middle is ' + middle });"
+                + "const g = document.createElement('canvas').getContext('webgl');"
+                + "const got = performance.getEntriesByType('resource').map(e => e.name.slice(0, 100) + ' ' + e.responseStatus + ' ' + e.decodedBodySize);"
+                + "return [location.href, innerWidth + 'x' + innerHeight + ' of ' + devicePixelRatio, document.readyState,"
+                + "  document.querySelectorAll('*').length + ' elements', 'WebGL: ' + (g ? g.getParameter(g.VERSION) : 'none'),"
+                + "  ...all, got.length + ' files', ...got.slice(-30)].join('\\n') })()";
+        for (View root : android.view.inspector.WindowInspector.getGlobalWindowViews()) web(root, script);
+    }
+
+    private static void web(View v, String script) {
+        if (v instanceof WebView) {
+            // (Its answer is a string of JavaScript, in quotation marks.)
+            ((WebView) v).evaluateJavascript(script, said -> Main.step("web page: " + String.valueOf(said).replace("\\n", "\n    ")));
+        }
+        if (!(v instanceof ViewGroup)) return;
+        for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) web(((ViewGroup) v).getChildAt(i), script);
+    }
+
     private static final Pattern ERROR = Pattern.compile("(?is)\\s*(fatal |internal )?(error|exception|שגיאה|crash)[\\s!.:]*|.*(CANNOT LINK|has stopped|UnsatisfiedLink|Exception:).*");
     private final Set<String> mErrors = new HashSet<>();
 

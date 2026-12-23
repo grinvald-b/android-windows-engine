@@ -305,6 +305,9 @@ public final class Main {
                     case "texts":
                         OUT.println("texts at " + System.currentTimeMillis() + ": " + Explore.texts());
                         break;
+                    case "web":  // what the web pages of the app hold
+                        Explore.web();
+                        break;
                     case "threads":  // where all of them are, and the screens
                         Activities.sThis.tell();
                         for (Map.Entry<Thread, StackTraceElement[]> t : Thread.getAllStackTraces().entrySet()) {

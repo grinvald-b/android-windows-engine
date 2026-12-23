@@ -21,4 +21,4 @@ com.vayunmathur.games.chess shot explore=25
 com.vayunmathur.clock shot explore=25
 com.simondalvai.ball2box shot explore=25
 net.nullsum.freedoom shot explore=25
-com.graphhopper.maps shot wait=15000 shot size=1000x1700 wait=10000 shot size=400x720 explore=25
+com.graphhopper.maps shot wait=15000 web wait=2000 shot size=1000x1700 wait=10000 shot size=400x720 explore=25
