@@ -202,6 +202,13 @@ public final class StoreActivity extends Activity implements Downloads.Watcher {
         if (!mCatalog.official().isEmpty()) kind(OFFICIAL, getText(R.string.official), getColor(R.color.accent));
         for (Catalog.Group group : Catalog.Group.values()) kind(group.ordinal(), getText(group.title), group.color);
         kind(ALL, getText(R.string.all), getColor(R.color.accent));
+        // The strip was empty when it got its place, and so it stands at its left end, which in Hebrew is the last kind.
+        mKinds.post(() -> {
+            for (int i = 0; i < mKinds.getChildCount(); i++) {
+                View chip = mKinds.getChildAt(i);
+                if (chip.isSelected()) chip.requestRectangleOnScreen(new android.graphics.Rect(0, 0, chip.getWidth(), chip.getHeight()), true);
+            }
+        });
     }
 
     private void kind(int kind, CharSequence words, int color) {

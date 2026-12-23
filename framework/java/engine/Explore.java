@@ -222,7 +222,11 @@ final class Explore {
         if (v instanceof TextView && (!button || v.isClickable()) && words.contentEquals(((TextView) v).getText())) {
             int[] at = new int[2];
             v.getLocationOnScreen(at);
-            return new int[] {at[0] + v.getWidth() / 2, at[1] + v.getHeight() / 2};
+            android.graphics.Rect seen = new android.graphics.Rect();
+            // Nobody can press what is outside of the part that a page shows.
+            if (v.getLocalVisibleRect(seen) && seen.contains(v.getWidth() / 2, v.getHeight() / 2)) {
+                return new int[] {at[0] + v.getWidth() / 2, at[1] + v.getHeight() / 2};
+            }
         }
         int[] found = null;
         for (int i = 0; v instanceof ViewGroup && found == null && i < ((ViewGroup) v).getChildCount(); i++) {
