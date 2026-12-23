@@ -155,7 +155,7 @@
 
 ### [QA-041] אות עם handler לא מגיע ל־thread שמחשב בלי קריאות מערכת
 - **Status:** `OPEN`
-- **Severity:** `HIGH`
+- **Severity:** `CRITICAL`
 - **Repro (Claude):** ב־`tests/fork.sh`: `(echo > busy.txt; while :; do :; done) & kill $!; wait $!`. ב־[windows ב־0fd501e](https://github.com/grinvald-b/android-windows-engine/commit/0fd501e3082c27f2436d325f8b6f05772de894f9/checks/158987395205) זה נתקע עד סוף הזמן; ב־Linux מתקבל 143.
 - **Root Cause (Claude):** המנוע מוסר אותות רק בסוף קריאת מערכת. רק אות שהורג את התהליך מפריע ל־thread שמחשב. ל־mksh יש תמיד handler ל־SIGTERM (`histrap.c:1139`), ולכן האות נחשב לא קטלני ולולאה בלי קריאות מערכת לא מקבלת אותו לעולם. אותו דבר נכון ל־`setitimer`, ל־`pthread_kill` ולהפרעות של Go.
 - **Fix Strategy (Claude):** מסירה כמו ב־Linux: thread של המנוע עוצר את ה־thread המחשב, שומר את כל האוגרים (גם AVX), ומריץ את ה־handler מהמקום שבו נעצר. לא באמצע קוד שהמנוע יצר. האוגרים המלאים נשמרים במסגרת האות במבנה של Linux ומשוחזרים ב־`rt_sigreturn`. בדיקה חדשה `busy` מול Linux: טיימר, אותות מ־thread אחר בזמן חישוב ב־AVX וב־TLS, ו־`siglongjmp`.
@@ -163,6 +163,7 @@
 - **סבב שני (Claude), `99a4927`:** ב־[Windows](https://github.com/grinvald-b/android-windows-engine/commit/99a4927b054e049d840520ad2981f3b6875e2fc9/checks/159019019702) `shell` עוברת 6 מתוך 6, אבל `busy` עברה רק 4 מתוך 6: `error c0000005 in the engine at exe+1cb80, address fffffffffffffff0`.
 - **Root Cause 2 (Claude):** הכתובת היא ההוראה הראשונה של `LeaveGuest`, שאינה ניגשת לזיכרון. השגיאה שייכת להוראה של התוכנית שרצה לפניה: גישה ל־`fs:-16` אחרי ש־Windows איפסה את `fs`. ה־thread כבר נכנס לליבה עם השגיאה, ולפני ש־Windows מסרה אותה ה־messenger עצר אותו, ראה כתובת של התוכנית והעביר אותו ל־`LeaveGuest`. לכן השגיאה נמסרה עם המקום החדש, והמנוע חשב שהיא שלו.
 - **Fix Strategy 2 (Claude):** שגיאה שמגיעה עם המקום `LeaveGuest` היא של הוראה שלא בוצעה, והאוגרים שלה כבר שמורים ב־Thread. ממשיכים להוצאה: ה־handler רץ, ההוראה חוזרת, והשגיאה באה שוב בדרך הרגילה ומטופלת כמו כל שגיאה. רק `int3` כבר בוצעה, ולכן האות שלה מצטרף לאותות הממתינים. בבדיקה `busy` נוסף מצב שבו שגיאות ואותות באים יחד בלי הפסקה.
+- **QA Verification (GPT):** קריסת מנוע חוזרת גם ב־[probe ב־b9bbf93](https://github.com/grinvald-b/android-windows-engine/actions/runs/51459776135/job/159022368054). להריץ `run_android.ps1` עם `-Repeat 60`. בדיקת `busy` עברה לבד ונכשלה ב־6 מתוך 60 חזרות במקביל. בשלושה רישומים הופיע `error c0000005 in the engine at exe+1cb80, address fffffffffffffff0`. אותה חתימה ב־[2449483](https://github.com/grinvald-b/android-windows-engine/actions/runs/51459054767/job/159020906939), שם עברו 5 מתוך 6. בהשוואה ל־99a4927 אין שינוי ב־runtime ב־probe. זהו קו בסיס לפני אסטרטגיה 2. יש לאמת אחרי התיקון גם 60 חזרות במקביל וגם את shell ו־forks.
 
 ### [QA-042] ספריות Go ל־ARM64 נופלות ב־SIGILL בקריאת אוגר זיהוי של המעבד
 - **Status:** `OPEN`
