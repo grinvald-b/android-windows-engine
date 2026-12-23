@@ -144,11 +144,11 @@ jobs:
   windows:
     needs: [exe, linux]
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: ${{ startsWith(matrix.what, 'hard') && 75 || 20 }}
     strategy:
       fail-fast: false
       matrix:
-        what: [apps, phone, window, browser, install, home, more1, more2, more3, more4, more5, more6, chats, google, web, camera, aot, stress, speed, apart]
+        what: [apps, phone, window, browser, install, home, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, web, camera, aot, stress, speed, apart]
     env:
       MSYS_NO_PATHCONV: 1
       MSYS2_ARG_CONV_EXCL: '*'
@@ -180,10 +180,10 @@ jobs:
           enableCrossOsArchive: true
           fail-on-cache-miss: true
       - uses: actions/cache@v6
-        if: startsWith(matrix.what, 'more') || matrix.what == 'chats' || matrix.what == 'google' || matrix.what == 'camera'
+        if: startsWith(matrix.what, 'more') || startsWith(matrix.what, 'hard') || matrix.what == 'chats' || matrix.what == 'google' || matrix.what == 'camera'
         with:
           path: more
-          key: windows-${{ matrix.what }}-${{ hashFiles(matrix.what == 'camera' && 'tests/camera_apps.txt' || 'tests/more_apps.txt', 'tests/fetch_*.py') }}
+          key: windows-${{ matrix.what }}-${{ hashFiles(matrix.what == 'camera' && 'tests/camera_apps.txt' || startsWith(matrix.what, 'hard') && 'tests/hard_apps.txt' || 'tests/more_apps.txt', 'tests/fetch_*.py') }}
       - name: Test
         shell: pwsh
         env:
@@ -192,7 +192,7 @@ jobs:
         run: |
           $run = 'תיקייה שלי/android-run.exe', 'תיקייה שלי/root'; $bad = 0
           # As the setup leaves a phone: the framework compiled for this PC.
-          if ($env:WHAT -match 'phone|browser|home|more|chats|google|web|camera|stress|speed') { ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 8; $bad += $LASTEXITCODE }
+          if ($env:WHAT -match 'phone|browser|home|more|chats|hard|google|web|camera|stress|speed') { ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 8; $bad += $LASTEXITCODE }
           switch -Regex ($env:WHAT) {
             'apps' {
               ./tests/app.ps1 @run expected pictures; $bad += $LASTEXITCODE
@@ -260,6 +260,15 @@ jobs:
             'web' {
               ./tests/more.ps1 @run tests/web.txt more pictures/web -Together 1; $bad += $LASTEXITCODE
               ./tests/internet.ps1 @run; $bad += $LASTEXITCODE
+            }
+            'hard' {  # those that try the engine most, in their order; also the ARM64 code of those that have both
+              $list = 'tests/hard_apps.txt'
+              if ($env:WHAT -eq 'hardarm') {
+                $env:FETCH_ABI = 'arm64-v8a'
+                Get-Content $list -Encoding utf8 | Where-Object { $_ -match '^(net.osmand|org.videolan|com.retroarch|com.termux)' } | Out-File hard.txt -Encoding utf8; $list = 'hard.txt'
+              } elseif (-not (Test-Path more)) { python tests/fetch_official.py more hard }
+              if (-not (Test-Path more/com.termux.apk)) { python tests/fetch_apps.py $list more }
+              ./tests/more.ps1 @run $list more pictures/hard -Together 1 -Limit 300 -Lines 90 -Twice; $bad += $LASTEXITCODE
             }
             'more|chats' {
               $list = if ($env:WHAT -eq 'chats') { 'tests/official_apps.txt' } else { 'tests/more_apps.txt' }

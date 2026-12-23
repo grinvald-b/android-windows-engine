@@ -17,6 +17,7 @@
 #   this area (x, y, width, height) is what the person made; buttons beside it show other things then.
 # An app whose pictures all are empty fails, whatever its exit code; one that hardly changes when
 # it is touched is told apart from those that were really used.
+# nofile=<reason>: nobody may give us its APK; it is told as not tested, and is neither a success nor a failure.
 # -Together 1 is for a list with the same app more than once, which on a phone too is open once.
 param([string]$Exe, [string]$Root, [string]$List, [string]$Apks, [string]$Out, [string]$Part = '1/1', [int]$Limit = 150, [int]$Lines = 45, [int]$Together = 2, [switch]$Twice)
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -25,6 +26,7 @@ New-Item -ItemType Directory -Force $Out, $Apks, "$Root/data/apps", "$Root/data/
 New-Item -ItemType File -Force "$Root/data/system/gl_debug" | Out-Null  # (complaints of OpenGL go to the log)
 . "$PSScriptRoot/pictures.ps1"
 . "$PSScriptRoot/judge.ps1"
+. "$PSScriptRoot/job.ps1"
 $boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
 $image = if (Test-Path "$Root/data/boot/x86_64/boot.art") { '/data/boot/boot.art' } else { '/none' }  # (aot.ps1 -Make)
 $which, $of = $Part -split '/' | ForEach-Object { [int]$_ }
@@ -33,6 +35,7 @@ $mine = Get-Content $List -Encoding utf8 | Where-Object { $_.Trim() } | Where-Ob
 $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $app, $steps = $_.Trim() -split '\s+'
   $known = @($steps | Where-Object { $_ -like 'known=*' }) -replace '^known='
+  $absent = "$(@($steps) -like 'nofile=*' -replace '^nofile=')"
   $later = @(@($steps) -like 'again=*' -replace '^again=')
   $first = @($later | Where-Object { $_ -notlike '--*' }); $later = @($later | Where-Object { $_ -like '--*' })
   $pairs = @(@($steps) -match '^(differ|changes|same|kept)='); $must = @(@($steps) -match '^said=') -replace '^said='; $logged = @(@($steps) -match '^logged=') -replace '^logged='
@@ -42,16 +45,19 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
     $word = $app -replace ':.*'; $app = $app -replace ':', '-'
   } elseif (Test-Path "$using:Apks/$app.apk") {
     Copy-Item "$using:Apks/$app.apk" "$Root/data/apps/"
+  } elseif ($absent) {
+    return [pscustomobject]@{ App = $app; Known = ''; Shots = 0; Explores = $false; Code = 'NOT TESTED'; Seconds = 0; Said = $absent -replace '\.', ' '; Log = ''; Absent = $true }
   } else {  # never a success: nobody has seen it run
     return [pscustomobject]@{ App = $app; Known = ''; Shots = 0; Explores = $false; Code = 'NOT TESTED'; Seconds = 0; Said = 'its APK was not downloaded'; Log = '' }
   }
+  $first = @($first | ForEach-Object { if ($_ -like 'type=*') { $_ -replace '%', ' ' } else { $_ } })  # ("%" is a space there)
   $m = 0
   $first = @($first | ForEach-Object { if ($_ -eq 'shot') { $m++; "shot=/data/apps/$app-x-again$m.png" } else { $_ } })
   $options = @($steps | Where-Object { $_ -like 'intent=*' } | ForEach-Object { "--$_" })
   $steps = @($steps | Where-Object { $_ -notlike 'intent=*' })
   $n = 0
-  $steps = @($steps | ForEach-Object { if ($_ -eq 'shot') { $n++; "shot=/data/apps/$app-$n.png" } elseif ($_ -like "explore=*") { "${_}:/data/apps/$app-x" } else { $_ } }) + 'quit'
-  $Exe = $using:Exe; $boot = $using:boot; $image = $using:image; $Together = $using:Together
+  $steps = @($steps | ForEach-Object { if ($_ -eq 'shot') { $n++; "shot=/data/apps/$app-$n.png" } elseif ($_ -like "explore=*") { "${_}:/data/apps/$app-x" } elseif ($_ -like 'type=*') { $_ -replace '%', ' ' } else { $_ } }) + 'quit'
+  $Exe = $using:Exe; $boot = $using:boot; $image = $using:image
   $open = { param($options, $steps, $most)
   $info = [Diagnostics.ProcessStartInfo]::new($Exe)
   @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot",
@@ -62,13 +68,13 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $info.Environment['ANDROID_RUN_LOG'] = '1'
   $info.Environment['ANDROID_RUN_TIMEZONE'] = 'Asia/Jerusalem'
   $watch = [Diagnostics.Stopwatch]::StartNew()
-  $process = [Diagnostics.Process]::Start($info)
+  $process = [Diagnostics.Process]::Start($info); $all = [Together]::new($process)
   $stdout = $process.StandardOutput.ReadToEndAsync(); $stderr = $process.StandardError.ReadToEndAsync()
   $ended = $process.WaitForExit($most * 1000)
   $memory = if ($ended) { 0 } else { [int]($process.PeakWorkingSet64 / 1MB) }
-  if (-not $ended) { $process.Kill(); $process.WaitForExit() }
-  if ($Together -eq 1) { Get-Process android-run -ErrorAction Ignore | Stop-Process -Force }  # (what it opened beside itself)
-  [pscustomobject]@{ Code = if ($ended) { $process.ExitCode } else { "too long, $memory MB" }
+  $code = if ($ended) { $process.ExitCode }
+  $all.End(); $process.WaitForExit(); $all.Dispose()  # (also what it opened beside itself)
+  [pscustomobject]@{ Code = if ($ended) { $code } else { "too long, $memory MB" }
                      Seconds = $watch.Elapsed.TotalSeconds; Said = $stdout.Result; Log = $stderr.Result }
   }
   $one = & $open $options $steps $using:Limit
@@ -108,7 +114,10 @@ $itself += ([Pictures]::Kept($some[0], $some[2], $some[1], $null) -lt 60), ([Pic
   ([Pictures]::Kept($some[0], $some[2], $some[0], @(0, 0, 28, 28)) -eq 0), ([Pictures]::Kept($some[0], $some[2], $some[1], @(0, 10, 28, 18)) -eq 0)
 Remove-Item $some
 if ($itself -contains $false) { $bad++; "FAIL  the judgement itself: $itself" }
+$itself = Test-Together
+if (-not $itself) { $bad++; 'FAIL  the end of a program with all that it started' }
 foreach ($r in $results | Sort-Object App) {
+  if ($r.PSObject.Properties['Absent']) { "######## $($r.App): NOT TESTED, $($r.Said)"; continue }
   $files = @(for ($i = 1; $i -le $r.Shots; $i++) { "$Root/data/apps/$($r.App)-$i.png" })
   $v = Get-Verdict $r $files (Get-Pictures "$($r.App)-x") $r.Explores $r.Known
   if (-not $v.Missing) { foreach ($pair in $r.Pairs) {

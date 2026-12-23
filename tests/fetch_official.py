@@ -1,7 +1,7 @@
 # Copyright 2026 The android-windows-engine authors
 # SPDX-License-Identifier: Apache-2.0
 """Downloads chat apps, or Google services as microG makes them, from the sites of
-their authors:  fetch_official.py <folder> [google]
+their authors:  fetch_official.py <folder> [google | hard]
 
 They are only for a test run and never published.  The installer of the engine
 checks their signatures.
@@ -46,6 +46,13 @@ def whatsapp():
     return get(html.unescape(re.search(r'https:[^"]*\.apk[^"]*', page)[0]))
 
 
+def firefox():
+    version = json.loads(get("https://product-details.mozilla.org/1.0/mobile_versions.json"))["version"]
+    folder = "https://ftp.mozilla.org/pub/fenix/releases/" + version + "/"
+    name = "android/fenix-{0}-android-x86_64/fenix-{0}.multi.android-x86_64.apk".format(version)
+    return get(folder + name)
+
+
 def microg(name):
     repo = "https://microg.org/fdroid/repo"
     versions = json.loads(get(repo + "/index-v2.json"))["packages"][name]["versions"].values()
@@ -60,7 +67,8 @@ CHATS = (("org.telegram.messenger.web", telegram), ("org.thoughtcrime.securesms"
 GOOGLE = [(name, lambda name=name: microg(name)) for name in ("com.google.android.gms", "com.android.vending")]
 os.makedirs(sys.argv[1], exist_ok=True)
 # (Telegram is there to see whether an app gets its messages through them.)
-for name, source in GOOGLE + [CHATS[0]] if sys.argv[2:] == ["google"] else CHATS:
+LISTS = {"google": GOOGLE + [CHATS[0]], "hard": (CHATS[0], CHATS[2], ("org.mozilla.firefox", firefox))}
+for name, source in LISTS[sys.argv[2]] if sys.argv[2:] else CHATS:
     try:
         data = source()
     except Exception as error:  # the others are still worth a try

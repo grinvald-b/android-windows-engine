@@ -1,0 +1,11 @@
+com.whatsapp shot tap=188,431 wait=2000 shot size=900x640 wait=3000 shot size=400x720 wait=3000 shot
+org.telegram.messenger.web shot tap=200,630 wait=4000 shot wait=3000 shot size=900x640 wait=3000 shot size=400x720 wait=3000 shot
+com.tuya.smartlife nofile=only.on.Google.Play
+io.homeassistant.companion.android.minimal shot explore=20 shot
+com.waze nofile=only.on.Google.Play
+net.osmand.plus shot explore=20 size=900x640 wait=4000 shot size=400x720 wait=4000 shot explore=10
+org.mozilla.firefox intent=intent://example.org/#Intent;scheme=https;action=android.intent.action.VIEW;package=org.mozilla.firefox;end wait=15000 shot size=900x640 wait=4000 shot
+com.android.chrome nofile=only.on.Google.Play
+org.videolan.vlc shot explore=20 size=900x640 wait=3000 shot size=400x720 explore=10
+com.retroarch shot wait=8000 shot explore=20 size=900x640 wait=4000 shot size=400x720 wait=4000 shot
+com.termux shot wait=30000 shot type=echo%שלום;uname%-m;ls%/data;stty%size key=66 wait=4000 texts shot size=900x640 wait=3000 shot again=wait=8000 again=type=stty%size;echo%$TERM again=key=66 again=wait=3000

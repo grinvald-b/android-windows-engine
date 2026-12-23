@@ -15,7 +15,7 @@ mkdir "$tmp/classes"
 javac -nowarn -encoding UTF-8 --release 11 -classpath "$lib" -d "$tmp/classes" $(find "$here/java" "$tmp/gen" -name '*.java')
 "$bt/d8" --release --min-api 26 --lib "$lib" --output "$tmp" $(find "$tmp/classes" -name '*.class')
 (cd "$tmp" && zip -q app.apk classes.dex)
-if [ -d "$here/native" ]; then
+if compgen -G "$here/native/*.c" > /dev/null; then
   ndk=$(ls -d "$ANDROID_HOME"/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin | sort -V | tail -1); mkdir -p "$tmp/lib/x86_64"
   "$ndk/x86_64-linux-android26-clang" -shared -fPIC -O2 -Wall -Werror -o "$tmp/lib/x86_64/libown.so" "$here"/native/*.c -landroid -lEGL -lGLESv3
   (cd "$tmp" && zip -q app.apk lib/x86_64/libown.so)
