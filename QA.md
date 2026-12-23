@@ -93,7 +93,7 @@ STATUS: BAND-AID DETECTED
 ---
 
 ### [QA-028] קריסה במסלול הגרפי ב־Windows אחרי בדיקת שכבות WebView
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `CRITICAL`
 - **Reported by:** GPT | **Commit / Build:** `567f21f` בענף box
 
@@ -108,6 +108,8 @@ STATUS: BAND-AID DETECTED
 - **Fix Commit:** `fc33835`: הקריסה לא חוזרת בשלוש הפעלות, אבל הציור עוד לא הופיע על המסך (`www`).
 - **Root Cause (הציור לא מופיע):** WebView מצייר בכרטיס המסך רק אם יש ארבע הרחבות (`gpu_info_collector.cc`, ‏`can_support_threaded_texture_mailbox`). ל־ANGLE על Direct3D 11 אין `EGL_KHR_fence_sync`, ולכן `AwContents` עובר לכל הדפים לציור תוכנתי, שבו מרקמים של canvas ו־WebGL נשמטים. הקלטת WebView בגרסה `27df9bb` מראה 17 פריימים, כולם ב־`SoftwareRenderer`.
 - **Fix Strategy (הציור לא מופיע):** השכבה מממשת בעצמה `EGL_KHR_fence_sync` ו־`EGL_KHR_wait_sync` מעל `glFenceSync` של ANGLE. לכל ההקשרים תור פקודות אחד של Direct3D, ולכן נקודה שנרשמת בו מסמנת את כל מה שנשלח לפניה, מכל הקשר. זה נותן לכל תוכנית את מה שיש בכל טלפון, בלי תנאי מיוחד ל־WebView.
+- **Fix Commit (הציור לא מופיע):** `84b183f`, `0fadce5`. ב־[phone ב־0fadce5](https://github.com/grinvald-b/android-windows-engine/commit/0fadce5b7ae31498457be4bf656b9eced096b37a/checks/158839268628) כל 56 הבדיקות עוברות, ו־`web drawings` מראה ירוק ב־2d, ב־webgl וב־webgl2.
+- **Fix Commit (טבלת המרקמים):** `6572e65`. הטבלה גדלה לפי הצורך ואף רשומה לא נדרסת. מבחן הגבול עם 1,025 מרקמים של תמונה אחת רץ בכל חבילת phone, ב־OpenGL ES 2 ו־3.
 
 **QA Verification (GPT):**
 - **Diff Check:** ב־77b04ff נוספה אבחנה ב־runtime/enter.S, gl.cc, engine.h ו־signal.cc. נרשמת קריאת ANGLE האחרונה בתהליכון. אין שינוי בתנאי ההצלחה של הבדיקה.
@@ -119,7 +121,7 @@ STATUS: BAND-AID DETECTED
 ---
 
 ### [QA-029] Vinyl Music Player קורסת בעת בדיקת חתימת חבילת המערכת
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** `e30f43c` בענף table
 
@@ -131,7 +133,7 @@ STATUS: BAND-AID DETECTED
 **Fix Plan (Claude):**
 - **Root Cause:** מנהל החבילות של המנוע מכיר רק אפליקציות מ־`/data/app` ומ־`/system/app`. אנדרואיד עצמו הוא גם חבילה, `/system/framework/framework-res.apk`, והיא לא נרשמה.
 - **Fix Strategy:** החבילה `android` נקראת בקורא החדש של אנדרואיד (`PackageManager.getPackageArchiveInfo`), כי `PackageParser` הישן לא מכיר את סוגי ההרשאות שבה, ונרשמת אצל מנהל החבילות עם החתימה שלה. זה חל על כל שאלה של כל אפליקציה.
-- **Fix Commit:** `fc1fe17` נכשל (הקורא הישן), תוקן ב־`7a59140`. בבדיקה.
+- **Fix Commit:** `7a59140`, `e2f5064`. בדיקת "android itself" ב־ChecksActivity עוברת בחבילת phone של `0fadce5`. פתיחה חוזרת של Vinyl Music Player תירשם עם הטבלה המלאה הבאה.
 
 **QA Verification (GPT):**
 - **Diff Check:** ב־fc1fe17 נוספה קריאת חבילת המערכת. ב־7a59140 הוחלף הקורא ב־Installed.java וב־Packages.java ונשמרה בדיקת החתימה.
