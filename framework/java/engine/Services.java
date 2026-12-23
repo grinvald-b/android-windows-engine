@@ -117,14 +117,25 @@ final class Services {
     private static final class Side implements InvocationHandler {
         private final Service mBinder;
         private final Class<?> mType;
-        private final Map<String, Method> mMethods = new HashMap<>();
-        private final Map<Method, Object> mWorkers = new HashMap<>();
+        private final Map<String, Method> mMethods = new java.util.concurrent.ConcurrentHashMap<>();
+        private final Map<Method, Object> mWorkers = new java.util.concurrent.ConcurrentHashMap<>();
+        private final List<Object> mWork;
+        private int mAdded;
 
         Side(Service binder, Class<?> type, List<Object> work) {
             mBinder = binder;
             mType = type;
-            if (work == null) return;
-            for (Object worker : work) add(worker, worker.getClass());
+            mWork = work;
+            find(null);
+        }
+
+        /** Android may keep a service from before all of its work was added (as when an app is installed first). */
+        private synchronized Method find(String name) {
+            Method known = name == null ? null : mMethods.get(name);
+            if (known != null) return known;
+            List<Object> work = mWork != null ? mWork : sWork.get(mType.getName());
+            for (; work != null && mAdded < work.size(); mAdded++) add(work.get(mAdded), work.get(mAdded).getClass());
+            return name == null ? null : mMethods.get(name);
         }
 
         /** The methods of a class, over those of the class that it extends. */
@@ -134,8 +145,8 @@ final class Services {
             for (Method method : type.getDeclaredMethods()) {
                 if (java.lang.reflect.Modifier.isStatic(method.getModifiers()) || method.isBridge()) continue;
                 method.setAccessible(true);
-                mMethods.put(method.getName() + '/' + method.getParameterCount(), method);
                 mWorkers.put(method, worker);
+                mMethods.put(method.getName() + '/' + method.getParameterCount(), method);
             }
         }
 
@@ -148,7 +159,7 @@ final class Services {
                 if (name.equals("toString")) return "engine " + mType.getName();
             }
             if (count == 1 && name.equals("equals")) return proxy == values[0];
-            Method work = mMethods.get(name + '/' + count);
+            Method work = find(name + '/' + count);
             if (work != null) {
                 try {
                     return work.invoke(mWorkers.get(work), values);
