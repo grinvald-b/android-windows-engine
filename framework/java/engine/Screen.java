@@ -100,6 +100,31 @@ final class Screen {
         return android.hardware.OverlayProperties.getDefault();
     }
 
+    /** There are no screens to send a picture to over Wi-Fi.  (Android says so in the same way without such a device.) */
+    android.hardware.display.WifiDisplayStatus getWifiDisplayStatus() {
+        return new android.hardware.display.WifiDisplayStatus();
+    }
+
+    android.graphics.Point getStableDisplaySize() {
+        return new android.graphics.Point(sWidth, sHeight);
+    }
+
+    Display.Mode getSystemPreferredDisplayMode(int id) {
+        return id == Display.DEFAULT_DISPLAY ? getDisplayInfo(id).supportedModes[0] : null;
+    }
+
+    int[] getUserDisabledHdrTypes() {
+        return new int[0];
+    }
+
+    int[] getSupportedHdrOutputTypes() {
+        return new int[0];
+    }
+
+    android.hardware.display.HdrConversionMode getHdrConversionMode() {
+        return new android.hardware.display.HdrConversionMode(0);  // there is no such thing here
+    }
+
     DisplayInfo getDisplayInfo(int id) {
         if (id != Display.DEFAULT_DISPLAY) return null;
         DisplayInfo info = new DisplayInfo();

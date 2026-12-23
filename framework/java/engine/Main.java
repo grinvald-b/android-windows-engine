@@ -141,7 +141,9 @@ public final class Main {
         Services.add("android.net.IConnectivityManager", new Connection());
         Services.add("android.net.wifi.IWifiManager", new Wifi());
         Services.add("android.media.metrics.IMediaMetricsManager", new Media());
-        Services.add("android.media.IAudioService", new Audio());
+        Audio audio = new Audio();
+        Services.add("android.media.IAudioService", audio);
+        Services.add("android.media.IMediaRouterService", new Routes(audio));
         Services.add("android.os.storage.IStorageManager", new Storage());
         Services.add("android.permission.IPermissionManager", new Permissions());
         Services.add("com.android.internal.app.IAppOpsService", new Operations());

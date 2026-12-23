@@ -266,6 +266,7 @@ public final class ChecksActivity extends Activity {
         if (only != null) check(only, "install", this::install);  // a person must agree (tests/box.ps1)
         check(only, "service", this::service);
         check(only, "battery", this::battery);
+        check(only, "where sound goes", this::routes);
         check(only, "name of the process", this::processName);
         check(only, "speech", () -> Voices.check(this));
         check(only, "another process", () -> Far.check(this));
@@ -671,6 +672,44 @@ public final class ChecksActivity extends Activity {
         must(Math.abs(same - level) <= 1, "another level: " + same);
         must(manager.getIntProperty(77) == Integer.MIN_VALUE, "a property that is none");
         return level + "%";
+    }
+
+    /** Both routers of Android, as video players and buttons for casting use them. */
+    private String routes() throws Exception {
+        android.media.MediaRouter old = getSystemService(android.media.MediaRouter.class);
+        android.media.MediaRouter.RouteInfo one = old.getSelectedRoute(android.media.MediaRouter.ROUTE_TYPE_LIVE_VIDEO);
+        must(one != null && one == old.getDefaultRoute(), "the old router has " + one);
+        must(one.getPresentationDisplay() == null, "there is another screen");
+
+        android.media.MediaRouter2 router = android.media.MediaRouter2.getInstance(this);
+        android.media.MediaRouter2.RoutingController system = router.getSystemController();
+        java.util.List<android.media.MediaRoute2Info> selected = system.getSelectedRoutes();
+        must(selected.size() == 1 && selected.get(0).isSystemRoute(), "selected: " + selected);
+        must(selected.get(0).getFeatures().contains(android.media.MediaRoute2Info.FEATURE_LIVE_AUDIO), "it has no sound");
+
+        CountDownLatch heard = new CountDownLatch(1);
+        android.media.MediaRouter2.ControllerCallback told = new android.media.MediaRouter2.ControllerCallback() {
+            @Override public void onControllerUpdated(android.media.MediaRouter2.RoutingController c) {
+                heard.countDown();
+            }
+        };
+        android.media.MediaRouter2.RouteCallback seen = new android.media.MediaRouter2.RouteCallback() {};
+        router.registerControllerCallback(Runnable::run, told);
+        router.registerRouteCallback(Runnable::run, seen, new android.media.RouteDiscoveryPreference.Builder(
+                java.util.List.of(android.media.MediaRoute2Info.FEATURE_LIVE_AUDIO), false).build());
+        android.media.AudioManager audio = getSystemService(android.media.AudioManager.class);
+        int before = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC), other = before > 5 ? before - 1 : before + 1;
+        try {
+            system.setVolume(other);
+            must(audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) == other, "the volume stays");
+            must(heard.await(5, TimeUnit.SECONDS), "nobody hears of the volume");
+            must(system.getVolume() == other, "the router has another volume: " + system.getVolume());
+        } finally {
+            audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, before, 0);
+            router.unregisterRouteCallback(seen);
+            router.unregisterControllerCallback(told);
+        }
+        return selected.get(0).getName() + ", " + router.getRoutes().size() + " in the list";
     }
 
     // ---------------------------------------------------------------- parts of an app
