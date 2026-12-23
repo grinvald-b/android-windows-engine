@@ -244,6 +244,34 @@ final class Activities {
         Main.post(() -> sThis.start(null, intent, null, null, null, -1));
     }
 
+    /** The end that the engine wants. */
+    static void exit() {
+        synchronized (Activities.class) {
+            sLast = null;
+        }
+        System.exit(0);
+    }
+
+    private static Intent sLast;  // what the app opened last in itself, and when
+    private static long sLastTime;
+
+    /**
+     * Some apps start themselves again: they open a screen and end the process at once.  A phone
+     * then shows that screen in a new process.
+     */
+    static synchronized void ending() {
+        Intent next = sLast;
+        sLast = null;
+        if (next == null || SystemClock.uptimeMillis() - sLastTime > 1500) return;
+        // (A library that many apps have for it: its screen opens the others.)
+        if (next.getComponent().getClassName().equals("com.jakewharton.processphoenix.PhoenixActivity")) {
+            ArrayList<?> intents = next.getParcelableArrayListExtra("phoenix_restart_intents");
+            if (intents != null && !intents.isEmpty()) next = (Intent) intents.get(intents.size() - 1);
+        }
+        Main.step("open again " + next);
+        Shell.again(sThis.mPackages.mPackage.packageName, next);
+    }
+
     /** Opens what an intent means.  The result is one of the START codes of ActivityManager. */
     int start(Record from, Intent wanted, String type, Record caller, String who, int request) {
         Intent intent = new Intent(wanted);
@@ -274,6 +302,11 @@ final class Activities {
             return ActivityManager.START_SUCCESS;
         }
         ResolveInfo found = mPackages.first(Packages.ACTIVITY, intent, type, PackageManager.MATCH_DEFAULT_ONLY);
+        if (found == null && action.startsWith("android.settings.")) {
+            // Each version of Android has more of them than the last: the settings then open at the start.
+            intent.setComponent(new ComponentName("engine.home", "engine.home.SettingsActivity"));
+            found = mPackages.first(Packages.ACTIVITY, intent, type, 0);
+        }
         if (found == null) {
             if (intent.getData() != null && Shell.web(intent.getData())) return ActivityManager.START_SUCCESS;
             if (Pick.windows(intent)) return ActivityManager.START_SUCCESS;
@@ -288,6 +321,10 @@ final class Activities {
             boolean opened = Pick.app(info.packageName, intent);
             if (request >= 0) giveResult(caller, who, request, Activity.RESULT_CANCELED, null);
             return opened ? ActivityManager.START_SUCCESS : ActivityManager.START_CANCELED;
+        }
+        synchronized (Activities.class) {
+            sLast = intent;
+            sLastTime = SystemClock.uptimeMillis();
         }
         int flags = intent.getFlags();
         boolean single = info.launchMode >= ActivityInfo.LAUNCH_SINGLE_TASK;
@@ -413,7 +450,7 @@ final class Activities {
         if (mClosing > 0) return;
         Main.step("close");
         for (Record r : mRecords) if (!r.stopped && !r.finishing) mClosing++;
-        if (mClosing == 0) System.exit(0);
+        if (mClosing == 0) Activities.exit();
         for (Record r : mRecords) if (!r.stopped && !r.finishing) send(new StopActivityItem(r.token));
     }
 
@@ -469,7 +506,7 @@ final class Activities {
 
     void activityStopped(IBinder token, Bundle state, PersistableBundle persistent,
             android.app.HandoffActivityData handoff, CharSequence description) {
-        if (mClosing > 0 && --mClosing == 0) Main.post(() -> System.exit(0));
+        if (mClosing > 0 && --mClosing == 0) Main.post(() -> Activities.exit());
     }
 
     boolean finishActivity(IBinder token, int code, Intent data, int task) {
@@ -506,7 +543,7 @@ final class Activities {
     void activityDestroyed(IBinder token) {
         mRecords.remove(find(token));
         if (mRecords.isEmpty()) Main.post(() -> {
-            if (mRecords.isEmpty()) System.exit(0);
+            if (mRecords.isEmpty()) Activities.exit();
         });
     }
 

@@ -60,6 +60,9 @@ final class Native {
 
     private static native void keepOriginal(long method);
 
+    /** Lets the drawing thread go on by itself.  How many places of its code that changed: one. */
+    static native int early();
+
     /** The code of MediaPlayer.native_invoke, which playerInvoke needs. */
     static void keepOriginal(Method method) {
         try {

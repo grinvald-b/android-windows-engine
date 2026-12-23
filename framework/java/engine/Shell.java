@@ -92,6 +92,11 @@ final class Shell {
         return intent == null ? send("app", name) : send("app", name, "--intent=" + intent.toUri(Intent.URI_INTENT_SCHEME));
     }
 
+    /** Opens this app in a new process, as this one ends. */
+    static void again(String name, Intent intent) {
+        send("again", name, "--intent=" + intent.toUri(Intent.URI_INTENT_SCHEME));
+    }
+
     /** Opens a page or an address in the program that Windows has for it. */
     static boolean web(Uri address) {
         String scheme = String.valueOf(address.getScheme()).toLowerCase(java.util.Locale.ROOT);

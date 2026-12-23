@@ -104,14 +104,14 @@ try {
 
   [void][W]::SetForegroundWindow($w); Start-Sleep -Milliseconds 300
   $saved = $null
-  foreach ($tabs in 1..4) {  # (the button "save" may be any of the first)
-    Press 1; Start-Sleep -Milliseconds 1500
-    if ($tabs -eq 1) { Save (Wait-Quiet $w) 'b3' }
-    foreach ($i in 1..$tabs) { Send '{TAB}' }
-    Send '{ENTER}'; Start-Sleep -Milliseconds 2500
+  Press 1
+  # The button "save" is on the left, as in every Hebrew phone.
+  $picture = Wait-Quiet $w; Save $picture 'b3'
+  Click $w 72 ([int]($picture.Height / 2) + 42)
+  foreach ($i in 1..20) {
+    Start-Sleep -Milliseconds 300
     $saved = Get-ChildItem $Root -Recurse -Filter '*one*.txt' -ErrorAction SilentlyContinue | Where-Object Length -eq 200000 | Select-Object -First 1
     if ($saved) { break }
-    Send '{ESC}'
   }
   Check 'a download is saved' ($null -ne $saved) $saved
   Save (Wait-Quiet $w) 'b4'

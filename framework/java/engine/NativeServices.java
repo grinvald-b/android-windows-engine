@@ -19,7 +19,64 @@ final class NativeServices extends android.os.IServiceManager.Stub {
             "media.audio_flinger", new Sound.Player(),
             "media.audio_policy", new Sound.Policy(),
             "package_native", new Features(),
-            "permission_checker", new Checker()));
+            "permission_checker", new Checker(),
+            "activity", new Activity()));
+
+    /**
+     * The part of the activity manager that native code knows: players wait for it without an end.
+     * The numbers are the first methods of IActivityManager.aidl, which says that they stay so.
+     */
+    private static final class Activity extends Binder {
+        private static final String NAME = "android.app.IActivityManager";
+
+        Activity() {
+            attachInterface(null, NAME);
+        }
+
+        @Override protected boolean onTransact(int code, android.os.Parcel in, android.os.Parcel out, int flags) {
+            if (code > 15) {
+                try {
+                    return super.onTransact(code, in, out, flags);
+                } catch (Exception e) {
+                    return false;
+                }
+            }
+            in.enforceInterface(NAME);
+            if (out == null) return true;
+            out.writeNoException();
+            switch (code) {
+                case 1:  // openContentUri
+                    android.os.ParcelFileDescriptor file = null;
+                    try {
+                        file = android.app.ActivityThread.currentApplication().getContentResolver()
+                                .openFileDescriptor(android.net.Uri.parse(in.readString()), "r");
+                    } catch (Exception e) {
+                        System.err.println("engine: a player opens no " + e);
+                    }
+                    out.writeInt(file == null ? 0 : 1);
+                    if (file != null) file.writeToParcel(out, android.os.Parcelable.PARCELABLE_WRITE_RETURN_VALUE);
+                    break;
+                case 4:  // registerUidObserverForUids
+                    out.writeStrongBinder(new Binder());
+                    break;
+                case 7:  // isUidActive
+                    out.writeInt(1);
+                    break;
+                case 8:  // getUidProcessState
+                    out.writeInt(Activities.TOP);
+                    break;
+                case 9:  // checkPermission
+                    out.writeInt(Permissions.check(in.readString()));
+                    break;
+                case 15:  // getRunningAppProcesses
+                    out.writeInt(0);
+                    break;
+                default:
+                    break;
+            }
+            return true;
+        }
+    }
 
     /** What the codecs ask about this phone. */
     private static final class Features extends android.content.pm.IPackageManagerNative.Stub {

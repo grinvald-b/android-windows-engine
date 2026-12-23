@@ -390,6 +390,10 @@ class Shell : public File {
       if (memory) CloseHandle(memory);
     }
     if (request[0] == "app") result = OpenApp(request);
+    if (request[0] == "again" && request.size() == 3) {
+      if (g_place) InterlockedExchange64(g_place, 0);  // this process is not the app any more
+      result = StartApp(request);
+    }
     if (request[0] == "crash" && request.size() == 4) {
       Lock lock(&g_lock);
       g_crash = request;

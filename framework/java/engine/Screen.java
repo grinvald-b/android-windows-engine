@@ -35,6 +35,12 @@ final class Screen {
             }
             // Its thread then keeps time by itself, instead of asking SurfaceFlinger.
             android.graphics.HardwareRenderer.setIsolatedProcess(true);
+            int places = Native.early();
+            if (places != 1) {
+                // Then the thread of the app moves everything.
+                Main.step("no clock for drawing: " + places);
+                android.graphics.HardwareRenderer.setRtAnimationsEnabled(false);
+            }
         }
         return sAccelerated;
     }

@@ -25,7 +25,9 @@ final class Hooks {
         sMain = new Handler(android.os.Looper.getMainLooper());
         sDispatch = Native.method(DisplayEventReceiver.class, "dispatchVsync", long.class, long.class, int.class);
         // It writes over the command line of a process that the zygote started.
-        Native.replaceSome(android.os.Process.class, Map.of("setArgV0Native", "Zero"));
+        Native.replaceSome(android.os.Process.class, Map.of("setArgV0Native", "Zero",
+                "sendSignal", "sendSignal", "sendSignalQuiet", "sendSignal"));
+        Runtime.getRuntime().addShutdownHook(new Thread(Activities::ending));
         // Pictures in the memory of a graphics card, which a phone's driver makes.  The renderer
         // draws to the Surface of a window like to any other: it does not know the numbers
         // that SurfaceControl and BLASTBufferQueue have here.
@@ -68,6 +70,11 @@ final class Hooks {
         Native.replaceAll(InputChannel.class, Map.of("nativeIsValid", "One", "nativeDup", "NewId"));
         // A computer has no sensors that a phone's app would want.
         Native.replaceAll(android.hardware.SystemSensorManager.class, Map.of("nativeCreate", "NewId"));
+    }
+
+    /** The app is about to end its own process. */
+    static void ending() {
+        Activities.ending();
     }
 
     private static synchronized long remember(WeakReference<?> receiver) {

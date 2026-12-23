@@ -699,7 +699,7 @@ public final class BrowserActivity extends Activity {
     }
 
     private void download(WebView web, String url, String agent, String disposition, String type) {
-        String name = Fetch.name(URLUtil.guessFileName(url, disposition, type));
+        String name = Fetch.name(url, disposition, type);
         new AlertDialog.Builder(this).setMessage(getString(R.string.download_ask, "\u2068" + name + "\u2069"))
                 .setPositiveButton(R.string.save, (d, w) -> {
                     say(getString(R.string.download_start, "\u2068" + name + "\u2069"));

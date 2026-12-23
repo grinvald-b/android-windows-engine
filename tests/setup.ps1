@@ -41,7 +41,8 @@ tar -C $want -xzf $Packed 2> $null
 function Get-Files([string]$Base) {
   $all = @{}
   $Base = (Resolve-Path $Base).Path
-  Get-ChildItem $Base -Recurse -File -Force | ForEach-Object { $all[$_.FullName.Substring($Base.Length + 1).Replace('\', '/')] = $_ }
+  # (Links are lines of links.txt here.)
+  Get-ChildItem $Base -Recurse -File -Force | Where-Object { -not $_.LinkType } | ForEach-Object { $all[$_.FullName.Substring($Base.Length + 1).Replace('\', '/')] = $_ }
   $all
 }
 $a = Get-Files $want; $b = Get-Files "$folder/root"
@@ -61,8 +62,10 @@ Remove-Item -Recurse -Force "\\?\$want"
 # The registry and the shortcut.
 $command = (Get-ItemProperty 'HKCU:\Software\Classes\AndroidEngine.App\shell\open\command').'(default)'
 Check 'APK files open with it' ($command -like "*$folder\Android.exe*%1*") $command
+# (Not WScript.Shell, which knows no names in Hebrew.)
+$shell = New-Object -ComObject Shell.Application
 $sign = Get-ChildItem ([Environment]::GetFolderPath('Programs')), ([Environment]::GetFolderPath('DesktopDirectory')) -Filter *.lnk |
-  Where-Object { (New-Object -ComObject WScript.Shell).CreateShortcut($_.FullName).TargetPath -eq "$folder\Android.exe" }
+  Where-Object { $shell.Namespace($_.DirectoryName).ParseName($_.Name).GetLink.Path -eq "$folder\Android.exe" }
 Check 'in the start menu and on the desktop' (@($sign).Count -eq 2) ($sign.Name -join ', ')
 "mounts: $(Get-Content "$folder/root/mounts.txt" -Encoding utf8)"
 
@@ -73,6 +76,8 @@ $w = Wait-Window 'AndroidEngineWindow' 30
 while ([W]::Title($w) -eq '' -and $watch.Elapsed.TotalSeconds -lt 40) { Start-Sleep -Milliseconds 50 }
 Check 'the phone opens' ([W]::Title($w) -ne '') ('{0}, {1:n1} s' -f [W]::Title($w), $watch.Elapsed.TotalSeconds)
 Save (Wait-Quiet $w) 'phone'; Show 'phone'
+# What Windows does not allow is said once: "not now".
+Click $w 148 400; Start-Sleep 2
 
 # A double click on an APK file, with the phone open and then without it.
 $file = Join-Path $env:RUNNER_TEMP 'אפליקציה & (1).apk'; Copy-Item $Apk $file
@@ -89,7 +94,7 @@ Check 'and without a phone that is open' (-not $first -or (Get-Far $first $now) 
 # The button "install" is under the name of the app.
 Click $w 300 205; Start-Sleep 6
 Save (Wait-Quiet $w) 'installed'; Show 'installed'
-$apps = @(Get-ChildItem "$folder/root/data/app" -Directory -ErrorAction Ignore).Name
+$apps = @(Get-ChildItem "$folder/root/data/app" -Directory -ErrorAction Ignore | ForEach-Object Name)
 Check 'the app is installed' ($apps.Count -gt 0) "$apps"
 Get-Process android-run -ErrorAction Ignore | ForEach-Object { [void]$_.CloseMainWindow() }; Start-Sleep 5
 

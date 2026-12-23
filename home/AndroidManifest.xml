@@ -39,10 +39,44 @@
         <action android:name="android.settings.DATE_SETTINGS" />
         <action android:name="android.settings.DEVICE_INFO_SETTINGS" />
         <action android:name="android.settings.INTERNAL_STORAGE_SETTINGS" />
+        <action android:name="android.settings.MEMORY_CARD_SETTINGS" />
+        <action android:name="android.settings.LOCATION_SOURCE_SETTINGS" />
+        <action android:name="android.settings.SECURITY_SETTINGS" />
+        <action android:name="android.settings.ACCESSIBILITY_SETTINGS" />
+        <action android:name="android.settings.LOCALE_SETTINGS" />
+        <action android:name="android.settings.INPUT_METHOD_SETTINGS" />
+        <action android:name="android.settings.HARD_KEYBOARD_SETTINGS" />
+        <action android:name="android.settings.BLUETOOTH_SETTINGS" />
+        <action android:name="android.settings.AIRPLANE_MODE_SETTINGS" />
+        <action android:name="android.settings.DATA_ROAMING_SETTINGS" />
+        <action android:name="android.settings.DATA_USAGE_SETTINGS" />
+        <action android:name="android.settings.MANAGE_APPLICATIONS_SETTINGS" />
+        <action android:name="android.settings.MANAGE_ALL_APPLICATIONS_SETTINGS" />
+        <action android:name="android.settings.MANAGE_DEFAULT_APPS_SETTINGS" />
+        <action android:name="android.settings.ALL_APPS_NOTIFICATION_SETTINGS" />
+        <action android:name="android.settings.NOTIFICATION_SETTINGS" />
+        <action android:name="android.settings.APP_NOTIFICATION_SETTINGS" />
+        <action android:name="android.settings.CHANNEL_NOTIFICATION_SETTINGS" />
+        <action android:name="android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS" />
+        <action android:name="android.settings.BATTERY_SAVER_SETTINGS" />
+        <action android:name="android.settings.MANAGE_ALL_FILES_ACCESS_PERMISSION" />
+        <action android:name="android.settings.MANAGE_UNKNOWN_APP_SOURCES" />
+        <action android:name="android.settings.action.MANAGE_OVERLAY_PERMISSION" />
+        <action android:name="android.settings.action.MANAGE_WRITE_SETTINGS" />
+        <action android:name="android.settings.REQUEST_SCHEDULE_EXACT_ALARM" />
+        <action android:name="android.settings.APP_LOCALE_SETTINGS" />
         <category android:name="android.intent.category.DEFAULT" />
       </intent-filter>
       <intent-filter>
         <action android:name="android.settings.APPLICATION_DETAILS_SETTINGS" />
+        <action android:name="android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION" />
+        <action android:name="android.settings.MANAGE_UNKNOWN_APP_SOURCES" />
+        <action android:name="android.settings.action.MANAGE_OVERLAY_PERMISSION" />
+        <action android:name="android.settings.action.MANAGE_WRITE_SETTINGS" />
+        <action android:name="android.settings.REQUEST_SCHEDULE_EXACT_ALARM" />
+        <action android:name="android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+        <action android:name="android.settings.APP_LOCALE_SETTINGS" />
+        <action android:name="android.settings.APP_OPEN_BY_DEFAULT_SETTINGS" />
         <category android:name="android.intent.category.DEFAULT" />
         <data android:scheme="package" />
       </intent-filter>

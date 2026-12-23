@@ -36,12 +36,25 @@ import java.util.TreeMap;
 public final class SettingsActivity extends Activity {
     private static final String PAGE = "page";
     /** Which page an app asks for. */
-    private static final Map<String, String> ACTIONS = Map.of(
-            Settings.ACTION_WIFI_SETTINGS, "network", Settings.ACTION_WIRELESS_SETTINGS, "network",
-            Settings.ACTION_DISPLAY_SETTINGS, "display", Settings.ACTION_SOUND_SETTINGS, "sound",
-            Settings.ACTION_APPLICATION_SETTINGS, "apps", Settings.ACTION_PRIVACY_SETTINGS, "privacy",
-            Settings.ACTION_INTERNAL_STORAGE_SETTINGS, "storage", Settings.ACTION_DATE_SETTINGS, "time",
-            Settings.ACTION_DEVICE_INFO_SETTINGS, "about");
+    private static final Map<String, String> ACTIONS = new java.util.HashMap<>();
+
+    private static void actions(String page, String... names) {
+        for (String name : names) ACTIONS.put("android.settings." + name, page);
+    }
+
+    static {
+        actions("network", "WIFI_SETTINGS", "WIRELESS_SETTINGS", "AIRPLANE_MODE_SETTINGS", "DATA_ROAMING_SETTINGS", "DATA_USAGE_SETTINGS");
+        actions("display", "DISPLAY_SETTINGS", "ACCESSIBILITY_SETTINGS");
+        actions("sound", "SOUND_SETTINGS");
+        actions("apps", "APPLICATION_SETTINGS", "MANAGE_APPLICATIONS_SETTINGS", "MANAGE_ALL_APPLICATIONS_SETTINGS",
+                "MANAGE_DEFAULT_APPS_SETTINGS", "ALL_APPS_NOTIFICATION_SETTINGS", "NOTIFICATION_SETTINGS",
+                "MANAGE_ALL_FILES_ACCESS_PERMISSION", "MANAGE_UNKNOWN_APP_SOURCES", "action.MANAGE_OVERLAY_PERMISSION",
+                "action.MANAGE_WRITE_SETTINGS", "REQUEST_SCHEDULE_EXACT_ALARM", "IGNORE_BATTERY_OPTIMIZATION_SETTINGS", "BATTERY_SAVER_SETTINGS");
+        actions("privacy", "PRIVACY_SETTINGS", "LOCATION_SOURCE_SETTINGS", "SECURITY_SETTINGS");
+        actions("storage", "INTERNAL_STORAGE_SETTINGS", "MEMORY_CARD_SETTINGS");
+        actions("time", "DATE_SETTINGS", "LOCALE_SETTINGS", "INPUT_METHOD_SETTINGS", "HARD_KEYBOARD_SETTINGS");
+        actions("about", "DEVICE_INFO_SETTINGS");
+    }
 
     /** The groups of permissions: the name in the engine, words and a colour. */
     private static final Object[][] GROUPS = {
@@ -59,6 +72,7 @@ public final class SettingsActivity extends Activity {
         Intent intent = getIntent();
         Uri uri = intent.getData();
         mApp = uri != null && "package".equals(uri.getScheme()) ? uri.getSchemeSpecificPart() : null;
+        if (mApp == null) mApp = intent.getStringExtra(Settings.EXTRA_APP_PACKAGE);  // (its notifications)
         String page = intent.getStringExtra(PAGE);
         mPage = page != null ? page : mApp != null ? "app"
                 : ACTIONS.getOrDefault(String.valueOf(intent.getAction()), "main");

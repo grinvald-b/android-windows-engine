@@ -73,7 +73,7 @@ final class Process {
         } catch (Exception e) {
             System.err.println("engine: " + e);
         }
-        if (own) Main.post(() -> System.exit(0));
+        if (own) Main.post(() -> Activities.exit());
         return done;
     }
 

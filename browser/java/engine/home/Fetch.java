@@ -18,6 +18,8 @@ import java.net.URL;
 import java.nio.file.Files;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Saves files of pages in the folder for downloads. */
 final class Fetch {
@@ -27,6 +29,35 @@ final class Fetch {
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ExecutorService WORK = Executors.newFixedThreadPool(3);
+
+    private static final Pattern CODED = Pattern.compile("(?i)filename\\*\\s*=\\s*([\\w-]+)'[^']*'([^;\\s]+)"),
+            PLAIN = Pattern.compile("(?i)filename\\s*=\\s*(?:\"((?:[^\"\\\\]|\\\\.)*)\"|([^;\\s]+))");
+
+    /** The name that a site gives a download, or else the one in its address. */
+    static String name(String url, String disposition, String type) {
+        if (disposition != null) {
+            Matcher coded = CODED.matcher(disposition);
+            if (coded.find()) {
+                try {
+                    return name(java.net.URLDecoder.decode(coded.group(2).replace("+", "%2B"), coded.group(1)));
+                } catch (java.io.UnsupportedEncodingException | IllegalArgumentException e) {
+                    // Then the plain one.
+                }
+            }
+            Matcher plain = PLAIN.matcher(disposition);
+            if (plain.find()) {
+                String name = plain.group(1) != null ? plain.group(1).replaceAll("\\\\(.)", "$1") : plain.group(2);
+                if (name.matches("(?s).*%[0-9a-fA-F]{2}.*")) name = android.net.Uri.decode(name);
+                if (!name.trim().isEmpty()) return name(name);
+            }
+        }
+        String last = url.startsWith("http") ? android.net.Uri.parse(url).getLastPathSegment() : null;
+        // (The address of a page, as in download.php, says nothing about the file.)
+        if (last != null && last.matches("(?s).*\\.[A-Za-z0-9]{1,8}") && !last.matches("(?is).*\\.(php|aspx?|jsp|cgi|html?)")) {
+            return name(last);
+        }
+        return name(android.webkit.URLUtil.guessFileName(url, null, type));
+    }
 
     static String name(String wanted) {
         String good = wanted.replaceAll("[\\x00-\\x1f/\\\\:*?\"<>|]", "_").trim();

@@ -12,7 +12,9 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <jni.h>
+#include <link.h>
 #include <pthread.h>
+#include <signal.h>
 #include <media/NdkImage.h>
 #include <media/NdkImageReader.h>
 #include <stdatomic.h>
@@ -447,9 +449,54 @@ JNIEXPORT void JNICALL Java_engine_Native_keepOriginal(JNIEnv* env, jclass c, jl
   *(void**)&g_invoke = *(void**)(method + 16);
 }
 
+// ---------------------------------------------------------------- the clock of the drawing thread
+// Without SurfaceFlinger that thread asks a "DummyVsyncSource" for the next picture.  That one
+// says it is due at the end of time, and work then starts after a quarter of the time that is
+// left: never.  So what moves without the app, such as the circle of a touch or a GIF, stood
+// still.  Here the end of time in that call becomes 0, which means at once.
+static int EarlyPart(struct dl_phdr_info* info, size_t size, void* done) {
+  if (!info->dlpi_name || !strstr(info->dlpi_name, "/libhwui.so")) return 0;
+  static const uint8_t kFrame[] = {0x41, 0xB8, 0x00, 0x24, 0xF4, 0x00};  // mov r8d, 16000000: the time of a picture
+  static const uint8_t kNever[] = {0x48, 0xBA, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x7F};  // mov rdx, INT64_MAX
+  for (int i = 0; i < info->dlpi_phnum; i++) {
+    const ElfW(Phdr)* part = &info->dlpi_phdr[i];
+    if (part->p_type != PT_LOAD || !(part->p_flags & PF_X)) continue;
+    uint8_t* code = (uint8_t*)info->dlpi_addr + part->p_vaddr;
+    for (size_t at = 64; at + 64 < part->p_memsz; at++) {
+      if (code[at] != 0x41 || memcmp(code + at, kFrame, sizeof kFrame)) continue;
+      for (uint8_t* p = code + at - 48; p < code + at + 48; p++) {
+        if (memcmp(p, kNever, sizeof kNever)) continue;
+        uint8_t* page = (uint8_t*)((uintptr_t)p & ~4095ul);
+        const size_t length = (p + sizeof kNever > page + 4096) ? 8192 : 4096;
+        if (mprotect(page, length, PROT_READ | PROT_WRITE)) return 1;
+        memset(p + 2, 0, 8);
+        if (mprotect(page, length, PROT_READ | PROT_EXEC)) abort();
+        ++*(int*)done;
+      }
+    }
+  }
+  return 1;
+}
+
+JNIEXPORT jint JNICALL Java_engine_Native_early(JNIEnv* env, jclass c) {
+  int done = 0;
+  dl_iterate_phdr(EarlyPart, &done);
+  return done;
+}
+
+// ---------------------------------------------------------------- an app that ends itself
+static void sendSignal(JNIEnv* env, jclass c, jint pid, jint number) {
+  if (pid == getpid() && number == SIGKILL) {
+    const jmethodID id = (*env)->GetStaticMethodID(env, g_hooks, "ending", "()V");
+    (*env)->CallStaticVoidMethod(env, g_hooks, id);
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+  }
+  if (pid > 0) kill(pid, number);
+}
+
 static const struct { const char* name; void* function; } kFunctions[] = {
 #define F(name) {#name, (void*)name}
-    F(Zero), F(One), F(FullKeyboard), F(First), F(NewId), F(Finalizer), F(layerCreate), F(layerOrder), F(layerBeside),
+    F(sendSignal), F(Zero), F(One), F(FullKeyboard), F(First), F(NewId), F(Finalizer), F(layerCreate), F(layerOrder), F(layerBeside),
     F(layerPlace), F(layerScale), F(layerMatrix), F(layerAlpha), F(layerFlags), F(layerWindowCrop), F(layerCrop),
     F(layerColor), F(layerParent), F(queueCreate), F(queueDestroy), F(queueSurface), F(queueUpdate), F(queueIsSame), F(queueChanges),
     F(queueWindow), F(startProcess), F(playerInvoke),

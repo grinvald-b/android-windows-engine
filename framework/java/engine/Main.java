@@ -235,7 +235,7 @@ public final class Main {
                         Activities.sThis.resize(Integer.parseInt(size[0]), Integer.parseInt(size[1]), Screen.sDensity);
                         break;
                     case "quit":
-                        System.exit(0);
+                        Activities.exit();
                         break;
                     default: throw new IllegalArgumentException(step[0]);
                 }
