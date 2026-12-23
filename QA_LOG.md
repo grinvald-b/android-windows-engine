@@ -196,6 +196,22 @@
 - **סדר העבודה (Claude):** הגורם והאסטרטגיה נכתבו כאן אחרי הקוד ולא לפניו, בניגוד לכלל.
 - **תוצאה (Claude):** `checks` בודק שיש שרת DNS, נתב ו־`DhcpInfo` תואם, ועבר ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/25dd490b3272784a6a74713d648998fe2e15e56b/checks/159032614918). **Fix Commit:** `25dd490`.
 
+### [QA-045] אין מידע על המעבד ועל הזיכרון ב־`/proc` וב־`/sys`
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Commit / Build:** `25dd490`, נמצא בקריאת הקוד (`SystemText` ב־runtime/file.cc).
+- **Repro (Claude):** לקרוא `/proc/cpuinfo`, `/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq`, `/proc/self/smaps` ו־`/proc/mounts`, או לרשום את התיקייה `/sys/devices/system/cpu`. הכול מחזיר ENOENT, וכך `Files.getFileStore` נכשל ו־`Debug.getMemoryInfo` מחזיר אפסים.
+- **Root Cause (Claude):** הקבצים של `/proc` ו־`/sys` נוספו אחד־אחד לפי מה ש־Android עצמו קורא בהפעלה, ולא לפי מה שאפליקציה רשאית לקרוא בטלפון. לתיקיות של `/sys` אין בכלל רשימה.
+- **Fix Strategy (Claude):** קובץ אחד (`runtime/system.cc`) שבונה את הטקסטים והתיקיות האלה מנתונים אמיתיים: CPUID, הליבות והתדרים ש־Windows מדווח, ודפי הזיכרון שבאמת נמצאים בזיכרון. מה ש־Windows לא יודע לא מופיע.
+
+### [QA-046] אפליקציות מקבלות גודל דיסק ומקום פנוי מומצאים
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Commit / Build:** `25dd490`, נמצא בקריאת הקוד (`StatFs` ב־runtime/syscall.cc).
+- **Repro (Claude):** `new StatFs(getFilesDir().getPath()).getAvailableBytes()` מחזיר תמיד 32GB, בכל מחשב.
+- **Root Cause (Claude):** `statfs` ו־`fstatfs` כתבו מספרים קבועים מהימים הראשונים של המנוע, בלי להסתכל על הנתיב.
+- **Fix Strategy (Claude):** הגודל והמקום הפנוי נשאלים מ־Windows (`GetDiskFreeSpaceEx`) עבור הכונן של הנתיב שנשאל, ונתיב שלא קיים מחזיר שגיאה כמו ב־Linux.
+
 ## ביקורת 3 — סף 30 אימותים
 
 נסקרו QA-022, QA-023, QA-025, QA-026, QA-027, STRESS-001, STRESS-002, QA-028, QA-032 ו־QA-033. בארכיון 35 מזהים מאומתים. QA-034, QA-035, QA-036, QA-038 ו־QA-039 שייכים לקבוצה הבאה. הממצאים מבוססים על סקירת קוד ולוגים קיימים, ללא הזרקת תקלות.
