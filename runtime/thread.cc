@@ -208,15 +208,23 @@ DWORD WINAPI Keep(void*) {
 // Whoever is alone tells the keeper for whom it has to ask: of those with stopped threads,
 // the one that waits the longest.
 void TellKeeper() {
-  static HANDLE keeper = nullptr;
   uint32_t next = ~0u;
   for (const auto& [image, stopped] : g_stopped) {
     if (image != g_image && !stopped.empty() && (next == ~0u || g_left[image] < g_left[next])) next = image;
   }
   if (next == g_asks_for) return;
   g_asks_for = next;
-  if (next != ~0u && keeper == nullptr) keeper = CreateThread(nullptr, 1 << 20, Keep, nullptr, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
   WakeByAddressAll(&g_asks_for);
+}
+
+// Before a process gets its first child: without a keeper they could wait for each other for ever.
+bool HaveKeeper() {
+  static SRWLOCK lock_of = SRWLOCK_INIT;
+  static HANDLE keeper = nullptr;
+  Lock lock(&lock_of);
+  if (keeper == nullptr) keeper = CreateThread(nullptr, 1 << 20, Keep, nullptr, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
+  if (keeper == nullptr) Log("no fork: no thread for the turns: error %lu", GetLastError());
+  return keeper != nullptr;
 }
 }  // namespace
 
@@ -390,6 +398,7 @@ int64_t Clone(Thread* t, uint64_t flags, uint64_t stack, uint64_t parent_tid, ui
 // The memory that is there is that of t's process.  From now on it is that of its child, and
 // the one of t is kept until its next turn: so t must call ComesIn before anything else.
 int64_t ForkThread(Thread* t, int pid, Child* child, uint64_t stack, uint64_t child_tid) {
+  if (!HaveKeeper()) return -kEAGAIN;
   Thread* n = Twin(t);
   n->tid = pid;
   n->child = child;
