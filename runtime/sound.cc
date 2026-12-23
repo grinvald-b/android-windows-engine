@@ -179,6 +179,7 @@ class MicrophoneFile : public File {
     if (SUCCEEDED(result)) result = client_->Start();
     // (Windows' own switch for the microphone gives "access denied".)
     if (FAILED(result)) Log("no microphone: %08lx", static_cast<unsigned long>(result));
+    if (result == E_ACCESSDENIED) ShellTellsBlocked("microphone");
     return SUCCEEDED(result);
   }
 

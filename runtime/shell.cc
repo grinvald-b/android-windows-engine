@@ -28,6 +28,7 @@
 #include <shobjidl.h>
 
 #include <algorithm>
+#include <atomic>
 #include <deque>
 #include <map>
 
@@ -601,6 +602,21 @@ class Clipboard : public File {
 
 FileRef NewClipboard() { return std::make_shared<Clipboard>(); }
 
+static bool allowed(const std::wstring& what) {
+  const std::wstring place = L"Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\" + what;
+  for (HKEY root : {HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER}) {
+    for (const wchar_t* part : {L"", L"\\NonPackaged"}) {
+      wchar_t value[16] = L"";
+      DWORD size = sizeof value;
+      if (RegGetValueW(root, (place + part).c_str(), L"Value", RRF_RT_REG_SZ, nullptr, value, &size) == 0 &&
+          _wcsicmp(value, L"Deny") == 0) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 // What the person allows desktop programs in the settings of Windows.
 std::string WindowsAllows() {
   if (Boxed()) {
@@ -608,20 +624,6 @@ std::string WindowsAllows() {
     AskOutside({"allows"}, &text);
     return text;
   }
-  const auto allowed = [](const std::wstring& what) {
-    const std::wstring place = L"Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\" + what;
-    for (HKEY root : {HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER}) {
-      for (const wchar_t* part : {L"", L"\\NonPackaged"}) {
-        wchar_t value[16] = L"";
-        DWORD size = sizeof value;
-        if (RegGetValueW(root, (place + part).c_str(), L"Value", RRF_RT_REG_SZ, nullptr, value, &size) == 0 &&
-            _wcsicmp(value, L"Deny") == 0) {
-          return false;
-        }
-      }
-    }
-    return true;
-  };
   DWORD toasts = 1, size = sizeof toasts;
   RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\PushNotifications",
                L"ToastEnabled", RRF_RT_REG_DWORD, nullptr, &toasts, &size);
@@ -898,8 +900,43 @@ int64_t ChangeSetting(const std::string& table, const std::string& name, const s
 
 // The process outside answers whoever is in the box, and that may be bad code: only for the
 // app of this box, and only what the person sees or what any app may do.
+void ShellTellsBlocked(const std::string& what) {
+  if (Boxed()) {
+    AskOutside({"blocked", what});
+    return;
+  }
+  const bool camera = what == "webcam";
+  if ((!camera && what != "microphone") || allowed(camera ? L"webcam" : L"microphone")) return;
+  static std::atomic<bool> told[2];
+  if (told[camera].exchange(true)) return;  // once is enough, and apps try again and again
+  HANDLE thread = CreateThread(nullptr, 1 << 20, [](void* arg) -> DWORD {
+    const bool webcam = arg != nullptr, hebrew = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_HEBREW;
+    CrashNote q;
+    q.title = hebrew ? L"הרשאה" : L"Permission";
+    q.words = hebrew ? (webcam ? L"המצלמה כבויה בהגדרות Windows" : L"המיקרופון כבוי בהגדרות Windows")
+                     : (webcam ? L"The camera is off in Windows' settings" : L"The microphone is off in Windows' settings");
+    q.words += hebrew ? L"\n\nכדי שאפליקציות יוכלו להשתמש בזה, צריך להפעיל שם את הגישה לאפליקציות של שולחן העבודה."
+                      : L"\n\nApps can use it once desktop apps have access there.";
+    q.yes = hebrew ? L"פתיחת ההגדרות" : L"Open settings";
+    q.no = hebrew ? L"לא עכשיו" : L"Not now";
+    q.answer = 0;
+    {
+      Lock window(&g_lock);
+      q.owner = g_window;
+    }
+    Ask(&q);
+    if (q.answer == IDYES) ShellExecuteW(nullptr, nullptr, webcam ? L"ms-settings:privacy-webcam" : L"ms-settings:privacy-microphone", nullptr, nullptr, SW_SHOWNORMAL);
+    return 0;
+  }, camera ? &g_window : nullptr, 0, nullptr);
+  if (thread) CloseHandle(thread);
+}
+
 int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer) {
   const std::string& what = words[0];
+  if (what == "blocked" && words.size() == 2) {
+    ShellTellsBlocked(words[1]);
+    return 0;
+  }
   if ((what == "own" || what == "name") && words.size() >= 2) {
     if (words[1] != g_app) return -kEPERM;
     static SRWLOCK once = SRWLOCK_INIT;

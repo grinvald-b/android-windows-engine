@@ -419,6 +419,7 @@ class Camera {
       const HRESULT result = Film(devices[index_]);
       if (FAILED(result)) Log("the camera stopped: %08lx", static_cast<unsigned long>(result));
       error = FAILED(result) ? ErrorOf(result) : 0;
+      if (error == kEACCES) ShellTellsBlocked("webcam");
       devices[index_]->ShutdownObject();
     }
     for (IMFActivate* device : devices) device->Release();
