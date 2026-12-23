@@ -138,6 +138,7 @@ constexpr DWORD kProgramMark = FILE_ATTRIBUTE_NOT_CONTENT_INDEXED;
 struct Cut {
   uint64_t size;
   HANDLE handle;
+  bool failed;  // Windows refused it for another reason than a view, which was told
 };
 SRWLOCK g_cuts_lock = SRWLOCK_INIT;
 std::map<uint64_t, Cut> g_cuts;
@@ -164,6 +165,13 @@ uint64_t SeenSize(HANDLE h, uint64_t size) {
   return it == g_cuts.end() ? size : std::min(size, it->second.size);
 }
 
+// With the lock, when it is done or another one takes its place.
+std::map<uint64_t, Cut>::iterator ForgetCut(std::map<uint64_t, Cut>::iterator it) {
+  CloseHandle(it->second.handle);
+  g_cut_count--;
+  return g_cuts.erase(it);
+}
+
 int64_t CutFile(HANDLE h, uint64_t size) {
   const bool done = SetEnd(h, size);
   if (done && g_cut_count == 0) return 0;
@@ -171,12 +179,11 @@ int64_t CutFile(HANDLE h, uint64_t size) {
   const uint64_t id = FileId(h);
   Lock lock(&g_cuts_lock);
   const auto it = g_cuts.find(id);
-  if (it != g_cuts.end()) {
-    CloseHandle(it->second.handle);
-    g_cuts.erase(it);
-    g_cut_count--;
+  if (done) {
+    if (it != g_cuts.end()) ForgetCut(it);
+    return 0;
   }
-  if (done) return 0;
+  // Until the new end is remembered the one before it stays true.
   LARGE_INTEGER now;
   if (error != ERROR_USER_MAPPED_FILE || !GetFileSizeEx(h, &now)) {
     SetLastError(error);
@@ -193,7 +200,8 @@ int64_t CutFile(HANDLE h, uint64_t size) {
   }
   HANDLE own;
   if (!DuplicateHandle(GetCurrentProcess(), h, GetCurrentProcess(), &own, 0, FALSE, DUPLICATE_SAME_ACCESS)) return LastError();
-  g_cuts[id] = {size, own};
+  if (it != g_cuts.end()) ForgetCut(it);
+  g_cuts[id] = {size, own, false};
   g_cut_count++;
   return 0;
 }
@@ -1082,13 +1090,17 @@ bool CutsLeft() { return g_cut_count != 0; }
 void TryCuts() {
   Lock lock(&g_cuts_lock);
   for (auto it = g_cuts.begin(); it != g_cuts.end();) {
-    if (!SetEnd(it->second.handle, it->second.size) && GetLastError() == ERROR_USER_MAPPED_FILE) {
-      ++it;
+    if (SetEnd(it->second.handle, it->second.size)) {
+      it = ForgetCut(it);
       continue;
     }
-    CloseHandle(it->second.handle);
-    it = g_cuts.erase(it);
-    g_cut_count--;
+    // The program goes on seeing the end that it made, whatever Windows says.
+    const DWORD error = GetLastError();
+    if (error != ERROR_USER_MAPPED_FILE && !it->second.failed) {
+      it->second.failed = true;
+      Log("a file cannot be cut at %llu: error %lu; it is tried again", it->second.size, error);
+    }
+    ++it;
   }
 }
 
