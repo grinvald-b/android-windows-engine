@@ -253,7 +253,8 @@ JNIEXPORT jlongArray JNICALL Java_engine_Native_openReader(JNIEnv* env, jclass c
   AImageReader* reader = 0;
   ANativeWindow* window = 0;
   if (!media.AImageReader_newWithUsage ||
-      media.AImageReader_newWithUsage(width, height, AIMAGE_FORMAT_RGBA_8888, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, 3, &reader) ||
+      media.AImageReader_newWithUsage(width, height, AIMAGE_FORMAT_RGBA_8888,
+                                       AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN | AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY, 3, &reader) ||
       media.AImageReader_getWindow(reader, &window)) {
     LOGE("no queue of %dx%d", width, height);
     return 0;
@@ -503,6 +504,8 @@ static const struct { const char* name; void* function; } kFunctions[] = {
     F(frameReceiver), F(scheduleFrame), F(latestFrame), F(inputReceiver), F(inputDisposed), F(frameObserver),
 };
 
+void* OldCameraFunction(const char* name);  // camera.c
+
 // Makes `function` the code of a native method.
 JNIEXPORT void JNICALL Java_engine_Native_replace(JNIEnv* env, jclass c, jclass where, jstring name,
                                                   jstring signature, jstring function) {
@@ -513,6 +516,7 @@ JNIEXPORT void JNICALL Java_engine_Native_replace(JNIEnv* env, jclass c, jclass 
   for (size_t i = 0; i < sizeof(kFunctions) / sizeof(kFunctions[0]); i++) {
     if (!strcmp(kFunctions[i].name, f)) code = kFunctions[i].function;
   }
+  if (!strncmp(f, "old:", 4)) code = OldCameraFunction(f + 4);
   JNINativeMethod method = {(char*)n, (char*)s, code};
   if (!code || (*env)->RegisterNatives(env, where, &method, 1) != 0) LOGE("cannot replace %s%s", n, s);
   (*env)->ReleaseStringUTFChars(env, name, n);

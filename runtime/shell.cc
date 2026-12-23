@@ -734,6 +734,15 @@ static void AskToOpenAgain(const std::string& app, const std::string& title, con
 
 void ShellServes(const std::string& app) { g_app = app; }
 
+// (Permissions.java writes this file.)
+bool MayUse(const std::string& what) {
+  FileRef file;
+  if (OpenPath(-100, "/data/system/permissions/" + g_app, 0, 0, &file) != 0) return false;
+  std::string text(65536, 0);
+  const int64_t size = file->Read(text.data(), text.size(), 0);
+  return size > 0 && ("\n" + text.substr(0, size)).find("\n" + what + "=true") != std::string::npos;
+}
+
 // The process outside answers whoever is in the box, and that may be bad code: only for the
 // app of this box, and only what the person sees or what any app may do.
 int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer) {

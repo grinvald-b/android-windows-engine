@@ -44,7 +44,8 @@ final class Packages {
     private static final Set<String> sFeatures = Set.of(PackageManager.FEATURE_TOUCHSCREEN,
             PackageManager.FEATURE_FAKETOUCH, PackageManager.FEATURE_SCREEN_PORTRAIT,
             PackageManager.FEATURE_SCREEN_LANDSCAPE, PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT,
-            PackageManager.FEATURE_WEBVIEW, PackageManager.FEATURE_WIFI, PackageManager.FEATURE_AUDIO_OUTPUT);
+            PackageManager.FEATURE_WEBVIEW, PackageManager.FEATURE_WIFI, PackageManager.FEATURE_AUDIO_OUTPUT,
+            PackageManager.FEATURE_MICROPHONE);
     final PackageParser.Package mPackage;
     private final Installed mMain;
     static Packages sThis;
@@ -107,7 +108,9 @@ final class Packages {
 
     static List<FeatureInfo> features() {
         List<FeatureInfo> result = new ArrayList<>();
-        for (String name : sFeatures) {
+        List<String> names = new ArrayList<>(sFeatures);
+        names.addAll(Cameras.features());
+        for (String name : names) {
             FeatureInfo feature = new FeatureInfo();
             feature.name = name;
             result.add(feature);
@@ -451,6 +454,7 @@ final class Packages {
     }
 
     boolean hasSystemFeature(String name, int version) {
-        return sFeatures.contains(name);
+        return sFeatures.contains(name)
+                || name.startsWith(PackageManager.FEATURE_CAMERA) && Cameras.features().contains(name);
     }
 }

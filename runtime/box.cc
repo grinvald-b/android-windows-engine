@@ -7,7 +7,7 @@
 //
 // The first process of an app starts itself once more inside the box and stays outside of
 // it, to do there for the app what Windows lets no box do: show the dialog that chooses a
-// file, open another app or a page, the picture next to the clock, and files of the person
+// file, open another app or a page, the picture next to the clock, the camera, and files of the person
 // in the folders of mounts.txt and those that were chosen.  Everybody inside the box may
 // ask, also native code of the app, so each question is checked here as if a stranger asked.
 //
@@ -242,6 +242,7 @@ struct Reply {
   uint32_t error, size;
 };
 
+}  // namespace
 bool ReadAll(HANDLE h, void* data, size_t size) {
   for (DWORD n; size != 0; size -= n, data = static_cast<char*>(data) + n) {
     if (!ReadFile(h, data, static_cast<DWORD>(size), &n, nullptr) || n == 0) return false;
@@ -255,6 +256,7 @@ bool WriteAll(HANDLE h, const void* data, size_t size) {
   return true;
 }
 
+namespace {
 std::string Bytes(const std::wstring& w) { return std::string(reinterpret_cast<const char*>(w.data()), w.size() * 2); }
 std::wstring Letters(const std::string& s) {
   std::wstring w(s.size() / 2, 0);
@@ -351,12 +353,15 @@ DWORD WINAPI Serve(void* connection) {
     words.emplace_back(size, 0);
     good = ReadAll(pipe, words.back().data(), size);
   }
-  if (good) {
+  if (good && words[0] == "camera" && words.size() == 2) {
+    LendCamera(words[1], pipe);
+  } else if (good) {
     Reply r = {};
     std::string answer;
     HANDLE handle = nullptr;
     SetLastError(0);
-    r.result = words[0] == "files" ? Files(words, &handle, &answer) : ShellAnswers(words, &answer);
+    if (words[0] == "cameras" && words.size() == 2) answer = CameraLines(words[1]);
+    else r.result = words[0] == "files" ? Files(words, &handle, &answer) : ShellAnswers(words, &answer);
     r.error = GetLastError();
     if (handle) {
       HANDLE theirs = nullptr;
@@ -431,8 +436,7 @@ std::string AppOf(int count, wchar_t** words) {
 // ---------------------------------------------------------------- inside
 bool Boxed() { return !g_pipe.empty(); }
 
-int64_t AskOutside(const std::vector<std::string>& words, std::string* answer, HANDLE* handle) {
-  if (answer) answer->clear();
+HANDLE CallOutside(const std::vector<std::string>& words) {
   HANDLE pipe = INVALID_HANDLE_VALUE;
   for (int i = 0; i < 100 && pipe == INVALID_HANDLE_VALUE; i++) {
     pipe = CreateFileW(g_pipe.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
@@ -441,7 +445,7 @@ int64_t AskOutside(const std::vector<std::string>& words, std::string* answer, H
   }
   if (pipe == INVALID_HANDLE_VALUE) {
     Log("nobody outside of the box answers: error %lu", GetLastError());
-    return -kEIO;
+    return pipe;
   }
   std::string text;
   const auto number = [&text](uint32_t n) { text.append(reinterpret_cast<const char*>(&n), 4); };
@@ -450,9 +454,18 @@ int64_t AskOutside(const std::vector<std::string>& words, std::string* answer, H
     number(static_cast<uint32_t>(w.size()));
     text += w;
   }
+  if (WriteAll(pipe, text.data(), text.size())) return pipe;
+  CloseHandle(pipe);
+  return INVALID_HANDLE_VALUE;
+}
+
+int64_t AskOutside(const std::vector<std::string>& words, std::string* answer, HANDLE* handle) {
+  if (answer) answer->clear();
+  HANDLE pipe = CallOutside(words);
+  if (pipe == INVALID_HANDLE_VALUE) return -kEIO;
   Reply r;
   std::string back;
-  bool good = WriteAll(pipe, text.data(), text.size()) && ReadAll(pipe, &r, sizeof r);
+  bool good = ReadAll(pipe, &r, sizeof r);
   if (good) {
     back.resize(r.size);
     good = ReadAll(pipe, back.data(), back.size());

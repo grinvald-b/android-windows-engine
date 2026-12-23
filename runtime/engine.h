@@ -313,6 +313,10 @@ FileRef NewClipboard();
 FileRef NewGl();       // gl.cc: null if there is none
 FileRef NewSound();    // sound.cc: null if there is no loudspeaker
 FileRef NewMicrophone(const std::string& name);  // "16000-1": rate and channels; null if there is none
+FileRef NewCamera(const std::string& name);  // camera.cc: "s" is their list, "s-there" whether there are any, "-0-640x480" the pictures of the first
+// For an app in a box, on a connection to it: what "s" and "s-there" say, and the pictures of a camera until it has enough.
+std::string CameraLines(const std::string& name);
+void LendCamera(const std::string& name, HANDLE connection);
 bool HasGl();
 std::string GlName(uint64_t address);             // the function of OpenGL ES that this may be in
 // box.cc: each app in an AppContainer of Windows, and a process outside that helps it
@@ -324,6 +328,10 @@ bool ForgetBox(const std::string& app);  // it was removed
 int ForgetBoxes();                       // all those of this Android folder; an exit code
 // Inside: asks the process outside.  Its result; Windows' last error is set as it was there.
 int64_t AskOutside(const std::vector<std::string>& words, std::string* answer = nullptr, HANDLE* handle = nullptr);
+// The same for what goes on for longer: the connection after the question, or INVALID_HANDLE_VALUE.
+HANDLE CallOutside(const std::vector<std::string>& words);
+bool ReadAll(HANDLE h, void* data, size_t size);
+bool WriteAll(HANDLE h, const void* data, size_t size);
 // Windows' functions for files, by the whole path there, also for files that only the process outside reaches.
 struct HostEntry {
   std::wstring name;
@@ -344,6 +352,7 @@ int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer)
 bool WindowsIsDark();
 struct _NOTIFYICONDATAW;
 bool TrayIcon(DWORD what, struct _NOTIFYICONDATAW* data);  // Shell_NotifyIconW
+bool MayUse(const std::string& what);              // whether the person gave the app the permission for "camera"
 std::string WindowsAllows();                       // lines such as "camera=1"
 void ShellWindow(HWND window);                    // the window of this process
 bool ShellAsked(const COPYDATASTRUCT* data);     // another process sent an intent
@@ -385,8 +394,8 @@ extern "C" void SyscallEntry();
 uint64_t Nanoseconds(int clock);
 
 enum {
-  kEPERM = 1, kENOENT = 2, kESRCH = 3, kEXDEV = 18, kEINTR = 4, kEIO = 5, kEBADF = 9, kEAGAIN = 11,
-  kENOMEM = 12, kEACCES = 13, kEFAULT = 14, kEEXIST = 17, kENOTDIR = 20, kEISDIR = 21,
+  kEPERM = 1, kENOENT = 2, kESRCH = 3, kEINTR = 4, kEIO = 5, kEBADF = 9, kEAGAIN = 11,
+  kENOMEM = 12, kEACCES = 13, kEFAULT = 14, kEBUSY = 16, kEEXIST = 17, kEXDEV = 18, kENODEV = 19, kENOTDIR = 20, kEISDIR = 21,
   kEINVAL = 22, kENODATA = 61, kEOPNOTSUPP = 95, kEMFILE = 24, kENOTTY = 25, kENOSPC = 28, kESPIPE = 29, kEROFS = 30, kEPIPE = 32,
   kERANGE = 34, kENAMETOOLONG = 36, kENOSYS = 38, kENOTEMPTY = 39, kELOOP = 40,
   kEAFNOSUPPORT = 97, kENOTSOCK = 88, kETIMEDOUT = 110,

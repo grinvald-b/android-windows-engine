@@ -27,6 +27,7 @@ final class Hooks {
         // It writes over the command line of a process that the zygote started.
         Native.replaceSome(android.os.Process.class, Map.of("setArgV0Native", "Zero",
                 "sendSignal", "sendSignal", "sendSignalQuiet", "sendSignal"));
+        OldCamera.install();
         Runtime.getRuntime().addShutdownHook(new Thread(Activities::ending));
         // Pictures in the memory of a graphics card, which a phone's driver makes.  The renderer
         // draws to the Surface of a window like to any other: it does not know the numbers
