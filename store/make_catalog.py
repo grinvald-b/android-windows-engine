@@ -32,11 +32,18 @@ MICROG_APPS = {
         "summary_en": "For apps that look for Google's store before they open",
         "summary_he": "לאפליקציות שמחפשות את החנות של Google לפני שהן נפתחות"},
 }
+# What F-Droid has only in English, or what a person here should know before.
+TEXTS = {
+    "com.aurora.store": {
+        "name_he": "Aurora Store",
+        "summary_he": "אפליקציות מ-Google Play, גם בלי חשבון Google: בוחרים בכניסה אנונימית",
+        "summary_en": "Apps from Google Play, also without a Google account: choose the anonymous sign-in"},
+}
 FIELDS = ["package", "name_en", "name_he", "summary_en", "summary_he", "icon", "categories", "version",
           "version_code", "apk", "size", "sha256", "min_sdk", "updated", "license", "author", "screenshots",
           "popular", "anti"]
 # Shown first in the store: well-known apps of many kinds.
-POPULAR = """org.videolan.vlc org.schabi.newpipe com.fsck.k9
+POPULAR = """com.aurora.store org.videolan.vlc org.schabi.newpipe com.fsck.k9
 org.wikipedia app.organicmaps net.osmand.plus de.danoeh.antennapod com.nextcloud.client org.breezyweather
 com.beemdevelopment.aegis com.kunzisoft.keepass.libre org.fossify.gallery org.fossify.filemanager
 org.fossify.calendar org.fossify.notes org.fossify.clock com.darkempire78.opencalculator net.gsantner.markor
@@ -126,7 +133,7 @@ def make_rows(out, repo, index, own):
             "popular": POPULAR.index(name) + 1 if name in POPULAR else 0,
             "anti": ",".join(anti),
         }
-        row.update(own.get(name, {}))
+        row.update(own.get(name) or TEXTS.get(name, {}))
         rows.append("\t".join(clean(row[f]) for f in FIELDS))
         folder = os.path.join(out, "about", name[:2])
         text = words(meta.get("description"), "he", "iw") or words(meta.get("description"), "en")
