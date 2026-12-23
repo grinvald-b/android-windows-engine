@@ -57,7 +57,7 @@
 
 ### [STRESS-001] Fennec נכשל בשימוש חוזר בתהליך
 - **Severity:** `CRITICAL`
-- **Status:** מגבלה ידועה. [fc33835, windows (more6)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51386139816/job/158771603187).
+- **Status:** `VERIFIED` לתרחיש הפתיחה הכפולה. [fc33835, windows (more6)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51386139816/job/158771603187).
 - **Repro:** להפעיל את org.mozilla.fennec_fdroid פעמיים דרך tests/more.ps1 עם ‎-Part 6 -Twice. בשתי הפתיחות התקבל exit 1 וסיווג KNOWN.
 - **Trace:** `Caused by: java.lang.RuntimeException: Cannot reuse process tab22: STARTED`
 
@@ -71,6 +71,8 @@
 - **Trace:** `F/JavaBinder: Binder thread started or Java binder used, but env null. Attach JVM?` ואז `Fatal signal 6 (SIGABRT)` בתהליכון `binder:…_1`.
 - **Root Cause (Claude):** תהליכונים שספריות מערכת יוצרות (libutils), כמו מאגר התהליכונים של binder, לא היו מחוברים למכונת Java. בטלפון `AndroidRuntime::startReg` רושם פונקציה שמחברת אותם, והמנוע לא רשם אותה.
 - **Fix Strategy (Claude):** רישום אותה פונקציה בהפעלת כל תהליך (`androidSetCreateThreadFunc`). זה חל על כל תהליכון של libutils, בלי תנאי ל־Firefox.
+
+- **QA Verification:** ב־1058e6f נוסף תהליך נפרד לשירות מבודד וב־a99f3ff חיבור תהליכונים ל־JVM. ב־b76f1b7 נשמר תרחיש ACTION_VIEW ושינוי הגודל. [Firefox](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158889612569) ו־[Fennec](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158889612096) עברו כל אחד שתי פתיחות עם exit 0. לא אומתו תוכן העמוד או אבטחת הבידוד. QA-035 נשאר פתוח.
 
 ### [STRESS-002] VLC נכשל בפתיחה ראשונה בקריאת חבילת המערכת
 - **Severity:** `CRITICAL`
@@ -202,3 +204,10 @@ STATUS: BAND-AID DETECTED
 - **Severity:** `HIGH`
 - **Repro (GPT):** ב־b76f1b7 להריץ where sound goes בשתי תצורות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158889612387) ולהשוות ל־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158889612221).
 - **QA Verification (GPT):** בשתיהן אחרי שינוי STREAM_MUSIC והודעת העדכון התקבל `the router has another volume: 15` ב־ChecksActivity.java. ב־phone הבדיקה עברה. יש לבדוק את סדר עדכון הערך ומסירת ההודעה. לא הוכח שההבדל נגרם מהידור AOT.
+
+### [STRESS-004] בדיקת סרט VLC נכשלת בפתיחה הראשונה בשני מסלולים
+- **Severity:** `HIGH`
+- **Status:** `OPEN`
+- **Commit / Build:** b76f1b7, [hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158889612569) ו־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158889612484).
+- **Repro (GPT):** להריץ org.videolan.vlc:film מתוך tests/hard_apps.txt עם ACTION_VIEW לקובץ Movies/clip.mp4, לצלם אחרי 8 ו־11 שניות ולשנות גודל ל־900×640.
+- **QA Verification (GPT):** ב־hard חסרו שני צילומים. ב־hardarm התקבל `pictures 1 and 2 differ in 0.9%, WHICH IS WRONG`. בשני המסלולים exit 0 ושתי הפתיחות החוזרות עברו. אין ראיה לקריסה. יש להשוות מיקום ניגון ופריימים באזור הווידאו כדי להבדיל בין עיכוב פתיחה, כשל צילום וכשל פענוח.
