@@ -100,6 +100,7 @@ jobs:
           cp root/system/lib64/{libengine,libengine_bridge,mapper.engine}.so overlay/system/lib64/
           cp root/vendor/lib64/egl/libGLES_engine.so overlay/vendor/lib64/egl/
           mkdir -p overlay/system/app && cp -r root/system/app/engine.{home,browser,devices} overlay/system/app/
+          mkdir -p overlay/system/etc; cp tools/media_profiles.xml overlay/system/etc/media_profiles_V1_0.xml
           bash tools/fetch_translator.sh overlay
       - uses: actions/upload-artifact@v7
         with: {name: overlay, path: overlay, retention-days: 1}

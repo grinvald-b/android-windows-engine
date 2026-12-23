@@ -105,6 +105,7 @@ jobs:
           bash tests/app/build.sh overlay/data/speed.apk tests/speed
           bash tests/app/build.sh overlay/data/apart.apk tests/apart
           bash tests/arm/build.sh overlay/data/arm.apk
+          mkdir -p overlay/system/etc; cp tools/media_profiles.xml overlay/system/etc/media_profiles_V1_0.xml
           bash tools/fetch_translator.sh overlay
           bash tests/make_installs.sh overlay/data/installs
       - uses: actions/upload-artifact@v7
