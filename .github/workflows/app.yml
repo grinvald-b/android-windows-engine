@@ -192,6 +192,10 @@ jobs:
               ./tests/app.ps1 @run expected pictures; $bad += $LASTEXITCODE
               ./tests/apps.ps1 @run apps expected/apps pictures/apps; $bad += $LASTEXITCODE
               ./tests/apps.ps1 @run apps expected/apps pictures/card -Card; $bad += $LASTEXITCODE
+              # The test itself: apps that are missing must be told by name, and be a failure.
+              New-Item -ItemType Directory -Force nothing | Out-Null
+              $said = ./tests/apps.ps1 @run nothing expected/apps pictures/nothing; $told = $LASTEXITCODE -eq 1 -and @($said -like 'NOT TESTED*').Count -eq @(Get-Content tests/apps.txt | Where-Object { $_.Trim() }).Count
+              $said; "$(if ($told) { 'PASS' } else { 'FAIL'; $bad++ })  the test tells what is missing"
             }
             'stress' { ./tests/stress.ps1 @run; $bad += $LASTEXITCODE }
             'aot' { ./tests/aot.ps1 @run pictures/aot; $bad += $LASTEXITCODE }
