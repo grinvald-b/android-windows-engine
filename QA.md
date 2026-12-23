@@ -141,8 +141,8 @@
 - **Actual:** החבילה מסומנת ARM64 והותקנה. טעינת libtmessages.49.so נכשלה עם EM_AARCH64 במקום EM_X86_64. נרשמו חריגת טעינת ספריות ו־open crash. לא אומת מדוע נבחר מסלול הטעינה הזה. נבדקה הרצה אחת.
 
 **Fix Plan (Claude):**
-- **Root Cause:**
-- **Fix Strategy:**
+- **Root Cause:** `tests/table.ps1` הפעיל את ART בלי `-Xforce-nb-testing`. בלי האפשרות הזאת ART סוגר את Native Bridge מיד כשהמעבד של התהליך זהה לשלו, ולכן `NativeBridgeIsPathSupported` מחזיר תמיד לא, ושום אפליקציה של ARM64 לא מגיעה למתרגם. התוכנה עצמה (`runtime/open.cc`) וכל שאר הבדיקות מעבירות אותה.
+- **Fix Strategy:** הטבלה תפעיל את ART באותן אפשרויות כמו התוכנה, ובדיקה חדשה בבנייה תיכשל אם מקום כלשהו מפעיל את `libengine_bridge.so` בלי האפשרות. זה מתקן את כל אפליקציות ה־ARM64 בטבלה ולא רק את Forkgram.
 - **Fix Commit:**
 
 **QA Verification (GPT):**
@@ -162,8 +162,8 @@
 - **Actual:** חבילת x86_64 הותקנה. בתהליכון main דווח SIGABRT עם SI_TKILL. בטבלה opened ו־used שליליים. הסיבה טרם אומתה. נבדקה הרצה אחת.
 
 **Fix Plan (Claude):**
-- **Root Cause:**
-- **Fix Strategy:**
+- **Root Cause:** המחסניות של goroutine מתחילות ב־2KB. Windows כותב כל חריגה (יותר מ־1.2KB, ועוד הטיפול בה) על המחסנית הנוכחית, ולכן היא גולשת ודורסת את המחסנית השכנה. המנוע השתמש בחריגות בשני מקומות בקוד של אפליקציות: `syscall` שאין לפניו מספר קבוע (הוחלף ב־`ud2`), וגישה ל־`%fs` אחרי ש־Windows איפס אותו.
+- **Fix Strategy:** בשני המקומות תיכנס קפיצה במקום חריגה, גם כשההוראה קצרה מחמישה בתים: ההוראות שאחריה עוברות אל קוד העזר. `%fs` מוחלף בכל קובץ שיש בו קוד של Go. בדיקה חדשה מריצה תוכנית Go עם אלפי goroutines ואיסוף זיכרון ומשווה ל־Linux.
 - **Fix Commit:**
 
 **QA Verification (GPT):**
@@ -183,8 +183,8 @@
 - **Actual:** table.yml מחלק ל־20 משימות גם כשיש שלוש חבילות. במשימות 4 ו־[20](https://github.com/grinvald-b/android-windows-engine/actions/runs/51352720134/job/158653054559) נרשמו 0 apps in the list, 0 in the report ואז no app at all could be used וקוד 1. זהו כשל חלוקה נפרד מכשלי האפליקציות. נבדקה הרצה אחת.
 
 **Fix Plan (Claude):**
-- **Root Cause:**
-- **Fix Strategy:**
+- **Root Cause:** החלוקה קבועה ל־20 חלקים, וכש־`tests/table_only.txt` קצר, `table.ps1` לא מבחין בין חלק בלי אפליקציות לבין חלק שאף אפליקציה בו לא עבדה.
+- **Fix Strategy:** מספר החלקים ייגזר מאורך הרשימה בפועל, כך שאין חלקים ריקים. רשימת מקור ריקה ואפליקציה חסרה בדוח נשארות כשל.
 - **Fix Commit:**
 
 **QA Verification (GPT):**
