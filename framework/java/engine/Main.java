@@ -240,9 +240,16 @@ public final class Main {
                             Windows.sPicture.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
                         } }
                         break;
+                    case "press":  // what says these words, with "_" for a space
                     case "tap":
+                        int[] there = step[0].equals("tap") ? null : Explore.find(step[1].replace('_', ' '));
+                        if (there == null && step[0].equals("press")) {
+                            OUT.println("FAIL press: nothing says " + step[1]);
+                            break;
+                        }
                         String[] place = step[1].split(",");
-                        float x = Float.parseFloat(place[0]), y = Float.parseFloat(place[1]);
+                        float x = there != null ? there[0] : Float.parseFloat(place[0]);
+                        float y = there != null ? there[1] : Float.parseFloat(place[1]);
                         Windows.touch(MotionEvent.ACTION_DOWN, x, y, SystemClock.uptimeMillis());
                         sHandler.postDelayed(
                                 () -> Windows.touch(MotionEvent.ACTION_UP, x, y, SystemClock.uptimeMillis()), 60);

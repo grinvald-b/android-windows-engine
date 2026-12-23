@@ -75,6 +75,22 @@ final class Catalog {
             return path.isEmpty() ? null : whole(path);
         }
 
+        /** Where the APK is now.  Some sites tell it only on a page.  Not on the main thread. */
+        String apk() throws IOException {
+            String url = url("apk"), find = get("find");
+            if (find.isEmpty()) return url;
+            java.util.regex.Matcher found = java.util.regex.Pattern.compile(find).matcher(
+                    new String(fetch(url, 8 << 20), StandardCharsets.UTF_8));
+            if (!found.find()) throw new IOException("no APK on " + url);
+            return found.group(1).replace("&amp;", "&");
+        }
+
+        /** The site that it comes from, or null for F-Droid. */
+        String site() {
+            String host = android.net.Uri.parse(url("apk")).getHost();
+            return catalog.repo.contains("//" + host + "/") ? null : host;
+        }
+
         /** Apps that do not come from F-Droid have whole addresses. */
         private String whole(String path) {
             return path.startsWith("https://") ? path : catalog.repo + path;
@@ -184,6 +200,13 @@ final class Catalog {
         return result;
     }
 
+    /** Those that come from the sites of their makers. */
+    List<Entry> official() {
+        List<Entry> result = new ArrayList<>();
+        for (Entry e : all) if (!e.get("signer").isEmpty()) result.add(e);
+        return result;
+    }
+
     /** Those of a group, the newest first. */
     List<Entry> group(Group group) {
         List<Entry> result = new ArrayList<>();
@@ -268,6 +291,7 @@ final class Catalog {
     private static void fetch(String url, OutputStream out, long most, Progress progress) throws IOException {
         if (!url.startsWith("https://")) throw new IOException("not a safe address: " + url);
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14)");  // (else some sites give a page without the file)
         c.setConnectTimeout(15000);
         c.setReadTimeout(30000);
         try {

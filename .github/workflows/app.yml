@@ -254,7 +254,10 @@ jobs:
               Get-Content tests/camera_apps.txt | Where-Object { $_.Trim() } | ForEach-Object { 'camera=true', 'microphone=true' | Out-File "$($run[1])/data/system/permissions/$(($_ -split ' ')[0])" }
               ./tests/more.ps1 @run tests/camera_apps.txt more pictures/camera -Lines 120; $bad += $LASTEXITCODE
             }
-            'web' { ./tests/more.ps1 @run tests/web.txt more pictures/web -Together 1; $bad += $LASTEXITCODE }
+            'web' {
+              ./tests/more.ps1 @run tests/web.txt more pictures/web -Together 1; $bad += $LASTEXITCODE
+              ./tests/internet.ps1 @run; $bad += $LASTEXITCODE
+            }
             'more|chats' {
               $list = if ($env:WHAT -eq 'chats') { 'tests/official_apps.txt' } else { 'tests/more_apps.txt' }
               if ($env:WHAT -match '\d') { $part = $Matches[0] + '/6' } else { $part = '1/1' }

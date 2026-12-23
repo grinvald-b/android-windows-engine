@@ -9,14 +9,21 @@ for x86-64.  catalog_arm64.txt.gz has also those with code for ARM64, for engine
 that translate it; older ones read only the first.  The list is small and simple to
 read, so that the store opens at once: catalog.txt.gz has one app in a line, with tabs between the fields that
 FIELDS names.  Every APK has its SHA-256, which the store checks.
+
+Known apps that are in neither come from the sites of those who make them (OFFICIAL).
+There the file changes at any hour, so the store checks who signed it instead: "signer" is the
+SHA-256 of the certificate.  This program downloads each to look at it, and keeps none.
 """
 import gzip
 import hashlib
+import html
 import http.client
 import json
 import os
 import re
+import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 
@@ -42,7 +49,30 @@ TEXTS = {
 }
 FIELDS = ["package", "name_en", "name_he", "summary_en", "summary_he", "icon", "categories", "version",
           "version_code", "apk", "size", "sha256", "min_sdk", "updated", "license", "author", "screenshots",
-          "popular", "anti"]
+          "popular", "anti", "signer", "find"]
+# "apk" is the file, or with "find" a page where this expression finds its address.
+# "signer" was written here by hand: another one is never taken from what was downloaded.
+OFFICIAL = {
+    "org.telegram.messenger.web": {
+        "apk": "https://telegram.org/dl/android/apk", "find": "",
+        "signer": "49c1522548ebacd46ce322b6fd47f6092bb745d0f88082145caf35e14dcc38e1",
+        "name_en": "Telegram", "name_he": "טלגרם",
+        "summary_en": "Messages, groups and channels", "summary_he": "הודעות, קבוצות וערוצים",
+        "icon": "https://telegram.org/img/t_logo.png", "author": "Telegram"},
+    "org.thoughtcrime.securesms": {
+        "apk": "https://updates.signal.org/android/latest.json", "find": r'"url"\s*:\s*"(https:[^"]+\.apk)"',
+        "signer": "29f34e5f27f211b424bc5bf9d67162c0eafba2da35af35c16416fc446276ba26",
+        "name_en": "Signal", "name_he": "סיגנל",
+        "summary_en": "Private messages and calls", "summary_he": "הודעות ושיחות פרטיות",
+        "icon": "https://signal.org/assets/images/favicon/apple-touch-icon.png", "author": "Signal"},
+    "com.whatsapp": {
+        "apk": "https://www.whatsapp.com/android/", "find": r'"(https:[^"]+\.apk[^"]*)"',
+        "signer": "3987d043d10aefaf5a8710b3671418fe57e0e19b653c9df82558feb5ffce5d44",
+        "name_en": "WhatsApp", "name_he": "וואטסאפ",
+        "summary_en": "Messages and calls. It needs a phone number",
+        "summary_he": "הודעות ושיחות. נדרש מספר טלפון",
+        "icon": "https://www.whatsapp.com/apple-touch-icon.png", "author": "WhatsApp"},
+}
 # Shown first in the store: well-known apps of many kinds.
 POPULAR = """com.aurora.store org.videolan.vlc org.schabi.newpipe com.fsck.k9
 org.wikipedia app.organicmaps net.osmand.plus de.danoeh.antennapod com.nextcloud.client org.breezyweather
@@ -56,7 +86,8 @@ name.boyle.chris.sgtpuzzles com.dozingcatsoftware.dodge im.vector.app eu.siacs.c
 def get(url):
     for wait in (5, 20, 60, 0):
         try:
-            return urllib.request.urlopen(url, timeout=300).read()
+            request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Linux; Android 14)"})
+            return urllib.request.urlopen(request, timeout=300).read()
         except (OSError, http.client.HTTPException) as error:
             if not wait:
                 raise
@@ -151,14 +182,54 @@ def make_rows(out, repo, index, own, arm=False):
     return rows
 
 
+def tool(name, *words):
+    tools = os.path.join(os.environ["ANDROID_HOME"], "build-tools")
+    newest = max(os.listdir(tools), key=lambda v: [int(n) for n in re.findall(r"\d+", v)])
+    return subprocess.run([os.path.join(tools, newest, name), *words], check=True, capture_output=True, text=True).stdout
+
+
+def official():
+    """The lines of OFFICIAL.  One that cannot be read now, or is signed by others, is left out."""
+    rows, wrong = [], []
+    for name, app in OFFICIAL.items():
+        try:
+            address = app["apk"]
+            if app["find"]:
+                address = html.unescape(re.search(app["find"], get(address).decode())[1])
+            data = get(address)
+        except (OSError, http.client.HTTPException, TypeError) as error:
+            print("::warning::" + name, "was not downloaded:", error)
+            continue
+        with tempfile.NamedTemporaryFile(suffix=".apk") as file:
+            file.write(data)
+            file.flush()
+            signers = set(re.findall(r"certificate SHA-256 digest: (\w+)", tool("apksigner", "verify", "--print-certs", file.name)))
+            facts = tool("aapt", "dump", "badging", file.name)
+        package, code, version = re.search(r"package: name='(.*?)' versionCode='(.*?)' versionName='(.*?)'", facts).groups()
+        native = re.search(r"(?m)^native-code:.*", facts)
+        print(package, version, code, len(data) // 1024, "KB, signed by", *signers, native and native[0])
+        if package != name or signers != {app["signer"]}:
+            wrong.append(name)
+            continue
+        rows.append("\t".join(clean(v) for v in [{
+            **dict.fromkeys(FIELDS, ""), "package": name, "categories": "Messaging", "version": version,
+            "version_code": code, "size": len(data), "popular": 0, "updated": 0,
+            "min_sdk": re.search(r"(?:minSdk|sdk)Version:'(\d+)'", facts)[1], **app}[f] for f in FIELDS]))
+    return rows, wrong
+
+
 def main(out):
     index, google = read(REPO), read(MICROG)
-    count = write(out, "catalog.txt.gz", index, google, False)
-    if write(out, "catalog_arm64.txt.gz", index, google, True) <= count:
+    sites, wrong = official()
+    count = write(out, "catalog.txt.gz", index, google, False, [])
+    # (Stores that read only the other list know nothing of "signer".)
+    if write(out, "catalog_arm64.txt.gz", index, google, True, sites) <= count + len(sites):
         sys.exit("no apps for ARM64: something is wrong")
+    if wrong:
+        print("::error::not what they should be, and left out:", *wrong)
 
 
-def write(out, file, index, microg, arm):
+def write(out, file, index, microg, arm, sites):
     rows = make_rows(out, REPO, index, {}, arm)
     if len(rows) < 1000:
         sys.exit(f"only {len(rows)} apps: something is wrong")
@@ -166,7 +237,7 @@ def write(out, file, index, microg, arm):
     if len(google) != len(MICROG_APPS):
         sys.exit("microG has other names now")
     # (Theirs take the place of others with these names.)
-    rows = sorted([r for r in rows if r.split("\t")[0] not in MICROG_APPS] + google)
+    rows = sorted([r for r in rows if r.split("\t")[0] not in {**MICROG_APPS, **OFFICIAL}] + google + sites)
     text = "\t".join(["#" + REPO, str(index["repo"]["timestamp"] // 1000)] + FIELDS) + "\n" + "\n".join(rows) + "\n"
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, file), "wb") as f:

@@ -10,10 +10,13 @@ import android.content.IntentFilter;
 import android.content.IntentSender;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -31,6 +34,8 @@ import java.util.concurrent.Executors;
 
 /** Gets apps from the store: download, check, and then install or keep as a file. */
 final class Downloads {
+    /** The most that a file may have whose size is not known before. */
+    private static final long MOST = 600L << 20;
     static final int WAITS = 0, LOADS = 1, INSTALLS = 2, DONE = 3, FAILED = 4;
 
     static final class Job {
@@ -102,9 +107,11 @@ final class Downloads {
         try {
             tell(job, LOADS);
             long size = job.app.number("size");
+            // A site may have a newer file than the list knows: then who signed it is what counts.
+            String signer = job.app.get("signer");
             try {
-                Catalog.fetch(job.app.url("apk"), file, Math.max(size, 1), (done, all) -> {
-                    int percent = (int) (done * 100 / Math.max(size, 1));
+                Catalog.fetch(job.app.apk(), file, signer.isEmpty() ? Math.max(size, 1) : MOST, (done, all) -> {
+                    int percent = (int) Math.min(100, done * 100 / Math.max(all > 0 ? all : size, 1));
                     if (percent != job.percent) {
                         job.percent = percent;
                         tell(job, LOADS);
@@ -113,11 +120,12 @@ final class Downloads {
                 });
             } catch (IOException e) {
                 android.util.Log.w("store", job.app.name, e);
-                job.message = job.stop ? null : c.getString(R.string.failed_net);
+                job.message = job.stop ? null : c.getString(R.string.failed_net, "\u2068"
+                        + (job.app.site() == null ? "f-droid.org" : job.app.site()) + "\u2069");
                 tell(job, FAILED);
                 return;
             }
-            if (!hash(file).equals(job.app.get("sha256"))) {
+            if (!(signer.isEmpty() ? hash(file).equals(job.app.get("sha256")) : signed(c, file, job.app.name, signer))) {
                 job.message = c.getString(R.string.failed_hash);
                 tell(job, FAILED);
                 return;
@@ -138,8 +146,23 @@ final class Downloads {
         }
     }
 
+    /** Whether this is the app, whole, and signed with the one certificate of this SHA-256. */
+    private static boolean signed(Context c, File file, String app, String signer) throws IOException {
+        // (With the certificates asked for, Android checks every byte of the file against them.)
+        PackageInfo info = c.getPackageManager().getPackageArchiveInfo(file.getPath(), PackageManager.GET_SIGNING_CERTIFICATES);
+        if (info == null || info.signingInfo == null || !app.equals(info.packageName)) return false;
+        Signature[] by = info.signingInfo.getApkContentsSigners();
+        return by != null && by.length == 1 && hash(new ByteArrayInputStream(by[0].toByteArray())).equals(signer);
+    }
+
     private static String hash(File file) throws IOException {
         try (InputStream in = new FileInputStream(file)) {
+            return hash(in);
+        }
+    }
+
+    private static String hash(InputStream in) throws IOException {
+        try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             byte[] part = new byte[65536];
             for (int n; (n = in.read(part)) > 0;) digest.update(part, 0, n);
