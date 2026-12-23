@@ -69,7 +69,7 @@ public final class Main {
         step("native framework");
         Looper.prepareMainLooper();
         // (An app may put its own in place of the second one, and then only the first tells what happened.)
-        Thread.setUncaughtExceptionPreHandler((Thread.UncaughtExceptionHandler)
+        Native.call(Native.method(Thread.class, "setUncaughtExceptionPreHandler", Thread.UncaughtExceptionHandler.class), null,
                 Native.make(Class.forName("com.android.internal.os.RuntimeInit$LoggingHandler")));
         Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
             System.err.println("engine: the app stopped, thread " + thread.getName());
