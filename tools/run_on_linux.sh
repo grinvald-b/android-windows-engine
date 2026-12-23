@@ -8,7 +8,12 @@
 #
 #   run_on_linux.sh <root> <program> [arguments]
 root=$1; shift
-for d in null zero urandom random; do [ -e "$root/dev/$d" ] || sudo cp -a "/dev/$d" "$root/dev/"; done
+for d in null zero urandom random tty; do [ -e "$root/dev/$d" ] || sudo cp -a "/dev/$d" "$root/dev/"; done
+# Terminals of its own.
+if ! mountpoint -q "$root/dev/pts"; then
+  sudo mkdir -p "$root/dev/pts"; sudo mount -t devpts -o newinstance,ptmxmode=0666,mode=0620 devpts "$root/dev/pts"
+  sudo ln -sf pts/ptmx "$root/dev/ptmx"
+fi
 [ ! -f "$root/dev/__properties__" ] || sudo chown 0:0 "$root/dev/__properties__"
 mkdir -p "$root/proc"; mountpoint -q "$root/proc" || sudo mount -t proc proc "$root/proc"
 mapfile -t env < <(grep -v '^#' "$(dirname "$0")/android.env")

@@ -23,6 +23,7 @@
 #include <atomic>
 
 struct Child {
+  int pid;
   Regs regs;
   alignas(16) uint8_t fx[512];
   uint64_t fs_base, gs_base, signal_mask;
@@ -47,7 +48,6 @@ struct Started {
   bool told = false;              // the parent has got its SIGCHLD, or wants none
 };
 std::map<int, Started> g_started;
-std::atomic<int> g_never = 0x40000000;  // numbers for children that ran no program
 Thread* g_player = nullptr;             // plays the child of a fork, and no other thread runs
 int g_forks = 0;                        // how many of them, one in the other
 
@@ -55,21 +55,22 @@ int g_forks = 0;                        // how many of them, one in the other
 void Report(int pid, int status, int (*info)[32]) {
   memset(*info, 0, sizeof *info);
   (*info)[0] = kSigChld;
-  (*info)[2] = status & 0x7F ? 2 : 1;  // CLD_KILLED or CLD_EXITED
+  const bool goes_on = status == 0xFFFF, stopped = !goes_on && (status & 0xFF) == 0x7F, killed = status & 0x7F;
+  (*info)[2] = goes_on ? 6 : stopped ? 5 : killed ? 2 : 1;  // CLD_CONTINUED, CLD_STOPPED, CLD_KILLED, CLD_EXITED
   (*info)[4] = pid;
   (*info)[5] = static_cast<int>(g_user);
-  (*info)[6] = status & 0x7F ? status & 0x7F : status >> 8;
+  (*info)[6] = goes_on ? 18 : stopped ? status >> 8 : killed ? status & 0x7F : status >> 8;
 }
 
 // The thread of a process that gets its signals: the main one if it takes them now, or
 // another that does.  None if all that could are playing a child.
-Thread* WhoHears(const Child* process) {
+Thread* WhoHears(const Child* process, int signal = kSigChld) {
   if (g_forks > 0) return g_player->child == process ? g_player : nullptr;
   Thread *takes = nullptr, *blocks = nullptr;
   for (int tid : ThreadIds()) {
     Thread* t = FindThread(tid);
     if (t == nullptr || t->child != process) continue;
-    Thread** which = t->signal_mask & 1ull << (kSigChld - 1) ? &blocks : &takes;
+    Thread** which = t->signal_mask & 1ull << (signal - 1) ? &blocks : &takes;
     if (*which == nullptr || tid == g_pid) *which = t;
   }
   return takes ? takes : blocks;
@@ -113,6 +114,7 @@ int64_t BackToParent(Thread* t, int64_t result) {
         continue;
       }
       if (it->second.process) CloseHandle(it->second.process);
+      if (it->second.ended) Reaped(it->first);
       it = g_started.erase(it);
     }
   }
@@ -136,6 +138,7 @@ int64_t BackToParent(Thread* t, int64_t result) {
   if (c->memory) LetOthersGo(t);
   ChangeDir(c->cwd);
   delete c;
+  SignalsArrive();
   TellParents();
   return result;
 }
@@ -199,6 +202,7 @@ struct Watched {
   int pid;
   HANDLE process;
   std::vector<HANDLE> pumps;  // of its output
+  HANDLE event;               // its own, there before it is
 };
 
 DWORD WINAPI Watch(void* argument) {
@@ -211,12 +215,16 @@ DWORD WINAPI Watch(void* argument) {
   }
   DWORD code = 0;
   GetExitCodeProcess(w->process, &code);
+  CloseHandle(w->event);
+  LeaveTerminals(GetProcessId(w->process));
+  const int killed = WhatKilled(w->pid);
+  if (w->pid != g_pid) HandOver(w->pid, 0);
   {
     Lock lock(&g_lock);
     const auto it = g_started.find(w->pid);
     if (it != g_started.end()) {
       it->second.ended = true;
-      it->second.status = static_cast<int>(code & 0xFF) << 8;
+      it->second.status = killed ? killed : static_cast<int>(code & 0xFF) << 8;
     }
   }
   CloseHandle(w->process);
@@ -263,7 +271,7 @@ bool WriteTask(const std::vector<std::string>& all, std::wstring* name) {
 }
 
 int64_t Start(std::string program, std::vector<std::string> words, std::vector<std::string> environment,
-              const Child* parent, int* pid) {
+              const Child* parent, int pid) {
   // Which program it is, also for scripts.
   for (int depth = 0;; depth++) {
     Stat s;
@@ -311,8 +319,18 @@ int64_t Start(std::string program, std::vector<std::string> words, std::vector<s
   }
   if (words.empty()) words.push_back(program);
 
+  // A terminal goes to it by its number; what is the same file here is the same there.
+  FileRef files[3] = {GetFile(0), GetFile(1), GetFile(2)};
+  std::string terminals[3];
+  for (int i = 0; i < 3; i++) {
+    if (!files[i] || files[i]->Terminal() < 0) continue;
+    terminals[i] = std::to_string(files[i]->Terminal());
+    for (int j = 0; j < i; j++) {
+      if (files[j] == files[i]) terminals[i] = "=" + std::to_string(j);
+    }
+  }
   std::vector<std::string> task = {program, CurrentDir(), std::to_string(g_user), std::to_string(g_group), OnlyApp(),
-                                   std::to_string(words.size())};
+                                   std::to_string(pid), terminals[0], terminals[1], terminals[2], std::to_string(words.size())};
   task.insert(task.end(), words.begin(), words.end());
   task.insert(task.end(), environment.begin(), environment.end());
   std::wstring name;
@@ -320,16 +338,17 @@ int64_t Start(std::string program, std::vector<std::string> words, std::vector<s
 
   HANDLE std_handles[3] = {};
   std::vector<HANDLE> close, threads;
-  FileRef files[3] = {GetFile(0), GetFile(1), GetFile(2)};
   SECURITY_ATTRIBUTES inherit = {sizeof inherit, nullptr, TRUE};
   for (int i = 0; i < 3; i++) {
-    if (i == 2 && files[2] && files[2] == files[1]) {
+    if (i == 2 && files[2] && files[2] == files[1] && terminals[2].empty()) {
       std_handles[2] = std_handles[1];
       continue;
     }
     if (files[i] && files[i]->Stream()) {
       std_handles[i] = Shared(files[i]->Stream());
-    } else if (!files[i] || files[i]->path == "/dev/null") {
+    } else if (i == 2 && !terminals[i].empty() && GetStdHandle(STD_ERROR_HANDLE)) {
+      std_handles[i] = Shared(GetStdHandle(STD_ERROR_HANDLE));  // only for what the engine says there
+    } else if (!files[i] || files[i]->path == "/dev/null" || !terminals[i].empty()) {
       std_handles[i] = CreateFileW(L"NUL", GENERIC_READ | GENERIC_WRITE, 3, &inherit, OPEN_EXISTING, 0, nullptr);
     } else {
       HANDLE reader, writer;
@@ -385,25 +404,32 @@ int64_t Start(std::string program, std::vector<std::string> words, std::vector<s
     return error == ERROR_FILENAME_EXCED_RANGE ? -kE2BIG : -kEAGAIN;
   }
   AssignProcessToJobObject(Job(), made.hProcess);
-  *pid = static_cast<int>(made.dwProcessId);
   {
     Lock lock(&g_lock);
-    g_started[*pid] = {made.hProcess, false, 0, parent};
+    g_started[pid] = {made.hProcess, false, 0, parent};
+  }
+  const HANDLE event = ProcessEvent(made.dwProcessId);
+  HandOver(pid, made.dwProcessId);
+  for (int i = 0; i < 3; i++) {
+    if (!terminals[i].empty() && terminals[i][0] != '=') GiveTerminal(files[i]->Terminal(), made.dwProcessId);
   }
   HANDLE watched = nullptr;
   DuplicateHandle(GetCurrentProcess(), made.hProcess, GetCurrentProcess(), &watched, 0, FALSE, DUPLICATE_SAME_ACCESS);
-  CloseHandle(CreateThread(nullptr, 0, Watch, new Watched{*pid, watched, threads}, 0, nullptr));
+  CloseHandle(CreateThread(nullptr, 0, Watch, new Watched{pid, watched, threads, event}, 0, nullptr));
   ResumeThread(made.hThread);
   CloseHandle(made.hThread);
   return 0;
 }
+
+// wanted: as for wait4, where 0 is already the own group.
+bool Meant(int pid, int wanted) { return wanted == -1 || (wanted > 0 ? pid == wanted : GroupOf(pid) == -wanted); }
 
 // The child that has ended (or 0), and whether there is any to wait for.
 int Ended(const Child* parent, int wanted, bool keep, int* status, bool* any) {
   Lock lock(&g_lock);
   *any = false;
   for (auto it = g_started.begin(); it != g_started.end(); ++it) {
-    if (it->second.parent != parent || (wanted > 0 && it->first != wanted)) continue;
+    if (it->second.parent != parent || !Meant(it->first, wanted)) continue;
     *any = true;
     if (!it->second.ended) continue;
     const int pid = it->first;
@@ -411,17 +437,35 @@ int Ended(const Child* parent, int wanted, bool keep, int* status, bool* any) {
     if (!keep) {
       if (it->second.process) CloseHandle(it->second.process);
       g_started.erase(it);
+      Reaped(pid);
     }
     return pid;
   }
   return 0;
 }
 
+// The child that was stopped or goes on, if the program asked for such.
+int Changed(const Child* parent, int wanted, int options, int* status) {
+  if (!(options & (kStopped | kGoesOn))) return 0;
+  Lock lock(&g_lock);
+  for (const auto& [pid, s] : g_started) {
+    if (s.parent != parent || s.ended || !Meant(pid, wanted)) continue;
+    int signal = 0;
+    const int news = News(pid, options, options & 0x01000000, &signal);
+    if (news == 0) continue;
+    *status = news == kStopped ? signal << 8 | 0x7F : 0xFFFF;
+    return pid;
+  }
+  return 0;
+}
+
 int64_t Await(Thread* t, int wanted, int options, int* status) {
+  if (wanted == 0) wanted = -GroupOf(ProcessOf(t));
   for (;;) {
     const uint32_t seen = FileChanges();
     bool any;
     if (int pid = Ended(t->child, wanted, options & 0x01000000, status, &any)) return pid;
+    if (int pid = Changed(t->child, wanted, options, status)) return pid;
     if (!any) return -kECHILD;
     if (options & 1) return 0;  // WNOHANG
     if (t->pending & ~t->signal_mask) return -kEINTR;
@@ -431,17 +475,53 @@ int64_t Await(Thread* t, int wanted, int options, int* status) {
 
 }  // namespace
 
-int64_t StartChild(Thread* t, uint64_t stack, bool fork) {
+int ProcessOf(const Thread* t) { return t && t->child ? t->child->pid : g_pid; }
+
+Thread* Listener(Thread* t, int signal) {
+  Lock lock(&g_lock);
+  Thread* hears = WhoHears(t->child, signal);
+  return hears ? hears : t;
+}
+
+void SignalsArrive() {
+  Lock lock(&g_lock);
+  std::map<int, const Child*> all = {{g_pid, nullptr}};
+  for (int tid : ThreadIds()) {
+    Thread* t = FindThread(tid);
+    for (const Child* c = t ? t->child : nullptr; c; c = c->outer) all[c->pid] = c;
+  }
+  for (const auto& [pid, process] : all) {
+    if (WhoHears(process) == nullptr) continue;  // (BackToParent asks again)
+    uint64_t signals = TakeSignals(pid, UINT64_MAX);
+    const bool goes_on = signals & 1ull << 17;
+    for (; signals != 0; signals &= signals - 1) {
+      const int signal = __builtin_ctzll(signals) + 1;
+      Thread* t = WhoHears(process, signal);
+      int info[32] = {signal};  // SI_USER
+      if (!Ignores(t, signal)) SendSignal(t, signal, info);
+    }
+    if (goes_on) NoteSignal(18);  // (after those that would stop it)
+  }
+}
+
+int64_t StartChild(Thread* t, uint64_t stack, bool fork, uint64_t child_tid) {
+  const int pid = NewProcess(ProcessOf(t));
+  if (pid < 0) return pid;
   MemoryCopy* memory = nullptr;
   if (fork) {
-    if (!StopOthers(t)) return -kEAGAIN;
+    if (!StopOthers(t)) {
+      Reaped(pid);
+      return -kEAGAIN;
+    }
     memory = SaveMemory();
     if (memory == nullptr) {
       LetOthersGo(t);
+      Reaped(pid);
       return -kEAGAIN;
     }
   }
   Child* c = new Child;
+  c->pid = pid;
   c->memory = memory;
   c->actions = fork ? CopyActions() : nullptr;
   c->outer = t->child;
@@ -467,11 +547,13 @@ int64_t StartChild(Thread* t, uint64_t stack, bool fork) {
                           WT_EXECUTEONLYONCE);
   }
   if (stack != 0) t->r.rsp = stack;
+  if (child_tid != 0) WriteGuest(child_tid, pid);
   return 0;
 }
 
 int64_t EndChild(Thread* t, int code, int signal) {
-  const int pid = g_never++;
+  const int pid = t->child->pid;
+  HandOver(pid, 0);
   {
     Lock lock(&g_lock);
     Started s;
@@ -486,13 +568,13 @@ int64_t EndChild(Thread* t, int code, int signal) {
 int64_t Execute(Thread* t, const std::string& program, uint64_t words_at, uint64_t environment_at) {
   std::vector<std::string> words, environment;
   if (!ReadList(words_at, &words) || !ReadList(environment_at, &environment)) return -kEFAULT;
-  int pid;
-  if (int64_t e = Start(program, words, environment, t->child ? t->child->outer : nullptr, &pid)) return e;
+  const int pid = ProcessOf(t);
+  if (int64_t e = Start(program, words, environment, t->child ? t->child->outer : nullptr, pid)) return e;
   if (t->child) return BackToParent(t, pid);
-  // The program becomes another one.
+  // The program becomes another one, which has its number and gets its signals.
   int status = 0;
-  while (Await(t, pid, 0, &status) == -kEINTR) t->pending = 0;
-  ExitAll(status >> 8);
+  while (Await(t, pid, 0x01000000, &status) == -kEINTR) t->pending = 0;
+  ExitAll(status & 0x7F ? 128 + (status & 0x7F) : status >> 8);
 }
 
 int64_t WaitChild(Thread* t, int wanted, uint64_t status_at, int options) {
@@ -503,21 +585,26 @@ int64_t WaitChild(Thread* t, int wanted, uint64_t status_at, int options) {
 }
 
 int64_t WaitId(Thread* t, int kind, int wanted, uint64_t info_at, int options) {
-  if (kind != 0 && kind != 1) return -kECHILD;
+  if (kind < 0 || kind > 2) return -kECHILD;  // P_ALL, P_PID, P_PGID
   int status = 0;
-  const int64_t pid = Await(t, kind == 1 ? wanted : -1, options, &status);
+  const int64_t pid = Await(t, kind == 0 ? -1 : kind == 1 ? wanted : -wanted, options, &status);
   if (pid < 0) return pid;
   int info[32] = {};
   if (pid > 0) Report(static_cast<int>(pid), status, &info);
   return info_at == 0 || WriteGuest(info_at, info) ? 0 : -kEFAULT;
 }
 
-int64_t KillChild(int pid, int signal) {
-  Lock lock(&g_lock);
-  const auto it = g_started.find(pid);
-  if (it == g_started.end()) return -kESRCH;
-  if (signal != 0 && signal != 18 && !it->second.ended && it->second.process) {
-    TerminateProcess(it->second.process, 128 + signal);
+int64_t Kill(Thread* t, int pid, int signal) {
+  const int self = ProcessOf(t);
+  if (pid == self) return SendSignal(Listener(t, signal), signal, nullptr);
+  if (signal == 9) {  // A child ends, whatever it does.
+    Lock lock(&g_lock);
+    const auto it = g_started.find(pid);
+    if (it != g_started.end() && !it->second.ended && it->second.process) {
+      KilledBy(pid, 9);
+      TerminateProcess(it->second.process, 128 + 9);
+      return 0;
+    }
   }
-  return 0;
+  return SignalProcesses(self, pid, signal);
 }

@@ -175,7 +175,7 @@ std::vector<std::string> Environment() {
 
 // What process.cc wrote for a program that another one starts.
 bool ReadTask(const wchar_t* name, std::string* program, std::vector<std::string>* arguments,
-              std::vector<std::string>* environment) {
+              std::vector<std::string>* environment, std::string* terminals) {
   HANDLE h = CreateFileW(name, GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_FLAG_DELETE_ON_CLOSE, nullptr);
   if (h == INVALID_HANDLE_VALUE) return false;
   std::string text(GetFileSize(h, nullptr), 0);
@@ -186,15 +186,17 @@ bool ReadTask(const wchar_t* name, std::string* program, std::vector<std::string
   for (size_t at = 0, end; (end = text.find('\0', at)) != std::string::npos; at = end + 1) {
     all.push_back(text.substr(at, end - at));
   }
-  if (all.size() < 6) return false;
-  const size_t count = 6 + atoi(all[5].c_str());
-  if (all.size() < count || count < 7) return false;
+  if (all.size() < 10) return false;
+  const size_t count = 10 + atoi(all[9].c_str());
+  if (all.size() < count || count < 11) return false;
   SeeOnly(all[4]);  // (a program sees what the app that started it sees)
   *program = all[0];
   ChangeDir(all[1]);
   g_user = static_cast<uint32_t>(strtoul(all[2].c_str(), nullptr, 10));
   g_group = static_cast<uint32_t>(strtoul(all[3].c_str(), nullptr, 10));
-  arguments->assign(all.begin() + 6, all.begin() + count);
+  g_pid = atoi(all[5].c_str());
+  for (int i = 0; i < 3; i++) terminals[i] = all[6 + i];
+  arguments->assign(all.begin() + 10, all.begin() + count);
   environment->assign(all.begin() + count, all.end());
   return true;
 }
@@ -232,10 +234,10 @@ int main() {
   if (RunInBox(count, words, &code)) return static_cast<int>(code);
   if (!Boxed()) AddWindowsRoots();
   std::vector<std::string> arguments, environment;
-  std::string program_path;
+  std::string program_path, terminals[3];
   if (words[2][0] == L'@') {
-    SetEnvironmentVariableW(L"ANDROID_RUN_LOG", nullptr);  // the app reads what this program writes
-    if (!ReadTask(words[2] + 1, &program_path, &arguments, &environment)) Die("no task in %s", Utf8(words[2] + 1).c_str());
+    if (!ReadTask(words[2] + 1, &program_path, &arguments, &environment, terminals)) Die("no task in %s", Utf8(words[2] + 1).c_str());
+    if (terminals[2].empty()) SetEnvironmentVariableW(L"ANDROID_RUN_LOG", nullptr);  // the app reads what this program writes
   } else {
     for (int i = 2; i < count; i++) arguments.push_back(Utf8(words[i]));
     program_path = arguments[0];
@@ -247,6 +249,16 @@ int main() {
   strcpy(t->name, "main");
   TlsSetValue(kSlotThread, t);
   SignalsInit();
+  JoinFamily();
+  for (int i = 0; i < 3; i++) {
+    if (terminals[i].empty()) continue;
+    FileRef file = terminals[i][0] == '=' ? GetFile(terminals[i][1] - '0') : TakeTerminal(atoi(terminals[i].c_str()));
+    if (file == nullptr) Die("terminal %s is not there", terminals[i].c_str());
+    const int fd = AddFile(file, false);
+    DupFile(fd, i, false);
+    CloseFile(fd);
+  }
+  SignalsArrive();  // what was sent while it began
 
   const Loaded program = Load(program_path);
   {

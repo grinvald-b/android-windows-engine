@@ -960,9 +960,10 @@ bool SystemText(const std::string& path, std::string* out) {
   if (path == "/proc/self/stat") {
     // Field 28 is where the main stack starts.
     char line[256];
-    snprintf(line, sizeof line, "%d (main) R 1 %d %d 0 -1 0 0 0 0 0 1 1 0 0 20 0 %zu 0 1 0 0 "
+    snprintf(line, sizeof line, "%d (main) R %d %d %d %d %d 0 0 0 0 0 1 1 0 0 20 0 %zu 0 1 0 0 "
              "18446744073709551615 0 0 %llu 0 0 0 0 0 0 0 0 0 17 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n",
-             g_pid, g_pid, g_pid, ThreadIds().size(), g_stack_start);
+             g_pid, ParentOf(g_pid), GroupOf(g_pid), SessionOf(g_pid), TerminalOf(g_pid) < 0 ? 0 : 0x8800 | TerminalOf(g_pid),
+             ForegroundOf(TerminalOf(g_pid)), ThreadIds().size(), g_stack_start);
     *out = line;
     return true;
   }
@@ -974,7 +975,7 @@ bool SystemText(const std::string& path, std::string* out) {
     const Memory m = MemoryOfProcess();
     const auto kilobytes = [](const char* what, uint64_t bytes) { return std::string(what) + ":\t" + std::to_string(bytes >> 10) + " kB\n"; };
     *out = "Name:\tmain\nState:\tR (running)\nTgid:\t" + std::to_string(g_pid) + "\nPid:\t" +
-           std::to_string(g_pid) + "\nPPid:\t1\nTracerPid:\t0\n" + ids("Uid", g_user) + ids("Gid", g_group) +
+           std::to_string(g_pid) + "\nPPid:\t" + std::to_string(ParentOf(g_pid)) + "\nTracerPid:\t0\n" + ids("Uid", g_user) + ids("Gid", g_group) +
            kilobytes("VmPeak", m.peak) + kilobytes("VmSize", m.reserved) + kilobytes("VmHWM", m.most) + kilobytes("VmRSS", m.resident) +
            kilobytes("RssAnon", m.resident - m.shared) + kilobytes("RssFile", m.shared) + kilobytes("VmData", m.reserved) +
            "Threads:\t" + std::to_string(ThreadIds().size()) + "\n";
@@ -1153,6 +1154,9 @@ void FilesInit(const std::wstring& root) {
     if (tab < end) g_links[text.substr(at, tab - at)] = text.substr(tab + 1, end - tab - 1);
     at = end + 1;
   }
+  // What a phone puts together when it starts, so that no image has it: many programs know these names by heart.
+  g_links.emplace("/data/data", "/data/user/0");
+  for (const char* name : {"/sdcard", "/mnt/sdcard", "/storage/self/primary"}) g_links.emplace(name, "/storage/emulated/0");
   h = CreateFileW((g_root + L"\\mounts.txt").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
                   0, nullptr);
   if (h != INVALID_HANDLE_VALUE) {
@@ -1279,7 +1283,10 @@ std::vector<int> OpenFds() {
 int64_t OpenPath(int dir, const std::string& name, int flags, int, FileRef* out) {
   std::string path;
   if (int64_t e = Resolve(dir, name, !(flags & kNoFollow), &path)) return e;
-  FileRef f = OpenDevice(path);
+  int64_t wrong = 0;
+  FileRef f = OpenTerminal(path, flags, &wrong);
+  if (wrong != 0) return wrong;
+  if (f == nullptr) f = OpenDevice(path);
   if (f == nullptr) {
     std::string text;
     std::vector<DirEntry> entries;
@@ -1369,6 +1376,8 @@ static int64_t StatResolved(int dir, const std::string& name, const std::string&
       return 0;
     }
   }
+  int64_t wrong = 0;
+  if (StatTerminal(path, out, &wrong)) return wrong;
   if (FileRef f = OpenDevice(path)) return f->GetStat(out);
   // (Codecs see here that their memory comes from engine.Buffers.  Without it they map it as
   // memory of Linux' DMA heaps, which is not there.)

@@ -79,7 +79,7 @@ bool StopOthers(Thread* t) {
       if (place == kWaits) continue;
       if (place == kInGuest) {
         // (It holds no lock of the engine, for all of those are taken inside.)
-        if (HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, other->tid)) {
+        if (HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, other->host)) {
           CONTEXT c = {};
           c.ContextFlags = CONTEXT_CONTROL;
           if (SuspendThread(h) != static_cast<DWORD>(-1)) {
@@ -137,6 +137,7 @@ Thread* NewThread(int tid) {
   memset(static_cast<void*>(t), 0, sizeof(Thread));
   t->entry = reinterpret_cast<void*>(SyscallEntry);
   t->tid = tid;
+  t->host = GetCurrentThreadId();  // (Clone() changes it)
   t->event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
   t->alt_flags = 2;  // SS_DISABLE
   t->place = kInEngine;
@@ -170,7 +171,9 @@ int64_t Clone(Thread* t, uint64_t flags, uint64_t stack, uint64_t parent_tid, ui
   constexpr uint64_t kVm = 0x100, kThread = 0x10000, kSetTls = 0x80000, kParentSetTid = 0x100000,
                      kChildClearTid = 0x200000, kChildSetTid = 0x1000000;
   if ((flags & 0x4100) == 0x4100 && !(flags & kThread)) return StartChild(t, stack);  // vfork
-  if ((flags & 0xFF) == 17 && !(flags & (kVm | kThread | 0x7C020000))) return StartChild(t, stack, true);  // fork
+  if ((flags & 0xFF) == 17 && !(flags & (kVm | kThread | 0x7C020000))) {
+    return StartChild(t, stack, true, flags & kChildSetTid ? child_tid : 0);  // fork
+  }
   if ((flags & (kVm | kThread)) != (kVm | kThread)) {
     Log("such processes are not supported (clone flags %llx)", flags);
     return -kENOSYS;
@@ -195,6 +198,7 @@ int64_t Clone(Thread* t, uint64_t flags, uint64_t stack, uint64_t parent_tid, ui
     return -kEAGAIN;
   }
   n->tid = tid;
+  n->host = tid;
   if (flags & kChildClearTid) n->clear_tid = child_tid;
   if (flags & kParentSetTid) WriteGuest<int>(parent_tid, tid);
   if (flags & kChildSetTid) WriteGuest<int>(child_tid, tid);

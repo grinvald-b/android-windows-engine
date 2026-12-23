@@ -8,4 +8,4 @@ org.mozilla.firefox intent=intent://example.org/#Intent;scheme=https;action=andr
 com.android.chrome nofile=only.on.Google.Play
 org.videolan.vlc shot explore=20 size=900x640 wait=3000 shot size=400x720 explore=10
 com.retroarch shot wait=8000 shot explore=20 size=900x640 wait=4000 shot size=400x720 wait=4000 shot
-com.termux shot wait=30000 shot type=echo%שלום;uname%-m;ls%/data;stty%size key=66 wait=4000 texts shot size=900x640 wait=3000 shot again=wait=8000 again=type=stty%size;echo%$TERM again=key=66 again=wait=3000
+com.termux shot wait=30000 shot type=echo%שלום;uname%-m;ls%/data;stty%size;nosuchthing key=66 wait=4000 shot type=(echo%שלום;uname%-m;stty%size)>a;stty%size>a2;nosuchthing%2>e key=66 wait=4000 size=900x640 wait=3000 type=stty%size>b;cmp%-s%a2%b;echo%$?>c key=66 wait=4000 shot size=400x720 wait=3000 shot file=/data/user/0/com.termux/files/home/a:שלום\s+(x86_64|aarch64)\s+[1-9]\d*\s[1-9]\d* file=/data/user/0/com.termux/files/home/b:^[1-9]\d*\s[1-9]\d* file=/data/user/0/com.termux/files/home/c:^1 file=/data/user/0/com.termux/files/home/e:nosuchthing.*not.found again=wait=8000 again=type=stty%size;echo%$TERM again=key=66 again=wait=3000

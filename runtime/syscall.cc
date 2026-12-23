@@ -393,9 +393,9 @@ int64_t Dispatch(Thread* t) {
     case 230: return Nanosleep(t, fd, b & 1, c);
     case 36: case 37: case 38: case 222: case 223: case 224: case 225: case 226:
       return TimerCall(static_cast<int>(r.rax), a, b, c, d);
-    case 39: return g_pid;
-    case 110: return 1;
-    case 186: return t->tid;
+    case 39: return ProcessOf(t);
+    case 110: return ParentOf(ProcessOf(t));
+    case 186: return t->child ? ProcessOf(t) : t->tid;
     case 41: case 42: case 43: case 44: case 45: case 46: case 47: case 48: case 49: case 50:
     case 51: case 52: case 53: case 54: case 55: case 288: case 299: case 307:
       return SocketCall(static_cast<int>(r.rax), a, b, c, d, e, f);
@@ -422,17 +422,13 @@ int64_t Dispatch(Thread* t) {
       }
       return 0;
     }
-    case 62: {
-      if (static_cast<int>(a) != g_pid && a != 0) return KillChild(fd, static_cast<int>(b));
-      Thread* main = FindThread(g_pid);
-      return SendSignal(main ? main : t, static_cast<int>(b), nullptr);
-    }
+    case 62: return Kill(t, fd, static_cast<int>(b));
     case 200:
     case 234:
     case 297: {
       const int tid = static_cast<int>(r.rax == 200 ? a : b);
       const int signal = static_cast<int>(r.rax == 200 ? b : c);
-      Thread* to = FindThread(tid);
+      Thread* to = t->child && tid == ProcessOf(t) ? t : FindThread(tid);
       if (to == nullptr) return -kESRCH;
       uint8_t info[128];
       if (r.rax == 297 && !ReadGuest(d, &info)) return -kEFAULT;
@@ -522,8 +518,11 @@ int64_t Dispatch(Thread* t) {
     case 106: case 114: case 119:
       if (static_cast<int>(a) != -1) g_group = static_cast<uint32_t>(a);
       return 0;
-    case 109: case 112: return 0;
-    case 111: case 121: case 124: return g_pid;
+    case 109: return SetGroup(ProcessOf(t), fd, static_cast<int>(b));
+    case 111: return GroupOf(ProcessOf(t));
+    case 112: return NewSession(ProcessOf(t));
+    case 121: return GroupOf(fd ? fd : ProcessOf(t));
+    case 124: return SessionOf(fd ? fd : ProcessOf(t));
     case 115: return 0;
     case 118:
     case 120: {
@@ -710,12 +709,21 @@ int64_t Dispatch(Thread* t) {
   }
 }
 
+bool GoesOnAfterStop(uint64_t call) {
+  // read, write, ioctl, readv, writev, wait4, flock, waitid
+  for (uint64_t one : {0, 1, 16, 19, 20, 61, 73, 247}) {
+    if (call == one) return true;
+  }
+  return false;
+}
+
 }  // namespace
 
 void HandleSyscall(Thread* t) {
   ComesIn(t);
   const uint64_t number = t->r.rax;
   const Regs before = t->r;
+again:
   int64_t result = Dispatch(t);
   constexpr uint64_t kKill = 1ull << 8;  // SIGKILL: only the process that this thread plays
   if (t->child && (__atomic_load_n(&t->pending, __ATOMIC_SEQ_CST) & kKill)) {
@@ -732,6 +740,15 @@ void HandleSyscall(Thread* t) {
     Log("%s: %lld(%llx, %llx, %llx, %llx, %llx, %llx) %s= %llx", t->name, number, before.rdi,
         before.rsi, before.rdx, before.r10, before.r8, before.r9, text.c_str(), result);
   }
-  if (__atomic_load_n(&t->pending, __ATOMIC_RELAXED) & ~t->signal_mask) DeliverPending(t);
+  if (__atomic_load_n(&t->pending, __ATOMIC_RELAXED) & ~t->signal_mask) {
+    const uint64_t rip = t->r.rip, rsp = t->r.rsp;
+    const Child* child = t->child;
+    DeliverPending(t);
+    // The program only stood still for a while (SIGTSTP): then it goes on with what it waited for.
+    if (result == -kEINTR && t->r.rip == rip && t->r.rsp == rsp && t->child == child && GoesOnAfterStop(number)) {
+      t->r.rax = number;
+      goto again;
+    }
+  }
   GoesOut(t);
 }

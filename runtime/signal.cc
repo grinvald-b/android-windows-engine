@@ -145,6 +145,25 @@ void Dump(Thread* t, int signal, uint64_t address) {
   }
   Dump(t, signal, address);
   ShellCrashed();
+  KilledBy(g_pid, signal);
+  ExitAll(128 + signal);
+}
+
+// Those with which a program does not say that something is wrong with it.
+bool OnlyEnds(int signal) {
+  return !((signal >= kSigIll && signal <= kSigFpe) || signal == kSigSegv || signal == 24 || signal == 25 || signal == 31);
+}
+
+// What most signals do that no handler is for.
+void EndBy(Thread* t, int signal, uint64_t address) {
+  if (t->child) {  // The thread is the parent again, whose fork or vfork returns.
+    t->r.rax = EndChild(t, 0, signal);
+    t->full = 1;
+    return;
+  }
+  if (t->fault != 0 || !OnlyEnds(signal)) Fatal(t, signal, address);
+  Log("signal %d ended it", signal);
+  KilledBy(g_pid, signal);
   ExitAll(128 + signal);
 }
 
@@ -158,13 +177,18 @@ void Deliver(Thread* t, int signal, const uint8_t* info, uint64_t trap, uint64_t
     if (a.flags & kSaResetHand) g_actions[signal].handler = 0;
   }
   if (signal == kSigKill && t->fault == 0) {  // Process.killProcess(Process.myPid()), with which many games end
-    Log("the app ended itself");
-    ExitAll(128 + kSigKill);
+    if (!t->child) Log("the app ended itself");
+    EndBy(t, signal, address);
+    return;
   }
   if (g_verbose) Dump(t, signal, address);
   if (forced && (a.handler == 1 || (t->signal_mask & Bit(signal)))) a.handler = 0;
   if (a.handler == 1 || (a.handler == 0 && IgnoredByDefault(signal))) return;
-  if (a.handler == 0) Fatal(t, signal, address);
+  if (a.handler == 0) {
+    if (signal >= kSigStop && signal <= 22) StandStill(t, signal);
+    else EndBy(t, signal, address);
+    return;
+  }
   if (forced || signal == kSigAbrt) {
     t->fault_at = t->r;
     t->fault = signal;
@@ -392,7 +416,8 @@ void ShowThreads() {
   std::vector<std::pair<uint64_t, int>> all;
   for (int tid : ThreadIds()) {
     uint64_t work = 0;
-    if (HANDLE h = OpenThread(THREAD_QUERY_INFORMATION, FALSE, tid)) {
+    const Thread* of = FindThread(tid);
+    if (HANDLE h = of ? OpenThread(THREAD_QUERY_INFORMATION, FALSE, of->host) : nullptr) {
       FILETIME began, ended, kernel = {}, user = {};
       GetThreadTimes(h, &began, &ended, &kernel, &user);
       CloseHandle(h);
@@ -410,11 +435,11 @@ void ShowThreads() {
     Log("thread %d (%s), at %s, last call %lld(%llx, %llx, %llx) = %lld", tid, t->name, Describe(t->r.rip).c_str(),
         c.number, c.words[0], c.words[1], c.words[2], c.result);
     Regs now = t->r;
-    if (HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, tid)) {
+    if (HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, t->host)) {
       // (Nothing between these two may need a lock that the thread has.)
       CONTEXT context = {};
       context.ContextFlags = CONTEXT_CONTROL;
-      const bool there = tid != static_cast<int>(GetCurrentThreadId()) && SuspendThread(h) != static_cast<DWORD>(-1);
+      const bool there = t->host != GetCurrentThreadId() && SuspendThread(h) != static_cast<DWORD>(-1);
       const bool known = there && GetThreadContext(h, &context);
       if (there) ResumeThread(h);
       FILETIME began, ended, kernel = {}, user = {};
@@ -531,9 +556,11 @@ int64_t SendSignal(Thread* t, int signal, const void* info) {
   } else {
     const int code = -6;  // SI_TKILL
     memcpy(data + 8, &code, 4);
-    memcpy(data + 16, &g_pid, 4);
+    const int self = ProcessOf(CurrentThread());
+    memcpy(data + 16, &self, 4);
   }
   memcpy(data, &signal, 4);
+  NoteSignal(signal);
   Lock lock(&g_lock);
   memcpy(t->pending_info[signal - 1], data, 128);
   __atomic_or_fetch(&t->pending, Bit(signal), __ATOMIC_SEQ_CST);

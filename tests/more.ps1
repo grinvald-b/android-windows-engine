@@ -9,6 +9,8 @@
 # little (a line was drawn); same=2,4: these not.
 # said=<pattern>: must be in what the step "texts" told, so on the screen.
 # logged=<pattern>: must be in the log; the lines that have it are shown.
+# file=<path in Android>:<pattern>: the app must have written that file, with this in it.  (A terminal says what
+#   its programs gave to nobody but the eye; there they write it down too.)
 # -Twice: each app is opened a second time, with what it kept from the first.
 # again=--pick=/data/sent/a.pdf: an option for that second time (here, what is chosen when it asks for a file).
 #   Without "--" it is a step before its picture (again=wait=45000); its own pictures are <app>-x-again<n>.png.
@@ -38,8 +40,8 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $absent = "$(@($steps) -like 'nofile=*' -replace '^nofile=')"
   $later = @(@($steps) -like 'again=*' -replace '^again=')
   $first = @($later | Where-Object { $_ -notlike '--*' }); $later = @($later | Where-Object { $_ -like '--*' })
-  $pairs = @(@($steps) -match '^(differ|changes|same|kept)='); $must = @(@($steps) -match '^said=') -replace '^said='; $logged = @(@($steps) -match '^logged=') -replace '^logged='
-  $steps = @($steps | Where-Object { $_ -notmatch '^(known|differ|changes|same|kept|again|said|logged)=' })
+  $pairs = @(@($steps) -match '^(differ|changes|same|kept)='); $must = @(@($steps) -match '^said=') -replace '^said='; $logged = @(@($steps) -match '^logged=') -replace '^logged='; $wrote = @(@($steps) -match '^file=') -replace '^file='
+  $steps = @($steps | Where-Object { $_ -notmatch '^(known|differ|changes|same|kept|again|said|logged|file)=' })
   $Root = $using:Root; $word = "/data/apps/$app.apk"
   if ($app -like 'engine.*' -or $app -like '*:*') {  # (installed before; what comes after ":" is only for the names of the pictures)
     $word = $app -replace ':.*'; $app = $app -replace ':', '-'
@@ -80,7 +82,7 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $one = & $open $options $steps $using:Limit
   # An app that starts itself again after its first screens is seen in full only now.
   $two = if ($using:Twice) { & $open $later ($first + @("shot=/data/apps/$app-again.png", "explore=$(if ("$known" -match 'open.again') { 25 } else { 5 }):/data/apps/$app-again-x", 'quit')) 150 }
-  [pscustomobject]@{ App = $app; Known = "$known"; Pairs = $pairs; Must = $must; Logged = $logged; Shots = $n; Explores = [bool]($steps -like 'explore=*'); Code = $one.Code; Seconds = $one.Seconds; Said = $one.Said; Log = $one.Log; Two = $two }
+  [pscustomobject]@{ App = $app; Known = "$known"; Pairs = $pairs; Must = $must; Logged = $logged; Wrote = $wrote; Shots = $n; Explores = [bool]($steps -like 'explore=*'); Code = $one.Code; Seconds = $one.Seconds; Said = $one.Said; Log = $one.Log; Two = $two }
 }
 $bad = 0
 function Get-Words($v) {
@@ -135,6 +137,12 @@ foreach ($r in $results | Sort-Object App) {
     if (-not $so) { $v.Ok = $false; $v.Wrong += 'WHICH IS WRONG' }
   } }
   foreach ($one in $r.Must) { if ($r.Said -notmatch $one) { $v.Ok = $false; $v.Wrong += "IT DOES NOT SAY $one" } }
+  foreach ($one in $r.Wrote) {
+    $path, $what = $one -split ':', 2
+    $text = if (Test-Path "$Root$path") { Get-Content "$Root$path" -Raw -Encoding utf8 } else { '(there is no such file)' }
+    $v.Wrong += "$path has " + ("$text".Trim() -replace '\s+', ' ')
+    if ($text -notmatch $what) { $v.Ok = $false; $v.Wrong += "WHICH IS NOT $what" }
+  }
   $shown = @(foreach ($one in $r.Logged) {
     $told = @($r.Log -split "`n" | Where-Object { $_ -match $one })
     if (-not $told.Count) { $v.Ok = $false; $v.Wrong += "ITS LOG HAS NO $one" }

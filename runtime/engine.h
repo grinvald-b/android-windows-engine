@@ -68,6 +68,7 @@ struct alignas(64) Thread {
   alignas(16) uint8_t fx[512];  // 192
 
   int tid;
+  DWORD host;             // its number in Windows.  (The main thread has that of the process as its tid.)
   HANDLE event;           // wakes the thread from a wait
   uint64_t clear_tid;     // zeroed, with a futex wake, when the thread ends
   uint64_t signal_mask;
@@ -253,6 +254,7 @@ class File {
   virtual int64_t ReadDir(void* data, uint64_t size);
   virtual int64_t Ioctl(uint64_t request, uint64_t argument);
   virtual int Poll(int events) { return events & 5; }
+  virtual int Terminal() { return -1; }  // the number of the /dev/pts/... that it is
   std::string path;  // as the program sees it
   int flags = 0;     // O_*
   int seals = 1;     // F_SEAL_*: what may not be done with a memfd any more
@@ -378,15 +380,51 @@ int64_t SetAttribute(int dir, const std::string& path, bool follow, const std::s
 int64_t GetAttribute(int dir, const std::string& path, bool follow, const std::string& name,
                      std::string* value);
 int64_t RemoveAttribute(int dir, const std::string& path, bool follow, const std::string& name);
+// ---------------------------------------------------------------- family.cc
+// The number of a process, its group, its session and signals to others.  `host` is its process of Windows.
+void JoinFamily();
+int NewProcess(int parent);  // a child is born; its number, or an error
+void HandOver(int pid, DWORD host);  // from now on it runs there, or (0) has ended
+void Reaped(int pid);
+void KilledBy(int pid, int signal);
+int WhatKilled(int pid);
+int ParentOf(int pid);
+int GroupOf(int pid);
+int SessionOf(int pid);
+int TerminalOf(int pid);  // the number of its /dev/pts/..., or -1
+void SetTerminal(int session, int number);
+int64_t SetGroup(int self, int pid, int group);
+int64_t NewSession(int self);
+bool OrphanedGroup(int group);  // nobody would let it go on again
+int64_t SignalProcesses(int self, int target, int signal);  // target: as for kill
+uint64_t TakeSignals(int pid, uint64_t which);
+void NoteSignal(int signal);
+void StandStill(Thread* t, int signal);  // until SIGCONT
+enum { kStopped = 2, kGoesOn = 8 };
+int News(int pid, int wanted, bool keep, int* signal);  // what wait has not told of it
+HANDLE ProcessEvent(DWORD host);  // as long as somebody has it, the process counts as living
+bool ProcessLives(DWORD host);
+void WakeProcess(DWORD host);  // it looks at its signals and terminals
+
+// ---------------------------------------------------------------- tty.cc
+FileRef OpenTerminal(const std::string& path, int flags, int64_t* error);  // null and no error: it is something else
+bool StatTerminal(const std::string& path, Stat* out, int64_t* error);
+int ForegroundOf(int number);                // the group in front of it, or -1
+void LeaveTerminals(DWORD host);            // that program has ended
+void GiveTerminal(int number, DWORD host);  // an open end of it for a program that begins
+FileRef TakeTerminal(int number);           // there
 // ---------------------------------------------------------------- process.cc
-int64_t StartChild(Thread* t, uint64_t stack, bool fork = false);
+int ProcessOf(const Thread* t);  // the number of the process that this thread is, or plays
+void SignalsArrive();            // from other processes
+Thread* Listener(Thread* t, int signal);  // who of its process gets that
+int64_t StartChild(Thread* t, uint64_t stack, bool fork = false, uint64_t child_tid = 0);
 void* CopyActions();  // signal.cc: what the program does at each signal
 void DropActions(void* copy);
 int64_t EndChild(Thread* t, int code, int signal = 0);
 int64_t Execute(Thread* t, const std::string& program, uint64_t words, uint64_t environment);
 int64_t WaitChild(Thread* t, int pid, uint64_t status, int options);
 int64_t WaitId(Thread* t, int kind, int pid, uint64_t info, int options);
-int64_t KillChild(int pid, int signal);
+int64_t Kill(Thread* t, int pid, int signal);
 
 void AddWindowsRoots();  // roots.cc
 // The address of this computer on its way to the internet, as text.  Nothing is sent for it.  (net.cc)
@@ -403,7 +441,7 @@ extern "C" void SyscallEntry();
 uint64_t Nanoseconds(int clock);
 
 enum {
-  kEPERM = 1, kENOENT = 2, kESRCH = 3, kEINTR = 4, kEIO = 5, kEBADF = 9, kEAGAIN = 11,
+  kEPERM = 1, kENOENT = 2, kESRCH = 3, kEINTR = 4, kEIO = 5, kENXIO = 6, kEBADF = 9, kEAGAIN = 11,
   kENOMEM = 12, kEACCES = 13, kEFAULT = 14, kEBUSY = 16, kEEXIST = 17, kEXDEV = 18, kENODEV = 19, kENOTDIR = 20, kEISDIR = 21,
   kEINVAL = 22, kENODATA = 61, kEOPNOTSUPP = 95, kEMFILE = 24, kENOTTY = 25, kENOSPC = 28, kESPIPE = 29, kEROFS = 30, kEPIPE = 32,
   kERANGE = 34, kENAMETOOLONG = 36, kENOSYS = 38, kENOTEMPTY = 39, kELOOP = 40,

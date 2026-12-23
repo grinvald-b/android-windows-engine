@@ -64,7 +64,7 @@ jobs:
           bash tests/run_reference.sh root expected
           wait $decode || { cat decode.txt; exit 1; }
           cat decode.txt
-          sudo umount root/proc || true
+          sudo umount root/dev/pts root/proc || true
           mkdir -p android; mv expected android/
           sudo tar -C root --exclude=./proc --exclude='./dev/*' --exclude=./bin --exclude=./etc -cf - . | gzip -1 > android/root.tar.gz
           # (the folder is kept for the next run as it was made)

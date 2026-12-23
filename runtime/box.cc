@@ -31,7 +31,7 @@
 namespace {
 
 // Folders with a folder for each app in it.
-const char* const kPrivate[] = {"/data/data", "/data/user/0", "/data/user_de/0", "/data/system/keys", "/data/system/boxes",
+const char* const kPrivate[] = {"/data/user/0", "/data/user_de/0", "/data/system/keys", "/data/system/boxes",
                                 "/storage/emulated/0/Android/data", "/storage/emulated/0/Android/obb"};
 const char* const kShared[] = {"/storage", "/data/sent", "/data/system/media", "/data/system/accounts"};
 constexpr wchar_t kPipeVariable[] = L"ENGINE_BOX";
