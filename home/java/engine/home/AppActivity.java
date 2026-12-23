@@ -140,8 +140,9 @@ public final class AppActivity extends Activity implements Downloads.Watcher {
         about.setTextIsSelectable(true);
         card.addView(about, Ui.wide());
         mBody.addView(card, Ui.wide());
-        StringBuilder more = new StringBuilder(getText(R.string.source));
-        more.append('\n').append(getString(R.string.license, "\u2068" + mApp.get("license") + "\u2069"));
+        String site = mApp.site(), license = mApp.get("license");
+        StringBuilder more = new StringBuilder(site == null ? getText(R.string.source) : getString(R.string.source_site, "\u2068" + site + "\u2069"));
+        if (!license.isEmpty()) more.append('\n').append(getString(R.string.license, "\u2068" + license + "\u2069"));
         if (mApp.number("updated") > 0) {
             more.append('\n').append(DateFormat.getDateInstance(DateFormat.LONG).format(new Date(mApp.number("updated") * 1000)));
         }

@@ -19,7 +19,7 @@
   <string name="saved">נשמר בתיקיית ההורדות: %1$s</string>
   <string name="downloading">בהורדה, %1$d%%</string>
   <string name="checking">בבדיקה והתקנה…</string>
-  <string name="failed_net">ההורדה נכשלה. כדאי לבדוק את החיבור לאינטרנט, ואם מותקן סינון, האם הוא מאפשר את f-droid.org.</string>
+  <string name="failed_net">ההורדה נכשלה. כדאי לבדוק את החיבור לאינטרנט, ואם מותקן סינון, האם הוא מאפשר את %1$s.</string>
   <string name="failed_hash">הקובץ שהתקבל שונה מזה שהחנות מצפה לו, ולכן נמחק.</string>
   <string name="failed_install">ההתקנה לא הצליחה: %1$s</string>
   <string name="failed_save">הקובץ לא נשמר: %1$s</string>
@@ -42,6 +42,8 @@
   <string name="updates_n">יש עדכון ל־%1$d אפליקציות</string>
   <string name="version">גרסה %1$s</string>
   <string name="source">מתוך F-Droid, קוד פתוח</string>
+  <string name="source_site">ישירות מהאתר הרשמי: %1$s</string>
+  <string name="official">מהאתר הרשמי</string>
   <string name="license">רישיון: %1$s</string>
   <string name="warnings">כדאי לדעת: %1$s</string>
   <string name="about">על האפליקציה</string>

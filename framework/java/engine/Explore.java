@@ -203,6 +203,29 @@ final class Explore {
         for (int i = 0; v instanceof ViewGroup && i < ((ViewGroup) v).getChildCount(); i++) texts(((ViewGroup) v).getChildAt(i), all);
     }
 
+    /** The middle of what says just this in the window in front, or null. */
+    static int[] find(String words) {
+        int[] found = null;
+        for (View v : (List<View>) WindowManagerGlobal.getInstance().getWindowViews()) {
+            if (v.isShown() && v.getWidth() > 0) found = find(v, words);
+        }
+        return found;
+    }
+
+    private static int[] find(View v, String words) {
+        if (!v.isShown()) return null;
+        if (v instanceof TextView && words.contentEquals(((TextView) v).getText())) {
+            int[] at = new int[2];
+            v.getLocationOnScreen(at);
+            return new int[] {at[0] + v.getWidth() / 2, at[1] + v.getHeight() / 2};
+        }
+        int[] found = null;
+        for (int i = 0; v instanceof ViewGroup && found == null && i < ((ViewGroup) v).getChildCount(); i++) {
+            found = find(((ViewGroup) v).getChildAt(i), words);
+        }
+        return found;
+    }
+
     private static CharSequence words(View v, int depth) {
         if (v.getContentDescription() != null) return v.getContentDescription();
         if (v instanceof TextView) return ((TextView) v).getText();

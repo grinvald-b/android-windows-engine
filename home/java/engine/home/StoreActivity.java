@@ -32,7 +32,7 @@ import java.util.List;
 /** The store: kinds of apps, a search, and a list. */
 public final class StoreActivity extends Activity implements Downloads.Watcher {
     /** What the list shows: a group, or one of these. */
-    private static final int RECOMMENDED = -1, ALL = -2, UPDATES = -3;
+    private static final int RECOMMENDED = -1, ALL = -2, UPDATES = -3, OFFICIAL = -4;
 
     private final Handler mMain = new Handler(Looper.getMainLooper());
     private final List<Catalog.Entry> mShown = new ArrayList<>();
@@ -199,6 +199,7 @@ public final class StoreActivity extends Activity implements Downloads.Watcher {
         mKinds.removeAllViews();
         if (updates > 0) kind(UPDATES, getText(R.string.updates) + " (" + updates + ")", getColor(R.color.good));
         kind(RECOMMENDED, getText(R.string.recommended), getColor(R.color.accent));
+        if (!mCatalog.official().isEmpty()) kind(OFFICIAL, getText(R.string.official), getColor(R.color.accent));
         for (Catalog.Group group : Catalog.Group.values()) kind(group.ordinal(), getText(group.title), group.color);
         kind(ALL, getText(R.string.all), getColor(R.color.accent));
     }
@@ -234,6 +235,7 @@ public final class StoreActivity extends Activity implements Downloads.Watcher {
             new Thread(() -> {
                 List<Catalog.Entry> found = !words.isEmpty() ? catalog.search(words)
                         : kind == RECOMMENDED ? catalog.popular()
+                        : kind == OFFICIAL ? catalog.official()
                         : kind == UPDATES ? catalog.updates(StoreActivity.this)
                         : catalog.group(kind == ALL ? null : Catalog.Group.values()[kind]);
                 mMain.post(() -> {
