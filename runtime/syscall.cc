@@ -423,6 +423,7 @@ int64_t Dispatch(Thread* t) {
       ExitThisThread(t);
     case 231:
       if (t->child) return EndChild(t, fd);
+      EndsAfterError(t);
       ExitAll(static_cast<int>(a & 0xFF));
     case 61: return WaitChild(t, fd, b, static_cast<int>(c));
     case 247: return WaitId(t, fd, static_cast<int>(b), c, static_cast<int>(d));

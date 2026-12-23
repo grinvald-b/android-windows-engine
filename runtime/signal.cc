@@ -573,6 +573,13 @@ int64_t SendSignal(Thread* t, int signal, const void* info) {
   return 0;
 }
 
+void EndsAfterError(Thread* t) {
+  if (t->fault == 0) return;
+  t->r = t->fault_at;
+  Log("the program ends itself after an error");
+  Dump(t, t->fault, t->fault_address);
+}
+
 void DeliverPending(Thread* t) {
   for (;;) {
     const uint64_t ready = __atomic_load_n(&t->pending, __ATOMIC_SEQ_CST) & ~t->signal_mask;
