@@ -141,7 +141,7 @@
 - **QA Verification חוזר:** ב־[שחזור העצמאי לפני התיקון](https://github.com/grinvald-b/android-windows-engine/actions/runs/51406052505/job/158854482410) חזרה שגיאת I/O לאחר back. ב־56ab81f בדיקת חסימת האות או ההתעלמות ממנו קודמת לבדיקת קבוצה יתומה. 440767e מתקן הד קלט. tests/tty.c נשאר ללא שינוי. ב־[547d33f](https://github.com/grinvald-b/android-windows-engine/actions/runs/51407576641/job/158843663630) עברו ההפעלה הבודדת וכל שש המקבילות. כשל מוקדם נפרד תועד להלן.
 
 ### [QA-033] בדיקת המסוף נתקעת אחרי Ctrl+C בעומס
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Repro (GPT):** ב־[547d33f, Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/51411139389/job/158856725108) להריץ את tests/tty.c בשלב repeated, 4 at a time. לאחר break יש לשלוח Ctrl+C ולוודא הגעה להנחיית size.
 - **QA Verification (GPT):** 5 מתוך 6 עברו. בניסיון שנכשל נרשם `break> ^C` ואז `!! "size> " does not come`, exit code 1. הכשל קודם לשלב העברת החזית ב־QA-032. לא הוכח אם העיכוב במנוע או בתזמון הבדיקה.
@@ -157,8 +157,10 @@ STATUS: BAND-AID DETECTED
 - **Fix Strategy 2 (Claude):** המנוע מכבד את המסכה הזמנית של `ppoll`, `pselect6` ו־`epoll_pwait`. הבדיקה חוסמת את האותות לפני ההנחיה ופותחת אותם רק בתוך ההמתנה, כך שאות מוקדם אינו הולך לאיבוד. קטיעה של `read` עצמה נבדקת בנפרד: Ctrl+C נשלח שוב עד שהקריאה מסתיימת. שתי ההמתנות הקבועות נמחקו.
 - **Fix Commit 2 (Claude):** `2f387da`. ב־[Windows ב־2f387da](https://github.com/grinvald-b/android-windows-engine/commit/2f387da4e789f5ce77a3fc87cc2da6c43f2ca649/checks/158885135985) `tty` עוברת, וגם 6 מתוך 6 בהרצות המקבילות, בלי אף המתנה קבועה.
 
+- **QA Verification:** ב־2f387da הוסרו ההשהיות של d6bffdb. tests/tty.c חוסם אותות לפני ההנחיה ומשחרר אותם ב־ppoll ובנפרד בודק קיטוע read. הסימון הקודם מתייחס לתיקון הראשון בלבד. ב־[2f387da](https://github.com/grinvald-b/android-windows-engine/actions/runs/51419548364/job/158885135985) וב־[b76f1b7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396913/job/158888018459) עברו tty וכל 6 החזרות בכל גרסה.
+
 ### [QA-034] קריאת צינור החזירה נתונים במקום להיקטע בבדיקת אותות
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Commit / Build:** [65d401a, runtime Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/51415638832/job/158872165419)
 - **Repro (GPT):** להריץ tests/again.c מול פלט הייחוס. להשוות את שתי השורות הראשונות עם ובלי SA_RESTART.
@@ -170,9 +172,11 @@ STATUS: BAND-AID DETECTED
 - **QA Verification חוזר:** [בהרצה העצמאית של 65d401a](https://github.com/grinvald-b/android-windows-engine/actions/runs/51415638832/job/158875512260) חזרו שתי השורות השגויות במדויק, כולל החזרת 4 בתים במקום EINTR. סך הכול 2 כשלים ב־2 הרצות. ב־337f95d נוספו בדיקות Interrupted לפני המתנה לשינוי בקובץ ב־runtime/file.cc. ב־2f387da שונה tests/again.c כך שהאות השני ממתין לטיפול בראשון, ובבדיקת הקיטוע נשלחים אותות חוזרים. יש לוודא גם שאות יחיד קוטע קריאה שכבר חסומה.
 - **Fix Commit (Claude):** `337f95d` (המנוע), `2f387da` (הבדיקה). ב־[Windows ב־2f387da](https://github.com/grinvald-b/android-windows-engine/commit/2f387da4e789f5ce77a3fc87cc2da6c43f2ca649/checks/158885135985) `again` עוברת, וגם 6 מתוך 6 בהרצות המקבילות.
 
+- **QA Verification:** 337f95d מאפשר קיטוע המתנה בצינור. ב־[2f387da](https://github.com/grinvald-b/android-windows-engine/actions/runs/51419548364/job/158885135985) וב־[b76f1b7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396913/job/158888018459) עברו again ושש החזרות בכל גרסה. נבדקה תוצאת read עם ובלי SA_RESTART. בקיטוע נשלחים אותות חוזרים ולכן זמן התגובה לאות יחיד לא אומת.
+
 ### [QA-035] שירות מבודד רץ בלי משתמש מבודד
 - **Status:** `OPEN`
-- **Severity:** `HIGH`
+- **Severity:** `CRITICAL`
 - **Commit / Build:** [b76f1b7, phone](https://github.com/grinvald-b/android-windows-engine/commit/b76f1b71c635c7e5c8584880589ece569fa82724/checks/158889612221), וגם ב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/b76f1b71c635c7e5c8584880589ece569fa82724/checks/158889612387)
 - **Repro (Claude):** בדיקת `isolated services` באפליקציית הבדיקות. **Trace:** `java.lang.AssertionError: not isolated: org.example.checks:alone:org.example.checks.Far$Alone:number0 at Far.checkAlone(Far.java:253)`.
 - **Root Cause (Claude):** המנוע פתח תהליך שירות עם המשתמש של התהליך שביקש אותו, ולא כ־root כמו ה־zygote. `Main.becomeApp` ראתה שהמשתמש כבר אינו root, חזרה מיד, והתעלמה מ־`--user`. לכן כל תהליך שירות קיבל את משתמש האפליקציה.
@@ -180,7 +184,7 @@ STATUS: BAND-AID DETECTED
 
 ### [QA-036] מנוע הדיבור לא מתחבר
 - **Status:** `OPEN`
-- **Severity:** `MEDIUM`
+- **Severity:** `HIGH`
 - **Commit / Build:** [b76f1b7, phone](https://github.com/grinvald-b/android-windows-engine/commit/b76f1b71c635c7e5c8584880589ece569fa82724/checks/158889612221), וגם ב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/b76f1b71c635c7e5c8584880589ece569fa82724/checks/158889612387)
 - **Repro (Claude):** בדיקת `speech`. **Trace:** `java.lang.AssertionError: the engine: null at Voices.check(Voices.java:28)` אחרי 20 שניות. ביומן מופיע `Sucessfully bound to engine.home`, אבל `Connected to TTS engine` לא מופיע.
 - **Root Cause (Claude):** טרם נמצא, ולכן אין עדיין תיקון. `1070b7e` ו־`1f717e0` מוסיפים רישום בלבד: מצב ה־thread הראשי בזמן הכשל, יצירת שירות וחיבור אליו.
@@ -192,3 +196,9 @@ STATUS: BAND-AID DETECTED
 - **Repro (Claude):** `tests/ping.c`. התקבל `64 from ::0.1.0.0` במקום `::1`. באותה הרצה גם פלט הייחוס היה שגוי: `no socket: Permission denied`.
 - **Root Cause (Claude):** Windows אורז את `IPV6_ADDRESS_EX` בלי ריווח, והכותרת של MinGW מגדירה אותו עם ריווח, ולכן הכתובת נקראה בהיסט של 2 בתים. בייחוס: Linux של GitHub אוסר על המשתמשים לשלוח ping, בניגוד ל־Android.
 - **Fix Strategy (Claude):** קריאת הכתובת לפי המבנה שבתיעוד של Windows, והתרת ping במכונת הייחוס כמו ב־Android. קומיט: `a7b2926`, ממתין לאימות.
+
+### [QA-038] עוצמת הקול בנתב המדיה אינה מתעדכנת בשתי תצורות AOT
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Repro (GPT):** ב־b76f1b7 להריץ where sound goes בשתי תצורות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158889612387) ולהשוות ל־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158889612221).
+- **QA Verification (GPT):** בשתיהן אחרי שינוי STREAM_MUSIC והודעת העדכון התקבל `the router has another volume: 15` ב־ChecksActivity.java. ב־phone הבדיקה עברה. יש לבדוק את סדר עדכון הערך ומסירת ההודעה. לא הוכח שההבדל נגרם מהידור AOT.
