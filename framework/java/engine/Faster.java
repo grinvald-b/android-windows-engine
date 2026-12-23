@@ -131,6 +131,7 @@ final class Faster {
         Main.step((good ? "compiled " : "not compiled, " + result + ": ") + path + ": " + (System.nanoTime() - start) / 1_000_000 + " ms, "
                 + (size >> 10) + " KB");
         if (good) return true;
+        System.err.println("engine: dex2oat was: " + String.join("\t", words));
         for (String line : said) System.err.println("engine: dex2oat: " + line);
         code.delete();
         facts.delete();

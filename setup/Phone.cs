@@ -72,9 +72,14 @@ namespace Engine.Setup {
     public void Make(Stream image, IDictionary<string, byte[]> parts) {
       foreach (var f in new[] { "/system/bin", "/apex", "/data", "/dev", "/linkerconfig", "/tmp" }) Directory.CreateDirectory(Host(f));
       var system = new Ext4(Partitions.Logical(image, "system"));
-      foreach (var one in new[] { "lib64", "etc", "fonts", "framework", "usr", "build.prop", "bin/linker64", "bin/sh", "bin/toybox" }) {
+      foreach (var one in new[] { "lib64", "etc", "fonts", "framework", "usr", "build.prop", "bin/linker64", "bin/sh", "bin/toybox", "bin/toolbox" }) {
         Copy(system, Must(system, "/system/" + one), "/system/" + one, p =>
             InFolders(p, "/system/lib64/bootstrap", "/system/framework/x86_64", "/system/framework/x86", "/system/framework/oat"));
+      }
+      // ls, cat, getprop and the like are links to these two.
+      foreach (var one in system.List(Must(system, "/system/bin")).Where(n => n.IsLink)) {
+        string target = system.Target(one).Replace("/system/bin/", "");
+        if (target == "toybox" || target == "toolbox") _links["/system/bin/" + one.Name] = target;
       }
       var names = new List<string>();
       foreach (var apex in system.List(Must(system, "/system/apex")).OrderBy(n => n.Name, StringComparer.Ordinal)) {

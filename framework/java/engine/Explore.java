@@ -249,7 +249,9 @@ final class Explore {
             } catch (RuntimeException e) {
                 // it has no name
             }
-            add(all, path + kind + id, words(v, 0), place, v instanceof EditText);
+            add(all, path + kind + id, words(v, 0), place,
+                    // (Nothing where a phone number goes: it could be somebody's.)
+                    v instanceof EditText && (((EditText) v).getInputType() & 15) != 3);
         }
         if (v instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) v;
@@ -266,7 +268,7 @@ final class Explore {
             node.getBoundsInScreen(place);
             CharSequence words = node.getContentDescription() != null ? node.getContentDescription() : node.getText();
             if (words == null) words = inside(nodes, node, 0);
-            add(all, path, words, place, node.isEditable());
+            add(all, path, words, place, node.isEditable() && (node.getInputType() & 15) != 3);
         }
         for (int i = 0; i < node.getChildCount(); i++) compose(nodes, (int) (node.getChildId(i) >> 32), path, all, known);
     }

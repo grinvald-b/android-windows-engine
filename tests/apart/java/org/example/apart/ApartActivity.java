@@ -131,8 +131,9 @@ public final class ApartActivity extends Activity {
         List<String> beside = Arrays.asList(String.valueOf(new File("/data/user/0").list() == null ? "" : String.join(" ", new File("/data/user/0").list())).split(" "));
         say(beside.contains(own), "it finds itself in the list " + beside);
         try {
-            String got = program("/system/bin/sh", "-c", "echo mine > " + getFilesDir() + "/p.txt; cat " + getFilesDir() + "/p.txt");
-            say(got.trim().equals("mine"), "a program that it starts has its folder " + got.trim());
+            String got = program("/system/bin/sh", "-c", "echo mine > " + getFilesDir() + "/p.txt; cat " + getFilesDir() + "/p.txt; ls " + getFilesDir() + "/p.txt");
+            // (Without these two commands the attempts above would say nothing.)
+            say(got.trim().equals("mine\n" + getFilesDir() + "/p.txt"), "a program that it starts has its folder " + got.trim());
         } catch (Exception e) {
             say(false, "a program that it starts: " + e);
         }

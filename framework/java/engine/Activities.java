@@ -106,6 +106,9 @@ final class Activities {
         if (Documents.AUTHORITY.equals(name) && ActivityThread.currentApplication() != null) {
             provider = Documents.get(ActivityThread.currentApplication()).getIContentProvider();
         }
+        if (Library.AUTHORITY.equals(name) && ActivityThread.currentApplication() != null) {
+            provider = Library.get(ActivityThread.currentApplication()).getIContentProvider();
+        }
         if (provider == null) return guestProvider(name);
         ProviderInfo info = new ProviderInfo();
         info.authority = name;
@@ -304,7 +307,8 @@ final class Activities {
                             .putExtra(PackageManager.EXTRA_REQUEST_PERMISSIONS_RESULTS, results))));
             return ActivityManager.START_SUCCESS;
         }
-        if (Installer.sThis.open(intent, results -> giveResult(caller, who, request, results, null))) {
+        if (Library.open(intent, code -> Main.post(() -> giveResult(caller, who, request, code, null)))
+                || Installer.sThis.open(intent, results -> giveResult(caller, who, request, results, null))) {
             return ActivityManager.START_SUCCESS;
         }
         if (Pick.open(intent, (code, data) -> Main.post(() -> giveResult(caller, who, request, code, data)))) {

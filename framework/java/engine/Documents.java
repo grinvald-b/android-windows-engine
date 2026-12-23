@@ -55,7 +55,7 @@ final class Documents extends DocumentsProvider {
     }
 
     /** Android's classes have no "throws" here (tools/make_stubs.py), but callers know this one. */
-    private static RuntimeException missing(String what) {
+    static RuntimeException missing(String what) {
         return Documents.<RuntimeException>thrown(new FileNotFoundException(what));
     }
 
@@ -146,16 +146,22 @@ final class Documents extends DocumentsProvider {
 
     @Override public AssetFileDescriptor openDocumentThumbnail(String id, Point size, CancellationSignal signal)
             {
-        File small = new File(getContext().getCacheDir(), "small-" + Integer.toHexString(id.hashCode()) + ".png");
-        File file = file(id);
+        return small(getContext(), file(id), new android.util.Size(Math.max(size.x, 32), Math.max(size.y, 32)), signal);
+    }
+
+    /** A small picture of a picture, a film or the cover of music. */
+    static AssetFileDescriptor small(android.content.Context app, File file, android.util.Size size, CancellationSignal signal) {
+        File small = new File(app.getCacheDir(), "small-" + Integer.toHexString((file.getPath() + size).hashCode()) + ".png");
         if (small.lastModified() < file.lastModified()) {
+            String type = type(file);
             try (java.io.OutputStream out = Files.newOutputStream(small.toPath())) {
-                Bitmap picture = android.media.ThumbnailUtils.createImageThumbnail(file,
-                        new android.util.Size(Math.max(size.x, 32), Math.max(size.y, 32)), signal);
+                Bitmap picture = type.startsWith("video/") ? android.media.ThumbnailUtils.createVideoThumbnail(file, size, signal)
+                        : type.startsWith("audio/") ? android.media.ThumbnailUtils.createAudioThumbnail(file, size, signal)
+                        : android.media.ThumbnailUtils.createImageThumbnail(file, size, signal);
                 picture.compress(Bitmap.CompressFormat.PNG, 100, out);
             } catch (Exception e) {
                 small.delete();
-                throw missing(id + ": " + e.getMessage());
+                throw missing(file.getName() + ": " + e.getMessage());
             }
         }
         return new AssetFileDescriptor(ParcelFileDescriptor.open(small, ParcelFileDescriptor.MODE_READ_ONLY), 0, -1);

@@ -228,6 +228,8 @@ public final class ChecksActivity extends Activity {
         check(only, "preferences", this::preferences);
         check(only, "database", this::database);
         check(only, "shared storage", this::shared);
+        check(only, "media library", this::library);
+        check(only, "choreographer", this::frames);
         check(only, "threads", this::threads);
         check(only, "memory", this::memory);
         check(only, "pictures", this::pictures);
@@ -279,6 +281,97 @@ public final class ChecksActivity extends Activity {
         must(other.list().length == 300, "files: " + other.list().length);
         for (File f : other.listFiles()) must(f.delete(), "not deleted: " + f);
         return "ok";
+    }
+
+    /** A picture that this app gives to the shared folder through MediaStore. */
+    private String library() throws Exception {
+        android.content.ContentResolver all = getContentResolver();
+        android.net.Uri pictures = android.provider.MediaStore.Images.Media.getContentUri("external_primary");
+        java.util.concurrent.CountDownLatch told = new java.util.concurrent.CountDownLatch(1);
+        android.database.ContentObserver observer = new android.database.ContentObserver(new android.os.Handler(android.os.Looper.getMainLooper())) {
+            @Override public void onChange(boolean self, android.net.Uri uri) {
+                told.countDown();
+            }
+        };
+        all.registerContentObserver(pictures, true, observer);
+        String name = "checks " + System.nanoTime() + " \u05e9.png";
+        android.content.ContentValues say = new android.content.ContentValues();
+        say.put("_display_name", name);
+        say.put("mime_type", "image/png");
+        say.put("relative_path", "Pictures/Checks");
+        say.put("is_pending", 1);
+        android.net.Uri one = all.insert(pictures, say);
+        must(one != null, "not inserted");
+        String mine = "_display_name=?";
+        String[] value = {name};
+        android.graphics.Bitmap picture = android.graphics.Bitmap.createBitmap(120, 80, android.graphics.Bitmap.Config.ARGB_8888);
+        picture.eraseColor(0xFF2060A0);
+        try (java.io.OutputStream out = all.openOutputStream(one)) {
+            must(picture.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out), "not written");
+        }
+        try (android.database.Cursor c = all.query(pictures, null, mine, value, null)) {
+            must(c.getCount() == 0, "seen before it is ready");
+        }
+        say.clear();
+        say.put("is_pending", 0);
+        must(all.update(one, say, null, null) == 1, "not published");
+        must(told.await(5, TimeUnit.SECONDS), "nobody was told");
+        String path;
+        try (android.database.Cursor c = all.query(pictures, new String[] {"_id", "width", "height", "_size", "bucket_display_name",
+                "relative_path", "_data", "mime_type", "owner_package_name"}, mine, value, "date_added DESC")) {
+            must(c.moveToFirst() && c.getCount() == 1, "found: " + c.getCount());
+            must(c.getInt(1) == 120 && c.getInt(2) == 80, "size " + c.getInt(1) + "x" + c.getInt(2));
+            must(c.getInt(3) > 0 && c.getString(4).equals("Checks") && c.getString(5).equals("Pictures/Checks/"), c.getString(5));
+            must(c.getString(7).equals("image/png") && getPackageName().equals(c.getString(8)), "it is " + c.getString(7) + " of " + c.getString(8));
+            path = c.getString(6);
+        }
+        must("image/png".equals(all.getType(one)), "type " + all.getType(one));
+        android.graphics.Bitmap small = all.loadThumbnail(one, new android.util.Size(48, 48), null);
+        must(small.getWidth() <= 60 && small.getPixel(small.getWidth() / 2, small.getHeight() / 2) == 0xFF2060A0, "another small picture");
+        // What nobody gave this app it does not see: there is no permission for it.
+        File other = new File("/storage/emulated/0/Pictures/checks-other-" + System.nanoTime() + ".png");
+        Files.copy(new File(path).toPath(), other.toPath());
+        SystemClock.sleep(1200);
+        try (android.database.Cursor c = all.query(pictures, null, mine, new String[] {other.getName()}, null)) {
+            must(c.getCount() == 0, "it sees what is not its own");
+        }
+        must(other.delete(), "not deleted");
+        say.clear();
+        say.put("_display_name", "new " + name);
+        must(all.update(one, say, null, null) == 1 && !new File(path).exists(), "not renamed");
+        try (java.io.InputStream in = all.openInputStream(one)) {
+            must(android.graphics.BitmapFactory.decodeStream(in).getHeight() == 80, "another picture");
+        }
+        must(android.provider.MediaStore.createDeleteRequest(all, Arrays.asList(one)) != null, "no way to ask");
+        must(android.provider.MediaStore.getVersion(this) != null, "no version");
+        must(all.delete(one, null, null) == 1, "not deleted");
+        must(!new File(path).getParentFile().exists() || new File(path).getParentFile().list().length == 0, "a file is left");
+        all.unregisterContentObserver(observer);
+        for (android.net.Uri uri : new android.net.Uri[] {android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, android.provider.MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI,
+                android.provider.MediaStore.Audio.Artists.EXTERNAL_CONTENT_URI, android.provider.MediaStore.Audio.Media.INTERNAL_CONTENT_URI,
+                android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, android.provider.MediaStore.Files.getContentUri("external")}) {
+            try (android.database.Cursor c = all.query(uri, null, null, null, null)) {
+                must(c != null, "nothing at " + uri);
+            }
+        }
+        return "ok";
+    }
+
+    /** Pictures come one after the other, as the screen shows them. */
+    private String frames() throws Exception {
+        java.util.concurrent.CountDownLatch left = new java.util.concurrent.CountDownLatch(30);
+        long start = SystemClock.uptimeMillis();
+        android.view.Choreographer.FrameCallback[] next = new android.view.Choreographer.FrameCallback[1];
+        next[0] = time -> {
+            left.countDown();
+            if (left.getCount() > 0) android.view.Choreographer.getInstance().postFrameCallback(next[0]);
+        };
+        runOnUiThread(() -> android.view.Choreographer.getInstance().postFrameCallback(next[0]));
+        must(left.await(10, TimeUnit.SECONDS), "only " + (30 - left.getCount()) + " pictures");
+        long took = SystemClock.uptimeMillis() - start;
+        must(took > 350, "30 pictures in " + took + " ms");
+        return "30 in " + took + " ms";
     }
 
     private String mapped() throws Exception {
@@ -1200,6 +1293,9 @@ public final class ChecksActivity extends Activity {
         Process p = new ProcessBuilder("/system/bin/sh", "-c", "echo hello").redirectErrorStream(true).start();
         byte[] all = p.getInputStream().readAllBytes();
         must(new String(all).trim().equals("hello") && p.waitFor() == 0, "it said " + new String(all));
+        p = Runtime.getRuntime().exec(new String[] {"getprop", "ro.build.version.sdk"});
+        String sdk = new String(p.getInputStream().readAllBytes()).trim();
+        must(sdk.equals(String.valueOf(android.os.Build.VERSION.SDK_INT)), "getprop said " + sdk);
         return "ok";
     }
 

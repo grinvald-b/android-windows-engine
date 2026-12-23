@@ -140,6 +140,7 @@ public final class Main {
         Services.add("android.os.IDeviceIdentifiersPolicyService", new Device.Number());
         Services.add("android.net.INetworkStatsService", new Device.Traffic());
         Services.add("android.content.IClipboard", new Clipboard());
+        Services.add("android.content.IContentService", new Content());
         Services.add("android.hardware.input.IInputManager", new Inputs());
         Services.add("android.os.IUserManager", new Users());
         Services.add("android.view.IWindowManager", new Windows.Manager());

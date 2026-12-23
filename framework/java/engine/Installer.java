@@ -219,7 +219,7 @@ final class Installer {
     }
 
     /** Asks before another app installs or removes something.  Stores of our own ask by themselves. */
-    private static void ask(String question, String yes, Runnable agreed, Runnable refused) {
+    static void ask(String question, String yes, Runnable agreed, Runnable refused) {
         Main.post(() -> {
             Activity activity = Activities.front();
             if (activity == null || activity.isFinishing()) {
