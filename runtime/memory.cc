@@ -1036,6 +1036,12 @@ bool IsGuest(uint64_t address) {
   return Find(address) != g_map.end();
 }
 
+bool IsProgram(uint64_t address) {
+  Lock lock(&g_lock);
+  const auto it = Find(address);
+  return it != g_map.end() && !it->second.engine;
+}
+
 // What is outside our ranges belongs to Windows, so it is taken too.  (ART would
 // otherwise try it again and again: dex2oat never came to an end.)
 bool IsMapped(uint64_t address, uint64_t size) {

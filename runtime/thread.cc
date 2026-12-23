@@ -69,6 +69,8 @@ struct Stopped {
   HANDLE host;
 };
 std::map<uint32_t, std::vector<Stopped>> g_stopped;  // the threads of each that were stopped in Android's code
+// For that map, and for whoever stops a thread there or changes where it goes on.
+SRWLOCK g_touch = SRWLOCK_INIT;
 // Who was stopped there cannot ask for the next turn.  The keeper, a thread of the engine, does.
 std::map<uint32_t, uint64_t> g_left;     // when the turn of each ended
 std::atomic<uint32_t> g_asks_for = ~0u;  // the one that it asks for, or ~0
@@ -120,6 +122,7 @@ bool Still(const Thread* t) {
       if (place == kWaits) continue;
       if (place == kInGuest) {
         // (It holds no lock of the engine, for all of those are taken inside.)
+        Lock lock(&g_touch);
         if (HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_SET_CONTEXT | THREAD_TERMINATE, FALSE, other->host)) {
           CONTEXT c = {};
           c.ContextFlags = CONTEXT_CONTROL;
@@ -226,9 +229,67 @@ bool HaveKeeper() {
   if (keeper == nullptr) Log("no fork: no thread for the turns: error %lu", GetLastError());
   return keeper != nullptr;
 }
+
+SRWLOCK g_calls_lock = SRWLOCK_INIT;
+CONDITION_VARIABLE g_calls_came = CONDITION_VARIABLE_INIT;
+std::set<Thread*> g_calls;  // those that the messenger has to take out of Android's code
+
+// False if that has to be tried again.
+bool Fetch(Thread* t) {
+  Lock lock(&g_touch);
+  const auto outside = [t] {
+    return !__atomic_load_n(&t->gone, __ATOMIC_SEQ_CST) && __atomic_load_n(&t->place, __ATOMIC_SEQ_CST) == kInGuest;
+  };
+  if (!Called(t) || !outside()) return true;  // (it looks for signals itself before it goes out)
+  for (const auto& [image, stopped] : g_stopped) {
+    for (const Stopped& s : stopped) {
+      if (s.thread == t) return true;  // (LetOthersGo calls again)
+    }
+  }
+  const HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_SET_CONTEXT, FALSE, t->host);
+  if (h == nullptr) return true;  // it has ended
+  bool done = false;
+  if (SuspendThread(h) != static_cast<DWORD>(-1)) {
+    CONTEXT c = {};
+    c.ContextFlags = CONTEXT_FULL;
+    if (!outside()) {
+      done = true;
+    } else if (GetThreadContext(h, &c) && IsProgram(c.Rip)) {
+      // (Not amid code that the engine made: that keeps things where a handler would do so too.)
+      CONTEXT to = c;
+      to.ContextFlags = CONTEXT_CONTROL;
+      to.Rip = reinterpret_cast<uint64_t>(LeaveGuest);
+      done = SetThreadContext(h, &to);
+      if (done) TakeOut(t, c);
+    }
+    ResumeThread(h);
+  }
+  CloseHandle(h);
+  return done;
+}
+
+DWORD WINAPI Messenger(void*) {
+  std::set<Thread*> now;
+  for (;;) {
+    {
+      Lock lock(&g_calls_lock);
+      while (now.empty() && g_calls.empty()) SleepConditionVariableSRW(&g_calls_came, &g_calls_lock, INFINITE, 0);
+      now.merge(g_calls);
+      g_calls.clear();
+    }
+    std::erase_if(now, Fetch);
+    if (!now.empty()) ::Sleep(1);
+  }
+}
 }  // namespace
 
 int g_wanted = 0;
+
+void Interrupt(Thread* t) {
+  Lock lock(&g_calls_lock);
+  g_calls.insert(t);
+  WakeConditionVariable(&g_calls_came);
+}
 
 void Rests() {
   g_rests++;
@@ -279,18 +340,14 @@ bool StopOthers(Thread* t) {
 
 void LetOthersGo(Thread*) {
   if (--g_turns > 0) return;
-  std::vector<Stopped> stopped;
-  stopped.swap(g_stopped[g_image]);
-  for (const Stopped& s : stopped) {
-    // (A signal comes at system calls.  One that ends the process must not wait for those: perhaps none follows.)
-    CONTEXT c = {};
-    c.ContextFlags = CONTEXT_CONTROL;
-    if (Deadly(s.thread) != 0 && GetThreadContext(s.host, &c)) {
-      c.Rip = reinterpret_cast<uint64_t>(LeaveGuest);
-      SetThreadContext(s.host, &c);
+  {
+    Lock lock(&g_touch);
+    for (const Stopped& s : g_stopped[g_image]) {
+      if (Called(s.thread)) Interrupt(s.thread);
+      ResumeThread(s.host);
+      CloseHandle(s.host);
     }
-    ResumeThread(s.host);
-    CloseHandle(s.host);
+    g_stopped.erase(g_image);
   }
   TellKeeper();
   g_alone = 0;
@@ -308,6 +365,9 @@ void ThreadsInit() {
     if (slot == kSlotTemp2) break;
   }
   while (n > 0) TlsFree(taken[--n]);
+  const HANDLE messenger = CreateThread(nullptr, 1 << 20, Messenger, nullptr, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
+  if (messenger == nullptr) Die("no thread for signals: error %lu", GetLastError());
+  CloseHandle(messenger);
   g_pid = GetCurrentProcessId();
 }
 
@@ -321,6 +381,7 @@ Thread* NewThread(int tid) {
   t->host = GetCurrentThreadId();  // (Clone() changes it)
   t->event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
   t->alt_flags = 2;  // SS_DISABLE
+  t->wide_parts = WideParts();
   t->place = kInEngine;
   _fxsave64(t->fx);
   const uint32_t mxcsr = 0x1F80;
@@ -452,11 +513,14 @@ void EndOthers(Thread* t) {
       return true;
     });
   }
-  for (const Stopped& s : g_stopped[t->image]) {
-    TerminateThread(s.host, 0);
-    CloseHandle(s.host);
+  {
+    Lock lock(&g_touch);
+    for (const Stopped& s : g_stopped[t->image]) {
+      TerminateThread(s.host, 0);
+      CloseHandle(s.host);
+    }
+    g_stopped.erase(t->image);
   }
-  g_stopped.erase(t->image);
   LetOthersGo(t);
 }
 

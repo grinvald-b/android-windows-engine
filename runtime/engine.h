@@ -63,9 +63,10 @@ struct alignas(64) Thread {
   uint64_t fs_base;     // 16
   uint64_t gs_base;     // 24
   Regs r;               // 32
-  uint64_t full;        // 176: restore rcx, r11 and the flags too
-  uint64_t unused;
+  uint64_t full;        // 176: 1: restore rcx, r11 and the flags too; 2: and all of "wide"
+  uint64_t wide_parts;  // 184: which parts of the registers "wide" has, or 0 if the processor cannot save them so
   alignas(16) uint8_t fx[512];  // 192
+  alignas(64) uint8_t wide[2752];  // 704: all vector registers, from xsave, when a signal came amid Android code
 
   int tid;
   DWORD host;             // its number in Windows.  (The main thread has that of the process as its tid.)
@@ -96,12 +97,13 @@ struct alignas(64) Thread {
 };
 enum { kInGuest, kInEngine, kWaits };
 static_assert(offsetof(Thread, r) == 32 && offsetof(Thread, full) == 176 &&
-              offsetof(Thread, fx) == 192);
+              offsetof(Thread, wide_parts) == 184 && offsetof(Thread, fx) == 192 && offsetof(Thread, wide) == 704);
 
 extern int g_pid;
 void ThreadsInit();
 Thread* CurrentThread();
 Thread* NewThread(int tid);
+uint64_t WideParts();  // signal.cc: for Thread::wide_parts
 Thread* FindThread(int tid);
 std::vector<int> ThreadIds();    // of all processes that live here
 std::vector<int> ThreadsHere();  // of the one that asks
@@ -126,7 +128,15 @@ void LetOthersGo(Thread* t);
 void ComesIn(Thread* t);  // from Android code; stays here while another one is alone, or the memory of another process is there
 extern int g_wanted;      // how many threads wait for the memory of their process
 void Rests();             // tells those that a thread waits now
-inline void GoesOut(Thread* t) { __atomic_store_n(&t->place, kInGuest, __ATOMIC_SEQ_CST); }
+// Signals come when a system call ends.  A thread that is in Android code, and may make none for long, is taken
+// out of there: another thread, the messenger, does that.  So whoever sends a signal looks where the thread is after
+// that, and the thread looks for signals after it says that it goes out: one of them sees the other.
+void Interrupt(Thread* t);
+inline bool Called(const Thread* t) { return __atomic_load_n(&t->pending, __ATOMIC_SEQ_CST) & ~t->signal_mask; }
+inline void GoesOut(Thread* t) {
+  __atomic_store_n(&t->place, kInGuest, __ATOMIC_SEQ_CST);
+  if (Called(t)) Interrupt(t);
+}
 // Around every wait that can be long.  No lock may be held.
 class Waits {
  public:
@@ -172,6 +182,7 @@ void CommitMapping(uint64_t address);
 // calls, which fail on memory that is not there yet.
 bool Usable(uint64_t address, uint64_t size, int access);
 bool IsGuest(uint64_t address);
+bool IsProgram(uint64_t address);  // guest memory, but not code that the engine made there
 bool IsMapped(uint64_t address, uint64_t size);  // all of it
 // For processes that take turns in the same memory, while no thread runs: keeps it as it is for
 // that one (false if Windows cannot), and brings what was kept, once.
@@ -540,8 +551,8 @@ extern uint64_t g_stack_start, g_words_start, g_words_end;
 extern "C" void HandleSyscall(Thread* t);
 extern "C" void SyscallEntry();
 extern "C" LONG OnHostStack(Thread* t, EXCEPTION_POINTERS* e, LONG (*handle)(Thread*, EXCEPTION_POINTERS*));
-extern "C" void LeaveGuest();  // where a thread goes on that shall not go on in Android code: to EndsNow
-int Deadly(const Thread* t);   // signal.cc: a signal that waits for it and ends its process, or 0
+extern "C" void LeaveGuest();  // where a thread goes on that was taken out of Android code: to Interrupted
+void TakeOut(Thread* t, const CONTEXT& c);  // signal.cc: c is what it had there
 uint64_t Nanoseconds(int clock);
 
 enum {

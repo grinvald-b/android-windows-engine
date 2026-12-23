@@ -173,26 +173,67 @@ void EndBy(Thread* t, int signal, uint64_t address) {
   ExitAll(128 + signal);
 }
 
-}  // namespace
-
-int Deadly(const Thread* t) {
-  const uint64_t ready = __atomic_load_n(&t->pending, __ATOMIC_SEQ_CST) & (~t->signal_mask | Bit(kSigKill));
-  if (ready & Bit(kSigKill)) return kSigKill;
-  Lock lock(&g_lock);
-  for (uint64_t rest = ready; rest != 0; rest &= rest - 1) {
-    const int signal = __builtin_ctzll(rest) + 1;
-    if (ActionsOf(t)[signal].handler == 0 && !IgnoredByDefault(signal) && !(signal >= kSigStop && signal <= 22)) return signal;
-  }
-  return 0;
+void FromContext(const CONTEXT* c, Thread* t) {
+  Regs& r = t->r;
+  r = {c->Rax, c->Rbx, c->Rcx, c->Rdx, c->Rsi, c->Rdi, c->Rbp, c->Rsp, c->R8,  c->R9,
+       c->R10, c->R11, c->R12, c->R13, c->R14, c->R15, c->Rip, c->EFlags};
+  memcpy(t->fx, &c->FltSave, 512);
 }
 
-extern "C" void EndsNow() {
-  Thread* t = CurrentThread();
+struct Told {
+  uint32_t a, b, c, d;
+};
+Told Processor(uint32_t about, uint32_t part) {
+  Told t;
+  __asm__("cpuid" : "=a"(t.a), "=b"(t.b), "=c"(t.c), "=d"(t.d) : "a"(about), "c"(part));
+  return t;
+}
+
+// How much xsave writes for these parts.
+size_t WideSize(uint64_t parts) {
+  size_t size = 576;
+  for (int i = 2; i < 8; i++) {
+    const Told one = Processor(13, i);
+    if (parts & 1u << i) size = std::max<size_t>(size, one.b + one.a);
+  }
+  return size;
+}
+
+// The end of the floating-point part of a frame says that all vector registers follow, as Linux does it.
+struct WideNote {
+  uint32_t first, whole;  // kWideFirst, and the size with the word kWideLast after it
+  uint64_t parts;
+  uint32_t size;
+};
+constexpr uint32_t kWideFirst = 0x46505853, kWideLast = 0x46505845;
+constexpr int kWideNoteAt = 464;
+
+}  // namespace
+
+// Those that xsave keeps: x87, SSE, AVX and AVX-512.  Where they are in it depends on the processor.
+uint64_t WideParts() {
+  static const uint64_t parts = [] {
+    if (!(Processor(1, 0).c & 1u << 27)) return uint64_t{0};  // (Windows does not use it)
+    uint32_t low, high;
+    __asm__("xgetbv" : "=a"(low), "=d"(high) : "c"(0));
+    static_cast<void>(high);
+    const uint64_t on = low & 0xE7;
+    return WideSize(on) <= sizeof(Thread::wide) ? on : on & 7;
+  }();
+  return parts;
+}
+
+void TakeOut(Thread* t, const CONTEXT& c) {
+  FromContext(&c, t);
+  t->interrupted = 0;
+  t->full = t->wide_parts ? 2 : 1;
+}
+
+// It was taken out of Android code, because of a signal.
+extern "C" void Interrupted(Thread* t) {
   ComesIn(t);
-  EndBy(t, Deadly(t), 0);
-  // (After vfork the parent goes on.)
+  DeliverPending(t);
   GoesOut(t);
-  EnterGuest(t);
 }
 
 namespace {
@@ -232,12 +273,22 @@ void Deliver(Thread* t, int signal, const uint8_t* info, uint64_t trap, uint64_t
   uint64_t sp = t->r.rsp - 128;  // below the red zone
   const bool on_alt = sp >= t->alt_stack && sp < t->alt_stack + t->alt_size;
   if ((a.flags & kSaOnStack) && t->alt_flags == 0 && !on_alt) sp = t->alt_stack + t->alt_size;
-  const uint64_t fp = (sp - 512) & ~63ull;
+  const bool wide = t->full == 2;
+  static const size_t wide_size = WideSize(WideParts());
+  const uint64_t fp = (sp - (wide ? wide_size + 4 : 512)) & ~63ull;
   const uint64_t frame_at = ((fp - sizeof(Frame)) & ~15ull) - 8;
   if (!Usable(frame_at, sp - frame_at, kProtWrite)) Fatal(t, signal, address);
   CommitMapping(frame_at);
-  memcpy(reinterpret_cast<void*>(fp), t->fx, 512);
   Frame f = {};
+  if (wide) {
+    const WideNote note = {kWideFirst, static_cast<uint32_t>(wide_size + 4), t->wide_parts, static_cast<uint32_t>(wide_size)};
+    memcpy(t->wide + kWideNoteAt, &note, sizeof note);
+    memcpy(reinterpret_cast<void*>(fp), t->wide, wide_size);
+    memcpy(reinterpret_cast<void*>(fp + wide_size), &kWideLast, 4);
+    f.context.flags = 1;  // UC_FP_XSTATE
+  } else {
+    memcpy(reinterpret_cast<void*>(fp), t->fx, 512);
+  }
   f.restorer = a.restorer;
   f.context.stack = t->alt_stack;
   f.context.stack_flags = t->alt_flags;
@@ -264,13 +315,6 @@ void Deliver(Thread* t, int signal, const uint8_t* info, uint64_t trap, uint64_t
   t->r.rip = a.handler;
   t->r.flags &= ~0x400ull;
   t->full = 1;
-}
-
-void FromContext(const CONTEXT* c, Thread* t) {
-  Regs& r = t->r;
-  r = {c->Rax, c->Rbx, c->Rcx, c->Rdx, c->Rsi, c->Rdi, c->Rbp, c->Rsp, c->R8,  c->R9,
-       c->R10, c->R11, c->R12, c->R13, c->R14, c->R15, c->Rip, c->EFlags};
-  memcpy(t->fx, &c->FltSave, 512);
 }
 
 void ToContext(const Thread* t, CONTEXT* c) {
@@ -544,13 +588,28 @@ int64_t SigReturn(Thread* t) {
   const SignalContext& m = u.m;
   t->r = {m.rax, m.rbx, m.rcx, m.rdx, m.rsi, m.rdi, m.rbp, m.rsp, m.r8, m.r9,
           m.r10, m.r11, m.r12, m.r13, m.r14, m.r15, m.rip, m.flags};
+  t->full = 1;
   if (m.fpstate != 0 && Usable(m.fpstate, 512, kProtRead)) {
     memcpy(t->fx, reinterpret_cast<void*>(m.fpstate), 512);
+    WideNote note;
+    uint32_t last = 0;
+    memcpy(&note, t->fx + kWideNoteAt, sizeof note);
+    if (t->wide_parts != 0 && note.first == kWideFirst && note.size >= 576 && note.size <= sizeof t->wide &&
+        ReadGuest(m.fpstate + note.size, &last) && last == kWideLast && Usable(m.fpstate, note.size, kProtRead)) {
+      memcpy(t->wide, reinterpret_cast<void*>(m.fpstate), note.size);
+      // (The processor refuses what it does not know.)
+      uint64_t parts;
+      memcpy(&parts, t->wide + 512, 8);
+      parts &= t->wide_parts;
+      memcpy(t->wide + 512, &parts, 8);
+      memset(t->wide + 520, 0, 56);
+      t->wide[26] = t->wide[27] = 0;
+      t->full = 2;
+    }
   }
   t->interrupted = m.reserved[7];
   t->signal_mask = u.mask;
   t->fault = 0;  // the program has dealt with it
-  t->full = 1;
   return m.rax;
 }
 
@@ -601,6 +660,7 @@ int64_t SendSignal(Thread* t, int signal, const void* info) {
   memcpy(t->pending_info[signal - 1], data, 128);
   __atomic_or_fetch(&t->pending, Bit(signal), __ATOMIC_SEQ_CST);
   if (t->event != nullptr) SetEvent(t->event);
+  if (Called(t) && __atomic_load_n(&t->place, __ATOMIC_SEQ_CST) == kInGuest) Interrupt(t);
   FileChanged();
   return 0;
 }

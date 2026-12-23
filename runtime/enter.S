@@ -71,7 +71,12 @@ RestoreGuest:                           // %rbx is the Thread
         movq    160(%rcx), %r11
         movq    88(%rcx), %rsp
         jmpq    *%r11
-1:      movq    $0, 176(%rcx)
+1:      cmpq    $2, 176(%rcx)
+        jne     2f
+        movl    184(%rcx), %eax
+        movl    188(%rcx), %edx
+        xrstor64 704(%rcx)
+2:      movq    $0, 176(%rcx)
         pushq   168(%rcx)
         popfq                           // only "mov" from here
         movq    160(%rcx), %r11
@@ -172,13 +177,20 @@ OnHostStack:
 
         .globl  LeaveGuest
         .p2align 4
-LeaveGuest:
+LeaveGuest:                             // (its other registers are in the Thread already)
         cld
         movq    %gs:0x1480+8*60, %rcx
-        movq    8(%rcx), %rsp
+        fxsave64 192(%rcx)
+        movl    184(%rcx), %eax
+        movl    188(%rcx), %edx
+        testl   %eax, %eax
+        jz      1f
+        xsave64 704(%rcx)
+1:      movq    8(%rcx), %rsp
+        movq    %rcx, %rbx
         subq    $32, %rsp
-        callq   EndsNow
-        int3
+        callq   Interrupted
+        jmp     RestoreGuest
 
 // void EnterGuest(Thread*): starts Android code, and never returns.
         .p2align 4
