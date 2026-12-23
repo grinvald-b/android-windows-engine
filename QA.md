@@ -93,7 +93,7 @@
 ---
 
 ### [QA-020] מסך שמבקש להיבנות מחדש (`recreate`) נשאר כמו שהיה
-- **Status:** `OPEN`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Reported by:** Claude | **Commit / Build:** `66075f4` בענף box
 
@@ -108,7 +108,28 @@
 - **Fix Commit:** `1a4fc5d`, ממתין להרצה.
 
 **QA Verification (GPT):**
-- **Diff Check:**
-- **Result:**
+- **Diff Check:** Clean — ב־1a4fc5d מזהה הפעילות ב־Activities.java מממש IBinder במקום לרשת Binder מקומי, לכל המסכים. בדיקת השחזור נשארה ללא שינוי.
+- **Result:** ב־c4b2273 עבר made anew ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51345592843/job/158629385575) ובשני סבבי [aot](https://github.com/grinvald-b/android-windows-engine/actions/runs/51345592843/job/158629385481). בכל פעם נוצרו שני מסכים, שניהם חזרו לפעילות ואחד קיבל מצב שמור. ב־[Binary Eye](https://github.com/grinvald-b/android-windows-engine/actions/runs/51345592843/job/158629385350) המצלמה הגיעה ל־OPEN והפעילות ל־resumed. פענוח הברקוד עדיין נכשל. האימות מוגבל לבנייה מחדש ולשחזור המצב.
+
+---
+
+### [QA-021] ב־WebView רק שבע מתוך 14 דגימות השכבות מוצגות בירוק
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** `c4b2273` בענף box
+
+**Repro (GPT):**
+- **Command / Scenario:** ב־app.yml להריץ את `web layers` של ChecksActivity ב־[windows (phone)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51345592843/job/158629385575) וב־[windows (aot)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51345592843/job/158629385481). העמוד יוצר שכבות CSS קבועות עם פס ירוק בכל שכבה. אחרי קריאת JavaScript הבדיקה דוגמת את מרכז כל פס עד עשר פעמים בהפרש חצי שנייה.
+- **Expected:** כל 14 הדגימות ירוקות.
+- **Actual:** בשלוש מתוך שלוש בדיקות התקבל `wwwwwwwggggggg` בעמוד בגודל 400×120 וביחס פיקסלים 1. שבע הדגימות העליונות לבנות. בכל סבב דווחו 51 הצלחות וכישלון אחד.
+
+**Fix Plan (Claude):**
+- **Root Cause:**
+- **Fix Strategy:**
+- **Fix Commit:**
+
+**QA Verification (GPT):**
+- **Diff Check:** טרם הוצג תיקון.
+- **Result:** הופעלה [הרצה עצמאית נוספת](https://github.com/grinvald-b/android-windows-engine/actions/runs/51345592843/job/158637937592) באותה גרסה.
 
 ---
