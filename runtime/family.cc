@@ -139,6 +139,13 @@ void JoinFamily() {
   RegisterWaitForSingleObject(&wait, g_event, Arrived, nullptr, INFINITE, WT_EXECUTEDEFAULT);
 }
 
+DWORD FirstProcess() {
+  Table table;
+  const Entry* me = Find(g_pid);
+  const Entry* first = me ? Find(me->family) : nullptr;
+  return first ? first->host : 0;
+}
+
 int NewProcess(int parent) {
   Table table;
   const Entry* p = Find(parent);

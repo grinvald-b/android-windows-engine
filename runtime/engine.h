@@ -239,8 +239,13 @@ struct Stat {
 };
 static_assert(sizeof(Stat) == 144);
 
+struct RemoteState;
 class File {
  public:
+  enum { kPlain, kSocket, kBinder };
+  virtual int Sort() { return kPlain; }
+  virtual RemoteState* Elsewhere() { return nullptr; }  // wire.cc: another process has it
+  virtual uint64_t Moves() { return 0; }  // grows with news that Poll does not show
   File();
   virtual ~File();
   virtual HANDLE Handle() { return nullptr; }  // if Windows can map it
@@ -263,6 +268,72 @@ class File {
   std::unique_ptr<struct FileLocks> locks;  // of this open file
 };
 using FileRef = std::shared_ptr<File>;
+
+// ---------------------------------------------------------------- wire.cc: what processes of an app ask each other
+struct Packet {
+  std::string bytes;
+  std::vector<FileRef> files;
+  size_t at = 0, file = 0;  // what was read of both
+  bool good = true;         // false: more was read than there is
+  void Put(const void* data, size_t size);
+  template <typename T>
+  void Put(const T& value) {
+    Put(&value, sizeof value);
+  }
+  void PutText(const std::string& text);
+  bool Get(void* data, size_t size);
+  template <typename T>
+  T Get() {
+    T value;
+    Get(&value, sizeof value);
+    return value;
+  }
+  std::string GetText();
+  FileRef GetFile();
+};
+struct RemoteState {
+  DWORD host = 0;
+  uint64_t id = 0;
+  int sort = 0, mask = 0;
+  uint64_t moves = 0, version = 0;
+  int links = 0;
+  bool gone = false;  // that process has ended
+};
+// An open file of another process, as long as this lives.
+class RemoteLink {
+ public:
+  RemoteLink() = default;
+  explicit RemoteLink(std::shared_ptr<RemoteState> state) : state_(std::move(state)) {}
+  RemoteLink(RemoteLink&& other) noexcept;
+  RemoteLink& operator=(RemoteLink&& other) noexcept;
+  ~RemoteLink();
+  RemoteState* get() const { return state_.get(); }
+  RemoteState* operator->() const { return state_.get(); }
+  int Mask() const;  // as from Poll
+  uint64_t Moves() const;
+  bool Gone() const;
+  int64_t Ask(const Packet& question, Packet* answer);  // the result, or that it has gone
+  int64_t AskItsSort(Packet& question, Packet* answer);  // for AnswerSocket or AnswerBinder there
+  // Tries whenever one of these events is there.  gone: the result when that process has ended.
+  template <typename F>
+  int64_t Until(int events, bool wait, F attempt, int64_t gone, uint64_t deadline = UINT64_MAX);
+
+ private:
+  std::shared_ptr<RemoteState> state_;
+};
+bool WireServes();  // from now on this process answers
+bool Served();      // this thread does it: it may not wait for anything
+inline bool MayWait(const File& file) { return !(file.flags & 04000) && !Served(); }  // O_NONBLOCK
+bool AskProcess(DWORD host, const Packet& question, Packet* answer);
+FileRef AskForBinder(DWORD host, int pid, int user);
+SECURITY_ATTRIBUTES* RightsOfFamily(PSID box);  // for what the processes of one app may open; box: theirs, or null
+SECURITY_ATTRIBUTES* FamilyRights();            // the same, for this process
+FileRef FromHandle(HANDLE handle);    // file.cc: a file of Windows
+FileRef NewRemoteSocket(RemoteLink link);  // net.cc
+int64_t AnswerSocket(File* file, Packet& question, Packet* answer);
+FileRef NewRemoteBinder(RemoteLink link);  // binder.cc
+FileRef NewBinderFor(int pid, int user);
+int64_t AnswerBinder(File* file, Packet& question, Packet* answer);
 
 void FilesInit(const std::wstring& root);
 bool CutsLeft();  // files that could not be cut yet, because they are mapped
@@ -310,7 +381,7 @@ uint32_t FileChanges();
 void FileChanged();
 void WaitForFileChange(uint32_t seen, uint64_t deadline);
 int64_t StatSpecial(uint32_t mode, Stat* out);  // of something that is not a file of Windows
-FileRef NewBinder();  // binder.cc
+FileRef NewBinder(bool of_hardware);  // binder.cc
 FileRef NewWindow();  // window.cc
 FileRef NewShell();
 FileRef NewClipboard();
@@ -383,6 +454,7 @@ int64_t RemoveAttribute(int dir, const std::string& path, bool follow, const std
 // ---------------------------------------------------------------- family.cc
 // The number of a process, its group, its session and signals to others.  `host` is its process of Windows.
 void JoinFamily();
+DWORD FirstProcess();  // of Windows, that runs the first one of our family; 0: it has ended
 int NewProcess(int parent);  // a child is born; its number, or an error
 void HandOver(int pid, DWORD host);  // from now on it runs there, or (0) has ended
 void Reaped(int pid);
@@ -422,6 +494,8 @@ void* CopyActions();  // signal.cc: what the program does at each signal
 void DropActions(void* copy);
 int64_t EndChild(Thread* t, int code, int signal = 0);
 int64_t Execute(Thread* t, const std::string& program, uint64_t words, uint64_t environment);
+// Starts this program once more, with other words after `last` (and what is before it stays).
+int64_t StartAnother(const std::string& last, const std::vector<std::string>& words);
 int64_t WaitChild(Thread* t, int pid, uint64_t status, int options);
 int64_t WaitId(Thread* t, int kind, int pid, uint64_t info, int options);
 int64_t Kill(Thread* t, int pid, int signal);
@@ -431,6 +505,8 @@ void AddWindowsRoots();  // roots.cc
 bool OwnAddress(std::string* out);
 // The system calls about sockets (net.cc).
 int64_t SocketCall(int number, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f);
+extern std::vector<std::string> g_environment;  // that this program began with
+extern std::string g_program;                    // its path
 extern std::string g_command_line;  // for /proc/self/cmdline, with zero bytes
 extern std::string g_program;
 extern uint64_t g_stack_start;
@@ -447,3 +523,20 @@ enum {
   kERANGE = 34, kENAMETOOLONG = 36, kENOSYS = 38, kENOTEMPTY = 39, kELOOP = 40,
   kEAFNOSUPPORT = 97, kENOTSOCK = 88, kETIMEDOUT = 110, kENETUNREACH = 101,
 };
+
+template <typename F>
+int64_t RemoteLink::Until(int events, bool wait, F attempt, int64_t gone, uint64_t deadline) {
+  const Thread* t = CurrentThread();
+  for (;;) {
+    const uint32_t seen = FileChanges();
+    if (Gone()) return gone;
+    if (Mask() & (events | 0x18)) {
+      const int64_t result = attempt();
+      if (Gone()) return gone;
+      if (result != -kEAGAIN) return result;
+    }
+    if (!wait || Nanoseconds(1) >= deadline) return -kEAGAIN;
+    if (t && (t->pending & ~t->signal_mask)) return -kEINTR;
+    WaitForFileChange(seen, deadline);
+  }
+}

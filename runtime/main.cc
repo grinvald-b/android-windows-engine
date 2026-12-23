@@ -175,7 +175,7 @@ std::vector<std::string> Environment() {
 
 // What process.cc wrote for a program that another one starts.
 bool ReadTask(const wchar_t* name, std::string* program, std::vector<std::string>* arguments,
-              std::vector<std::string>* environment, std::string* terminals) {
+              std::vector<std::string>* environment, std::string* terminals, bool* ours) {
   HANDLE h = CreateFileW(name, GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_FLAG_DELETE_ON_CLOSE, nullptr);
   if (h == INVALID_HANDLE_VALUE) return false;
   std::string text(GetFileSize(h, nullptr), 0);
@@ -186,9 +186,10 @@ bool ReadTask(const wchar_t* name, std::string* program, std::vector<std::string
   for (size_t at = 0, end; (end = text.find('\0', at)) != std::string::npos; at = end + 1) {
     all.push_back(text.substr(at, end - at));
   }
-  if (all.size() < 10) return false;
-  const size_t count = 10 + atoi(all[9].c_str());
-  if (all.size() < count || count < 11) return false;
+  constexpr size_t kWords = 11;
+  if (all.size() < kWords) return false;
+  const size_t count = kWords + atoi(all[kWords - 1].c_str());
+  if (all.size() < count || count == kWords) return false;
   SeeOnly(all[4]);  // (a program sees what the app that started it sees)
   *program = all[0];
   ChangeDir(all[1]);
@@ -196,7 +197,8 @@ bool ReadTask(const wchar_t* name, std::string* program, std::vector<std::string
   g_group = static_cast<uint32_t>(strtoul(all[3].c_str(), nullptr, 10));
   g_pid = atoi(all[5].c_str());
   for (int i = 0; i < 3; i++) terminals[i] = all[6 + i];
-  arguments->assign(all.begin() + 10, all.begin() + count);
+  *ours = all[9] == "1";
+  arguments->assign(all.begin() + kWords, all.begin() + count);
   environment->assign(all.begin() + count, all.end());
   return true;
 }
@@ -236,14 +238,16 @@ int main() {
   std::vector<std::string> arguments, environment;
   std::string program_path, terminals[3];
   if (words[2][0] == L'@') {
-    if (!ReadTask(words[2] + 1, &program_path, &arguments, &environment, terminals)) Die("no task in %s", Utf8(words[2] + 1).c_str());
-    if (terminals[2].empty()) SetEnvironmentVariableW(L"ANDROID_RUN_LOG", nullptr);  // the app reads what this program writes
+    bool ours = false;  // a part of the app itself: what it says to the log is for whoever reads ours
+    if (!ReadTask(words[2] + 1, &program_path, &arguments, &environment, terminals, &ours)) Die("no task in %s", Utf8(words[2] + 1).c_str());
+    if (terminals[2].empty() && !ours) SetEnvironmentVariableW(L"ANDROID_RUN_LOG", nullptr);  // the app reads what this program writes
   } else {
     for (int i = 2; i < count; i++) arguments.push_back(Utf8(words[i]));
     program_path = arguments[0];
     environment = Environment();
   }
   for (const std::string& s : arguments) g_command_line += s + '\0';
+  g_environment = environment;
 
   Thread* t = NewThread(g_pid);
   strcpy(t->name, "main");

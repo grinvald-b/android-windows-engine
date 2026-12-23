@@ -46,6 +46,7 @@ struct Started {
   int status = 0;
   const Child* parent = nullptr;  // who can wait for it
   bool told = false;              // the parent has got its SIGCHLD, or wants none
+  bool ours = false;              // StartAnother: nobody waits for it
 };
 std::map<int, Started> g_started;
 Thread* g_player = nullptr;             // plays the child of a fork, and no other thread runs
@@ -222,7 +223,11 @@ DWORD WINAPI Watch(void* argument) {
   {
     Lock lock(&g_lock);
     const auto it = g_started.find(w->pid);
-    if (it != g_started.end()) {
+    if (it != g_started.end() && it->second.ours) {
+      CloseHandle(it->second.process);
+      g_started.erase(it);
+      Reaped(w->pid);
+    } else if (it != g_started.end()) {
       it->second.ended = true;
       it->second.status = killed ? killed : static_cast<int>(code & 0xFF) << 8;
     }
@@ -271,7 +276,7 @@ bool WriteTask(const std::vector<std::string>& all, std::wstring* name) {
 }
 
 int64_t Start(std::string program, std::vector<std::string> words, std::vector<std::string> environment,
-              const Child* parent, int pid) {
+              const Child* parent, int pid, bool ours = false) {
   // Which program it is, also for scripts.
   for (int depth = 0;; depth++) {
     Stat s;
@@ -330,10 +335,12 @@ int64_t Start(std::string program, std::vector<std::string> words, std::vector<s
     }
   }
   std::vector<std::string> task = {program, CurrentDir(), std::to_string(g_user), std::to_string(g_group), OnlyApp(),
-                                   std::to_string(pid), terminals[0], terminals[1], terminals[2], std::to_string(words.size())};
+                                   std::to_string(pid), terminals[0], terminals[1], terminals[2], ours ? "1" : "0",
+                                   std::to_string(words.size())};
   task.insert(task.end(), words.begin(), words.end());
   task.insert(task.end(), environment.begin(), environment.end());
   std::wstring name;
+  WireServes();  // (it may call us through binder)
   if (!WriteTask(task, &name)) return -kENOMEM;
 
   HANDLE std_handles[3] = {};
@@ -392,7 +399,7 @@ int64_t Start(std::string program, std::vector<std::string> words, std::vector<s
   const bool aside = program.size() > 8 && program.compare(program.size() - 9, 9, "dex2oat64") == 0;
   const DWORD how = EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | (GetConsoleWindow() ? 0 : CREATE_NO_WINDOW) |
                     (aside ? BELOW_NORMAL_PRIORITY_CLASS : 0);
-  const bool good = CreateProcessW(own, line.data(), nullptr, nullptr, !close.empty(), how, nullptr, nullptr,
+  const bool good = CreateProcessW(own, line.data(), FamilyRights(), nullptr, !close.empty(), how, nullptr, nullptr,
                                    &info.StartupInfo, &made);
   const DWORD error = GetLastError();
   DeleteProcThreadAttributeList(info.lpAttributeList);
@@ -406,7 +413,7 @@ int64_t Start(std::string program, std::vector<std::string> words, std::vector<s
   AssignProcessToJobObject(Job(), made.hProcess);
   {
     Lock lock(&g_lock);
-    g_started[pid] = {made.hProcess, false, 0, parent};
+    g_started[pid] = {made.hProcess, false, 0, parent, ours, ours};
   }
   const HANDLE event = ProcessEvent(made.dwProcessId);
   HandOver(pid, made.dwProcessId);
@@ -429,7 +436,7 @@ int Ended(const Child* parent, int wanted, bool keep, int* status, bool* any) {
   Lock lock(&g_lock);
   *any = false;
   for (auto it = g_started.begin(); it != g_started.end(); ++it) {
-    if (it->second.parent != parent || !Meant(it->first, wanted)) continue;
+    if (it->second.parent != parent || it->second.ours || !Meant(it->first, wanted)) continue;
     *any = true;
     if (!it->second.ended) continue;
     const int pid = it->first;
@@ -449,7 +456,7 @@ int Changed(const Child* parent, int wanted, int options, int* status) {
   if (!(options & (kStopped | kGoesOn))) return 0;
   Lock lock(&g_lock);
   for (const auto& [pid, s] : g_started) {
-    if (s.parent != parent || s.ended || !Meant(pid, wanted)) continue;
+    if (s.parent != parent || s.ours || s.ended || !Meant(pid, wanted)) continue;
     int signal = 0;
     const int news = News(pid, options, options & 0x01000000, &signal);
     if (news == 0) continue;
@@ -575,6 +582,21 @@ int64_t Execute(Thread* t, const std::string& program, uint64_t words_at, uint64
   int status = 0;
   while (Await(t, pid, 0x01000000, &status) == -kEINTR) t->pending = 0;
   ExitAll(status & 0x7F ? 128 + (status & 0x7F) : status >> 8);
+}
+
+int64_t StartAnother(const std::string& last, const std::vector<std::string>& more) {
+  std::vector<std::string> words;
+  for (size_t at = 0, end; (end = g_command_line.find('\0', at)) != std::string::npos; at = end + 1) {
+    words.push_back(g_command_line.substr(at, end - at));
+    if (words.back() != last) continue;
+    words.insert(words.end(), more.begin(), more.end());
+    const int pid = NewProcess(g_pid);
+    if (pid < 0) return pid;
+    const int64_t e = Start(g_program, words, g_environment, nullptr, pid, true);
+    if (e != 0) Reaped(pid);
+    return e != 0 ? e : pid;
+  }
+  return -kEINVAL;
 }
 
 int64_t WaitChild(Thread* t, int wanted, uint64_t status_at, int options) {

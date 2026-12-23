@@ -103,6 +103,7 @@ class SocketFile : public File {
     return Send(data, size, 0, "", {});
   }
   int64_t GetStat(Stat* out) override { return StatSpecial(0140777, out); }
+  int Sort() override { return kSocket; }
   int64_t Ioctl(uint64_t request, uint64_t argument) override {
     return request >= 0x8910 && request <= 0x8933 ? AskNetwork(request, argument) : -kENOTTY;
   }
@@ -120,7 +121,7 @@ class SocketFile : public File {
   virtual int64_t SetOption(int, int, const std::string&) { return 0; }
   virtual int64_t GetOption(int, int, std::string*) { return -kENOPROTOOPT; }
 
-  int64_t AnyGetOption(int level, int name, std::string* out) {
+  virtual int64_t AnyGetOption(int level, int name, std::string* out) {
     if (level == 1) {
       switch (name) {
         case 3: return Put(out, type_);
@@ -156,7 +157,7 @@ class SocketFile : public File {
     return 0;
   }
   bool MayWait(int message_flags) const {
-    return !(flags & kNonBlock) && !(message_flags & kMsgDontWait);
+    return ::MayWait(*this) && !(message_flags & kMsgDontWait);
   }
   static uint64_t Deadline(uint64_t wait) { return wait ? Nanoseconds(1) + wait : UINT64_MAX; }
 
@@ -1152,6 +1153,78 @@ class UnixSocket : public SocketFile, public std::enable_shared_from_this<UnixSo
   bool log_ = false, names_ = false;
 };
 
+// ---- a socket of another process of the app
+
+enum : uint32_t { kConnectIt = 1, kBindIt, kListenIt, kAcceptIt, kSendIt, kReceiveIt, kShutdownIt, kNameIt, kSetIt, kGetIt };
+
+class RemoteSocket : public SocketFile {
+ public:
+  explicit RemoteSocket(RemoteLink link) : SocketFile(kUnix, kStream, 0), link_(std::move(link)) {}
+  RemoteState* Elsewhere() override { return link_.get(); }
+
+  int64_t ConnectTo(const std::string& address) override { return Tell(kConnectIt, 0, 0, address); }
+  int64_t Bind(const std::string& address) override { return Tell(kBindIt, 0, 0, address); }
+  int64_t Listen(int most) override { return Tell(kListenIt, most, 0, ""); }
+  int64_t Shutdown(int how) override { return Tell(kShutdownIt, how, 0, ""); }
+  int64_t SetOption(int level, int name, const std::string& value) override { return Tell(kSetIt, level, name, value); }
+  int64_t AnyGetOption(int level, int name, std::string* out) override { return Tell(kGetIt, level, name, "", out); }
+  int64_t Name(bool other, std::string* out) override { return Tell(kNameIt, other, 0, "", out); }
+
+  int64_t Accept(FileRef* out, std::string* from) override {
+    return link_.Until(kPollIn, MayWait(0), [&]() -> int64_t {
+      Packet answer;
+      const int64_t e = Tell(kAcceptIt, 0, 0, "", from, &answer);
+      if (e == 0 && (*out = answer.GetFile()) == nullptr) return -kECONNRESET;
+      return e;
+    }, -kEINVAL, Deadline(receive_wait_));
+  }
+
+  int64_t Send(const void* data, uint64_t size, int flags, const std::string& to, const Files& files) override {
+    return link_.Until(kPollOut, MayWait(flags), [&]() -> int64_t {
+      Packet question = Words(kSendIt, flags | kMsgDontWait, 0, to), answer;
+      question.Put(static_cast<const char*>(data), size);
+      question.files = files;
+      return link_.AskItsSort(question, &answer);
+    }, -kEPIPE, Deadline(send_wait_));
+  }
+
+  int64_t Receive(void* data, uint64_t size, int flags, std::string* from, Files* files, bool* cut) override {
+    size = std::min<uint64_t>(size, 1 << 20);
+    return link_.Until(kPollIn, MayWait(flags), [&]() -> int64_t {
+      Packet question = Words(kReceiveIt, flags | kMsgDontWait, static_cast<int>(size), ""), answer;
+      const int64_t n = link_.AskItsSort(question, &answer);
+      if (n < 0) return n;
+      const bool shorter = answer.Get<bool>();
+      const std::string who = answer.GetText();
+      if (cut && shorter) *cut = true;
+      if (from) *from = who;
+      if (n > 0 && !answer.Get(data, std::min<uint64_t>(n, size))) return -kEIO;
+      if (files) files->insert(files->end(), answer.files.begin(), answer.files.end());
+      return n;
+    }, 0, Deadline(receive_wait_));
+  }
+
+  int Poll(int events) override { return link_.Mask() & (events | kPollErr | kPollHup); }
+
+ private:
+  static Packet Words(uint32_t what, int a, int b, const std::string& text) {
+    Packet p;
+    p.Put(what);
+    p.Put(a);
+    p.Put(b);
+    p.PutText(text);
+    return p;
+  }
+  int64_t Tell(uint32_t what, int a, int b, const std::string& text, std::string* out = nullptr, Packet* all = nullptr) {
+    Packet question = Words(what, a, b, text), answer;
+    const int64_t result = link_.AskItsSort(question, &answer);
+    if (out && result >= 0) *out = answer.GetText();
+    if (all) *all = std::move(answer);
+    return result;
+  }
+  RemoteLink link_;
+};
+
 // ---- the calls
 
 #pragma pack(push, 8)
@@ -1588,6 +1661,51 @@ int64_t SocketCall(int number, uint64_t a, uint64_t b, uint64_t c, uint64_t d, u
     }
   }
   return -kENOSYS;
+}
+
+FileRef NewRemoteSocket(RemoteLink link) { return std::make_shared<RemoteSocket>(std::move(link)); }
+
+// For the RemoteSocket that another process has of this one.
+int64_t AnswerSocket(File* file, Packet& question, Packet* answer) {
+  SocketFile* s = dynamic_cast<SocketFile*>(file);
+  const uint32_t what = question.Get<uint32_t>();
+  const int a = question.Get<int>(), b = question.Get<int>();
+  const std::string text = question.GetText();
+  if (s == nullptr || !question.good) return -kEINVAL;
+  std::string out;
+  int64_t result = -kEINVAL;
+  switch (what) {
+    case kConnectIt: return s->ConnectTo(text);
+    case kBindIt: return s->Bind(text);
+    case kListenIt: return s->Listen(a);
+    case kShutdownIt: return s->Shutdown(a);
+    case kSetIt: return s->SetOption(a, b, text);
+    case kGetIt:  // (3: which type it is, of which only this process knows)
+      result = s->AnyGetOption(a, b, &out);
+      break;
+    case kNameIt:
+      result = s->Name(a, &out);
+      break;
+    case kAcceptIt: {
+      FileRef other;
+      result = s->Accept(&other, &out);
+      if (result == 0) answer->files.push_back(other);
+      break;
+    }
+    case kSendIt: return s->Send(question.bytes.data() + question.at, question.bytes.size() - question.at, a, text, question.files);
+    case kReceiveIt: {
+      std::string data(std::min<uint32_t>(b, 1 << 20), 0);
+      bool cut = false;
+      result = s->Receive(data.data(), data.size(), a, &out, &answer->files, &cut);
+      if (result < 0) return result;
+      answer->Put(cut);
+      answer->PutText(out);
+      answer->Put(data.data(), result);
+      return result;
+    }
+  }
+  if (result >= 0) answer->PutText(out);
+  return result;
 }
 
 bool OwnAddress(std::string* out) {

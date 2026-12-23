@@ -731,7 +731,7 @@ static bool StartInBox(const std::string& app, DWORD* code) {
   std::wstring line = GetCommandLineW();
   PROCESS_INFORMATION made = {};
   ShellServes(app);
-  const bool good = CreateProcessW(own, line.data(), nullptr, nullptr, !theirs.empty(),
+  const bool good = CreateProcessW(own, line.data(), RightsOfFamily(who.app), nullptr, !theirs.empty(),
                                    EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | CREATE_NO_WINDOW, nullptr, HostRoot().substr(HostRoot().compare(0, 8, L"\\\\?\\UNC\\") == 0 ? 0 : 4).c_str(),
                                    &info.StartupInfo, &made);
   const DWORD error = GetLastError();

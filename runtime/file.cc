@@ -18,6 +18,7 @@
 #include <psapi.h>
 
 std::string g_command_line, g_program;
+std::vector<std::string> g_environment;
 uint64_t g_stack_start;
 
 namespace {
@@ -531,7 +532,7 @@ class PipeEnd : public File {
     Lock lock(&d_->lock);
     while (d_->bytes.empty()) {
       if (d_->ends[1] == 0) return 0;
-      if (flags & kNonBlock) return -kEAGAIN;
+      if (!MayWait(*this)) return -kEAGAIN;
       WaitChanged(&d_->changed, &d_->lock);
     }
     const size_t n = std::min<uint64_t>(size, d_->bytes.size());
@@ -548,7 +549,7 @@ class PipeEnd : public File {
     const Thread* me = CurrentThread();
     const size_t most = me && me->child ? 256 << 20 : 65536;
     while (d_->bytes.size() >= most && d_->ends[0] != 0) {
-      if (flags & kNonBlock) return -kEAGAIN;
+      if (!MayWait(*this)) return -kEAGAIN;
       WaitChanged(&d_->changed, &d_->lock);
     }
     if (d_->ends[0] == 0) return -kEPIPE;
@@ -614,7 +615,7 @@ class EventFd : public File {
     if (size < 8) return -kEINVAL;
     Lock lock(&lock_);
     while (value_ == 0) {
-      if (flags & kNonBlock) return -kEAGAIN;
+      if (!MayWait(*this)) return -kEAGAIN;
       WaitChanged(&changed_, &lock_);
     }
     const uint64_t n = semaphore_ ? 1 : value_;
@@ -667,7 +668,7 @@ class Timer : public File {
           return 8;
         }
       }
-      if (flags & kNonBlock) return -kEAGAIN;
+      if (!MayWait(*this)) return -kEAGAIN;
       const Thread* t = CurrentThread();
       if (t && (t->pending & ~t->signal_mask)) return -kEINTR;
       WaitForFileChange(seen, UINT64_MAX);
@@ -1105,7 +1106,7 @@ bool List(const std::string& path, std::vector<DirEntry>* out) {
 FileRef OpenDevice(const std::string& path) {
   if (path == "/dev/null") return std::make_shared<Device>(Device::kNull);
   if (path == "/dev/zero") return std::make_shared<Device>(Device::kZero);
-  if (path == "/dev/binder" || path == "/dev/hwbinder") return NewBinder();
+  if (path == "/dev/binder" || path == "/dev/hwbinder") return NewBinder(path == "/dev/hwbinder");
   if (path == "/dev/engine/window") return NewWindow();
   if (path == "/dev/engine/shell") return NewShell();
   if (path == "/dev/engine/clipboard") return NewClipboard();
@@ -1658,6 +1659,8 @@ int64_t GetTimer(File* timer, uint64_t* left) {
   t->Get(left);
   return 0;
 }
+FileRef FromHandle(HANDLE handle) { return std::make_shared<HostFile>(handle); }
+
 FileRef NewMemoryFile(const std::string& name) {
   // A file that Windows keeps in memory if it can, since programs map it.
   static std::atomic<int> number = 0;

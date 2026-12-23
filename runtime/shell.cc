@@ -13,6 +13,7 @@
 //   file <path>               shows a file of /data/sent with its program in Windows
 //   crash <package> <title> <text>   what to say if this process crashes
 //   crashed                  says it, and opens the app again if the person wants that
+//   process <options>        one more process of this app, for its services; reading then gives its number
 //   boxed                    whether this process is in a box (box.cc)
 //   allow <group> <language> <label>  in a box: the process outside asks the person whether the app may
 //                            use the camera and so on, and writes the answer down
@@ -457,6 +458,10 @@ class Shell : public File {
       // The person sees this app now, and so the one outside may put a window in front of it.
       if (Boxed()) AllowSetForegroundWindow(ASFW_ANY);
       result = Boxed() ? AskOutside(request) : Outside(request);
+    }
+    if (request[0] == "process" && request.size() >= 2) {
+      result = StartAnother("engine.Main", {request.begin() + 1, request.end()});
+      if (result > 0) answer_ = std::to_string(result);
     }
     if (request[0] == "boxed") result = Boxed() ? 0 : -kENOENT;
     if ((request[0] == "allow" || request[0] == "setting") && Boxed()) {
