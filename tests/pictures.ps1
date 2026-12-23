@@ -25,6 +25,14 @@ public static class Pictures {
     foreach (int p in all) if (p != one) other++;
     return other <= all.Length / 5000;
   }
+  static bool Near(int a, int b) { for (int c = 0; c < 24; c += 8) if (Math.Abs((a >> c & 255) - (b >> c & 255)) > 24) return false; return true; }
+  /** Percent of the pixels that differ between before and after which are in the later picture as in after; 0 if none differ. */
+  public static double Kept(string before, string after, string later) {
+    Size s, t, u; var a = Read(before, out s); var b = Read(after, out t); var c = Read(later, out u); if (s != t || t != u) return 0;
+    int all = 0, kept = 0;
+    for (int i = 0; i < a.Length; i++) if (!Near(a[i], b[i])) { all++; if (Near(b[i], c[i])) kept++; }
+    return all == 0 ? 0 : 100.0 * kept / all;
+  }
   /** Percent of the pixels that anybody would see differ: by more than 24 of 255 in a colour. */
   public static double Far(string one, string two, int[] except) {
     Size s, t; var a = Read(one, out s); var b = Read(two, out t); if (s != t) return 100;

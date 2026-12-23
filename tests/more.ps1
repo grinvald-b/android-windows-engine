@@ -10,7 +10,9 @@
 # said=<pattern>: must be in what the step "texts" told, so on the screen.
 # -Twice: each app is opened a second time, with what it kept from the first.
 # again=--pick=/data/sent/a.pdf: an option for that second time (here, what is chosen when it asks for a file).
-#   Without "--" it is a step before its picture (again=wait=45000).
+#   Without "--" it is a step before its picture (again=wait=45000); its own pictures are <app>-x-again<n>.png.
+# kept=2,3: what came into the first opening between pictures 2 and 3 (a line was drawn) is in the last
+#   picture of the second one too, at the same place: it was saved.
 # An app whose pictures all are empty fails, whatever its exit code; one that hardly changes when
 # it is touched is told apart from those that were really used.
 # -Together 1 is for a list with the same app more than once, which on a phone too is open once.
@@ -30,8 +32,8 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $known = @($steps | Where-Object { $_ -like 'known=*' }) -replace '^known='
   $later = @(@($steps) -like 'again=*' -replace '^again=')
   $first = @($later | Where-Object { $_ -notlike '--*' }); $later = @($later | Where-Object { $_ -like '--*' })
-  $pairs = @(@($steps) -match '^(differ|changes|same)='); $must = @(@($steps) -match '^said=') -replace '^said='
-  $steps = @($steps | Where-Object { $_ -notmatch '^(known|differ|changes|same|again|said)=' })
+  $pairs = @(@($steps) -match '^(differ|changes|same|kept)='); $must = @(@($steps) -match '^said=') -replace '^said='
+  $steps = @($steps | Where-Object { $_ -notmatch '^(known|differ|changes|same|kept|again|said)=' })
   $Root = $using:Root; $word = "/data/apps/$app.apk"
   if ($app -like 'engine.*' -or $app -like '*:*') {  # (installed before; what comes after ":" is only for the names of the pictures)
     $word = $app -replace ':.*'; $app = $app -replace ':', '-'
@@ -40,6 +42,8 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   } else {  # never a success: nobody has seen it run
     return [pscustomobject]@{ App = $app; Known = ''; Shots = 0; Explores = $false; Code = 'NOT TESTED'; Seconds = 0; Said = 'its APK was not downloaded'; Log = '' }
   }
+  $m = 0
+  $first = @($first | ForEach-Object { if ($_ -eq 'shot') { $m++; "shot=/data/apps/$app-x-again$m.png" } else { $_ } })
   $options = @($steps | Where-Object { $_ -like 'intent=*' } | ForEach-Object { "--$_" })
   $steps = @($steps | Where-Object { $_ -notlike 'intent=*' })
   $n = 0
@@ -110,12 +114,28 @@ $itself += (Get-Verdict ([pscustomobject]@{ Code = 137; Said = $far; Log = $end 
   -not (Get-Verdict ([pscustomobject]@{ Code = 137; Said = $far -replace '9 touches, 9', '0 touches, 0'; Log = $end }) @() @() $true '').Ok,
   -not (Get-Verdict ([pscustomobject]@{ Code = 137; Said = $far; Log = "$end`nengine: 3 explore: place2" }) @() @() $true '').Ok,
   -not (Get-Verdict ([pscustomobject]@{ Code = 139; Said = $far; Log = $end }) @() @() $true '').Ok
+# A line that was kept, and one that was lost.
+$some = foreach ($line in 0, 1) {
+  $b = [Drawing.Bitmap]::new(40, 40); $g = [Drawing.Graphics]::FromImage($b); $g.Clear([Drawing.Color]::White)
+  if ($line) { $g.FillRectangle([Drawing.Brushes]::Black, 5, 5, 20, 3) }
+  $g.Dispose(); $b.Save("$Out/itself-$line.png"); $b.Dispose(); "$Out/itself-$line.png"
+}
+$itself += ([Pictures]::Kept($some[0], $some[1], $some[1]) -eq 100), ([Pictures]::Kept($some[0], $some[1], $some[0]) -eq 0), ([Pictures]::Kept($some[0], $some[0], $some[0]) -eq 0)
+Remove-Item $some
 if ($itself -contains $false) { $bad++; "FAIL  the judgement itself: $itself" }
 foreach ($r in $results | Sort-Object App) {
   $files = @(for ($i = 1; $i -le $r.Shots; $i++) { "$Root/data/apps/$($r.App)-$i.png" })
   $v = Get-Verdict $r $files (Get-Pictures "$($r.App)-x") $r.Explores $r.Known
   if (-not $v.Missing) { foreach ($pair in $r.Pairs) {
-    $what, $one, $two = $pair -split '[=,]'; $far = [Pictures]::Far($files[$one - 1], $files[$two - 1], $null)
+    $what, $one, $two = $pair -split '[=,]'
+    if ($what -eq 'kept') {
+      $last = "$Root/data/apps/$($r.App)-again.png"
+      $kept = if (Test-Path $last) { [Pictures]::Kept($files[$one - 1], $files[$two - 1], $last) } else { 0 }
+      $v.Wrong += "$('{0:n0}' -f $kept)% of what was made is there after opening it again"
+      if ($kept -lt 80) { $v.Ok = $false; $v.Wrong += 'WHICH IS WRONG' }
+      continue
+    }
+    $far = [Pictures]::Far($files[$one - 1], $files[$two - 1], $null)
     $v.Wrong += "pictures $one and $two differ in $('{0:n1}' -f $far)%"
     $so = switch ($what) { 'differ' { $far -gt 10 } 'changes' { $far -gt 0.1 } 'same' { $far -le 10 } }
     if (-not $so) { $v.Ok = $false; $v.Wrong += 'WHICH IS WRONG' }

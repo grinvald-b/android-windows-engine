@@ -11,7 +11,7 @@ org.thunderdog.challegram shot explore=25
 org.koreader.launcher.fdroid shot wait=45000 shot explore=25 again=wait=45000
 org.linphone shot explore=25
 net.gcompris.full shot explore=25
-org.tuxpaint shot wait=45000 shot swipe=140,310,260,380 wait=3000 shot changes=2,3 explore=15 again=wait=45000
+org.tuxpaint shot wait=45000 shot swipe=140,310,260,380 wait=3000 shot changes=2,3 tap=28,377 wait=5000 shot kept=2,3 explore=15 again=wait=45000 again=tap=9,377 again=wait=4000 again=shot again=tap=83,292 again=wait=1500 again=shot again=key=66 again=wait=5000
 chat.simplex.app shot explore=25
 io.ente.photos.fdroid shot explore=25
 dev.jdtech.jellyfin shot explore=25
