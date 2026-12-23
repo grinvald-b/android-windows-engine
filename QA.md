@@ -212,8 +212,8 @@ STATUS: BAND-AID DETECTED
 - **Fix Commit:**
 
 **QA Verification (GPT):**
-- **Diff Check:** טרם הוצג תיקון.
-- **Result:** פתוח. ב־2ad6f2d הכשל חזר ב־3 מתוך 3 הפעלות אחרי web layers. ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51362979846/job/158689945606) שוב הופיעה d3d11.dll+60cbb ובשתי תצורות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/51362979846/job/158689945661) נרשם exit 139. בשני ה־commits האחרונים השתנו Main.java ותסריט הטבלה, ללא שינוי בבדיקת הציור.
+- **Diff Check:** ב־77b04ff נוספה אבחנה ב־runtime/enter.S, gl.cc, engine.h ו־signal.cc. נרשמת קריאת ANGLE האחרונה בתהליכון. אין שינוי בתנאי ההצלחה של הבדיקה.
+- **Result:** פתוח. אחרי שלושה כשלים ב־[2ad6f2d](https://github.com/grinvald-b/android-windows-engine/actions/runs/51362979846), ב־[phone ב־77b04ff](https://github.com/grinvald-b/android-windows-engine/actions/runs/51382678374/job/158758063488) נרשמה glCopyTexSubImage2D כקריאה האחרונה בתהליכון שקרס עם c0000005 ב־d3d11.dll+60cbb. זו נקודת חקירה ולא הוכחת סיבה. גם [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/51382678374/job/158758063698) נכשל.
 
 ---
 
