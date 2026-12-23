@@ -220,6 +220,8 @@ public final class Main {
     private static final int LONGEST_START = 60000;
     private static boolean sDrawn;
     private static long sWaits;
+    private static final int MOST_PRESSES = 20;
+    private static int sPresses;
 
     /**
      * An app may need long until it draws anything, and a window without a picture is quiet too.
@@ -236,7 +238,13 @@ public final class Main {
         } else {
             step("no picture came in " + waited + " ms");
         }
+        sWaits = 0;
         return sDrawn = true;
+    }
+
+    private static void press(float x, float y) {
+        Windows.touch(MotionEvent.ACTION_DOWN, x, y, SystemClock.uptimeMillis());
+        sHandler.postDelayed(() -> Windows.touch(MotionEvent.ACTION_UP, x, y, SystemClock.uptimeMillis()), 60);
     }
 
     /** Does the next step once the picture has not changed for a while. */
@@ -255,6 +263,29 @@ public final class Main {
                 sWaits = 0;
             }
             sHandler.postDelayed(Main::next, 250);
+            return;
+        }
+        if (sSteps[sStep].startsWith("while=")) {  // presses these words, until nothing says them any more: a guide of many pages
+            if (!drawn()) {
+                sHandler.postDelayed(Main::next, 250);
+                return;
+            }
+            int[] there = null;
+            for (String words : sSteps[sStep].substring(6).split(",")) {
+                if (there == null) there = Explore.find(words.replace('_', ' '));
+            }
+            if (sWaits == 0 || there != null) sWaits = SystemClock.uptimeMillis();
+            if (there != null && sPresses < MOST_PRESSES) {
+                sPresses++;
+                press(there[0], there[1]);
+            } else if (there != null || SystemClock.uptimeMillis() - sWaits > 5000) {  // (the first page may come slowly)
+                if (there != null) OUT.println("FAIL while: after " + sPresses + " times something still says " + sSteps[sStep].substring(6));
+                step("while: pressed " + sPresses + " times");
+                sPresses = 0;
+                sWaits = 0;
+                sStep++;
+            }
+            sHandler.postDelayed(Main::next, 700);
             return;
         }
         sQuiet = Screen.sFrames == sSeen && sSeen > 0 ? sQuiet + 1 : 0;
@@ -286,9 +317,7 @@ public final class Main {
                         String[] place = step[1].split(",");
                         float x = there != null ? there[0] : Float.parseFloat(place[0]);
                         float y = there != null ? there[1] : Float.parseFloat(place[1]);
-                        Windows.touch(MotionEvent.ACTION_DOWN, x, y, SystemClock.uptimeMillis());
-                        sHandler.postDelayed(
-                                () -> Windows.touch(MotionEvent.ACTION_UP, x, y, SystemClock.uptimeMillis()), 60);
+                        press(x, y);
                         break;
                     case "long":
                         String[] spot = step[1].split(",");
