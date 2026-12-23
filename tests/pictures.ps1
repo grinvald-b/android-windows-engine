@@ -39,3 +39,6 @@ public static class Pictures {
 }
 '@
 Add-Type -TypeDefinition $source -ReferencedAssemblies System.Drawing.Common, System.Drawing.Primitives, System.Runtime.InteropServices, System.Private.Windows.GdiPlus, System.Private.Windows.Core -ErrorAction Stop
+
+# The apps of apps.txt: every line has to come to a result, also when its APK is not there.
+function Get-Apps { Get-Content "$PSScriptRoot/apps.txt" -Encoding utf8 | Where-Object { $_.Trim() } }

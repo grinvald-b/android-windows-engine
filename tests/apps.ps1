@@ -16,7 +16,7 @@ $Out = Resolve-Path $Out
 $boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
 . "$PSScriptRoot/pictures.ps1"
 
-$lines = Get-Content "$PSScriptRoot/apps.txt" -Encoding utf8 | Where-Object { $_.Trim() }
+$lines = Get-Apps
 $results = $lines | ForEach-Object -ThrottleLimit 4 -Parallel {
   $app, $steps = $_.Trim() -split '\s+'
   $Root = $using:Root; $Limit = $using:Limit; $Card = $using:Card
