@@ -250,7 +250,7 @@ public final class Main {
                         Explore.run(step[1], Main::next);
                         return;
                     case "texts":
-                        System.out.println("texts at " + System.currentTimeMillis() + ": " + Explore.texts());
+                        OUT.println("texts at " + System.currentTimeMillis() + ": " + Explore.texts());
                         break;
                     case "wait":
                         sHandler.postDelayed(Main::next, Integer.parseInt(step[1]));

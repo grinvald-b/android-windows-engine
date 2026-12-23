@@ -111,6 +111,8 @@ jobs:
           [ -d /proc/sys/fs/binfmt_misc ] && [ -e /proc/sys/fs/binfmt_misc/register ] || sudo mount -t binfmt_misc none /proc/sys/fs/binfmt_misc
           for f in exe dyn; do curl -fsSL --retry 3 "https://raw.githubusercontent.com/DigitalisX64/platform_frameworks_libs_binary_translation/5d66dd11/prebuilt/system/etc/binfmt_misc/arm64_$f" | sudo tee /proc/sys/fs/binfmt_misc/register > /dev/null; done
           ls /proc/sys/fs/binfmt_misc; head -9 /proc/sys/fs/binfmt_misc/arm64_dyn
+          # (What Java starts gets the names of the host; our engine changes them for a program of ARM64.)
+          MORE_ENV=BERBERIS_GUEST_LD_LIBRARY_PATH=/data/app-lib/org.example.arm/lib/arm64 \
           APPS=tests/arm.txt LIMIT=60 LINES_SHOWN=250 bash tests/apps_on_linux.sh root more pictures
           echo ==== the whole log; grep -v 'hiddenapi: \|setting boot class path\|Aconfig' log.txt | cut -c1-400 | uniq | tail -400
           for f in pictures/*.png; do [ ! -f "$f" ] || echo "PNG $f $(base64 -w0 "$f")"; done
