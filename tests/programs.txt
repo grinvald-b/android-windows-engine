@@ -9,6 +9,7 @@ tty	/data/tty
 names	/data/names
 rename	/data/rename
 again	/data/again
+ping	/data/ping
 users	/data/users
 binder	/data/binder
 shell	/system/bin/sh /data/fork.sh

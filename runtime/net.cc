@@ -15,6 +15,7 @@
 #include <ws2tcpip.h>
 #include <mstcpip.h>
 #include <iphlpapi.h>
+#include <icmpapi.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -1350,6 +1351,189 @@ int64_t ReceiveMessage(SocketFile* s, uint64_t at, int flags) {
   return WriteGuest(at, m) ? n : -kEFAULT;
 }
 
+// ---- ping: a datagram socket of ICMP, which needs no rights in Linux.  Windows has a call for that.
+
+class PingSocket : public SocketFile, public std::enable_shared_from_this<PingSocket> {
+ public:
+  PingSocket(int family) : SocketFile(family, kDatagram, family == kInet ? 1 : 58) {
+    path = "socket:[3]";
+    static LONG last = static_cast<LONG>(GetCurrentProcessId());
+    number_ = static_cast<uint16_t>(InterlockedIncrement(&last) % 60000 + 1024);
+  }
+
+  int64_t ConnectTo(const std::string& address) override {
+    if (!Known(address)) return -kEINVAL;
+    Lock lock(&lock_);
+    peer_ = address;
+    return 0;
+  }
+  // The port of the address is the number in the messages.
+  int64_t Bind(const std::string& address) override {
+    if (!Known(address)) return -kEINVAL;
+    uint16_t port;
+    memcpy(&port, &address[2], 2);
+    if (port != 0) number_ = ntohs(port);
+    return 0;
+  }
+  int64_t Shutdown(int) override { return 0; }
+  int64_t Name(bool other, std::string* out) override {
+    Lock lock(&lock_);
+    if (other && peer_.empty()) return -kENOTCONN;
+    *out = other ? peer_ : Address(std::string(family_ == kInet ? 4 : 16, 0), number_, 0);
+    return 0;
+  }
+  int64_t SetOption(int level, int name, const std::string& value) override {
+    const bool lives = (level == 0 && name == 2) || (level == 41 && name == 16);  // IP_TTL, IPV6_UNICAST_HOPS
+    if (lives && value.size() >= 4) {
+      int hops;
+      memcpy(&hops, value.data(), 4);
+      if (hops != -1 && (hops < 1 || hops > 255)) return -kEINVAL;
+      hops_ = hops == -1 ? 64 : hops;
+    }
+    return 0;
+  }
+  int64_t GetOption(int level, int name, std::string* out) override {
+    if (level == 1 && (name == 7 || name == 8)) return Put(out, 212992);
+    if (level == 1 && name == 4) return Put(out, 0);  // SO_ERROR
+    if ((level == 0 && name == 2) || (level == 41 && name == 16)) return Put(out, hops_);
+    return -kENOPROTOOPT;
+  }
+
+  int64_t Send(const void* data, uint64_t size, int, const std::string& to, const Files&) override {
+    const uint8_t* d = static_cast<const uint8_t*>(data);
+    auto ask = std::make_unique<Ask>();
+    {
+      Lock lock(&lock_);
+      ask->to = to.empty() ? peer_ : to;
+    }
+    if (ask->to.empty()) return -kEDESTADDRREQ;
+    if (size < 8 || !Known(ask->to) || d[0] != (family_ == kInet ? 8 : 128) || d[1] != 0) return -kEINVAL;
+    if (size > 65000) return -kEMSGSIZE;
+    memcpy(&ask->sequence, d + 6, 2);
+    ask->data.assign(reinterpret_cast<const char*>(d) + 8, size - 8);
+    ask->from = shared_from_this();
+    ask->hops = hops_;
+    if (!QueueUserWorkItem(Run, ask.get(), WT_EXECUTELONGFUNCTION)) return -kENOMEM;
+    ask.release();
+    return size;
+  }
+
+  int64_t Receive(void* data, uint64_t size, int flags, std::string* from, Files*, bool* cut) override {
+    return Wait(MayWait(flags), Deadline(receive_wait_), [&]() -> int64_t {
+      Lock lock(&lock_);
+      if (come_.empty()) return -kEAGAIN;
+      const Answer& a = come_.front();
+      const size_t n = std::min<size_t>(size, a.data.size());
+      memcpy(data, a.data.data(), n);
+      if (from) *from = a.from;
+      if (cut) *cut = n < a.data.size();
+      if (!(flags & kMsgPeek)) come_.pop_front();
+      return n;
+    });
+  }
+  int Poll(int events) override {
+    Lock lock(&lock_);
+    return (come_.empty() ? kPollOut : kPollIn | kPollOut) & events;
+  }
+
+ private:
+  struct Answer {
+    std::string from, data;
+  };
+  struct Ask {
+    std::shared_ptr<PingSocket> from;
+    std::string to, data;
+    uint16_t sequence;
+    int hops;
+  };
+
+  bool Known(const std::string& address) const {
+    uint16_t family = 0;
+    if (address.size() >= 2) memcpy(&family, address.data(), 2);
+    return family == family_ && address.size() >= (family_ == kInet ? 16 : 28);
+  }
+  std::string Address(const std::string& bytes, uint16_t port, uint32_t scope) const {
+    std::string out(family_ == kInet ? 16 : 28, 0);
+    const uint16_t family = static_cast<uint16_t>(family_), wire = htons(port);
+    memcpy(&out[0], &family, 2);
+    memcpy(&out[2], &wire, 2);
+    memcpy(&out[family_ == kInet ? 4 : 8], bytes.data(), bytes.size());
+    if (family_ == kInet6) memcpy(&out[24], &scope, 4);
+    return out;
+  }
+
+  // An answer that does not come is silence, as in Linux.
+  static DWORD WINAPI Run(void* given) {
+    constexpr DWORD kPatience = 20000;
+    const std::unique_ptr<Ask> ask(static_cast<Ask*>(given));
+    PingSocket& s = *ask->from;
+    IP_OPTION_INFORMATION options = {};
+    options.Ttl = static_cast<UCHAR>(ask->hops);
+    std::string room(sizeof(ICMPV6_ECHO_REPLY) + sizeof(ICMP_ECHO_REPLY) + ask->data.size() + 64, 0);
+    const WORD size = static_cast<WORD>(ask->data.size());
+    std::string who, data;
+    if (s.family_ == kInet) {
+      const HANDLE icmp = IcmpCreateFile();
+      if (icmp == INVALID_HANDLE_VALUE) return s.Fails(GetLastError());
+      uint32_t to;
+      memcpy(&to, &ask->to[4], 4);
+      const DWORD count = IcmpSendEcho(icmp, to, ask->data.data(), size, &options, room.data(), static_cast<DWORD>(room.size()), kPatience);
+      const DWORD error = count ? 0 : GetLastError();
+      IcmpCloseHandle(icmp);
+      if (error == ERROR_ACCESS_DENIED) return s.Fails(error);
+      const ICMP_ECHO_REPLY& a = *reinterpret_cast<const ICMP_ECHO_REPLY*>(room.data());
+      if (count == 0 || a.Status != IP_SUCCESS) return 0;
+      who = s.Address({reinterpret_cast<const char*>(&a.Address), 4}, 0, 0);
+      data.assign(static_cast<const char*>(a.Data), a.DataSize);
+    } else {
+      const HANDLE icmp = Icmp6CreateFile();
+      if (icmp == INVALID_HANDLE_VALUE) return s.Fails(GetLastError());
+      sockaddr_in6 any = {}, to = {};
+      any.sin6_family = to.sin6_family = AF_INET6;
+      memcpy(&to.sin6_addr, &ask->to[8], 16);
+      memcpy(&to.sin6_scope_id, &ask->to[24], 4);
+      const DWORD count = Icmp6SendEcho2(icmp, nullptr, nullptr, nullptr, &any, &to, ask->data.data(), size, &options,
+                                         room.data(), static_cast<DWORD>(room.size()), kPatience);
+      const DWORD error = count ? 0 : GetLastError();
+      IcmpCloseHandle(icmp);
+      if (error == ERROR_ACCESS_DENIED) return s.Fails(error);
+      const ICMPV6_ECHO_REPLY& a = *reinterpret_cast<const ICMPV6_ECHO_REPLY*>(room.data());
+      if (count == 0 || a.Status != IP_SUCCESS) return 0;
+      who = s.Address({reinterpret_cast<const char*>(&a.Address.sin6_addr), 16}, 0, a.Address.sin6_scope_id);
+      data.assign(room.data() + sizeof a, std::min(ask->data.size(), room.size() - sizeof a));
+    }
+    std::string message(8, 0);
+    message[0] = static_cast<char>(s.family_ == kInet ? 0 : 129);
+    const uint16_t number = htons(s.number_);
+    memcpy(&message[4], &number, 2);
+    memcpy(&message[6], &ask->sequence, 2);
+    message += data;
+    if (s.family_ == kInet) {  // (Windows has looked at the sum of the real message)
+      uint32_t sum = 0;
+      for (size_t i = 0; i < message.size(); i++) sum += static_cast<uint8_t>(message[i]) << (i % 2 ? 0 : 8);
+      while (sum >> 16) sum = (sum & 0xFFFF) + (sum >> 16);
+      const uint16_t wire = htons(static_cast<uint16_t>(~sum));
+      memcpy(&message[2], &wire, 2);
+    }
+    {
+      Lock lock(&s.lock_);
+      s.come_.push_back({who, message});
+    }
+    FileChanged();
+    return 0;
+  }
+  DWORD Fails(DWORD error) {
+    Log("Windows lets nobody ping from here: error %lu", error);
+    return 0;
+  }
+
+  SRWLOCK lock_ = SRWLOCK_INIT;
+  std::deque<Answer> come_;
+  std::string peer_;
+  uint16_t number_;
+  int hops_ = 64;
+};
+
 // ---- networks: what getifaddrs asks
 
 constexpr int kNetlink = 16;
@@ -1586,6 +1770,11 @@ int64_t SocketCall(int number, uint64_t a, uint64_t b, uint64_t c, uint64_t d, u
       file = std::make_shared<UnixSocket>(type);
     } else if (a == kInet || a == kInet6) {
       if (type == kSeqPacket) return -kESOCKTNOSUPPORT;
+      if (type == kDatagram && c == (a == kInet ? 1u : 58u)) {
+        file = std::make_shared<PingSocket>(static_cast<int>(a));
+        file->flags = kind;
+        return AddFile(file, on_exec);
+      }
       if (c != 0 && c != (type == kStream ? 6 : 17)) return -kEPROTONOSUPPORT;
       if (int64_t error = InetSocket::Make(fd, type, 0, INVALID_SOCKET, &file)) return error;
     } else {

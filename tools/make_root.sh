@@ -26,6 +26,9 @@ s="$work/sys/system"
 mkdir -p "$out"/{system/bin,apex,data,dev,linkerconfig,tmp}
 sudo cp -a "$s"/{lib64,etc,fonts,framework,usr,build.prop} "$out/system/"
 sudo cp -a "$s"/bin/{linker64,sh,toybox,toolbox} "$out/system/bin/"
+for one in ping ping6; do  # (a new version of Android may have them in toybox)
+  if sudo test -f "$s/bin/$one"; then sudo cp -a "$s/bin/$one" "$out/system/bin/"; fi
+done
 # ls, cat, getprop and the like are links to these two.
 # (Only root may look into that folder.)
 sudo find "$s/bin" -maxdepth 1 -type l \( -lname "*toybox" -o -lname "*toolbox" \) -exec cp -a -t "$out/system/bin/" {} +

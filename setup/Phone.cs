@@ -76,6 +76,9 @@ namespace Engine.Setup {
         Copy(system, Must(system, "/system/" + one), "/system/" + one, p =>
             InFolders(p, "/system/lib64/bootstrap", "/system/framework/x86_64", "/system/framework/x86", "/system/framework/oat"));
       }
+      foreach (var one in system.List(Must(system, "/system/bin")).Where(n => !n.IsLink && (n.Name == "ping" || n.Name == "ping6"))) {
+        Copy(system, one, "/system/bin/" + one.Name, p => false);
+      }
       // ls, cat, getprop and the like are links to these two.
       foreach (var one in system.List(Must(system, "/system/bin")).Where(n => n.IsLink)) {
         string target = system.Target(one).Replace("/system/bin/", "");

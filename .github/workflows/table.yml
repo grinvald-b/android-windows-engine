@@ -150,7 +150,12 @@ jobs:
           $run = 'תיקייה שלי/android-run.exe', 'תיקייה שלי/root'
           ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 4
           ./tests/table.ps1 @run mine.txt apps "report-${{ matrix.part }}.jsonl" pictures/table
-          exit $LASTEXITCODE
+          $code = $LASTEXITCODE
+          # What a person has to look at is in the log too.
+          Get-Content "report-${{ matrix.part }}.jsonl" | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.look -or -not $_.used -or -not $_.again } | ForEach-Object {
+            foreach ($file in Get-ChildItem "pictures/table/$($_.app)-*.png") { "PNG $($file.Name) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($file)) }
+          }
+          exit $code
       - uses: actions/upload-artifact@v7
         if: success() || failure()
         with: {name: 'report-${{ matrix.part }}', path: '*.jsonl', retention-days: 14}

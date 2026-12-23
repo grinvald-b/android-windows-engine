@@ -12,7 +12,7 @@ javac -nowarn -encoding UTF-8 --release 11 -d "$tmp" "$here"/java/{Hello,Check,N
 "$bt/d8" --release --min-api 26 --lib "$lib" --output "$tmp" "$tmp"/*.class
 cp "$here/fork.sh" "$(dirname "$out")/"
 ndk=$(ls -d "$ANDROID_HOME"/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin | sort -V | tail -1)
-for one in fork remap links tty names rename again users binder; do "$ndk/x86_64-linux-android34-clang" -O2 -Wall -Werror -o "$(dirname "$out")/$one" "$here/$one.c"; done
+for one in fork remap links tty names rename again users ping binder; do "$ndk/x86_64-linux-android34-clang" -O2 -Wall -Werror -o "$(dirname "$out")/$one" "$here/$one.c"; done
 # (as the libraries in Go of apps: with the C library, and position-independent)
 (cd "$here/go" && CGO_ENABLED=1 GOOS=android GOARCH=amd64 CC="$ndk/x86_64-linux-android34-clang" \
   go build -trimpath -o "$(dirname "$out")/gocheck" main.go)
