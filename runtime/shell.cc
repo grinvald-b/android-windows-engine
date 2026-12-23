@@ -840,10 +840,12 @@ int64_t Allow(const std::string& name, bool hebrew, const std::string& label) {
   for (wchar_t c : Wide(label)) {
     if (c >= L' ' && !(c >= 0x200E && c <= 0x200F) && !(c >= 0x2028 && c <= 0x202E) && !(c >= 0x2066 && c <= 0x2069) && shown.size() < 60) shown += c;
   }
-  shown = L"\u2068" + (shown.empty() ? Wide(g_app) : shown) + L"\u2069";
+  // (Windows shows the newer signs for the direction, U+2068, as boxes here.)
+  const wchar_t* side = hebrew ? L"\u200F" : L"\u200E";
+  shown = side + (L"\"" + (shown.empty() ? Wide(g_app) : shown)) + L"\"" + side;
   q.title = hebrew ? L"הרשאה" : L"Permission";
   q.words = hebrew ? L"לאפשר לאפליקציה " + shown + L" " + group->hebrew + L"?" : L"Allow " + shown + L" to " + group->english + L"?";
-  q.words += L"\n\n\u2068" + Wide(g_app) + L"\u2069";
+  q.words += L"\n\n" + Wide(g_app);
   q.yes = hebrew ? L"אישור" : L"Allow";
   q.no = hebrew ? L"לא" : L"Don't allow";
   q.answer = 0;
