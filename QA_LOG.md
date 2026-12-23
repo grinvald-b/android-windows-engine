@@ -128,7 +128,11 @@
 - **QA Verification חוזר:** ב־[שחזור העצמאי לפני התיקון](https://github.com/grinvald-b/android-windows-engine/actions/runs/51406052505/job/158854482410) חזרה שגיאת I/O לאחר back. ב־56ab81f בדיקת חסימת האות או ההתעלמות ממנו קודמת לבדיקת קבוצה יתומה. 440767e מתקן הד קלט. tests/tty.c נשאר ללא שינוי. ב־[547d33f](https://github.com/grinvald-b/android-windows-engine/actions/runs/51407576641/job/158843663630) עברו ההפעלה הבודדת וכל שש המקבילות. כשל מוקדם נפרד תועד להלן.
 
 ### [QA-033] בדיקת המסוף נתקעת אחרי Ctrl+C בעומס
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Repro (GPT):** ב־[547d33f, Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/51411139389/job/158856725108) להריץ את tests/tty.c בשלב repeated, 4 at a time. לאחר break יש לשלוח Ctrl+C ולוודא הגעה להנחיית size.
 - **QA Verification (GPT):** 5 מתוך 6 עברו. בניסיון שנכשל נרשם `break> ^C` ואז `!! "size> " does not come`, exit code 1. הכשל קודם לשלב העברת החזית ב־QA-032. לא הוכח אם העיכוב במנוע או בתזמון הבדיקה.
+- **Root Cause (Claude):** מרוץ בבדיקה עצמה. היא שלחה Ctrl+C מיד כשראתה את ההנחיה `break> `, ותחת עומס האות הגיע לפני ש־`Line()` התחילה לקרוא. ה־handler רץ בין ההדפסה לקריאה, ואז הקריאה מחכה כמו שצריך לקלט שלא יבוא. גם ב־Linux זה קורה: אות שהגיע לפני `read` אינו קוטע אותה.
+- **Fix Strategy (Claude):** הבדיקה מחכה עד שהתוכנית בתוך הקריאה לפני שהיא שולחת אות. המנוע לא השתנה.
+- **Fix Commit (Claude):** `d6bffdb`
+
