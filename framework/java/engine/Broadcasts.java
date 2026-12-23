@@ -14,7 +14,6 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ResolveInfo;
 import android.content.res.CompatibilityInfo;
-import android.os.BatteryManager;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.os.RemoteException;
@@ -37,6 +36,8 @@ final class Broadcasts {
         Kin.House house;  // the process that listens
     }
 
+    private static final String[] POWER = {Intent.ACTION_BATTERY_CHANGED, Intent.ACTION_BATTERY_LOW, Intent.ACTION_BATTERY_OKAY,
+            Intent.ACTION_POWER_CONNECTED, Intent.ACTION_POWER_DISCONNECTED, "android.os.action.POWER_SAVE_MODE_CHANGED"};
     static Broadcasts sThis;
     private final Packages mPackages;
     private final List<Listener> mListeners = new ArrayList<>();
@@ -58,17 +59,9 @@ final class Broadcasts {
                 mListeners.add(listener);
             }
         }
-        return filter != null && filter.hasAction(Intent.ACTION_BATTERY_CHANGED) ? battery() : null;
-    }
-
-    /** TODO: what Windows says about the battery. */
-    private static Intent battery() {
-        return new Intent(Intent.ACTION_BATTERY_CHANGED)
-                .putExtra(BatteryManager.EXTRA_LEVEL, 100).putExtra(BatteryManager.EXTRA_SCALE, 100)
-                .putExtra(BatteryManager.EXTRA_PRESENT, true)
-                .putExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_FULL)
-                .putExtra(BatteryManager.EXTRA_PLUGGED, BatteryManager.BATTERY_PLUGGED_AC)
-                .putExtra(BatteryManager.EXTRA_HEALTH, BatteryManager.BATTERY_HEALTH_GOOD);
+        if (filter == null) return null;
+        if (receiver != null) for (String one : POWER) if (filter.hasAction(one)) Battery.watch();
+        return filter.hasAction(Intent.ACTION_BATTERY_CHANGED) ? Battery.intent() : null;
     }
 
     void unregisterReceiver(IIntentReceiver receiver) {

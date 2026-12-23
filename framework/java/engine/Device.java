@@ -23,6 +23,10 @@ final class Device {
             return true;
         }
 
+        boolean isPowerSaveMode() {
+            return Battery.saves();
+        }
+
         boolean isDisplayInteractive(int display) {
             return true;
         }

@@ -14,6 +14,8 @@
 //   crash <package> <title> <text>   what to say if this process crashes
 //   crashed                  says it, and opens the app again if the person wants that
 //   process <options>        one more process of this app, for its services; reading then gives its number
+//   battery                  reading then gives four numbers: percent (-1: there is none), whether it is plugged
+//                            in, whether it charges, and whether Windows saves power
 //   boxed                    whether this process is in a box (box.cc)
 //   allow <group> <language> <label>  in a box: the process outside asks the person whether the app may
 //                            use the camera and so on, and writes the answer down
@@ -476,6 +478,14 @@ class Shell : public File {
       result = 0;
     }
     if (request[0] == "address") result = OwnAddress(&answer_) ? 0 : -kENETUNREACH;
+    if (request[0] == "battery") {
+      SYSTEM_POWER_STATUS s = {};
+      if (!GetSystemPowerStatus(&s)) return -kEIO;
+      const bool none = s.BatteryFlag == 255 || (s.BatteryFlag & 128) || s.BatteryLifePercent > 100;
+      answer_ = std::to_string(none ? -1 : s.BatteryLifePercent) + (none || s.ACLineStatus == 1 ? " 1" : " 0") +
+                (!none && (s.BatteryFlag & 8) ? " 1" : " 0") + (s.SystemStatusFlag == 1 ? " 1" : " 0");
+      result = 0;
+    }
     if (request[0] == "threads") {
       ShowThreads();
       result = 0;

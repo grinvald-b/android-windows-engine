@@ -265,6 +265,7 @@ public final class ChecksActivity extends Activity {
         check(only, "settings", this::settings);
         if (only != null) check(only, "install", this::install);  // a person must agree (tests/box.ps1)
         check(only, "service", this::service);
+        check(only, "battery", this::battery);
         check(only, "another process", () -> Far.check(this));
         check(only, "broadcast", this::broadcast);
         check(only, "provider", this::provider);
@@ -646,6 +647,20 @@ public final class ChecksActivity extends Activity {
             must(Color.red(back.getPixel(290, 190)) > 245, "another colour: " + f);
         }
         return "ok";
+    }
+
+    private String battery() {
+        Intent now = registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        must(now != null, "it is not known");
+        int level = now.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1), most = now.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1);
+        int status = now.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1), plugged = now.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, -1);
+        must(level >= 0 && level <= most && most == 100, level + " of " + most);
+        must(status >= 2 && status <= 5 && plugged >= 0, "status " + status + ", plugged " + plugged);
+        android.os.BatteryManager manager = getSystemService(android.os.BatteryManager.class);
+        int same = manager.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
+        must(Math.abs(same - level) <= 1, "another level: " + same);
+        must(manager.getIntProperty(77) == Integer.MIN_VALUE, "a property that is none");
+        return level + "%";
     }
 
     // ---------------------------------------------------------------- parts of an app

@@ -50,6 +50,22 @@ final class Shell {
         }
     }
 
+    /** A question to Windows that has an answer. */
+    static String ask(String... words) {
+        byte[] bytes = String.join("\0", words).getBytes(StandardCharsets.UTF_8), answer = new byte[256];
+        try {
+            FileDescriptor shell = Os.open("/dev/engine/shell", OsConstants.O_RDWR, 0);
+            try {
+                Os.write(shell, bytes, 0, bytes.length);
+                return new String(answer, 0, Os.read(shell, answer, 0, answer.length), StandardCharsets.UTF_8);
+            } finally {
+                Os.close(shell);
+            }
+        } catch (Exception e) {
+            throw new IllegalStateException(String.join(" ", words), e);
+        }
+    }
+
     /** The address of this computer on its way to the internet, or null if there is no way. */
     static String address() {
         try {
@@ -75,16 +91,9 @@ final class Shell {
         if (Screen.sAccelerated == null) words.add("--card");
         else if (!Screen.sAccelerated) words.add("--software");
         words.add(Packages.sThis.mPackage.packageName);
-        byte[] bytes = String.join("\0", words).getBytes(StandardCharsets.UTF_8), answer = new byte[16];
         try {
-            FileDescriptor shell = Os.open("/dev/engine/shell", OsConstants.O_RDWR, 0);
-            try {
-                Os.write(shell, bytes, 0, bytes.length);
-                return Integer.parseInt(new String(answer, 0, Os.read(shell, answer, 0, answer.length), StandardCharsets.UTF_8));
-            } finally {
-                Os.close(shell);
-            }
-        } catch (Exception e) {
+            return Integer.parseInt(ask(words.toArray(new String[0])));
+        } catch (IllegalStateException e) {
             System.err.println("engine: the process " + name + " does not start: " + e);
             return 0;
         }

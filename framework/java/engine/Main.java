@@ -147,6 +147,8 @@ public final class Main {
         Services.add("android.app.IUriGrantsManager", new Documents.Grants(app.app.packageName));
         Services.add("android.os.IThermalService", new Device.Thermal());
         Services.add("android.os.IPowerManager", new Device.Power());
+        Services.add("android.os.IBatteryPropertiesRegistrar", new Battery());
+        Services.add("com.android.internal.app.IBatteryStats", new Battery());
         Services.add("android.os.IDeviceIdentifiersPolicyService", new Device.Number());
         Services.add("com.android.internal.telephony.ITelephony", new Device.Radio());
         Services.add("android.net.INetworkStatsService", new Device.Traffic());
