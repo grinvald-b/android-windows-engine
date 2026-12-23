@@ -53,6 +53,7 @@ public final class Main {
                     sIntent = android.content.Intent.parseUri(option[1], android.content.Intent.URI_INTENT_SCHEME);
                     break;
                 case "pick": Pick.sAnswer = option[1]; break;
+                case "process": Kin.sName = option[1]; break;
                 case "locale": sLocale = option[1]; break;
                 case "size":
                     String[] size = option[1].split("x");
@@ -74,7 +75,7 @@ public final class Main {
         Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
             System.err.println("engine: the app stopped, thread " + thread.getName());
             error.printStackTrace();
-            Shell.crashed(error);
+            if (Kin.sName == null) Shell.crashed(error);  // (only a service ended: the app is still there)
             Runtime.getRuntime().halt(1);
         });
         sHandler = new Handler(Looper.getMainLooper());
@@ -88,6 +89,7 @@ public final class Main {
         // An app that is open already comes to the front instead.
         boolean named = !words[at].contains("/");
         if (window && named && !Shell.own(words[at], sIntent)) Runtime.getRuntime().halt(0);
+        final boolean first = Kin.sName == null;
         if (window) {
             Desktop.open();
             Watch.begin(3000);
@@ -96,6 +98,7 @@ public final class Main {
         }
         Hooks.install();
         Services.install();
+        if (!first) Kin.join();
         Native.setServiceManager(new NativeServices());
         NativeServices.keep();
         android.app.ActivityThread.initializeMainlineModules();
@@ -103,11 +106,11 @@ public final class Main {
         Installer installer = new Installer();
         Installed app = installer.find(words[at++]);
         if (window && !named && !Shell.own(app.app.packageName, sIntent)) Runtime.getRuntime().halt(0);
-        if (!window) Shell.name(app.app.packageName);
+        if (!window && first) Shell.name(app.app.packageName);
         Packages packages = new Packages(app);
         String own = app.app.packageName;
         Processor.become(app.app);
-        new Thread(() -> {
+        if (first) new Thread(() -> {
             Pick.clean();
             if (!Shell.boxed()) Installer.tidy(own);
         }, "clean").start();

@@ -35,7 +35,7 @@ enum {  // Linux
   kPollIn = 1, kPollOut = 4, kPollErr = 8, kPollHup = 0x10, kPollReadHup = 0x2000,
   kMsgPeek = 2, kMsgTrunc = 0x20, kMsgDontWait = 0x40, kMsgWaitAll = 0x100,
   kEPROTONOSUPPORT = 93, kESOCKTNOSUPPORT = 94, kENOPROTOOPT = 92, kEISCONN = 106,
-  kENOTCONN = 107, kECONNREFUSED = 111, kEALREADY = 114, kEINPROGRESS = 115,
+  kENOTCONN = 107, kEALREADY = 114, kEINPROGRESS = 115,
   kECONNRESET = 104, kEDESTADDRREQ = 89, kEMSGSIZE = 90, kEPROTOTYPE = 91, kEADDRINUSE = 98,
 };
 

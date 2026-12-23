@@ -78,11 +78,16 @@ final class Activities {
         mApp = app;
         long now = SystemClock.elapsedRealtime();
         Configuration config = Screen.configuration();
-        app.bindApplication(mPackages.mApp.processName, mPackages.mApp, null, null, false,
-                ProviderInfoList.fromList(mPackages.providers()), null, null, null, null, null,
+        boolean first = Kin.sName == null;
+        app.bindApplication(first ? mPackages.mApp.processName : Kin.sName, mPackages.mApp, null, null, false,
+                ProviderInfoList.fromList(first ? mPackages.providers() : new ArrayList<>()), null, null, null, null, null,
                 0, false, false, false, false, config, CompatibilityInfo.DEFAULT_COMPATIBILITY_INFO,
                 new HashMap<>(), new Bundle(), "unknown", null, null,
                 Compat.disabledFor(mPackages.mApp.targetSdkVersion), new long[0], new long[0], false, null, mShared.getReadOnlyFileDescriptor(), now, SystemClock.uptimeMillis());
+        if (!first) {
+            Kin.arrived(app);
+            return;
+        }
         if (Main.sIntent != null) {
             if (start(null, Main.sIntent, null, null, null, -1) >= 0) return;
             System.err.println("engine: the app does not open " + Main.sIntent);
@@ -108,7 +113,7 @@ final class Activities {
     }
 
     ContentProviderHolder getContentProvider(IApplicationThread app, String caller, String name, int user,
-            boolean stable) {
+            boolean stable) throws android.os.RemoteException {
         IContentProvider provider = mProviders.get(name);
         if (Documents.AUTHORITY.equals(name) && ActivityThread.currentApplication() != null) {
             provider = Documents.get(ActivityThread.currentApplication()).getIContentProvider();
@@ -116,7 +121,10 @@ final class Activities {
         if (Library.AUTHORITY.equals(name) && ActivityThread.currentApplication() != null) {
             provider = Library.get(ActivityThread.currentApplication()).getIContentProvider();
         }
-        if (provider == null) return guestProvider(name);
+        if (provider == null && Kin.sName != null) {
+            return Kin.theirs(android.app.IActivityManager.class).getContentProvider(app, caller, name, user, stable);
+        }
+        if (provider == null) return guestProvider(name, Kin.of(app) != Kin.FIRST);
         ProviderInfo info = new ProviderInfo();
         info.authority = name;
         info.packageName = info.name = "android";
@@ -127,7 +135,8 @@ final class Activities {
         return holder;
     }
 
-    private ContentProviderHolder guestProvider(String name) {
+    /** `far`: another process of the app asks. */
+    private ContentProviderHolder guestProvider(String name, boolean far) {
         ProviderInfo info = mPackages.resolveContentProvider(name, 0, 0);
         if (info == null) return null;
         boolean own = info.packageName.equals(mPackages.mPackage.packageName);
@@ -135,10 +144,11 @@ final class Activities {
         if (!own) Guests.prepareNow(info.packageName);
         ActivityThread thread = ActivityThread.currentActivityThread();
         ContentProviderHolder holder = new ContentProviderHolder(info);
-        if (!own) holder.provider = thread.acquireExistingProvider(ActivityThread.currentApplication(), name, 0, true);
+        if (!own || far && !info.multiprocess) holder.provider = thread.acquireExistingProvider(ActivityThread.currentApplication(), name, 0, true);
         holder.noReleaseNeeded = true;
         // One provider asks another while the app starts: then the app makes that one now.
         holder.mLocal = holder.provider == null;
+        if (far && own && holder.mLocal && !info.multiprocess) return null;
         return holder;
     }
 
@@ -509,17 +519,20 @@ final class Activities {
     }
 
     // IActivityTaskManager
+    @Kin.Shared
     int startActivity(IApplicationThread app, String name, String feature, Intent intent, String type, IBinder from,
             String who, int request, int flags, ProfilerInfo profiler, Bundle options) {
         Record r = find(from);
         return start(r, intent, type, r, who, request);
     }
 
+    @Kin.Shared
     int startActivityAsUser(IApplicationThread app, String name, String feature, Intent intent, String type,
             IBinder from, String who, int request, int flags, ProfilerInfo profiler, Bundle options, int user) {
         return startActivity(app, name, feature, intent, type, from, who, request, flags, profiler, options);
     }
 
+    @Kin.Shared
     int startActivities(IApplicationThread app, String name, String feature, Intent[] intents, String[] types,
             IBinder from, Bundle options, int user) {
         int result = ActivityManager.START_SUCCESS;
@@ -529,6 +542,7 @@ final class Activities {
         return result;
     }
 
+    @Kin.Shared
     int startActivityIntentSender(IApplicationThread app, android.content.IIntentSender target, IBinder token,
             Intent more, String type, IBinder from, String who, int request, int mask, int values, Bundle options) {
         ActivityManager.PendingIntentInfo info = Broadcasts.sThis.getInfoForIntentSender(target);

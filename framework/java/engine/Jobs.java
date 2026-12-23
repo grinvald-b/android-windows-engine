@@ -27,6 +27,7 @@ import java.util.Map;
  * IJobScheduler: work that apps ask to be done later.  A computer has power, so
  * only the time and the network matter.  Runs while the app does.
  */
+@Kin.Shared
 final class Jobs {
     private static final int MOST = 3;  // at a time; the others wait
     private static final int DONE = 1;  // RESULT_SUCCESS

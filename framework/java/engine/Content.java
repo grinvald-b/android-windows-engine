@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 /** IContentService: who wants to know when the data of a provider changes.  All of them are in this process. */
+@Kin.Shared
 final class Content {
     private static final int LEAF_ONLY = 1 << 1;  // ContentResolver.NOTIFY_SKIP_NOTIFY_FOR_DESCENDANTS
 

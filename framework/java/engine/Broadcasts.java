@@ -28,11 +28,13 @@ import java.util.Map;
 import java.util.Objects;
 
 /** The parts of IActivityManager about broadcasts, and about intents that are kept for later. */
+@Kin.Shared
 final class Broadcasts {
     private static final class Listener {
         IIntentReceiver receiver;
         IntentFilter filter;
         String owner;
+        Kin.House house;  // the process that listens
     }
 
     static Broadcasts sThis;
@@ -51,6 +53,7 @@ final class Broadcasts {
             listener.receiver = receiver;
             listener.filter = filter;
             listener.owner = name;
+            listener.house = Kin.of(caller);
             synchronized (mListeners) {
                 mListeners.add(listener);
             }
@@ -74,24 +77,32 @@ final class Broadcasts {
         }
     }
 
+    /** A process of the app ended. */
+    void gone(Kin.House house) {
+        synchronized (mListeners) {
+            mListeners.removeIf(l -> l.house == house);
+        }
+    }
+
     int broadcastIntentWithFeature(IApplicationThread caller, String feature, Intent intent, String type,
             IIntentReceiver last, int code, String data, Bundle extras, String[] permissions, String[] without,
             String[] withoutPackages, int op, Bundle options, boolean serialized, boolean sticky, int user)
             throws RemoteException {
-        send(intent, type, last, code, data, extras);
+        send(intent, type, last, Kin.of(caller), code, data, extras);
         return ActivityManager.BROADCAST_SUCCESS;
     }
 
     /** Tells the app about something, as the system does. */
     void tell(Intent intent) {
         try {
-            send(intent, null, null, 0, null, null);
+            send(intent, null, null, null, 0, null, null);
         } catch (RemoteException e) {
             throw new IllegalStateException(e);
         }
     }
 
-    private void send(Intent intent, String type, IIntentReceiver last, int code, String data, Bundle extras)
+    /** `from`: the process of `last`, which hears it after all others. */
+    private void send(Intent intent, String type, IIntentReceiver last, Kin.House from, int code, String data, Bundle extras)
             throws RemoteException {
         String only = intent.getPackage();
         IApplicationThread app = Activities.app();
@@ -106,8 +117,8 @@ final class Broadcasts {
                 if (only != null && l.owner != null && !only.equals(l.owner)) continue;
                 if (l.filter.match(intent.getAction(), type, intent.getScheme(), intent.getData(),
                         intent.getCategories(), "engine") < 0) continue;
-                app.scheduleRegisteredReceiver(l.receiver, new Intent(intent), code, data, extras, false, false,
-                        true, 0, Activities.TOP, uid, name);
+                l.house.tell(to -> to.scheduleRegisteredReceiver(l.receiver, new Intent(intent), code, data, extras,
+                        false, false, true, 0, Activities.TOP, uid, name));
             }
         }
         if (intent.getComponent() != null || only != null) {
@@ -120,8 +131,8 @@ final class Broadcasts {
             }
         }
         if (last != null) {
-            app.scheduleRegisteredReceiver(last, new Intent(intent), code, data, extras, false, false, true, 0,
-                    Activities.TOP, uid, name);
+            from.tell(to -> to.scheduleRegisteredReceiver(last, new Intent(intent), code, data, extras, false, false,
+                    true, 0, Activities.TOP, uid, name));
         }
     }
 
@@ -145,7 +156,7 @@ final class Broadcasts {
 
         void send(int code, Intent more, String type, IBinder token, IIntentReceiver finished, String permission,
                 Bundle options) throws Exception {
-            sThis.fire(this, code, more, type, finished, options);
+            sThis.fire(this, code, more, type, finished, Kin.FIRST, options);
         }
     }
 
@@ -210,10 +221,11 @@ final class Broadcasts {
         synchronized (this) {
             sender = mSenders.get(side.asBinder());
         }
-        return sender == null ? ActivityManager.START_CANCELED : fire(sender, code, more, type, finished, options);
+        return sender == null ? ActivityManager.START_CANCELED
+                : fire(sender, code, more, type, finished, Kin.of(caller), options);
     }
 
-    int fire(Sender sender, int code, Intent more, String type, IIntentReceiver finished, Bundle options)
+    int fire(Sender sender, int code, Intent more, String type, IIntentReceiver finished, Kin.House from, Bundle options)
             throws Exception {
         if (sender.cancelled) return ActivityManager.START_CANCELED;
         if ((sender.flags & PendingIntent.FLAG_ONE_SHOT) != 0) cancelIntentSender(sender.side);
@@ -222,7 +234,7 @@ final class Broadcasts {
         if (more != null && (sender.flags & PendingIntent.FLAG_IMMUTABLE) == 0) intent.fillIn(more, 0);
         String of = type != null ? type : sender.types == null ? null : sender.types[sender.types.length - 1];
         if (sender.kind == ActivityManager.INTENT_SENDER_BROADCAST) {
-            send(intent, of, finished, code, null, null);
+            send(intent, of, finished, from, code, null, null);
             return 0;
         } else if (sender.kind == ActivityManager.INTENT_SENDER_ACTIVITY) {
             return Activities.sThis.start(null, intent, of, null, null, -1);
@@ -236,6 +248,7 @@ final class Broadcasts {
     }
 
     /** IAlarmManager, while the app runs. */
+    @Kin.Shared
     static final class Alarms {
         private final Map<IBinder, Runnable> mAlarms = new HashMap<>();
 

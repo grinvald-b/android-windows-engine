@@ -6,6 +6,8 @@ import android.content.pm.ParceledListSlice;
 import android.os.Binder;
 import android.os.IBinder;
 import android.os.IInterface;
+import android.os.Parcel;
+import android.os.RemoteException;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.InvocationHandler;
@@ -102,6 +104,30 @@ final class Services {
             }
         }
 
+        /** Another process of the app calls. */
+        @Override protected boolean onTransact(int code, Parcel in, Parcel out, int flags) {
+            if (code > LAST_CALL_TRANSACTION) return super.onTransact(code, in, out, flags);
+            Map<Class<?>, IInterface> sides;
+            synchronized (this) {
+                sides = new HashMap<>(mSides);
+            }
+            for (Map.Entry<Class<?>, IInterface> side : sides.entrySet()) {
+                in.setDataPosition(0);
+                try {
+                    in.enforceInterface(side.getKey().getName());
+                } catch (SecurityException e) {
+                    if (sides.size() == 1) throw e;
+                    continue;  // it means another of them
+                }
+                try {
+                    if (Wire.call(side.getKey(), side.getValue(), code, in, out, flags)) return true;
+                } catch (RemoteException e) {
+                    throw e.rethrowAsRuntimeException();
+                }
+            }
+            return super.onTransact(code, in, out, flags);
+        }
+
         synchronized IInterface as(Class<?> type) {
             IInterface side = mSides.get(type);
             if (side == null) {
@@ -161,6 +187,7 @@ final class Services {
             if (count == 1 && name.equals("equals")) return proxy == values[0];
             Rights.demand(mType.getName(), name, values);
             Method work = find(name + '/' + count);
+            if (work != null && Kin.elsewhere(work)) return Kin.ask(mType, method, values);
             if (work != null) {
                 try {
                     return work.invoke(mWorkers.get(work), values);

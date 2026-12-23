@@ -26,6 +26,7 @@
       </intent-filter>
     </activity>
     <service android:name=".Parts$Helper" />
+    <service android:name=".Far" android:process=":far" />
     <service android:name=".Parts$Player" android:foregroundServiceType="mediaPlayback" />
     <service android:name=".Parts$Keeper" android:exported="false">
       <intent-filter>

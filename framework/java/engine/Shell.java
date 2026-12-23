@@ -9,6 +9,8 @@ import android.system.OsConstants;
 
 import java.io.FileDescriptor;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Asks Windows to open things.  runtime/shell.cc is the other side. */
 final class Shell {
@@ -62,6 +64,29 @@ final class Shell {
         } catch (Exception e) {
             if (e instanceof android.system.ErrnoException error && error.errno == OsConstants.ENETUNREACH) return null;
             throw new IllegalStateException(e);
+        }
+    }
+
+    /** Starts one more process of this app, for its services.  Its number, or 0 if it does not start. */
+    static int process(String name) {
+        List<String> words = new ArrayList<>(List.of("process", "--process=" + name, "--locale=" + Main.sLocale,
+                "--size=" + Screen.sWidth + "x" + Screen.sHeight));
+        if (Main.sVerbose) words.add("--verbose");
+        if (Screen.sAccelerated == null) words.add("--card");
+        else if (!Screen.sAccelerated) words.add("--software");
+        words.add(Packages.sThis.mPackage.packageName);
+        byte[] bytes = String.join("\0", words).getBytes(StandardCharsets.UTF_8), answer = new byte[16];
+        try {
+            FileDescriptor shell = Os.open("/dev/engine/shell", OsConstants.O_RDWR, 0);
+            try {
+                Os.write(shell, bytes, 0, bytes.length);
+                return Integer.parseInt(new String(answer, 0, Os.read(shell, answer, 0, answer.length), StandardCharsets.UTF_8));
+            } finally {
+                Os.close(shell);
+            }
+        } catch (Exception e) {
+            System.err.println("engine: the process " + name + " does not start: " + e);
+            return 0;
         }
     }
 

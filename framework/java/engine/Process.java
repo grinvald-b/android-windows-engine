@@ -36,12 +36,20 @@ final class Process {
         }
     }
 
+    @Kin.Shared
     List<ActivityManager.RunningAppProcessInfo> getRunningAppProcesses() {
         ActivityManager.RunningAppProcessInfo info = new ActivityManager.RunningAppProcessInfo(
                 mPackages.mApp.processName, android.os.Process.myPid(), mPackages.own());
         getMyMemoryState(info);
         List<ActivityManager.RunningAppProcessInfo> result = new ArrayList<>();
         result.add(info);
+        for (Kin.House house : Kin.houses()) {
+            ActivityManager.RunningAppProcessInfo other = new ActivityManager.RunningAppProcessInfo(
+                    house.name, house.pid(), mPackages.own());
+            other.importance = ActivityManager.RunningAppProcessInfo.IMPORTANCE_SERVICE;
+            other.uid = info.uid;
+            result.add(other);
+        }
         return result;
     }
 

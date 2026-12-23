@@ -50,6 +50,7 @@ import java.util.function.Predicate;
  * lets them.  Whoever makes accounts of a kind (Google's are made by microG) has a service
  * that does it; this class finds it, asks it, and keeps the accounts in a file.
  */
+@Kin.Shared
 final class Accounts {
     static final String FOLDER = "/data/system/accounts";
     /** The page of microG where a person signs in to Google. */

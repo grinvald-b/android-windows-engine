@@ -1105,7 +1105,9 @@ class FarBinder : public Binder {
     question.Put(reads);
     question.bytes += orders.bytes;
     question.files = std::move(orders.files);
-    return link_.AskItsSort(question, news);
+    const int64_t result = link_.AskItsSort(question, news);
+    // The process with the binder has ended.  Android's threads for binder go home at this answer.
+    return result == -kEPIPE ? -kECONNREFUSED : result;
   }
   int Poll(int events) override { return link_.Mask() & (events | 0x18); }
   uint64_t Moves() override { return link_.Moves(); }

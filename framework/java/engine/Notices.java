@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 
 /** INotificationManager: notifications, and the short messages called toasts. */
+@Kin.Shared
 final class Notices {
     private static final class Shown {
         final String tag;

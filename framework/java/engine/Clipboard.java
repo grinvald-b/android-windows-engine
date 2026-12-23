@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** IClipboard: apps and Windows copy and paste text together. */
+@Kin.Shared
 final class Clipboard {
     private static final String DEVICE = "/dev/engine/clipboard";
     private static ClipData sClip;

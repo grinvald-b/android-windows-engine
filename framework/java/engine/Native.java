@@ -22,6 +22,12 @@ final class Native {
     /** Lets native code of every thread call it. */
     static native void keep(Object binder);
 
+    /** Makes it number 0 for the other processes of the app. */
+    static native boolean first(Object binder);
+
+    /** This thread answers calls from other processes, until the binder ends. */
+    static native void serve();
+
     /** The same until letGo(); then native code decides how long it lives. */
     static native long hold(Object binder);
 

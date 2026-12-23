@@ -551,6 +551,37 @@ JNIEXPORT void JNICALL Java_engine_Native_keep(JNIEnv* env, jclass c, jobject bi
   Keep(env, binder, &native);
 }
 
+// ---------------------------------------------------------------- other processes of the app
+JNIEXPORT jboolean JNICALL Java_engine_Native_first(JNIEnv* env, jclass c, jobject binder) {
+  void* library = dlopen("libbinder.so", RTLD_NOW);
+  void* (*thread)(void) = dlsym(library, "_ZN7android14IPCThreadState4selfEv");
+  void (*process)(void**) = dlsym(library, "_ZN7android12ProcessState4selfEv");  // (a sp<> comes back through a pointer)
+  void (*object)(void*, void* const*) =
+      dlsym(library, "_ZN7android14IPCThreadState19setTheContextObjectERKNS_2spINS_7BBinderEEE");
+  _Bool (*become)(void*) = dlsym(library, "_ZN7android12ProcessState20becomeContextManagerEv");
+  if (!thread || !process || !object || !become) {
+    LOGE("no binder: %p %p %p %p", thread, process, object, become);
+    return JNI_FALSE;
+  }
+  void *native = 0, *state = 0;  // both are kept for ever
+  if (!g_vm) (*env)->GetJavaVM(env, &g_vm);
+  Keep(env, binder, &native);
+  process(&state);
+  object(thread(), &native);
+  return native && state && become(state) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL Java_engine_Native_serve(JNIEnv* env, jclass c) {
+  void* library = dlopen("libbinder.so", RTLD_NOW);
+  void* (*thread)(void) = dlsym(library, "_ZN7android14IPCThreadState4selfEv");
+  void (*join)(void*, _Bool) = dlsym(library, "_ZN7android14IPCThreadState14joinThreadPoolEb");
+  if (!thread || !join) {
+    LOGE("no binder threads: %p %p", thread, join);
+    return;
+  }
+  join(thread(), 1);
+}
+
 // Like keep, but only until letGo; after that it lives as long as native code has it.
 JNIEXPORT jlong JNICALL Java_engine_Native_hold(JNIEnv* env, jclass c, jobject binder) {
   void* native = 0;

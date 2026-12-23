@@ -216,7 +216,7 @@ public final class ChecksActivity extends Activity {
         }, name);
         t.start();
         try {
-            t.join(name.equals("install") ? 100_000 : 30_000);
+            t.join(name.equals("install") || name.equals("another process") ? 100_000 : 30_000);
         } catch (InterruptedException e) {
             throw new IllegalStateException(e);
         }
@@ -265,6 +265,7 @@ public final class ChecksActivity extends Activity {
         check(only, "settings", this::settings);
         if (only != null) check(only, "install", this::install);  // a person must agree (tests/box.ps1)
         check(only, "service", this::service);
+        check(only, "another process", () -> Far.check(this));
         check(only, "broadcast", this::broadcast);
         check(only, "provider", this::provider);
         check(only, "accounts", this::accounts);

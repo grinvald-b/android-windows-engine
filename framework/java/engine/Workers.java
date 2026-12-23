@@ -5,6 +5,7 @@ package engine;
 import android.app.IApplicationThread;
 import android.app.IServiceConnection;
 import android.app.Notification;
+import android.app.Service;
 import android.app.ServiceStartArgs;
 import android.content.ComponentName;
 import android.content.Context;
@@ -23,19 +24,26 @@ import java.util.List;
 import java.util.Map;
 
 /** The services of the app: the part of IActivityManager that starts, binds and stops them. */
+@Kin.Shared
 final class Workers {
+    /** One that is bound, and its process. */
+    private record Link(IServiceConnection connection, Kin.House from) {}
+
     private static final class Bond {  // one intent by which others are bound to a service
         final Binder token = new Binder();
         Intent intent;
         IBinder service;
         boolean published;
-        final List<IServiceConnection> connections = new ArrayList<>();
+        boolean wantsAgain;  // onUnbind answered that it wants to hear of the next one, by onRebind
+        final List<Link> connections = new ArrayList<>();
     }
 
     private static final class Worker {
         final Binder token = new Binder();
         ServiceInfo info;
         ComponentName name;
+        Kin.House house;  // its process
+        boolean stays;    // it wants to start again if its process ends
         boolean started, known;  // known: a notification tells the person of it
         int notice;
         int lastStart;
@@ -68,10 +76,26 @@ final class Workers {
             worker.name = name;
             mWorkers.put(name, worker);
             Guests.prepare(name.getPackageName());
-            Activities.app().scheduleCreateService(worker.token, worker.info,
-                    CompatibilityInfo.DEFAULT_COMPATIBILITY_INFO, Activities.TOP);
+            create(worker);
         }
         return worker;
+    }
+
+    private static void create(Worker worker) throws RemoteException {
+        worker.house = Kin.of(worker.info);
+        worker.house.tell(app -> app.scheduleCreateService(worker.token, worker.info,
+                CompatibilityInfo.DEFAULT_COMPATIBILITY_INFO, Activities.TOP));
+    }
+
+    private void bind(Worker worker, Bond bond, boolean again) throws RemoteException {
+        long number = ++mBinds;
+        worker.house.tell(app -> app.scheduleBindService(worker.token, bond.token, bond.intent, again, Activities.TOP, number));
+    }
+
+    private static void start(Worker worker, Intent intent) throws RemoteException {
+        List<ServiceStartArgs> list = new ArrayList<>();
+        list.add(new ServiceStartArgs(false, ++worker.lastStart, 0, intent));
+        worker.house.tell(app -> app.scheduleServiceArgs(worker.token, new ParceledListSlice(list)));
     }
 
     private Worker byToken(IBinder token) {
@@ -85,7 +109,63 @@ final class Workers {
         mWorkers.remove(worker.name);
         if (worker.notice != 0) Notices.remove(null, worker.notice);
         Activities.idle();
-        Activities.app().scheduleStopService(worker.token);
+        worker.house.tell(app -> app.scheduleStopService(worker.token));
+        if (!any(worker.house)) worker.house.rest();
+    }
+
+    synchronized boolean any(Kin.House house) {
+        for (Worker w : mWorkers.values()) if (w.house == house) return true;
+        return false;
+    }
+
+    /** A process of the app ended.  Others may need its services, and then it starts again a little later. */
+    void gone(Kin.House house) {
+        List<Worker> again = new ArrayList<>();
+        boolean may = Kin.again(house);
+        synchronized (this) {
+            for (Worker worker : new ArrayList<>(mWorkers.values())) {
+                boolean bound = false;
+                for (Bond bond : worker.bonds.values()) {
+                    bond.connections.removeIf(link -> link.from == house);
+                    bound |= !bond.connections.isEmpty();
+                }
+                if (worker.house != house) {
+                    try {
+                        stopIfIdle(worker);
+                    } catch (RemoteException e) {
+                        throw new IllegalStateException(e);
+                    }
+                    continue;
+                }
+                mWorkers.remove(worker.name);
+                if (worker.notice != 0) Notices.remove(null, worker.notice);
+                worker.notice = 0;
+                worker.known = false;
+                worker.started &= worker.stays;
+                if (may && (bound || worker.started)) again.add(worker);
+            }
+        }
+        Activities.idle();
+        for (Worker worker : again) Main.handler().postDelayed(() -> begin(worker), 1000);
+    }
+
+    private synchronized void begin(Worker worker) {
+        if (mWorkers.containsKey(worker.name)) return;  // (the app was faster)
+        boolean bound = false;
+        for (Bond bond : worker.bonds.values()) bound |= !bond.connections.isEmpty();
+        if (!bound && !worker.started) return;
+        mWorkers.put(worker.name, worker);
+        try {
+            create(worker);
+            if (worker.started) start(worker, null);
+            for (Bond bond : worker.bonds.values()) {
+                bond.published = false;
+                bond.service = null;
+                bind(worker, bond, false);
+            }
+        } catch (RemoteException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     // What follows are methods of IActivityManager.
@@ -95,9 +175,7 @@ final class Workers {
         Worker worker = get(intent, type, true);
         if (worker == null) return null;
         worker.started = true;
-        List<ServiceStartArgs> list = new ArrayList<>();
-        list.add(new ServiceStartArgs(false, ++worker.lastStart, 0, new Intent(intent)));
-        Activities.app().scheduleServiceArgs(worker.token, new ParceledListSlice(list));
+        start(worker, new Intent(intent));
         return worker.name;
     }
 
@@ -132,13 +210,11 @@ final class Workers {
             return found == null || (found.serviceInfo.flags & ServiceInfo.FLAG_ISOLATED_PROCESS) != 0 ? 0 : 1;
         }
         Bond bond = worker.bonds.computeIfAbsent(new Intent.FilterComparison(intent), i -> new Bond());
-        boolean first = bond.intent == null, again = !first && bond.connections.isEmpty();
-        bond.intent = new Intent(intent);
-        bond.connections.add(connection);
-        if (first || again) {
-            Activities.app().scheduleBindService(worker.token, bond.token, bond.intent, again, Activities.TOP,
-                    ++mBinds);
-        }
+        boolean first = bond.intent == null;
+        if (first) bond.intent = new Intent(intent);
+        bond.connections.add(new Link(connection, Kin.of(caller)));
+        if (first || bond.wantsAgain) bind(worker, bond, !first);
+        bond.wantsAgain = false;
         if (bond.published && bond.service != null) connection.connected(worker.name, bond.service, null, false);
         return 1;
     }
@@ -150,8 +226,24 @@ final class Workers {
             if (bond.token != bind || bond.published) continue;
             bond.published = true;
             bond.service = service;
-            for (IServiceConnection c : bond.connections) c.connected(worker.name, service, null, false);
+            for (Link link : bond.connections) link.connection.connected(worker.name, service, null, false);
         }
+    }
+
+    /** Called if onUnbind wants to hear of the next one that binds, who may be here already. */
+    synchronized void unbindFinished(IBinder token, IBinder bind) throws RemoteException {
+        Worker worker = byToken(token);
+        if (worker == null) return;
+        for (Bond bond : worker.bonds.values()) {
+            if (bond.token != bind) continue;
+            if (bond.connections.isEmpty()) bond.wantsAgain = true;
+            else bind(worker, bond, true);
+        }
+    }
+
+    synchronized void serviceDoneExecuting(IBinder token, int type, int start, int result) {
+        Worker worker = byToken(token);
+        if (worker != null && type == 1) worker.stays = result != Service.START_NOT_STICKY;  // SERVICE_DONE_EXECUTING_START
     }
 
     synchronized boolean unbindService(IServiceConnection connection) throws RemoteException {
@@ -159,10 +251,10 @@ final class Workers {
         for (Worker worker : new ArrayList<>(mWorkers.values())) {
             boolean here = false;
             for (Bond bond : worker.bonds.values()) {
-                if (!bond.connections.removeIf(c -> c.asBinder() == connection.asBinder())) continue;
+                if (!bond.connections.removeIf(link -> link.connection.asBinder() == connection.asBinder())) continue;
                 here = true;
                 if (bond.connections.isEmpty()) {
-                    Activities.app().scheduleUnbindService(worker.token, bond.token, bond.intent);
+                    worker.house.tell(app -> app.scheduleUnbindService(worker.token, bond.token, bond.intent));
                 }
             }
             if (here) stopIfIdle(worker);
