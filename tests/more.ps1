@@ -13,7 +13,8 @@
 # again=--pick=/data/sent/a.pdf: an option for that second time (here, what is chosen when it asks for a file).
 #   Without "--" it is a step before its picture (again=wait=45000); its own pictures are <app>-x-again<n>.png.
 # kept=2,3: what came into the first opening between pictures 2 and 3 (a line was drawn) is in the last
-#   picture of the second one too, at the same place: it was saved.
+#   picture of the second one too, at the same place: it was saved.  kept=2,3,40,170,320,250: only what is in
+#   this area (x, y, width, height) is what the person made; buttons beside it show other things then.
 # An app whose pictures all are empty fails, whatever its exit code; one that hardly changes when
 # it is touched is told apart from those that were really used.
 # -Together 1 is for a list with the same app more than once, which on a phone too is open once.
@@ -95,22 +96,26 @@ $itself += (Get-Verdict ([pscustomobject]@{ Code = 137; Said = $far; Log = $end 
   -not (Get-Verdict ([pscustomobject]@{ Code = 137; Said = $far; Log = "$end`nengine: 3 explore: place2" }) @() @() $true '').Ok,
   -not (Get-Verdict ([pscustomobject]@{ Code = 139; Said = $far; Log = $end }) @() @() $true '').Ok
 # A line that was kept, and one that was lost.
-$some = foreach ($line in 0, 1) {
+$some = foreach ($line in 0, 1, 2) {
   $b = [Drawing.Bitmap]::new(40, 40); $g = [Drawing.Graphics]::FromImage($b); $g.Clear([Drawing.Color]::White)
   if ($line) { $g.FillRectangle([Drawing.Brushes]::Black, 5, 5, 20, 3) }
+  if ($line -eq 2) { $g.FillRectangle([Drawing.Brushes]::Black, 30, 30, 8, 8) }
   $g.Dispose(); $b.Save("$Out/itself-$line.png"); $b.Dispose(); "$Out/itself-$line.png"
 }
-$itself += ([Pictures]::Kept($some[0], $some[1], $some[1]) -eq 100), ([Pictures]::Kept($some[0], $some[1], $some[0]) -eq 0), ([Pictures]::Kept($some[0], $some[0], $some[0]) -eq 0)
+$itself += ([Pictures]::Kept($some[0], $some[1], $some[1], $null) -eq 100), ([Pictures]::Kept($some[0], $some[1], $some[0], $null) -eq 0), ([Pictures]::Kept($some[0], $some[0], $some[0], $null) -eq 0)
+# (The line is at 5 to 24, 5 to 7; the third one also has a button at 30, 30.)
+$itself += ([Pictures]::Kept($some[0], $some[2], $some[1], $null) -lt 60), ([Pictures]::Kept($some[0], $some[2], $some[1], @(0, 0, 28, 28)) -eq 100),
+  ([Pictures]::Kept($some[0], $some[2], $some[0], @(0, 0, 28, 28)) -eq 0), ([Pictures]::Kept($some[0], $some[2], $some[1], @(0, 10, 28, 18)) -eq 0)
 Remove-Item $some
 if ($itself -contains $false) { $bad++; "FAIL  the judgement itself: $itself" }
 foreach ($r in $results | Sort-Object App) {
   $files = @(for ($i = 1; $i -le $r.Shots; $i++) { "$Root/data/apps/$($r.App)-$i.png" })
   $v = Get-Verdict $r $files (Get-Pictures "$($r.App)-x") $r.Explores $r.Known
   if (-not $v.Missing) { foreach ($pair in $r.Pairs) {
-    $what, $one, $two = $pair -split '[=,]'
+    $what, $one, $two, $area = $pair -split '[=,]', 4
     if ($what -eq 'kept') {
       $last = "$Root/data/apps/$($r.App)-again.png"
-      $kept = if (Test-Path $last) { [Pictures]::Kept($files[$one - 1], $files[$two - 1], $last) } else { 0 }
+      $kept = if (Test-Path $last) { [Pictures]::Kept($files[$one - 1], $files[$two - 1], $last, $(if ($area) { [int[]]($area -split ',') })) } else { 0 }
       $v.Wrong += "$('{0:n0}' -f $kept)% of what was made is there after opening it again"
       if ($kept -lt 80) { $v.Ok = $false; $v.Wrong += 'WHICH IS WRONG' }
       continue

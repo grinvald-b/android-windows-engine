@@ -26,11 +26,16 @@ public static class Pictures {
     return other <= all.Length / 5000;
   }
   static bool Near(int a, int b) { for (int c = 0; c < 24; c += 8) if (Math.Abs((a >> c & 255) - (b >> c & 255)) > 24) return false; return true; }
-  /** Percent of the pixels that differ between before and after which are in the later picture as in after; 0 if none differ. */
-  public static double Kept(string before, string after, string later) {
+  /** Percent of the pixels that differ between before and after which are in the later picture as in after; 0 if none differ.
+      Only those in the area x, y, width, height, if there is one. */
+  public static double Kept(string before, string after, string later, int[] area) {
     Size s, t, u; var a = Read(before, out s); var b = Read(after, out t); var c = Read(later, out u); if (s != t || t != u) return 0;
     int all = 0, kept = 0;
-    for (int i = 0; i < a.Length; i++) if (!Near(a[i], b[i])) { all++; if (Near(b[i], c[i])) kept++; }
+    for (int i = 0; i < a.Length; i++) {
+      int x = i % s.Width, y = i / s.Width;
+      if (area != null && (x < area[0] || x >= area[0] + area[2] || y < area[1] || y >= area[1] + area[3])) continue;
+      if (!Near(a[i], b[i])) { all++; if (Near(b[i], c[i])) kept++; }
+    }
     return all == 0 ? 0 : 100.0 * kept / all;
   }
   /** Percent of the pixels that anybody would see differ: by more than 24 of 255 in a colour. */
