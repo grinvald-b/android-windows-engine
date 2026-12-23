@@ -4,6 +4,7 @@
 # Whether an app in a window is in a box of Windows (box.cc).  The app itself tries to reach
 # what others have kept (as in apart.ps1).  Then this test takes the identity that Windows gave
 # its process, and asks Windows with it for files, as native code of the app could.
+# Last, an app in a box photographs: the process outside has the camera and gives it the pictures.
 #   box.ps1 <android-run.exe> <Android folder> <apart.apk> <where to put pictures>
 param([string]$Exe, [string]$Root, [string]$Apk, [string]$Out)
 $ErrorActionPreference = 'Stop'
@@ -72,7 +73,7 @@ function Open-App([string[]]$Words) {
   $p.BeginOutputReadLine()
   [pscustomobject]@{ Process = $p; Said = $lines; Log = $p.StandardError.ReadToEndAsync() }
 }
-$a = $null
+$a = $b = $null
 try {
   $first = Open-App "/data/apps/$app.apk", 'quit'
   Check 'the app is installed' ($first.Process.WaitForExit(60000) -and $first.Process.ExitCode -eq 0)
@@ -116,6 +117,25 @@ try {
     $all = @(Get-ChildItem "$Root/$place/org.example.other" -Recurse)
     Check "$place is as it was" ($all.Count -eq 1 -and (Get-Content "$Root/$place/org.example.other/secret.txt" -Raw) -eq 'a secret')
   }
+  # (The film is where no box can read it, as Windows' cameras are.)
+  . "$PSScriptRoot/camera_film.ps1"; $film = "$env:USERPROFILE\camera.raw"; New-CameraFilm $film
+  $env:ANDROID_RUN_CAMERA = $film
+  New-Item -ItemType Directory -Force "$Root/data/system/permissions" | Out-Null
+  Copy-Item "$Root/data/checks.apk" "$Root/data/apps/org.example.checks.apk"
+  $b = Open-App '/data/apps/org.example.checks.apk', 'quit'
+  Check 'the app with the camera is installed' ($b.Process.WaitForExit(60000) -and $b.Process.ExitCode -eq 0)
+  'camera=true', 'microphone=true' | Out-File "$Root/data/system/permissions/org.example.checks"
+  $b = Open-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=camera,front%20camera,camera%20film,old%20camera;end', 'org.example.checks'
+  foreach ($i in 1..600) { if (@($b.Said) -match '^CHECKS ' -or $b.Process.HasExited) { break }; Start-Sleep -Milliseconds 200 }
+  $inside = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($b.Process.Id) AND Name='android-run.exe'" | Select-Object -First 1
+  Check 'the app with the camera is in an AppContainer' ($inside -and [Box]::Take([int]$inside.ProcessId)) "process $($inside.ProcessId)"
+  if ($inside) { $e = [Box]::File($film, $read); Check 'the camera itself is closed to it' ($e -eq 5) "error $e" }
+  @($b.Said) -match '^(PASS|FAIL)'
+  $end = "$(@($b.Said) -match '^CHECKS ')"
+  Check 'it photographs' ($end -match '^CHECKS 4 passed, 0 failed') $end
+  $window = if ($inside) { [W]::Own('AndroidEngineWindow', [int]$inside.ProcessId) } else { [IntPtr]::Zero }
+  if ($window -ne [IntPtr]::Zero) { [void][W]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
+  Check 'closing it ends both processes' ($b.Process.WaitForExit(20000) -and -not ($inside -and (Get-Process -Id $inside.ProcessId -ErrorAction Ignore)))
   $boxes = "$env:LOCALAPPDATA\Packages\androidEngine.*"
   $before = @(Get-Item $boxes -ErrorAction Ignore).Count
   & $Exe $Root --forget-boxes; $code = $LASTEXITCODE
@@ -124,12 +144,12 @@ try {
 } catch {
   $_; $_.ScriptStackTrace; $script:failed++
 } finally {
-  foreach ($one in $first, $a) { if ($one -and -not $one.Process.HasExited) { $one.Process.Kill($true) } }
-  Remove-Item $private -ErrorAction Ignore
+  foreach ($one in $first, $a, $b) { if ($one -and -not $one.Process.HasExited) { $one.Process.Kill($true) } }
+  Remove-Item $private, "$env:USERPROFILE\camera.raw" -ErrorAction Ignore
   foreach ($place in $places) { Remove-Item -Recurse -Force "$Root/$place/org.example.other" -ErrorAction Ignore }
 }
 if ($failed) {
-  foreach ($one in $first, $a) { if ($one) {
+  foreach ($one in $first, $a, $b) { if ($one) {
     '==== log'
     $one.Log.Result -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^[VDI]/|not done|Aconfig|hiddenapi' } | Select-Object -Last 120 | ForEach-Object { $_.Substring(0, [Math]::Min(240, $_.Length)) }
   } }

@@ -25,11 +25,7 @@ New-Item -ItemType Directory -Force "$Root/data/system/permissions" | Out-Null
 'microphone=true', 'notifications=true', 'camera=true' | Out-File "$Root/data/system/permissions/org.example.checks"
 $voice = [IO.MemoryStream]::new(); foreach ($i in 0..15999) { $voice.Write([BitConverter]::GetBytes([float](0.3 * [Math]::Sin($i * [Math]::PI / 8))), 0, 4) }
 [IO.File]::WriteAllBytes("$Root/data/system/microphone.raw", $voice.ToArray())
-# What the camera sees: red and green above, blue and white below.
-$film = [IO.File]::Create("$Root/data/system/camera.raw"); $film.Write([Text.Encoding]::ASCII.GetBytes("NV12 640 480`n"))
-foreach ($half in (76, 150), (29, 255)) { $row = [byte[]](@($half[0]) * 320 + @($half[1]) * 320); foreach ($i in 1..240) { $film.Write($row) } }
-foreach ($half in ((85, 255), (44, 21)), ((255, 107), (128, 128))) { $row = [byte[]]($half[0] * 160 + $half[1] * 160); foreach ($i in 1..120) { $film.Write($row) } }
-$film.Close()
+. "$PSScriptRoot/camera_film.ps1"; New-CameraFilm "$Root/data/system/camera.raw"
 $info.Environment['ANDROID_RUN_CAMERA'] = if ($env:ANDROID_RUN_CAMERA) { $env:ANDROID_RUN_CAMERA } else { "$Root/data/system/camera.raw" }
 $process = [Diagnostics.Process]::Start($info)
 $stdout = $process.StandardOutput.ReadToEndAsync(); $stderr = $process.StandardError.ReadToEndAsync()
