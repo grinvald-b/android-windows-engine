@@ -29,7 +29,7 @@ import java.util.Set;
  */
 final class Services {
     /** Services that are better missing: code that asks for them can do without. */
-    private static final Set<String> sMissing = Set.of("content_capture", "autofill",
+    private static final Set<String> sMissing = Set.of("content_capture", "autofill", "graphicsstats",
             "game", "credential", "search_ui", "app_prediction", "ambient_context");
     private static final Map<String, List<Object>> sWork = new HashMap<>();
     private static final Map<String, IBinder> sBinders = new HashMap<>();
