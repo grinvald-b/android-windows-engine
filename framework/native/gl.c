@@ -202,6 +202,7 @@ struct Surface {
 };
 static __thread struct Surface *t_draw, *t_read;
 static __thread EGLContext t_context;
+static __thread unsigned t_group;  // of that context: the same number is another texture for contexts that share nothing
 static __thread int t_old;  // it is one of OpenGL ES 1, which has no separate framebuffer for reading
 
 static EGLSurface HostSurface(const struct Surface* s) { return s ? s->host : EGL_NO_SURFACE; }
@@ -594,6 +595,47 @@ EXPORT EGLBoolean eglGetConfigAttrib(EGLDisplay d, EGLConfig config, EGLint what
 }
 
 // ---------------------------------------------------------------- contexts
+struct Member {
+  struct Member* next;
+  EGLContext context;
+  unsigned group;
+};
+static struct Member* g_members;
+static pthread_mutex_t g_members_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static unsigned GroupOf(EGLContext c) {
+  unsigned group = 0;
+  pthread_mutex_lock(&g_members_lock);
+  for (struct Member* m = g_members; m && !group; m = m->next) {
+    if (m->context == c) group = m->group;
+  }
+  pthread_mutex_unlock(&g_members_lock);
+  return group;
+}
+static void Leave(EGLContext c) {
+  pthread_mutex_lock(&g_members_lock);
+  for (struct Member** at = &g_members; *at;) {
+    struct Member* m = *at;
+    if (m->context == c) {
+      *at = m->next;
+      free(m);
+    } else {
+      at = &m->next;
+    }
+  }
+  pthread_mutex_unlock(&g_members_lock);
+}
+static void Join(EGLContext c, EGLContext share) {
+  static unsigned last;
+  const unsigned with = share ? GroupOf(share) : 0;
+  struct Member* m = malloc(sizeof *m);
+  Leave(c);  // (the number of one that was destroyed)
+  pthread_mutex_lock(&g_members_lock);
+  *m = (struct Member){g_members, c, with ? with : ++last};
+  g_members = m;
+  pthread_mutex_unlock(&g_members_lock);
+}
+
 EXPORT EGLContext eglCreateContext(EGLDisplay d, EGLConfig config, EGLContext share, const EGLint* wanted) {
   EGLint keep[9] = {EGL_CONTEXT_CLIENT_VERSION, 1, EGL_CONTEXT_MINOR_VERSION_KHR, 0, EGL_NONE};
   int n = 4;
@@ -611,9 +653,14 @@ EXPORT EGLContext eglCreateContext(EGLDisplay d, EGLConfig config, EGLContext sh
   if (two) keep[1] = 3;  // it can do all of 2, and pictures need it
   EGLContext c = egl.eglCreateContext(g_display, config, share, keep);
   if (!c) LOGE("no context for OpenGL ES %d.%d: %x", two ? 2 : keep[1], keep[3], t_error = egl.eglGetError());
+  if (c) Join(c, share);
   return c;
 }
-EXPORT EGLBoolean eglDestroyContext(EGLDisplay d, EGLContext c) { return egl.eglDestroyContext(g_display, c); }
+EXPORT EGLBoolean eglDestroyContext(EGLDisplay d, EGLContext c) {
+  const EGLBoolean done = egl.eglDestroyContext(g_display, c);
+  if (done) Leave(c);
+  return done;
+}
 EXPORT EGLBoolean eglQueryContext(EGLDisplay d, EGLContext c, EGLint what, EGLint* value) {
   return egl.eglQueryContext(g_display, c, what, value);
 }
@@ -628,6 +675,7 @@ EXPORT EGLBoolean eglMakeCurrent(EGLDisplay d, EGLSurface draw, EGLSurface read,
   if (c != t_context) {
     EGLint version = 0;
     t_old = c && egl.eglQueryContext(g_display, c, EGL_CONTEXT_CLIENT_VERSION, &version) && version == 1;
+    t_group = c ? GroupOf(c) : 0;
   }
   t_context = c;
   return EGL_TRUE;
@@ -704,7 +752,7 @@ struct Image {
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct Copy* g_copies;
 static atomic_int g_count;
-static struct { GLuint texture; struct Copy* copy; } g_bound[256];  // which textures of programs are buffers
+static struct { GLuint texture; unsigned group; struct Copy* copy; } g_bound[1024];  // which textures of programs are buffers
 static int g_next_bound;
 
 static int Clamp(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
@@ -846,7 +894,7 @@ static void Drop(struct Copy* c) {
       break;
     }
   }
-  for (size_t i = 0; i < 256; i++) {
+  for (size_t i = 0; i < 1024; i++) {
     if (g_bound[i].copy == c) g_bound[i].copy = NULL;
   }
   Helper();
@@ -912,10 +960,13 @@ EXPORT void glEGLImageTargetTexture2DOES(GLenum target, GLeglImageOES which) {
   if (image && image->copy) {
     GLint texture = 0;
     host.glGetIntegerv(target == GL_TEXTURE_EXTERNAL_OES ? GL_TEXTURE_BINDING_EXTERNAL_OES : GL_TEXTURE_BINDING_2D, &texture);
-    int at = 0;
-    while (at < 256 && g_bound[at].texture != (GLuint)texture) at++;
-    if (at == 256) at = g_next_bound++ % 256;
+    int at = 0, free_one = -1;
+    for (; at < 1024 && !(g_bound[at].texture == (GLuint)texture && g_bound[at].group == t_group); at++) {
+      if (free_one < 0 && !g_bound[at].copy) free_one = at;
+    }
+    if (at == 1024) at = free_one >= 0 ? free_one : g_next_bound++ % 1024;
     g_bound[at].texture = texture;
+    g_bound[at].group = t_group;
     g_bound[at].copy = image->copy;
   }
   pthread_mutex_unlock(&g_lock);
@@ -936,8 +987,8 @@ EXPORT void glEGLImageTargetTextureStorageEXT(GLuint texture, GLeglImageOES imag
 // The card writes into a buffer through the texture that is its image.
 static void Wrote(GLuint texture, int target) {
   pthread_mutex_lock(&g_lock);
-  for (int i = 0; i < 256; i++) {
-    if (g_bound[i].copy && g_bound[i].texture == texture) {
+  for (int i = 0; i < 1024; i++) {
+    if (g_bound[i].copy && g_bound[i].texture == texture && g_bound[i].group == t_group) {
       g_bound[i].copy->dirty = 1;
       g_bound[i].copy->target |= target;
     }
@@ -967,8 +1018,8 @@ EXPORT void glTexImage2D(GLenum target, GLint level, GLint inside, GLsizei width
     GLint texture = 0;
     host.glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
     pthread_mutex_lock(&g_lock);
-    for (int i = 0; i < 256; i++) {
-      if (texture && g_bound[i].texture == (GLuint)texture) g_bound[i].copy = NULL;
+    for (int i = 0; i < 1024; i++) {
+      if (texture && g_bound[i].texture == (GLuint)texture && g_bound[i].group == t_group) g_bound[i].copy = NULL;
     }
     pthread_mutex_unlock(&g_lock);
   }
