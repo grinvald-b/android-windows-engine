@@ -131,6 +131,6 @@ STATUS: BAND-AID DETECTED
 
 **QA Verification (GPT):**
 - **Diff Check:** טרם הוצג תיקון.
-- **Result:** [הרצה חוזרת עצמאית](https://github.com/grinvald-b/android-windows-engine/actions/runs/51334767285/job/158597571181) הופעלה באותה גרסה. ממתין לתוצאה.
+- **Result:** [הרצה חוזרת עצמאית](https://github.com/grinvald-b/android-windows-engine/actions/runs/51334767285/job/158597571181) באותה גרסה בוטלה ללא תוצאה.
 
 ---
