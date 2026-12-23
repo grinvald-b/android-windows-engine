@@ -3,18 +3,22 @@
 package engine;
 
 import android.net.ConnectivityManager;
+import android.net.IpPrefix;
 import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkInfo;
 import android.net.NetworkRequest;
+import android.net.RouteInfo;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.os.Message;
 import android.os.Messenger;
 
 import java.net.InetAddress;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -38,6 +42,7 @@ final class Connection {
     private boolean mOnline, mWatching;
     private long mAsked = -PAUSE;
     private java.net.InterfaceAddress mAddress;
+    private volatile String[] mAround = {};
 
     Connection() {
         sThis = this;
@@ -68,15 +73,26 @@ final class Connection {
     /** Whether Windows knows a way to the internet.  Nothing is sent for this. */
     private boolean look() {
         // (Not with a socket of this process: the app may be one without the internet.)
-        String own = Shell.address();
+        String[] own = Shell.network();
         if (own == null) return false;
         try {
-            mAddress = find(android.net.InetAddresses.parseNumericAddress(own));
+            mAddress = find(android.net.InetAddresses.parseNumericAddress(own[0]));
         } catch (java.net.SocketException e) {
-            System.err.println("engine: nothing about the network of " + own + ": " + e);
+            System.err.println("engine: nothing about the network of " + own[0] + ": " + e);
             mAddress = null;
         }
+        mAround = own;
         return true;
+    }
+
+    /** The routers ("via") of the network, its servers for names ("dns"), or the one that gave the address ("dhcp"). */
+    static List<InetAddress> around(String what) {
+        List<InetAddress> out = new ArrayList<>();
+        if (!sThis.online()) return out;
+        for (String line : sThis.mAround) {
+            if (line.startsWith(what + " ")) out.add(android.net.InetAddresses.parseNumericAddress(line.substring(what.length() + 1)));
+        }
+        return out;
     }
 
     private synchronized boolean online() {
@@ -109,7 +125,14 @@ final class Connection {
         LinkProperties out = new LinkProperties();
         out.setInterfaceName("wlan0");
         java.net.InterfaceAddress own = address();
-        if (own != null) out.addLinkAddress(new android.net.LinkAddress(own.getAddress(), own.getNetworkPrefixLength()));
+        if (own != null) {
+            out.addLinkAddress(new android.net.LinkAddress(own.getAddress(), own.getNetworkPrefixLength()));
+            out.addRoute(new RouteInfo(new IpPrefix(own.getAddress(), own.getNetworkPrefixLength()), null, "wlan0", RouteInfo.RTN_UNICAST));
+        }
+        for (InetAddress router : around("via")) out.addRoute(new RouteInfo((IpPrefix) null, router, "wlan0", RouteInfo.RTN_UNICAST));
+        // (A server on this computer itself, as filters have, is not one for apps: in a box they do not reach it.
+        // Android's own way to names goes through Windows, and so through that one.)
+        for (InetAddress server : around("dns")) if (!server.isLoopbackAddress()) out.addDnsServer(server);
         return out;
     }
 

@@ -66,14 +66,17 @@ final class Shell {
         }
     }
 
-    /** The address of this computer on its way to the internet, or null if there is no way. */
-    static String address() {
+    /**
+     * The address of this computer on its way to the internet, or null if there is no way.  What else Windows knows
+     * of that network follows: "via" and a router, "dns" and a server for names, "dhcp" and who gave the address.
+     */
+    static String[] network() {
         try {
             FileDescriptor shell = Os.open("/dev/engine/shell", OsConstants.O_RDWR, 0);
             try {
-                byte[] bytes = "address".getBytes(StandardCharsets.UTF_8), answer = new byte[64];
+                byte[] bytes = "address".getBytes(StandardCharsets.UTF_8), answer = new byte[4096];
                 Os.write(shell, bytes, 0, bytes.length);
-                return new String(answer, 0, Os.read(shell, answer, 0, answer.length), StandardCharsets.UTF_8);
+                return new String(answer, 0, Os.read(shell, answer, 0, answer.length), StandardCharsets.UTF_8).split("\n");
             } finally {
                 Os.close(shell);
             }

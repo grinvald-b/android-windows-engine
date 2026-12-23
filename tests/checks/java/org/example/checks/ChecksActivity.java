@@ -1041,7 +1041,12 @@ public final class ChecksActivity extends Activity {
         must(wifi.isWifiEnabled() && wifi.getConnectionInfo() != null && wifi.getDhcpInfo() != null, "nothing about Wi-Fi");
         android.net.ConnectivityManager networks = getSystemService(android.net.ConnectivityManager.class);
         if (networks.getActiveNetwork() != null) {
-            must(!networks.getLinkProperties(networks.getActiveNetwork()).getLinkAddresses().isEmpty(), "no own address");
+            android.net.LinkProperties link = networks.getLinkProperties(networks.getActiveNetwork());
+            must(!link.getLinkAddresses().isEmpty(), "no own address");
+            must(!link.getDnsServers().isEmpty(), "no server for names");
+            must(link.getRoutes().stream().anyMatch(one -> one.isDefaultRoute() && one.getGateway() != null), "no router: " + link);
+            android.net.DhcpInfo given = wifi.getDhcpInfo();
+            must(given.gateway != 0 && given.dns1 != 0 && given.netmask != 0, "not all about the network: " + given);
         }
         String number = android.provider.Settings.Secure.getString(getContentResolver(), android.provider.Settings.Secure.ANDROID_ID);
         must(number != null && number.matches("[0-9a-f]{16}"), "no number of the device: " + number);

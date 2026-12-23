@@ -143,7 +143,7 @@ $rows = foreach ($r in $results | Sort-Object App) {
     Write-Host "######## $($r.App) told an error"
     foreach ($run in $r.One, $r.Two) {
       "$($run.Said)" -split "`n" -match '^shows an error: ' | Select-Object -First 3 | Write-Host
-      "$($run.Log)" -split "`n" | Select-String -Pattern '(Exception|Error)\b.*' -Context 1, 12 | Select-Object -First 6 |
+      "$($run.Log)" -split "`n" -notmatch '^[IDV]/' | Select-String -Pattern '(Exception|Error)\b.*' -Context 1, 12 | Select-Object -First 6 |
         ForEach-Object { @($_.Context.PreContext) + $_.Line + $_.Context.PostContext | ForEach-Object { $_.Substring(0, [Math]::Min(240, $_.Length)) }; '...' } | Write-Host
     }
   }

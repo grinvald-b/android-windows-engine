@@ -1900,6 +1900,50 @@ int64_t AnswerSocket(File* file, Packet& question, Packet* answer) {
   return result;
 }
 
+namespace {
+// What the network with this address has besides: lines with the routers ("via"), the servers for names ("dns") and
+// the one that gave out the address ("dhcp").
+std::string Neighbors(const sockaddr_storage& own) {
+  std::string out;
+  ULONG size = 32768, error;
+  std::vector<uint64_t> data;
+  IP_ADAPTER_ADDRESSES* all;
+  do {
+    data.resize(size / 8 + 1);
+    all = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(data.data());
+    error = GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_FRIENDLY_NAME |
+                                                GAA_FLAG_INCLUDE_GATEWAYS, nullptr, all, &size);
+  } while (error == ERROR_BUFFER_OVERFLOW);
+  if (error != NO_ERROR) return out;
+  const auto bytes = [](const sockaddr* a) {
+    if (a->sa_family == AF_INET) return std::string(reinterpret_cast<const char*>(&reinterpret_cast<const sockaddr_in*>(a)->sin_addr), 4);
+    return std::string(reinterpret_cast<const char*>(&reinterpret_cast<const sockaddr_in6*>(a)->sin6_addr), 16);
+  };
+  const auto add = [&](const char* what, const SOCKET_ADDRESS& at) {
+    const sockaddr* a = at.lpSockaddr;
+    if (a == nullptr || (a->sa_family != AF_INET && a->sa_family != AF_INET6)) return;
+    if (a->sa_family == AF_INET6) {
+      // (Windows names three addresses that nobody has where it knows no server.)
+      const in6_addr& six = reinterpret_cast<const sockaddr_in6*>(a)->sin6_addr;
+      if (IN6_IS_ADDR_SITELOCAL(&six) || IN6_IS_ADDR_UNSPECIFIED(&six)) return;
+    }
+    char text[INET6_ADDRSTRLEN] = "";
+    if (inet_ntop(a->sa_family, bytes(a).data(), text, sizeof text)) out += std::string("\n") + what + " " + text;
+  };
+  const std::string mine = bytes(reinterpret_cast<const sockaddr*>(&own));
+  for (; all; all = all->Next) {
+    bool here = false;
+    for (IP_ADAPTER_UNICAST_ADDRESS* u = all->FirstUnicastAddress; u; u = u->Next) here |= bytes(u->Address.lpSockaddr) == mine;
+    if (!here) continue;
+    for (IP_ADAPTER_GATEWAY_ADDRESS* g = all->FirstGatewayAddress; g; g = g->Next) add("via", g->Address);
+    for (IP_ADAPTER_DNS_SERVER_ADDRESS* d = all->FirstDnsServerAddress; d; d = d->Next) add("dns", d->Address);
+    if (all->Flags & IP_ADAPTER_DHCP_ENABLED) add("dhcp", all->Dhcpv4Server);
+    break;
+  }
+  return out;
+}
+}  // namespace
+
 bool OwnAddress(std::string* out) {
   Start();
   for (const int family : {AF_INET, AF_INET6}) {
@@ -1933,7 +1977,7 @@ bool OwnAddress(std::string* out) {
       if (IN6_IS_ADDR_UNSPECIFIED(&a) || IN6_IS_ADDR_LOOPBACK(&a)) continue;
       inet_ntop(AF_INET6, &a, text, sizeof text);
     }
-    *out = text;
+    *out = text + Neighbors(own);
     return true;
   }
   return false;

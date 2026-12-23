@@ -537,7 +537,8 @@ int64_t WaitId(Thread* t, int kind, int pid, uint64_t info, int options);
 int64_t Kill(Thread* t, int pid, int signal);
 
 void AddWindowsRoots();  // roots.cc
-// The address of this computer on its way to the internet, as text.  Nothing is sent for it.  (net.cc)
+// The address of this computer on its way to the internet, as text.  Nothing is sent for it.  Lines with
+// what else is known of that network follow: "via" a router, "dns" a server for names, "dhcp" the one that gave the address.  (net.cc)
 bool OwnAddress(std::string* out);
 // The system calls about sockets (net.cc).
 int64_t SocketCall(int number, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f);

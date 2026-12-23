@@ -7,6 +7,7 @@ import android.net.wifi.SupplicantState;
 import android.net.wifi.WifiInfo;
 
 import java.net.Inet4Address;
+import java.net.InetAddress;
 import java.net.InterfaceAddress;
 
 /**
@@ -40,11 +41,25 @@ final class Wifi {
         DhcpInfo out = new DhcpInfo();
         InterfaceAddress own = Connection.address();
         if (own == null || !(own.getAddress() instanceof Inet4Address)) return out;
-        byte[] b = own.getAddress().getAddress();
-        out.ipAddress = b[0] & 255 | (b[1] & 255) << 8 | (b[2] & 255) << 16 | (b[3] & 255) << 24;
+        out.ipAddress = number(own.getAddress());
         int bits = own.getNetworkPrefixLength();
         out.netmask = bits <= 0 ? 0 : Integer.reverseBytes(-1 << 32 - Math.min(bits, 32));
+        out.gateway = first("via", 0);
+        out.dns1 = first("dns", 0);
+        out.dns2 = first("dns", 1);
+        out.serverAddress = first("dhcp", 0);
         return out;
+    }
+
+    private static int number(InetAddress address) {
+        byte[] b = address.getAddress();
+        return b[0] & 255 | (b[1] & 255) << 8 | (b[2] & 255) << 16 | (b[3] & 255) << 24;
+    }
+
+    /** One of those that there are, with four numbers: what this class has is only for them.  0 if there is none. */
+    private static int first(String what, int skip) {
+        for (InetAddress one : Connection.around(what)) if (one instanceof Inet4Address && !one.isLoopbackAddress() && skip-- == 0) return number(one);
+        return 0;
     }
 
     boolean is24GHzBandSupported() {
