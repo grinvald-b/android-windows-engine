@@ -145,7 +145,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [apps, phone, window, browser, install, home, more1, more2, more3, more4, more5, more6, chats, google, web, aot, stress, speed, apart]
+        what: [apps, phone, window, browser, install, home, more1, more2, more3, more4, more5, more6, chats, google, web, camera, aot, stress, speed, apart]
     env:
       MSYS_NO_PATHCONV: 1
       MSYS2_ARG_CONV_EXCL: '*'
@@ -177,10 +177,10 @@ jobs:
           enableCrossOsArchive: true
           fail-on-cache-miss: true
       - uses: actions/cache@v6
-        if: startsWith(matrix.what, 'more') || matrix.what == 'chats' || matrix.what == 'google'
+        if: startsWith(matrix.what, 'more') || matrix.what == 'chats' || matrix.what == 'google' || matrix.what == 'camera'
         with:
           path: more
-          key: windows-${{ matrix.what }}-${{ hashFiles('tests/more_apps.txt', 'tests/fetch_*.py') }}
+          key: windows-${{ matrix.what }}-${{ hashFiles(matrix.what == 'camera' && 'tests/camera_apps.txt' || 'tests/more_apps.txt', 'tests/fetch_*.py') }}
       - name: Test
         shell: pwsh
         env:
@@ -189,7 +189,7 @@ jobs:
         run: |
           $run = 'תיקייה שלי/android-run.exe', 'תיקייה שלי/root'; $bad = 0
           # As the setup leaves a phone: the framework compiled for this PC.
-          if ($env:WHAT -match 'phone|browser|home|more|chats|google|web|stress|speed') { ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 8; $bad += $LASTEXITCODE }
+          if ($env:WHAT -match 'phone|browser|home|more|chats|google|web|camera|stress|speed') { ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 8; $bad += $LASTEXITCODE }
           switch -Regex ($env:WHAT) {
             'apps' {
               ./tests/app.ps1 @run expected pictures; $bad += $LASTEXITCODE
@@ -207,7 +207,13 @@ jobs:
             }
             'stress' { ./tests/stress.ps1 @run; $bad += $LASTEXITCODE }
             'aot' { ./tests/aot.ps1 @run pictures/aot; $bad += $LASTEXITCODE }
-            'phone' { ./tests/show.ps1 @run pictures/checks 200 /data/checks.apk wait=100000 shot; $bad += $LASTEXITCODE }
+            'phone' {
+              ./tests/show.ps1 @run pictures/checks 200 /data/checks.apk wait=100000 shot; $bad += $LASTEXITCODE
+              # Now the film that it made of the camera is the camera, read as Windows reads a real one.
+              Copy-Item "$($run[1])/data/user/0/org.example.checks/cache/camera.mp4" camera.mp4
+              $env:ANDROID_RUN_CAMERA = "$PWD/camera.mp4"
+              ./tests/show.ps1 @run pictures/film 100 '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=camera,front%20camera,old%20camera;end' /data/checks.apk wait=40000; $bad += $LASTEXITCODE
+            }
             'window' {
               foreach ($size in (1920, 1080), (1024, 768)) {
                 Set-DisplayResolution -Width $size[0] -Height $size[1] -Force | Out-Null
@@ -238,6 +244,15 @@ jobs:
               'com.google.android.gms wait=1 shot', 'com.android.vending wait=1 known=no.screen.to.open', 'org.example.checks intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=files;end wait=1' | Out-File first.txt
               ./tests/more.ps1 @run first.txt more pictures/google; $bad += $LASTEXITCODE
               ./tests/more.ps1 @run tests/google.txt more pictures/google -Lines 90 -Together 1; $bad += $LASTEXITCODE
+            }
+            'camera' {
+              if (-not (Test-Path more)) { python tests/fetch_apps.py tests/camera_apps.txt more }
+              python -m pip install --quiet segno==1.6.6; python tests/make_camera.py camera.raw engine-sees-this
+              $env:ANDROID_RUN_CAMERA = "$PWD/camera.raw"
+              # (The question whether an app may use the camera is in the test "home".)
+              New-Item -ItemType Directory -Force "$($run[1])/data/system/permissions" | Out-Null
+              Get-Content tests/camera_apps.txt | Where-Object { $_.Trim() } | ForEach-Object { 'camera=true', 'microphone=true' | Out-File "$($run[1])/data/system/permissions/$(($_ -split ' ')[0])" }
+              ./tests/more.ps1 @run tests/camera_apps.txt more pictures/camera -Lines 120; $bad += $LASTEXITCODE
             }
             'web' { ./tests/more.ps1 @run tests/web.txt more pictures/web -Together 1; $bad += $LASTEXITCODE }
             'more|chats' {

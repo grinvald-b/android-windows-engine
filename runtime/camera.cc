@@ -18,7 +18,8 @@
 // whether the person let the app use the camera.
 //
 // ANDROID_RUN_CAMERA names a file that takes the place of the cameras, for tests:
-// a line "NV12 640 480" and then pictures, which are shown over and over.
+// a line "NV12 640 480" and then pictures, which are shown over and over.  A film
+// (.mp4) goes the way of a real camera instead: Media Foundation reads and unpacks it.
 #include "engine.h"
 
 #include <cfgmgr32.h>
@@ -50,6 +51,7 @@ struct MediaFoundation {
   decltype(&MFCreateMediaType) type = nullptr;
   decltype(&MFEnumDeviceSources) devices = nullptr;
   decltype(&MFCreateSourceReaderFromMediaSource) reader = nullptr;
+  decltype(&MFCreateSourceReaderFromURL) film = nullptr;
   bool good = false;
 };
 
@@ -69,6 +71,7 @@ const MediaFoundation& Media() {
     m.good = find(L"mfplat.dll", "MFStartup", &m.start) && find(L"mfplat.dll", "MFCreateAttributes", &m.attributes) &&
              find(L"mfplat.dll", "MFCreateMediaType", &m.type) && find(L"mf.dll", "MFEnumDeviceSources", &m.devices) &&
              find(L"mfreadwrite.dll", "MFCreateSourceReaderFromMediaSource", &m.reader) &&
+             find(L"mfreadwrite.dll", "MFCreateSourceReaderFromURL", &m.film) &&
              SUCCEEDED(m.start(MF_VERSION, MFSTARTUP_LITE));
     if (!m.good) Log("no cameras: this Windows has no Media Foundation");
     return m;
@@ -90,6 +93,7 @@ struct Kind {  // of picture that a camera can make
 
 struct TestCamera {
   std::wstring path;
+  bool film = false;
   Size size = {};
   uint64_t start = 0;  // of the first picture
 };
@@ -101,6 +105,11 @@ const TestCamera& Test() {
     wchar_t path[MAX_PATH];
     const DWORD length = GetEnvironmentVariableW(L"ANDROID_RUN_CAMERA", path, MAX_PATH);
     if (length == 0 || length >= MAX_PATH) return t;
+    if (length > 4 && _wcsicmp(path + length - 4, L".mp4") == 0) {
+      t.path = path;
+      t.film = true;
+      return t;
+    }
     const HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
     char line[64] = {};
     DWORD got = 0;
@@ -182,14 +191,15 @@ std::vector<Kind> KindsOf(IMFSourceReader* reader) {
   return kinds;
 }
 
+// Without a device: of the film of a test.
 HRESULT OpenReader(IMFActivate* device, IMFMediaSource** source, IMFSourceReader** reader) {
-  HRESULT result = device->ActivateObject(__uuidof(IMFMediaSource), reinterpret_cast<void**>(source));
+  HRESULT result = device ? device->ActivateObject(__uuidof(IMFMediaSource), reinterpret_cast<void**>(source)) : S_OK;
   if (FAILED(result)) return result;
   IMFAttributes* how = nullptr;
   result = Media().attributes(&how, 1);
   // It unpacks and changes pictures to the kind that we ask for.
   if (SUCCEEDED(result)) result = how->SetUINT32(MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, TRUE);
-  if (SUCCEEDED(result)) result = Media().reader(*source, how, reader);
+  if (SUCCEEDED(result)) result = device ? Media().reader(*source, how, reader) : Media().film(Test().path.c_str(), how, reader);
   Release(&how);
   return result;
 }
@@ -201,6 +211,17 @@ void CloseReader(IMFMediaSource** source, IMFSourceReader** reader) {
 }
 
 std::string ListCameras() {
+  if (Test().film) {
+    if (!Media().good) return "";
+    IMFMediaSource* source = nullptr;
+    IMFSourceReader* reader = nullptr;
+    const HRESULT result = OpenReader(nullptr, &source, &reader);
+    std::string line;
+    if (FAILED(result)) Log("the film of the test: %08lx", static_cast<unsigned long>(result));
+    else for (const Kind& kind : KindsOf(reader)) line += std::to_string(kind.size.width) + "x" + std::to_string(kind.size.height) + " ";
+    CloseReader(&source, &reader);
+    return line.empty() ? "" : line + "\tTest film\n";
+  }
   if (!Test().path.empty()) {
     char line[64];
     snprintf(line, sizeof line, "%ux%u\tTest camera\n", Test().size.width, Test().size.height);
@@ -318,7 +339,7 @@ class Camera {
   Camera(std::shared_ptr<Shared> shared, uint32_t index) : shared_(std::move(shared)), index_(index) {}
 
   void Run() {
-    const int error = Boxed() ? Borrow() : Test().path.empty() ? Film() : Play();
+    const int error = Boxed() ? Borrow() : Test().path.empty() || Test().film ? Film() : Play();
     std::lock_guard<std::mutex> hold(shared_->lock);
     shared_->error = error;
     shared_->changed.notify_all();
@@ -387,6 +408,11 @@ class Camera {
   }
 
   int Film() {
+    if (Test().film) {
+      const HRESULT result = Media().good ? Film(nullptr) : E_NOTIMPL;
+      if (FAILED(result)) Log("the film stopped: %08lx", static_cast<unsigned long>(result));
+      return FAILED(result) ? ErrorOf(result) : 0;
+    }
     std::vector<IMFActivate*> devices = Devices();
     int error = kENODEV;
     if (index_ < devices.size()) {
@@ -408,10 +434,24 @@ class Camera {
     bool television = true;
     if (SUCCEEDED(result)) result = Look(reader, &size, &television);
     std::vector<uint8_t> fitted;
+    ULONGLONG start = GetTickCount64();
     while (SUCCEEDED(result)) {
       DWORD flags = 0;
+      LONGLONG at = 0;  // in 100 ns
       IMFSample* sample = nullptr;
-      result = reader->ReadSample(MF_SOURCE_READER_FIRST_VIDEO_STREAM, 0, nullptr, &flags, nullptr, &sample);
+      result = reader->ReadSample(MF_SOURCE_READER_FIRST_VIDEO_STREAM, 0, nullptr, &flags, &at, &sample);
+      if (SUCCEEDED(result) && !device) {  // a film does not wait for the time to pass, and begins again
+        const ULONGLONG due = start + at / 10000, now = GetTickCount64();
+        if (sample && due > now) Sleep(static_cast<DWORD>(std::min<ULONGLONG>(due - now, 1000)));
+        if (flags & MF_SOURCE_READERF_ENDOFSTREAM) {
+          Release(&sample);
+          PROPVARIANT first = {};
+          first.vt = VT_I8;
+          result = reader->SetCurrentPosition(GUID{}, first);
+          start = GetTickCount64();
+          continue;
+        }
+      }
       if (SUCCEEDED(result) && flags & MF_SOURCE_READERF_ENDOFSTREAM) result = MF_E_VIDEO_RECORDING_DEVICE_INVALIDATED;  // it is not there any more
       if (SUCCEEDED(result) && flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED) result = Look(reader, &size, &television);
       bool on = true;

@@ -1,0 +1,4 @@
+de.markusfisch.android.binaryeye wait=9000 shot texts said=engine-sees-this
+com.secuso.privacyFriendlyCodeScanner wait=9000 shot texts tap=200,640 wait=6000 shot texts explore=10
+net.sourceforge.opencamera wait=6000 shot texts wait=2000 shot explore=15 changes=1,2
+org.fossify.camera wait=6000 shot texts wait=2000 shot explore=15 changes=1,2
