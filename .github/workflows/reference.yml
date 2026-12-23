@@ -1,0 +1,20 @@
+name: reference
+# The same checks in Google's own emulator with the same image of Android: what they
+# say there is what a phone does, and what the engine is compared with.
+on:
+  push:
+    paths: ['.github/workflows/reference.yml', 'tests/reference.sh']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reference-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Checks
+        run: bash tests/reference.sh

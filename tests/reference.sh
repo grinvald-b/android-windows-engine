@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Copyright 2026 The android-windows-engine authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# tests/checks in Google's emulator, on a screen like the engine's window.
+set -euo pipefail
+pkg="system-images;android-37.0;default;x86_64"
+"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" emulator platform-tools "$pkg" < /dev/null > sdk.log 2>&1 || { tail -5 sdk.log; exit 1; }
+PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules > /dev/null
+sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; sleep 1; ls -l /dev/kvm
+echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n reference -k "$pkg" > /dev/null
+avd=$(find ~/.android/avd ~/.config/.android/avd -maxdepth 2 -name config.ini 2> /dev/null | head -1)
+sed -i '/^hw.lcd\|^hw.ramSize\|^disk.dataPartition/d' "$avd"
+printf 'hw.lcd.width=400\nhw.lcd.height=720\nhw.lcd.density=160\nhw.ramSize=4096\ndisk.dataPartition.size=4G\n' >> "$avd"
+emulator -avd reference -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+timeout 600 adb wait-for-device
+for _ in $(seq 120); do [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && break; sleep 5; done
+[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || { tail -20 emulator.log; echo "it did not start"; exit 1; }
+adb shell 'getprop ro.build.fingerprint; wm size; wm density; dumpsys webviewupdate | grep -m1 "Current WebView"'
+bash tests/app/build.sh hello.apk; bash tests/app/build.sh checks.apk tests/checks
+adb push hello.apk /sdcard/Download/hello.apk > /dev/null
+adb install -g checks.apk
+run() {  # <seconds> [names]
+  adb logcat -c; adb shell am force-stop org.example.checks
+  adb shell "am start -n org.example.checks/.ChecksActivity ${2:+--es only '$2'}" > /dev/null
+  for _ in $(seq $(($1 / 3))); do sleep 3; adb logcat -d -s System.out | grep -q "CHECKS " && break; done
+  adb logcat -d -s System.out:I AndroidRuntime:E chromium:E | sed 's/^.*\(System.out\|AndroidRuntime\|chromium\): //' | cut -c1-600
+}
+echo "######## pages"; run 180 "web page,web layers,web drawings,android itself"
+echo "######## all"; run 600
