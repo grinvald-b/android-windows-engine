@@ -308,6 +308,7 @@ FileRef NewClipboard();
 FileRef NewGl();       // gl.cc: null if there is none
 FileRef NewSound();    // sound.cc: null if there is no loudspeaker
 FileRef NewMicrophone(const std::string& name);  // "16000-1": rate and channels; null if there is none
+FileRef NewCamera(const std::string& name);  // camera.cc: "s" is their list, "-0-640x480" the pictures of the first
 bool HasGl();
 std::string GlName(uint64_t address);             // the function of OpenGL ES that this may be in
 // shell.cc
@@ -352,7 +353,7 @@ uint64_t Nanoseconds(int clock);
 
 enum {
   kEPERM = 1, kENOENT = 2, kESRCH = 3, kEINTR = 4, kEIO = 5, kEBADF = 9, kEAGAIN = 11,
-  kENOMEM = 12, kEACCES = 13, kEFAULT = 14, kEEXIST = 17, kENOTDIR = 20, kEISDIR = 21,
+  kENOMEM = 12, kEACCES = 13, kEFAULT = 14, kEBUSY = 16, kEEXIST = 17, kENODEV = 19, kENOTDIR = 20, kEISDIR = 21,
   kEINVAL = 22, kENODATA = 61, kEOPNOTSUPP = 95, kEMFILE = 24, kENOTTY = 25, kENOSPC = 28, kESPIPE = 29, kEROFS = 30, kEPIPE = 32,
   kERANGE = 34, kENAMETOOLONG = 36, kENOSYS = 38, kENOTEMPTY = 39, kELOOP = 40,
   kEAFNOSUPPORT = 97, kENOTSOCK = 88, kETIMEDOUT = 110,
