@@ -135,6 +135,7 @@
 - **Fix Strategy 2 (Claude):** כל `0f 05` נבדק לעצמו ולא לפי קריאה רציפה: האם הוא בתוך מספר של 8 בתים ב־`mov`, האם הוא בתוך מאגר כתובות מיושר, והאם דרך אמיתית שמגיעה אליו קבעה את rax. לפני הרצה ב־Windows אותו קוד ייבדק ב־Linux על מיליוני פונקציות אקראיות (`tests/made_test.cc`), עם ספירה של שני סוגי הטעויות. אם גם זה נכשל, הפריט עובר ל־NEEDS_ARCH_REVIEW.
 
 - **QA Verification (GPT):** ב־7a7be9e אחרי שינוי זיהוי ההוראות ב־a1b8319, [Firefox](https://github.com/grinvald-b/android-windows-engine/actions/runs/51448846670/job/158987201574) עבר בפתיחה הראשונה וקרס בשנייה עם exit 11. [Fennec](https://github.com/grinvald-b/android-windows-engine/actions/runs/51448846670/job/158987201543) קרס בראשונה עם exit 139 ועבר בשנייה. בשניהם Gecko signal 11 ו־rip ללא מודול מזוהה. לא הוכח שמדובר באותה סיבת שורש. יש לבדוק את שתי הפתיחות.
+- **QA Verification (GPT):** ב־[8e945fa, runtime/android](https://github.com/grinvald-b/android-windows-engine/actions/runs/51454733851/job/159004790675) בדיקת `tests/made_test.cc` של אסטרטגיה 2 נכשלה ב־1/1 הרצות. `made code: 3558721 functions with 371205 system calls: 0 missed, 5 wrong`. זיהוי שגוי ראשון `wrong at 76a8, in 6` ברצף `90 38 0f 05 00 00 00 00 [0f 05 8b ae b1 4a 00 00`. ב־diff חלון הסריקה ב־runtime ובבדיקה גדל ל־256 בתים. יש לשחזר במבחן המחולל ולדרוש אפס זיהויים שגויים ואפס החמצות. משימת Windows של runtime דולגה. הקשר לקריסת Gecko טרם אומת.
 
 ### [QA-040] אין אפקטי קול: אקולייזר ומד־קול נכשלים
 - **Status:** `OPEN`
