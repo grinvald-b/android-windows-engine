@@ -201,7 +201,10 @@ jobs:
               $said; "$(if ($told) { 'PASS' } else { 'FAIL'; $bad++ })  the test tells what is missing"
             }
             'speed' { ./tests/speed.ps1 @run apps pictures/speed; $bad += $LASTEXITCODE }
-            'apart' { ./tests/apart.ps1 @run "$($run[1])/data/apart.apk"; $bad += $LASTEXITCODE }
+            'apart' {
+              ./tests/apart.ps1 @run "$($run[1])/data/apart.apk"; $bad += $LASTEXITCODE
+              ./tests/box.ps1 @run "$($run[1])/data/apart.apk" pictures/box; $bad += $LASTEXITCODE
+            }
             'stress' { ./tests/stress.ps1 @run; $bad += $LASTEXITCODE }
             'aot' { ./tests/aot.ps1 @run pictures/aot; $bad += $LASTEXITCODE }
             'phone' { ./tests/show.ps1 @run pictures/checks 200 /data/checks.apk wait=100000 shot; $bad += $LASTEXITCODE }

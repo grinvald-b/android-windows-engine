@@ -65,7 +65,8 @@ try {
     Check 'its window has its name' ([W]::Title($a) -match 'Checks') ([W]::Title($a))
     [void][W]::SetForegroundWindow($w); Start-Sleep -Milliseconds 700
     Click $w ([int]($width * 0.862)) ([int]($height * 0.374)); Start-Sleep -Seconds 3
-    Check 'the second time the same window comes' ((Get-Others).Count -eq 1 -and [W]::GetForegroundWindow() -eq $a) "$((Get-Others).Count) apps"
+    $open = @(Get-Others | Where-Object { Get-Window $_.Id })  # (an app is two processes: box.cc)
+    Check 'the second time the same window comes' ($open.Count -eq 1 -and [W]::GetForegroundWindow() -eq $a) "$($open.Count) apps"
     [void][W]::PostMessage($a, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
     Check 'closing the app ends it' ([bool](Wait-For 15 { (Get-Others).Count -eq 0 }))
     Check 'and the home screen stays' (-not $phone.HasExited)
