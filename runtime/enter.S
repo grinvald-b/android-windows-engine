@@ -118,6 +118,7 @@ HostGate:
         movaps  %xmm1, 0xC0(%rsp)
         movaps  %xmm2, 0xD0(%rsp)
         movaps  %xmm3, 0xE0(%rsp)
+        movq    %r11, %rcx
         callq   GateEnter
         movq    0x80(%rsp), %rcx
         movq    0x88(%rsp), %rdx

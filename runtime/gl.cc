@@ -57,6 +57,7 @@ struct Leaving {
   ~Leaving();
 };
 thread_local Leaving t_leaving;
+thread_local uint64_t t_function;  // that this thread called last
 
 bool InUse(void* object) {
   for (const auto& [thread, c] : g_current) {
@@ -352,8 +353,9 @@ class Gl : public File {
 }  // namespace
 
 // Before and after each call of ANGLE (enter.S).
-extern "C" void GateEnter() {
+extern "C" void GateEnter(uint64_t function) {
   ComesIn(CurrentThread());
+  t_function = function;
   const int64_t second = g_second;
   const DWORD me = GetCurrentThreadId();
   for (int turns = 0;; turns++) {
@@ -391,6 +393,8 @@ extern "C" void GateLeave() {
 }
 
 bool HasGl() { return g_gles != nullptr; }
+
+std::string GlCalled() { return t_function ? GlName(t_function) : ""; }
 
 std::string GlName(uint64_t address) {
   if (!TryAcquireSRWLockShared(&g_names_lock)) return "";

@@ -331,6 +331,20 @@ LONG WINAPI Unhandled(EXCEPTION_POINTERS* e) {
   Log("error %lx outside the program, thread %lu, address %llx", x->ExceptionCode, GetCurrentThreadId(),
       x->NumberParameters > 1 ? x->ExceptionInformation[1] : 0);
   CONTEXT c = *e->ContextRecord;
+  uint8_t code[16] = {};
+  SIZE_T had = 0;
+  std::string bytes;
+  ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(c.Rip), code, sizeof code, &had);
+  for (size_t i = 0; i < had; i++) {
+    char two[4];
+    snprintf(two, sizeof two, " %02x", code[i]);
+    bytes += two;
+  }
+  Log("  in %s, code%s", GlCalled().c_str(), bytes.c_str());
+  Log("  rax %llx rbx %llx rcx %llx rdx %llx rsi %llx rdi %llx rbp %llx rsp %llx", c.Rax, c.Rbx, c.Rcx, c.Rdx, c.Rsi,
+      c.Rdi, c.Rbp, c.Rsp);
+  Log("  r8 %llx r9 %llx r10 %llx r11 %llx r12 %llx r13 %llx r14 %llx r15 %llx", c.R8, c.R9, c.R10, c.R11, c.R12, c.R13,
+      c.R14, c.R15);
   for (int i = 0; i < 32 && c.Rip != 0; i++) {
     HMODULE module = nullptr;
     wchar_t name[MAX_PATH] = L"?";

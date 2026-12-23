@@ -320,6 +320,7 @@ std::string CameraLines(const std::string& name);
 void LendCamera(const std::string& name, HANDLE connection);
 void LendMicrophone(const std::string& name, HANDLE connection);
 bool HasGl();
+std::string GlCalled();                         // the one that this thread called last
 std::string GlName(uint64_t address);             // the function of OpenGL ES that this may be in
 // box.cc: each app in an AppContainer of Windows, and a process outside that helps it
 // The process outside comes back only when the box has ended, with true and its exit code.
