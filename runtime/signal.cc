@@ -157,6 +157,10 @@ void Deliver(Thread* t, int signal, const uint8_t* info, uint64_t trap, uint64_t
     a = g_actions[signal];
     if (a.flags & kSaResetHand) g_actions[signal].handler = 0;
   }
+  if (signal == kSigKill && t->fault == 0) {  // Process.killProcess(Process.myPid()), with which many games end
+    Log("the app ended itself");
+    ExitAll(128 + kSigKill);
+  }
   if (g_verbose) Dump(t, signal, address);
   if (forced && (a.handler == 1 || (t->signal_mask & Bit(signal)))) a.handler = 0;
   if (a.handler == 1 || (a.handler == 0 && IgnoredByDefault(signal))) return;
