@@ -64,12 +64,7 @@
   F(EGLBoolean, eglWaitClient, (void))                                                           \
   F(EGLint, eglGetError, (void))                                                                 \
   F(EGLImageKHR, eglCreateImageKHR, (EGLDisplay, EGLContext, EGLenum, EGLClientBuffer, const EGLint*)) \
-  F(EGLBoolean, eglDestroyImageKHR, (EGLDisplay, EGLImageKHR))                                   \
-  F(EGLSyncKHR, eglCreateSyncKHR, (EGLDisplay, EGLenum, const EGLint*))                          \
-  F(EGLBoolean, eglDestroySyncKHR, (EGLDisplay, EGLSyncKHR))                                     \
-  F(EGLint, eglClientWaitSyncKHR, (EGLDisplay, EGLSyncKHR, EGLint, EGLTimeKHR))                  \
-  F(EGLint, eglWaitSyncKHR, (EGLDisplay, EGLSyncKHR, EGLint))                                    \
-  F(EGLBoolean, eglGetSyncAttribKHR, (EGLDisplay, EGLSyncKHR, EGLint, EGLint*))
+  F(EGLBoolean, eglDestroyImageKHR, (EGLDisplay, EGLImageKHR))
 #define FIELD(result, name, parameters) result(HOST* name) parameters;
 static struct { EGL_FUNCTIONS(FIELD) } egl;
 
@@ -525,10 +520,10 @@ EXPORT const char* eglQueryString(EGLDisplay d, EGLint name) {
   if (!Display()) return Fail(EGL_NOT_INITIALIZED), NULL;
   if (!*list) {
     static const char* const kSame[] = {"EGL_KHR_gl_texture_2D_image", "EGL_KHR_gl_texture_cubemap_image",
-        "EGL_KHR_gl_renderbuffer_image", "EGL_KHR_fence_sync", "EGL_KHR_wait_sync", "EGL_KHR_surfaceless_context",
+        "EGL_KHR_gl_renderbuffer_image", "EGL_KHR_surfaceless_context",
         "EGL_KHR_create_context", "EGL_EXT_create_context_robustness", "EGL_KHR_no_config_context", "EGL_KHR_get_all_proc_addresses", "EGL_KHR_image_base"};
     char all[2048] = "EGL_KHR_image EGL_ANDROID_image_native_buffer EGL_ANDROID_recordable EGL_ANDROID_framebuffer_target "
-                     "EGL_EXT_buffer_age EGL_KHR_partial_update EGL_KHR_swap_buffers_with_damage ";
+                     "EGL_EXT_buffer_age EGL_KHR_partial_update EGL_KHR_swap_buffers_with_damage EGL_KHR_fence_sync EGL_KHR_wait_sync ";
     const char* theirs = egl.eglQueryString(g_display, EGL_EXTENSIONS);
     for (size_t i = 0; i < sizeof kSame / sizeof *kSame; i++) {
       if (theirs && strstr(theirs, kSame[i])) strcat(strcat(all, kSame[i]), " ");
@@ -704,10 +699,6 @@ EXPORT EGLSurface eglCreatePbufferFromClientBuffer(EGLDisplay d, EGLenum t, EGLC
   return Fail(EGL_BAD_PARAMETER), EGL_NO_SURFACE;
 }
 
-EXPORT EGLSyncKHR eglCreateSyncKHR(EGLDisplay d, EGLenum type, const EGLint* a) {
-  return egl.eglCreateSyncKHR(g_display, type, a);
-}
-EXPORT EGLBoolean eglDestroySyncKHR(EGLDisplay d, EGLSyncKHR s) { return egl.eglDestroySyncKHR(g_display, s); }
 // While one thread waits inside of ANGLE nobody else could draw (runtime/gl.cc), so it asks again and again.
 #define WAIT(ask, late, time)                                                 \
   struct timespec ts;                                                         \
@@ -720,15 +711,8 @@ EXPORT EGLBoolean eglDestroySyncKHR(EGLDisplay d, EGLSyncKHR s) { return egl.egl
     if (ts.tv_sec * 1000000000ull + ts.tv_nsec - start >= time) return now;   \
     nanosleep(&(struct timespec){0, turn < 20 ? 50000 : 500000}, NULL);       \
   }
-EXPORT EGLint eglClientWaitSyncKHR(EGLDisplay d, EGLSyncKHR s, EGLint flags, EGLTimeKHR time) {
-  WAIT(egl.eglClientWaitSyncKHR(g_display, s, flags, 0), EGL_TIMEOUT_EXPIRED_KHR, time)
-}
 EXPORT GLenum glClientWaitSync(GLsync s, GLbitfield flags, GLuint64 time) {
   WAIT(host.glClientWaitSync(s, flags, 0), GL_TIMEOUT_EXPIRED, time)
-}
-EXPORT EGLint eglWaitSyncKHR(EGLDisplay d, EGLSyncKHR s, EGLint flags) { return egl.eglWaitSyncKHR(g_display, s, flags); }
-EXPORT EGLBoolean eglGetSyncAttribKHR(EGLDisplay d, EGLSyncKHR s, EGLint what, EGLint* value) {
-  return egl.eglGetSyncAttribKHR(g_display, s, what, value);
 }
 
 // ---------------------------------------------------------------- pictures as textures
@@ -820,6 +804,124 @@ static void Upload(struct Copy* c) {
 }
 
 static void Helper(void) { egl.eglMakeCurrent(g_display, EGL_NO_SURFACE, EGL_NO_SURFACE, g_helper); }
+
+// EGL_KHR_fence_sync and EGL_KHR_wait_sync, which ANGLE does not have on Direct3D 11.  All contexts there give
+// their commands to one queue at once, so a fence that the helper puts into it comes after everything that any
+// context has drawn so far, and can be asked for by a thread without a context.
+struct Sync {
+  struct Sync* next;
+  GLsync fence;
+  int users;  // the program, and those who wait
+  int signaled;
+};
+static struct Sync* g_syncs;  // with the lock
+
+// With the lock.  The same, if it is still there.
+static struct Sync* Known(EGLSyncKHR s) {
+  struct Sync* one = g_syncs;
+  while (one && one != s) one = one->next;
+  return one;
+}
+
+// With the lock.
+static void Leave(struct Sync* s) {
+  if (--s->users) return;
+  Helper();
+  host.glDeleteSync(s->fence);
+  Restore();
+  free(s);
+}
+
+// With the lock.  Whether the card has come to it.
+static int Reached(struct Sync* s, int flush) {
+  if (s->signaled) return 1;
+  Helper();
+  const GLenum now = host.glClientWaitSync(s->fence, flush ? GL_SYNC_FLUSH_COMMANDS_BIT : 0, 0);
+  // (A card that was lost has nothing more to do.)
+  s->signaled = now != GL_TIMEOUT_EXPIRED;
+  if (now == GL_WAIT_FAILED) LOGE("a fence is lost: %x", host.glGetError());
+  Restore();
+  return s->signaled;
+}
+
+EXPORT EGLSyncKHR eglCreateSyncKHR(EGLDisplay d, EGLenum type, const EGLint* a) {
+  if (type != EGL_SYNC_FENCE_KHR || (a && *a != EGL_NONE)) return Fail(EGL_BAD_ATTRIBUTE), EGL_NO_SYNC_KHR;
+  if (t_context == EGL_NO_CONTEXT) return Fail(EGL_BAD_MATCH), EGL_NO_SYNC_KHR;
+  struct Sync* s = calloc(1, sizeof *s);
+  if (!s) return Fail(EGL_BAD_ALLOC), EGL_NO_SYNC_KHR;
+  pthread_mutex_lock(&g_lock);
+  Helper();
+  s->fence = host.glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+  Restore();
+  if (s->fence) {
+    s->users = 1;
+    s->next = g_syncs;
+    g_syncs = s;
+  }
+  pthread_mutex_unlock(&g_lock);
+  if (s->fence) return s;
+  free(s);
+  return Fail(EGL_BAD_ALLOC), EGL_NO_SYNC_KHR;
+}
+
+EXPORT EGLBoolean eglDestroySyncKHR(EGLDisplay d, EGLSyncKHR which) {
+  pthread_mutex_lock(&g_lock);
+  struct Sync* s = Known(which);
+  if (s) {
+    struct Sync** at = &g_syncs;
+    while (*at != s) at = &(*at)->next;
+    *at = s->next;
+    Leave(s);
+  }
+  pthread_mutex_unlock(&g_lock);
+  return s ? EGL_TRUE : Fail(EGL_BAD_PARAMETER);
+}
+
+static int Asked(struct Sync* s, int flush) {
+  pthread_mutex_lock(&g_lock);
+  const int reached = Reached(s, flush);
+  pthread_mutex_unlock(&g_lock);
+  return reached;
+}
+static EGLint WaitFor(struct Sync* s, EGLint flags, EGLTimeKHR time) {
+  WAIT((EGLint)(Asked(s, flags & EGL_SYNC_FLUSH_COMMANDS_BIT_KHR) ? EGL_CONDITION_SATISFIED_KHR : EGL_TIMEOUT_EXPIRED_KHR),
+       EGL_TIMEOUT_EXPIRED_KHR, time)
+}
+EXPORT EGLint eglClientWaitSyncKHR(EGLDisplay d, EGLSyncKHR which, EGLint flags, EGLTimeKHR time) {
+  pthread_mutex_lock(&g_lock);
+  struct Sync* s = Known(which);
+  if (s) s->users++;
+  pthread_mutex_unlock(&g_lock);
+  if (!s) return Fail(EGL_BAD_PARAMETER);
+  const EGLint result = WaitFor(s, flags, time);
+  pthread_mutex_lock(&g_lock);
+  Leave(s);
+  pthread_mutex_unlock(&g_lock);
+  return result;
+}
+
+// What this context draws from now on is in the queue after the fence already.
+EXPORT EGLint eglWaitSyncKHR(EGLDisplay d, EGLSyncKHR which, EGLint flags) {
+  if (t_context == EGL_NO_CONTEXT) return Fail(EGL_BAD_MATCH);
+  pthread_mutex_lock(&g_lock);
+  const int known = Known(which) != NULL;
+  pthread_mutex_unlock(&g_lock);
+  return known && !flags ? EGL_TRUE : Fail(EGL_BAD_PARAMETER);
+}
+
+EXPORT EGLBoolean eglGetSyncAttribKHR(EGLDisplay d, EGLSyncKHR which, EGLint what, EGLint* value) {
+  pthread_mutex_lock(&g_lock);
+  struct Sync* s = Known(which);
+  EGLint error = s && value ? EGL_SUCCESS : EGL_BAD_PARAMETER;
+  if (error == EGL_SUCCESS) switch (what) {
+    case EGL_SYNC_TYPE_KHR: *value = EGL_SYNC_FENCE_KHR; break;
+    case EGL_SYNC_CONDITION_KHR: *value = EGL_SYNC_PRIOR_COMMANDS_COMPLETE_KHR; break;
+    case EGL_SYNC_STATUS_KHR: *value = Reached(s, 0) ? EGL_SIGNALED_KHR : EGL_UNSIGNALED_KHR; break;
+    default: error = EGL_BAD_ATTRIBUTE;
+  }
+  pthread_mutex_unlock(&g_lock);
+  return error == EGL_SUCCESS ? EGL_TRUE : Fail(error);
+}
 
 // The way back.  With the lock, and the helper current.
 static void Download(struct Copy* c) {
