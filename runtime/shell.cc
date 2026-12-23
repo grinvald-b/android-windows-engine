@@ -452,6 +452,7 @@ class Shell : public File {
       if (Boxed()) AllowSetForegroundWindow(ASFW_ANY);
       result = Boxed() ? AskOutside(request) : Outside(request);
     }
+    if (request[0] == "forget" && request.size() == 2 && !Boxed()) result = ForgetBox(request[1]) ? 0 : -kEIO;
     if (request[0] == "crash" && request.size() == 4) {
       Lock lock(&g_lock);
       g_crash = request;

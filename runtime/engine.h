@@ -315,6 +315,8 @@ std::string GlName(uint64_t address);             // the function of OpenGL ES t
 bool RunInBox(int count, wchar_t** words, DWORD* code);
 bool OfBox(HWND window);  // whether it is a window of our box
 bool Boxed();  // whether this process is inside
+bool ForgetBox(const std::string& app);  // it was removed
+int ForgetBoxes();                       // all those of this Android folder; an exit code
 // Inside: asks the process outside.  Its result; Windows' last error is set as it was there.
 int64_t AskOutside(const std::vector<std::string>& words, std::string* answer = nullptr, HANDLE* handle = nullptr);
 // Windows' functions for files, by the whole path there, also for files that only the process outside reaches.

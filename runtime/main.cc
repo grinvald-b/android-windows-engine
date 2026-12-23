@@ -180,6 +180,7 @@ int main() {
   ThreadsInit();
   MemoryInit();
   FilesInit(words[1]);
+  if (wcscmp(words[2], L"--forget-boxes") == 0) return ForgetBoxes();  // (Setup removes everything)
   DWORD code = 0;
   if (RunInBox(count, words, &code)) return static_cast<int>(code);
   if (!Boxed()) AddWindowsRoots();

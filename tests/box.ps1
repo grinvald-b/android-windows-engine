@@ -116,6 +116,11 @@ try {
     $all = @(Get-ChildItem "$Root/$place/org.example.other" -Recurse)
     Check "$place is as it was" ($all.Count -eq 1 -and (Get-Content "$Root/$place/org.example.other/secret.txt" -Raw) -eq 'a secret')
   }
+  $boxes = "$env:LOCALAPPDATA\Packages\androidEngine.*"
+  $before = @(Get-Item $boxes -ErrorAction Ignore).Count
+  & $Exe $Root --forget-boxes; $code = $LASTEXITCODE
+  $after = @(Get-Item $boxes -ErrorAction Ignore).Count
+  Check 'removing the program removes its boxes from Windows' ($before -gt 0 -and $after -eq 0 -and $code -eq 0) "$before before, $after after, exit code $code"
 } catch {
   $_; $_.ScriptStackTrace; $script:failed++
 } finally {

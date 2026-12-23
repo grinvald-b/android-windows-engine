@@ -53,6 +53,11 @@ final class Shell {
         send("name", name);
     }
 
+    /** An app was removed; Windows need not keep its box. */
+    static void forget(String name) {
+        send("forget", name);
+    }
+
     /** Writes to the log where each thread waits, also in native code. */
     static void threads() {
         send("threads");

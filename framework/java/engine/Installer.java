@@ -134,6 +134,7 @@ final class Installer {
                 "/data/system/permissions/", "/data/system/boxes/", Keys.FOLDER, "/storage/emulated/0/Android/data/"}) {
             remove(new File(folder + name));
         }
+        Shell.forget(name);
     }
 
     /** Deletes everything an app has kept, and what the person allowed it. */

@@ -361,6 +361,7 @@ namespace Engine.Setup {
       if (!File.Exists(Path.Combine(folder, "android-run.exe"))) throw new Trouble(Words.Get("התיקייה כבר לא שם.", "The folder is gone."));
       Closed(folder);
       say(Words.Get("מסיר", "Removing"), 0.1);
+      ForgetBoxes(folder);
       using (var classes = Registry.CurrentUser.CreateSubKey(@"Software\Classes")) {
         classes.DeleteSubKeyTree("AndroidEngine.App", false);
         foreach (var kind in new[] { ".apk" }.Concat(Bundles)) {
@@ -389,6 +390,16 @@ namespace Engine.Setup {
       Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false);
       SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
       if (all && !Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
+    }
+
+    /// <summary>Windows keeps a box (an AppContainer) for each app that was opened.</summary>
+    static void ForgetBoxes(string folder) {
+      var start = new ProcessStartInfo(Path.Combine(folder, "android-run.exe"), "\"" + Path.Combine(folder, "root") + "\" --forget-boxes") {
+        UseShellExecute = false, CreateNoWindow = true
+      };
+      using (var p = Process.Start(start)) {
+        if (!p.WaitForExit(30000)) p.Kill();
+      }
     }
 
     /// <summary>Deletes a folder; never what a link in it leads to.</summary>

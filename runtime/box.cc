@@ -68,12 +68,26 @@ PSID Capability(const std::wstring& name) {
   return sids[0];  // (they live as long as the process)
 }
 
+// The name for Windows: this Android folder, and the app in it.
+std::wstring Phone() { return L"androidEngine." + Number(Hash(HostRoot())); }
+std::wstring BoxName(const std::string& app) { return Phone() + L"." + Number(Hash(std::wstring(app.begin(), app.end()))); }
+
 bool Identify(const std::string& app, Identities* out) {
+  using Create = HRESULT(WINAPI*)(PCWSTR, PCWSTR, PCWSTR, PSID_AND_ATTRIBUTES, DWORD, PSID*);
   using Derive = HRESULT(WINAPI*)(PCWSTR, PSID*);
+  const auto create = From<Create>(L"userenv.dll", "CreateAppContainerProfile");
   const auto derive = From<Derive>(L"userenv.dll", "DeriveAppContainerSidFromAppContainerName");
-  const std::wstring phone = Number(Hash(HostRoot())), name(app.begin(), app.end());
-  if (!derive || FAILED(derive((L"androidEngine." + Number(Hash(phone + name))).c_str(), &out->app))) return false;
-  if (!(out->all = Capability(L"androidEngine." + phone))) return false;
+  if (!create || !derive) return false;
+  // Windows starts nothing in a box that it does not know (CreateProcess: error 2).  It keeps
+  // the box until the app is removed.
+  const std::wstring box = BoxName(app), name(app.begin(), app.end());
+  HRESULT e = create(box.c_str(), name.c_str(), L"An Android app", nullptr, 0, &out->app);
+  if (e == HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)) e = derive(box.c_str(), &out->app);
+  if (FAILED(e)) {
+    Log("Windows makes no box for %s: %lx", app.c_str(), static_cast<unsigned long>(e));
+    return false;
+  }
+  if (!(out->all = Capability(Phone()))) return false;
   out->capabilities.push_back({out->all, SE_GROUP_ENABLED});
   for (const wchar_t* one : {L"internetClient", L"internetClientServer", L"privateNetworkClientServer", L"microphone", L"webcam"}) {
     if (PSID sid = Capability(one)) out->capabilities.push_back({sid, SE_GROUP_ENABLED});
@@ -533,6 +547,32 @@ std::wstring TemporaryFolder() {
 }
 
 // ---------------------------------------------------------------- outside
+static bool ForgetProfile(const std::wstring& name) {
+  using Delete = HRESULT(WINAPI*)(PCWSTR);
+  static const auto forget = From<Delete>(L"userenv.dll", "DeleteAppContainerProfile");
+  const HRESULT e = forget ? forget(name.c_str()) : E_NOTIMPL;
+  if (FAILED(e)) Log("the box %ls stays: %lx", name.c_str(), static_cast<unsigned long>(e));
+  return SUCCEEDED(e);
+}
+bool ForgetBox(const std::string& app) { return ForgetProfile(BoxName(app)); }
+
+int ForgetBoxes() {
+  wchar_t local[32768];
+  const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", local, 32768);
+  if (n == 0 || n >= 32768) return 1;
+  WIN32_FIND_DATAW d;
+  HANDLE h = FindFirstFileW((std::wstring(local) + L"\\Packages\\" + Phone() + L".*").c_str(), &d);
+  if (h == INVALID_HANDLE_VALUE) return 0;
+  std::vector<std::wstring> all;
+  do {
+    all.push_back(d.cFileName);
+  } while (FindNextFileW(h, &d));
+  FindClose(h);
+  int failed = 0;
+  for (const std::wstring& name : all) failed += !ForgetProfile(name);
+  return failed != 0;
+}
+
 bool OfBox(HWND window) {
   DWORD id = 0;
   BOOL ours = FALSE;
