@@ -56,10 +56,22 @@ $results = $names | ForEach-Object -ThrottleLimit $Together -Parallel {
   $install = & $open @("/data/apps/$app.apk", 'quit') 120
   $there = Test-Path "$Root/data/app/$app/current"
   $one = $two = $null
+  # Another app of the test may have opened this one, to share something with it.  An app is open once, so the
+  # test would only bring that window to the front.  That one ends, and then it is the turn of the test.
+  $openIt = { param([string[]]$words, [int]$most)
+    for ($i = 0; $i -lt 3; $i++) {
+      $run = & $open $words $most
+      if ($run.Code -ne 0 -or $run.Log -match "(?m)^engine: \d+ package " -or $run.Log -notmatch '(?m)^engine: \d+ native framework') { return $run }
+      Get-CimInstance Win32_Process -Filter "Name='android-run.exe'" | Where-Object { $_.CommandLine -match "engine\.Main .*--window .*\b$([regex]::Escape($app))\x22?\s*$" } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction Ignore }
+      Start-Sleep 1
+    }
+    $run
+  }
   if ($there) {
     $at = "/data/sent/table/$app"
-    $one = & $open @('--window', $app, "shot=$at-1.png", "explore=20:$at-x", 'quit') 150
-    $two = & $open @('--window', $app, "shot=$at-again.png", "explore=5:$at-again-x", 'quit') 120
+    $one = & $openIt @('--window', $app, "shot=$at-1.png", "explore=20:$at-x", 'quit') 150
+    $two = & $openIt @('--window', $app, "shot=$at-again.png", "explore=5:$at-again-x", 'quit') 120
   }
   Remove-Item "$Root/data/apps/$app.apk"
   [pscustomobject]@{ App = $app; There = $true; Code = $code; Install = $install; Installed = $there; One = $one; Two = $two }
