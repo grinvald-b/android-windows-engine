@@ -402,6 +402,50 @@ OLD(Void, void, _startFaceDetection, "(" SELF "I)V", (ME, jint kind), self, kind
 OLD(Void, void, native_setParameters, "(" SELF "Ljava/lang/String;)V", (ME, jstring text), self, text)
 OLD(Object, jstring, native_getParameters, "(" SELF ")Ljava/lang/String;", (ME), self)
 
+// ---------------------------------------------------------------- android.media.MediaRecorder
+// Android's recorder asks its camera service for the pictures of an old camera.  Here the camera draws on the
+// recorder's surface instead, as that of Camera2 does.
+extern void* g_originals[8];  // engine.c
+enum { kSetSource = 1, kStart, kStop, kReset, kRelease };  // places in it: OldCamera.RECORDER
+#define RECORDER "Landroid/media/MediaRecorder;"
+#define ORIGINAL(which) ((void (*)(JNIEnv*, jobject))g_originals[which])(env, self)
+OLD(Void, void, recorderCamera, "(" RECORDER SELF ")V", (ME, jobject camera), self, camera)
+OLD(Boolean, jboolean, recorderFilms, "(" RECORDER ")Z", (ME), self)
+OLD(Void, void, recorderBegins, "(" RECORDER ")V", (ME), self)
+OLD(Void, void, recorderEnds, "(" RECORDER ")V", (ME), self)
+OLD(Void, void, recorderForgets, "(" RECORDER ")V", (ME), self)
+
+static void recorderSource(ME, jint source) {
+  if (source >= 0 && source <= 1 && recorderFilms(env, self)) source = 2;  // the camera, or the usual one: a surface
+  ((void (*)(JNIEnv*, jobject, jint))g_originals[kSetSource])(env, self, source);
+}
+
+static void recorderStart(ME) {
+  recorderBegins(env, self);
+  if ((*env)->ExceptionCheck(env)) return;
+  ORIGINAL(kStart);
+  const jthrowable wrong = (*env)->ExceptionOccurred(env);
+  if (!wrong) return;
+  (*env)->ExceptionClear(env);
+  recorderEnds(env, self);
+  (*env)->Throw(env, wrong);
+}
+
+static void recorderStop(ME) {
+  recorderEnds(env, self);
+  ORIGINAL(kStop);
+}
+
+static void recorderReset(ME) {
+  recorderForgets(env, self);
+  ORIGINAL(kReset);
+}
+
+static void recorderRelease(ME) {
+  recorderForgets(env, self);
+  ORIGINAL(kRelease);
+}
+
 void* OldCameraFunction(const char* name) {
   static const struct { const char* name; void* function; } all[] = {
 #define F(name) {#name, (void*)name}
@@ -409,6 +453,7 @@ void* OldCameraFunction(const char* name) {
       F(startPreview), F(_stopPreview), F(previewEnabled), F(setHasPreviewCallback), F(_addCallbackBuffer),
       F(setPreviewCallbackSurface), F(native_autoFocus), F(native_takePicture), F(startSmoothZoom), F(setDisplayOrientation),
       F(_startFaceDetection), F(native_setParameters), F(native_getParameters),
+      F(recorderCamera), F(recorderSource), F(recorderStart), F(recorderStop), F(recorderReset), F(recorderRelease),
 #undef F
   };
   for (size_t i = 0; i < sizeof(all) / sizeof(all[0]); i++) if (!strcmp(all[i].name, name)) return all[i].function;

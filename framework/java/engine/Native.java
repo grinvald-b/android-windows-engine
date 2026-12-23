@@ -90,17 +90,17 @@ final class Native {
     /** Changes a method of a few instructions.  False: it is not as expected. */
     private static native boolean patch(long method, short[] before, short[] after, long interpreted);
 
-    private static native void keepOriginal(long method);
+    private static native void keepOriginal(long method, int place);
 
     /** Lets the drawing thread go on by itself.  How many places of its code that changed: one. */
     static native int early();
 
-    /** The code of MediaPlayer.native_invoke, which playerInvoke needs. */
-    static void keepOriginal(Method method) {
+    /** For new code that needs the old: 0 is that of MediaPlayer.native_invoke, the others are in camera.c. */
+    static void keepOriginal(Method method, int place) {
         try {
             Field pointer = java.lang.reflect.Executable.class.getDeclaredField("artMethod");
             pointer.setAccessible(true);
-            keepOriginal(pointer.getLong(method));
+            keepOriginal(pointer.getLong(method), place);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }

@@ -1628,9 +1628,32 @@ public final class ChecksActivity extends Activity {
                 must(turn == 6, "the photo is turned " + turn);
                 camera.startPreview();
             }
+            File film = new File(getCacheDir(), "old.mp4");
+            android.media.MediaRecorder recorder = new android.media.MediaRecorder(this);
+            try {
+                camera.unlock();
+                recorder.setCamera(camera);
+                recorder.setVideoSource(android.media.MediaRecorder.VideoSource.CAMERA);
+                recorder.setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4);
+                recorder.setVideoEncoder(android.media.MediaRecorder.VideoEncoder.H264);
+                recorder.setVideoSize(640, 480);
+                recorder.setVideoFrameRate(30);
+                recorder.setVideoEncodingBitRate(2_000_000);
+                recorder.setOutputFile(film.getPath());
+                recorder.prepare();
+                recorder.start();
+                SystemClock.sleep(3000);
+                recorder.stop();
+            } finally {
+                recorder.release();
+                camera.lock();
+            }
+            pictures.clear();
+            must(pictures.poll(10, TimeUnit.SECONDS) != null, "no pictures after the film");
             camera.stopPreview();
-            return 20_000 / Math.max(1, took) + " pictures a second";
+            return 20_000 / Math.max(1, took) + " pictures a second, film: " + look(film);
         } finally {
+            camera.setPreviewCallbackWithBuffer(null);  // (some may still be on their way)
             camera.release();
             runOnUiThread(() -> ((ViewGroup) view[0].getParent()).removeView(view[0]));
         }
@@ -1666,6 +1689,11 @@ public final class ChecksActivity extends Activity {
         } finally {
             recorder.release();
         }
+        return look(file);
+    }
+
+    /** A film of the camera. */
+    private String look(File file) throws Exception {
         try (android.media.MediaMetadataRetriever facts = new android.media.MediaMetadataRetriever()) {
             facts.setDataSource(file.getPath());
             int length = Integer.parseInt(facts.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION));

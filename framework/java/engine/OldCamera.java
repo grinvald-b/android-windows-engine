@@ -5,6 +5,7 @@ package engine;
 import android.content.pm.PackageManager;
 import android.hardware.Camera;
 import android.location.Location;
+import android.media.MediaRecorder;
 import android.system.Os;
 import android.system.OsConstants;
 import android.util.Size;
@@ -58,6 +59,30 @@ final class OldCamera implements Cameras.Open {
         sPost = Native.method(Camera.class, "postEventFromNative", Object.class, int.class, int.class, int.class, Object.class);
     }
 
+    /** Those of MediaRecorder: their old code is kept, in the order that native/camera.c has. */
+    private static final String[][] RECORDER = {{"setVideoSource", "recorderSource"}, {"start", "recorderStart"},
+            {"stop", "recorderStop"}, {"native_reset", "recorderReset"}, {"native_release", "recorderRelease"}};
+    private static final Map<MediaRecorder, OldCamera> sFilms = Collections.synchronizedMap(new WeakHashMap<>());
+    private static boolean sRecorder;
+
+    /** A film of this camera: MediaRecorder is changed when the first one is opened. */
+    private static synchronized void recorder() {
+        if (sRecorder) return;
+        sRecorder = true;
+        try {
+            Class.forName("android.media.MediaRecorder");  // (its native code comes when it is first used)
+        } catch (ClassNotFoundException e) {
+            throw new IllegalStateException(e);
+        }
+        Map<String, String> functions = new HashMap<>(Map.of("setCamera", "old:recorderCamera"));
+        for (int i = 0; i < RECORDER.length; i++) {
+            Class<?>[] takes = i == 0 ? new Class<?>[] {int.class} : new Class<?>[0];
+            Native.keepOriginal(Native.method(MediaRecorder.class, RECORDER[i][0], takes), i + 1);
+            functions.put(RECORDER[i][0], "old:" + RECORDER[i][1]);
+        }
+        Native.replaceSome(MediaRecorder.class, functions);
+    }
+
     private final Object mApp;  // a weak reference to its Camera
     private final Cameras.Camera mCamera;
     private final String mId;
@@ -71,6 +96,8 @@ final class OldCamera implements Cameras.Open {
     private Size mSinkSize;
     private int mTurn;
     private boolean mShowing, mOnce, mToBuffers, mBusy, mClosed, mBroken;
+    private long mFilm;  // the surface of a recorder, as mSink
+    private Size mFilmSize;
     private int mTake;  // the messages for a photo that the app wants, or 0
     private int mWaiting;
 
@@ -120,6 +147,7 @@ final class OldCamera implements Cameras.Open {
         List<Cameras.Camera> all = Cameras.all();
         if (id < 0 || id >= all.size()) return -OsConstants.ENODEV;
         if (Permissions.check("android.permission.CAMERA") != PackageManager.PERMISSION_GRANTED) return -OsConstants.EACCES;
+        recorder();
         Cameras.sSelf.makeRoom();
         OldCamera one = new OldCamera(app, all.get(id), String.valueOf(id));
         sOpen.put(camera, one);
@@ -239,6 +267,31 @@ final class OldCamera implements Cameras.Open {
             if (at > 0) wanted.put(one.substring(0, at), one.substring(at + 1));
         }
         of(camera).change(wanted);
+    }
+
+    // ---------------------------------------------------------------- the native methods of MediaRecorder
+    static void recorderCamera(MediaRecorder recorder, Camera camera) {
+        if (camera == null) throw new NullPointerException("camera object is a NULL pointer");
+        sFilms.put(recorder, of(camera));
+    }
+
+    static boolean recorderFilms(MediaRecorder recorder) {
+        return sFilms.containsKey(recorder);
+    }
+
+    static void recorderBegins(MediaRecorder recorder) {
+        OldCamera one = sFilms.get(recorder);
+        if (one != null) one.film(recorder.getSurface());
+    }
+
+    static void recorderEnds(MediaRecorder recorder) {
+        OldCamera one = sFilms.get(recorder);
+        if (one != null) one.film(null);
+    }
+
+    static void recorderForgets(MediaRecorder recorder) {
+        recorderEnds(recorder);
+        sFilms.remove(recorder);
     }
 
     // ---------------------------------------------------------------- settings
@@ -383,6 +436,24 @@ final class OldCamera implements Cameras.Open {
         mSink = 0;
     }
 
+    /** null: no more. */
+    private void film(Surface surface) {
+        hold();
+        try {
+            if (mFilm != 0) Native.sinkClose(mFilm);
+            mFilm = 0;
+            if (surface == null) return;
+            android.graphics.Point size = surface.getDefaultSize();
+            long[] made = mClosed || mBroken ? null : Native.sinkOpen(surface, size.x, size.y);
+            if (made == null) throw new RuntimeException("start failed: the camera cannot be filmed");
+            mFilm = made[0];
+            mFilmSize = new Size(size.x, size.y);
+            mShowing = true;  // (a camera that is filmed runs, whether or not somebody sees it)
+        } finally {
+            letGo();
+        }
+    }
+
     private void start() {
         hold();
         try {
@@ -440,8 +511,9 @@ final class OldCamera implements Cameras.Open {
                     facts = new TreeMap<>(mFacts);
                     preview = size("preview-size");
                     photo = size("picture-size");
-                    wanted = CameraWork.mode(mCamera, Math.max(preview.getWidth(), photo.getWidth()),
-                            Math.max(preview.getHeight(), photo.getHeight()));
+                    Size film = mFilm != 0 ? mFilmSize : preview;
+                    wanted = CameraWork.mode(mCamera, Math.max(film.getWidth(), Math.max(preview.getWidth(), photo.getWidth())),
+                            Math.max(film.getHeight(), Math.max(preview.getHeight(), photo.getHeight())));
                 }
                 yv12 = facts.get("preview-format").equals("yuv420p");
                 share = 100.0 / zoom(Integer.parseInt(facts.get("zoom")));
@@ -462,6 +534,11 @@ final class OldCamera implements Cameras.Open {
                     error = Native.sinkPut(mSink, picture, part[0], part[1], part[2], part[3], mCamera.front(), System.nanoTime(), PATIENCE);
                     if (error == OsConstants.ENODEV) closeSink();  // its owner closed it
                     else if (error != 0 && Main.sVerbose) System.err.println("engine: a picture was lost: " + OsConstants.errnoName(error));
+                }
+                if (mFilm != 0) {
+                    double[] seen = CameraWork.cut(mode, mFilmSize.getWidth(), mFilmSize.getHeight(), 0.5, 0.5, share);
+                    error = Native.sinkPut(mFilm, picture, seen[0], seen[1], seen[2], seen[3], false, System.nanoTime(), PATIENCE);
+                    if (error != 0) System.err.println("engine: a picture of the film was lost: " + OsConstants.errnoName(error));
                 }
                 int size = yv12 ? yv12Size(preview) : preview.getWidth() * preview.getHeight() * 3 / 2;
                 boolean give = false;
@@ -511,6 +588,8 @@ final class OldCamera implements Cameras.Open {
                 mClosed = true;
                 mShowing = false;
                 closeSink();
+                if (mFilm != 0) Native.sinkClose(mFilm);
+                mFilm = 0;
                 if (mSurface != null) mSurface.release();
                 notifyAll();
             }

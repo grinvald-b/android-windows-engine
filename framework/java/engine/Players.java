@@ -34,7 +34,7 @@ final class Players {
     private static void questions() {
         try {
             Class<?> player = Class.forName("android.media.MediaPlayer");
-            Native.keepOriginal(Native.method(player, "native_invoke", android.os.Parcel.class, android.os.Parcel.class));
+            Native.keepOriginal(Native.method(player, "native_invoke", android.os.Parcel.class, android.os.Parcel.class), 0);
             Native.replaceSome(player, java.util.Map.of("native_invoke", "playerInvoke"));
         } catch (ClassNotFoundException e) {
             throw new IllegalStateException(e);

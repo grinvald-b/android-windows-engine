@@ -436,18 +436,18 @@ static jint startProcess(JNIEnv* env, jobject self, jbyteArray program, jbyteArr
 
 // A phone's player gets a question from another process: the parcel is then at its start, and the name
 // of the interface has been read.
-static jint (*g_invoke)(JNIEnv*, jobject, jobject, jobject);
+void* g_originals[8];  // the code that native methods had before: Native.keepOriginal
 static jint playerInvoke(JNIEnv* env, jobject player, jobject question, jobject answer) {
   jclass parcel = (*env)->GetObjectClass(env, question);
   (*env)->CallVoidMethod(env, question, (*env)->GetMethodID(env, parcel, "setDataPosition", "(I)V"), 0);
   (*env)->CallVoidMethod(env, question, (*env)->GetMethodID(env, parcel, "enforceInterface", "(Ljava/lang/String;)V"),
                          (*env)->NewStringUTF(env, "android.media.IMediaPlayer"));
   if ((*env)->ExceptionCheck(env)) return -22;
-  return g_invoke(env, player, question, answer);
+  return ((jint (*)(JNIEnv*, jobject, jobject, jobject))g_originals[0])(env, player, question, answer);
 }
 
-JNIEXPORT void JNICALL Java_engine_Native_keepOriginal(JNIEnv* env, jclass c, jlong method) {
-  *(void**)&g_invoke = *(void**)(method + 16);
+JNIEXPORT void JNICALL Java_engine_Native_keepOriginal(JNIEnv* env, jclass c, jlong method, jint place) {
+  g_originals[place] = *(void**)(method + 16);
 }
 
 // ---------------------------------------------------------------- the clock of the drawing thread
