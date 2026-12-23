@@ -22,6 +22,9 @@ final class Processor {
     static final String OWN = "x86_64", ARM64 = "arm64-v8a";
     private static final File TRANSLATOR = new File("/system/lib64/libberberis_arm64.so");
 
+    /** Then what an app has for ARM64 is taken even if it has something better. */
+    private static final File FOR_TESTS = new File("/data/system/arm64_first");
+
     static Set<String> kinds(List<String> files) throws IOException {
         Set<String> kinds = new HashSet<>();
         for (String file : files) {
@@ -38,8 +41,9 @@ final class Processor {
     /** The kind that this app runs with here, or null if it has code, and none that can. */
     static String of(List<String> files) throws IOException {
         Set<String> kinds = kinds(files);
-        if (kinds.isEmpty() || kinds.contains(OWN)) return OWN;
-        return kinds.contains(ARM64) && TRANSLATOR.exists() ? ARM64 : null;
+        boolean arm = kinds.contains(ARM64) && TRANSLATOR.exists();
+        if (arm && FOR_TESTS.exists()) return ARM64;
+        return kinds.isEmpty() || kinds.contains(OWN) ? OWN : arm ? ARM64 : null;
     }
 
     /** This process is for that app from now on. */
@@ -49,8 +53,8 @@ final class Processor {
         try {
             android.system.Os.setenv("ENGINE_CODE_CACHE", app.dataDir + "/code_cache", true);
             new File(app.dataDir, "code_cache").mkdirs();
-            Native.call(Native.method(System.class, "setUnchangeableSystemProperty", String.class, String.class),
-                    null, "os.arch", "aarch64");
+            // (what all the properties are made from; an app cannot change those itself)
+            ((java.util.Properties) Native.field(System.class, "unchangeableProps").get(null)).put("os.arch", "aarch64");
         } catch (Exception e) {
             System.err.println("engine: " + e);
         }

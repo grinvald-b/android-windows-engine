@@ -114,6 +114,10 @@ jobs:
     if: success() || failure()
     runs-on: windows-2025
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [test, real1, real2, real3, real4]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache/restore@v6
@@ -133,13 +137,31 @@ jobs:
           cp -r overlay/. 'תיקייה שלי/root/'; cp -r android-run.exe angle 'תיקייה שלי/'; ls 'תיקייה שלי/root'
       - uses: actions/download-artifact@v8
         with: {name: arm-apps, path: more}
+      - uses: actions/cache@v6
+        if: matrix.what != 'test'
+        with:
+          path: real
+          key: ${{ matrix.what }}-${{ hashFiles('tests/arm_apps.txt', 'tests/fetch_apps.py') }}
       - name: Test
         shell: pwsh
+        env:
+          WHAT: ${{ matrix.what }}
+          FETCH_ABI: arm64-v8a
+          PYTHONUTF8: 1
         run: |
           $run = 'תיקייה שלי/android-run.exe', 'תיקייה שלי/root'; $bad = 0
           ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 4; $bad += $LASTEXITCODE
-          ./tests/more.ps1 @run tests/arm.txt more pictures/arm -Lines 400 -Together 1; $bad += $LASTEXITCODE
+          if ($env:WHAT -eq 'test') {
+            ./tests/more.ps1 @run tests/arm.txt more pictures/arm -Lines 400 -Together 1; $bad += $LASTEXITCODE
+          } else {
+            $part = [int]($env:WHAT -replace '\D'); $at = 0
+            Get-Content tests/arm_apps.txt | Where-Object { $at++; ($at - $part) % 4 -eq 0 } | Out-File mine.txt
+            if (-not (Test-Path real)) { python tests/fetch_apps.py mine.txt real }
+            New-Item -ItemType Directory -Force "$($run[1])/data/system" | Out-Null
+            New-Item -ItemType File -Force "$($run[1])/data/system/arm64_first" | Out-Null
+            ./tests/more.ps1 @run mine.txt real pictures/arm -Lines 160 -Limit 240; $bad += $LASTEXITCODE
+          }
           exit [int]($bad -ne 0)
       - uses: actions/upload-artifact@v7
         if: success() || failure()
-        with: {name: pictures-arm, path: pictures, retention-days: 14}
+        with: {name: 'pictures-${{ matrix.what }}', path: pictures, retention-days: 14}

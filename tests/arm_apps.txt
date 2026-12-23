@@ -1,0 +1,8 @@
+com.artifex.mupdf.viewer.app shot explore=25
+org.videolan.vlc shot explore=25
+app.organicmaps shot explore=25
+net.osmand.plus shot explore=25
+name.boyle.chris.sgtpuzzles shot tap=200,300 shot explore=25
+com.ichi2.anki shot explore=25
+com.kunzisoft.keepass.libre shot explore=25
+im.vector.app shot explore=25

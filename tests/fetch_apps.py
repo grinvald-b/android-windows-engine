@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Downloads the apps of apps.txt from F-Droid:  fetch_apps.py <apps.txt> <folder>
 
-Each is checked against the SHA-256 in F-Droid's index.
+Each is checked against the SHA-256 in F-Droid's index.  With FETCH_ABI=arm64-v8a it takes the
+builds that have code for that processor, and tells which apps have code for no other of 64 bits.
 """
 import hashlib
 import json
@@ -25,13 +26,20 @@ def get(name):
             time.sleep(wait)
 
 
+ABI = os.environ.get("FETCH_ABI", "x86_64")
 names = [line.split()[0] for line in open(sys.argv[1], encoding="utf-8") if line.strip()]
 os.makedirs(sys.argv[2], exist_ok=True)
 packages = json.loads(get("index-v1.json"))["packages"]
+if ABI != "x86_64":
+    only = [name for name, all_builds in packages.items()
+            if any(ABI in (b.get("nativecode") or []) for b in all_builds[:4])
+            and not any("x86_64" in b["nativecode"] if b.get("nativecode") else True for b in all_builds)]
+    print(len(only), "apps only for", ABI + ":", " ".join(sorted(only)))
 for name in names:
-    builds = [b for b in packages.get(name, []) if not b.get("nativecode") or "x86_64" in b["nativecode"]]
+    builds = [b for b in packages.get(name, []) if
+              (not b.get("nativecode") and ABI == "x86_64") or ABI in (b.get("nativecode") or [])]
     if not builds:
-        print(name, "has no build for x86-64")
+        print(name, "has no build for", ABI)
         continue
     build = max(builds, key=lambda b: b["versionCode"])
     data = get(build["apkName"])
