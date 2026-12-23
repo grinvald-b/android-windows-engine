@@ -42,6 +42,7 @@ final class Windows {
         long control;
         boolean visible;
         int width = -1, height = -1;  // what it asked for
+        int place;  // that of its activity: those of a later one are over it
     }
 
     private static final List<Window> sWindows = new ArrayList<>();
@@ -108,8 +109,13 @@ final class Windows {
             w.attrs.copyFrom(attrs);
             w.channel = channel;
             synchronized (sWindows) {
+                w.place = place(attrs.token);
                 int at = sWindows.size();
-                while (at > 0 && sWindows.get(at - 1).attrs.type > attrs.type && attrs.type < 1000) at--;
+                // A dialog of a screen that another one covers is covered too, also if it comes only now.
+                for (; at > 0; at--) {
+                    Window under = sWindows.get(at - 1);
+                    if (under.place < w.place || under.place == w.place && (attrs.type >= 1000 || under.attrs.type <= attrs.type)) break;
+                }
                 sWindows.add(at, w);
             }
             fill(result, w, attrs, -1, -1, insets);
@@ -163,6 +169,13 @@ final class Windows {
         boolean prepareFrame(IWindow window, int seq) {
             return true;
         }
+    }
+
+    /** The place of the activity that this window is of, itself or through its parent.  What belongs to none is over all. */
+    private static int place(IBinder token) {
+        if (token instanceof Activities.Token) return ((Activities.Token) token).number;
+        for (Window w : sWindows) if (w.client == token) return w.place;
+        return Integer.MAX_VALUE;
     }
 
     private static Window find(IBinder client) {

@@ -16,6 +16,7 @@
     <package android:name="com.google.android.gms" />
   </queries>
   <application android:label="Checks" android:theme="@android:style/Theme.Material.Light">
+    <activity android:name=".CoverActivity" />
     <activity android:name=".ChecksActivity" android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />

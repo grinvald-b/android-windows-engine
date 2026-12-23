@@ -290,6 +290,7 @@ public final class ChecksActivity extends Activity {
         check(only, "texture view", this::texture);
         check(only, "cinema", this::cinema);
         check(only, "surface size", this::surfaceSize);
+        check(only, "covered dialog", this::coveredDialog);
         check(only, "web page", this::webPage);
         check(only, "camera", () -> camera(false));
         check(only, "front camera", () -> camera(true));
@@ -1292,6 +1293,40 @@ public final class ChecksActivity extends Activity {
             return "160x120 in 640x480 in 320x240";
         } finally {
             runOnUiThread(() -> ((ViewGroup) view[0].getParent()).removeView(view[0]));
+        }
+    }
+
+    /** A dialog of this screen that comes when another screen is already over it: seen only when that one is gone. */
+    private String coveredDialog() throws Exception {
+        CoverActivity.sShown = new java.util.concurrent.CompletableFuture<>();
+        runOnUiThread(() -> startActivity(new Intent(this, CoverActivity.class)));
+        CoverActivity cover = get(CoverActivity.sShown, "the other screen");
+        android.app.Dialog[] dialog = new android.app.Dialog[1];
+        android.view.View[] red = new android.view.View[1];
+        runOnUiThread(() -> {
+            red[0] = new android.view.View(this);
+            red[0].setBackgroundColor(Color.RED);
+            dialog[0] = new android.app.Dialog(this);
+            dialog[0].requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+            dialog[0].setContentView(red[0], new ViewGroup.LayoutParams(300, 500));
+            dialog[0].show();
+        });
+        try {
+            SystemClock.sleep(1500);
+            must("gggg".equals(corners(screen(cover.mView))), "over the other screen there is " + corners(screen(cover.mView)));
+            runOnUiThread(cover::finish);
+            String seen = "";
+            for (int i = 0; i < 40 && !"rrrr".equals(seen); i++) {
+                SystemClock.sleep(100);
+                seen = corners(screen(red[0]));
+            }
+            must("rrrr".equals(seen), "after the other screen is gone there is " + seen);
+            return "ok";
+        } finally {
+            runOnUiThread(() -> {
+                cover.finish();
+                dialog[0].dismiss();
+            });
         }
     }
 

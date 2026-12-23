@@ -136,9 +136,15 @@ final class Activities {
     }
 
     // ---------------------------------------------------------------- activities
+    /** Which activity it is.  A later one is always over those before it. */
+    static final class Token extends Binder {
+        private static int sLast;
+        final int number = ++sLast;
+    }
+
     /** One screen of the app. */
     private static final class Record {
-        final Binder token = new Binder();
+        final Binder token = new Token();
         ActivityInfo info;
         Intent intent;
         SizeConfigurationBuckets sizes;
