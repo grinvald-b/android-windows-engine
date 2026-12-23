@@ -35,3 +35,23 @@
 - **Status:** `NEEDS_ARCH_REVIEW`
 - **Pattern Observed:** במסלול הפתיחה החוזרת שהורחב ב־`bb473c6`, [more.ps1](https://github.com/grinvald-b/android-windows-engine/blob/9a1a4077cc15a97b2f0426012754d45064545d6e/tests/more.ps1#L65-L75) מפסיק במצב Together=1 כל תהליך בשם android-run, גם אם נוצר בנפרד. בהרצות מקבילות פקודת Kill ללא עץ תהליכים עלולה להשאיר ילדים פעילים. לעומתו [table.ps1](https://github.com/grinvald-b/android-windows-engine/blob/9a1a4077cc15a97b2f0426012754d45064545d6e/tests/table.ps1#L36-L49) מגביל את עצירת התהליך החורג בזמן לעץ שלו. ההבדל מסכן בדיקות דו־קיום ומדידות יציבות.
 - **Recommended Action:** לתחום כל הפעלה וילדיה ב־Windows Job Object משלה ולנקות רק אותה בסיום או בחריגה מהזמן. לבדוק שהתהליך הנפרד נשאר פעיל ושילדי הבדיקה נסגרים.
+
+## בדיקות עומס באפליקציות אמיתיות
+
+סדר הבדיקה הקבוע ומצב הכיסוי לפי יומני Windows מ־23.12.2026. אלה הרצות קיימות בגרסאות שונות. סדר ההפעלה ביניהן לא הובטח.
+
+1. [WhatsApp ו־Telegram](https://github.com/grinvald-b/android-windows-engine/actions/runs/51386139816/job/158771603200) ב־fc33835 עברו שתי פתיחות כל אחת. הקלדה בעברית, סנכרון, אחסון מדיה, הרשאות, קול והתראות ברקע לא אומתו בהן.
+2. Tuya Smart או Smart Life לא נבדקו. חסרה בדיקת גילוי UDP ברשת מקומית מתוך AppContainer, הרשאות BLE ולוח WebView.
+3. [OsmAnd](https://github.com/grinvald-b/android-windows-engine/actions/runs/51389370137/job/158781308739) ב־7a59140 עבר שתי פתיחות. ניווט, שינוי גודל, GPS, microG והנחיות קול לא אומתו. Waze לא נבדקה.
+4. Fennec נכשל בפתיחה. בדיקות גלישה, זיכרון, וידאו ותעודות לא הושלמו.
+5. VLC נכשל בפתיחה הראשונה ב־fc33835. [מסלול ARM64](https://github.com/grinvald-b/android-windows-engine/actions/runs/51362979742/job/158688769272) ב־2ad6f2d עבר שתי פתיחות. חסרה השוואת ABI על אותה גרסה עם ניגון וסנכרון. RetroArch או מבחן גרפי חלופי ו־Termux לא נבדקו.
+
+### [STRESS-001] Fennec נכשל בשימוש חוזר בתהליך
+- **Status:** מגבלה ידועה. [fc33835, windows (more6)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51386139816/job/158771603187).
+- **Repro:** להפעיל את org.mozilla.fennec_fdroid פעמיים דרך tests/more.ps1 עם ‎-Part 6 -Twice. בשתי הפתיחות התקבל exit 1 וסיווג KNOWN.
+- **Trace:** `Caused by: java.lang.RuntimeException: Cannot reuse process tab22: STARTED`
+
+### [STRESS-002] VLC נכשל בפתיחה ראשונה בקריאת חבילת המערכת
+- **Status:** OPEN. [fc33835, windows (more4)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51386139816/job/158771603256). קשור לבדיקת QA-029.
+- **Repro:** להריץ org.videolan.vlc דרך tests/more.ps1 עם ‎-Part 4 -Twice. הפתיחה הראשונה נכשלה לאחר 25.2 שניות עם exit 1. השנייה עברה לאחר 17.2 שניות. יש לבדוק שוב משורש נתונים נקי.
+- **Trace:** `E/AndroidRuntime: FATAL EXCEPTION: main` → `Caused by: java.lang.IllegalStateException: /system/framework/framework-res.apk` → `Caused by: android.content.pm.PackageParser$PackageParserException: /system/framework/framework-res.apk (at Binary XML file line #912): <permission>  protectionLevel specifies a non-instant flag but is not based on signature type`
