@@ -35,6 +35,8 @@ public static class W {
   [DllImport("user32")] public static extern bool ShowWindow(IntPtr w, int c);
   [DllImport("user32")] public static extern bool IsIconic(IntPtr w);
   [DllImport("dwmapi")] static extern int DwmGetWindowAttribute(IntPtr w, int a, out Rect r, int n);
+  // How many pixels in a thousand are clearly different.  The card draws edges in another way than memory.
+  public static double Far(byte[] a, byte[] b) { if (a.Length != b.Length) return 1000; long n = 0; for (int i = 0; i + 2 < a.Length; i += 3) if (Math.Abs(a[i] - b[i]) > 40 || Math.Abs(a[i + 1] - b[i + 1]) > 40 || Math.Abs(a[i + 2] - b[i + 2]) > 40) n++; return n * 3000.0 / a.Length; }
   public static Rect Work() { Rect r; SystemParametersInfo(0x30, 0, out r, 0); return r; }
   public static Rect Seen(IntPtr w) { Rect r; if (DwmGetWindowAttribute(w, 9, out r, 16) != 0) GetWindowRect(w, out r); return r; }
   public static Rect Client(IntPtr w) { Rect r; GetClientRect(w, out r); var p = new Point(); ClientToScreen(w, ref p); return new Rect { L = p.X, T = p.Y, R = p.X + r.R, B = p.Y + r.B }; }
@@ -70,6 +72,7 @@ function Test-Same($a, $b) {
   $a.Width -eq $b.Width -and $a.Height -eq $b.Height -and
     [Linq.Enumerable]::SequenceEqual([byte[]](Get-Bytes $a), [byte[]](Get-Bytes $b))
 }
+function Get-Far($a, $b) { [W]::Far((Get-Bytes $a), (Get-Bytes $b)) }
 # The picture once it no longer changes.
 function Wait-Quiet([IntPtr]$Window) {
   $last = Get-Picture $Window; $same = 0
@@ -117,20 +120,20 @@ try {
   Check 'the window is on the screen' (Test-Inside $w)
   $want = [Drawing.Bitmap]::new("$Steps/1.png")
   if ($picture.Width -eq $want.Width -and $picture.Height -eq $want.Height) {
-    Check 'the picture is right' (Test-Same $picture $want)
+    $far = Get-Far $picture $want; Check 'the picture is right' ($far -lt 8) ('{0:n1} of 1000 pixels are others' -f $far)
   }
 
   [void][W]::SetForegroundWindow($w)
   Click $w 200 177; $picture = Wait-Quiet $w; Save $picture 'w2'
   $want = [Drawing.Bitmap]::new("$Steps/2.png")
-  if ($picture.Height -eq $want.Height) { Check 'a click counts' (Test-Same $picture $want) }
+  if ($picture.Height -eq $want.Height) { $far = Get-Far $picture $want; Check 'a click counts' ($far -lt 8) ('{0:n1} of 1000 pixels are others' -f $far) }
 
   Click $w 200 245; [W]::Hebrew($w); $before = Wait-Quiet $w
   foreach ($k in 'AKUO123'.ToCharArray()) { [W]::Key([byte]$k) }  # "shalom" in Hebrew, and numbers
   $picture = Wait-Quiet $w; Save $picture 'w3'
   Check 'the keyboard types' (-not (Test-Same $picture $before))
   $want = [Drawing.Bitmap]::new("$Steps/3.png")
-  if ($picture.Height -eq $want.Height) { Check 'and in Hebrew' (Test-Same $picture $want) }
+  if ($picture.Height -eq $want.Height) { $far = Get-Far $picture $want; Check 'and in Hebrew' ($far -lt 8) ('{0:n1} of 1000 pixels are others' -f $far) }
   $typed = $picture
   [W]::Key(65); [W]::Key(8)
   $picture = Wait-Quiet $w

@@ -610,7 +610,10 @@ class Window : public File {
         SetTimer(window_, kCloseTimer, 4000, nullptr);
         return 0;
       case WM_TIMER:
-        if (w == kCloseTimer) TerminateProcess(GetCurrentProcess(), 1);
+        if (w == kCloseTimer) {
+          Log("the app does not answer; it is ended");
+          TerminateProcess(GetCurrentProcess(), 1);
+        }
         return 0;
       case WM_COPYDATA:  // the app is opened again, from another process
         if (ShellAsked(reinterpret_cast<const COPYDATASTRUCT*>(l))) Tell(kOpen);

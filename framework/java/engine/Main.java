@@ -72,7 +72,10 @@ public final class Main {
         // An app that is open already comes to the front instead.
         boolean named = !words[at].contains("/");
         if (window && named && !Shell.own(words[at], sIntent)) Runtime.getRuntime().halt(0);
-        if (window) Desktop.open();
+        if (window) {
+            Desktop.open();
+            Watch.begin();
+        }
         Hooks.install();
         Services.install();
         Native.setServiceManager(new NativeServices());
