@@ -212,7 +212,7 @@ int64_t Start(std::string program, std::vector<std::string> words, std::vector<s
   }
   if (words.empty()) words.push_back(program);
 
-  std::vector<std::string> task = {program, CurrentDir(), std::to_string(g_user), std::to_string(g_group),
+  std::vector<std::string> task = {program, CurrentDir(), std::to_string(g_user), std::to_string(g_group), OnlyApp(),
                                    std::to_string(words.size())};
   task.insert(task.end(), words.begin(), words.end());
   task.insert(task.end(), environment.begin(), environment.end());

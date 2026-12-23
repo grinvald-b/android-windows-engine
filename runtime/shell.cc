@@ -384,7 +384,16 @@ class Shell : public File {
       if (result == 0 && g_app.empty()) {  // (only the engine asks this, before the app runs)
         g_app = request[1];
         LoadPicked();
+        SeeOnly(g_app);
       }
+    }
+    if (request[0] == "name" && request.size() == 2 && !request[1].empty()) {  // as "own", for a test without a window
+      if (g_app.empty()) {
+        g_app = request[1];
+        LoadPicked();
+        SeeOnly(g_app);
+      }
+      result = g_app == request[1] ? 0 : -kEEXIST;
     }
     if (request[0] == "running" && request.size() == 2) {
       HANDLE memory = OpenFileMappingW(FILE_MAP_READ, FALSE, PlaceName(request[1]).c_str());

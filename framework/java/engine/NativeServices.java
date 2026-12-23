@@ -21,7 +21,8 @@ final class NativeServices extends android.os.IServiceManager.Stub {
             "package_native", new Features(),
             "permission_checker", new Checker(),
             "SurfaceFlingerAIDL", new Composer(),
-            "activity", new Activity()));
+            "activity", new Activity(),
+            "sensorservice", new Sensors()));
 
     /**
      * The part of the activity manager that native code knows: players wait for it without an end.
@@ -76,6 +77,88 @@ final class NativeServices extends android.os.IServiceManager.Stub {
                     break;
             }
             return true;
+        }
+    }
+
+    /**
+     * A computer has no sensors that a phone's app would want.  But games and players made with
+     * native code wait for whoever says so: five minutes for each question.
+     * The numbers are those of libs/sensor/ISensorServer.cpp.
+     */
+    private static final class Sensors extends Binder {
+        private static final String NAME = "android.gui.SensorServer";
+
+        Sensors() {
+            attachInterface(null, NAME);
+        }
+
+        @Override protected boolean onTransact(int code, android.os.Parcel in, android.os.Parcel out, int flags) {
+            if (code < 1 || code > 10) {
+                try {
+                    return super.onTransact(code, in, out, flags);
+                } catch (Exception e) {
+                    return false;
+                }
+            }
+            in.enforceInterface(NAME);
+            if (out == null) return true;
+            switch (code) {
+                case 2:  // createSensorEventConnection
+                    out.writeStrongBinder(new Events());
+                    break;
+                case 5:  // createSensorDirectConnection
+                    out.writeStrongBinder(null);
+                    break;
+                case 6:  // setOperationParameter: it cannot
+                    out.writeInt(-38);
+                    break;
+                default:  // an empty list, or no
+                    out.writeInt(0);
+                    break;
+            }
+            return true;
+        }
+    }
+
+    /** Where the events of sensors would come from. */
+    private static final class Events extends Binder {
+        private static final String NAME = "android.gui.SensorEventConnection";
+        private final java.io.FileDescriptor mRead = new java.io.FileDescriptor(), mWrite = new java.io.FileDescriptor();
+
+        Events() {
+            attachInterface(null, NAME);
+            try {
+                android.system.Os.socketpair(android.system.OsConstants.AF_UNIX, android.system.OsConstants.SOCK_SEQPACKET, 0, mRead, mWrite);
+            } catch (Exception e) {
+                System.err.println("engine: " + e);
+            }
+        }
+
+        @Override protected boolean onTransact(int code, android.os.Parcel in, android.os.Parcel out, int flags) {
+            if (code < 1 || code > 6) {
+                try {
+                    return super.onTransact(code, in, out, flags);
+                } catch (Exception e) {
+                    return false;
+                }
+            }
+            in.enforceInterface(NAME);
+            if (out == null) return true;
+            if (code == 1) {
+                out.writeFileDescriptor(mRead);
+            } else {
+                out.writeInt(code == 2 || code == 3 ? -22 : 0);  // (there is no such sensor)
+            }
+            return true;
+        }
+
+        @Override protected void finalize() {
+            try {
+                android.system.Os.close(mRead);
+                android.system.Os.close(mWrite);
+            } catch (Exception e) {
+                // (they were not made)
+            }
         }
     }
 

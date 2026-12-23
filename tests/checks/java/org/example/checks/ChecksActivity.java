@@ -657,6 +657,48 @@ public final class ChecksActivity extends Activity {
     }
 
     // ---------------------------------------------------------------- network
+    /** Parts of one app that find each other by a name. */
+    private void localSockets() throws Exception {
+        String name = "checks \u05e9\u05dc\u05d5\u05dd";
+        android.net.LocalServerSocket server = new android.net.LocalServerSocket(name);
+        try {
+            new android.net.LocalServerSocket(name).close();
+            must(false, "a name twice");
+        } catch (java.io.IOException e) {
+            // (as it should)
+        }
+        Thread t = new Thread(() -> {
+            for (int i = 0; i < 3; i++) {
+                try (android.net.LocalSocket s = server.accept()) {
+                    int b;
+                    while ((b = s.getInputStream().read()) >= 0) s.getOutputStream().write(b + 1);
+                } catch (Exception e) {
+                    e.printStackTrace(System.out);
+                }
+            }
+        });
+        t.start();
+        for (int i = 0; i < 3; i++) {
+            try (android.net.LocalSocket s = new android.net.LocalSocket()) {
+                s.connect(new android.net.LocalSocketAddress(name));
+                for (int k = 0; k < 50; k++) {
+                    s.getOutputStream().write(k);
+                    must(s.getInputStream().read() == k + 1, "another byte at a local socket");
+                }
+                s.shutdownOutput();
+                must(s.getInputStream().read() == -1, "a local socket does not end");
+            }
+        }
+        t.join();
+        server.close();
+        try (android.net.LocalSocket s = new android.net.LocalSocket()) {
+            s.connect(new android.net.LocalSocketAddress(name));
+            must(false, "nobody listens any more");
+        } catch (java.io.IOException e) {
+            // (as it should)
+        }
+    }
+
     private String localNetwork() throws Exception {
         try (ServerSocket server = new ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))) {
             Thread t = new Thread(() -> {
@@ -676,6 +718,17 @@ public final class ChecksActivity extends Activity {
             }
             t.join();
         }
+        localSockets();
+        android.net.wifi.WifiManager wifi = getApplicationContext().getSystemService(android.net.wifi.WifiManager.class);
+        must(wifi.isWifiEnabled() && wifi.getConnectionInfo() != null && wifi.getDhcpInfo() != null, "nothing about Wi-Fi");
+        android.net.ConnectivityManager networks = getSystemService(android.net.ConnectivityManager.class);
+        if (networks.getActiveNetwork() != null) {
+            must(!networks.getLinkProperties(networks.getActiveNetwork()).getLinkAddresses().isEmpty(), "no own address");
+        }
+        String number = android.provider.Settings.Secure.getString(getContentResolver(), android.provider.Settings.Secure.ANDROID_ID);
+        must(number != null && number.matches("[0-9a-f]{16}"), "no number of the device: " + number);
+        must(number.equals(android.provider.Settings.Secure.getString(getContentResolver(), "android_id")), "another number");
+        must(android.provider.Settings.Global.getString(getContentResolver(), "device_name") != null, "no name of the device");
         java.util.List<java.net.NetworkInterface> all =
                 java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces());
         must(!all.isEmpty(), "no interfaces");

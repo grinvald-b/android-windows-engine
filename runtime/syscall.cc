@@ -386,6 +386,8 @@ int64_t Dispatch(Thread* t) {
       return DupFile(fd, static_cast<int>(b), c & 02000000);
     case 35: return Nanosleep(t, 1, false, a);
     case 230: return Nanosleep(t, fd, b & 1, c);
+    case 36: case 37: case 38: case 222: case 223: case 224: case 225: case 226:
+      return TimerCall(static_cast<int>(r.rax), a, b, c, d);
     case 39: return g_pid;
     case 110: return 1;
     case 186: return t->tid;

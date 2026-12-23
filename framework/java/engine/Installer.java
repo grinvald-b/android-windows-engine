@@ -355,6 +355,18 @@ final class Installer {
             done.accept(PackageInstaller.STATUS_FAILURE_INVALID);
             return;
         }
+        if (!Packages.sThis.mPackage.packageName.equals("engine.home")) {
+            // This app cannot touch what others have kept: the settings ask the person, and do it.
+            Shell.app("engine.home", new Intent().setClassName("engine.home", "engine.home.SettingsActivity")
+                    .setData(Uri.fromParts("package", name, null)).putExtra("engine.remove", true));
+            work(() -> {
+                for (int i = 0; i < 600 && Installed.get(name) != null; i++) android.os.SystemClock.sleep(500);
+                boolean gone = Installed.get(name) == null;
+                if (gone) Broadcasts.sThis.tell(new Intent(Intent.ACTION_PACKAGE_REMOVED, Uri.fromParts("package", name, null)));
+                done.accept(gone ? PackageInstaller.STATUS_SUCCESS : PackageInstaller.STATUS_FAILURE_ABORTED);
+            });
+            return;
+        }
         boolean he = hebrew();
         ask(he ? "להסיר את " + label(app.pkg) + "? כל הנתונים שלה יימחקו."
                 : "Remove " + label(app.pkg) + "? All its data will be deleted.", he ? "הסרה" : "Remove",

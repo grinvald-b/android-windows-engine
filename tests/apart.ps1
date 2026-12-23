@@ -1,0 +1,41 @@
+# Copyright 2026 The android-windows-engine authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Whether apps are kept apart: one tries to reach what another has kept.
+#   apart.ps1 <android-run.exe> <Android folder> <apart.apk>
+param([string]$Exe, [string]$Root, [string]$Apk)
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+$Exe = Resolve-Path $Exe; $Root = Resolve-Path $Root; $bad = 0
+New-Item -ItemType Directory -Force "$Root/data/apps" | Out-Null
+Copy-Item $Apk "$Root/data/apps/org.example.apart.apk"
+$places = 'data/user/0', 'data/user_de/0', 'data/system/keys', 'storage/emulated/0/Android/data', 'storage/emulated/0/Android/obb'
+foreach ($place in $places) {
+  New-Item -ItemType Directory -Force "$Root/$place/org.example.other" | Out-Null
+  [IO.File]::WriteAllText("$Root/$place/org.example.other/secret.txt", 'a secret')
+}
+$boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
+$image = if (Test-Path "$Root/data/boot/x86_64/boot.art") { '/data/boot/boot.art' } else { '/none' }
+$info = [Diagnostics.ProcessStartInfo]::new($Exe)
+@($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false', "-Ximage:$image",
+  '-Xmx512m', 'engine.Main', '--verbose', '--software', '/data/apps/org.example.apart.apk', 'wait=45000', 'quit') | ForEach-Object { $info.ArgumentList.Add($_) }
+$info.RedirectStandardOutput = $info.RedirectStandardError = $true
+$info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
+$info.Environment['ANDROID_RUN_LOG'] = '1'
+$process = [Diagnostics.Process]::Start($info)
+$a = $process.StandardOutput.ReadToEndAsync(); $b = $process.StandardError.ReadToEndAsync()
+if (-not $process.WaitForExit(150000)) { $process.Kill(); $process.WaitForExit(); $bad++; 'FAIL  it did not end' }
+$said = $a.Result -split "`n" | ForEach-Object { $_.Trim() }
+$said -match '^(FAIL|APART)'
+if (-not ($said -match '^APART [1-9]\d* passed, 0 failed$')) {
+  $bad++; 'FAIL  the attempts'
+  $b.Result -split "`n" | Where-Object { $_ -match '^engine|^[EF]/|Exception' } | Select-Object -Last 40
+}
+foreach ($place in $places) {
+  $folder = "$Root/$place/org.example.other"; $all = @(Get-ChildItem $folder -Recurse -ErrorAction Ignore)
+  $good = $all.Count -eq 1 -and (Get-Content "$folder/secret.txt" -Raw) -eq 'a secret'
+  if (-not $good) { $bad++ }
+  "$(if ($good) { 'PASS' } else { 'FAIL' })  $place is as it was"
+  Remove-Item -Recurse -Force $folder -ErrorAction Ignore
+}
+if ($bad) { "$bad failed"; exit 1 }
+exit 0

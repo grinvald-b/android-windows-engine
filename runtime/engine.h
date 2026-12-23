@@ -182,6 +182,9 @@ int64_t SendSignal(Thread* t, int signal, const void* info);
 void DeliverPending(Thread* t);
 int64_t SigTimedWait(Thread* t, uint64_t set, uint64_t info, uint64_t timeout);
 
+// ---------------------------------------------------------------- timer.cc
+int64_t TimerCall(int number, uint64_t a, uint64_t b, uint64_t c, uint64_t d);
+
 // ---------------------------------------------------------------- futex.cc
 int64_t Futex(Thread* t, uint64_t address, int op, uint32_t value, uint64_t timeout,
               uint64_t address2, uint32_t value3);
@@ -278,6 +281,8 @@ void ShellWindow(HWND window);                    // the window of this process
 bool ShellAsked(const COPYDATASTRUCT* data);     // another process sent an intent
 void ShellEnds();                                 // before the process ends
 void ShellCrashed();                              // tells the person
+void SeeOnly(const std::string& app);            // from now on the private folders of other apps are not there
+const std::string& OnlyApp();
 const std::wstring& HostRoot();                  // the Android folder
 void AddMount(const std::string& path, const std::wstring& place);  // a file or folder of Windows
 std::wstring PlaceOf(const std::string& path);   // where it is in Windows, as \\\\?\\...
