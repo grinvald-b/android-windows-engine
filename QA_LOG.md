@@ -97,8 +97,17 @@
 - **Repro (GPT):** להריץ את שורת com.termux ב־tests/hard_apps.txt בגרסה שלעיל, כולל פקודות echo, uname -m, stty size ופתיחה חוזרת. בשני יומני Windows התקבל PASS בלי הצגת תוצאת הפקודות. בשניהם דווחה אותה חבילה מרובת ABI, כך ששמות המשימות לבדם אינם מוכיחים שנבחרו ארכיטקטורות שונות.
 - **QA Verification (GPT):** פער כיסוי. יש לאמת מתוך פלט המסוף שורה בעברית, ארכיטקטורה בפועל ומידות מסוף חיוביות לפני שינוי גודל ואחריו. יש לוודא שבדיקת ביקורת עם פקודה שאינה קיימת אינה מקבלת PASS רק בזכות צילום. לא הוכח כשל במעטפת עצמה.
 
+- **QA Verification נוסף:** ב־0fadce5 נוספו בדיקות לקובצי פלט ולפקודה לא קיימת. ב־[hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51406052358/job/158839268732) וב־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51406052358/job/158839268739) שתי פתיחות Termux נכשלו בכל מסלול. ב־hard נרשמה חריגת Theme.MaterialComponents כמו ב־STRESS-002. הקבצים החסרים זוהו ככשל. טרם אומתה הרצת פקודות מוצלחת.
+
 ### [QA-028] אימות חוזר של ציור WebView וטבלת המרקמים
 - **Severity:** `CRITICAL`
 - **Status:** `VERIFIED`
 - **Repro (GPT):** [phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51406052358/job/158839268628) ושתי הפעלות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/51406052358/job/158839268753) ב־0fadce5. בכל השלוש עברו web drawings ובדיקת 1,025 מרקמים ב־ES 2 ו־3.
 - **QA Verification (GPT):** ב־fc33835 ההעתקה ל־EGLImage משתמשת ב־blit. ב־6572e65 הטבלה גדלה דינמית ובדיקת הפיקסלים משתמשת ב־glReadPixels והשוואת תוכן. ב־84b183f ו־0fadce5 נוסף סנכרון EGL מעל ANGLE. מבחן הציור נשמר. QA-021 נפרד ועדיין לא אומת בגובה 120.
+
+### [QA-032] קלט מסוף נשאר למשימה הבאה לאחר השעיה וחזרה לחזית
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Commit / Build:** [0fadce5, runtime Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/51406052505/job/158838001759)
+- **Repro (GPT):** להריץ tests/tty.c. לאחר Ctrl+Z במשימה a, הקלדת go on, העברת החזית חזרה ב־tcsetpgrp ושליחת SIGCONT, להקליד job reads ולשלוח Ctrl+C למשימה b. מצופה ש־a תקרא את הקלט ו־b תיעצר ב־SIGINT.
+- **QA Verification (GPT):** בהרצה הראשונה הופיע `[-1: I/O error]` אחרי back>. משימה b קראה את עשרת הבתים של job reads כולל ירידת שורה וסיימה ב־`b: exit 3`. מבחן tty נכשל למרות קוד יציאה 0 של תוכנית הבדיקה. יש לבדוק את תוצאת tcsetpgrp ואת קבוצת החזית בעת חידוש הקריאה. אין הוכחה שהכשל קשור לקריסת חלון ההרשאות ב־Termux.
