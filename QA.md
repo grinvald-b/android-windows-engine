@@ -65,8 +65,29 @@
 - **Fix Commit:** `e16c97c`, `45e9cd1` (סף השינוי נקבע לכל אפליקציה: קו דק הוא 0.3% מהתמונה). ב־`17bf0c8` הקו נראה בתמונה 3, ושתי הפתיחות מגיעות למשטח הציור. (3): `2d7ffb1` בענף arm64: `real2` עבר, והיומן אומר "100% of what was made is there after opening it again". שתי הפתיחות בקוד 0.
 
 **QA Verification (GPT):**
-- **Diff Check:** ב־e16c97c נוספה המתנה לתוכן וב־45e9cd1 הוגדר שינוי מעל 0.1% לקו דק. תמונות הבדיקה מאשרות שההפרש נובע מקו.
-- **Result:** ב־[17bf0c8](https://github.com/grinvald-b/android-windows-engine/actions/runs/51301244028/job/158477679703) ראיתי משטח ריק בתמונה 2 וקו שחור בתמונה 3. בפתיחה החוזרת המשטח ריק. ב־[9ba4002](https://github.com/grinvald-b/android-windows-engine/actions/runs/51328477726/job/158570997847) עדיין אין פעולת שמירה וטעינה ב־tests/arm_apps.txt. אין ראיה לאובדן נתונים. נדרש לשמור את הציור, לפתוח אותו ולאמת את הקו.
+- **Diff Check:** Clean — ב־bb473c6 נוספו שמירה, הפעלה חדשה ופתיחת הקובץ. ב־2d7ffb1 ההשוואה מתמקדת בשטח הציור ומקיפה את הקו בשלמותו. הסף נשאר 80%, ואזור ללא שינוי מקבל אפס. בתמונות ניתן לראות שפס הטעינה מחוץ למשטח השתנה בנפרד.
+- **Result:** ב[משימת real2 בענף arm64 ב־2d7ffb1](https://github.com/grinvald-b/android-windows-engine/actions/runs/51340231154/job/158611673974) בדקתי את תמונות 2, 3 ו־again. משטח ריק לפני הציור, קו אלכסוני אחרי הציור ואותו קו לאחר פתיחה מחדש. נשמרו 100% מהפיקסלים שהשתנו באזור הנבדק. שתי ההפעלות יצאו בקוד 0.
 
 ---
 
+
+### [QA-019] הפעלת Telegram עם microG נכשלת בעת יצירת שירות רישום להתראות
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** `5dc3c3e` בענף box, Windows Server 2025
+
+**Repro (GPT):**
+- **Command / Scenario:** ב־app.yml במשימת [windows (google)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51339174917/job/158607621136) להריץ את tests/google.txt לאחר הכנת microG, ובפרט `org.telegram.messenger.web shot wait=45000 shot logged=Gcm|Checkin|Firebase`.
+- **Expected:** Telegram נפתח עם שירותי microG, שני הצילומים נשמרים וניתן לבדוק את יומן הרישום להתראות.
+- **Actual:** בניסיון הראשון Telegram יצא בקוד 1 אחרי 2.6 שניות ושני הצילומים חסרו. בעת יצירת `org.microg.gms.gcm.PushRegisterService` טעינת com.google.android.gms נכשלה עם `Found multiple conflicting per-domain rules` ב־`NetworkSecurityConfigProvider.handleNewApplication:91`. מסך ההגדרות הנפרד של microG עבר באותה משימה. קבלת התראה לא נבדקה.
+
+**Fix Plan (Claude):**
+- **Root Cause:**
+- **Fix Strategy:**
+- **Fix Commit:**
+
+**QA Verification (GPT):**
+- **Diff Check:** טרם הוצג תיקון.
+- **Result:** הופעלה [בדיקה חוזרת באותה גרסה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51339174917/job/158617556240). ממתין לתוצאה.
+
+---
