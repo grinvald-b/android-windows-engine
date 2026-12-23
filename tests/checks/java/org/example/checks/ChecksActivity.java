@@ -286,6 +286,7 @@ public final class ChecksActivity extends Activity {
         check(only, "microphone", this::microphone);
         check(only, "codecs", this::codecs);
         check(only, "player", this::player);
+        check(only, "player calls", this::playerCalls);
         check(only, "film sound", () -> film(false));
         check(only, "film pictures", () -> film(true));
         check(only, "voice message", this::voice);
@@ -1147,6 +1148,42 @@ public final class ChecksActivity extends Activity {
         } finally {
             player.release();
         }
+    }
+
+    /**
+     * All that an app asks of a player while it plays.  Each of these waited for ever when the player's
+     * answer came in the middle of the call.
+     */
+    private String playerCalls() throws Exception {
+        java.util.concurrent.FutureTask<String> all = new java.util.concurrent.FutureTask<>(() -> {
+            android.media.MediaPlayer player = new android.media.MediaPlayer();
+            java.util.concurrent.CountDownLatch found = new java.util.concurrent.CountDownLatch(1);
+            player.setOnSeekCompleteListener(p -> found.countDown());
+            player.setDataSource(wave(330).getPath());
+            player.setLooping(true);
+            player.prepare();
+            for (int i = 0; i < 5; i++) {
+                player.start();
+                SystemClock.sleep(60);
+                player.pause();
+                must(!player.isPlaying(), "it plays after pause()");
+            }
+            player.seekTo(200);
+            must(found.await(5, TimeUnit.SECONDS), "it does not find the place");
+            int at = player.getCurrentPosition();
+            must(at >= 100 && at <= 300, "it is at " + at + " and not at 200");
+            player.setVolume(0.5f, 0.5f);
+            player.start();
+            must(player.isPlaying(), "it does not play again");
+            player.stop();
+            player.prepare();
+            player.start();
+            player.reset();
+            player.release();
+            return "at " + at + " ms";
+        });
+        new Thread(all, "player calls").start();
+        return all.get(30, TimeUnit.SECONDS);
     }
 
     /** Runs a codec to its end: what goes in comes from "in", what comes out goes to "out". */

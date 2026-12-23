@@ -70,6 +70,9 @@ final class Native {
     /** Waits for the next picture.  0 or an error number. */
     static native int cameraRead(long camera, int file);
 
+    /** What players tell the app waits in a queue from now on (native/player.c). */
+    static native boolean playerNews();
+
     /** {the sink, its format}, or null. */
     static native long[] sinkOpen(android.view.Surface surface, int width, int height);
 

@@ -51,7 +51,10 @@ final class Players {
         if (program == null) return null;
         synchronized (sStarted) {
             if (sStarted.add(name)) {
-                if (name.equals("media.player")) questions();
+                if (name.equals("media.player")) {
+                    questions();
+                    if (!Native.playerNews()) throw new IllegalStateException("the news of players have no queue");
+                }
                 Thread thread = new Thread(() -> {
                     if (program[0] == null) {
                         IBinder made = Native.extractors();
