@@ -184,7 +184,17 @@ static void CopyYuv(uint32_t* to, const uint8_t* all, const AHardwareBuffer_Desc
   }
 }
 
+// AImageReader_delete waits for the thread that calls Arrived, and holds a lock
+// that Arrived needs.  So once "closed" is there, Arrived does not touch the reader.
+struct Feed {
+  jlong queue;
+  pthread_mutex_t lock;
+  int closed;
+};
+
 static void Arrived(void* context, AImageReader* reader) {
+  struct Feed* feed = context;
+  int came = 0;
   JNIEnv* env = 0;
   if (EnvHere(0, (void**)&env, JNI_VERSION_1_6) != JNI_OK) return;
   static jmethodID room, arrived;
@@ -193,7 +203,11 @@ static void Arrived(void* context, AImageReader* reader) {
     arrived = (*env)->GetStaticMethodID(env, g_layers, "arrived", "(J)V");
   }
   AImage* image = 0;
-  if (media.AImageReader_acquireLatestImage(reader, &image) != AMEDIA_OK || !image) return;
+  pthread_mutex_lock(&feed->lock);
+  if (feed->closed || media.AImageReader_acquireLatestImage(reader, &image) != AMEDIA_OK || !image) {
+    pthread_mutex_unlock(&feed->lock);
+    return;
+  }
   AHardwareBuffer* buffer = 0;
   AHardwareBuffer_Desc d;
   AImageCropRect crop;
@@ -203,7 +217,7 @@ static void Arrived(void* context, AImageReader* reader) {
   if (width > 0 && height > 0 && media.AImage_getHardwareBuffer(image, &buffer) == AMEDIA_OK &&
       !calls.lock(buffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, 0, &from)) {
     calls.describe(buffer, &d);
-    const jobject bitmap = (*env)->CallStaticObjectMethod(env, g_layers, room, (jlong)context, width, height);
+    const jobject bitmap = (*env)->CallStaticObjectMethod(env, g_layers, room, feed->queue, width, height);
     if (bitmap && !calls.lockPixels(env, bitmap, &to)) {
       const int size = d.format == AHARDWAREBUFFER_FORMAT_R5G6B5_UNORM ? 2 : d.format == AHARDWAREBUFFER_FORMAT_R8G8B8_UNORM ? 3 : 4;
       const int yuv = d.format == 0x11 || d.format == 0x23 || d.format == 0x32315659;
@@ -218,14 +232,17 @@ static void Arrived(void* context, AImageReader* reader) {
       calls.unlockPixels(env, bitmap);
     }
     calls.unlock(buffer, 0);
-    if (to) (*env)->CallStaticVoidMethod(env, g_layers, arrived, (jlong)context);
+    came = to != 0;
     if (bitmap) (*env)->DeleteLocalRef(env, bitmap);
   }
+  const jlong queue = feed->queue;
+  media.AImage_delete(image);
+  pthread_mutex_unlock(&feed->lock);  // (the feed may be gone now)
+  if (came && !(*env)->ExceptionCheck(env)) (*env)->CallStaticVoidMethod(env, g_layers, arrived, queue);
   if ((*env)->ExceptionCheck(env)) {
     (*env)->ExceptionDescribe(env);
     (*env)->ExceptionClear(env);
   }
-  media.AImage_delete(image);
 }
 
 JNIEXPORT jlongArray JNICALL Java_engine_Native_openReader(JNIEnv* env, jclass c, jint width, jint height, jlong queue) {
@@ -238,7 +255,10 @@ JNIEXPORT jlongArray JNICALL Java_engine_Native_openReader(JNIEnv* env, jclass c
     LOGE("no queue of %dx%d", width, height);
     return 0;
   }
-  AImageReader_ImageListener listener = {(void*)queue, Arrived};
+  struct Feed* feed = calloc(1, sizeof *feed);
+  feed->queue = queue;
+  pthread_mutex_init(&feed->lock, 0);
+  AImageReader_ImageListener listener = {feed, Arrived};
   media.AImageReader_setImageListener(reader, &listener);
   // Its consumer can change the size later, but the library does not offer it.
   uintptr_t consumer = 0;
@@ -254,9 +274,9 @@ JNIEXPORT jlongArray JNICALL Java_engine_Native_openReader(JNIEnv* env, jclass c
     if (table > kind && table < kind + 256) consumer = p;
   }
   if (!consumer) LOGE("the consumer of a queue was not found");
-  const jlong all[3] = {(jlong)reader, (jlong)window, (jlong)consumer};
-  const jlongArray result = (*env)->NewLongArray(env, 3);
-  (*env)->SetLongArrayRegion(env, result, 0, 3, all);
+  const jlong all[4] = {(jlong)reader, (jlong)window, (jlong)consumer, (jlong)feed};
+  const jlongArray result = (*env)->NewLongArray(env, 4);
+  (*env)->SetLongArrayRegion(env, result, 0, 4, all);
   return result;
 }
 
@@ -272,9 +292,16 @@ JNIEXPORT void JNICALL Java_engine_Native_resizeReader(JNIEnv* env, jclass c, jl
   }
 }
 
-JNIEXPORT void JNICALL Java_engine_Native_closeReader(JNIEnv* env, jclass c, jlong reader) {
-  media.AImageReader_setImageListener((AImageReader*)reader, 0);
-  media.AImageReader_delete((AImageReader*)reader);
+JNIEXPORT void JNICALL Java_engine_Native_closeReader(JNIEnv* env, jclass c, jlongArray reader) {
+  jlong all[4];
+  (*env)->GetLongArrayRegion(env, reader, 0, 4, all);
+  struct Feed* feed = (struct Feed*)all[3];
+  pthread_mutex_lock(&feed->lock);
+  feed->closed = 1;
+  pthread_mutex_unlock(&feed->lock);
+  media.AImageReader_delete((AImageReader*)all[0]);  // no more calls after it
+  pthread_mutex_destroy(&feed->lock);
+  free(feed);
 }
 
 JNIEXPORT jobject JNICALL Java_engine_Native_toSurface(JNIEnv* env, jclass c, jlong window) {

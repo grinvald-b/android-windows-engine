@@ -221,6 +221,9 @@ public final class Main {
                             Windows.key(action, Integer.parseInt(step[1]), 0, 0, 0, SystemClock.uptimeMillis());
                         }
                         break;
+                    case "explore":
+                        Explore.run(step[1], Main::next);
+                        return;
                     case "wait":
                         sHandler.postDelayed(Main::next, Integer.parseInt(step[1]));
                         return;

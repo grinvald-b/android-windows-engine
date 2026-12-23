@@ -4,7 +4,7 @@
 # Runs a list of apps on Windows, two at a time, and shows what each said and
 # its pictures as base64 (for a log).  Lines are as in more_apps.txt.
 #   more.ps1 <android-run.exe> <Android folder> <list> <folder with APKs> <where to put pictures> [-Part 2/4] [-Limit s]
-param([string]$Exe, [string]$Root, [string]$List, [string]$Apks, [string]$Out, [string]$Part = '1/1', [int]$Limit = 60, [int]$Lines = 45)
+param([string]$Exe, [string]$Root, [string]$List, [string]$Apks, [string]$Out, [string]$Part = '1/1', [int]$Limit = 90, [int]$Lines = 45)
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $Exe = Resolve-Path $Exe; $Root = Resolve-Path $Root
 New-Item -ItemType Directory -Force $Out, $Apks, "$Root/data/apps" | Out-Null
@@ -23,7 +23,7 @@ $results = $mine | ForEach-Object -ThrottleLimit 2 -Parallel {
     return
   }
   $n = 0
-  $steps = @($steps | ForEach-Object { if ($_ -eq 'shot') { $n++; "shot=/data/apps/$app-$n.png" } else { $_ } }) + 'quit'
+  $steps = @($steps | ForEach-Object { if ($_ -eq 'shot') { $n++; "shot=/data/apps/$app-$n.png" } elseif ($_ -like "explore=*") { "${_}:/data/apps/$app-x" } else { $_ } }) + 'quit'
   $info = [Diagnostics.ProcessStartInfo]::new($using:Exe)
   @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$using:boot",
     "-Xbootclasspath-locations:$using:boot", '-Xusejit:false', '-Ximage:/none', '-Xmx512m', 'engine.Main',
@@ -51,9 +51,11 @@ foreach ($r in $results | Sort-Object App) {
   ($r.Said -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch 'not done' } | ForEach-Object { $_.Substring(0, [Math]::Min(300, $_.Length)) } | Select-Object -First $Lines) -join "`n"
   '==== log'
   # A crash is told at the end, and the reason before it.
-  $log = @($r.Log -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^[VDI][/ ]|hiddenapi|setting boot class path|not done|RippleDrawable|Aconfig|PackageParser: Unknown|FeatureFlagsImplExport|OverlayConfig|ServiceSingleton|registerForNotif' } |
+  $log = @($r.Log -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^[VDI][/ ]|hiddenapi|engine: \S+ explore|setting boot class path|not done|RippleDrawable|Aconfig|PackageParser: Unknown|FeatureFlagsImplExport|OverlayConfig|ServiceSingleton|registerForNotif' } |
     ForEach-Object { $_.Substring(0, [Math]::Min(260, $_.Length)) })
   ($log | Select-Object -First $Lines) -join "`n"
+  $walk = @($r.Log -split "`n" | Where-Object { $_ -match "engine: \S+ explore" })
+  if (-not $ok -and $walk.Count) { "==== the last touches"; ($walk | Select-Object -Last 12) -join "`n" }
   if (-not $ok -and $log.Count -gt $Lines) {
     $rest = @($log | Select-Object -Skip $Lines)
     if ($rest.Count -gt 100) {
@@ -63,6 +65,7 @@ foreach ($r in $results | Sort-Object App) {
     '...'; ($rest | Select-Object -Last 100) -join "`n"
   }
 
+  $files += @(Get-ChildItem "$Root/data/apps/$($r.App)-x*.png" | ForEach-Object FullName)
   foreach ($file in $files | Where-Object { Test-Path $_ }) {
     Copy-Item $file $Out
     "PNG pictures/$(Split-Path $file -Leaf) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($file))

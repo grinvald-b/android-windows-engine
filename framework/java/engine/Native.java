@@ -73,7 +73,7 @@ final class Native {
 
     static native void resizeReader(long[] reader, int width, int height);
 
-    static native void closeReader(long reader);
+    static native void closeReader(long[] reader);
 
     static native android.view.Surface toSurface(long window);
 

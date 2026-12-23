@@ -135,7 +135,7 @@ final class Layers {
         synchronized (Layers.class) {
             queue = sQueues.remove(id);
         }
-        if (queue != null && queue.reader != null) Native.closeReader(queue.reader[0]);
+        if (queue != null && queue.reader != null) Native.closeReader(queue.reader);
     }
 
     static void queueUpdate(long id, long control, long width, long height) {

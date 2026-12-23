@@ -1,3 +1,3 @@
-org.telegram.messenger.web shot
-org.thoughtcrime.securesms shot
-com.whatsapp shot
+org.telegram.messenger.web shot tap=200,630 wait=4000 shot wait=3000 shot
+org.thoughtcrime.securesms shot wait=8000 shot explore=12 shot
+com.whatsapp shot tap=188,431 wait=2000 shot

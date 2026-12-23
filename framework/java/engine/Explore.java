@@ -1,0 +1,232 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+package engine;
+
+import android.app.Activity;
+import android.graphics.Bitmap;
+import android.graphics.Rect;
+import android.os.SystemClock;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManagerGlobal;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityNodeProvider;
+import android.webkit.WebView;
+import android.widget.EditText;
+import android.widget.TextView;
+
+import java.io.FileOutputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/**
+ * A test that uses an app by itself: touches what can be touched, each thing as
+ * rarely as possible, writes into text fields, scrolls and goes back.  A crash
+ * then says in the log what was touched last.
+ */
+final class Explore {
+    private static final int PAUSE = 450, MOST_PICTURES = 8;
+    /** What only a person may decide: agreements, money, calls, and to delete an account. */
+    private static final Pattern NEVER = Pattern.compile("(?i).*(\\bagree|\\baccept|\\bconsent|\\bbuy\\b|purchase"
+            + "|\\bpay\\b|\\border\\b|donat|subscri|\\bcall\\b|delete (my )?account|מסכי|הסכמ|לאשר את התנאים|קני|רכיש|תשלום"
+            + "|לשלם|הזמנה|תרומ|לתרום|מינוי|חייג|להתקשר|מחיקת חשבון).*", Pattern.DOTALL);
+
+    private static final class Target {
+        String name;
+        float x, y;
+        boolean text;
+    }
+
+    private final Map<String, Integer> mTouched = new HashMap<>();
+    private final Set<String> mScreens = new HashSet<>();
+    private final String mPictures;
+    private final long mEnd;
+    private final Runnable mDone;
+    private int mCount, mPictureCount, mBack;
+
+    /** @param how seconds, and where to put pictures: "30:/data/apps/name-x" */
+    static void run(String how, Runnable done) {
+        String[] parts = how.split(":", 2);
+        new Explore(Integer.parseInt(parts[0]), parts.length > 1 ? parts[1] : null, done).step();
+    }
+
+    private Explore(int seconds, String pictures, Runnable done) {
+        mEnd = SystemClock.uptimeMillis() + seconds * 1000L;
+        mPictures = pictures;
+        mDone = done;
+    }
+
+    private void step() {
+        if (SystemClock.uptimeMillis() > mEnd) {
+            System.out.println("explored: " + mCount + " touches, " + mTouched.size() + " things, " + mScreens.size() + " screens");
+            mDone.run();
+            return;
+        }
+        List<View> windows = WindowManagerGlobal.getInstance().getWindowViews();
+        View top = null;
+        for (View v : windows) if (v.isShown() && v.getWidth() > 0) top = v;
+        Activity front = Activities.front();
+        String screen = front == null ? "" : front.getClass().getSimpleName();
+        List<Target> all = new ArrayList<>();
+        if (top != null) collect(top, screen + "/", all, 0);
+        StringBuilder names = new StringBuilder(screen);
+        for (Target t : all) names.append(t.name);
+        if (mScreens.add(names.toString()) && mPictures != null && mPictureCount < MOST_PICTURES && mCount % 3 == 0) picture();
+
+        Target best = null;
+        int least = Integer.MAX_VALUE;
+        for (Target t : all) {
+            int n = mTouched.getOrDefault(t.name, 0);
+            if (n < least) {
+                least = n;
+                best = t;
+            }
+        }
+        mCount++;
+        if (best == null || least > 0 && mBack < 2) {  // all known here
+            mBack++;
+            if (mCount % 3 == 0) {
+                swipe();
+            } else {
+                Main.step("explore: back");
+                key(KeyEvent.KEYCODE_BACK);
+                Main.handler().postDelayed(this::step, PAUSE);
+            }
+            return;
+        }
+        mBack = 0;
+        mTouched.merge(best.name, 1, Integer::sum);
+        Main.step("explore: " + best.name);
+        float x = best.x, y = best.y;
+        Windows.touch(MotionEvent.ACTION_DOWN, x, y, SystemClock.uptimeMillis());
+        Main.handler().postDelayed(() -> Windows.touch(MotionEvent.ACTION_UP, x, y, SystemClock.uptimeMillis()), 50);
+        if (best.text) {
+            Main.handler().postDelayed(() -> {
+                for (char c : "שלום abc 12".toCharArray()) Windows.type(c, SystemClock.uptimeMillis());
+            }, 250);
+        }
+        Main.handler().postDelayed(this::step, PAUSE);
+    }
+
+    private static void key(int code) {
+        for (int action = 0; action < 2; action++) Windows.key(action, code, 0, 0, 0, SystemClock.uptimeMillis());
+    }
+
+    private void swipe() {
+        Main.step("explore: scroll");
+        float x = Screen.sWidth / 2f, from = Screen.sHeight * 0.75f, far = Screen.sHeight * 0.5f;
+        for (int i = 0; i <= 10; i++) {
+            int n = i;
+            Main.handler().postDelayed(() -> Windows.touch(n == 0 ? MotionEvent.ACTION_DOWN : n == 10 ? MotionEvent.ACTION_UP
+                    : MotionEvent.ACTION_MOVE, x, from - far * Math.min(n, 9) / 9, SystemClock.uptimeMillis()), 16 * i);
+        }
+        Main.handler().postDelayed(this::step, 160 + PAUSE);
+    }
+
+    private void picture() {
+        Bitmap small;
+        synchronized (Layers.class) {
+            if (Windows.sPicture == null) return;
+            small = Bitmap.createScaledBitmap(Windows.sPicture, Screen.sWidth / 2, Screen.sHeight / 2, true);
+        }
+        try (FileOutputStream out = new FileOutputStream(mPictures + ++mPictureCount + ".png")) {
+            small.compress(Bitmap.CompressFormat.PNG, 100, out);
+        } catch (java.io.IOException e) {
+            System.err.println("engine: no picture: " + e);
+        }
+    }
+
+    // ---------------------------------------------------------------- what can be touched
+    private static void add(List<Target> all, String name, CharSequence words, Rect place, boolean text) {
+        Rect screen = new Rect(0, 0, Screen.sWidth, Screen.sHeight);
+        if (!screen.intersect(place) || screen.width() < 4 || screen.height() < 4) return;
+        if (words != null && NEVER.matcher(words).matches()) return;
+        Target t = new Target();
+        String shown = words == null ? "" : words.toString().replace('\n', ' ');
+        t.name = name + (shown.isEmpty() ? "" : " \"" + shown.substring(0, Math.min(30, shown.length())) + "\"");
+        t.x = screen.exactCenterX();
+        t.y = screen.exactCenterY();
+        t.text = text;
+        all.add(t);
+    }
+
+    private static CharSequence words(View v, int depth) {
+        if (v.getContentDescription() != null) return v.getContentDescription();
+        if (v instanceof TextView) return ((TextView) v).getText();
+        if (!(v instanceof ViewGroup) || depth > 4) return null;
+        StringBuilder all = new StringBuilder();
+        for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
+            CharSequence part = words(((ViewGroup) v).getChildAt(i), depth + 1);
+            if (part != null && part.length() > 0) all.append(all.length() > 0 ? " " : "").append(part);
+        }
+        return all;
+    }
+
+    private static void collect(View v, String path, List<Target> all, int depth) {
+        if (v.getVisibility() != View.VISIBLE || v.getWidth() == 0 || v.getHeight() == 0 || depth > 60) return;
+        int[] at = new int[2];
+        v.getLocationOnScreen(at);
+        Rect place = new Rect(at[0], at[1], at[0] + v.getWidth(), at[1] + v.getHeight());
+        String kind = v.getClass().getSimpleName();
+        if (v instanceof WebView || kind.endsWith("SurfaceView") || kind.equals("TextureView")) {
+            // (only its own drawing: some places in it)
+            for (int i = 0; i < 6; i++) {
+                int x = place.left + place.width() * (1 + i % 2 * 2) / 4, y = place.top + place.height() * (1 + i / 2) / 4;
+                add(all, path + kind + i, null, new Rect(x - 4, y - 4, x + 4, y + 4), false);
+            }
+            return;
+        }
+        if (kind.equals("AndroidComposeView")) {
+            try {
+                AccessibilityNodeProvider nodes = v.getAccessibilityNodeProvider();
+                if (nodes != null) compose(nodes, AccessibilityNodeProvider.HOST_VIEW_ID, path + "compose", all, 0);
+            } catch (RuntimeException e) {
+                Main.step("explore: compose says " + e);
+            }
+        }
+        if (v.isEnabled() && (v.isClickable() || v.isLongClickable() || v.hasOnClickListeners())) {
+            String id = "";
+            try {
+                if (v.getId() > 0) id = "#" + v.getResources().getResourceEntryName(v.getId());
+            } catch (RuntimeException e) {
+                // it has no name
+            }
+            add(all, path + kind + id, words(v, 0), place, v instanceof EditText);
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) v;
+            for (int i = 0; i < group.getChildCount(); i++) collect(group.getChildAt(i), path, all, depth + 1);
+        }
+    }
+
+    private static void compose(AccessibilityNodeProvider nodes, int id, String path, List<Target> all, int depth) {
+        AccessibilityNodeInfo node = depth > 40 ? null : nodes.createAccessibilityNodeInfo(id);
+        if (node == null) return;
+        if (node.isClickable() && node.isEnabled() || node.isEditable()) {
+            Rect place = new Rect();
+            node.getBoundsInScreen(place);
+            CharSequence words = node.getContentDescription() != null ? node.getContentDescription() : node.getText();
+            if (words == null) words = inside(nodes, node, 0);
+            add(all, path, words, place, node.isEditable());
+        }
+        for (int i = 0; i < node.getChildCount(); i++) compose(nodes, (int) (node.getChildId(i) >> 32), path, all, depth + 1);
+    }
+
+    private static String inside(AccessibilityNodeProvider nodes, AccessibilityNodeInfo node, int depth) {
+        StringBuilder all = new StringBuilder();
+        for (int i = 0; i < node.getChildCount() && depth < 4; i++) {
+            AccessibilityNodeInfo child = nodes.createAccessibilityNodeInfo((int) (node.getChildId(i) >> 32));
+            if (child == null) continue;
+            if (child.getText() != null) all.append(child.getText()).append(' ');
+            all.append(inside(nodes, child, depth + 1));
+        }
+        return all.toString();
+    }
+}

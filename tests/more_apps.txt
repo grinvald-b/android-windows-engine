@@ -1,32 +1,32 @@
-org.schabi.newpipe shot
-org.fossify.musicplayer shot
-org.oxycblt.auxio shot
-org.videolan.vlc shot
-eu.siacs.conversations shot
-com.fsck.k9 shot
-im.vector.app shot
-de.tutao.tutanota shot
-name.boyle.chris.sgtpuzzles shot tap=200,300 shot
-org.andstatus.game2048 shot
-com.serwylo.lexica shot
-org.secuso.privacyfriendlydicer shot
-org.secuso.privacyfriendlyshoppinglist shot
-net.osmand.plus shot
-app.organicmaps shot
-com.artifex.mupdf.viewer.app shot
-org.fossify.gallery shot
-org.fossify.filemanager shot
-org.fossify.calendar shot
-org.fossify.contacts shot
-org.fossify.paint shot
-org.fdroid.fdroid shot
-com.aurora.store shot
-org.mozilla.fennec_fdroid shot
-com.beemdevelopment.aegis shot
-com.ichi2.anki shot
-org.breezyweather shot
-org.billthefarmer.editor shot
-org.billthefarmer.diary shot
-com.kunzisoft.keepass.libre shot
-org.tasks shot
-org.wikipedia shot
+org.schabi.newpipe shot explore=25
+org.fossify.musicplayer shot explore=25
+org.oxycblt.auxio shot explore=25
+org.videolan.vlc shot explore=25
+eu.siacs.conversations shot explore=25
+com.fsck.k9 shot explore=25
+im.vector.app shot explore=25
+de.tutao.tutanota shot explore=25
+name.boyle.chris.sgtpuzzles shot tap=200,300 shot explore=25
+org.andstatus.game2048 shot explore=25
+com.serwylo.lexica shot explore=25
+org.secuso.privacyfriendlydicer shot explore=25
+org.secuso.privacyfriendlyshoppinglist shot explore=25
+net.osmand.plus shot explore=25
+app.organicmaps shot explore=25
+com.artifex.mupdf.viewer.app shot explore=25
+org.fossify.gallery shot explore=25
+org.fossify.filemanager shot explore=25
+org.fossify.calendar shot explore=25
+org.fossify.contacts shot explore=25
+org.fossify.paint shot explore=25
+org.fdroid.fdroid shot explore=25
+com.aurora.store shot explore=25
+org.mozilla.fennec_fdroid shot explore=25
+com.beemdevelopment.aegis shot explore=25
+com.ichi2.anki shot explore=25
+org.breezyweather shot explore=25
+org.billthefarmer.editor shot explore=25
+org.billthefarmer.diary shot explore=25
+com.kunzisoft.keepass.libre shot explore=25
+org.tasks shot explore=25
+org.wikipedia shot explore=25

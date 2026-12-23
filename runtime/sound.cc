@@ -133,11 +133,11 @@ class Loudspeaker : public File {
   bool playing_ = false;
 };
 
-class Microphone : public File {
+class MicrophoneFile : public File {
  public:
-  Microphone(uint32_t rate, uint32_t channels) : rate_(rate), frame_(channels * 4) {}
+  MicrophoneFile(uint32_t rate, uint32_t channels) : rate_(rate), frame_(channels * 4) {}
 
-  ~Microphone() override {
+  ~MicrophoneFile() override {
     if (client_) client_->Stop();
     Release(&capture_);
     Release(&client_);
@@ -246,6 +246,6 @@ FileRef NewMicrophone(const std::string& name) {
       channels > 2) {
     return nullptr;
   }
-  auto file = std::make_shared<Microphone>(rate, channels);
+  auto file = std::make_shared<MicrophoneFile>(rate, channels);
   return file->Start() ? file : nullptr;
 }
