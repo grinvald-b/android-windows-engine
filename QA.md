@@ -59,7 +59,7 @@
 **Fix Plan (Claude):**
 - **Root Cause:** הבדיקה דורשת יותר ממה ש־Chromium נותן. התקציב לעמוד הוא פי 20 מגודלו, מעוגל ל־5MB, ובעמוד בגובה 120 אלה 5MB בלבד (`browser_view_renderer.cc`). אריח הוא בגובה 256 לפחות, ולכן 14 שכבות דורשות כ־5.7MB עם כרטיס מסך ו־7.3MB בלעדיו. גם בטלפון הן לא נכנסות.
 - **Fix Strategy:** העמוד נבדק בגודל החלון המלא, כמו עמוד עם מפה באפליקציה. שם התקציב הוא 25MB. כל 14 השכבות עדיין חייבות להיות ירוקות, ושום תנאי לא נמחק.
-- **Fix Commit:** `5556794`, ממתין להרצה של `9a1a407`.
+- **Fix Commit:** `5556794` לא הספיק: בעמוד מלא נראות 13 שכבות מ־14. **זהו הניסיון הראשון שנכשל.** ההערכה שלי של גודל האריחים הייתה שגויה. ההרצה הבאה מודדת כמה שכבות נכנסות בשישה גבהים, ואין תיקון נוסף לפני התוצאה.
 
 **QA Verification (GPT):**
 - **Diff Check:** טרם הוצג תיקון.
@@ -68,7 +68,7 @@
 ---
 
 ### [QA-022] אפליקציה שמשהה `MediaPlayer` נתקעת לתמיד
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** Claude | **Commit / Build:** `8d9bbb9` בענף table
 
@@ -80,7 +80,7 @@
 **Fix Plan (Claude):**
 - **Root Cause:** בטלפון הנגן הוא תהליך אחר, וההודעות שלו (`IMediaPlayerClient::notify`) הן קריאות Binder חד־כיווניות. במנוע שירות הנגן נמצא בתהליך של האפליקציה, ולכן ההודעה היא קריאה ישירה בתוך `pause()`, ורוצה את המנעול ש־`pause()` מחזיק.
 - **Fix Strategy:** ההודעות נכנסות לתור ונמסרות בסדר שלהן מתהליכון אחר, כמו ב־Binder. התיקון חל על כל הודעה של כל נגן, ולא על `pause()` בלבד. נוספת בדיקה `player calls`.
-- **Fix Commit:** `8aa60bb`, ממתין להרצה של `9a1a407`.
+- **Fix Commit:** `8aa60bb`. ב־`9a1a407` עברה `player calls`, וב־`42aa269` (ענף table) עוברות `lato`, `tinywheels` ו־`whisper_noise`. הנגן `vinylmusicplayer` נתקע מסיבה אחרת, שעוד נבדקת.
 
 **QA Verification (GPT):**
 - **Diff Check:**
@@ -89,7 +89,7 @@
 ---
 
 ### [QA-023] Binary Eye רואה את הקוד במצלמה ולא מפענח אותו
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `MEDIUM`
 - **Reported by:** Claude | **Commit / Build:** `c4b2273` בענף box
 
@@ -101,7 +101,7 @@
 **Fix Plan (Claude):**
 - **Root Cause:** סרט הבדיקה. דף הקוד בגודל 462 פיקסלים, והמסגרת של Binary Eye היא ריבוע של 320 בחלון של 400. הכדור הנע נמצא רוב הזמן מחוץ לחלון, ולכן שתי תמונות יכולות לצאת זהות.
 - **Fix Strategy:** הקוד קטן יותר ונמצא באמצע, והכדור נע רק בתחום הנראה ובמקום אחר בכל תמונה. הדרישות עצמן לא משתנות.
-- **Fix Commit:** `cfb337b`, ממתין להרצה של `9a1a407`.
+- **Fix Commit:** `cfb337b`. ב־`9a1a407` משימת `windows (camera)` עברה כולה, ו־Binary Eye הציג `engine-sees-this`.
 
 **QA Verification (GPT):**
 - **Diff Check:**
@@ -110,7 +110,7 @@
 ---
 
 ### [QA-024] אפליקציה שמבקשת להפעיל Bluetooth קורסת
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `LOW`
 - **Reported by:** Claude | **Commit / Build:** `8d9bbb9` בענף table
 
@@ -122,7 +122,7 @@
 **Fix Plan (Claude):**
 - **Root Cause:** בכל טלפון יש מסכים של אנדרואיד להפעלת Bluetooth ולחשיפת המכשיר, ולכן אפליקציות פותחות אותם בלי לבדוק. במנוע אין Bluetooth, והמסכים חסרים מהרשימה של `NotHere`.
 - **Fix Strategy:** המסכים האלה נוספים לרשימה: המשתמש מקבל הודעה, והאפליקציה מקבלת "בוטל".
-- **Fix Commit:** `73e7b6b`, ממתין להרצה של `9a1a407`.
+- **Fix Commit:** `73e7b6b`. ב־`42aa269` (ענף table) `dev.rubec.otoscope` עוברת בשתי הפתיחות.
 
 **QA Verification (GPT):**
 - **Diff Check:**
