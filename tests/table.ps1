@@ -83,7 +83,7 @@ function Get-Why($Run) {
   "exit code $($Run.Code)"
 }
 $rows = foreach ($r in $results | Sort-Object App) {
-  $row = [ordered]@{ app = $r.App; downloaded = $r.There; code = $r.Code; installed = [bool]$r.Installed; screen = $true; opened = $false; used = $false; again = $false; boxed = $false; asked = 0; first = $null; look = $false; why = '' }
+  $row = [ordered]@{ app = $r.App; downloaded = $r.There; code = $r.Code; installed = [bool]$r.Installed; screen = $true; opened = $false; used = $false; again = $false; boxed = $false; asked = 0; first = $null; look = $false; why = ''; note = '' }
   if (-not $r.There) {
     $row.why = 'not downloaded'
   } elseif (-not $r.Installed) {
@@ -99,6 +99,10 @@ $rows = foreach ($r in $results | Sort-Object App) {
     $row.opened = $shown; $row.used = [bool]($v.Ok -and -not $r.One.Crash); $row.again = [bool]($w.Ok -and -not $r.Two.Crash)
     $row.boxed = $r.One.Box -and $r.Two.Box; $row.asked = $r.One.Asked
     $row.look = [bool]($v.Error -or $w.Error -or $v.Wrong)  # (it told an error, or hardly changed: a person has to look)
+    if ($row.look) {
+      $error1 = @("$($r.One.Said)`n$($r.Two.Said)" -split "`n" | ForEach-Object { if ($_ -match '^shows an error: (.*)') { $Matches[1].Trim() } }) | Select-Object -First 1
+      $row.note = if ($error1) { "it says: $($error1.Substring(0, [Math]::Min(120, $error1.Length)))" } else { 'few different screens were seen' }
+    }
     if ($r.One.Log -match 'the first picture came after (\d+) ms') { $row.first = [int]$Matches[1] }
     $row.why = if (-not $row.used) { if ($v.Wrong) { "$($v.Wrong)".ToLower() } else { Get-Why $r.One } } elseif (-not $row.again) { "the second time: $(Get-Why $r.Two)" } elseif (-not $row.boxed) { 'it ran outside of a box' } else { '' }
     foreach ($file in "$at-1.png", "$at-x2.png", "$at-again.png") { if (Test-Path $file) { Copy-Item $file $Out } }

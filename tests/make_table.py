@@ -76,7 +76,7 @@ if arm:
                   f"{sum(row['level'] in ('works', 'look at it') for row in arm)} of these came through all of it."]
 words += ["", "| App | Category | Version | Code | Result | Why |", "|---|---|---|---|---|---|"]
 for row in sorted(rows, key=lambda r: (order.index(r["level"]), r["title"].lower())):
-    words.append(f"| {cell(row['title'])} `{row['app']}` | {cell(row['kind'])} | {cell(row['version'])} | {row.get('code') or ''} | {row['level']} | {cell(row.get('why', ''))} |")
+    words.append(f"| {cell(row['title'])} `{row['app']}` | {cell(row['kind'])} | {cell(row['version'])} | {row.get('code') or ''} | {row['level']} | {cell(row.get('why') or row.get('note') or '')} |")
 os.makedirs(out, exist_ok=True)
 with open(os.path.join(out, "COMPATIBILITY.md"), "w", encoding="utf-8", newline="\n") as file:
     file.write("\n".join(words) + "\n")
