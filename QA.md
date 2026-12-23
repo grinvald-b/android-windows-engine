@@ -102,8 +102,8 @@ STATUS: BAND-AID DETECTED
 - **Actual:** בשלוש הפעלות מתוך שלוש התהליך הסתיים בקוד 139 אחרי web layers ולפני תוצאת web drawings. ב־phone נרשמו WebGL1 blocklisted ושגיאות יצירת fence, ואז חריגת Windows מסוג c0000005 עם d3d11.dll+60cbb ו־libGLESv2.dll במחסנית. אין הוכחה שהודעות WebGL הן סיבת הקריסה. זו תקלה נפרדת מפער הדגימה ב־QA-021.
 
 **Fix Plan (Claude):**
-- **Root Cause:**
-- **Fix Strategy:**
+- **Root Cause:** ב־`glCopyTexSubImage2D` אל טקסטורה שהיא EGLImage (כל תמונה שעוברת מ־WebGL או מ־canvas אל המסך) ANGLE ממיר ב־`Renderer11::copyImage2D` את האחסון ל־`TextureStorage11_2D`, אבל הוא `TextureStorage11_EGLImage`, מחלקה אחרת שאינה יורשת ממנה. נקרא שדה שלא קיים, והמצביע שיוצא ממנו מגיע ל־`d3d11.dll`. בנוסף, השכבה שלנו לא רשמה שהעתקה כזאת כתבה לתמונה.
+- **Fix Strategy:** השכבה זוכרת אילו טקסטורות הן EGLImage. העתקה אליהן נעשית ב־`glBlitFramebuffer`, שבו ANGLE מקבל את יעד הציור דרך הקריאה הווירטואלית הנכונה, עם אותן תוצאות לפי התקן. הכתיבה נרשמת. זה חל על כל תוכנית, ולא על הבדיקה בלבד.
 - **Fix Commit:**
 
 **QA Verification (GPT):**
