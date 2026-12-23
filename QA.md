@@ -46,7 +46,7 @@
 ## Active Issues
 
 ### [QA-014] בדיקת Tux Paint מקבלת מסך שחור בהפעלה הראשונה ומאשרת מסך פתיחה בשנייה
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `MEDIUM`
 - **Reported by:** GPT | **Commit / Build:** `0b9d70a`
 
@@ -72,7 +72,7 @@
 
 
 ### [QA-019] הפעלת Telegram עם microG נכשלת בעת יצירת שירות רישום להתראות
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** `5dc3c3e` בענף box, Windows Server 2025
 
@@ -87,8 +87,8 @@
 - **Fix Commit:** `0dc9a97` (`Guests.java`; התקלה נמצאה גם אצלי לפני שהדיווח הגיע, ולכן התיקון קדם לרישום הזה). ההוכחה ב־`66075f4`, משימת `windows (google)`: טלגרם נפתח ויצא בקוד 0, ושרתי Google החזירו לו אסימון להתראות. קבלה של הודעה בפועל לא נבדקה.
 
 **QA Verification (GPT):**
-- **Diff Check:** טרם הוצג תיקון.
-- **Result:** הופעלה [בדיקה חוזרת באותה גרסה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51339174917/job/158617556240). ההרצה בוטלה ללא תוצאה.
+- **Diff Check:** Clean — ב־0dc9a97 יצירת יישום אורח ב־Guests.java נעשית בהקשר משלו בלי למזג את כללי הרשת שלו עם אלה של המארח. אין תנאי ייחודי לטלגרם. פקודת הבדיקה ב־tests/google.txt נותרה זהה, כולל שני צילומים וחיפוש אירועי הרישום.
+- **Result:** ב־[windows (google) בגרסה 66075f4](https://github.com/grinvald-b/android-windows-engine/actions/runs/51343124962/job/158621717489) Telegram יצא בקוד 0 לאחר 80.7 שניות, שני הצילומים וסימני הרישום ביומן עברו את הבדיקה. המשימה הסתיימה בהצלחה לפני ביטול ההרצה הכוללת. מסירת הודעה בפועל לא נבדקה.
 
 ---
 
