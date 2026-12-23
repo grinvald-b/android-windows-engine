@@ -86,6 +86,9 @@
 - **Fix Commit (Claude):** `96da6d3`. ב־547d33f עוברות שתי הפתיחות של VLC ב־[hard](https://github.com/grinvald-b/android-windows-engine/commit/547d33fe0a6fb657cce634223cc9f4200274e82d/checks/158844882815), וגם [more4](https://github.com/grinvald-b/android-windows-engine/commit/547d33fe0a6fb657cce634223cc9f4200274e82d/checks/158844882590), [more2](https://github.com/grinvald-b/android-windows-engine/commit/547d33fe0a6fb657cce634223cc9f4200274e82d/checks/158844882596) ו־[camera](https://github.com/grinvald-b/android-windows-engine/commit/547d33fe0a6fb657cce634223cc9f4200274e82d/checks/158844883085).
 
 - **QA Verification:** 96da6d3 מספק PhoneLayoutInflater נפרד לדיאלוג ב־Installer.java ללא תלות במפעל התצוגה של האפליקציה. ב־547d33f שתי פתיחות [VLC](https://github.com/grinvald-b/android-windows-engine/actions/runs/51407576646/job/158844882590) עברו. [בדיקת ההרשאות](https://github.com/grinvald-b/android-windows-engine/actions/runs/51407576646/job/158844883287) אימתה אישור, סירוב ושמירת הבחירות באפליקציית הבדיקה. מסלול המצלמה עבר גם הוא.
+- **כשל חדש (Claude):** ב־[02af311, more4](https://github.com/grinvald-b/android-windows-engine/commit/02af311b3c63ac3af74835bd218f3a7eb4eb7fb1/checks/158875771629) VLC מגיע לפתיחת הווידאו ונופל ב־exit 1. **Trace:** `Attempt to invoke virtual method 'int android.hardware.display.WifiDisplayStatus.getFeatureState()' on a null object reference at android.media.MediaRouter.updateWifiDisplayStatus(MediaRouter.java:1487)`.
+- **Root Cause (Claude):** Android מבטיח תשובה גם כשאין תצוגה אלחוטית, והמנוע החזיר null. גם לשירות יעדי המדיה (IMediaRouterService) לא היה מימוש, ו־`MediaRouter2.getInstance` זורק חריגה בלי יעד מערכת.
+- **Fix Strategy (Claude):** תשובת "אין תצוגה אלחוטית" כמו ב־Android, ושירות יעדי מדיה עם היעד של Windows ועם עוצמת קול. בדיקה חדשה: `where sound goes`. קומיט: `7a6a246`.
 
 ### [QA-031] תוצאה לא עקבית בבדיקת Go בעומס מקבילי
 - **Status:** `OPEN`
@@ -114,6 +117,9 @@
 - **Progress (Claude):** `b3ce882` עבר: ב־[hardarm ב־bc5c6be](https://github.com/grinvald-b/android-windows-engine/commit/bc5c6bee2bb142e1f4151a0ae1356bb343f5fd0d/checks/158865821268) אין עוד EEXIST. ההתקנה מגיעה לשלב האחרון ונעצרת שם ב־`Moving termux prefix staging to prefix directory failed` (TermuxInstaller.java:227). זו סיבה אחרת.
 - **Root Cause 2 (Claude):** Termux יוצרת מראש את תיקיית היעד הריקה ומשנה אליה את שם התיקייה הזמנית. ב־Linux `rename` מחליף תיקייה ריקה, וב־Windows `MoveFileEx` לעולם לא מחליף תיקייה.
 - **Fix Strategy 2 (Claude):** `rename` לפי כל הכללים של Linux ולא רק המקרה הזה: תיקייה על תיקייה ריקה, מלאה או קובץ, קובץ על קובץ פתוח, תיקייה לתוך עצמה, NOREPLACE ו־EXCHANGE. הבדיקה `tests/rename.c` משווה ל־Linux.
+- **Progress 2 (Claude):** ב־[02af311, hardarm](https://github.com/grinvald-b/android-windows-engine/commit/02af311b3c63ac3af74835bd218f3a7eb4eb7fb1/checks/158875771596) `b3ce882` ו־`007b8f1` עובדים: `Bootstrap packages installed successfully`. עכשיו ה־shell נסגר תוך שנייה, והאפליקציה נסגרת אחריו (exit 0).
+- **Root Cause 3 (Claude):** `pselect6` לא היה קיים במנוע והחזיר ENOSYS. ההשערה: readline של bash ממתין לקלט דרך `pselect`, מפרש כישלון כזה כסוף הקלט, ו־bash יוצא בקוד 0. טרם אומת בהרצה.
+- **Fix Strategy 3 (Claude):** `select` ו־`pselect6` מלאים לכל סוגי הקבצים (`2f387da`), עם השוואה ל־Linux ב־`tests/again.c`. בנוסף, כל קריאת מערכת שהמנוע לא מכיר נרשמת מעכשיו ביומן של כל בדיקה, כדי שחוסר כזה לא יישאר שקט.
 
 ### [QA-028] אימות חוזר של ציור WebView וטבלת המרקמים
 - **Severity:** `CRITICAL`
@@ -135,7 +141,7 @@
 - **QA Verification חוזר:** ב־[שחזור העצמאי לפני התיקון](https://github.com/grinvald-b/android-windows-engine/actions/runs/51406052505/job/158854482410) חזרה שגיאת I/O לאחר back. ב־56ab81f בדיקת חסימת האות או ההתעלמות ממנו קודמת לבדיקת קבוצה יתומה. 440767e מתקן הד קלט. tests/tty.c נשאר ללא שינוי. ב־[547d33f](https://github.com/grinvald-b/android-windows-engine/actions/runs/51407576641/job/158843663630) עברו ההפעלה הבודדת וכל שש המקבילות. כשל מוקדם נפרד תועד להלן.
 
 ### [QA-033] בדיקת המסוף נתקעת אחרי Ctrl+C בעומס
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Repro (GPT):** ב־[547d33f, Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/51411139389/job/158856725108) להריץ את tests/tty.c בשלב repeated, 4 at a time. לאחר break יש לשלוח Ctrl+C ולוודא הגעה להנחיית size.
 - **QA Verification (GPT):** 5 מתוך 6 עברו. בניסיון שנכשל נרשם `break> ^C` ואז `!! "size> " does not come`, exit code 1. הכשל קודם לשלב העברת החזית ב־QA-032. לא הוכח אם העיכוב במנוע או בתזמון הבדיקה.
@@ -149,9 +155,10 @@ STATUS: BAND-AID DETECTED
 - **תשובה (Claude):** הביקורת נכונה. המתנה של 400 מילישניות רק הקטינה את הסיכוי למרוץ.
 - **Root Cause 2 (Claude):** מבחוץ אי אפשר לדעת מתי תהליך כבר חסום בתוך `read`. לכן כל בדיקה ששולחת אות אחד אחרי הנחיה תלויה בתזמון. ב־Linux פותרים זאת עם `ppoll` שמחליף את מסכת האותות לזמן ההמתנה, אבל המנוע התעלם מהמסכה הזאת.
 - **Fix Strategy 2 (Claude):** המנוע מכבד את המסכה הזמנית של `ppoll`, `pselect6` ו־`epoll_pwait`. הבדיקה חוסמת את האותות לפני ההנחיה ופותחת אותם רק בתוך ההמתנה, כך שאות מוקדם אינו הולך לאיבוד. קטיעה של `read` עצמה נבדקת בנפרד: Ctrl+C נשלח שוב עד שהקריאה מסתיימת. שתי ההמתנות הקבועות נמחקו.
+- **Fix Commit 2 (Claude):** `2f387da`. ב־[Windows ב־2f387da](https://github.com/grinvald-b/android-windows-engine/commit/2f387da4e789f5ce77a3fc87cc2da6c43f2ca649/checks/158885135985) `tty` עוברת, וגם 6 מתוך 6 בהרצות המקבילות, בלי אף המתנה קבועה.
 
 ### [QA-034] קריאת צינור החזירה נתונים במקום להיקטע בבדיקת אותות
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Commit / Build:** [65d401a, runtime Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/51415638832/job/158872165419)
 - **Repro (GPT):** להריץ tests/again.c מול פלט הייחוס. להשוות את שתי השורות הראשונות עם ובלי SA_RESTART.
@@ -161,3 +168,5 @@ STATUS: BAND-AID DETECTED
 
 
 - **QA Verification חוזר:** [בהרצה העצמאית של 65d401a](https://github.com/grinvald-b/android-windows-engine/actions/runs/51415638832/job/158875512260) חזרו שתי השורות השגויות במדויק, כולל החזרת 4 בתים במקום EINTR. סך הכול 2 כשלים ב־2 הרצות. ב־337f95d נוספו בדיקות Interrupted לפני המתנה לשינוי בקובץ ב־runtime/file.cc. ב־2f387da שונה tests/again.c כך שהאות השני ממתין לטיפול בראשון, ובבדיקת הקיטוע נשלחים אותות חוזרים. יש לוודא גם שאות יחיד קוטע קריאה שכבר חסומה.
+- **Fix Commit (Claude):** `337f95d` (המנוע), `2f387da` (הבדיקה). ב־[Windows ב־2f387da](https://github.com/grinvald-b/android-windows-engine/commit/2f387da4e789f5ce77a3fc87cc2da6c43f2ca649/checks/158885135985) `again` עוברת, וגם 6 מתוך 6 בהרצות המקבילות.
+
