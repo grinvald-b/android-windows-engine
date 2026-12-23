@@ -135,10 +135,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     for (wchar_t c : word) if (!(c < 128 && isalnum(c)) && c != L'.' && c != L'_') return 1;
     app = word;
   }
+  // What the setup compiled for this PC, if that went well.
+  const bool made = GetFileAttributesW((root + L"\\data\\boot\\made.txt").c_str()) != INVALID_FILE_ATTRIBUTES;
   std::wstring line;
   for (const std::wstring& w : {folder + L"\\android-run.exe", root, std::wstring(L"/apex/com.android.art/bin/dalvikvm64"),
                                 L"-Xbootclasspath:" + boot, L"-Xbootclasspath-locations:" + boot, std::wstring(L"-Xusejit:false"),
-                                std::wstring(L"-Ximage:/none"), std::wstring(L"-Xmx512m"), std::wstring(L"engine.Main"), std::wstring(L"--window")}) {
+                                std::wstring(made ? L"-Ximage:/data/boot/boot.art" : L"-Ximage:/none"), std::wstring(L"-Xmx512m"), std::wstring(L"engine.Main"), std::wstring(L"--window")}) {
     Append(&line, w);
   }
   if (!intent.empty()) Append(&line, L"--intent=" + intent);

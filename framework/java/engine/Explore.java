@@ -189,7 +189,7 @@ final class Explore {
         if (v instanceof ViewGroup && !(v instanceof android.widget.AdapterView)) {  // (Compose, whose class has another name in most apps)
             try {
                 AccessibilityNodeProvider nodes = v.getAccessibilityNodeProvider();
-                if (nodes != null) compose(nodes, AccessibilityNodeProvider.HOST_VIEW_ID, path + "compose", all, 0);
+                if (nodes != null) compose(nodes, AccessibilityNodeProvider.HOST_VIEW_ID, path + "compose", all, new HashSet<>());
             } catch (RuntimeException e) {
                 Main.step("explore: compose says " + e);
             }
@@ -209,8 +209,9 @@ final class Explore {
         }
     }
 
-    private static void compose(AccessibilityNodeProvider nodes, int id, String path, List<Target> all, int depth) {
-        AccessibilityNodeInfo node = depth > 40 ? null : nodes.createAccessibilityNodeInfo(id);
+    /** (A node can be the child of several, and a view of another kind has the number of the first one.) */
+    private static void compose(AccessibilityNodeProvider nodes, int id, String path, List<Target> all, Set<Integer> known) {
+        AccessibilityNodeInfo node = known.size() > 3000 || !known.add(id) ? null : nodes.createAccessibilityNodeInfo(id);
         if (node == null) return;
         if (node.isClickable() && node.isEnabled() || node.isEditable()) {
             Rect place = new Rect();
@@ -219,7 +220,7 @@ final class Explore {
             if (words == null) words = inside(nodes, node, 0);
             add(all, path, words, place, node.isEditable());
         }
-        for (int i = 0; i < node.getChildCount(); i++) compose(nodes, (int) (node.getChildId(i) >> 32), path, all, depth + 1);
+        for (int i = 0; i < node.getChildCount(); i++) compose(nodes, (int) (node.getChildId(i) >> 32), path, all, known);
     }
 
     private static String inside(AccessibilityNodeProvider nodes, AccessibilityNodeInfo node, int depth) {

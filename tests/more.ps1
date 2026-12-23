@@ -45,6 +45,7 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $ended = $process.WaitForExit($using:Limit * 1000)
   $memory = if ($ended) { 0 } else { [int]($process.PeakWorkingSet64 / 1MB) }
   if (-not $ended) { $process.Kill(); $process.WaitForExit() }
+  if ($using:Together -eq 1) { Get-Process android-run -ErrorAction Ignore | Stop-Process -Force }  # (what it opened beside itself)
   [pscustomobject]@{ App = $app; Known = "$known"; Shots = $n; Code = if ($ended) { $process.ExitCode } else { "too long, $memory MB" }
                      Seconds = $watch.Elapsed.TotalSeconds; Said = $stdout.Result; Log = $stderr.Result }
 }
@@ -64,7 +65,7 @@ foreach ($r in $results | Sort-Object App) {
   ($log | Select-Object -First $Lines) -join "`n"
   $walk = @($r.Log -split "`n" | Where-Object { $_ -match "engine: \S+ explore" })
   $all = $r.Log -split "`n"; $hang = [Array]::FindIndex([string[]]$all, [Predicate[string]] { $args[0] -match 'the app does not answer' })
-  if ($hang -ge 0) { '==== where it stands'; ($all | Select-Object -Skip $hang -First 330) -join "`n" }
+  if ($hang -ge 0) { '==== where it stands'; ($all | Select-Object -Skip $hang -First 900) -join "`n" }
   if (-not $ok -and $walk.Count) { "==== the last touches"; ($walk | Select-Object -Last 12) -join "`n" }
   if (-not $ok -and $log.Count -gt $Lines) {
     $rest = @($log | Select-Object -Skip $Lines)

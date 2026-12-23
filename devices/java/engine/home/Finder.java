@@ -83,7 +83,7 @@ final class Finder {
                 socket.send(new DatagramPacket(mdns, mdns.length, InetAddress.getByName("224.0.0.251"), 5353));
                 socket.send(new DatagramPacket(ssdp, ssdp.length, InetAddress.getByName("239.255.255.250"), 1900));
             } catch (IOException e) {
-                android.util.Log.d("Finder", way.getName() + ": " + e);  // (one that has no IPv4)
+                android.util.Log.w("Finder", way.getName() + ": " + e);  // (one that has no IPv4)
             }
         }
     }

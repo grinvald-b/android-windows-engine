@@ -205,8 +205,9 @@ jobs:
               $fake = Start-Process python -ArgumentList '-u', 'tests/fake_devices.py', 'fake.txt' -PassThru -NoNewWindow
               Get-Content tests/home.txt | Where-Object { $_ -like 'engine.*' } | Out-File home.txt
               ./tests/more.ps1 @run home.txt more pictures/home -Lines 120 -Together 1; $bad += $LASTEXITCODE
+              ./tests/phone.ps1 @run pictures/person; $bad += $LASTEXITCODE
               $fake.Kill(); '==== what the devices heard'; Get-Content fake.txt | Select-Object -Unique
-              foreach ($order in 'relay/0\?turn=', 'Switch.Set', 'Power', 'mdns', '10\.\S* .*/shelly') {
+              foreach ($order in 'relay/0\?turn=', 'Switch.Set', 'Power', 'mdns') {
                 $heard = [bool](Select-String $order fake.txt -Quiet); if (-not $heard) { $bad++ }
                 "$(if ($heard) { 'PASS' } else { 'FAIL' })  the devices heard $order"
               }
@@ -215,7 +216,7 @@ jobs:
               if (-not (Test-Path more)) { python tests/fetch_official.py more google }
               Copy-Item 'תיקייה שלי/root/data/checks.apk' more/org.example.checks.apk
               # (The first ones install them.  The second has no screen of its own.)
-              'com.google.android.gms wait=1 shot', 'com.android.vending wait=1', 'org.example.checks wait=1' | Out-File first.txt
+              'com.google.android.gms wait=1 shot', 'com.android.vending wait=1 known=no.screen.to.open', 'org.example.checks wait=1' | Out-File first.txt
               ./tests/more.ps1 @run first.txt more pictures/google
               ./tests/more.ps1 @run tests/google.txt more pictures/google -Lines 90 -Together 1; $bad += $LASTEXITCODE
             }

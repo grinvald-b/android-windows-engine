@@ -33,7 +33,7 @@ $bad = 0
 foreach ($filter in 'speed-profile', 'speed') {
   Remove-Item "$Root/data/boot/x86_64/*"
   $words = @('/apex/com.android.art/bin/dex2oat64', '--instruction-set=x86_64', '--instruction-set-variant=x86_64', '--instruction-set-features=default',
-    '--runtime-arg', "-Xbootclasspath:$frame", '--runtime-arg', "-Xbootclasspath-locations:$frame", '--runtime-arg', '-Xms64m', '--runtime-arg', '-Xmx1024m',
+    '--runtime-arg', "-Xbootclasspath:$frame", '--runtime-arg', "-Xbootclasspath-locations:$frame", '--runtime-arg', '-Xms64m', '--runtime-arg', '-Xmx512m',
     '--base=0x70000000', '--image=/data/boot/x86_64/boot.art', '--oat-file=/data/boot/x86_64/boot.oat', '--image-format=uncompressed',
     '--android-root=/system', '--avoid-storing-invocation', '--generate-debug-info', "--compiler-filter=$filter",
     '--profile-file=/apex/com.android.art/etc/boot-image.prof', '--profile-file=/system/etc/boot-image.prof',

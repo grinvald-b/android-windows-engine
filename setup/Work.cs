@@ -92,9 +92,10 @@ namespace Engine.Setup {
         Build(image, root, say, stop);
         Remove(work);
       }
-      say(Words.Get("מתקין את המנוע", "Installing the engine"), 0.97);
+      say(Words.Get("מתקין את המנוע", "Installing the engine"), 0.9);
       Own(folder, root);
       Mounts(root, choices.Downloads);
+      Compile(folder, root, say, stop);
       Register(folder, choices);
       say(Words.Get("מוכן", "Ready"), 1);
     }
@@ -194,7 +195,7 @@ namespace Engine.Setup {
         wrote += n;
         if (wrote - told < 4 << 20) return;
         told = wrote;
-        say(Words.Get("מרכיב את אנדרואיד", "Putting Android together"), 0.74 + 0.22 * Math.Min(1, (double)wrote / FolderSize));
+        say(Words.Get("מרכיב את אנדרואיד", "Putting Android together"), 0.74 + 0.15 * Math.Min(1, (double)wrote / FolderSize));
       }, stop);
       using (var file = new FileStream(image, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16)) {
         phone.Make(file, new[] { "android.env", "public.libraries.txt", "ld.config.txt", "engine.prop" }.ToDictionary(n => n, Part));
@@ -240,6 +241,54 @@ namespace Engine.Setup {
       var downloads = Marshal.PtrToStringUni(text);
       Marshal.FreeCoTaskMem(text);
       File.WriteAllText(file, "/storage/emulated/0/Download\t" + downloads + "\n", new UTF8Encoding(false));
+    }
+
+    /// <summary>
+    /// Android's own compiler makes machine code of its framework, on this PC and for this PC, so that
+    /// apps open faster.  Without it everything works too, so nothing that goes wrong here is an error.
+    /// </summary>
+    static void Compile(string folder, string root, Progress say, CancellationToken stop) {
+      const string Made = Revision + " 1";
+      var to = Path.Combine(root, @"data\boot");
+      var mark = Path.Combine(to, "made.txt");  // (Android.exe looks for it)
+      if (File.Exists(mark) && File.ReadAllText(mark) == Made) return;
+      bool good = false;
+      try {
+        Remove(to);
+        Directory.CreateDirectory(Path.Combine(to, "x86_64"));
+        var jars = File.ReadAllText(Path.Combine(root, @"system\etc\boot_class_path.txt")).Trim();
+        var words = new List<string> {
+          root, "/apex/com.android.art/bin/dex2oat64", "--instruction-set=x86_64", "--instruction-set-variant=x86_64",
+          "--instruction-set-features=default", "--runtime-arg", "-Xbootclasspath:" + jars, "--runtime-arg", "-Xbootclasspath-locations:" + jars,
+          "--runtime-arg", "-Xms64m", "--runtime-arg", "-Xmx512m", "--base=0x70000000", "--image=/data/boot/x86_64/boot.art",
+          "--oat-file=/data/boot/x86_64/boot.oat", "--image-format=uncompressed", "--android-root=/system", "--avoid-storing-invocation",
+          "--generate-debug-info", "--compiler-filter=speed-profile", "--profile-file=/apex/com.android.art/etc/boot-image.prof",
+          "--profile-file=/system/etc/boot-image.prof", "--preloaded-classes=/system/etc/preloaded-classes",
+          "--dirty-image-objects=/system/etc/dirty-image-objects",
+        };
+        foreach (var jar in jars.Split(':')) {
+          words.Add("--dex-file=" + jar);
+          words.Add("--dex-location=" + jar);
+        }
+        using (var p = Process.Start(new ProcessStartInfo(Path.Combine(folder, "android-run.exe"),
+            string.Join(" ", words.Select(w => "\"" + w + "\""))) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = folder })) {
+          var watch = Stopwatch.StartNew();
+          while (!p.WaitForExit(200)) {
+            if (stop.IsCancellationRequested || watch.Elapsed.TotalMinutes > 10) {
+              p.Kill();
+              p.WaitForExit();
+              break;
+            }
+            say(Words.Get("מתאים את אנדרואיד למחשב הזה", "Fitting Android to this PC"), 0.9 + 0.09 * (1 - Math.Exp(-watch.Elapsed.TotalSeconds / 40)));
+          }
+          good = p.ExitCode == 0 && File.Exists(Path.Combine(to, @"x86_64\boot.art"));
+        }
+        if (good) File.WriteAllText(mark, Made);
+      } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is System.ComponentModel.Win32Exception) {
+        good = false;
+      }
+      stop.ThrowIfCancellationRequested();
+      if (!good) try { Remove(to); } catch (IOException) { }
     }
 
     // ---------------------------------------------------------------- Windows
@@ -329,6 +378,7 @@ namespace Engine.Setup {
       foreach (var one in new[] { "angle", "download", "root.new" }) Remove(Path.Combine(folder, one));
       var root = Path.Combine(folder, "root");
       if (Directory.Exists(root)) {
+        foreach (var made in new[] { @"data\boot", @"data\cache" }) Remove(Path.Combine(root, made));
         foreach (var one in Directory.GetDirectories(root)) {
           if (all || Path.GetFileName(one) != "data" && Path.GetFileName(one) != "storage") Remove(one);
           say(Words.Get("מסיר", "Removing"), 0.5);

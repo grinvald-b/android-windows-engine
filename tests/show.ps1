@@ -21,7 +21,7 @@ $info.Environment['ANDROID_RUN_TIMEZONE'] = 'Asia/Jerusalem'
 New-Item -ItemType Directory -Force "$Root/data/system" | Out-Null
 $heard = "$Root/data/system/sound.raw"; [IO.File]::WriteAllBytes($heard, [byte[]]::new(0))
 New-Item -ItemType Directory -Force "$Root/data/system/permissions" | Out-Null
-'microphone=true' | Out-File "$Root/data/system/permissions/org.example.checks"
+'microphone=true', 'notifications=true' | Out-File "$Root/data/system/permissions/org.example.checks"
 $voice = [IO.MemoryStream]::new(); foreach ($i in 0..15999) { $voice.Write([BitConverter]::GetBytes([float](0.3 * [Math]::Sin($i * [Math]::PI / 8))), 0, 4) }
 [IO.File]::WriteAllBytes("$Root/data/system/microphone.raw", $voice.ToArray())
 $process = [Diagnostics.Process]::Start($info)
@@ -34,8 +34,8 @@ $said
 '==== log'
 $all = @($stderr.Result -split "`n" | Where-Object { $_ -and ($_ -notmatch '^[VD]/' -or $_ -match '^D/(C2|CC|Codec|MediaCodec|Buffer|Simple|FMQ|NuPlayer|MPEG)') -and $_ -notmatch 'chromium|XmlParser|InfoBuilder|temporal|Hidl|native code finds|hiddenapi|setting boot class path|not done|RippleDrawable|Aconfig|PackageParser: Unknown|FeatureFlagsImplExport|OverlayConfig' } |
   ForEach-Object { if ($_.Length -gt 260) { $_.Substring(0, 260) } else { $_ } })
-($all | Select-Object -First 700) -join "`n"
-if ($all.Count -gt 700) { '...'; ($all | Select-Object -Skip 700 | Select-Object -Last 200) -join "`n" }
+($all | Select-Object -First 900) -join "`n"
+if ($all.Count -gt 900) { '...'; ($all | Select-Object -Skip 900 | Select-Object -Last 900) -join "`n" }
 if ($stderr.Result -match '(?m)^\[engine \d+\] thread \d+ \(') {
   '==== threads that wait'
   $blocks = $stderr.Result -split '(?m)(?=^\[engine \d+\] thread \d+ \()' | Select-Object -Skip 1

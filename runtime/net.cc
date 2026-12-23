@@ -1182,7 +1182,8 @@ std::vector<Network> Networks() {
     if (all->OperStatus != IfOperStatusUp) continue;
     Network n;
     n.loopback = all->IfType == IF_TYPE_SOFTWARE_LOOPBACK;
-    n.index = n.loopback ? 1 : static_cast<int>(all->IfIndex ? all->IfIndex : all->Ipv6IfIndex) + 1;
+    // (The number that Windows knows too, for multicast.  Its own loopback is always 1, as on Linux.)
+    n.index = n.loopback ? 1 : static_cast<int>(all->IfIndex ? all->IfIndex : all->Ipv6IfIndex);
     // Apps know the first network of a phone by this name.
     n.name = n.loopback ? "lo" : "wlan" + std::to_string(cards++);
     n.address.assign(reinterpret_cast<char*>(all->PhysicalAddress), all->PhysicalAddressLength);

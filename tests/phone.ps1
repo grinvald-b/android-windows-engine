@@ -1,0 +1,107 @@
+# Copyright 2026 The android-windows-engine authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Uses the phone as a person does every day: finds an app on the home screen and
+# opens it in a window of its own, minimizes, closes, and sees an app crash.
+#   phone.ps1 <android-run.exe> <Android folder> <where to put pictures>
+param([string]$Exe, [string]$Root, [string]$Out)
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+. "$PSScriptRoot/windows.ps1"
+Add-Type -AssemblyName System.Windows.Forms
+$Exe = Resolve-Path $Exe; $Root = Resolve-Path $Root
+New-Item -ItemType Directory -Force $Out | Out-Null; $Out = Resolve-Path $Out
+$boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
+$script:logs = @()
+function Start-App([string[]]$Words) {
+  $info = [Diagnostics.ProcessStartInfo]::new($Exe)
+  @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot",
+    '-Xusejit:false', '-Ximage:/none', '-Xmx512m', 'engine.Main', '--verbose') + $Words | ForEach-Object { $info.ArgumentList.Add($_) }
+  $info.RedirectStandardError = $true; $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
+  $info.Environment['ANDROID_RUN_LOG'] = '1'
+  $p = [Diagnostics.Process]::Start($info)
+  $script:logs += $p.StandardError.ReadToEndAsync()
+  $p
+}
+function Send([string]$Keys) { [Windows.Forms.SendKeys]::SendWait($Keys); Start-Sleep -Milliseconds 150 }
+function Wait-For([int]$Seconds, [scriptblock]$What) {
+  $watch = [Diagnostics.Stopwatch]::StartNew()
+  while ($watch.Elapsed.TotalSeconds -lt $Seconds) {
+    $it = & $What
+    if ($it) { return $it }
+    Start-Sleep -Milliseconds 100
+  }
+}
+# Those that began after this test did.
+$before = @(Get-Process android-run -ErrorAction Ignore | ForEach-Object Id)
+function Get-Others { @(Get-Process android-run -ErrorAction Ignore | Where-Object { $_.Id -notin $before -and $_.Id -notin $mine }) }
+function Get-Window([int]$Id) { $w = [W]::Own('AndroidEngineWindow', $Id); if ($w -ne [IntPtr]::Zero) { $w } }
+function Save-Screen([string]$Name) {
+  $screen = [Drawing.Bitmap]::new([W]::Work().R, [W]::Work().B)
+  [Drawing.Graphics]::FromImage($screen).CopyFromScreen(0, 0, 0, 0, $screen.Size); Save $screen $Name
+}
+$mine = @()
+try {
+  $first = Start-App '--software', '/data/checks.apk', 'quit'
+  [void]$first.WaitForExit(40000)
+  Check 'an app is installed' ($first.HasExited -and $first.ExitCode -eq 0)
+  $phone = Start-App '--window', 'engine.home'; $mine += $phone.Id
+  $w = Wait-For 20 { Get-Window $phone.Id }
+  Check 'the home screen opens' ($null -ne $w)
+  [void][W]::SetForegroundWindow($w)
+  $picture = Wait-Quiet $w; Save $picture 'h1'
+  $width = $picture.Width; $height = $picture.Height
+  Click $w ([int]($width * 0.5)) ([int]($height * 0.255)); Start-Sleep -Milliseconds 600
+  Send 'Checks'; Save (Wait-Quiet $w) 'h2'
+  Click $w ([int]($width * 0.862)) ([int]($height * 0.374))
+  $app = Wait-For 20 { Get-Others | Where-Object { Get-Window $_.Id } | Select-Object -First 1 }
+  Check 'an app opens in a window of its own' ($null -ne $app)
+  if ($app) {
+    $a = Get-Window $app.Id
+    Start-Sleep -Seconds 2
+    Save (Get-Picture $a) 'h3'; Save-Screen 'h4'
+    Check 'its window is inside the screen' (Test-Inside $a) ([W]::Seen($a))
+    Check 'its window has its name' ([W]::Title($a) -match 'Checks') ([W]::Title($a))
+    [void][W]::SetForegroundWindow($w); Start-Sleep -Milliseconds 700
+    Click $w ([int]($width * 0.862)) ([int]($height * 0.374)); Start-Sleep -Seconds 3
+    Check 'the second time the same window comes' ((Get-Others).Count -eq 1 -and [W]::GetForegroundWindow() -eq $a) "$((Get-Others).Count) apps"
+    [void][W]::PostMessage($a, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+    Check 'closing the app ends it' ([bool](Wait-For 15 { (Get-Others).Count -eq 0 }))
+    Check 'and the home screen stays' (-not $phone.HasExited)
+  }
+  [void][W]::SetForegroundWindow($w); $one = Wait-Quiet $w
+  [void][W]::ShowWindow($w, 6); Start-Sleep -Seconds 2
+  Check 'it can be minimized' ([W]::IsIconic($w))
+  [void][W]::ShowWindow($w, 9); Start-Sleep -Milliseconds 500; $two = Wait-Quiet $w; Save $two 'h5'
+  Check 'and comes back as it was' ($one.Width -eq $two.Width -and (Get-Far $one $two) -lt 60) "$(Get-Far $one $two) in a thousand are different"
+  [void][W]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+  Check 'closing the home screen ends it' ($phone.WaitForExit(15000))
+
+  $words = '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=crash;end', 'org.example.checks'
+  foreach ($again in $false, $true) {
+    $app = Start-App $words; $mine += $app.Id
+    $dialog = Wait-For 30 { $d = [W]::Own('#32770', $app.Id); if ($d -ne [IntPtr]::Zero) { $d } }
+    Check 'a crash is told' ($null -ne $dialog) $(if ($dialog) { [W]::Title($dialog) })
+    if (-not $dialog) { continue }
+    Start-Sleep -Milliseconds 700; Save-Screen "h$(if ($again) { 7 } else { 6 })"
+    [void][W]::PostMessage($dialog, 0x111, [IntPtr]$(if ($again) { 6 } else { 7 }), [IntPtr]::Zero)  # IDYES, IDNO
+    Check 'then the app is gone' ($app.WaitForExit(15000)) "exit code $(if ($app.HasExited) { $app.ExitCode })"
+    $new = Wait-For $(if ($again) { 20 } else { 3 }) { Get-Others | Where-Object { Get-Window $_.Id } | Select-Object -First 1 }
+    Check $(if ($again) { 'and opens again when the person wants it' } else { 'and does not open by itself' }) ([bool]$new -eq $again)
+    if ($new) { $new.Kill() }
+  }
+} catch {
+  $_; $script:failed++
+} finally {
+  Get-Process android-run -ErrorAction Ignore | Where-Object { $_.Id -notin $before } | Stop-Process -Force
+}
+if ($failed) {
+  foreach ($log in $logs) {
+    '==== log'
+    ($log.Result -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^[VDI]/|not done|Aconfig|hiddenapi' } | Select-Object -Last 60 | ForEach-Object { $_.Substring(0, [Math]::Min(220, $_.Length)) }) -join "`n"
+  }
+}
+Get-ChildItem $Out -Filter *.png | ForEach-Object { Show $_.BaseName }
+"$failed failed"
+if ($failed) { exit 1 }
+exit 0

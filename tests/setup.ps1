@@ -55,6 +55,7 @@ $other = @($a.Keys | Where-Object { $b.ContainsKey($_) -and ($a[$_].Length -ne $
 'more: ' + (($more | Select-Object -First 30) -join ' ')
 'other: ' + (($other | Select-Object -First 30) -join ' ')
 # (The engine's own files are over those of Android; the list of properties is made here.)
+Check 'it is made for this PC' (Test-Path "$folder/root/data/boot/made.txt") ('{0:n0} MB' -f ((Get-ChildItem "$folder/root/data/boot" -Recurse -File -ErrorAction Ignore | Measure-Object Length -Sum).Sum / 1MB))
 Check 'nothing of Android is missing' ($less.Count -eq 0) $less.Count
 Check 'nothing of Android is different' (@($other | Where-Object { $_ -notmatch '__properties__|build.prop|links.txt' }).Count -eq 0) $other.Count
 Remove-Item -Recurse -Force "\\?\$want"

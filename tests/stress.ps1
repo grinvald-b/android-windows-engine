@@ -16,8 +16,9 @@ function Start-App([string[]]$Words) {
     '-Xusejit:false', "-Ximage:$image", '-Xmx512m', 'engine.Main', '--verbose', '--window') + $Words | ForEach-Object { $info.ArgumentList.Add($_) }
   $info.RedirectStandardError = $true; $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
   $info.Environment['ANDROID_RUN_LOG'] = '1'
+  $info.Environment['ANDROID_RUN_STUCK'] = '40'  # (tells every 40 s where the threads are)
   $p = [Diagnostics.Process]::Start($info)
-  [pscustomobject]@{ Process = $p; Said = $p.StandardError.ReadToEndAsync(); Watch = [Diagnostics.Stopwatch]::StartNew(); Window = [IntPtr]::Zero }
+  [pscustomobject]@{ Process = $p; Said = $p.StandardError.ReadToEndAsync(); Watch = [Diagnostics.Stopwatch]::StartNew(); Window = [IntPtr]::Zero; Words = "$Words" }
 }
 function Wait-For([scriptblock]$What, [double]$Seconds) {
   $watch = [Diagnostics.Stopwatch]::StartNew()
@@ -34,7 +35,9 @@ function Close-App($App, [double]$Seconds = 20) {
   $ended -and $App.Process.ExitCode -eq 0
 }
 function Show-Log($App) {
-  '--- log'; $App.Said.Result -split "`n" | Where-Object { $_ -match '^\s*\[|engine|Exception|^\s+at |^F/' -and $_ -notmatch 'not done|hiddenapi' } | Select-Object -Last 40
+  $stuck = -not $App.Process.HasExited
+  if ($stuck) { $App.Process.Kill(); $App.Process.WaitForExit() }  # (its log ends with it)
+  "--- log of $($App.Words)$(if ($stuck) { ', which did not end' })"; $App.Said.Result -split "`n" | Where-Object { $_ -match '^\s*\[|engine|Exception|^\s+at |^F/' -and $_ -notmatch 'not done|hiddenapi' } | Select-Object -Last $(if ($stuck) { 500 } else { 40 })
 }
 
 '==== many starts'

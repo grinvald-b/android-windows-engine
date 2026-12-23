@@ -93,16 +93,18 @@ final class Desktop {
     }
 
     // ---------------------------------------------------------------- what the window shows
-    private static ByteBuffer message(int kind, int width, int height, int size) {
+    private interface Filler {
+        void fill(ByteBuffer out);
+    }
+
+    /** One after the other: pictures come from any thread, and all of them use the same memory. */
+    private static synchronized void send(int kind, int width, int height, int size, Filler filler) {
         if (sOut == null || sOut.capacity() < HEADER + size) {
             sOut = ByteBuffer.allocateDirect(HEADER + size).order(ByteOrder.LITTLE_ENDIAN);
         }
         sOut.clear();
         sOut.putInt(kind).putInt(width).putInt(height).putInt(size);
-        return sOut;
-    }
-
-    private static void send() {
+        if (filler != null) filler.fill(sOut);
         sOut.flip();
         try {
             Os.write(sWindow, sOut);
@@ -114,9 +116,7 @@ final class Desktop {
     static void show(Bitmap picture) {
         if (sWindow == null) return;
         if (!sNamed) name();
-        picture.copyPixelsToBuffer(message(PICTURE, picture.getWidth(), picture.getHeight(),
-                picture.getByteCount()));
-        send();
+        send(PICTURE, picture.getWidth(), picture.getHeight(), picture.getByteCount(), picture::copyPixelsToBuffer);
     }
 
     /** A notification: how is 0, or 1 without a sound, or 2 to take it away.  The words have a zero between them. */
@@ -125,8 +125,7 @@ final class Desktop {
             if (sWindow == null) return;
             if (!sNamed) name();
             byte[] bytes = words.getBytes(StandardCharsets.UTF_8);
-            message(POST, number, how, bytes.length).put(bytes);
-            send();
+            send(POST, number, how, bytes.length, out -> out.put(bytes));
         });
     }
 
@@ -136,15 +135,13 @@ final class Desktop {
 
     static void minimize() {
         if (sWindow == null) return;
-        message(MINIMIZE, 0, 0, 0);
-        send();
+        send(MINIMIZE, 0, 0, 0, null);
     }
 
     /** The window goes away and the app does not: its notifications bring the window back. */
     static void hide() {
         if (sWindow == null) return;
-        message(MINIMIZE, 1, 0, 0);
-        send();
+        send(MINIMIZE, 1, 0, 0, null);
     }
 
     /** The title of the window: the one of the screen, or else the app's name. */
@@ -153,8 +150,7 @@ final class Desktop {
         if (sWindow == null || sApp == null) return;
         String all = words == null || words.isBlank() || words.equals(sApp) ? sApp : words.strip() + " \u2013 " + sApp;
         byte[] title = all.getBytes(StandardCharsets.UTF_8);
-        message(TITLE, 0, 0, title.length).put(title);
-        send();
+        send(TITLE, 0, 0, title.length, out -> out.put(title));
     }
 
     /** The app's name and picture, for the title and the task bar. */
@@ -173,8 +169,7 @@ final class Desktop {
             Bitmap picture = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
             icon.setBounds(0, 0, size, size);
             icon.draw(new Canvas(picture));
-            picture.copyPixelsToBuffer(message(ICON, size, size, picture.getByteCount()));
-            send();
+            send(ICON, size, size, picture.getByteCount(), picture::copyPixelsToBuffer);
         }
     }
 

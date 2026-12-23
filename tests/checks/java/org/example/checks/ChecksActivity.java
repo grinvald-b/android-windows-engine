@@ -115,6 +115,10 @@ public final class ChecksActivity extends Activity {
         setContentView(all);
         String only = getIntent().getStringExtra("only");
         if ("background".equals(only)) startForegroundService(new Intent(this, Parts.Player.class));  // (tests/background.ps1)
+        if ("crash".equals(only)) {  // (tests/phone.ps1)
+            mList.postDelayed(() -> { throw new IllegalStateException("as asked"); }, 1500);
+            return;
+        }
         new Thread(() -> {
             runAll(only);
             say("CHECKS " + mPassed + " passed, " + mFailed + " failed", mFailed == 0 ? 0xFF1B7F3B : Color.RED);
@@ -650,7 +654,31 @@ public final class ChecksActivity extends Activity {
         java.util.List<java.net.NetworkInterface> all =
                 java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces());
         must(!all.isEmpty(), "no interfaces");
-        return all.size() + " interfaces";
+        // To everybody in the network, as smart devices are found.
+        int heard = 0;
+        try (java.net.MulticastSocket ear = new java.net.MulticastSocket(0); java.net.MulticastSocket mouth = new java.net.MulticastSocket(0)) {
+            InetAddress group = InetAddress.getByName("239.77.12.5");
+            ear.setSoTimeout(700);
+            mouth.setTimeToLive(1);
+            for (java.net.NetworkInterface way : all) {
+                boolean four = false;
+                for (InetAddress a : java.util.Collections.list(way.getInetAddresses())) four |= a instanceof java.net.Inet4Address;
+                if (!way.isUp() || !four || way.isLoopback()) continue;
+                ear.joinGroup(new java.net.InetSocketAddress(group, 0), way);
+                mouth.setNetworkInterface(way);
+                byte[] words = way.getName().getBytes();
+                mouth.send(new java.net.DatagramPacket(words, words.length, group, ear.getLocalPort()));
+                java.net.DatagramPacket got = new java.net.DatagramPacket(new byte[100], 100);
+                try {
+                    ear.receive(got);
+                } catch (java.net.SocketTimeoutException e) {
+                    throw new AssertionError("nothing heard on " + way);
+                }
+                must(new String(got.getData(), 0, got.getLength()).equals(way.getName()), "something else on " + way);
+                heard++;
+            }
+        }
+        return all.size() + " interfaces, " + heard + " heard";
     }
 
     private String internet() throws Exception {
@@ -927,14 +955,30 @@ public final class ChecksActivity extends Activity {
             player.setDataSource(new File(getCacheDir(), "film.mp4").getPath());
             String length = play(player);
             Bitmap[] seen = new Bitmap[1];
+            int[] copied = new int[1];
             java.util.concurrent.CountDownLatch taken = new java.util.concurrent.CountDownLatch(1);
             runOnUiThread(() -> {
-                seen[0] = view[0].getBitmap(320, 240);
-                taken.countDown();
+                seen[0] = Bitmap.createBitmap(320, 240, Bitmap.Config.ARGB_8888);
+                // (What the person sees.  TextureView.getBitmap also has the empty edge of the decoder's memory.)
+                int[] at = new int[2];
+                view[0].getLocationInWindow(at);
+                android.view.PixelCopy.request(getWindow(), new android.graphics.Rect(at[0], at[1], at[0] + view[0].getWidth(),
+                        at[1] + view[0].getHeight()), seen[0], how -> {
+                    copied[0] = how;
+                    taken.countDown();
+                }, new android.os.Handler(android.os.Looper.getMainLooper()));
             });
-            taken.await(10, java.util.concurrent.TimeUnit.SECONDS);
+            must(taken.await(10, java.util.concurrent.TimeUnit.SECONDS), "the screen is not copied");
+            must(copied[0] == android.view.PixelCopy.SUCCESS, "copy of the screen: " + copied[0]);
             int left = Color.red(seen[0].getPixel(40, 100)), right = Color.red(seen[0].getPixel(280, 100));
-            must(right - left > 90, "the picture is " + left + " and " + right);
+            if (right - left <= 90) {  // what there is instead
+                StringBuilder all = new StringBuilder("the picture is");
+                for (int y = 10; y < 240; y += 40) {
+                    all.append(" |");
+                    for (int x = 10; x < 320; x += 20) all.append(' ').append(Integer.toHexString(seen[0].getPixel(x, y)));
+                }
+                throw new AssertionError(all.toString());
+            }
             return length + ", " + player.getVideoWidth() + "x" + player.getVideoHeight() + ", " + left + " and " + right;
         } finally {
             player.release();
