@@ -678,6 +678,7 @@ struct CrashNote {
   std::wstring title, words;  // what happened, an empty line, and the question
   int answer;
   const wchar_t *yes = nullptr, *no = nullptr;  // on the buttons
+  int first = IDYES;                            // the button that Enter presses
   HWND owner = nullptr;
 };
 
@@ -698,7 +699,7 @@ DWORD WINAPI Ask(void* arg) {
   c.pszContent = second.c_str();
   c.cButtons = 2;
   c.pButtons = buttons;
-  c.nDefaultButton = IDYES;
+  c.nDefaultButton = q->first;
   c.pfCallback = [](HWND w, UINT what, WPARAM, LPARAM, LONG_PTR) -> HRESULT {
     if (what == TDN_CREATED) {
       SetWindowPos(w, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
@@ -711,7 +712,7 @@ DWORD WINAPI Ask(void* arg) {
       reinterpret_cast<void*>(GetProcAddress(LoadLibraryW(L"comctl32.dll"), "TaskDialogIndirect")));
   if (show == nullptr || FAILED(show(&c, &q->answer, nullptr, nullptr))) {
     q->answer = MessageBoxW(q->owner, q->words.c_str(), q->title.c_str(),
-                            MB_YESNO | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST |
+                            MB_YESNO | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST | (q->first == IDNO ? MB_DEFBUTTON2 : 0) |
                                 (hebrew ? MB_RTLREADING | MB_RIGHT : 0));
   }
   return 0;
@@ -751,6 +752,21 @@ static void AskToOpenAgain(const std::string& app, const std::string& title, con
 }
 
 void ShellServes(const std::string& app) { g_app = app; }
+
+bool ShellAsksWithoutBox(const std::string& app) {
+  const bool hebrew = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_HEBREW;
+  CrashNote q;
+  q.title = hebrew ? L"האפליקציה אינה מבודדת" : L"The app is not isolated";
+  q.words = (hebrew ? L"Windows לא הצליח לבודד את האפליקציה. לפתוח אותה בכל זאת?" : L"Windows could not isolate this app. Open it anyway?");
+  q.words += L"\n\n" + (hebrew ? L"בלי בידוד היא יכולה לקרוא את הקבצים שלך ואת הנתונים של אפליקציות אחרות.\n" + Wide(app)
+                               : L"Without that it can read your files and what other apps keep.\n" + Wide(app));
+  q.yes = hebrew ? L"פתיחה בלי בידוד" : L"Open without isolation";
+  q.no = hebrew ? L"לא לפתוח" : L"Don't open";
+  q.first = IDNO;
+  q.answer = 0;
+  Ask(&q);
+  return q.answer == IDYES;
+}
 
 // (Permissions.java writes this file.)
 bool MayUse(const std::string& what) {

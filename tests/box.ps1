@@ -182,6 +182,24 @@ try {
   $window = if ($inside) { [W]::Own('AndroidEngineWindow', [int]$inside.ProcessId) } else { [IntPtr]::Zero }
   if ($window -ne [IntPtr]::Zero) { [void][W]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
   Check 'closing it ends both processes' ($b.Process.WaitForExit(20000) -and -not ($inside -and (Get-Process -Id $inside.ProcessId -ErrorAction Ignore)))
+  # When Windows gives no box (here a folder for it is missing), the person decides, and "no" is no.
+  Rename-Item "$Root/data/system/keys" 'keys.away'
+  try {
+    $b = Open-App '--window', $app
+    $dialog = [IntPtr]::Zero
+    foreach ($i in 1..150) {
+      $dialog = [W]::Own('#32770', $b.Process.Id)
+      if ($dialog -ne [IntPtr]::Zero -or $b.Process.HasExited) { break }
+      Start-Sleep -Milliseconds 200
+    }
+    Check 'an app without a box does not start unasked' ($dialog -ne [IntPtr]::Zero)
+    Start-Sleep -Milliseconds 700
+    if ($dialog -ne [IntPtr]::Zero) { Save (Get-Picture $dialog) 'nobox'; [void][W]::PostMessage($dialog, 0x466, [IntPtr]7, [IntPtr]::Zero) }
+    Check 'after "no" it does not start' ($b.Process.WaitForExit(20000) -and $b.Process.ExitCode -eq 1 -and [W]::Own('AndroidEngineWindow', $b.Process.Id) -eq [IntPtr]::Zero) "exit code $(if ($b.Process.HasExited) { $b.Process.ExitCode })"
+  } finally {
+    if (-not $b.Process.HasExited) { $b.Process.Kill($true); $b.Process.WaitForExit() }
+    Rename-Item "$Root/data/system/keys.away" 'keys'
+  }
   $boxes = "$env:LOCALAPPDATA\Packages\androidEngine.*"
   $before = @(Get-Item $boxes -ErrorAction Ignore).Count
   & $Exe $Root --forget-boxes; $code = $LASTEXITCODE

@@ -641,6 +641,8 @@ bool OfBox(HWND window) {
   return ours;
 }
 
+static bool StartInBox(const std::string& app, DWORD* code);
+
 bool RunInBox(int count, wchar_t** words, DWORD* code) {
   wchar_t name[512] = L"";
   if (GetEnvironmentVariableW(kPipeVariable, name, 512)) {
@@ -654,7 +656,15 @@ bool RunInBox(int count, wchar_t** words, DWORD* code) {
   const std::string app = AppOf(count, words);
   if (app.empty() || GetEnvironmentVariableW(L"ENGINE_NO_BOX", nullptr, 0) != 0) return false;
   AddWindowsRoots();  // (its lists of certificates are not for boxes to change)
+  if (StartInBox(app, code)) return true;
+  // An app without a box can do all that the person can, and so only the person decides it.
+  if (ShellAsksWithoutBox(app)) return false;
+  *code = 1;
+  return true;
+}
 
+// False: Windows gives no box, and the app has not started.
+static bool StartInBox(const std::string& app, DWORD* code) {
   Identities who;
   if (!Identify(app, &who)) {
     Log("no box: this Windows has none");

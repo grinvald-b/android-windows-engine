@@ -349,6 +349,7 @@ bool ListHost(const std::wstring& place, std::vector<HostEntry>* out);
 std::wstring TemporaryFolder();  // with a backslash at its end
 // shell.cc
 void ShellServes(const std::string& app);         // outside: whom this process helps
+bool ShellAsksWithoutBox(const std::string& app);  // whether the person opens it although Windows makes no box for it
 int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer);
 bool WindowsIsDark();
 struct _NOTIFYICONDATAW;
