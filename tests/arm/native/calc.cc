@@ -1,0 +1,173 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+//
+// Code that is only there for ARM64.  Each function uses another part of what a
+// translator must do.
+#ifndef __aarch64__
+#error "this test is about ARM64"
+#endif
+#include <arm_neon.h>
+#include <jni.h>
+#include <math.h>
+#include <pthread.h>
+#include <setjmp.h>
+#include <signal.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/utsname.h>
+#include <unistd.h>
+
+#include <atomic>
+#include <string>
+
+#include "base.h"
+
+#define JNI(type, name) extern "C" JNIEXPORT type JNICALL Java_org_example_arm_ArmActivity_##name
+
+static JavaVM* g_vm;
+static jclass g_class;
+
+static jlong Registered(JNIEnv*, jclass, jlong a, jlong b) { return a * b; }
+
+extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
+  g_vm = vm;
+  JNIEnv* env;
+  if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) return -1;
+  g_class = static_cast<jclass>(env->NewGlobalRef(env->FindClass("org/example/arm/ArmActivity")));
+  const JNINativeMethod methods[] = {{"registered", "(JJ)J", reinterpret_cast<void*>(Registered)}};
+  return env->RegisterNatives(g_class, methods, 1) == 0 ? JNI_VERSION_1_6 : -1;
+}
+
+JNI(jint, add)(JNIEnv*, jclass, jint a, jint b) {
+  // An instruction that no other processor has: a + b, and then "a" back to front, twice.
+  int64_t result;
+  asm("add %w0, %w1, %w2\n rbit %w0, %w0\n rbit %w0, %w0" : "=&r"(result) : "r"(a), "r"(b));
+  return static_cast<jint>(result);
+}
+
+JNI(jstring, machine)(JNIEnv* env, jclass) {
+  utsname name;
+  uname(&name);
+  return env->NewStringUTF((std::string("ARM64 code, ") + name.machine).c_str());
+}
+
+JNI(jlong, primes)(JNIEnv*, jclass, jint below) { return base_count_primes(below); }
+JNI(jint, caught)(JNIEnv*, jclass, jint what) { return base_catch(what); }
+
+// More than fit in registers, of each kind.
+JNI(jdouble, many)(JNIEnv*, jclass, jint a, jlong b, jfloat c, jdouble d, jshort e, jbyte f, jboolean g, jchar h,
+                   jint i, jlong j, jfloat k, jdouble l, jfloat m, jdouble n, jfloat o, jdouble p, jfloat q, jdouble r,
+                   jint s) {
+  return a + b * 2.0 + c * 3.0 + d * 4 + e * 5 + f * 6 + g * 7 + h * 8 + i * 9 + j * 10.0 + k * 11.0 + l * 12 +
+         m * 13.0 + n * 14 + o * 15.0 + p * 16 + q * 17.0 + r * 18 + s * 19.0;
+}
+
+JNI(jint, callBack)(JNIEnv* env, jclass type, jint times) {
+  jmethodID square = env->GetStaticMethodID(type, "square", "(I)I");
+  jint sum = 0;
+  for (jint i = 1; i <= times; i++) sum += env->CallStaticIntMethod(type, square, i);
+  return sum;
+}
+
+JNI(jstring, text)(JNIEnv* env, jclass, jstring given) {
+  const char* words = env->GetStringUTFChars(given, nullptr);
+  char line[200];
+  snprintf(line, sizeof line, "%s|%zu|%.3f", words, strlen(words), 2.5);
+  env->ReleaseStringUTFChars(given, words);
+  return env->NewStringUTF(line);
+}
+
+JNI(void, reverse)(JNIEnv* env, jclass, jintArray array) {
+  jint size = env->GetArrayLength(array), *data = env->GetIntArrayElements(array, nullptr);
+  for (int i = 0; i < size / 2; i++) std::swap(data[i], data[size - 1 - i]);
+  env->ReleaseIntArrayElements(array, data, 0);
+}
+
+JNI(jfloat, neon)(JNIEnv*, jclass) {
+  float a[64], b[64];
+  for (int i = 0; i < 64; i++) a[i] = i, b[i] = 0.5f;
+  float32x4_t sum = vdupq_n_f32(0);
+  for (int i = 0; i < 64; i += 4) sum = vfmaq_f32(sum, vld1q_f32(a + i), vld1q_f32(b + i));
+  uint8x16_t bytes = vdupq_n_u8(200);
+  uint16x8_t wide = vaddl_u8(vget_low_u8(bytes), vget_high_u8(bytes));  // 400 in each
+  return vaddvq_f32(sum) + vaddvq_u16(wide);                            // 1008 + 3200
+}
+
+static std::atomic<int64_t> g_count;
+static thread_local int t_own;
+JNI(jlong, threads)(JNIEnv*, jclass) {
+  g_count = 0;
+  pthread_t all[4];
+  for (auto& t : all) {
+    pthread_create(&t, nullptr, [](void*) -> void* {
+      for (int i = 0; i < 100000; i++) g_count.fetch_add(1), t_own++;
+      g_count += t_own == 100000;
+      return nullptr;
+    }, nullptr);
+  }
+  for (auto& t : all) pthread_join(t, nullptr);
+  return g_count;  // 400004
+}
+
+// A thread of native code calls Java.
+JNI(jint, attached)(JNIEnv*, jclass) {
+  static jint result;
+  pthread_t t;
+  pthread_create(&t, nullptr, [](void*) -> void* {
+    JNIEnv* env;
+    g_vm->AttachCurrentThread(&env, nullptr);
+    result = env->CallStaticIntMethod(g_class, env->GetStaticMethodID(g_class, "square", "(I)I"), 12);
+    g_vm->DetachCurrentThread();
+    return nullptr;
+  }, nullptr);
+  pthread_join(t, nullptr);
+  return result;
+}
+
+static sigjmp_buf g_back;
+static uintptr_t g_where;
+JNI(jlong, fault)(JNIEnv*, jclass) {
+  struct sigaction action = {}, old;
+  action.sa_flags = SA_SIGINFO;
+  action.sa_sigaction = [](int, siginfo_t* info, void*) {
+    g_where = reinterpret_cast<uintptr_t>(info->si_addr);
+    siglongjmp(g_back, 1);
+  };
+  sigaction(SIGSEGV, &action, &old);
+  if (sigsetjmp(g_back, 1) == 0) *reinterpret_cast<volatile int*>(0x1230) = 1;
+  sigaction(SIGSEGV, &old, nullptr);
+  return g_where;
+}
+
+JNI(void, complain)(JNIEnv* env, jclass, jstring why) {
+  const char* words = env->GetStringUTFChars(why, nullptr);
+  env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), words);
+  env->ReleaseStringUTFChars(why, words);
+}
+
+JNI(jstring, file)(JNIEnv* env, jclass, jstring path) {
+  const char* name = env->GetStringUTFChars(path, nullptr);
+  FILE* f = fopen(name, "w+");
+  char line[64] = "";
+  if (f) {
+    fprintf(f, "from ARM64 %d\n", 64);
+    rewind(f);
+    if (fgets(line, sizeof line, f)) line[strcspn(line, "\n")] = 0;
+    fclose(f);
+  }
+  env->ReleaseStringUTFChars(path, name);
+  return env->NewStringUTF(line);
+}
+
+// Work for a clock: numbers, floating point and memory.
+JNI(jdouble, work)(JNIEnv*, jclass, jint rounds) {
+  double sum = 0;
+  uint32_t x = 1;
+  static double table[1024];
+  for (int i = 0; i < rounds; i++) {
+    x = x * 1664525 + 1013904223;
+    table[x & 1023] += sqrt(double(x >> 8));
+    sum += table[(x >> 10) & 1023] * 1e-6;
+  }
+  return sum;
+}

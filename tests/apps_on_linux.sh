@@ -36,7 +36,7 @@ sed -n "${part/\//\~}p" "${APPS:-$(dirname "$0")/apps.txt}" | while read -r app 
   [ "$app" != "${TRACED:-}" ] || export TRACE=trace.txt TRACE_HOW="-e trace=!futex,read,write,ioctl,madvise,mprotect,epoll_pwait"
   LIMIT_SIGNAL=SEGV LIMIT=${LIMIT:-20} bash "$(dirname "$0")/../tools/run_on_linux.sh" "$root" \
     /apex/com.android.art/bin/dalvikvm64 "-Xbootclasspath:$boot" "-Xbootclasspath-locations:$boot" \
-    -Xusejit:false -Ximage:/none -Xmx512m engine.Main --verbose "${options[@]}" "$word" "${list[@]}" quit \
+    -Xusejit:false -XX:NativeBridge=libengine_bridge.so -Xforce-nb-testing -Ximage:/none -Xmx512m engine.Main --verbose "${options[@]}" "$word" "${list[@]}" quit \
     > out.txt 2>&1 < /dev/null || code=$?
   echo "######## $app: exit $code"
   grep -v '^$\|not done' out.txt | cut -c1-300 | head -${LINES_SHOWN:-45}

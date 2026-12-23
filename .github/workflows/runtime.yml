@@ -1,6 +1,7 @@
 name: runtime
 on:
   push:
+    branches-ignore: [arm64]
     paths: ['runtime/**', 'tools/**', 'tests/**', '!tests/app/**', '!tests/app.ps1', '!tests/window.ps1', 'compat/utf8.*', '.github/workflows/runtime.yml']
   pull_request:
   workflow_dispatch:

@@ -143,6 +143,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
   std::wstring line;
   for (const std::wstring& w : {folder + L"\\android-run.exe", root, std::wstring(L"/apex/com.android.art/bin/dalvikvm64"),
                                 L"-Xbootclasspath:" + boot, L"-Xbootclasspath-locations:" + boot, std::wstring(L"-Xusejit:false"),
+                                std::wstring(L"-XX:NativeBridge=libengine_bridge.so"), std::wstring(L"-Xforce-nb-testing"),
                                 std::wstring(made ? L"-Ximage:/data/boot/boot.art" : L"-Ximage:/none"), std::wstring(modest ? L"-Xmx256m" : L"-Xmx512m"), std::wstring(L"engine.Main"), std::wstring(L"--window")}) {
     Append(&line, w);
   }

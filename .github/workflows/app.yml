@@ -1,6 +1,7 @@
 name: app
 on:
   push:
+    branches-ignore: [arm64]  # (arm64.yml, until it is merged)
     paths: ['setup/**', 'framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/*.ps1', 'tests/*_apps.txt', 'tests/home.txt', 'tests/checks/**', 'home/**', 'browser/**', 'devices/**', 'compat/utf8.*', '.github/workflows/app.yml']
   pull_request:
   workflow_dispatch:
@@ -96,7 +97,7 @@ jobs:
           bash tests/app/build.sh root/data/hello.apk
           mkdir -p overlay/system/{framework,lib64} overlay/data overlay/vendor/lib64/egl
           cp root/system/framework/engine.jar overlay/system/framework/
-          cp root/system/lib64/{libengine,mapper.engine}.so overlay/system/lib64/
+          cp root/system/lib64/{libengine,libengine_bridge,mapper.engine}.so overlay/system/lib64/
           cp root/vendor/lib64/egl/libGLES_engine.so overlay/vendor/lib64/egl/
           cp root/data/hello.apk overlay/data/
           mkdir -p overlay/system/app && cp -r root/system/app/engine.{home,browser,devices} overlay/system/app/

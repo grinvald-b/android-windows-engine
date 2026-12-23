@@ -12,7 +12,7 @@ $boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/sy
 function Start-App([string[]]$Words) {
   $info = [Diagnostics.ProcessStartInfo]::new($Exe)
   @("$Root", '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot",
-    '-Xusejit:false', '-Ximage:/none', '-Xmx512m', 'engine.Main', '--verbose', '--window') + $Words | ForEach-Object { $info.ArgumentList.Add($_) }
+    '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', '-Ximage:/none', '-Xmx512m', 'engine.Main', '--verbose', '--window') + $Words | ForEach-Object { $info.ArgumentList.Add($_) }
   $info.RedirectStandardError = $true; $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
   $info.Environment['ANDROID_RUN_LOG'] = '1'
   $p = [Diagnostics.Process]::Start($info)

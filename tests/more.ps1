@@ -34,7 +34,7 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $steps = @($steps | ForEach-Object { if ($_ -eq 'shot') { $n++; "shot=/data/apps/$app-$n.png" } elseif ($_ -like "explore=*") { "${_}:/data/apps/$app-x" } else { $_ } }) + 'quit'
   $info = [Diagnostics.ProcessStartInfo]::new($using:Exe)
   @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$using:boot",
-    "-Xbootclasspath-locations:$using:boot", '-Xusejit:false', "-Ximage:$using:image", '-Xmx512m', 'engine.Main',
+    "-Xbootclasspath-locations:$using:boot", '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', "-Ximage:$using:image", '-Xmx512m', 'engine.Main',
     '--verbose') + $options + $word + $steps | ForEach-Object { $info.ArgumentList.Add($_) }
   $info.RedirectStandardOutput = $info.RedirectStandardError = $true
   $info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)

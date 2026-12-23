@@ -14,7 +14,7 @@ New-Item -ItemType Directory -Force $Out | Out-Null; $Out = Resolve-Path $Out
 $boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
 $info = [Diagnostics.ProcessStartInfo]::new($Exe)
 @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot",
-  '-Xusejit:false', '-Ximage:/none', '-Xmx512m', 'engine.Main', '--verbose', '--window', '/data/hello.apk') |
+  '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', '-Ximage:/none', '-Xmx512m', 'engine.Main', '--verbose', '--window', '/data/hello.apk') |
   ForEach-Object { $info.ArgumentList.Add($_) }
 $info.RedirectStandardError = $true; $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
 $info.Environment['ANDROID_RUN_LOG'] = '1'

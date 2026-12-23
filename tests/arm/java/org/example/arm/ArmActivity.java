@@ -1,0 +1,124 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+package org.example.arm;
+
+import android.app.Activity;
+import android.graphics.Color;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.SystemClock;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import java.io.File;
+import java.util.Arrays;
+import java.util.concurrent.Callable;
+
+/** An app whose native code is only for ARM64: it calculates there, and shows what came back. */
+public class ArmActivity extends Activity {
+    static native int add(int a, int b);
+    static native String machine();
+    static native long primes(int below);
+    static native int caught(int what);
+    static native double many(int a, long b, float c, double d, short e, byte f, boolean g, char h, int i, long j, float k,
+            double l, float m, double n, float o, double p, float q, double r, int s);
+    static native int callBack(int times);
+    static native String text(String given);
+    static native void reverse(int[] array);
+    static native float neon();
+    static native long threads();
+    static native int attached();
+    static native long fault();
+    static native void complain(String why);
+    static native String file(String path);
+    static native double work(int rounds);
+    static native long registered(long a, long b);
+
+    static int square(int x) {
+        return x * x;
+    }
+
+    private LinearLayout mList;
+    private int mPassed, mFailed;
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        mList = new LinearLayout(this);
+        mList.setOrientation(LinearLayout.VERTICAL);
+        mList.setPadding(24, 16, 24, 16);
+        ScrollView all = new ScrollView(this);
+        all.addView(mList);
+        setContentView(all);
+        new Thread(this::run, "tests").start();
+    }
+
+    private void run() {
+        check("load", null, () -> {
+            System.loadLibrary("calc");
+            return null;
+        });
+        check("add", 1234 + 5678, () -> add(1234, 5678));
+        check("machine", "ARM64 code, aarch64", ArmActivity::machine);
+        check("primes below 1000000", 78498L, () -> primes(1_000_000));
+        check("C++ exception", 77, () -> caught(77));
+        check("many arguments", 1 + 4.0 + 9 + 16 + 25 + 36 + 7 + 64 + 81 + 100 + 121 + 144 + 169 + 196 + 225 + 256 + 289 + 324 + 361,
+                () -> many(1, 2, 3, 4, (short) 5, (byte) 6, true, (char) 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19));
+        check("calls to Java", 333833500, () -> callBack(1000));
+        check("text", "שלום ARM|12|2.500", () -> text("שלום ARM"));
+        check("array", "[4, 3, 2, 1, 0]", () -> {
+            int[] a = {0, 1, 2, 3, 4};
+            reverse(a);
+            return Arrays.toString(a);
+        });
+        check("NEON", 4208f, ArmActivity::neon);
+        check("threads and atomics", 400004L, ArmActivity::threads);
+        check("a native thread calls Java", 144, ArmActivity::attached);
+        check("a caught signal", 0x1230L, ArmActivity::fault);
+        check("a Java exception", "java.lang.IllegalStateException: סיבה", () -> {
+            try {
+                complain("סיבה");
+                return "nothing";
+            } catch (IllegalStateException e) {
+                return e.toString();
+            }
+        });
+        check("a file", "from ARM64 64", () -> file(new File(getFilesDir(), "arm.txt").getPath()));
+        check("a registered method", 6_000_000_000_000L, () -> registered(2_000_000, 3_000_000));
+        long start = SystemClock.elapsedRealtimeNanos();
+        try {
+            work(20_000_000);
+            say("SPEED 20 million rounds in " + (SystemClock.elapsedRealtimeNanos() - start) / 1_000_000 + " ms", Color.BLACK);
+        } catch (Throwable e) {
+            say("FAIL speed: " + e, Color.RED);
+        }
+        say("ARM64 " + mPassed + " passed, " + mFailed + " failed; " + System.getProperty("os.arch") + ", "
+                + Arrays.toString(Build.SUPPORTED_ABIS) + ", " + getApplicationInfo().nativeLibraryDir, Color.BLACK);
+    }
+
+    private void check(String name, Object wanted, Callable<Object> work) {
+        long start = SystemClock.uptimeMillis();
+        Object got;
+        try {
+            got = work.call();
+        } catch (Throwable e) {
+            got = e;
+            e.printStackTrace(System.out);
+        }
+        boolean right = wanted == null ? got == null : wanted.equals(got);
+        if (right) mPassed++; else mFailed++;
+        say((right ? "PASS " : "FAIL ") + name + ": " + got + (right ? "" : ", not " + wanted) + " ("
+                + (SystemClock.uptimeMillis() - start) + " ms)", right ? 0xFF1B7F3B : Color.RED);
+    }
+
+    private void say(String words, int color) {
+        System.out.println(words);
+        System.out.flush();
+        runOnUiThread(() -> {
+            TextView t = new TextView(this);
+            t.setText(words);
+            t.setTextSize(13);
+            t.setTextColor(color);
+            mList.addView(t);
+        });
+    }
+}

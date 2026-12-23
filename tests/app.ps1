@@ -18,7 +18,7 @@ $results = 1..$Repeat | ForEach-Object -ThrottleLimit 4 -Parallel {
   New-Item -ItemType Directory -Force $dir | Out-Null
   $info = [Diagnostics.ProcessStartInfo]::new($using:Exe)
   @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$using:boot",
-    "-Xbootclasspath-locations:$using:boot", '-Xusejit:false', '-Ximage:/none', '-Xmx512m', 'engine.Main', '--software') +
+    "-Xbootclasspath-locations:$using:boot", '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', '-Ximage:/none', '-Xmx512m', 'engine.Main', '--software') +
     ($using:steps -replace '=/data/', "=/data/run$n/" -split ' ') | ForEach-Object { $info.ArgumentList.Add($_) }
   $info.RedirectStandardOutput = $info.RedirectStandardError = $true
   $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)

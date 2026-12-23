@@ -13,7 +13,7 @@ $name = 'org.example.hello'; $home1 = "$Root/data/app/$name"
 function Start-App([string[]]$Words) {
   $info = [Diagnostics.ProcessStartInfo]::new($Exe)
   @("$Root", '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot",
-    '-Xusejit:false', '-Ximage:/none', '-Xmx512m', 'engine.Main', '--software') + $Words | ForEach-Object { $info.ArgumentList.Add($_) }
+    '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', '-Ximage:/none', '-Xmx512m', 'engine.Main', '--software') + $Words | ForEach-Object { $info.ArgumentList.Add($_) }
   $info.RedirectStandardError = $true; $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
   $p = [Diagnostics.Process]::Start($info)
   [pscustomobject]@{ Process = $p; Said = $p.StandardError.ReadToEndAsync() }

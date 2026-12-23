@@ -89,6 +89,7 @@ public final class Main {
         if (window && !named && !Shell.own(app.app.packageName, sIntent)) Runtime.getRuntime().halt(0);
         Packages packages = new Packages(app);
         String own = app.app.packageName;
+        Processor.become(app.app);
         new Thread(() -> {
             Installer.clean(own, true);
             Pick.clean();

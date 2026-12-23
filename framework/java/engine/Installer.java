@@ -148,20 +148,12 @@ final class Installer {
         return done;
     }
 
-    /** An app with code only for the processors of phones cannot run here. */
+    /** An app with code only for processors that this phone cannot be. */
     private static void checkProcessor(PackageParser.Package app) throws Exception {
-        Set<String> kinds = new HashSet<>();
         List<String> files = new ArrayList<>(List.of(app.baseCodePath));
         if (app.splitCodePaths != null) Collections.addAll(files, app.splitCodePaths);
-        for (String file : files) {
-            try (ZipFile zip = new ZipFile(file)) {
-                for (ZipEntry entry : Collections.list(zip.entries())) {
-                    String[] parts = entry.getName().split("/");
-                    if (parts.length == 3 && parts[0].equals("lib") && parts[2].endsWith(".so")) kinds.add(parts[1]);
-                }
-            }
-        }
-        if (!kinds.isEmpty() && !kinds.contains("x86_64")) {
+        Set<String> kinds = Processor.kinds(files);
+        if (!kinds.isEmpty() && Processor.of(files) == null) {
             throw new Installed.Refused(PackageManager.INSTALL_FAILED_NO_MATCHING_ABIS,
                     app.packageName + " has code only for " + String.join(", ", kinds));
         }

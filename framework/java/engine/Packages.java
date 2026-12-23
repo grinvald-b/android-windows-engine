@@ -63,10 +63,14 @@ final class Packages {
     /** What an app needs before its code runs in this process. */
     static void prepare(Installed main) throws IOException {
         ApplicationInfo app = main.app;
+        String kind = Processor.of(main.files());
+        app.primaryCpuAbi = kind != null ? kind : Processor.OWN;
+        // (The name of the folder tells ART that a translator is needed.)
+        app.nativeLibraryDir = "/data/app-lib/" + app.packageName + (Processor.ARM64.equals(kind) ? "/lib/arm64" : "");
         for (String dir : new String[] {app.dataDir, app.deviceProtectedDataDir, app.nativeLibraryDir}) {
             new File(dir).mkdirs();
         }
-        for (String file : main.files()) unpackLibraries(new File(file), new File(app.nativeLibraryDir));
+        for (String file : main.files()) unpackLibraries(new File(file), new File(app.nativeLibraryDir), app.primaryCpuAbi);
         if (!Screen.accelerated()) {  // draw in memory
             app.flags &= ~ApplicationInfo.FLAG_HARDWARE_ACCELERATED;
             for (PackageParser.Activity a : (List<PackageParser.Activity>) main.pkg.activities) {
@@ -83,13 +87,13 @@ final class Packages {
     }
 
     /** Libraries that are packed in the APK, and cannot be used from inside it. */
-    private static void unpackLibraries(File apk, File folder) throws IOException {
-        String place = "lib/x86_64/";
+    private static void unpackLibraries(File apk, File folder, String kind) throws IOException {
+        String place = "lib/" + kind + "/";
         try (ZipFile zip = new ZipFile(apk)) {
             for (ZipEntry entry : Collections.list(zip.entries())) {
                 String name = entry.getName();
                 if (!name.startsWith(place) || !name.endsWith(".so") || name.indexOf('/', place.length()) >= 0
-                        || entry.getMethod() == ZipEntry.STORED) continue;
+                        || entry.getMethod() == ZipEntry.STORED && !kind.equals(Processor.ARM64)) continue;
                 File to = new File(folder, name.substring(place.length()));
                 if (to.length() == entry.getSize() && to.lastModified() >= apk.lastModified()) continue;
                 try (InputStream in = zip.getInputStream(entry)) {
