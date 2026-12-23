@@ -25,7 +25,12 @@ sudo mount -o loop,ro "$work/img/system.img" "$work/sys"
 s="$work/sys/system"
 mkdir -p "$out"/{system/bin,apex,data,dev,linkerconfig,tmp}
 sudo cp -a "$s"/{lib64,etc,fonts,framework,usr,build.prop} "$out/system/"
-sudo cp -a "$s"/bin/{linker64,sh,toybox} "$out/system/bin/"
+sudo cp -a "$s"/bin/{linker64,sh,toybox,toolbox} "$out/system/bin/"
+# ls, cat, getprop and the like are links to these two.
+for link in "$s"/bin/*; do
+  [[ -L $link && $(readlink "$link") =~ ^(/system/bin/)?(toybox|toolbox)$ ]] && sudo cp -a "$link" "$out/system/bin/"
+done
+[ -L "$out/system/bin/cat" ]
 sudo rm -rf "$out/system/lib64/bootstrap" "$out"/system/framework/{x86_64,x86,oat}
 apexes=()
 for file in "$s"/apex/*.apex "$s"/apex/*.capex; do

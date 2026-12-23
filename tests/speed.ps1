@@ -54,7 +54,16 @@ foreach ($file in Get-ChildItem "$Apks/*.apk" | Sort-Object Length) {
   $before = Open-App $app @(& $look 1)
   $make = Open-App $app @('compile')
   $made = if ($make.Log -match 'engine: \d+ (compiled \S+: (\d+) ms, (\d+) KB)') { $Matches } else { $null }
-  if (-not $made) { Fail "$app is not compiled" $make; continue }
+  if (-not $made) {
+    Fail "$app is not compiled" $make
+    if ($make.Log -match '(?m)^engine: dex2oat was: (.*)$') {  # the same without the app around it, which says more
+      '==== dex2oat alone'
+      $env:ANDROID_RUN_LOG = '1'
+      & $Exe $Root @($Matches[1].Trim() -split "`t") 2>&1 | Select-Object -Last 60; "exit $LASTEXITCODE"
+      Remove-Item Env:ANDROID_RUN_LOG
+    }
+    continue
+  }
   $after = Open-App $app @(& $look 2)
   $shots[1, 2] | ForEach-Object { Copy-Item "$Root/data/apps/$_" $Out -ErrorAction Ignore }
   $far = Get-Far "$Out/$($shots[1])", "$Out/$($shots[2])" $except

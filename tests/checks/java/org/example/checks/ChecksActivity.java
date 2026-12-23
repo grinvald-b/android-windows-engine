@@ -288,7 +288,7 @@ public final class ChecksActivity extends Activity {
         android.content.ContentResolver all = getContentResolver();
         android.net.Uri pictures = android.provider.MediaStore.Images.Media.getContentUri("external_primary");
         java.util.concurrent.CountDownLatch told = new java.util.concurrent.CountDownLatch(1);
-        android.database.ContentObserver observer = new android.database.ContentObserver(new Handler(Looper.getMainLooper())) {
+        android.database.ContentObserver observer = new android.database.ContentObserver(new android.os.Handler(android.os.Looper.getMainLooper())) {
             @Override public void onChange(boolean self, android.net.Uri uri) {
                 told.countDown();
             }
@@ -1293,6 +1293,9 @@ public final class ChecksActivity extends Activity {
         Process p = new ProcessBuilder("/system/bin/sh", "-c", "echo hello").redirectErrorStream(true).start();
         byte[] all = p.getInputStream().readAllBytes();
         must(new String(all).trim().equals("hello") && p.waitFor() == 0, "it said " + new String(all));
+        p = Runtime.getRuntime().exec(new String[] {"getprop", "ro.build.version.sdk"});
+        String sdk = new String(p.getInputStream().readAllBytes()).trim();
+        must(sdk.equals(String.valueOf(android.os.Build.VERSION.SDK_INT)), "getprop said " + sdk);
         return "ok";
     }
 
