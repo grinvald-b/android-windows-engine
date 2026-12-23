@@ -110,6 +110,9 @@ STATUS: BAND-AID DETECTED
 - **Diff Check:** ב־77b04ff נוספה אבחנה ב־runtime/enter.S, gl.cc, engine.h ו־signal.cc. נרשמת קריאת ANGLE האחרונה בתהליכון. אין שינוי בתנאי ההצלחה של הבדיקה.
 - **Result:** פתוח. אחרי שלושה כשלים ב־[2ad6f2d](https://github.com/grinvald-b/android-windows-engine/actions/runs/51362979846), ב־[phone ב־77b04ff](https://github.com/grinvald-b/android-windows-engine/actions/runs/51382678374/job/158758063488) נרשמה glCopyTexSubImage2D כקריאה האחרונה בתהליכון שקרס עם c0000005 ב־d3d11.dll+60cbb. זו נקודת חקירה ולא הוכחת סיבה. גם [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/51382678374/job/158758063698) נכשל.
 
+- **Diff Check נוסף:** ב־[fc33835](https://github.com/grinvald-b/android-windows-engine/blob/fc33835/framework/native/gl.c) המסלול החדש משתמש ב־blit עבור EGLImage מזוהה. בסקירת קוד נמצא שבטבלה מלאה glEGLImageTargetTexture2DOES דורס רשומה חיה לפי g_next_bound++ % 1024. עבור מרקם שנדחק BoundImage מחזיר 0 וההעתקה חוזרת ישירות ל־host.glCopyTexSubImage2D.
+- **Result:** נדרש מבחן גבול עם 1,025 מרקמי GL_TEXTURE_2D שונים שמפנים לאותה EGLImage תקפה בקבוצה אחת ללא מחיקה. להעתיק לכל אחד ממקור נפרד ולוודא שהפיקסלים נכונים ושאף מרקם חי לא חוזר למסלול המקורי. התרחיש לא הורץ ואין קביעה שקרס. בדיקת Windows הרגילה עדיין בתהליך.
+
 ---
 
 ### [QA-029] Vinyl Music Player קורסת בעת בדיקת חתימת חבילת המערכת
