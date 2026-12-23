@@ -843,7 +843,8 @@ int64_t Protect(uint64_t address, uint64_t size, int prot) {
     for (const Part& part : parts) {
       uint8_t* data = reinterpret_cast<uint8_t*>(part.start);
       if (part.name.empty()) {
-        PatchCode(data, part.end - part.start);
+        const bool more = Usable(part.start - 64, 64, kProtRead);
+        PatchCode(data, part.end - part.start, false, more ? data - 64 : data);
       } else {
         PatchFile(data, part.end - part.start, part.name, part.offset);
       }

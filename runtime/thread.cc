@@ -447,7 +447,9 @@ void SetFsBase(Thread* t, uint64_t base) {
   t->fs_base = base;
   TlsSetValue(kSlotFsBase, reinterpret_cast<void*>(base));
 }
+bool g_uses_gs = false;
 void SetGsBase(Thread* t, uint64_t base) {
+  if (base != 0) g_uses_gs = true;
   t->gs_base = base;
   TlsSetValue(kSlotGsBase, reinterpret_cast<void*>(base));
 }

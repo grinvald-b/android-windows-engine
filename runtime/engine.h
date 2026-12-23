@@ -204,7 +204,10 @@ bool ReadString(uint64_t address, std::string* out);
 // ---------------------------------------------------------------- patch.cc
 // Rewrites the instructions of [code, code + size), which is still writable.
 // fs: also those that use fs, which work without it, though more slowly.
-void PatchCode(uint8_t* code, uint64_t size, bool fs = false);
+// readable: for code that the program made itself, of which nobody says where instructions
+// begin and what are numbers: from where on it can be read.
+void PatchCode(uint8_t* code, uint64_t size, bool fs = false, const uint8_t* readable = nullptr);
+extern bool g_uses_gs;  // the program has given a thread a base for gs
 // The same for a part of a file that starts at `offset` there.  A small library
 // has its names and its code in one part; its section list tells them apart.
 void PatchFile(uint8_t* data, uint64_t size, const std::string& name, uint64_t offset);

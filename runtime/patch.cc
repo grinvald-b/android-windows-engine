@@ -331,6 +331,39 @@ bool IsProbe(const uint8_t* opcode, int32_t distance) {
          memcmp(opcode + 3, &distance, 4) == 0;
 }
 
+// In code that the program made itself there are numbers too, in instructions and between them,
+// and what it changed may begin in the middle of an instruction.  Read from a wrong place, a
+// part of an address looks like a system call, and a change would make it another address.
+// But who begins at a wrong place soon comes to the right ones.  So an instruction begins at
+// p if most of those who start a little before it come there.
+bool Begins(const uint8_t* readable, const uint8_t* p, const uint8_t* end) {
+  constexpr int kNear = 16, kFar = 64;
+  int come = 0, pass = 0;
+  for (const uint8_t* start = p - std::min<ptrdiff_t>(p - readable, kFar); start + kNear <= p; start++) {
+    const uint8_t* at = start;
+    Insn in;
+    while (at < p && Decode(at, end - at, &in)) at += in.length;
+    if (at == p) come++;
+    if (at > p) pass++;
+  }
+  return come >= pass;  // (none at all where the memory begins, and an instruction with it)
+}
+
+// Whether the instruction leaves something in rax, where the number of a system call is.
+bool SetsRax(const Insn& in, const uint8_t* p) {
+  if (in.vex) return false;
+  const uint8_t op = in.opcode, modrm = in.modrm_at ? p[in.modrm_at] : 0;
+  const bool to_rm = in.modrm_at && modrm >> 6 == 3 && (modrm & 7) == 0 && !(in.rex & 1);
+  const bool to_reg = in.modrm_at && (modrm & 0x38) == 0 && !(in.rex & 4);
+  if (in.map == 1) return ((op & 0xF0) == 0x40 || (op & 0xF6) == 0xB6) && to_reg;  // cmov, movzx, movsx
+  if (in.map != 0) return false;
+  if (op == 0xB8 || op == 0x58 || (op > 0x90 && op < 0x98)) return !(in.rex & 1) || op > 0x90;
+  if (op < 0x40 && (op & 7) == 5) return op != 0x3D;  // add, or, and, sub, xor with a number
+  if ((op < 0x38 && (op & 7) == 1) || op == 0x89 || op == 0xC7 || op == 0x83 || op == 0x81 || op == 0xC1 || op == 0xF7) return to_rm;
+  if ((op < 0x38 && (op & 7) == 3) || op == 0x8B || op == 0x8D || op == 0x63) return to_reg;
+  return op == 0xE8 || (op == 0xFF && (modrm >> 3 & 7) == 2);  // the result of a function
+}
+
 void Jump(uint8_t* at, uint8_t opcode, const uint8_t* target) {
   at[0] = opcode;
   const int32_t relative = static_cast<int32_t>(target - (at + 5));
@@ -339,11 +372,18 @@ void Jump(uint8_t* at, uint8_t opcode, const uint8_t* target) {
 
 }  // namespace
 
-void PatchCode(uint8_t* code, uint64_t size, bool fs) {
+void PatchCode(uint8_t* code, uint64_t size, bool fs, const uint8_t* readable) {
+  const uint8_t* last = code + size;
+  if (readable) {
+    int in_one = 0;  // of its first bytes, the end of an instruction that begins before
+    while (in_one < 15 && !Begins(readable, code + in_one, last)) in_one++;
+    if (in_one < 15 && size > 15) code += in_one, size -= in_one;
+  }
   static const uint8_t kTrap[] = {0x0F, 0x0B};  // ud2
   Lock lock(&g_lock);
   unsigned syscalls = 0, segments = 0, probes = 0, failed = 0;
   uint64_t previous_mov = 0, before_mov = 0;
+  bool number = false;  // rax was set since the last place that the code does not go on after
   std::vector<Site> sites;
   std::vector<std::pair<uint64_t, uint8_t>> traps;  // and how long the instruction was
   // (The reader is past an instruction before that is changed.)
@@ -353,6 +393,13 @@ void PatchCode(uint8_t* code, uint64_t size, bool fs) {
     const Insn& in = reader.insn;
     uint8_t* p = code + reader.at;
     const uint64_t address = reinterpret_cast<uint64_t>(p), after = address + in.length;
+    if (readable) {
+      const bool syscall = in.map == 1 && !in.vex && in.opcode == 0x05;
+      const bool returns = p + in.length < last && p[in.length] == 0xC3;
+      if (syscall && previous_mov != address && !((number || returns) && Begins(readable, p, last))) continue;
+      if (in.segment == 0x65 && !(g_uses_gs && Begins(readable, p, last))) continue;
+      number = SetsRax(in, p) || (number && !EndsFlow(in, p));
+    }
     if (in.map == 1 && !in.vex && in.opcode == 0x05 && in.length == 2) {
       // Reached by a jump, or without a number before it: through a trap.
       g_sites[address] = reinterpret_cast<uint64_t>(SyscallStub(after, false, 0));
