@@ -60,6 +60,9 @@
 
 - **אימות חוזר:** ב־[הרצה עצמאית חוזרת באותה גרסה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51391991650/job/158804900563) חזר אותו רצף. ב־2 מתוך 2 סבבים הפתיחה הראשונה הסתיימה ב־exit 1 עם Cannot reuse process gpu: STARTED והשנייה ב־exit 139 עם SIGSEGV בכתובת אפס ב־AndroidUI באותו היסט libxul.so(x)+0x7794e6a. יש לאמת את שתי הפתיחות בנפרד לאחר תיקון.
 
+- **Root Cause (Claude):** במנוע יש תהליך אחד לכל אפליקציה, וגם שירות שהמניפסט שלו מבקש תהליך משלו (`android:process`) רץ בו. Gecko שומר לכל תהליך־בן מצב סטטי אחד, ולכן השירות השני באותו תהליך נעצר ב־`Cannot reuse process`. הסיבה העמוקה היא ש־`/dev/binder` שלנו רק עונה "הצד השני מת", כך שאין דרך לדבר עם תהליך אחר.
+- **Fix Strategy (Claude):** `/dev/binder` אמיתי בין תהליכים (צמתים, הפניות, תשובות מקוננות, הודעות מוות והעברת קבצים פתוחים), ותהליך אמיתי לכל שם ב־`android:process`. זה חל על כל דפדפן ועל כל אפליקציה עם תהליכי משנה, בלי תנאי ל־Firefox.
+
 ### [STRESS-002] VLC נכשל בפתיחה ראשונה בקריאת חבילת המערכת
 - **Severity:** `CRITICAL`
 - **Status:** `VERIFIED` לתרחיש הפתיחה. [fc33835, windows (more4)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51386139816/job/158771603256). קשור לבדיקת QA-029.
