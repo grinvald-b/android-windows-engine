@@ -13,6 +13,8 @@ New-Item -ItemType Directory -Force $Out, "$Root/data/apps", "$Root/data/sent/ta
 . "$PSScriptRoot/windows.ps1"
 . "$PSScriptRoot/pictures.ps1"
 . "$PSScriptRoot/judge.ps1"
+# (Every phone has a camera, and the machines of the test have none.)
+. "$PSScriptRoot/camera_film.ps1"; $env:ANDROID_RUN_CAMERA = "$env:USERPROFILE\camera.raw"; New-CameraFilm $env:ANDROID_RUN_CAMERA
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
 $image = if (Test-Path "$Root/data/boot/x86_64/boot.art") { '/data/boot/boot.art' } else { '/none' }
