@@ -750,6 +750,45 @@ JNIEXPORT jboolean JNICALL Java_engine_Native_patch(JNIEnv* env, jclass c, jlong
   return JNI_TRUE;
 }
 
+// The threads that Android's libraries make may call Java, such as those of a binder pool, which begins
+// when an app or the binder driver wants it.  (On a phone AndroidRuntime::startReg sees to that.)
+typedef int (*ThreadWork)(void*);
+typedef int (*RawThread)(ThreadWork, void*, const char*, int32_t, size_t, void**);
+static RawThread g_raw_thread;
+
+typedef struct {
+  ThreadWork work;
+  void* data;
+  char name[];
+} JavaThread;
+
+static int RunJavaThread(void* data) {
+  JavaThread* t = data;
+  JNIEnv* env;
+  JavaVMAttachArgs who = {JNI_VERSION_1_6, t->name, NULL};
+  int result = -1;
+  if ((*g_vm)->AttachCurrentThread(g_vm, &env, &who) == JNI_OK) {
+    result = t->work(t->data);
+    (*g_vm)->DetachCurrentThread(g_vm);
+  } else {
+    LOGE("the thread %s does not come to Java", t->name);
+  }
+  free(t);
+  return result;
+}
+
+static int MakeJavaThread(ThreadWork work, void* data, const char* name, int32_t priority, size_t stack, void** id) {
+  const size_t size = strlen(name) + 1;
+  JavaThread* t = malloc(sizeof *t + size);
+  if (!t) return 0;
+  t->work = work;
+  t->data = data;
+  memcpy(t->name, name, size);
+  const int made = g_raw_thread(RunJavaThread, t, name, priority, stack, id);
+  if (!made) free(t);
+  return made;
+}
+
 JNIEXPORT jint JNICALL Java_engine_Native_start(JNIEnv* env, jclass c) {
   g_hooks = (*env)->NewGlobalRef(env, (*env)->FindClass(env, "engine/Hooks"));
   g_layers = (*env)->NewGlobalRef(env, (*env)->FindClass(env, "engine/Layers"));
@@ -766,6 +805,14 @@ JNIEXPORT jint JNICALL Java_engine_Native_start(JNIEnv* env, jclass c) {
     return -2;
   }
   *vm = (JavaVM*)&g_runtime;
+  void* utils = dlopen("libutils.so", RTLD_NOW);
+  g_raw_thread = dlsym(utils, "androidCreateRawThreadEtc");
+  void (*setMaker)(void*) = dlsym(utils, "androidSetCreateThreadFunc");
+  if (!g_raw_thread || !setMaker) {
+    LOGE("libutils.so: thread %p, maker %p", g_raw_thread, setMaker);
+    return -4;
+  }
+  setMaker(MakeJavaThread);
   const JNINativeMethod kFree = {"applyFreeFunction", "(JJ)V", (void*)Free};
   jclass registry = (*env)->FindClass(env, "libcore/util/NativeAllocationRegistry");
   if (!registry || (*env)->RegisterNatives(env, registry, &kFree, 1) != 0) return -3;

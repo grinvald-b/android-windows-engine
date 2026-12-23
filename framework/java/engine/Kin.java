@@ -129,7 +129,7 @@ final class Kin extends Binder {
         return true;
     }
 
-    /** From now on others may call this process.  (Android's own threads for that do not know Java here.) */
+    /** From now on others may call this process. */
     private static void serve() {
         for (int i = 1; i <= THREADS; i++) {
             Thread thread = new Thread(() -> {
