@@ -4,6 +4,7 @@
 // fork in a program with several threads: nothing of what a child does to its memory
 // may be seen in its parent, and the other threads go on as if nothing had happened.
 #include <pthread.h>
+#include <signal.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -57,6 +58,61 @@ static void Spoil(int turn) {
   char* fresh = mmap(NULL, kPart, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
   memset(fresh, 2, kPart);
   shared[0]++;
+}
+
+static volatile sig_atomic_t heard;
+static siginfo_t last;
+static void Hear(int signal, siginfo_t* info, void* context) {
+  (void)signal, (void)context;
+  heard++;
+  last = *info;
+}
+
+// What a shell does: SIGCHLD is blocked, and sigsuspend waits for it.
+static int Blocked(void) {
+  sigset_t now;
+  sigprocmask(SIG_SETMASK, NULL, &now);
+  return sigismember(&now, SIGCHLD);
+}
+static void Listen(void) {
+  struct sigaction act = {.sa_flags = SA_SIGINFO | SA_RESTART};
+  act.sa_sigaction = Hear;
+  sigaction(SIGCHLD, &act, NULL);
+  sigset_t child, none, now;
+  sigemptyset(&none);
+  sigemptyset(&child);
+  sigaddset(&child, SIGCHLD);
+  sigprocmask(SIG_BLOCK, &child, NULL);
+  for (int turn = 0; turn < 6; turn++) {
+    if (turn == 4) {  // one that has ended, and that nobody has asked for yet, is not told to the next child
+      if (fork() == 0) _exit(0);
+      do {
+        usleep(1000);
+        sigpending(&now);
+      } while (!sigismember(&now, SIGCHLD));
+      const pid_t next = fork();
+      if (next == 0) {
+        sigpending(&now);
+        _exit(sigismember(&now, SIGCHLD) || heard != 4 ? 1 : 0);
+      }
+      int status = -1;
+      waitpid(next, &status, 0);
+      sigpending(&now);
+      printf("a child of a parent with a signal: %x, and the parent still has it: %d\n", status, sigismember(&now, SIGCHLD));
+    }
+    pid_t pid = 0;
+    if (turn != 4 && (pid = fork()) == 0) {
+      if (turn % 2) execl("/system/bin/toybox", "toybox", "false", (char*)NULL);
+      if (turn == 2) raise(SIGKILL);
+      _exit(turn);
+    }
+    const int before = heard;
+    while (heard == before) sigsuspend(&none);
+    printf("SIGCHLD %d: the right child %d, code %d, status %d, blocked again %d\n", (int)heard,
+           turn == 4 || last.si_pid == pid, last.si_code, last.si_status, Blocked());
+    while (waitpid(-1, NULL, WNOHANG) > 0) {}
+  }
+  signal(SIGCHLD, SIG_DFL);
 }
 
 int main(void) {
@@ -123,5 +179,6 @@ int main(void) {
   stop = 1;
   for (int i = 0; i < kThreads; i++) pthread_join(threads[i], NULL);
   printf("and then: %s\n", woken ? "woken" : "not woken");
+  Listen();
   return 0;
 }

@@ -85,6 +85,8 @@ struct alignas(64) Thread {
   int fault;              // its signal, or 0
   uint64_t fault_address;
   int place;              // kInGuest, kInEngine or kWaits, for StopOthers
+  bool suspended;         // in sigsuspend: after the next handler, mask_after is the mask
+  uint64_t mask_after;
 };
 enum { kInGuest, kInEngine, kWaits };
 static_assert(offsetof(Thread, r) == 32 && offsetof(Thread, full) == 176 &&
@@ -211,8 +213,11 @@ int64_t SigAction(int signal, uint64_t action, uint64_t old);
 int64_t SigReturn(Thread* t);
 // Sends a signal to a thread of this process.  info: 128 bytes or null.
 int64_t SendSignal(Thread* t, int signal, const void* info);
+enum { kSigChld = 17 };
+bool Ignores(const Thread* t, int signal);  // it would do nothing there, now or later
 // Runs handlers of waiting signals.  Called when a system call is done.
 void DeliverPending(Thread* t);
+int64_t SigSuspend(Thread* t, uint64_t mask);
 int64_t SigTimedWait(Thread* t, uint64_t set, uint64_t info, uint64_t timeout);
 
 // ---------------------------------------------------------------- timer.cc

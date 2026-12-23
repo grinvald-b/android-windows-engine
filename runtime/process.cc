@@ -11,6 +11,10 @@
 // (StopOthers): what they wrote meanwhile would be lost.  Shells work with that; a
 // child that goes on for long beside its parent does not.  One that keeps other
 // threads waiting for more than kPatience is ended, as by SIGKILL, and the log says so.
+//
+// The end of a child is told to its parent with SIGCHLD, as shells need it: they wait
+// for nothing else.  While a thread plays a child it is not the parent, so what there is
+// to tell waits until it is that again.
 #include "engine.h"
 
 #include <string.h>
@@ -22,6 +26,8 @@ struct Child {
   Regs regs;
   alignas(16) uint8_t fx[512];
   uint64_t fs_base, gs_base, signal_mask;
+  uint64_t pending;  // signals for the parent, which are not for its child
+  uint8_t pending_info[64][128];
   std::string cwd;
   void* fds;
   MemoryCopy* memory;
@@ -38,9 +44,50 @@ struct Started {
   bool ended = false;
   int status = 0;
   const Child* parent = nullptr;  // who can wait for it
+  bool told = false;              // the parent has got its SIGCHLD, or wants none
 };
 std::map<int, Started> g_started;
 std::atomic<int> g_never = 0x40000000;  // numbers for children that ran no program
+Thread* g_player = nullptr;             // plays the child of a fork, and no other thread runs
+int g_forks = 0;                        // how many of them, one in the other
+
+// What wait and SIGCHLD say of a child.
+void Report(int pid, int status, int (*info)[32]) {
+  memset(*info, 0, sizeof *info);
+  (*info)[0] = kSigChld;
+  (*info)[2] = status & 0x7F ? 2 : 1;  // CLD_KILLED or CLD_EXITED
+  (*info)[4] = pid;
+  (*info)[5] = static_cast<int>(g_user);
+  (*info)[6] = status & 0x7F ? status & 0x7F : status >> 8;
+}
+
+// The thread of a process that gets its signals: the main one if it takes them now, or
+// another that does.  None if all that could are playing a child.
+Thread* WhoHears(const Child* process) {
+  if (g_forks > 0) return g_player->child == process ? g_player : nullptr;
+  Thread *takes = nullptr, *blocks = nullptr;
+  for (int tid : ThreadIds()) {
+    Thread* t = FindThread(tid);
+    if (t == nullptr || t->child != process) continue;
+    Thread** which = t->signal_mask & 1ull << (kSigChld - 1) ? &blocks : &takes;
+    if (*which == nullptr || tid == g_pid) *which = t;
+  }
+  return takes ? takes : blocks;
+}
+
+void TellParents() {
+  Lock lock(&g_lock);
+  for (auto& [pid, s] : g_started) {
+    if (!s.ended || s.told) continue;
+    Thread* t = WhoHears(s.parent);
+    if (t == nullptr) continue;  // (BackToParent asks again)
+    s.told = true;
+    if (Ignores(t, kSigChld)) continue;
+    int info[32];
+    Report(pid, s.status, &info);
+    SendSignal(t, kSigChld, info);
+  }
+}
 
 constexpr DWORD kPatience = 15000;
 
@@ -55,12 +102,8 @@ constexpr int kECHILD = 10, kENOEXEC = 8, kE2BIG = 7;
 
 int64_t BackToParent(Thread* t, int64_t result) {
   Child* c = t->child;
-  t->child = c->outer;
   DropFds(c->fds);
-  if (c->timer) {
-    DeleteTimerQueueTimer(nullptr, c->timer, INVALID_HANDLE_VALUE);
-    __atomic_and_fetch(&t->pending, ~(1ull << 8), __ATOMIC_SEQ_CST);  // (it was for the child)
-  }
+  if (c->timer) DeleteTimerQueueTimer(nullptr, c->timer, INVALID_HANDLE_VALUE);
   if (c->actions) DropActions(c->actions);
   {  // nobody waits for its children any more
     Lock lock(&g_lock);
@@ -77,13 +120,23 @@ int64_t BackToParent(Thread* t, int64_t result) {
   memcpy(t->fx, c->fx, sizeof t->fx);
   SetFsBase(t, c->fs_base);
   SetGsBase(t, c->gs_base);
-  if (c->memory) {
-    LoadMemory(c->memory);
-    LetOthersGo(t);
-  }
+  if (c->memory) LoadMemory(c->memory);
   t->signal_mask = c->signal_mask;
+  {  // It is the parent again, with the signals of that.
+    Lock lock(&g_lock);
+    t->child = c->outer;
+    // (Beside a child of vfork other threads run, and may have sent it some more.)
+    if (c->memory) __atomic_store_n(&t->pending, 0, __ATOMIC_SEQ_CST);
+    for (int i = 0; i < 64; i++) {
+      if (c->pending & 1ull << i) memcpy(t->pending_info[i], c->pending_info[i], sizeof t->pending_info[i]);
+    }
+    __atomic_or_fetch(&t->pending, c->pending, __ATOMIC_SEQ_CST);
+    if (c->memory && --g_forks == 0) g_player = nullptr;
+  }
+  if (c->memory) LetOthersGo(t);
   ChangeDir(c->cwd);
   delete c;
+  TellParents();
   return result;
 }
 
@@ -167,6 +220,7 @@ DWORD WINAPI Watch(void* argument) {
     }
   }
   CloseHandle(w->process);
+  TellParents();
   FileChanged();
   delete w;
   return 0;
@@ -398,7 +452,16 @@ int64_t StartChild(Thread* t, uint64_t stack, bool fork) {
   c->signal_mask = t->signal_mask;
   c->cwd = CurrentDir();
   c->fds = CopyFds();
-  t->child = c;
+  {  // What was sent to the parent is not for the child.
+    Lock lock(&g_lock);
+    c->pending = __atomic_exchange_n(&t->pending, 0, __ATOMIC_SEQ_CST);
+    memcpy(c->pending_info, t->pending_info, sizeof c->pending_info);
+    t->child = c;
+    if (fork) {
+      g_player = t;
+      g_forks++;
+    }
+  }
   if (fork && ThreadIds().size() > 1) {
     CreateTimerQueueTimer(&c->timer, nullptr, TooLong, reinterpret_cast<void*>(static_cast<intptr_t>(t->tid)), kPatience, 0,
                           WT_EXECUTEONLYONCE);
@@ -445,13 +508,7 @@ int64_t WaitId(Thread* t, int kind, int wanted, uint64_t info_at, int options) {
   const int64_t pid = Await(t, kind == 1 ? wanted : -1, options, &status);
   if (pid < 0) return pid;
   int info[32] = {};
-  if (pid > 0) {
-    info[0] = 17;  // SIGCHLD
-    info[2] = 1;   // CLD_EXITED
-    info[4] = static_cast<int>(pid);
-    info[5] = static_cast<int>(g_user);
-    info[6] = status >> 8;
-  }
+  if (pid > 0) Report(static_cast<int>(pid), status, &info);
   return info_at == 0 || WriteGuest(info_at, info) ? 0 : -kEFAULT;
 }
 
