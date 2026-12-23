@@ -91,7 +91,7 @@ int64_t TransferV(int fd, uint64_t list, uint64_t count, int64_t offset, bool wr
 int64_t Resize(File* file, uint64_t size) {
   if (file->seals & (kSealShrink | kSealGrow)) {
     Stat s;
-    if (int64_t e = file->GetStat(&s)) return e;
+    if (int64_t e = StatFile(&*file, &s)) return e;
     if (file->seals & (size < static_cast<uint64_t>(s.size) ? kSealShrink : size > static_cast<uint64_t>(s.size) ? kSealGrow : 0)) return -kEPERM;
   }
   return file->Truncate(size);
@@ -236,7 +236,7 @@ int64_t StatX(int dir, const std::string& path, int flags, uint64_t out) {
   if (path.empty() && (flags & 0x1000)) {
     FileRef f = GetFile(dir);
     if (f == nullptr) return -kEBADF;
-    e = f->GetStat(&s);
+    e = StatFile(f.get(), &s);
   } else {
     e = StatPath(dir, path, !(flags & 0x100), &s);
   }
@@ -307,7 +307,7 @@ int64_t Dispatch(Thread* t) {
     case 6: return ReadString(a, &path) ? PutStat(StatPath(-100, path, false, &s), s, b) : -kEFAULT;
     case 5:
       file = GetFile(fd);
-      return file ? PutStat(file->GetStat(&s), s, b) : -kEBADF;
+      return file ? PutStat(StatFile(&*file, &s), s, b) : -kEBADF;
     case 7: {
       const int ms = static_cast<int>(c);
       return Poll(t, a, b, ms < 0 ? UINT64_MAX : Nanoseconds(1) + ms * 1000000ull);
@@ -591,7 +591,7 @@ int64_t Dispatch(Thread* t) {
       file = GetFile(fd);
       if (file == nullptr) return -kEBADF;
       if (b != 0) return -95;
-      if (int64_t error = file->GetStat(&s)) return error;
+      if (int64_t error = StatFile(&*file, &s)) return error;
       return s.size >= c + d ? 0 : Resize(file.get(), c + d);
     }
     case 228: {
@@ -607,7 +607,7 @@ int64_t Dispatch(Thread* t) {
       if (!ReadString(b, &path)) return -kEFAULT;
       if (path.empty() && (d & 0x1000)) {
         file = GetFile(fd);
-        return file ? PutStat(file->GetStat(&s), s, c) : -kEBADF;
+        return file ? PutStat(StatFile(&*file, &s), s, c) : -kEBADF;
       }
       return PutStat(StatPath(fd, path, !(d & 0x100), &s), s, c);
     case 332: return ReadString(b, &path) ? StatX(fd, path, static_cast<int>(c), e) : -kEFAULT;

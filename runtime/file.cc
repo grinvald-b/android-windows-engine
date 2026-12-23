@@ -1132,9 +1132,27 @@ int64_t OpenPath(int dir, const std::string& name, int flags, int, FileRef* out)
   return 0;
 }
 
+// What only we have has numbers too, since programs compare them to know whether two
+// names are the same file: /proc/self/exe and /proc/self/fd/5, for example.
+static int64_t Number(int64_t result, const std::string& path, const void* other, Stat* s) {
+  constexpr uint64_t kSpecial = 5;
+  if (result == 0 && s->dev == kSpecial) {
+    s->ino = path.empty() ? reinterpret_cast<uint64_t>(other) : std::hash<std::string>()(path) | 1;
+  }
+  return result;
+}
+
+int64_t StatFile(File* file, Stat* out) { return Number(file->GetStat(out), file->path, file, out); }
+
+static int64_t StatResolved(int dir, const std::string& name, const std::string& path, bool follow, Stat* out);
+
 int64_t StatPath(int dir, const std::string& name, bool follow, Stat* out) {
   std::string path;
   if (int64_t e = Resolve(dir, name, follow, &path)) return e;
+  return Number(StatResolved(dir, name, path, follow, out), path, nullptr, out);
+}
+
+static int64_t StatResolved(int dir, const std::string& name, const std::string& path, bool follow, Stat* out) {
   if (!follow) {
     std::string target;
     if (ReadLink(dir, name, &target) >= 0) {
