@@ -242,6 +242,7 @@ public final class ChecksActivity extends Activity {
         check(only, "clipboard", this::clipboard);
         check(only, "notification", this::notification);
         check(only, "power", this::power);
+        check(only, "telephone", this::telephone);
         check(only, "secret key", this::secretKey);
         check(only, "key pair", this::keyPair);
         check(only, "local network", this::localNetwork);
@@ -668,6 +669,15 @@ public final class ChecksActivity extends Activity {
         lock.acquire(1000);
         lock.release();
         return "ok";
+    }
+
+    /** There is no SIM card, and apps that ask get the answers that Android's documentation promises. */
+    private String telephone() {
+        android.telephony.TelephonyManager t = getSystemService(android.telephony.TelephonyManager.class);
+        must("".equals(t.getNetworkCountryIso()), "country " + t.getNetworkCountryIso());
+        must("".equals(t.getSimCountryIso()) && "".equals(t.getNetworkOperator()) && "".equals(t.getNetworkOperatorName())
+                && "".equals(t.getSimOperator()) && "".equals(t.getSimOperatorName()), "a network");
+        return "none";
     }
 
     // ---------------------------------------------------------------- keys

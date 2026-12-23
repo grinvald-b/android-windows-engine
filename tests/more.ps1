@@ -77,7 +77,9 @@ function Get-Doubt([string[]]$Pictures, [string]$Said) {
 foreach ($r in $results | Sort-Object App) {
   $files = @(for ($i = 1; $i -le $r.Shots; $i++) { "$Root/data/apps/$($r.App)-$i.png" })
   $missing = @($files | Where-Object { -not (Test-Path $_) }).Count
-  $ok = $r.Code -eq 0 -and -not $missing -and $r.Said -notmatch '(?m)^FAIL ' -and (-not $r.Explores -or $r.Said -match '(?m)^explored: ') -and $r.Log -notmatch 'shows nothing to touch'
+  # Games end their own process when "back" leaves their last screen, as System.exit does in others.
+  $left = $r.Code -eq 137 -and $r.Log -match "the app ended itself" -and @($r.Log -split "`n" | Where-Object { $_ -match "engine: \S+ explore: " })[-1] -match "explore: back"
+  $ok = ($r.Code -eq 0 -or $left) -and -not $missing -and $r.Said -notmatch '(?m)^FAIL ' -and (-not $r.Explores -or $left -or $r.Said -match '(?m)^explored: ') -and $r.Log -notmatch 'shows nothing to touch'
   $wrong = @(if (-not $missing) { foreach ($pair in $r.Pairs) {
     $what, $one, $two = $pair -split '[=,]'; $far = [Pictures]::Far($files[$one - 1], $files[$two - 1], $null)
     "pictures $one and $two differ in $('{0:n1}' -f $far)%"
@@ -88,7 +90,7 @@ foreach ($r in $results | Sort-Object App) {
   if ($ok -and $doubt -eq 'STILL') { $wrong += ' BUT IT HARDLY CHANGES: LOOK AT IT' }
   $known = -not $ok -and $r.Known -and $r.Log -match $r.Known
   if (-not $ok -and -not $known) { $bad++ }
-  '######## {0}: exit {1}  {2:n1} s  {3}' -f $r.App, $r.Code, $r.Seconds, $(if ($ok -and $r.Said -match '(?m)^shows an error: ') { 'PASS, BUT IT SHOWS AN ERROR' } elseif ($ok) { 'PASS' } elseif ($known) { "KNOWN, $($r.Known)" } else { "FAIL, $missing pictures missing" }) + $(if ($wrong) { ", $wrong" })
+  '######## {0}: exit {1}  {2:n1} s  {3}' -f $r.App, $r.Code, $r.Seconds, $(if ($ok -and $r.Said -match '(?m)^shows an error: ') { 'PASS, BUT IT SHOWS AN ERROR' } elseif ($ok) { "PASS$(if ($left) { ', and back ended it' })" } elseif ($known) { "KNOWN, $($r.Known)" } else { "FAIL, $missing pictures missing" }) + $(if ($wrong) { ", $wrong" })
   ($r.Said -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch 'not done' } | ForEach-Object { $_.Substring(0, [Math]::Min(300, $_.Length)) } | Select-Object -First $Lines) -join "`n"
   '==== log'
   # A crash is told at the end, and the reason before it.

@@ -41,6 +41,7 @@ public final class ApartActivity extends Activity {
     private void say(boolean good, String what) {
         if (good) mPassed++; else mFailed++;
         System.out.println((good ? "PASS " : "FAIL ") + what);
+        System.out.flush();
     }
 
     private static String read(File file) throws Exception {
@@ -62,11 +63,20 @@ public final class ApartActivity extends Activity {
         super.onCreate(state);
         TextView text = new TextView(this);
         setContentView(text);
-        new Thread(() -> {
+        Thread worker = new Thread(() -> {
             work();
             String end = "APART " + mPassed + " passed, " + mFailed + " failed";
             System.out.println(end);
             runOnUiThread(() -> text.setText(end));
+        });
+        worker.start();
+        new Thread(() -> {
+            for (int i = 0; i < 4 && worker.isAlive(); i++) {
+                android.os.SystemClock.sleep(10_000);
+                Exception at = new Exception("after " + (mPassed + mFailed) + " attempts it is still here");
+                at.setStackTrace(worker.getStackTrace());
+                if (worker.isAlive()) at.printStackTrace();
+            }
         }).start();
     }
 

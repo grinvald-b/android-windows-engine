@@ -100,7 +100,8 @@ final class Hooks {
             if (receiver != null) Native.call(sDispatch, receiver, next, 0L, ++sFrame);
         });
         message.setAsynchronous(true);  // frames do not wait behind a layout barrier
-        sMain.sendMessageAtTime(message, next / 1000000);
+        // Not a part of a millisecond before its time: what is asked for then would be this same frame again.
+        sMain.sendMessageAtTime(message, (next + 999_999) / 1_000_000);
     }
 
     static Object latestFrame(long id) {

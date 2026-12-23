@@ -28,7 +28,7 @@ $said = $a.Result -split "`n" | ForEach-Object { $_.Trim() }
 $said -match '^(FAIL|APART)'
 if (-not ($said -match '^APART [1-9]\d* passed, 0 failed$')) {
   $bad++; 'FAIL  the attempts'
-  $b.Result -split "`n" | Where-Object { $_ -match '^engine|^[EF]/|Exception' } | Select-Object -Last 40
+  $b.Result -split "`n" | Where-Object { $_ -notmatch 'not done|Aconfig|^[VDI]/' } | Select-Object -Last 120
 }
 foreach ($place in $places) {
   $folder = "$Root/$place/org.example.other"; $all = @(Get-ChildItem $folder -Recurse -ErrorAction Ignore)
