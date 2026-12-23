@@ -3,7 +3,6 @@
 package engine;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.os.Bundle;
@@ -62,7 +61,7 @@ final class NotHere {
                 leave(intent, result);
                 return;
             }
-            new AlertDialog.Builder(front).setMessage(Installer.hebrew() ? "אין כאן " + what[0] + "." : "There is no " + what[1] + " here.")
+            Installer.dialog(front).setMessage(Installer.hebrew() ? "אין כאן " + what[0] + "." : "There is no " + what[1] + " here.")
                     .setPositiveButton(android.R.string.ok, null).setOnDismissListener(dialog -> leave(intent, result)).show();
         });
         return true;

@@ -243,10 +243,16 @@ final class Installer {
         return he ? "הקובץ פגום או שאינו אפליקציה." : "The file is damaged, or is not an app.";
     }
 
-    private static AlertDialog.Builder dialog(Activity activity) {
+    /**
+     * A dialog of the phone in front of an app.  A theme that is only laid over that of the app keeps
+     * what it does not name itself: the buttons of some were white on white.  So this one begins from nothing.
+     */
+    static AlertDialog.Builder dialog(Activity activity) {
         boolean dark = (activity.getResources().getConfiguration().uiMode & 0x30) == 0x20;
-        return new AlertDialog.Builder(activity, dark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
-                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert);
+        int style = dark ? android.R.style.Theme_DeviceDefault_Dialog_Alert : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
+        android.content.res.Resources.Theme theme = activity.getResources().newTheme();
+        theme.applyStyle(style, true);
+        return new AlertDialog.Builder(new android.view.ContextThemeWrapper(activity, theme), style);
     }
 
     /** Asks before another app installs or removes something.  Stores of our own ask by themselves. */

@@ -10,7 +10,6 @@ import android.accounts.IAccountAuthenticatorResponse;
 import android.accounts.IAccountManagerResponse;
 import android.app.Activity;
 import android.app.ActivityThread;
-import android.app.AlertDialog;
 import android.app.IServiceConnection;
 import android.content.ComponentName;
 import android.content.Context;
@@ -819,7 +818,7 @@ final class Accounts {
             lines.add(words("הוספת חשבון", "Add an account") + (label == null ? "" : ": \u2068" + label + "\u2069"));
         }
         boolean[] said = new boolean[1];
-        new AlertDialog.Builder(front).setTitle(words("בחירת חשבון", "Choose an account"))
+        Installer.dialog(front).setTitle(words("בחירת חשבון", "Choose an account"))
                 .setItems(lines.toArray(new CharSequence[0]), (dialog, which) -> {
                     said[0] = true;
                     if (which < accounts.size()) then.chosen(accounts.get(which));

@@ -3,7 +3,6 @@
 package engine;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageParser;
 import android.content.pm.PermissionInfo;
@@ -249,9 +248,7 @@ final class Permissions {
             }, "ask").start();
             return;
         }
-        boolean dark = (activity.getResources().getConfiguration().uiMode & 0x30) == 0x20;
-        new AlertDialog.Builder(activity, dark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
-                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+        Installer.dialog(activity)
                 .setMessage(hebrew ? "לאפשר לאפליקציה \u2068" + app + "\u2069 " + sWords.get(group)[0] + "?"
                         : "Allow " + app + " to " + sWords.get(group)[1] + "?")
                 .setPositiveButton(hebrew ? "אישור" : "Allow", (dialog, which) -> said[0] = true)

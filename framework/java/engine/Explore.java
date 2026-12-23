@@ -10,6 +10,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.view.WindowManagerGlobal;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityNodeProvider;
@@ -65,6 +66,27 @@ final class Explore {
         mDone = done;
     }
 
+    /**
+     * All windows, those in front last.  A dialog that an activity shows while it is made is there
+     * before the window of the activity itself, and is in front of it all the same.
+     */
+    private static List<View> windows() {
+        List<View> all = new ArrayList<>((List<View>) WindowManagerGlobal.getInstance().getWindowViews());
+        Map<View, Integer> places = new HashMap<>();
+        for (int i = 0; i < all.size(); i++) {
+            WindowManager.LayoutParams mine = (WindowManager.LayoutParams) all.get(i).getLayoutParams();
+            int place = 2 * i + 1;
+            for (int j = i + 1; j < all.size(); j++) {
+                WindowManager.LayoutParams other = (WindowManager.LayoutParams) all.get(j).getLayoutParams();
+                if (other.type == WindowManager.LayoutParams.TYPE_BASE_APPLICATION && mine.type > other.type
+                        && other.token != null && other.token == mine.token) place = 2 * j + 2;
+            }
+            places.put(all.get(i), place);
+        }
+        all.sort(java.util.Comparator.comparing(places::get));
+        return all;
+    }
+
     private void step() {
         if (SystemClock.uptimeMillis() > mEnd) {
             Main.OUT.println("explored: " + mCount + " touches, " + mTouched.size() + " things, " + mScreens.size() + " screens");
@@ -74,9 +96,8 @@ final class Explore {
             mDone.run();
             return;
         }
-        List<View> windows = WindowManagerGlobal.getInstance().getWindowViews();
         View top = null;
-        for (View v : windows) if (v.isShown() && v.getWidth() > 0) top = v;
+        for (View v : windows()) if (v.isShown() && v.getWidth() > 0) top = v;
         Activity front = Activities.front();
         String screen = front == null ? "" : front.getClass().getSimpleName();
         List<Target> all = new ArrayList<>();
@@ -220,7 +241,7 @@ final class Explore {
     /** All that is written in the window in front. */
     static String texts() {
         StringBuilder all = new StringBuilder();
-        for (View v : (List<View>) WindowManagerGlobal.getInstance().getWindowViews()) {
+        for (View v : windows()) {
             if (!v.isShown() || v.getWidth() == 0) continue;
             all.setLength(0);
             texts(v, all);
@@ -239,7 +260,7 @@ final class Explore {
         int[] found = null;
         // (A page may have the name of its button.)
         for (boolean button : new boolean[] {true, false}) {
-            for (View v : (List<View>) WindowManagerGlobal.getInstance().getWindowViews()) {
+            for (View v : windows()) {
                 int[] here = v.isShown() && v.getWidth() > 0 ? find(v, words, button) : null;
                 if (here != null) found = here;
             }

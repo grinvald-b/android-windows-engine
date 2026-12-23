@@ -4,7 +4,6 @@ package engine;
 
 import android.app.Activity;
 import android.app.ActivityThread;
-import android.app.AlertDialog;
 import android.app.Application;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -302,7 +301,7 @@ final class Pick {
     static void tell(String words) {
         Main.post(() -> {
             Activity front = Activities.front();
-            if (front != null && !front.isFinishing()) new AlertDialog.Builder(front).setMessage(words)
+            if (front != null && !front.isFinishing()) Installer.dialog(front).setMessage(words)
                     .setPositiveButton(android.R.string.ok, null).show();
         });
     }
@@ -369,7 +368,7 @@ final class Pick {
                 }
 
                 @Override public android.view.View getView(int at, android.view.View old, android.view.ViewGroup parent) {
-                    android.widget.TextView t = old != null ? (android.widget.TextView) old : new android.widget.TextView(front);
+                    android.widget.TextView t = old != null ? (android.widget.TextView) old : new android.widget.TextView(parent.getContext());
                     float dp = front.getResources().getDisplayMetrics().density;
                     Choice one = choices.get(at);
                     t.setText(one.words);
@@ -383,7 +382,7 @@ final class Pick {
                     return t;
                 }
             };
-            new AlertDialog.Builder(front).setTitle(title != null ? title : he() ? "שליחה אל" : "Send to")
+            Installer.dialog(front).setTitle(title != null ? title : he() ? "שליחה אל" : "Send to")
                     .setAdapter(list, (dialog, which) -> choices.get(which).run.run()).show();
         });
     }
