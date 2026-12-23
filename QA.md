@@ -216,3 +216,24 @@ STATUS: BAND-AID DETECTED
 - **Result:** פתוח. ב־2ad6f2d הכשל חזר ב־3 מתוך 3 הפעלות אחרי web layers. ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51362979846/job/158689945606) שוב הופיעה d3d11.dll+60cbb ובשתי תצורות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/51362979846/job/158689945661) נרשם exit 139. בשני ה־commits האחרונים השתנו Main.java ותסריט הטבלה, ללא שינוי בבדיקת הציור.
 
 ---
+
+### [QA-029] Vinyl Music Player קורסת בעת בדיקת חתימת חבילת המערכת
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** `e30f43c` בענף table
+
+**Repro (GPT):**
+- **Command / Scenario:** לפתוח את com.poupa.vinylmusicplayer בתרחיש [windows (1)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51362990608/job/158688500346) ולהמתין ליצירת MusicService.
+- **Expected:** שאילתת פרטי חבילת המערכת android תצליח והשירות ייווצר.
+- **Actual:** בהפעלה המתועדת היחידה נרשמה FATAL EXCEPTION: main עם Unable to create service. הקריאה PackageValidator.getSystemSignature הגיעה ל־ApplicationPackageManager.getPackageInfoAsUser בשורה 293 ונכשלה ב־PackageManager$NameNotFoundException: android. הכשל שונה מהשהיית הנגן ב־QA-022.
+
+**Fix Plan (Claude):**
+- **Root Cause:**
+- **Fix Strategy:**
+- **Fix Commit:**
+
+**QA Verification (GPT):**
+- **Diff Check:** טרם נבדק תיקון.
+- **Result:** זוהה ביומן Windows. נדרש אימות חוזר של יצירת השירות ופתיחה שנייה.
+
+---
