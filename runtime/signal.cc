@@ -199,6 +199,25 @@ size_t WideSize(uint64_t parts) {
   return size;
 }
 
+// All vector registers as Windows found them when the error came, in the form of xsave.
+void WideFromContext(CONTEXT* c, Thread* t) {
+  DWORD64 there = 0;
+  if (t->wide_parts == 0 || (c->ContextFlags & CONTEXT_XSTATE) != CONTEXT_XSTATE || !GetXStateFeaturesMask(c, &there)) return;
+  const uint64_t parts = (there & t->wide_parts) | 3;
+  memcpy(t->wide, &c->FltSave, 512);
+  memset(t->wide + 512, 0, 64);
+  memcpy(t->wide + 512, &parts, 8);
+  for (int i = 2; i < 8; i++) {
+    if (!(parts & 1u << i)) continue;
+    const Told one = Processor(13, i);
+    DWORD size = 0;
+    const void* from = LocateXStateFeature(c, i, &size);
+    if (from == nullptr || size < one.a) return;
+    memcpy(t->wide + one.b, from, one.a);
+  }
+  t->full = 2;
+}
+
 // The end of the floating-point part of a frame says that all vector registers follow, as Linux does it.
 struct WideNote {
   uint32_t first, whole;  // kWideFirst, and the size with the word kWideLast after it
@@ -417,6 +436,8 @@ LONG Handle(Thread* t, EXCEPTION_POINTERS* e) {
   memcpy(info, &signal, 4);
   memcpy(info + 8, &code, 4);
   memcpy(info + 16, &address, 8);
+  t->full = 1;
+  WideFromContext(c, t);
   Deliver(t, signal, info, trap, error, address, true);
   t->full = 0;
   ToContext(t, c);

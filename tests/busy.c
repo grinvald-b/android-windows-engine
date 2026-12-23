@@ -127,6 +127,36 @@ static void Undisturbed(void) {
          (int)on_its_stack, others == (uint64_t)heard * SIGUSR1);
 }
 
+// Its handler mends an error, and what the program had in its registers is there as before.
+static char* closed;
+static void Mend(int signal) {
+  (void)signal;
+  if (wide) ClearWide();
+  mprotect(closed, 4096, PROT_READ | PROT_WRITE);
+  heard++;
+}
+__attribute__((target("avx2"))) static int Kept(void) {
+  const Four a = {0x1111111111111111, 0x2222222222222222, 0x3333333333333333, 0x4444444444444444};
+  Four x, y;
+  uint64_t word = 1;
+  __asm__ volatile("vmovdqu %3, %%ymm3\n vpaddq %%ymm3, %%ymm3, %%ymm12\n mov (%4), %0\n vmovdqu %%ymm3, %1\n vmovdqu %%ymm12, %2\n"
+                   "vzeroupper" : "=&r"(word), "=m"(x), "=m"(y) : "m"(a), "r"(closed) : "xmm3", "xmm12");
+  return word == 0 && memcmp(&x, &a, 32) == 0 && y[0] == 2 * a[0] && y[1] == 2 * a[1] && y[2] == 2 * a[2] && y[3] == 2 * a[3];
+}
+static void Mended(void) {
+  closed = mmap(NULL, 4096, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  On(SIGSEGV, Mend, SA_ONSTACK);
+  heard = 0;
+  int kept = 0;
+  for (int i = 0; i < 100; i++) {
+    mprotect(closed, 4096, PROT_NONE);
+    if (wide) kept += Kept();
+    else kept += *(volatile uint64_t*)closed == 0;
+  }
+  On(SIGSEGV, SIG_DFL, 0);
+  printf("mended %d times, %d of them with all that was there\n", (int)heard, kept);
+}
+
 int main(void) {
   __builtin_cpu_init();
   wide = __builtin_cpu_supports("avx2") != 0;
@@ -138,6 +168,7 @@ int main(void) {
   printf("a timer is heard\n");
 
   Undisturbed();
+  Mended();
 
   On(SIGALRM, JumpBack, SA_NODEFER);
   volatile int times = 0;
