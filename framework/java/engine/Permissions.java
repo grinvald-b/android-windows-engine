@@ -231,7 +231,8 @@ final class Permissions {
             return;
         }
         String group = groups.remove(0);
-        boolean hebrew = activity.getResources().getConfiguration().getLocales().get(0).getLanguage().equals("iw");
+        // (The question is that of the system and in its language, whatever languages the app has.)
+        boolean hebrew = Installer.hebrew();
         CharSequence app = activity.getApplicationInfo().loadLabel(activity.getPackageManager());
         Boolean[] said = new Boolean[1];
         boolean again = Boolean.FALSE.equals(sOwn.load().said.get(group));
