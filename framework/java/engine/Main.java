@@ -114,6 +114,8 @@ public final class Main {
         step("package " + packages.mPackage.packageName);
         if (window) Shell.nameForCrash(own, own);
         Permissions.start(packages);
+        // As the zygote does: the C library makes no socket then, and asks for no name.
+        if (!Rights.internet(app)) com.android.internal.net.NetworkUtilsInternal.setAllowNetworkingForProcess(false);
         Activities activities = new Activities(packages);
         Services.add("android.content.pm.IPackageManager", packages);
         Services.add("android.content.pm.IPackageInstaller", installer);

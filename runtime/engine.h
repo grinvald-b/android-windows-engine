@@ -388,6 +388,8 @@ int64_t WaitId(Thread* t, int kind, int pid, uint64_t info, int options);
 int64_t KillChild(int pid, int signal);
 
 void AddWindowsRoots();  // roots.cc
+// The address of this computer on its way to the internet, as text.  Nothing is sent for it.  (net.cc)
+bool OwnAddress(std::string* out);
 // The system calls about sockets (net.cc).
 int64_t SocketCall(int number, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f);
 extern std::string g_command_line;  // for /proc/self/cmdline, with zero bytes
@@ -404,5 +406,5 @@ enum {
   kENOMEM = 12, kEACCES = 13, kEFAULT = 14, kEBUSY = 16, kEEXIST = 17, kEXDEV = 18, kENODEV = 19, kENOTDIR = 20, kEISDIR = 21,
   kEINVAL = 22, kENODATA = 61, kEOPNOTSUPP = 95, kEMFILE = 24, kENOTTY = 25, kENOSPC = 28, kESPIPE = 29, kEROFS = 30, kEPIPE = 32,
   kERANGE = 34, kENAMETOOLONG = 36, kENOSYS = 38, kENOTEMPTY = 39, kELOOP = 40,
-  kEAFNOSUPPORT = 97, kENOTSOCK = 88, kETIMEDOUT = 110,
+  kEAFNOSUPPORT = 97, kENOTSOCK = 88, kETIMEDOUT = 110, kENETUNREACH = 101,
 };

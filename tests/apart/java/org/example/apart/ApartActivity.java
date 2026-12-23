@@ -127,6 +127,36 @@ public final class ApartActivity extends Activity {
                 return got.contains("a secret") ? got : null;
             });
         }
+        // It did not ask for the network, nor for Wi-Fi, nor to shake the phone.
+        refused("a socket", () -> {
+            try (java.net.ServerSocket s = new java.net.ServerSocket(0)) {
+                return "port " + s.getLocalPort();
+            }
+        });
+        refused("a datagram", () -> {
+            try (java.net.DatagramSocket s = new java.net.DatagramSocket()) {
+                return "port " + s.getLocalPort();
+            }
+        });
+        refused("a name in the internet", () -> String.valueOf(java.net.InetAddress.getByName("example.org")));
+        refused("the state of the network", () -> String.valueOf(getSystemService(android.net.ConnectivityManager.class).getActiveNetwork()));
+        refused("a network", () -> {
+            getSystemService(android.net.ConnectivityManager.class).requestNetwork(
+                    new android.net.NetworkRequest.Builder().build(), new android.net.ConnectivityManager.NetworkCallback());
+            return "asked";
+        });
+        android.net.wifi.WifiManager wifi = getApplicationContext().getSystemService(android.net.wifi.WifiManager.class);
+        refused("the state of Wi-Fi", () -> "" + wifi.getWifiState());
+        refused("the address in Wi-Fi", () -> String.valueOf(wifi.getDhcpInfo()));
+        refused("the connection of Wi-Fi", () -> String.valueOf(wifi.getConnectionInfo()));
+        refused("a vibration", () -> {
+            getSystemService(android.os.Vibrator.class).vibrate(android.os.VibrationEffect.createOneShot(10, 100));
+            return "it shook";
+        });
+        refused("to keep the phone awake", () -> {
+            getSystemService(android.os.PowerManager.class).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "apart:awake").acquire(10);
+            return "it is awake";
+        });
         // What is its own is there as always.
         for (File folder : new File[] {getFilesDir(), getCacheDir(), createDeviceProtectedStorageContext().getFilesDir(),
                 getExternalFilesDir(null), getObbDir()}) {

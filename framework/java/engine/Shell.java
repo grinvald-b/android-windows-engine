@@ -48,6 +48,25 @@ final class Shell {
         }
     }
 
+    /** The address of this computer on its way to the internet, or null if there is no way. */
+    static String address() {
+        try {
+            FileDescriptor shell = Os.open("/dev/engine/shell", OsConstants.O_RDWR, 0);
+            try {
+                byte[] bytes = "address".getBytes(StandardCharsets.UTF_8), answer = new byte[64];
+                Os.write(shell, bytes, 0, bytes.length);
+                return new String(answer, 0, Os.read(shell, answer, 0, answer.length), StandardCharsets.UTF_8);
+            } finally {
+                Os.close(shell);
+            }
+        } catch (android.system.ErrnoException e) {
+            if (e.errno != OsConstants.ENETUNREACH) System.err.println("engine: no word about the network: " + e);
+            return null;
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** The same for a test, which has no window. */
     static void name(String name) {
         send("name", name);

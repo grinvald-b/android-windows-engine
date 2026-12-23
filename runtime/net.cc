@@ -1589,3 +1589,42 @@ int64_t SocketCall(int number, uint64_t a, uint64_t b, uint64_t c, uint64_t d, u
   }
   return -kENOSYS;
 }
+
+bool OwnAddress(std::string* out) {
+  Start();
+  for (const int family : {AF_INET, AF_INET6}) {
+    const SOCKET s = WSASocketW(family, SOCK_DGRAM, IPPROTO_UDP, nullptr, 0, WSA_FLAG_NO_HANDLE_INHERIT);
+    if (s == INVALID_SOCKET) continue;
+    sockaddr_storage to = {}, own = {};
+    int size = family == AF_INET ? sizeof(sockaddr_in) : sizeof(sockaddr_in6), own_size = sizeof own;
+    to.ss_family = static_cast<ADDRESS_FAMILY>(family);
+    // (Connecting a datagram socket only asks Windows for the way there.)
+    if (family == AF_INET) {
+      auto* four = reinterpret_cast<sockaddr_in*>(&to);
+      four->sin_port = htons(53);
+      inet_pton(AF_INET, "8.8.8.8", &four->sin_addr);
+    } else {
+      auto* six = reinterpret_cast<sockaddr_in6*>(&to);
+      six->sin6_port = htons(53);
+      inet_pton(AF_INET6, "2001:4860:4860::8888", &six->sin6_addr);
+    }
+    const bool found = connect(s, reinterpret_cast<sockaddr*>(&to), size) == 0 &&
+                       getsockname(s, reinterpret_cast<sockaddr*>(&own), &own_size) == 0;
+    closesocket(s);
+    if (!found) continue;
+    char text[INET6_ADDRSTRLEN] = "";
+    if (family == AF_INET) {
+      const in_addr& a = reinterpret_cast<sockaddr_in*>(&own)->sin_addr;
+      const uint32_t number = ntohl(a.s_addr);
+      if (number == 0 || number >> 24 == 127) continue;
+      inet_ntop(AF_INET, &a, text, sizeof text);
+    } else {
+      const in6_addr& a = reinterpret_cast<sockaddr_in6*>(&own)->sin6_addr;
+      if (IN6_IS_ADDR_UNSPECIFIED(&a) || IN6_IS_ADDR_LOOPBACK(&a)) continue;
+      inet_ntop(AF_INET6, &a, text, sizeof text);
+    }
+    *out = text;
+    return true;
+  }
+  return false;
+}

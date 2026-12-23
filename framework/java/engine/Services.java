@@ -159,6 +159,7 @@ final class Services {
                 if (name.equals("toString")) return "engine " + mType.getName();
             }
             if (count == 1 && name.equals("equals")) return proxy == values[0];
+            Rights.demand(mType.getName(), name, values);
             Method work = find(name + '/' + count);
             if (work != null) {
                 try {

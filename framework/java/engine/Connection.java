@@ -13,7 +13,6 @@ import android.os.IBinder;
 import android.os.Message;
 import android.os.Messenger;
 
-import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -68,19 +67,16 @@ final class Connection {
 
     /** Whether Windows knows a way to the internet.  Nothing is sent for this. */
     private boolean look() {
-        for (byte[] address : new byte[][] {{8, 8, 8, 8}, {0x20, 1, 0x48, 0x60, 0x48, 0x60, 0, 0, 0, 0, 0, 0, 0, 0, (byte) 0x88, (byte) 0x88}}) {
-            try (DatagramSocket socket = new DatagramSocket()) {
-                socket.connect(InetAddress.getByAddress(address), 53);
-                InetAddress own = socket.getLocalAddress();
-                if (own != null && !own.isAnyLocalAddress() && !own.isLoopbackAddress()) {
-                    mAddress = find(own);
-                    return true;
-                }
-            } catch (Exception e) {
-                // no way there
-            }
+        // (Not with a socket of this process: the app may be one without the internet.)
+        String own = Shell.address();
+        if (own == null) return false;
+        try {
+            mAddress = find(android.net.InetAddresses.parseNumericAddress(own));
+        } catch (java.net.SocketException e) {
+            System.err.println("engine: nothing about the network of " + own + ": " + e);
+            mAddress = null;
         }
-        return false;
+        return true;
     }
 
     private synchronized boolean online() {
