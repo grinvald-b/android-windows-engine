@@ -164,8 +164,136 @@ final class NativeServices extends android.os.IServiceManager.Stub {
 
     /** Native code waits without an end for whoever puts the screen together.  Here nobody does that for it. */
     private static final class Composer extends Binder {
+        private static final String NAME = "android.gui.ISurfaceComposer";
+
         Composer() {
-            attachInterface(null, "android.gui.ISurfaceComposer");
+            attachInterface(null, NAME);
+        }
+
+        @Override protected boolean onTransact(int code, android.os.Parcel in, android.os.Parcel out, int flags) {
+            if (code != 2) {
+                try {
+                    return super.onTransact(code, in, out, flags);
+                } catch (Exception e) {
+                    return false;
+                }
+            }
+            in.enforceInterface(NAME);  // createDisplayEventConnection
+            out.writeNoException();
+            out.writeStrongBinder(new Frames());
+            return true;
+        }
+    }
+
+    /**
+     * Tells native code when to draw the next picture (AChoreographer): Flutter and games wait for
+     * it.  What is written is DisplayEventReceiver::Event of libs/gui/include/gui/DisplayEventReceiver.h.
+     */
+    private static final class Frames extends Binder {
+        private static final String NAME = "android.gui.IDisplayEventConnection";
+        private static final long FRAME = 1_000_000_000 / 60;
+        private static final int SIZE = 224, VSYNC = 'v' << 24 | 's' << 16 | 'y' << 8 | 'n';
+        private static android.os.Handler sClock;
+        private static int sCount;
+
+        private final java.io.FileDescriptor mRead = new java.io.FileDescriptor(), mWrite = new java.io.FileDescriptor();
+        private final Runnable mTell = this::tell;
+        private long mNext;       // the picture that somebody waits for, or 0
+        private int mEach;        // 1: all of them, 2: every second one, 0: only what is asked for
+
+        Frames() {
+            attachInterface(null, NAME);
+            try {
+                android.system.Os.socketpair(android.system.OsConstants.AF_UNIX, android.system.OsConstants.SOCK_SEQPACKET, 0, mRead, mWrite);
+                android.system.Os.fcntlInt(mRead, android.system.OsConstants.F_SETFL, android.system.OsConstants.O_NONBLOCK);
+                android.system.Os.fcntlInt(mWrite, android.system.OsConstants.F_SETFL, android.system.OsConstants.O_NONBLOCK);
+            } catch (Exception e) {
+                System.err.println("engine: " + e);
+            }
+        }
+
+        private static synchronized android.os.Handler clock() {
+            if (sClock == null) {
+                android.os.HandlerThread thread = new android.os.HandlerThread("frames", android.os.Process.THREAD_PRIORITY_DISPLAY);
+                thread.start();
+                sClock = new android.os.Handler(thread.getLooper());
+            }
+            return sClock;
+        }
+
+        private synchronized void ask(int frames) {
+            if (mNext != 0) return;
+            mNext = (System.nanoTime() / FRAME + frames) * FRAME;
+            clock().postAtTime(mTell, mNext / 1_000_000);
+        }
+
+        private synchronized void tell() {
+            long at = mNext;
+            mNext = 0;
+            int count;
+            synchronized (Frames.class) {
+                count = ++sCount;
+            }
+            java.nio.ByteBuffer event = java.nio.ByteBuffer.allocate(SIZE).order(java.nio.ByteOrder.nativeOrder());
+            event.putInt(0, VSYNC).putLong(16, at).putInt(24, count);
+            event.putLong(32, FRAME).putInt(44, 1).putLong(56, count).putLong(64, at + FRAME).putLong(72, at + 2 * FRAME);
+            try {
+                android.system.Os.write(mWrite, event);
+            } catch (Exception e) {
+                return;  // (nobody has read many of them, or it was closed)
+            }
+            if (mEach > 0) ask(mEach);
+        }
+
+        @Override protected boolean onTransact(int code, android.os.Parcel in, android.os.Parcel out, int flags) {
+            if (code < 1 || code > 5) {
+                try {
+                    return super.onTransact(code, in, out, flags);
+                } catch (Exception e) {
+                    return false;
+                }
+            }
+            in.enforceInterface(NAME);
+            if (out != null && code != 3) out.writeNoException();
+            switch (code) {
+                case 1:  // stealReceiveChannel: a BitTube
+                    out.writeInt(1);
+                    out.writeFileDescriptor(mRead);
+                    out.writeFileDescriptor(mWrite);
+                    break;
+                case 2:  // setVsyncRate
+                    synchronized (this) {
+                        mEach = Math.max(0, in.readInt());
+                    }
+                    if (mEach > 0) ask(1);
+                    break;
+                case 3:  // requestNextVsync
+                    ask(1);
+                    break;
+                case 4:  // getLatestVsyncEventData
+                    long now = System.nanoTime() / FRAME * FRAME;
+                    out.writeInt(1);
+                    out.writeLong(FRAME);
+                    out.writeInt(0);
+                    out.writeInt(1);
+                    out.writeLong(sCount);
+                    out.writeLong(now + FRAME);
+                    out.writeLong(now + 2 * FRAME);
+                    break;
+                default:  // getSchedulingPolicy
+                    for (int word : new int[] {1, 12, 0, 0}) out.writeInt(word);
+                    break;
+            }
+            return true;
+        }
+
+        @Override protected void finalize() {
+            try {
+                android.system.Os.close(mRead);
+                android.system.Os.close(mWrite);
+            } catch (Exception e) {
+                // (they were not made)
+            }
         }
     }
 
