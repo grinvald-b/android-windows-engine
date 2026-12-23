@@ -203,8 +203,10 @@ int main(int argc, char** argv) {
   Until(fd, "4> "); Type(fd, "\004");
   Until(fd, "5> "); Type(fd, "a\026\003b\002\r");
   Until(fd, "raw> "); Type(fd, "\033[A\r\003");
-  Until(fd, "break> "); Type(fd, "lost\003");
-  Until(fd, "size> ");
+  // A signal that comes between the words and the read does not end the read, here or with Linux:
+  // both wait until the shell surely reads.
+  Until(fd, "break> "); usleep(400000); Type(fd, "lost\003");
+  Until(fd, "size> "); usleep(400000);
   size.ws_row = 30; size.ws_col = 100;
   ioctl(fd, TIOCSWINSZ, &size);
   Until(fd, "a> "); Type(fd, "\032");
