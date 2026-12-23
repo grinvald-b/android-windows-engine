@@ -1,8 +1,8 @@
 // Copyright 2026 The android-windows-engine authors
 // SPDX-License-Identifier: Apache-2.0
 //
-// What apps do to sound: an equalizer, more bass, a wider room, more loudness, and
-// the wave that they draw.  An effect belongs to a session, which is some of the
+// What apps do to sound: an equalizer, more bass, a wider room, more loudness, all of
+// dynamics.c, and the wave that they draw.  An effect belongs to a session, which is some of the
 // tracks; session 0 is all that is heard.  sound.c mixes, and Effects.java answers
 // the calls.
 
@@ -15,8 +15,10 @@
 #include <string.h>
 #include <time.h>
 
+#include "dynamics.h"
+
 enum { kRate = 48000, kBands = 5, kHeard = 16384 };
-enum { kEqualizer, kBass, kWide, kLoud, kWave };  // as in Effects.java
+enum { kEqualizer, kBass, kWide, kLoud, kDynamics, kWave };  // as in Effects.java
 static const float kCenters[kBands] = {60, 230, 910, 3600, 14000};
 
 // A filter of two poles, for left and right.
@@ -30,6 +32,7 @@ struct Effect {
   int session, kind, on;
   int value[kBands];  // hundredths of dB, or thousands for the strength of bass and room
   struct Filter filter[kBands];
+  struct Dynamics* dynamics;
   float calm;  // how much this session is turned down, so that it does not crack
   // Of the wave: what was heard, one number for left and right.
   float* heard;
@@ -125,6 +128,8 @@ void EffectsRun(int session, float* sound, int frames) {
       } else if (kind == kLoud) {
         const float gain = powf(10, e->value[0] / 2000.0f);
         for (int i = 0; i < 2 * frames; i++) sound[i] *= gain;
+      } else if (kind == kDynamics) {
+        DynamicsRun(e->dynamics, sound, frames);
       } else {
         for (int i = 0; i < frames; i++) e->heard[e->count++ % kHeard] = (sound[2 * i] + sound[2 * i + 1]) / 2;
         e->last = Now();
@@ -143,7 +148,7 @@ CALL(jlong, effectOpen, jint session, jint kind) {
   e->session = session;
   e->kind = kind;
   e->calm = 1;
-  if (kind == kWave && !(e->heard = calloc(kHeard, sizeof *e->heard))) {
+  if ((kind == kWave && !(e->heard = calloc(kHeard, sizeof *e->heard))) || (kind == kDynamics && !(e->dynamics = DynamicsNew()))) {
     free(e);
     return 0;
   }
@@ -164,6 +169,7 @@ CALL(void, effectClose, jlong effect) {
   }
   pthread_mutex_unlock(&g_lock);
   free(e->heard);
+  DynamicsFree(e->dynamics);
   free(e);
 }
 
@@ -173,6 +179,7 @@ CALL(void, effectSwitch, jlong effect, jboolean on) {
   if (on && !e->on) {
     for (int i = 0; i < kBands; i++) memset(e->filter[i].z, 0, sizeof e->filter[i].z);
     e->calm = 1;
+    if (e->dynamics) DynamicsStart(e->dynamics);
   }
   e->on = on;
   pthread_mutex_unlock(&g_lock);
@@ -185,6 +192,17 @@ CALL(void, effectSet, jlong effect, jint which, jint value) {
   e->value[which] = value;
   if (e->kind == kEqualizer) Peak(&e->filter[which], kCenters[which], value / 100.0f);
   if (e->kind == kBass) LowShelf(&e->filter[0], 100, value * 0.012f);  // up to 12 dB
+  pthread_mutex_unlock(&g_lock);
+}
+
+CALL(void, effectNumbers, jlong effect, jint part, jint side, jint band, jintArray values) {
+  struct Effect* e = (struct Effect*)effect;
+  jint all[16];
+  const int count = (*env)->GetArrayLength(env, values);
+  if (!e->dynamics || count > 16) return;
+  (*env)->GetIntArrayRegion(env, values, 0, count, all);
+  pthread_mutex_lock(&g_lock);
+  DynamicsSet(e->dynamics, part, side, band, all, count);
   pthread_mutex_unlock(&g_lock);
 }
 

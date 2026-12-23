@@ -76,6 +76,7 @@ final class Native {
     static native void effectSwitch(long effect, boolean on);
 
     static native void effectSet(long effect, int which, int value);
+    static native void effectNumbers(long effect, int part, int side, int band, int[] values);
 
     static native void effectWave(long effect, byte[] to, int late, boolean full);
 

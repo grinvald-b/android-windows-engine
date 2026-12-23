@@ -1127,6 +1127,8 @@ public final class ChecksActivity extends Activity {
         android.media.audiofx.BassBoost bass = new android.media.audiofx.BassBoost(0, session);
         android.media.audiofx.Virtualizer wide = new android.media.audiofx.Virtualizer(0, session);
         android.media.audiofx.LoudnessEnhancer loud = new android.media.audiofx.LoudnessEnhancer(session);
+        android.media.audiofx.DynamicsProcessing dynamics = new android.media.audiofx.DynamicsProcessing(0, session,
+                new android.media.audiofx.DynamicsProcessing.Config.Builder(0, 2, true, 3, true, 1, false, 0, true).build());
         try {
             must(ear.setCaptureSize(1024) == 0 && ear.getCaptureSize() == 1024, "the size of the wave");
             must(ear.setMeasurementMode(android.media.audiofx.Visualizer.MEASUREMENT_MODE_PEAK_RMS) == 0, "no measures");
@@ -1183,6 +1185,11 @@ public final class ChecksActivity extends Activity {
             int both = level(ear) - plain;
             must(Math.abs(both) < 150, "bass and room change a tone of 910 Hz by " + both);
 
+            bass.setEnabled(false);
+            wide.setEnabled(false);
+            String all = dynamics(dynamics, ear, plain);
+            must(dynamics.setEnabled(false) == 0, "the dynamics stay on");
+
             byte[] seen = new byte[1024];
             must(ear.getWaveForm(seen) == 0, "no wave");
             int least = 255, most = 0;
@@ -1191,13 +1198,44 @@ public final class ChecksActivity extends Activity {
                 most = Math.max(most, b & 0xFF);
             }
             must(least < 10 && most > 245, "the wave is from " + least + " to " + most);
-            return more + " and " + less + ", in hundredths of dB";
+            return more + " and " + less + ", " + all + ", in hundredths of dB";
         } finally {
             track.stop();
             track.release();
-            for (android.media.audiofx.AudioEffect one : java.util.List.of(equalizer, bass, wide, loud)) one.release();
+            for (android.media.audiofx.AudioEffect one : java.util.List.of(equalizer, bass, wide, loud, dynamics)) one.release();
             ear.release();
         }
+    }
+
+    /** Each part of the dynamics alone; the others leave the tone of 910 Hz as it is. */
+    private String dynamics(android.media.audiofx.DynamicsProcessing d, android.media.audiofx.Visualizer ear, int plain) {
+        for (int i = 0; i < 3; i++) {
+            d.setPreEqBandAllChannelsTo(i, new android.media.audiofx.DynamicsProcessing.EqBand(true, new int[] {300, 3000, 20000}[i], 0));
+        }
+        // (attack, release, ratio, threshold, knee, noise gate, expander, gains before and after)
+        d.setMbcBandAllChannelsTo(0, new android.media.audiofx.DynamicsProcessing.MbcBand(true, 20000, 1, 20, 1, 0, 0, -90, 1, 0, 0));
+        d.setLimiterAllChannelsTo(new android.media.audiofx.DynamicsProcessing.Limiter(true, true, 0, 1, 60, 1, 0, 0));
+        must(d.setEnabled(true) == 0, "no dynamics");
+        int same = level(ear) - plain;
+        must(Math.abs(same) < 50, "dynamics that change nothing: " + same);
+        d.setInputGainAllChannelsTo(-6);
+        must(d.getInputGainByChannelIndex(1) == -6, "the gain is " + d.getInputGainByChannelIndex(1));
+        int gain = level(ear) - plain;
+        must(Math.abs(gain + 600) < 50, "a gain of -6 dB is " + gain);
+        d.setInputGainAllChannelsTo(0);
+        d.setPreEqBandAllChannelsTo(1, new android.media.audiofx.DynamicsProcessing.EqBand(true, 3000, -12));
+        must(d.getPreEqBandByChannelIndex(0, 1).getGain() == -12, "the band is another one");
+        int band = level(ear) - plain;
+        must(Math.abs(band + 1200) < 100, "a band of -12 dB is " + band);
+        d.setPreEqBandAllChannelsTo(1, new android.media.audiofx.DynamicsProcessing.EqBand(true, 3000, 0));
+        d.setMbcBandAllChannelsTo(0, new android.media.audiofx.DynamicsProcessing.MbcBand(true, 20000, 1, 20, 2, -40, 0, -90, 1, 0, 0));
+        int half = level(ear) - plain, wanted = -(plain + 4000) / 2;
+        must(Math.abs(half - wanted) < 100, "a compressor 1:2 changes by " + half + ", not " + wanted);
+        d.setMbcBandAllChannelsTo(0, new android.media.audiofx.DynamicsProcessing.MbcBand(true, 20000, 1, 20, 1, 0, 0, -90, 1, 0, 0));
+        d.setLimiterAllChannelsTo(new android.media.audiofx.DynamicsProcessing.Limiter(true, true, 0, 1, 60, 10, -35, 0));
+        int limited = level(ear) - plain, held = -(plain + 301 + 3500) * 9 / 10;
+        must(Math.abs(limited - held) < 150, "a limiter changes by " + limited + ", not " + held);
+        return gain + ", " + band + ", " + half + ", " + limited;
     }
 
     private int level(android.media.audiofx.Visualizer ear) {

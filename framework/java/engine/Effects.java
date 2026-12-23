@@ -37,6 +37,7 @@ final class Effects {
         BASS("0634f220-ddd4-11db-a0fc-0002a5d5c51b", "Bass Boost", 8 | 64),
         WIDE("37cc2c00-dddd-11db-8577-0002a5d5c51b", "Virtualizer", 16 | 64),
         LOUD("fe3199be-aed0-413f-87bb-11260eb63cf1", "Loudness Enhancer", 8),
+        DYNAMICS("7261676f-6d75-7369-6364-28e2fd3ac39e", "Dynamics Processing", 16),
         WAVE("e46b26a0-dddd-11db-8afd-0002a5d5c51b", "Visualizer", 8);
 
         final UUID type, own;
@@ -111,6 +112,7 @@ final class Effects {
         final int[] levels = new int[BANDS];  // of the equalizer; the first is the strength of others
         int preset = 0, size = 1024, late, measures;
         boolean full = true;
+        final java.util.Map<List<Integer>, int[]> numbers = new java.util.HashMap<>();  // of the dynamics: by part, side and band
 
         Effect(Kind kind, int session, int id) {
             this.kind = kind;
@@ -130,6 +132,19 @@ final class Effects {
             on = to;
             Native.effectSwitch(nativeOne, to);
             for (Handle other : handles) if (other != by) other.tell(2, to);  // enableStatusChanged
+        }
+
+        /** How many numbers a part of the dynamics has (DynamicsProcessing.java), or 0: there is no such part. */
+        private static int numbersOf(int part, int side, int band) {
+            if (side < 0 || side > 1 || band < 0 || band >= 128) return 0;
+            switch (part) {
+                case 0x20: return 1;  // the gain
+                case 0x30: return 9;  // which parts there are
+                case 0x40: case 0x45: case 0x50: case 0x60: case 0x65: return 3;  // equalizers, compressors, bands of equalizers
+                case 0x55: return 11;  // a compressor
+                case 0x70: return 8;  // the limiter
+                default: return 0;
+            }
         }
 
         // ------------------------------------------------------------ what each kind can be asked
@@ -171,6 +186,12 @@ final class Effects {
                             : name == 4 ? out.putInt(on ? 2 : 1) : null;  // VIRTUALIZATION_MODE_BINAURAL, or OFF
                 case LOUD:
                     return name == 0 ? out.putInt(levels[0]) : null;
+                case DYNAMICS:
+                    if (name == 0x10) return out.putInt(2);  // left and right
+                    int band = what.remaining() >= 4 ? what.getInt() : 0, count = numbersOf(name, which, band);
+                    if (count == 0) return null;
+                    for (int n : numbers.getOrDefault(List.of(name, which, band), new int[count])) out.putInt(n);
+                    return out;
                 default:
                     return name == 0 ? out.putInt(size) : name == 1 ? out.putInt(full ? 0 : 1) : name == 3 ? out.putInt(measures) : null;
             }
@@ -213,6 +234,15 @@ final class Effects {
                 case LOUD:
                     if (name != 0 || room < 4) return BAD;
                     level(0, Math.max(-9600, Math.min(9600, value.getInt())));
+                    return 0;
+                case DYNAMICS:
+                    int band = what.remaining() >= 4 ? what.getInt() : 0, count = numbersOf(name, which, band);
+                    if (count == 0 || room != 4 * count) return BAD;
+                    int[] these = new int[count];
+                    for (int i = 0; i < count; i++) these[i] = value.getInt();
+                    if (name == 0x30) numbers.clear();  // (all others are told again after that)
+                    numbers.put(List.of(name, which, band), these);
+                    Native.effectNumbers(nativeOne, name, which, band, these);
                     return 0;
                 default:
                     if (room < 4) return BAD;
