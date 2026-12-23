@@ -31,6 +31,8 @@ function Show($r, [string]$Name, [int]$Lines) {
   $log -join "`n"
 }
 $bad = 0
+New-Item -ItemType Directory -Force "$Root/data/system/permissions" | Out-Null
+'microphone=true', 'notifications=true', 'camera=true' | Out-File "$Root/data/system/permissions/org.example.checks"  # as show.ps1
 if (-not $Make) {  # (the tests after "-Make" have cameras of their own, or none)
   . "$PSScriptRoot/camera_film.ps1"; $env:ANDROID_RUN_CAMERA = "$(Resolve-Path $Out)/camera.raw"; New-CameraFilm $env:ANDROID_RUN_CAMERA
 }
