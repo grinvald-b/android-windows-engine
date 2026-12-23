@@ -143,15 +143,35 @@ final class Activities {
     }
 
     // ---------------------------------------------------------------- activities
-    /** Which activity it is.  A later one is always over those before it. */
-    static final class Token extends Binder {
+    /**
+     * Which activity it is.  A later one is always over those before it.
+     *
+     * In a phone the app has only a proxy of this, since the token itself is in the system's process.
+     * It must not be a Binder: with one that is made in the process, Android takes the activity for one
+     * that the app keeps by itself (ActivityGroup), and does not make it anew when it asks for that.
+     */
+    static final class Token implements IBinder {
         private static int sLast;
         final int number = ++sLast;
+
+        @Override public String getInterfaceDescriptor() { return ""; }
+        @Override public boolean pingBinder() { return true; }
+        @Override public boolean isBinderAlive() { return true; }
+        @Override public android.os.IInterface queryLocalInterface(String name) { return null; }
+        @Override public void dump(java.io.FileDescriptor to, String[] words) {}
+        @Override public void dumpAsync(java.io.FileDescriptor to, String[] words) {}
+        @Override public void shellCommand(java.io.FileDescriptor in, java.io.FileDescriptor out, java.io.FileDescriptor err,
+                String[] words, android.os.ShellCallback callback, android.os.ResultReceiver result) {}
+        @Override public boolean transact(int code, android.os.Parcel data, android.os.Parcel reply, int flags) { return false; }
+        // The system of a phone does not end before the app.
+        @Override public void linkToDeath(DeathRecipient recipient, int flags) {}
+        @Override public boolean unlinkToDeath(DeathRecipient recipient, int flags) { return true; }
+        @Override public String toString() { return "Token " + number; }
     }
 
     /** One screen of the app. */
     private static final class Record {
-        final Binder token = new Token();
+        final IBinder token = new Token();
         ActivityInfo info;
         Intent intent;
         SizeConfigurationBuckets sizes;
@@ -612,6 +632,10 @@ final class Activities {
             }
         });
     }
+
+    // It asked to be made anew, and its process does all of that.
+    void activityLocalRelaunch(IBinder token) {}
+    void activityRelaunched(IBinder token) {}
 
     void activityStopped(IBinder token, Bundle state, PersistableBundle persistent,
             android.app.HandoffActivityData handoff, CharSequence description) {
