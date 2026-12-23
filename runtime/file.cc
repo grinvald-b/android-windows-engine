@@ -121,7 +121,7 @@ uint64_t UnixTime(const FILETIME& t, uint64_t* ns) {
 
 uint32_t ModeOf(const std::string& path, bool directory) {
   if (directory) return kDirMode | 0755;
-  const bool program = path.find("/bin/") != std::string::npos;
+  const bool program = path.find("/bin/") != std::string::npos || path.compare(0, 14, "/data/app-lib/") == 0;
   const bool data = path.compare(0, 6, "/data/") == 0;
   return kReg | (program ? 0755 : data ? 0600 : 0644);
 }
