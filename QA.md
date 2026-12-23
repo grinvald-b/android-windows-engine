@@ -143,7 +143,7 @@ STATUS: BAND-AID DETECTED
 
 
 ### [QA-030] Open Camera נסגרת עם SIGILL בספריית המדיה
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** `fc33835`
 
@@ -153,9 +153,9 @@ STATUS: BAND-AID DETECTED
 - **Actual:** בהפעלה אחת מתוך אחת לאחר שנייה התקבל exit 132 ושני הצילומים חסרו. Fatal signal 4 (SIGILL), code 1 (ILL_ILLOPC), rip libmediandk.so(x)+0x1c054, code 67 0f b9 40 02.
 
 **Fix Plan (Claude):**
-- **Root Cause:**
-- **Fix Strategy:**
-- **Fix Commit:**
+- **Root Cause:** ה־linker של Android מחליף את טבלת ההגנה של CFI ב־`mremap(MREMAP_FIXED)` בזמן שחוטים אחרים קוראים ממנה. ב־fc33835 ההחלפה אצלנו לא הייתה רגע אחד: לרגע הטבלה הייתה אפסים, וקריאה תקינה נראתה אסורה. הראיה ביומן: `67 0f b9 40 02` הוא `ud1` עם המספר 2, כלומר `CFICheckFail`, והוא נקרא עם כתובת מספרייה אחרת (`rsi`), כפי שה־linker עושה רק כשהערך בטבלה הוא 0.
+- **Fix Strategy:** `mremap` מעל זיכרון שנמצא בשימוש: חוטים אחרים רואים את הדפים הישנים או את החדשים, ואף פעם לא דפים ריקים. זה תיקון של קריאת המערכת עצמה, לא של ספריית המדיה. הבדיקה `tests/remap.c` קוראת בלי הפסקה בזמן ההחלפה, ומשווה ל־Linux.
+- **Fix Commit:** `f49ebce` (אחרי fc33835). `remap` עברה 6 מ־6 ב־[windows](https://github.com/grinvald-b/android-windows-engine/commit/61717884c1299367f93a60ad48a5e7fe74087370/checks/158858117077), ו־[camera](https://github.com/grinvald-b/android-windows-engine/commit/61717884c1299367f93a60ad48a5e7fe74087370/checks/158859223908) עברה.
 
 **QA Verification (GPT):**
 - **Diff Check:** אין תיקון מזוהה.
