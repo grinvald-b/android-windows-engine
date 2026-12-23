@@ -19,7 +19,7 @@ as=(sudo); [ -w "$root" ] && [ -w "$root/system" ] && as=()
 "${as[@]}" cp "$from"/lib64/*.so "$root/system/lib64/"
 "${as[@]}" cp "$from"/lib64/arm64/*.so "$root/system/lib64/arm64/"
 "${as[@]}" cp "$from"/bin/arm64/{app_process64,linker64} "$root/system/bin/arm64/"
-"${as[@]}" cp "$from/bin/berberis_program_runner_arm64" "$root/system/bin/"
+"${as[@]}" cp "$from"/bin/berberis_program_runner{,_binfmt_misc}_arm64 "$root/system/bin/"
 "${as[@]}" cp "$from/etc/ld.config.arm64.txt" "$root/system/etc/"
-"${as[@]}" chmod -R a+rX "$root/system/bin/berberis_program_runner_arm64" "$root/system/lib64/arm64" "$root/system/bin/arm64"
+"${as[@]}" chmod -R a+rX "$root"/system/bin/berberis_program_runner{,_binfmt_misc}_arm64 "$root/system/lib64/arm64" "$root/system/bin/arm64"
 du -sh "$from"; find "$from" -name '*.so' | wc -l

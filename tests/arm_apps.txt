@@ -1,4 +1,4 @@
-com.artifex.mupdf.viewer.app intent=intent:///data/apps/sample.pdf#Intent;scheme=file;type=application/pdf;action=android.intent.action.VIEW;component=com.artifex.mupdf.viewer.app/com.artifex.mupdf.viewer.DocumentActivity;end shot swipe=360,400,40,400 wait=1500 shot swipe=40,400,360,400 wait=1500 shot swipe=360,400,40,400 wait=1500 shot differ=1,2 differ=2,3 same=2,4 explore=25
+com.artifex.mupdf.viewer.app intent=intent:///data/apps/sample.pdf#Intent;scheme=file;type=application/pdf;action=android.intent.action.VIEW;component=com.artifex.mupdf.viewer.app/com.artifex.mupdf.viewer.DocumentActivity;end shot swipe=360,400,40,400 wait=1500 shot swipe=40,400,360,400 wait=1500 shot swipe=360,400,40,400 wait=1500 shot differ=1,2 differ=2,3 same=2,4 again=--pick=/data/sent/test/sample.pdf explore=25
 org.videolan.vlc shot explore=25
 app.organicmaps shot explore=25
 net.osmand.plus shot explore=25
@@ -6,3 +6,19 @@ name.boyle.chris.sgtpuzzles shot tap=200,300 shot explore=25
 com.ichi2.anki shot explore=25
 com.kunzisoft.keepass.libre shot explore=25
 im.vector.app shot explore=25
+com.aurora.store shot explore=25 known=open.again.com.aurora.store
+org.thunderdog.challegram shot explore=25
+org.koreader.launcher.fdroid shot explore=25
+org.linphone shot explore=25
+net.gcompris.full shot explore=25
+org.tuxpaint shot explore=25
+chat.simplex.app shot explore=25
+io.ente.photos.fdroid shot explore=25
+dev.jdtech.jellyfin shot explore=25
+com.geeksville.mesh shot explore=25
+app.smarttube.fdroid shot explore=25
+com.vayunmathur.games.chess shot explore=25
+com.vayunmathur.clock shot explore=25
+com.simondalvai.ball2box shot explore=25
+net.nullsum.freedoom shot explore=25
+com.graphhopper.maps shot explore=25

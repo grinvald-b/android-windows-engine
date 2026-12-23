@@ -38,6 +38,8 @@ if ABI != "x86_64":
 for name in names:
     builds = [b for b in packages.get(name, []) if
               (not b.get("nativecode") and ABI == "x86_64") or ABI in (b.get("nativecode") or [])]
+    if not builds and not any(b.get("nativecode") for b in packages.get(name, [])[:4]):
+        builds = packages.get(name, [])[:4]  # without native code: it runs everywhere
     if not builds:
         print(name, "has no build for", ABI)
         continue

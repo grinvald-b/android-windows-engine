@@ -48,6 +48,8 @@ final class Pick {
             "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "mp3", "m4a", "aac", "ogg", "opus", "flac", "wav", "mp4", "mkv",
             "webm", "mov", "avi", "3gp", "zip", "vcf", "ics");
 
+    static String sAnswer;  // the file that a person would choose; for tests, where nobody sits
+
     static boolean chooses(String action) {
         return Set.of(Intent.ACTION_GET_CONTENT, Intent.ACTION_OPEN_DOCUMENT, Intent.ACTION_CREATE_DOCUMENT,
                 Intent.ACTION_OPEN_DOCUMENT_TREE, "android.provider.action.PICK_IMAGES").contains(String.valueOf(action));
@@ -148,6 +150,11 @@ final class Pick {
     /** Shows the window of Windows, and waits. */
     private static List<File> ask(String kind, String name, String endings) {
         List<File> files = new ArrayList<>();
+        if (sAnswer != null) {
+            Main.step("choose " + kind + " " + name + " " + endings + ": " + sAnswer);
+            files.add(new File(sAnswer));
+            return files;
+        }
         byte[] words = ("pick\0" + kind + "\0" + name + "\0" + endings).getBytes(StandardCharsets.UTF_8), answer = new byte[1 << 20];
         try {
             FileDescriptor shell = Os.open("/dev/engine/shell", OsConstants.O_RDWR, 0);

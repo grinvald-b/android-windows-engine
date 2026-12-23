@@ -7,6 +7,7 @@
 #   more.ps1 <android-run.exe> <Android folder> <list> <folder with APKs> <where to put pictures> [-Part 2/4] [-Limit s]
 # differ=1,2: pictures 1 and 2 must be different ones (a page was turned); same=2,4: these not.
 # -Twice: each app is opened a second time, with what it kept from the first.
+# again=--pick=/data/sent/a.pdf: an option for that second time (here, what is chosen when it asks for a file).
 # -Together 1 is for a list with the same app more than once, which on a phone too is open once.
 param([string]$Exe, [string]$Root, [string]$List, [string]$Apks, [string]$Out, [string]$Part = '1/1', [int]$Limit = 150, [int]$Lines = 45, [int]$Together = 2, [switch]$Twice)
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -22,8 +23,9 @@ $mine = Get-Content $List -Encoding utf8 | Where-Object { $_.Trim() } | Where-Ob
 $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $app, $steps = $_.Trim() -split '\s+'
   $known = @($steps | Where-Object { $_ -like 'known=*' }) -replace '^known='
+  $later = @(@($steps) -like 'again=*' -replace '^again=')
   $pairs = @(@($steps) -match '^(differ|same)=')
-  $steps = @($steps | Where-Object { $_ -notmatch '^(known|differ|same)=' })
+  $steps = @($steps | Where-Object { $_ -notmatch '^(known|differ|same|again)=' })
   $Root = $using:Root; $word = "/data/apps/$app.apk"
   if ($app -like 'engine.*' -or $app -like '*:*') {  # (installed before; what comes after ":" is only for the names of the pictures)
     $word = $app -replace ':.*'; $app = $app -replace ':', '-'
@@ -58,7 +60,7 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   }
   $one = & $open $options $steps $using:Limit
   # An app that starts itself again after its first screens is seen in full only now.
-  $two = if ($using:Twice) { & $open @() @("shot=/data/apps/$app-again.png", "explore=$(if ("$known" -match 'open.again') { 25 } else { 5 }):/data/apps/$app-again-x", 'quit') 100 }
+  $two = if ($using:Twice) { & $open $later @("shot=/data/apps/$app-again.png", "explore=$(if ("$known" -match 'open.again') { 25 } else { 5 }):/data/apps/$app-again-x", 'quit') 100 }
   [pscustomobject]@{ App = $app; Known = "$known"; Pairs = $pairs; Shots = $n; Explores = [bool]($steps -like 'explore=*'); Code = $one.Code; Seconds = $one.Seconds; Said = $one.Said; Log = $one.Log; Two = $two }
 }
 $bad = 0

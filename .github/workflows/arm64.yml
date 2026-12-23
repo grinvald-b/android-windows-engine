@@ -107,11 +107,14 @@ jobs:
         with: {name: arm-apps, path: more, retention-days: 1}
       - name: On Linux
         run: |
+          # Android tells Linux to start programs for ARM64 with the translator; so does this.
+          [ -d /proc/sys/fs/binfmt_misc ] && [ -e /proc/sys/fs/binfmt_misc/register ] || sudo mount -t binfmt_misc none /proc/sys/fs/binfmt_misc
+          for f in exe dyn; do curl -fsSL --retry 3 "https://raw.githubusercontent.com/DigitalisX64/platform_frameworks_libs_binary_translation/5d66dd11/prebuilt/system/etc/binfmt_misc/arm64_$f" | sudo tee /proc/sys/fs/binfmt_misc/register > /dev/null; done
+          ls /proc/sys/fs/binfmt_misc; head -9 /proc/sys/fs/binfmt_misc/arm64_dyn
           APPS=tests/arm.txt LIMIT=60 LINES_SHOWN=250 bash tests/apps_on_linux.sh root more pictures
           echo ==== the whole log; grep -v 'hiddenapi: \|setting boot class path\|Aconfig' log.txt | cut -c1-400 | uniq | tail -400
           for f in pictures/*.png; do [ ! -f "$f" ] || echo "PNG $f $(base64 -w0 "$f")"; done
-          # (Linux itself cannot start a program for ARM64: here only the engine's own Windows part can.)
-          [ -f pictures/org.example.arm-1.png ] && grep -q '^ARM64 [0-9]* passed' out.txt && ! grep '^FAIL ' out.txt | grep -v '^FAIL a program: .*\(Exec format error\|Permission denied\)'
+          [ -f pictures/org.example.arm-1.png ] && grep -q '^ARM64 [0-9]* passed' out.txt && ! grep -a '^FAIL ' out.txt
   windows:
     needs: [exe, linux]
     if: success() || failure()
@@ -120,7 +123,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [test, real1, real2, real3, real4]
+        what: [test, real1, real2, real3, real4, real5, real6]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache/restore@v6
@@ -159,11 +162,12 @@ jobs:
             ./tests/together.ps1 @run more pictures/together; $bad += $LASTEXITCODE
           } else {
             $part = [int]($env:WHAT -replace '\D'); $at = 0
-            Get-Content tests/arm_apps.txt | Where-Object { $at++; ($at - $part) % 4 -eq 0 } | Out-File mine.txt
+            Get-Content tests/arm_apps.txt | Where-Object { $at++; ($at - $part) % 6 -eq 0 } | Out-File mine.txt
             if (-not (Test-Path real)) { python tests/fetch_apps.py mine.txt real }
             New-Item -ItemType Directory -Force "$($run[1])/data/system" | Out-Null
             New-Item -ItemType File -Force "$($run[1])/data/system/arm64_first" | Out-Null
             Copy-Item tests/arm/sample.pdf "$(New-Item -ItemType Directory -Force "$($run[1])/data/apps")/"
+            Copy-Item tests/arm/sample.pdf "$(New-Item -ItemType Directory -Force "$($run[1])/data/sent/test")/"
             ./tests/more.ps1 @run mine.txt real pictures/arm -Twice -Lines 160 -Limit 240; $bad += $LASTEXITCODE
           }
           exit [int]($bad -ne 0)
