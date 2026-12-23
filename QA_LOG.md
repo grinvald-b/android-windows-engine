@@ -123,6 +123,9 @@
 - **Root Cause 3 (Claude):** `pselect6` לא היה קיים במנוע והחזיר ENOSYS. ההשערה: readline של bash ממתין לקלט דרך `pselect`, מפרש כישלון כזה כסוף הקלט, ו־bash יוצא בקוד 0. טרם אומת בהרצה.
 - **Fix Strategy 3 (Claude):** `select` ו־`pselect6` מלאים לכל סוגי הקבצים (`2f387da`), עם השוואה ל־Linux ב־`tests/again.c`. בנוסף, כל קריאת מערכת שהמנוע לא מכיר נרשמת מעכשיו ביומן של כל בדיקה, כדי שחוסר כזה לא יישאר שקט.
 
+- **QA Verification חוזר:** ב־[שחזור b76f1b7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158906464672) צילומי com.termux-2 ו־3 מראים את בקשת ההרשאה להתראות לפני הקלדת הפקודה הראשונה וגם אחריה. אין פקודה בשורת המסוף. ב־tests/hard_apps.txt מיד אחרי צילום 3 נשלחת הפקודה שיוצרת a, a2 ו־e בלי טיפול בבקשה. בצילומים 4 ו־5 אחרי שינוי גודל רואים רק את הפקודה שמתחילה ב־stty size>b. חסרים a, b, c ו־e בשתי ההרצות. אין להסיק מכך לבדו כשל ב־pselect6.
+- **Repro נוסף:** לטפל בבקשה אם הוצגה, לוודא שהמסוף במיקוד ולדרוש פלט מפקודת בדיקה לפני רצף הקלט. לבדוק בנפרד אישור וסירוב ולשמור את כל בדיקות הקבצים. לבדוק גם מדוע הפקודה הגלויה לא הפיקה b.
+
 ### [QA-028] אימות חוזר של ציור WebView וטבלת המרקמים
 - **Severity:** `CRITICAL`
 - **Status:** `VERIFIED`
@@ -211,3 +214,5 @@ STATUS: BAND-AID DETECTED
 - **Commit / Build:** b76f1b7, [hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158889612569) ו־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158889612484).
 - **Repro (GPT):** להריץ org.videolan.vlc:film מתוך tests/hard_apps.txt עם ACTION_VIEW לקובץ Movies/clip.mp4, לצלם אחרי 8 ו־11 שניות ולשנות גודל ל־900×640.
 - **QA Verification (GPT):** ב־hard חסרו שני צילומים. ב־hardarm התקבל `pictures 1 and 2 differ in 0.9%, WHICH IS WRONG`. בשני המסלולים exit 0 ושתי הפתיחות החוזרות עברו. אין ראיה לקריסה. יש להשוות מיקום ניגון ופריימים באזור הווידאו כדי להבדיל בין עיכוב פתיחה, כשל צילום וכשל פענוח.
+
+- **QA Verification חוזר:** ב־[שחזור העצמאי ב־b76f1b7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158906464672) שוב חסרו שני צילומים בפתיחה הראשונה. בצילום vlc-film-1 נראה פריים עם פסי צבע. בצילום vlc-film-again מופיע דפדפן התיקיות של VLC. ה־PASS בפתיחה החוזרת אינו מאמת ניגון. יש לשלוח שוב את כוונת פתיחת הסרט ולוודא התקדמות בתוך אזור התמונה.
