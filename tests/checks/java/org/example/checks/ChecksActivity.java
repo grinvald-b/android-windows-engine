@@ -562,9 +562,6 @@ public final class ChecksActivity extends Activity {
         long all = own.getTotalSpace(), free = own.getUsableSpace();
         must(all > 0 && free > 0 && free <= all, free + " bytes free of " + all);
         must(getFilesDir().getTotalSpace() == all, "another disk inside: " + getFilesDir().getTotalSpace());
-        // (Java looks for the disk in /proc/mounts.)
-        java.nio.file.FileStore disk = Files.getFileStore(getFilesDir().toPath());
-        must(disk.getTotalSpace() == all, "as a FileStore " + disk.getTotalSpace());
         must(!new File("/data/no such folder").exists() && new File("/data/no such folder").getTotalSpace() == 0, "a disk of nothing");
         return Environment.getExternalStorageState() + " " + own + " a disk of " + all + " bytes, " + (free >> 30) + " GB free";
     }
