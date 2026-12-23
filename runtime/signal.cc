@@ -20,7 +20,7 @@ struct Action {
   uint64_t restorer;
   uint64_t mask;
 };
-enum : uint64_t { kSaOnStack = 0x08000000, kSaNoDefer = 0x40000000, kSaResetHand = 0x80000000 };
+enum : uint64_t { kSaOnStack = 0x08000000, kSaRestart = 0x10000000, kSaNoDefer = 0x40000000, kSaResetHand = 0x80000000 };
 enum { kSigIll = 4, kSigTrap = 5, kSigAbrt = 6, kSigBus = 7, kSigFpe = 8, kSigKill = 9, kSigSegv = 11,
        kSigStop = 19 };
 
@@ -216,6 +216,9 @@ void Deliver(Thread* t, int signal, const uint8_t* info, uint64_t trap, uint64_t
   m = {r.r8, r.r9, r.r10, r.r11, r.r12, r.r13, r.r14, r.r15, r.rdi, r.rsi, r.rbp, r.rbx,
        r.rdx, r.rax, r.rcx, r.rsp, r.rip, r.flags, 0x33, 0, 0, 0x2B, error, trap,
        after, address, fp, {}};
+  // The first handler decides for the call that was interrupted; what comes on top of it interrupts only a handler.
+  if (t->interrupted != 0 && (a.flags & kSaRestart)) f.context.m.reserved[7] = t->interrupted;
+  t->interrupted = 0;
   f.context.mask = after;
   memcpy(f.info, info, 128);
   memcpy(reinterpret_cast<void*>(frame_at), &f, sizeof f);
@@ -512,6 +515,7 @@ int64_t SigReturn(Thread* t) {
   if (m.fpstate != 0 && Usable(m.fpstate, 512, kProtRead)) {
     memcpy(t->fx, reinterpret_cast<void*>(m.fpstate), 512);
   }
+  t->interrupted = m.reserved[7];
   t->signal_mask = u.mask;
   t->fault = 0;  // the program has dealt with it
   t->full = 1;

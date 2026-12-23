@@ -88,6 +88,7 @@ struct alignas(64) Thread {
   uint64_t fault_address;
   int place;              // kInGuest, kInEngine or kWaits, for StopOthers
   bool suspended;         // in sigsuspend: after the next handler, mask_after is the mask
+  uint64_t interrupted;   // 1 + the number of a call that may go on after a handler with SA_RESTART, or 0
   uint64_t mask_after;
 };
 enum { kInGuest, kInEngine, kWaits };

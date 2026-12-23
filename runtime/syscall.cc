@@ -709,9 +709,13 @@ int64_t Dispatch(Thread* t) {
   }
 }
 
-bool GoesOnAfterStop(uint64_t call) {
-  // read, write, ioctl, readv, writev, wait4, flock, waitid
-  for (uint64_t one : {0, 1, 16, 19, 20, 61, 73, 247}) {
+// Calls that go on after a signal, if its handler has SA_RESTART or if there is none (the program only stood
+// still for a while).  Those that wait for a time or for many things (poll, epoll_wait, nanosleep) do not.
+bool GoesOn(uint64_t call, const Regs& r) {
+  if (call == 72) return r.rsi == 7;  // fcntl: F_SETLKW
+  if (call == 202) return r.r10 == 0;  // futex without a time
+  // read, write, ioctl, readv, writev, accept, sendto, recvfrom, sendmsg, recvmsg, wait4, flock, waitid, accept4
+  for (uint64_t one : {0, 1, 16, 19, 20, 43, 44, 45, 46, 47, 61, 73, 247, 288}) {
     if (call == one) return true;
   }
   return false;
@@ -721,10 +725,17 @@ bool GoesOnAfterStop(uint64_t call) {
 
 void HandleSyscall(Thread* t) {
   ComesIn(t);
-  const uint64_t number = t->r.rax;
-  const Regs before = t->r;
+  uint64_t number = t->r.rax;
+  Regs before = t->r;
 again:
   int64_t result = Dispatch(t);
+  if (number == 15 && t->interrupted != 0) {  // back from a handler, to the call that it interrupted
+    number = t->interrupted - 1;
+    t->interrupted = 0;
+    t->r.rax = number;
+    before = t->r;
+    goto again;
+  }
   constexpr uint64_t kKill = 1ull << 8;  // SIGKILL: only the process that this thread plays
   if (t->child && (__atomic_load_n(&t->pending, __ATOMIC_SEQ_CST) & kKill)) {
     __atomic_and_fetch(&t->pending, ~kKill, __ATOMIC_SEQ_CST);
@@ -743,9 +754,11 @@ again:
   if (__atomic_load_n(&t->pending, __ATOMIC_RELAXED) & ~t->signal_mask) {
     const uint64_t rip = t->r.rip, rsp = t->r.rsp;
     const Child* child = t->child;
+    t->interrupted = result == -kEINTR && GoesOn(number, before) ? number + 1 : 0;
     DeliverPending(t);
-    // The program only stood still for a while (SIGTSTP): then it goes on with what it waited for.
-    if (result == -kEINTR && t->r.rip == rip && t->r.rsp == rsp && t->child == child && GoesOnAfterStop(number)) {
+    // No handler ran, and the program goes on with what it waited for.
+    if (t->interrupted != 0 && t->r.rip == rip && t->r.rsp == rsp && t->child == child) {
+      t->interrupted = 0;
       t->r.rax = number;
       goto again;
     }
