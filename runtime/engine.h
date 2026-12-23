@@ -35,7 +35,7 @@ inline uint64_t PageDown(uint64_t v) { return v & ~(kPage - 1); }
 inline uint64_t PageUp(uint64_t v) { return (v + kPage - 1) & ~(kPage - 1); }
 
 // ---------------------------------------------------------------- log.cc
-extern int g_verbose;  // ANDROID_RUN_VERBOSE: 1 unknown calls, 2 every call
+extern int g_verbose;  // ANDROID_RUN_VERBOSE: 1 what is missing, 2 every call
 void Log(const char* format, ...) __attribute__((format(printf, 1, 2)));
 [[noreturn]] void Die(const char* format, ...) __attribute__((format(printf, 1, 2)));
 

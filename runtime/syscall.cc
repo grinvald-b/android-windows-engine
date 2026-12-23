@@ -345,7 +345,8 @@ int64_t PutStat(int64_t error, const Stat& s, uint64_t out) {
 
 void ReportUnknown(int number, const Regs& r) {
   static uint8_t seen[1024];
-  if (g_verbose == 0 || (number >= 0 && number < 1024 && seen[number]++)) return;
+  static const bool wanted = g_verbose || GetEnvironmentVariableW(L"ANDROID_RUN_LOG", nullptr, 0) != 0;
+  if (!wanted || (number >= 0 && number < 1024 && seen[number]++)) return;
   Log("system call %d(%llx, %llx, %llx) is not supported yet", number, r.rdi, r.rsi, r.rdx);
 }
 
