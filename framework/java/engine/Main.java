@@ -165,6 +165,7 @@ public final class Main {
         Services.add("android.view.IWindowSession", new Windows.Session());
         Services.add("android.hardware.display.IDisplayManager", new Screen());
         Services.add("android.hardware.ICameraService", new Cameras());
+        Services.add("android.speech.tts.ITextToSpeechManager", new Speech.Manager());
         android.security.keystore2.AndroidKeyStoreProvider.install();
         step("its classes: " + Faster.state(app.app.sourceDir));
         if (window) Faster.later();

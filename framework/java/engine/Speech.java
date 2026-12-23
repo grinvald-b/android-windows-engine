@@ -2,13 +2,19 @@
 // SPDX-License-Identifier: Apache-2.0
 package engine;
 
+import android.app.IServiceConnection;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.ResolveInfo;
 import android.content.pm.ServiceInfo;
 import android.media.AudioFormat;
 import android.net.Uri;
+import android.os.IBinder;
+import android.os.RemoteException;
+import android.speech.tts.ITextToSpeechSession;
+import android.speech.tts.ITextToSpeechSessionCallback;
 import android.speech.tts.SynthesisCallback;
 import android.speech.tts.SynthesisRequest;
 import android.speech.tts.TextToSpeech;
@@ -115,6 +121,61 @@ public final class Speech extends TextToSpeechService {
         }
         return new Intent().putStringArrayListExtra(TextToSpeech.Engine.EXTRA_AVAILABLE_VOICES, names)
                 .putStringArrayListExtra(TextToSpeech.Engine.EXTRA_UNAVAILABLE_VOICES, new ArrayList<>());
+    }
+
+    // ---------------------------------------------------------------- how it is connected
+    /**
+     * TextToSpeech does not bind to a voice service by itself: it asks the system for a session, and the system
+     * binds for it (TextToSpeechManagerPerUserService).
+     */
+    static final class Manager {
+        void createSession(String engine, ITextToSpeechSessionCallback callback) {
+            // (The call is one-way: who asked is not ready for the answer before it has returned.)
+            Main.handler().post(() -> new Session(callback).open(engine));
+        }
+    }
+
+    private static final class Session extends ITextToSpeechSession.Stub {
+        private final ITextToSpeechSessionCallback mCallback;
+        private final IServiceConnection mConnection = new IServiceConnection.Stub() {
+            @Override public void connected(ComponentName name, IBinder service, android.app.IBinderSession session,
+                    boolean dead) {
+                try {
+                    tell(service);
+                } catch (RemoteException e) {  // the process that asked has ended
+                    disconnect();
+                }
+            }
+        };
+
+        Session(ITextToSpeechSessionCallback callback) {
+            mCallback = callback;
+        }
+
+        /** (The classes that this is compiled with do not say what they throw.) */
+        private void tell(IBinder service) throws RemoteException {
+            if (service != null) mCallback.onConnected(this, service);
+            else mCallback.onDisconnected();
+        }
+
+        void open(String engine) {
+            try {
+                mCallback.asBinder().linkToDeath(this::disconnect, 0);
+                Intent intent = new Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE).setPackage(engine);
+                int bound = Workers.sThis.bindService(null, null, intent, null, mConnection, Context.BIND_AUTO_CREATE, null, 0);
+                if (bound != 1) mCallback.onError("no voices in " + engine);
+            } catch (RemoteException e) {
+                disconnect();
+            }
+        }
+
+        @Override public void disconnect() {
+            try {
+                Workers.sThis.unbindService(mConnection);
+            } catch (RemoteException e) {
+                throw new IllegalStateException(e);  // (the services are here)
+            }
+        }
     }
 
     // ---------------------------------------------------------------- the service
