@@ -1,0 +1,100 @@
+# Copyright 2026 The android-windows-engine authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# How far each app of a list comes, as a person uses it: its file is installed; it is opened in a
+# window, so in its box; it is used by itself (Explore.java); and it is opened once more.  Who sits
+# there says yes to every question.  A line of JSON for each app goes to the report, from which
+# make_table.py makes COMPATIBILITY.md.  What was not downloaded or not reached is told as that.
+#   table.ps1 <android-run.exe> <Android folder> <list> <folder with APKs> <report> <where to put pictures>
+param([string]$Exe, [string]$Root, [string]$List, [string]$Apks, [string]$Report, [string]$Out, [int]$Together = 2)
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+$Exe = Resolve-Path $Exe; $Root = "$(Resolve-Path $Root)"
+New-Item -ItemType Directory -Force $Out, "$Root/data/apps", "$Root/data/sent/table" | Out-Null
+. "$PSScriptRoot/windows.ps1"
+. "$PSScriptRoot/pictures.ps1"
+. "$PSScriptRoot/judge.ps1"
+$boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
+$image = if (Test-Path "$Root/data/boot/x86_64/boot.art") { '/data/boot/boot.art' } else { '/none' }
+$names = @(Get-Content $List -Encoding utf8 | Where-Object { $_.Trim() } | ForEach-Object { ($_.Trim() -split '\s+')[0] })
+$results = $names | ForEach-Object -ThrottleLimit $Together -Parallel {
+  $app = $_; $Root = $using:Root; $Exe = $using:Exe; $boot = $using:boot; $image = $using:image
+  if (-not (Test-Path "$using:Apks/$app.apk")) { return [pscustomobject]@{ App = $app; There = $false } }
+  $open = { param([string[]]$words, [int]$most)
+    $info = [Diagnostics.ProcessStartInfo]::new($Exe)
+    @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false',
+      '-XX:NativeBridge=libengine_bridge.so', "-Ximage:$image", '-Xmx512m', 'engine.Main', '--verbose') + $words | ForEach-Object { $info.ArgumentList.Add($_) }
+    $info.RedirectStandardOutput = $info.RedirectStandardError = $true
+    $info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
+    $info.Environment['ANDROID_RUN_LOG'] = '1'
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    $process = [Diagnostics.Process]::Start($info)
+    $stdout = $process.StandardOutput.ReadToEndAsync(); $stderr = $process.StandardError.ReadToEndAsync()
+    $asked = 0; $crash = $false; $box = $false
+    while (-not $process.WaitForExit(400) -and $watch.Elapsed.TotalSeconds -lt $most) {
+      if (-not $box) { $box = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($process.Id) AND Name='android-run.exe'").Count -gt 0 }
+      $dialog = [W]::Dialog($process.Id)
+      if ($dialog -eq [IntPtr]::Zero) { continue }
+      # A question, which gets a yes; or that the app has stopped, and nobody opens it again.
+      if ([W]::Title($dialog) -in 'Permission', 'הרשאה') { $asked++; [void][W]::PostMessage($dialog, 0x466, [IntPtr]6, [IntPtr]::Zero) }
+      else { $crash = $true; [void][W]::PostMessage($dialog, 0x466, [IntPtr]7, [IntPtr]::Zero) }
+    }
+    $ended = $process.HasExited
+    if (-not $ended) { $process.Kill($true); $process.WaitForExit() }
+    [pscustomobject]@{ Code = if ($ended) { $process.ExitCode } else { "too long" }; Asked = $asked; Crash = $crash; Box = $box
+                       Seconds = $watch.Elapsed.TotalSeconds; Said = $stdout.Result; Log = $stderr.Result }
+  }
+  Copy-Item "$using:Apks/$app.apk" "$Root/data/apps/"
+  $install = & $open @("/data/apps/$app.apk", 'quit') 120
+  $there = Test-Path "$Root/data/app/$app/current"
+  $one = $two = $null
+  if ($there) {
+    $at = "/data/sent/table/$app"
+    $one = & $open @('--window', $app, "shot=$at-1.png", "explore=20:$at-x", 'quit') 150
+    $two = & $open @('--window', $app, "shot=$at-again.png", "explore=5:$at-again-x", 'quit') 120
+  }
+  Remove-Item "$Root/data/apps/$app.apk"
+  [pscustomobject]@{ App = $app; There = $true; Install = $install; Installed = $there; One = $one; Two = $two }
+}
+# Why it did not come further, in the words of the log.
+function Get-Why($Run) {
+  $all = @($Run.Log -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+  foreach ($pattern in 'the app crashed: (.*)', '((?:java|kotlin|android|dalvik)\.[\w.$]+(?:Exception|Error)\b.*)', '(signal \d+.*)', '(FATAL.*|Fatal signal.*)', '(shows nothing to touch)', '(no picture came.*)') {
+    $line = $all | Where-Object { $_ -match $pattern } | Select-Object -First 1
+    if ($line -and $line -match $pattern) { $words = $Matches[1]; return $words.Substring(0, [Math]::Min(160, $words.Length)) }
+  }
+  if ($Run.Code -eq 'too long') { return 'it did not come to an end in time' }
+  "exit code $($Run.Code)"
+}
+$rows = foreach ($r in $results | Sort-Object App) {
+  $row = [ordered]@{ app = $r.App; downloaded = $r.There; installed = [bool]$r.Installed; opened = $false; used = $false; again = $false; boxed = $false; asked = 0; first = $null; look = $false; why = '' }
+  if (-not $r.There) {
+    $row.why = 'not downloaded'
+  } elseif (-not $r.Installed) {
+    $row.why = Get-Why $r.Install
+  } else {
+    $at = "$Root/data/sent/table/$($r.App)"
+    $touched = @(Get-ChildItem "$at-x*.png" -ErrorAction Ignore | ForEach-Object FullName)
+    $v = Get-Verdict $r.One @("$at-1.png") $touched $true ''
+    $w = Get-Verdict $r.Two @("$at-again.png") @(Get-ChildItem "$at-again-x*.png" -ErrorAction Ignore | ForEach-Object FullName) $true ''
+    $shown = @(@("$at-1.png") + $touched | Where-Object { (Test-Path $_) -and -not [Pictures]::Empty($_) }).Count -gt 0
+    $row.opened = $shown; $row.used = [bool]($v.Ok -and -not $r.One.Crash); $row.again = [bool]($w.Ok -and -not $r.Two.Crash)
+    $row.boxed = $r.One.Box -and $r.Two.Box; $row.asked = $r.One.Asked
+    $row.look = [bool]($v.Error -or $w.Error -or $v.Wrong)  # (it told an error, or hardly changed: a person has to look)
+    if ($r.One.Log -match 'the first picture came after (\d+) ms') { $row.first = [int]$Matches[1] }
+    $row.why = if (-not $row.used) { Get-Why $r.One } elseif (-not $row.again) { "the second time: $(Get-Why $r.Two)" } elseif (-not $row.boxed) { 'it ran outside of a box' } else { '' }
+    foreach ($file in "$at-1.png", "$at-x2.png", "$at-again.png") { if (Test-Path $file) { Copy-Item $file $Out } }
+  }
+  [pscustomobject]$row
+  if ($row.why -and $r.Installed) {
+    $bad = if ($row.used) { $r.Two } else { $r.One }
+    Write-Host "######## $($r.App): $($row.why)"
+    Write-Host ((@($bad.Log -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^[VDI][/ ]|hiddenapi|not done|setting boot class path' } | ForEach-Object { $_.Substring(0, [Math]::Min(240, $_.Length)) }) | Select-Object -Last 40) -join "`n")
+  }
+}
+@($rows | ForEach-Object { $_ | ConvertTo-Json -Compress }) | Out-File $Report -Encoding utf8
+$rows | Format-Table app, installed, opened, used, again, boxed, asked, first -AutoSize | Out-String -Width 200
+"$($names.Count) apps in the list, $(@($rows).Count) in the report"
+# An app that fails is a result and not a mistake of this test; a missing line is.
+if (@($rows).Count -ne $names.Count) { exit 1 }
+if (-not @($rows | Where-Object used).Count) { 'no app at all could be used'; exit 1 }
+exit 0

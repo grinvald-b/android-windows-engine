@@ -43,6 +43,8 @@ public static class W {
   public static int Owner(IntPtr w) { int p; GetWindowThreadProcessId(w, out p); return p; }
   public static IntPtr Own(string c, int process) { return Own(c, process, false); }
   static IntPtr Own(string c, int process, bool started) { IntPtr w = IntPtr.Zero; while ((w = FindWindowEx(IntPtr.Zero, w, c, null)) != IntPtr.Zero) { int p; GetWindowThreadProcessId(w, out p); if (IsWindowVisible(w) && (p == process || started && Parent(p) == process)) return w; if (c[0] == '#' && IsWindowVisible(w)) PostMessage(w, 0x10, IntPtr.Zero, IntPtr.Zero); } return w; }
+  // The dialog of that process and no other; nothing is closed.
+  public static IntPtr Dialog(int process) { IntPtr w = IntPtr.Zero; while ((w = FindWindowEx(IntPtr.Zero, w, "#32770", null)) != IntPtr.Zero) { int p; GetWindowThreadProcessId(w, out p); if (p == process && IsWindowVisible(w)) return w; } return w; }
   [DllImport("dwmapi")] static extern int DwmGetWindowAttribute(IntPtr w, int a, out Rect r, int n);
   // How many pixels in a thousand are clearly different.  The card draws edges in another way than memory.
   public static double Far(byte[] a, byte[] b) { if (a.Length != b.Length) return 1000; long n = 0; for (int i = 0; i + 2 < a.Length; i += 3) if (Math.Abs(a[i] - b[i]) > 40 || Math.Abs(a[i + 1] - b[i + 1]) > 40 || Math.Abs(a[i + 2] - b[i + 2]) > 40) n++; return n * 3000.0 / a.Length; }
