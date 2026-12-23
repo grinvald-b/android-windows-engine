@@ -202,6 +202,7 @@ struct Surface {
 };
 static __thread struct Surface *t_draw, *t_read;
 static __thread EGLContext t_context;
+static __thread int t_old;  // it is one of OpenGL ES 1, which has no separate framebuffer for reading
 
 static EGLSurface HostSurface(const struct Surface* s) { return s ? s->host : EGL_NO_SURFACE; }
 
@@ -318,6 +319,17 @@ EXPORT EGLBoolean eglSwapInterval(EGLDisplay d, EGLint interval) {
 
 // Reads the picture that is bound for reading, with the top row first if `flip`.
 static void ReadInto(uint8_t* to, int stride, int width, int height, int flip) {
+  if (t_old) {  // it knows nothing of rows in another length
+    GLint alignment = 4;
+    uint8_t* all = malloc(4l * width * height);
+    host.glGetIntegerv(GL_PACK_ALIGNMENT, &alignment);
+    host.glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    host.glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, all);
+    host.glPixelStorei(GL_PACK_ALIGNMENT, alignment);
+    for (int y = 0; y < height; y++) memcpy(to + 4l * stride * y, all + 4l * width * (flip ? height - 1 - y : y), 4l * width);
+    free(all);
+    return;
+  }
   GLint alignment, row, skip_rows, skip_pixels, buffer;
   host.glGetIntegerv(GL_PACK_ALIGNMENT, &alignment);
   host.glGetIntegerv(GL_PACK_ROW_LENGTH, &row);
@@ -370,7 +382,7 @@ static atomic_int g_debug = -1;
 
 // For tests: where it draws.
 static void Drawn(void) {
-  if (g_debug <= 0) return;
+  if (g_debug <= 0 || t_old) return;
   GLint to = 0;
   host.glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &to);
   t_drawn[to != 0]++;
@@ -388,7 +400,7 @@ EXPORT void glDrawElements(GLenum mode, GLsizei count, GLenum type, const void* 
 static void Complaints(void) {
   static atomic_int said = 0;
   if (g_debug < 0) g_debug = access("/data/system/gl_debug", F_OK) == 0;
-  if (!g_debug || said > 40) return;
+  if (!g_debug || said > 40 || t_old) return;
   host.glEnable(0x92E0);  // GL_DEBUG_OUTPUT
   char text[600];
   // What is in the picture, for some of them.
@@ -437,10 +449,15 @@ EXPORT EGLBoolean eglSwapBuffers(EGLDisplay d, EGLSurface surface) {
     window_calls.cancelBuffer(s->window, b, -1);
     return Fail(EGL_BAD_NATIVE_WINDOW);
   }
-  GLint bound, from;
-  host.glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &bound);
-  if (bound) host.glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-  host.glGetIntegerv(GL_READ_BUFFER, &from);
+  GLint bound = 0, from = GL_BACK;
+  if (t_old) {
+    host.glGetIntegerv(GL_FRAMEBUFFER_BINDING_OES, &bound);
+    if (bound) host.glBindFramebufferOES(GL_FRAMEBUFFER_OES, 0);
+  } else {
+    host.glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &bound);
+    if (bound) host.glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    host.glGetIntegerv(GL_READ_BUFFER, &from);
+  }
   if (from != GL_BACK) host.glReadBuffer(GL_BACK);
   uint8_t* pixels = (uint8_t*)to + kBufferPixels;
   const int width = s->width < (int)to->width ? s->width : (int)to->width;
@@ -468,7 +485,8 @@ EXPORT EGLBoolean eglSwapBuffers(EGLDisplay d, EGLSurface surface) {
     }
   }
   if (from != GL_BACK) host.glReadBuffer(from);
-  if (bound) host.glBindFramebuffer(GL_READ_FRAMEBUFFER, bound);
+  if (bound && t_old) host.glBindFramebufferOES(GL_FRAMEBUFFER_OES, bound);
+  else if (bound) host.glBindFramebuffer(GL_READ_FRAMEBUFFER, bound);
   atomic_fetch_add(&to->written, 1);
   if (window_calls.queueBuffer(s->window, b, -1)) return Fail(EGL_BAD_NATIVE_WINDOW);
   Pace(s);
@@ -600,6 +618,10 @@ EXPORT EGLBoolean eglMakeCurrent(EGLDisplay d, EGLSurface draw, EGLSurface read,
   if (!egl.eglMakeCurrent(g_display, HostSurface(draw), HostSurface(read), c)) return EGL_FALSE;
   t_draw = c ? draw : NULL;
   t_read = c ? read : NULL;
+  if (c != t_context) {
+    EGLint version = 0;
+    t_old = c && egl.eglQueryContext(g_display, c, EGL_CONTEXT_CLIENT_VERSION, &version) && version == 1;
+  }
   t_context = c;
   return EGL_TRUE;
 }

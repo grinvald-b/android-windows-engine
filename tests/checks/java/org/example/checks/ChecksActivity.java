@@ -40,6 +40,7 @@ import android.opengl.EGLConfig;
 import android.opengl.EGLContext;
 import android.opengl.EGLDisplay;
 import android.opengl.EGLSurface;
+import android.opengl.GLES10;
 import android.opengl.GLES20;
 import android.os.Bundle;
 import android.os.Environment;
@@ -287,6 +288,7 @@ public final class ChecksActivity extends Activity {
         check(only, "film pictures", () -> film(true));
         check(only, "voice message", this::voice);
         check(only, "graphics", this::graphics);
+        check(only, "old graphics", this::oldGraphics);
         check(only, "texture view", this::texture);
         check(only, "cinema", this::cinema);
         check(only, "surface size", this::surfaceSize);
@@ -1806,6 +1808,59 @@ public final class ChecksActivity extends Activity {
 
     private String graphics() {
         return draw(null);
+    }
+
+    /** OpenGL ES 1, as older games use it: the upper half of a picture is green, and the lower one red. */
+    private String oldGraphics() throws Exception {
+        android.media.ImageReader reader = android.media.ImageReader.newInstance(64, 64, android.graphics.PixelFormat.RGBA_8888, 2);
+        EGLDisplay display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
+        int[] n = new int[2];
+        must(EGL14.eglInitialize(display, n, 0, n, 1), "EGL does not start");
+        EGLConfig[] configs = new EGLConfig[1];
+        must(EGL14.eglChooseConfig(display, new int[] {EGL14.EGL_RED_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8, EGL14.EGL_RENDERABLE_TYPE,
+                EGL14.EGL_OPENGL_ES_BIT, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT, EGL14.EGL_NONE}, 0, configs, 0, 1, n, 0) && n[0] > 0,
+                "no configuration");
+        EGLContext context = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT, new int[] {EGL14.EGL_NONE}, 0);
+        must(context != EGL14.EGL_NO_CONTEXT, "no context");
+        EGLSurface surface = EGL14.eglCreateWindowSurface(display, configs[0], reader.getSurface(), new int[] {EGL14.EGL_NONE}, 0);
+        must(EGL14.eglMakeCurrent(display, surface, surface, context), "not current");
+        try {
+            String version = GLES10.glGetString(GLES10.GL_VERSION);
+            GLES10.glViewport(0, 0, 64, 64);
+            GLES10.glClearColor(1, 0, 0, 1);
+            GLES10.glClear(GLES10.GL_COLOR_BUFFER_BIT);
+            GLES10.glMatrixMode(GLES10.GL_PROJECTION);
+            GLES10.glLoadIdentity();
+            GLES10.glOrthof(0, 64, 0, 64, -1, 1);
+            GLES10.glMatrixMode(GLES10.GL_MODELVIEW);
+            GLES10.glLoadIdentity();
+            GLES10.glTranslatef(0, 32, 0);
+            java.nio.FloatBuffer corners = ByteBuffer.allocateDirect(32).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer();
+            corners.put(new float[] {0, 0, 64, 0, 0, 32, 64, 32}).position(0);
+            GLES10.glEnableClientState(GLES10.GL_VERTEX_ARRAY);
+            GLES10.glVertexPointer(2, GLES10.GL_FLOAT, 0, corners);
+            GLES10.glColor4f(0, 1, 0, 1);
+            GLES10.glDrawArrays(GLES10.GL_TRIANGLE_STRIP, 0, 4);
+            must(EGL14.eglSwapBuffers(display, surface), "not shown");
+            int error = GLES10.glGetError();
+            must(error == 0, "error " + error);
+            try (android.media.Image image = reader.acquireNextImage()) {
+                android.media.Image.Plane plane = image.getPlanes()[0];
+                StringBuilder seen = new StringBuilder();
+                for (int y : new int[] {4, 28, 36, 60}) {
+                    int at = y * plane.getRowStride() + 20 * plane.getPixelStride();
+                    int r = plane.getBuffer().get(at) & 255, g = plane.getBuffer().get(at + 1) & 255;
+                    seen.append(g > 200 && r < 50 ? 'g' : r > 200 && g < 50 ? 'r' : '?');
+                }
+                must("ggrr".contentEquals(seen), "it shows " + seen);
+            }
+            return version;
+        } finally {
+            EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);
+            EGL14.eglDestroySurface(display, surface);
+            EGL14.eglDestroyContext(display, context);
+            reader.close();
+        }
     }
 
     private String texture() throws Exception {
