@@ -184,7 +184,10 @@ int Rub(Shared* s) {
     int column = s->line_column;  // where that letter began
     for (uint32_t at = s->in_line; at != s->in_to; at++) column += Width(s, static_cast<uint8_t>(s->in[at % kIn]), column);
     for (int n = Width(s, c, column); n > 0; n--) {
-      for (char out : {'\b', ' ', '\b'}) PutOut(s, out);
+      PutOut(s, '\b');
+      if (c == '\t') continue;  // nothing is written there
+      PutOut(s, ' ');
+      PutOut(s, '\b');
     }
   } else if (s->is.local & kEcho) {
     Echo(s, s->is.keys[kErase]);
@@ -249,6 +252,10 @@ int Type(Shared* s, uint8_t c) {
     while (Rub(s) >= 0) {}
   } else if (more && key(kLNext)) {
     s->literal = true;
+    if ((is.local & kEcho) && (is.local & kEchoCtl)) {
+      PutOut(s, '^');  // what comes now is written over it
+      PutOut(s, '\b');
+    }
   } else if (key(kEof)) {
     Push(s, kEnd);
     s->in_line = s->in_to;
