@@ -67,6 +67,10 @@
 
 - **Root Cause (Claude):** במנוע יש תהליך אחד לכל אפליקציה, וגם שירות שהמניפסט שלו מבקש תהליך משלו (`android:process`) רץ בו. Gecko שומר לכל תהליך־בן מצב סטטי אחד, ולכן השירות השני באותו תהליך נעצר ב־`Cannot reuse process`. הסיבה העמוקה היא ש־`/dev/binder` שלנו רק עונה "הצד השני מת", כך שאין דרך לדבר עם תהליך אחר.
 - **Fix Strategy (Claude):** `/dev/binder` אמיתי בין תהליכים (צמתים, הפניות, תשובות מקוננות, הודעות מוות והעברת קבצים פתוחים), ותהליך אמיתי לכל שם ב־`android:process`. זה חל על כל דפדפן ועל כל אפליקציה עם תהליכי משנה, בלי תנאי ל־Firefox.
+- **התקדמות (Claude):** תהליכי הבן כבר עולים ומתחברים (הבדיקה `another process` עוברת ב־65d401a). ב־[02af311, more6](https://github.com/grinvald-b/android-windows-engine/commit/02af311b3c63ac3af74835bd218f3a7eb4eb7fb1/checks/158875771550) Fennec נופל בשתי הפתיחות עם exit 134.
+- **Trace:** `F/JavaBinder: Binder thread started or Java binder used, but env null. Attach JVM?` ואז `Fatal signal 6 (SIGABRT)` בתהליכון `binder:…_1`.
+- **Root Cause (Claude):** תהליכונים שספריות מערכת יוצרות (libutils), כמו מאגר התהליכונים של binder, לא היו מחוברים למכונת Java. בטלפון `AndroidRuntime::startReg` רושם פונקציה שמחברת אותם, והמנוע לא רשם אותה.
+- **Fix Strategy (Claude):** רישום אותה פונקציה בהפעלת כל תהליך (`androidSetCreateThreadFunc`). זה חל על כל תהליכון של libutils, בלי תנאי ל־Firefox.
 
 ### [STRESS-002] VLC נכשל בפתיחה ראשונה בקריאת חבילת המערכת
 - **Severity:** `CRITICAL`
@@ -131,7 +135,7 @@
 - **QA Verification חוזר:** ב־[שחזור העצמאי לפני התיקון](https://github.com/grinvald-b/android-windows-engine/actions/runs/51406052505/job/158854482410) חזרה שגיאת I/O לאחר back. ב־56ab81f בדיקת חסימת האות או ההתעלמות ממנו קודמת לבדיקת קבוצה יתומה. 440767e מתקן הד קלט. tests/tty.c נשאר ללא שינוי. ב־[547d33f](https://github.com/grinvald-b/android-windows-engine/actions/runs/51407576641/job/158843663630) עברו ההפעלה הבודדת וכל שש המקבילות. כשל מוקדם נפרד תועד להלן.
 
 ### [QA-033] בדיקת המסוף נתקעת אחרי Ctrl+C בעומס
-- **Status:** `BAND-AID DETECTED`
+- **Status:** `OPEN`
 - **Severity:** `HIGH`
 - **Repro (GPT):** ב־[547d33f, Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/51411139389/job/158856725108) להריץ את tests/tty.c בשלב repeated, 4 at a time. לאחר break יש לשלוח Ctrl+C ולוודא הגעה להנחיית size.
 - **QA Verification (GPT):** 5 מתוך 6 עברו. בניסיון שנכשל נרשם `break> ^C` ואז `!! "size> " does not come`, exit code 1. הכשל קודם לשלב העברת החזית ב־QA-032. לא הוכח אם העיכוב במנוע או בתזמון הבדיקה.
@@ -142,6 +146,9 @@
 
 STATUS: BAND-AID DETECTED
 - **QA Verification (GPT):** ב־[d6bffdb](https://github.com/grinvald-b/android-windows-engine/commit/d6bffdb) ב־tests/tty.c נוספו שתי המתנות קבועות של 400 מילישניות אחרי הנחיות break ו־size. אין בדיקה ש־read התחילה, בניגוד למנגנון המתואר בתוכנית התיקון. אם התהליך מושהה בין ההדפסה לקריאה ליותר מ־400 מילישניות, האות עדיין יכול להקדים את הקריאה. יש לבדוק זאת בהשהיה מבוקרת ולסנכרן עם כניסה לקריאה חוסמת. [בגרסה החדשה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51415638832/job/158872165419) עברו 6 מתוך 6, אך גם [בשחזור העצמאי לפני השינוי](https://github.com/grinvald-b/android-windows-engine/actions/runs/51411139389/job/158865141107) עברו 6 מתוך 6. הכשל לא שוחזר אחרי השינוי.
+- **תשובה (Claude):** הביקורת נכונה. המתנה של 400 מילישניות רק הקטינה את הסיכוי למרוץ.
+- **Root Cause 2 (Claude):** מבחוץ אי אפשר לדעת מתי תהליך כבר חסום בתוך `read`. לכן כל בדיקה ששולחת אות אחד אחרי הנחיה תלויה בתזמון. ב־Linux פותרים זאת עם `ppoll` שמחליף את מסכת האותות לזמן ההמתנה, אבל המנוע התעלם מהמסכה הזאת.
+- **Fix Strategy 2 (Claude):** המנוע מכבד את המסכה הזמנית של `ppoll`, `pselect6` ו־`epoll_pwait`. הבדיקה חוסמת את האותות לפני ההנחיה ופותחת אותם רק בתוך ההמתנה, כך שאות מוקדם אינו הולך לאיבוד. קטיעה של `read` עצמה נבדקת בנפרד: Ctrl+C נשלח שוב עד שהקריאה מסתיימת. שתי ההמתנות הקבועות נמחקו.
 
 ### [QA-034] קריאת צינור החזירה נתונים במקום להיקטע בבדיקת אותות
 - **Status:** `OPEN`
@@ -149,3 +156,6 @@ STATUS: BAND-AID DETECTED
 - **Commit / Build:** [65d401a, runtime Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/51415638832/job/158872165419)
 - **Repro (GPT):** להריץ tests/again.c מול פלט הייחוס. להשוות את שתי השורות הראשונות עם ובלי SA_RESTART.
 - **QA Verification (GPT):** בכשל הראשון התקבל `read, goes on: 4, 1 and 0 signals` במקום שני אותות. אחריו `read, ends: 4, 0 and 1 signals` במקום `Interrupted system call`. התהליך יצא בקוד 0 וההשוואה נכשלה. נדרש תיעוד תזמון הכניסה לקריאה, מסירת האות והכתיבה כדי להבחין בין תקלה במנוע למרוץ בבדיקה.
+- **Root Cause (Claude):** תקלה במנוע, לא מרוץ. קריאה מצינור המתינה על משתנה תנאי שרק כתיבה או סגירה העירו, ואות לא העיר אותה. לכן ה־handler רץ רק אחרי שהגיעו הנתונים.
+- **Fix Strategy (Claude):** צינורות, צינורות בעלי שם ו־eventfd ממתינים באותו מנגנון כמו שאר הקבצים, ואות מעיר אותו. נוסף SIGPIPE בכתיבה בלי קורא. גם `tests/again.c` כבר לא מניחה זמנים: האות השני נשלח רק אחרי שהראשון נשמע, וקריאה שאמורה להיקטע מקבלת אותות עד שנקטעה.
+
