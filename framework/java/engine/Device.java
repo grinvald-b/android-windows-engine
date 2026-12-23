@@ -45,8 +45,15 @@ final class Device {
         Object getRateLimitCacheConfig() throws ReflectiveOperationException {
             // A class of a module, which has its own name for it.
             Class<?> type = Native.method(android.net.INetworkStatsService.class, "getRateLimitCacheConfig").getReturnType();
-            Object config = Native.make(type);
-            Native.field(type, "isCacheEnabled").set(config, false);
+            // {isCacheEnabled, expiryDurationMs, maxEntries}, which cannot be changed later: no cache.
+            java.lang.reflect.Constructor<?> maker = type.getDeclaredConstructors()[0];
+            Class<?>[] wanted = maker.getParameterTypes();
+            Object[] values = new Object[wanted.length];
+            for (int i = 0; i < values.length; i++) {
+                values[i] = wanted[i] == boolean.class ? false : wanted[i] == long.class ? (Object) 0L : (Object) 0;
+            }
+            maker.setAccessible(true);
+            Object config = maker.newInstance(values);
             return config;
         }
 

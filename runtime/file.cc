@@ -37,6 +37,8 @@ struct Descriptor {
   int flags = 0;  // FD_CLOEXEC
 };
 std::vector<Descriptor> g_fds;
+// A thread that plays a child process has a table of its own.
+std::vector<Descriptor>& Fds();
 std::string g_cwd = "/";
 
 int64_t LastError() {
@@ -324,6 +326,7 @@ class Console : public File {
     DWORD mode;
     terminal_ = GetConsoleMode(h, &mode);
   }
+  HANDLE Stream() override { return handle_; }
   int64_t Read(void* data, uint64_t size, int64_t) override {
     DWORD n = 0;
     if (!ReadFile(handle_, data, static_cast<DWORD>(std::min<uint64_t>(size, 1 << 20)), &n,
@@ -412,6 +415,11 @@ class PipeEnd : public File {
     return size;
   }
   int64_t GetStat(Stat* out) override { return StatSpecial(kFifo | 0600, out); }
+  int64_t Ioctl(uint64_t request, uint64_t argument) override {
+    if (request != 0x541B) return -kENOTTY;  // FIONREAD
+    Lock lock(&d_->lock);
+    return WriteGuest(argument, static_cast<int>(d_->bytes.size())) ? 0 : -kEFAULT;
+  }
   int Poll(int events) override {
     Lock lock(&d_->lock);
     int ready = 0;
@@ -462,6 +470,86 @@ class EventFd : public File {
   CONDITION_VARIABLE changed_ = CONDITION_VARIABLE_INIT;
   uint64_t value_;
   bool semaphore_;
+};
+
+// timerfd: can be read when its time has come.
+class Timer : public File {
+ public:
+  explicit Timer(int clock) : clock_(clock) { alarm_ = CreateThreadpoolTimer(Ring, this, nullptr); }
+  ~Timer() override {
+    SetThreadpoolTimer(alarm_, nullptr, 0, 0);
+    WaitForThreadpoolTimerCallbacks(alarm_, TRUE);
+    CloseThreadpoolTimer(alarm_);
+  }
+  int64_t Read(void* data, uint64_t size, int64_t) override {
+    if (size < 8) return -kEINVAL;
+    for (;;) {
+      const uint32_t seen = FileChanges();
+      {
+        Lock lock(&lock_);
+        if (const uint64_t n = Times()) {
+          due_ = every_ ? due_ + n * every_ : 0;
+          Arm();
+          memcpy(data, &n, 8);
+          return 8;
+        }
+      }
+      if (flags & kNonBlock) return -kEAGAIN;
+      const Thread* t = CurrentThread();
+      if (t && (t->pending & ~t->signal_mask)) return -kEINTR;
+      WaitForFileChange(seen, UINT64_MAX);
+    }
+  }
+  int64_t Write(const void*, uint64_t, int64_t) override { return -kEINVAL; }
+  int64_t GetStat(Stat* out) override { return StatSpecial(0600, out); }
+  int Poll(int events) override {
+    Lock lock(&lock_);
+    return Times() ? events & 1 : 0;
+  }
+  void Set(bool absolute, const uint64_t* wanted) {
+    Lock lock(&lock_);
+    every_ = wanted[0];
+    due_ = wanted[1] == 0 ? 0 : absolute ? wanted[1] : Nanoseconds(clock_) + wanted[1];
+    Arm();
+  }
+  void Get(uint64_t* left) {
+    Lock lock(&lock_);
+    const uint64_t now = Nanoseconds(clock_);
+    left[0] = every_;
+    left[1] = due_ == 0 ? 0 : due_ > now ? due_ - now : every_ ? every_ - (now - due_) % every_ : 0;
+  }
+
+ private:
+  uint64_t Times() const {
+    const uint64_t now = Nanoseconds(clock_);
+    return due_ == 0 || now < due_ ? 0 : every_ ? 1 + (now - due_) / every_ : 1;
+  }
+  // The next moment at which somebody who waits must look.
+  void Arm() {
+    if (due_ == 0) {
+      SetThreadpoolTimer(alarm_, nullptr, 0, 0);
+      return;
+    }
+    const uint64_t now = Nanoseconds(clock_);
+    const uint64_t next = now < due_ ? due_ : every_ ? due_ + (1 + (now - due_) / every_) * every_ : now;
+    LARGE_INTEGER wait;
+    wait.QuadPart = -static_cast<int64_t>((next - now + 99) / 100);
+    FILETIME when = {wait.LowPart, static_cast<DWORD>(wait.HighPart)};
+    SetThreadpoolTimer(alarm_, &when, 0, 0);
+  }
+  static void CALLBACK Ring(PTP_CALLBACK_INSTANCE, void* me, PTP_TIMER) {
+    Timer* t = static_cast<Timer*>(me);
+    {
+      Lock lock(&t->lock_);
+      if (t->due_ != 0 && (t->every_ || Nanoseconds(t->clock_) < t->due_)) t->Arm();
+    }
+    FileChanged();
+  }
+
+  const int clock_;
+  PTP_TIMER alarm_;
+  SRWLOCK lock_ = SRWLOCK_INIT;
+  uint64_t due_ = 0, every_ = 0;
 };
 
 class Epoll : public File {
@@ -827,28 +915,65 @@ void FilesInit(const std::wstring& root) {
   }
 }
 
+namespace {
+struct ChildFds {
+  std::vector<Descriptor> all;
+  Thread* thread;
+  ChildFds* next;
+};
+ChildFds* g_child_fds;
+std::vector<Descriptor>& Fds() {
+  if (g_child_fds != nullptr) {
+    const Thread* me = CurrentThread();
+    for (ChildFds* c = g_child_fds; c; c = c->next) {
+      if (c->thread == me) return c->all;
+    }
+  }
+  return g_fds;
+}
+}  // namespace
+
+void* CopyFds() {
+  Lock lock(&g_lock);
+  g_child_fds = new ChildFds{g_fds, CurrentThread(), g_child_fds};
+  return g_child_fds;
+}
+
+void DropFds(void* fds) {
+  ChildFds* old = static_cast<ChildFds*>(fds);
+  {
+    Lock lock(&g_lock);
+    for (ChildFds** at = &g_child_fds; *at; at = &(*at)->next) {
+      if (*at != old) continue;
+      *at = old->next;
+      break;
+    }
+  }
+  delete old;  // closes what only the child had
+}
+
 int AddFile(FileRef file, bool close_on_exec, int lowest) {
   Lock lock(&g_lock);
   size_t fd = lowest;
-  while (fd < g_fds.size() && g_fds[fd].file != nullptr) fd++;
+  while (fd < Fds().size() && Fds()[fd].file != nullptr) fd++;
   if (fd >= 32768) return -kEMFILE;
-  if (fd >= g_fds.size()) g_fds.resize(fd + 1);
-  g_fds[fd].file = std::move(file);
-  g_fds[fd].flags = close_on_exec;
+  if (fd >= Fds().size()) Fds().resize(fd + 1);
+  Fds()[fd].file = std::move(file);
+  Fds()[fd].flags = close_on_exec;
   return static_cast<int>(fd);
 }
 
 FileRef GetFile(int fd) {
   Lock lock(&g_lock);
-  if (fd < 0 || static_cast<size_t>(fd) >= g_fds.size()) return nullptr;
-  return g_fds[fd].file;
+  if (fd < 0 || static_cast<size_t>(fd) >= Fds().size()) return nullptr;
+  return Fds()[fd].file;
 }
 
 int64_t CloseFile(int fd) {
   FileRef old;  // destroyed after the lock
   Lock lock(&g_lock);
-  if (fd < 0 || static_cast<size_t>(fd) >= g_fds.size() || !g_fds[fd].file) return -kEBADF;
-  old.swap(g_fds[fd].file);
+  if (fd < 0 || static_cast<size_t>(fd) >= Fds().size() || !Fds()[fd].file) return -kEBADF;
+  old.swap(Fds()[fd].file);
   return 0;
 }
 
@@ -856,26 +981,26 @@ int64_t DupFile(int fd, int to, bool close_on_exec) {
   FileRef f = GetFile(fd), old;
   if (f == nullptr || to < 0 || to >= 32768) return -kEBADF;
   Lock lock(&g_lock);
-  if (static_cast<size_t>(to) >= g_fds.size()) g_fds.resize(to + 1);
-  old.swap(g_fds[to].file);
-  g_fds[to].file = std::move(f);
-  g_fds[to].flags = close_on_exec;
+  if (static_cast<size_t>(to) >= Fds().size()) Fds().resize(to + 1);
+  old.swap(Fds()[to].file);
+  Fds()[to].file = std::move(f);
+  Fds()[to].flags = close_on_exec;
   return to;
 }
 
 int GetFdFlags(int fd) {
   Lock lock(&g_lock);
-  return static_cast<size_t>(fd) < g_fds.size() ? g_fds[fd].flags : 0;
+  return static_cast<size_t>(fd) < Fds().size() ? Fds()[fd].flags : 0;
 }
 void SetFdFlags(int fd, int flags) {
   Lock lock(&g_lock);
-  if (static_cast<size_t>(fd) < g_fds.size()) g_fds[fd].flags = flags;
+  if (static_cast<size_t>(fd) < Fds().size()) Fds()[fd].flags = flags;
 }
 std::vector<int> OpenFds() {
   Lock lock(&g_lock);
   std::vector<int> out;
-  for (size_t i = 0; i < g_fds.size(); i++) {
-    if (g_fds[i].file) out.push_back(static_cast<int>(i));
+  for (size_t i = 0; i < Fds().size(); i++) {
+    if (Fds()[i].file) out.push_back(static_cast<int>(i));
   }
   return out;
 }
@@ -1050,6 +1175,32 @@ int64_t ChangeMode(int dir, const std::string& name, uint32_t mode) {
              : LastError();
 }
 
+int64_t SetTimes(int dir, const std::string& name, bool follow, const int64_t* times) {
+  std::string path;
+  if (int64_t e = Resolve(dir, name, follow, &path)) return e;
+  if (path.compare(0, 5, "/dev/") == 0 || path.compare(0, 6, "/proc/") == 0) return 0;
+  HANDLE h = CreateFileW(HostPath(path).c_str(), FILE_WRITE_ATTRIBUTES,
+                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                         FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return LastError();
+  FILETIME when[2];
+  bool set[2];
+  for (int i = 0; i < 2; i++) {
+    constexpr int64_t kNow = (1 << 30) - 1, kOmit = (1 << 30) - 2;
+    set[i] = times[2 * i + 1] != kOmit;
+    if (times[2 * i + 1] == kNow) {
+      GetSystemTimePreciseAsFileTime(&when[i]);
+      continue;
+    }
+    const uint64_t v = times[2 * i] * 10000000 + times[2 * i + 1] / 100 + 116444736000000000ll;
+    when[i] = {static_cast<DWORD>(v), static_cast<DWORD>(v >> 32)};
+  }
+  const bool good = SetFileTime(h, nullptr, set[0] ? &when[0] : nullptr, set[1] ? &when[1] : nullptr);
+  const int64_t error = good ? 0 : LastError();
+  CloseHandle(h);
+  return error;
+}
+
 int64_t AccessPath(int dir, const std::string& name, int wanted) {
   Stat s;
   if (int64_t e = StatPath(dir, name, true, &s)) return e;
@@ -1089,6 +1240,24 @@ FileRef NewEventFd(uint64_t value, bool semaphore) {
   FileRef f = std::make_shared<EventFd>(value, semaphore);
   f->path = "anon_inode:[eventfd]";
   return f;
+}
+FileRef NewTimer(int clock) {
+  FileRef f = std::make_shared<Timer>(clock);
+  f->path = "anon_inode:[timerfd]";
+  return f;
+}
+int64_t SetTimer(File* timer, bool absolute, const uint64_t* wanted) {
+  Timer* t = dynamic_cast<Timer*>(timer);
+  if (t == nullptr) return -kEINVAL;
+  t->Set(absolute, wanted);
+  FileChanged();
+  return 0;
+}
+int64_t GetTimer(File* timer, uint64_t* left) {
+  Timer* t = dynamic_cast<Timer*>(timer);
+  if (t == nullptr) return -kEINVAL;
+  t->Get(left);
+  return 0;
 }
 FileRef NewMemoryFile(const std::string& name) {
   // A file that Windows keeps in memory if it can, since programs map it.

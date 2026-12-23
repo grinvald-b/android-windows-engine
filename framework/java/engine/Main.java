@@ -68,6 +68,7 @@ public final class Main {
         Hooks.install();
         Services.install();
         Native.setServiceManager(new NativeServices());
+        NativeServices.keep();
         android.app.ActivityThread.initializeMainlineModules();
         becomeApp();
         Installer installer = new Installer();
@@ -150,22 +151,26 @@ public final class Main {
     // ---------------------------------------------------------------- steps, for tests
     private static String[] sSteps;
     private static int sStep, sSeen = -1, sQuiet;
+    private static long sSince;
 
     /** Does the next step once the picture has not changed for a while. */
     private static void next() {
         if (sStep >= sSteps.length) return;
         sQuiet = Screen.sFrames == sSeen && sSeen > 0 ? sQuiet + 1 : 0;
         sSeen = Screen.sFrames;
-        if (sQuiet >= 8) {
+        // (Some pictures move all the time.)
+        if (sSince == 0) sSince = SystemClock.uptimeMillis();
+        if (sQuiet >= 8 || sSeen > 0 && SystemClock.uptimeMillis() - sSince > 8000) {
             sQuiet = 0;
+            sSince = 0;
             String[] step = sSteps[sStep++].split("=", 2);
             step(step[0]);
             try {
                 switch (step[0]) {
                     case "shot":
-                        try (FileOutputStream out = new FileOutputStream(step[1])) {
+                        synchronized (Layers.class) { try (FileOutputStream out = new FileOutputStream(step[1])) {
                             Windows.sPicture.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
-                        }
+                        } }
                         break;
                     case "tap":
                         String[] place = step[1].split(",");

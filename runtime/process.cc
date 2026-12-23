@@ -1,0 +1,383 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+//
+// Programs that a program starts.  vfork gives the child the memory and the
+// thread of its parent until it runs another program, so it can be done here:
+// the thread plays the child, with a file table of its own.  At exec, another
+// android-run.exe starts, and the thread is the parent again.  A real fork,
+// with a copy of the memory, does not exist.
+#include "engine.h"
+
+#include <string.h>
+
+#include <algorithm>
+#include <atomic>
+
+struct Child {
+  Regs regs;
+  alignas(16) uint8_t fx[512];
+  uint64_t fs_base, gs_base, signal_mask;
+  std::string cwd;
+  void* fds;
+};
+
+namespace {
+
+SRWLOCK g_lock = SRWLOCK_INIT;
+struct Started {
+  HANDLE process = nullptr;
+  bool ended = false;
+  int status = 0;
+};
+std::map<int, Started> g_started;
+std::atomic<int> g_never = 0x40000000;  // numbers for children that ran no program
+
+constexpr int kECHILD = 10, kENOEXEC = 8, kE2BIG = 7;
+
+int64_t BackToParent(Thread* t, int64_t result) {
+  Child* c = t->child;
+  t->child = nullptr;
+  DropFds(c->fds);
+  t->r = c->regs;
+  memcpy(t->fx, c->fx, sizeof t->fx);
+  SetFsBase(t, c->fs_base);
+  SetGsBase(t, c->gs_base);
+  t->signal_mask = c->signal_mask;
+  ChangeDir(c->cwd);
+  delete c;
+  return result;
+}
+
+// Programs that a program started end with it.
+HANDLE Job() {
+  static const HANDLE job = [] {
+    HANDLE j = CreateJobObjectW(nullptr, nullptr);
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit = {};
+    limit.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    SetInformationJobObject(j, JobObjectExtendedLimitInformation, &limit, sizeof limit);
+    return j;
+  }();
+  return job;
+}
+
+struct Pump {
+  HANDLE pipe;
+  FileRef file;
+};
+
+DWORD WINAPI ToChild(void* argument) {
+  Pump* p = static_cast<Pump*>(argument);
+  std::vector<char> data(65536);
+  for (;;) {
+    const int64_t n = p->file->Read(data.data(), data.size(), -1);
+    if (n == -kEAGAIN) {
+      Sleep(10);
+      continue;
+    }
+    DWORD done;
+    if (n <= 0 || !WriteFile(p->pipe, data.data(), static_cast<DWORD>(n), &done, nullptr)) break;
+  }
+  CloseHandle(p->pipe);
+  delete p;
+  return 0;
+}
+
+DWORD WINAPI FromChild(void* argument) {
+  Pump* p = static_cast<Pump*>(argument);
+  std::vector<char> data(65536);
+  DWORD n;
+  while (ReadFile(p->pipe, data.data(), static_cast<DWORD>(data.size()), &n, nullptr)) {
+    for (DWORD at = 0; at < n;) {
+      const int64_t done = p->file->Write(data.data() + at, n - at, -1);
+      if (done == -kEAGAIN) {
+        Sleep(10);
+      } else if (done <= 0) {
+        break;  // nobody reads it; the program goes on
+      } else {
+        at += static_cast<DWORD>(done);
+      }
+    }
+  }
+  CloseHandle(p->pipe);
+  delete p;
+  return 0;
+}
+
+struct Watched {
+  int pid;
+  HANDLE process;
+  std::vector<HANDLE> pumps;  // of its output
+};
+
+DWORD WINAPI Watch(void* argument) {
+  Watched* w = static_cast<Watched*>(argument);
+  WaitForSingleObject(w->process, INFINITE);
+  // All that it said is there before its end is.
+  for (HANDLE pump : w->pumps) {
+    WaitForSingleObject(pump, 2000);
+    CloseHandle(pump);
+  }
+  DWORD code = 0;
+  GetExitCodeProcess(w->process, &code);
+  {
+    Lock lock(&g_lock);
+    Started& s = g_started[w->pid];
+    s.ended = true;
+    s.status = static_cast<int>(code & 0xFF) << 8;
+  }
+  FileChanged();
+  delete w;
+  return 0;
+}
+
+bool ReadList(uint64_t at, std::vector<std::string>* out) {
+  if (at == 0) return true;
+  for (;; at += 8) {
+    uint64_t p;
+    std::string text;
+    if (!ReadGuest(at, &p)) return false;
+    if (p == 0) return true;
+    if (!ReadString(p, &text)) return false;
+    out->push_back(std::move(text));
+  }
+}
+
+HANDLE Shared(HANDLE h) {
+  HANDLE out = nullptr;
+  const HANDLE me = GetCurrentProcess();
+  return DuplicateHandle(me, h, me, &out, 0, TRUE, DUPLICATE_SAME_ACCESS) ? out : nullptr;
+}
+
+// What main() reads: the program, the folder, who it is, its words and its environment.
+bool WriteTask(const std::vector<std::string>& all, std::wstring* name) {
+  wchar_t folder[MAX_PATH + 1], file[MAX_PATH + 1];
+  if (!GetTempPathW(MAX_PATH, folder) || !GetTempFileNameW(folder, L"run", 0, file)) return false;
+  std::string text;
+  for (const std::string& s : all) text += s + '\0';
+  HANDLE h = CreateFileW(file, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return false;
+  DWORD n;
+  const bool good = WriteFile(h, text.data(), static_cast<DWORD>(text.size()), &n, nullptr);
+  CloseHandle(h);
+  *name = file;
+  return good;
+}
+
+int64_t Start(std::string program, std::vector<std::string> words, const std::vector<std::string>& environment,
+              int* pid) {
+  // Which program it is, also for scripts.
+  for (int depth = 0;; depth++) {
+    Stat s;
+    if (int64_t e = StatPath(-100, program, true, &s)) return e;
+    if ((s.mode & 0170000) != 0100000) return -kEACCES;
+    FileRef file;
+    if (int64_t e = OpenPath(-100, program, 0, 0, &file)) return e;
+    char head[256] = {};
+    const int64_t n = file->Read(head, sizeof head - 1, 0);
+    if (n >= 20 && memcmp(head, "\177ELF", 4) == 0) {
+      if (head[4] != 2 || head[18] != 62) return -kENOEXEC;  // 64 bits, x86
+      break;
+    }
+    if (n < 3 || head[0] != '#' || head[1] != '!' || depth > 3) return -kENOEXEC;
+    std::string line(head + 2, strcspn(head + 2, "\n"));
+    line.erase(0, line.find_first_not_of(" \t"));
+    const size_t space = line.find_first_of(" \t");
+    std::vector<std::string> now = {line.substr(0, space)};
+    if (space != std::string::npos) {
+      std::string option = line.substr(line.find_first_not_of(" \t", space));
+      option.erase(option.find_last_not_of(" \t\r") + 1);
+      if (!option.empty()) now.push_back(option);
+    }
+    now.push_back(program);
+    if (words.size() > 1) now.insert(now.end(), words.begin() + 1, words.end());
+    program = now[0];
+    words = now;
+  }
+  if (words.empty()) words.push_back(program);
+
+  std::vector<std::string> task = {program, CurrentDir(), std::to_string(g_user), std::to_string(g_group),
+                                   std::to_string(words.size())};
+  task.insert(task.end(), words.begin(), words.end());
+  task.insert(task.end(), environment.begin(), environment.end());
+  std::wstring name;
+  if (!WriteTask(task, &name)) return -kENOMEM;
+
+  HANDLE std_handles[3] = {};
+  std::vector<HANDLE> close, threads;
+  FileRef files[3] = {GetFile(0), GetFile(1), GetFile(2)};
+  SECURITY_ATTRIBUTES inherit = {sizeof inherit, nullptr, TRUE};
+  for (int i = 0; i < 3; i++) {
+    if (i == 2 && files[2] && files[2] == files[1]) {
+      std_handles[2] = std_handles[1];
+      continue;
+    }
+    if (files[i] && files[i]->Stream()) {
+      std_handles[i] = Shared(files[i]->Stream());
+    } else if (!files[i] || files[i]->path == "/dev/null") {
+      std_handles[i] = CreateFileW(L"NUL", GENERIC_READ | GENERIC_WRITE, 3, &inherit, OPEN_EXISTING, 0, nullptr);
+    } else {
+      HANDLE reader, writer;
+      if (!CreatePipe(&reader, &writer, nullptr, 65536)) continue;
+      const HANDLE theirs = i == 0 ? reader : writer, ours = i == 0 ? writer : reader;
+      std_handles[i] = Shared(theirs);
+      CloseHandle(theirs);
+      const HANDLE thread = CreateThread(nullptr, 0, i == 0 ? ToChild : FromChild, new Pump{ours, files[i]}, 0, nullptr);
+      if (i == 0) {
+        CloseHandle(thread);
+      } else {
+        threads.push_back(thread);
+      }
+    }
+    if (std_handles[i]) close.push_back(std_handles[i]);
+  }
+
+  wchar_t own[MAX_PATH * 4];
+  GetModuleFileNameW(nullptr, own, MAX_PATH * 4);
+  std::wstring root = HostRoot();
+  while (!root.empty() && root.back() == L'\\') root.pop_back();
+  std::wstring line = L"\"" + std::wstring(own) + L"\" \"" + root + L"\" \"@" + name + L"\"";
+
+  STARTUPINFOEXW info = {};
+  info.StartupInfo.cb = sizeof info;
+  info.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+  info.StartupInfo.hStdInput = std_handles[0];
+  info.StartupInfo.hStdOutput = std_handles[1];
+  info.StartupInfo.hStdError = std_handles[2];
+  SIZE_T size = 0;
+  InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+  std::vector<char> attributes(size);
+  info.lpAttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attributes.data());
+  InitializeProcThreadAttributeList(info.lpAttributeList, 1, 0, &size);
+  if (!close.empty()) {
+    UpdateProcThreadAttribute(info.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, close.data(),
+                              close.size() * sizeof(HANDLE), nullptr, nullptr);
+  }
+  PROCESS_INFORMATION made = {};
+  const DWORD how = EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | (GetConsoleWindow() ? 0 : CREATE_NO_WINDOW);
+  const bool good = CreateProcessW(own, line.data(), nullptr, nullptr, !close.empty(), how, nullptr, nullptr,
+                                   &info.StartupInfo, &made);
+  const DWORD error = GetLastError();
+  DeleteProcThreadAttributeList(info.lpAttributeList);
+  for (HANDLE h : close) CloseHandle(h);
+  if (!good) {
+    Log("cannot start %s: error %lu", program.c_str(), error);
+    for (HANDLE h : threads) CloseHandle(h);
+    DeleteFileW(name.c_str());
+    return error == ERROR_FILENAME_EXCED_RANGE ? -kE2BIG : -kEAGAIN;
+  }
+  AssignProcessToJobObject(Job(), made.hProcess);
+  *pid = static_cast<int>(made.dwProcessId);
+  {
+    Lock lock(&g_lock);
+    g_started[*pid] = {made.hProcess};
+  }
+  CloseHandle(CreateThread(nullptr, 0, Watch, new Watched{*pid, made.hProcess, threads}, 0, nullptr));
+  ResumeThread(made.hThread);
+  CloseHandle(made.hThread);
+  return 0;
+}
+
+// The child that has ended (or 0), and whether there is any to wait for.
+int Ended(int wanted, bool keep, int* status, bool* any) {
+  Lock lock(&g_lock);
+  *any = false;
+  for (auto it = g_started.begin(); it != g_started.end(); ++it) {
+    if (wanted > 0 && it->first != wanted) continue;
+    *any = true;
+    if (!it->second.ended) continue;
+    const int pid = it->first;
+    *status = it->second.status;
+    if (!keep) {
+      if (it->second.process) CloseHandle(it->second.process);
+      g_started.erase(it);
+    }
+    return pid;
+  }
+  return 0;
+}
+
+int64_t Await(Thread* t, int wanted, int options, int* status) {
+  for (;;) {
+    const uint32_t seen = FileChanges();
+    bool any;
+    if (int pid = Ended(wanted, options & 0x01000000, status, &any)) return pid;
+    if (!any) return -kECHILD;
+    if (options & 1) return 0;  // WNOHANG
+    if (t->pending & ~t->signal_mask) return -kEINTR;
+    WaitForFileChange(seen, UINT64_MAX);
+  }
+}
+
+}  // namespace
+
+int64_t StartChild(Thread* t, uint64_t stack) {
+  if (t->child) return -kEAGAIN;
+  Child* c = new Child;
+  c->regs = t->r;
+  memcpy(c->fx, t->fx, sizeof c->fx);
+  c->fs_base = t->fs_base;
+  c->gs_base = t->gs_base;
+  c->signal_mask = t->signal_mask;
+  c->cwd = CurrentDir();
+  c->fds = CopyFds();
+  t->child = c;
+  if (stack != 0) t->r.rsp = stack;
+  return 0;
+}
+
+int64_t EndChild(Thread* t, int code) {
+  const int pid = g_never++;
+  {
+    Lock lock(&g_lock);
+    Started s;
+    s.ended = true;
+    s.status = (code & 0xFF) << 8;
+    g_started[pid] = s;
+  }
+  return BackToParent(t, pid);
+}
+
+int64_t Execute(Thread* t, const std::string& program, uint64_t words_at, uint64_t environment_at) {
+  std::vector<std::string> words, environment;
+  if (!ReadList(words_at, &words) || !ReadList(environment_at, &environment)) return -kEFAULT;
+  int pid;
+  if (int64_t e = Start(program, words, environment, &pid)) return e;
+  if (t->child) return BackToParent(t, pid);
+  // The program becomes another one.
+  int status = 0;
+  while (Await(t, pid, 0, &status) == -kEINTR) t->pending = 0;
+  ExitAll(status >> 8);
+}
+
+int64_t WaitChild(Thread* t, int wanted, uint64_t status_at, int options) {
+  int status = 0;
+  const int64_t pid = Await(t, wanted, options, &status);
+  if (pid > 0 && status_at != 0 && !WriteGuest(status_at, status)) return -kEFAULT;
+  return pid;
+}
+
+int64_t WaitId(Thread* t, int kind, int wanted, uint64_t info_at, int options) {
+  if (kind != 0 && kind != 1) return -kECHILD;
+  int status = 0;
+  const int64_t pid = Await(t, kind == 1 ? wanted : -1, options, &status);
+  if (pid < 0) return pid;
+  int info[32] = {};
+  if (pid > 0) {
+    info[0] = 17;  // SIGCHLD
+    info[2] = 1;   // CLD_EXITED
+    info[4] = static_cast<int>(pid);
+    info[5] = static_cast<int>(g_user);
+    info[6] = status >> 8;
+  }
+  return info_at == 0 || WriteGuest(info_at, info) ? 0 : -kEFAULT;
+}
+
+int64_t KillChild(int pid, int signal) {
+  Lock lock(&g_lock);
+  const auto it = g_started.find(pid);
+  if (it == g_started.end()) return -kESRCH;
+  if (signal != 0 && signal != 18 && !it->second.ended && it->second.process) {
+    TerminateProcess(it->second.process, 128 + signal);
+  }
+  return 0;
+}

@@ -121,7 +121,7 @@ final class Buffers extends Binder {
     }
 
     @Override protected boolean onTransact(int code, Parcel in, Parcel out, int flags) {
-        if (code < 1 || code > HASH) return false;
+        if (code < 1 || code > VERSION) return false;
         in.enforceInterface(NAME);
         try {
             if (code == ALLOCATE) {

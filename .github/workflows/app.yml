@@ -30,8 +30,15 @@ jobs:
           command -v ninja || sudo apt-get install -y ninja-build > /dev/null
           LLVM_MINGW="$PWD/toolchain" cmake -S runtime -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/llvm-mingw.cmake" > /dev/null
           cmake --build build -- -k 0
+          mkdir out; cp build/android-run.exe out/
+      - uses: actions/cache@v6
+        with:
+          path: angle
+          key: angle-${{ hashFiles('tools/fetch_angle.sh') }}
+      - name: OpenGL ES
+        run: bash tools/fetch_angle.sh angle && cp -r angle out/
       - uses: actions/upload-artifact@v7
-        with: {name: exe, path: build/android-run.exe, retention-days: 1}
+        with: {name: exe, path: out, retention-days: 1}
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -141,7 +148,7 @@ jobs:
         run: |
           mkdir -p 'תיקייה שלי/root'
           time tar -C 'תיקייה שלי/root' -xzf packed/root.tar.gz 2> /dev/null || true
-          cp -r overlay/. 'תיקייה שלי/root/'; cp android-run.exe 'תיקייה שלי/'; ls 'תיקייה שלי/root'
+          cp -r overlay/. 'תיקייה שלי/root/'; cp -r android-run.exe angle 'תיקייה שלי/'; ls 'תיקייה שלי/root'
       - uses: actions/download-artifact@v8
         with: {name: expected, path: expected}
       - name: The same pictures as on Linux

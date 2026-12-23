@@ -128,6 +128,31 @@ std::vector<std::string> Environment() {
   return out;
 }
 
+// What process.cc wrote for a program that another one starts.
+bool ReadTask(const wchar_t* name, std::string* program, std::vector<std::string>* arguments,
+              std::vector<std::string>* environment) {
+  HANDLE h = CreateFileW(name, GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return false;
+  std::string text(GetFileSize(h, nullptr), 0);
+  DWORD n = 0;
+  ReadFile(h, text.data(), static_cast<DWORD>(text.size()), &n, nullptr);
+  CloseHandle(h);
+  std::vector<std::string> all;
+  for (size_t at = 0, end; (end = text.find('\0', at)) != std::string::npos; at = end + 1) {
+    all.push_back(text.substr(at, end - at));
+  }
+  if (all.size() < 5) return false;
+  const size_t count = 5 + atoi(all[4].c_str());
+  if (all.size() < count || count < 6) return false;
+  *program = all[0];
+  ChangeDir(all[1]);
+  g_user = static_cast<uint32_t>(strtoul(all[2].c_str(), nullptr, 10));
+  g_group = static_cast<uint32_t>(strtoul(all[3].c_str(), nullptr, 10));
+  arguments->assign(all.begin() + 5, all.begin() + count);
+  environment->assign(all.begin() + count, all.end());
+  return true;
+}
+
 }  // namespace
 
 int main() {
@@ -148,22 +173,26 @@ int main() {
   MemoryInit();
   FilesInit(words[1]);
   AddWindowsRoots();
-  std::vector<std::string> arguments;
-  for (int i = 2; i < count; i++) {
-    arguments.push_back(Utf8(words[i]));
-    g_command_line += arguments.back() + '\0';
+  std::vector<std::string> arguments, environment;
+  std::string program_path;
+  if (words[2][0] == L'@') {
+    if (!ReadTask(words[2] + 1, &program_path, &arguments, &environment)) Die("no task in %ls", words[2] + 1);
+  } else {
+    for (int i = 2; i < count; i++) arguments.push_back(Utf8(words[i]));
+    program_path = arguments[0];
+    environment = Environment();
   }
-  const std::vector<std::string> environment = Environment();
+  for (const std::string& s : arguments) g_command_line += s + '\0';
 
   Thread* t = NewThread(g_pid);
   strcpy(t->name, "main");
   TlsSetValue(kSlotThread, t);
   SignalsInit();
 
-  const Loaded program = Load(arguments[0]);
+  const Loaded program = Load(program_path);
   {
     FileRef f;
-    OpenPath(-100, arguments[0], 0, 0, &f);
+    OpenPath(-100, program_path, 0, 0, &f);
     g_program = f->path;
   }
   Loaded linker = {};

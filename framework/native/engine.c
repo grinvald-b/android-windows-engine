@@ -4,17 +4,31 @@
 // Starts Android's native framework code in this process, and gives the calls
 // that would reach other parts of a phone (the screen, the touch panel) to
 // engine.Hooks in Java.
+#define _GNU_SOURCE
+#include <android/bitmap.h>
+#include <android/hardware_buffer.h>
 #include <android/log.h>
 #include <dlfcn.h>
+#include <errno.h>
+#include <fcntl.h>
 #include <jni.h>
+#include <pthread.h>
+#include <media/NdkImage.h>
+#include <media/NdkImageReader.h>
 #include <stdatomic.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/syscall.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "engine", __VA_ARGS__)
 
-static jclass g_hooks;
+static jclass g_hooks, g_layers;
+static JavaVM* g_vm;
 
 // ---------------------------------------------------------------- simple ones
 // They fit native methods with any parameters.  Whole numbers and pointers are
@@ -36,23 +50,231 @@ static void Free(JNIEnv* env, jclass c, jlong function, jlong object) {
 }
 
 // ---------------------------------------------------------------- those in Java
-#define HOOK(kind, result, name, signature, parameters, ...)                              \
+// A JNIEnv on any thread, also on one that Java does not know yet.
+static pthread_key_t g_attached;
+static void Leave(void* ignored) { (*g_vm)->DetachCurrentThread(g_vm); }
+static void MakeKey(void) { pthread_key_create(&g_attached, Leave); }
+static jint EnvHere(JavaVM* ignored, void** env, jint version) {
+  static pthread_once_t once = PTHREAD_ONCE_INIT;
+  jint result = (*g_vm)->GetEnv(g_vm, env, version);
+  if (result != JNI_EDETACHED) return result;
+  pthread_once(&once, MakeKey);
+  JavaVMAttachArgs facts = {JNI_VERSION_1_6, "native", 0};
+  result = (*g_vm)->AttachCurrentThreadAsDaemon(g_vm, (JNIEnv**)env, &facts);
+  if (result == JNI_OK) pthread_setspecific(g_attached, g_vm);
+  return result;
+}
+
+#define HOOK_IN(where, kind, result, name, method, signature, parameters, ...)            \
   static result name parameters {                                                         \
     static jmethodID id;                                                                  \
-    if (!id) id = (*env)->GetStaticMethodID(env, g_hooks, #name, signature);              \
-    return (*env)->CallStatic##kind##Method(env, g_hooks, id, __VA_ARGS__);               \
+    if (!id) id = (*env)->GetStaticMethodID(env, where, method, signature);               \
+    return (*env)->CallStatic##kind##Method(env, where, id, ##__VA_ARGS__);               \
   }
-HOOK(Long, jlong, lockCanvas, "(JLandroid/graphics/Canvas;Landroid/graphics/Rect;)J",
-     (JNIEnv* env, jclass c, jlong s, jobject canvas, jobject dirty), s, canvas, dirty)
-HOOK(Void, void, unlockCanvas, "(JLandroid/graphics/Canvas;)V",
-     (JNIEnv* env, jclass c, jlong s, jobject canvas), s, canvas)
-HOOK(Int, jint, surfaceWidth, "(J)I", (JNIEnv* env, jclass c, jlong s), s)
-HOOK(Int, jint, surfaceHeight, "(J)I", (JNIEnv* env, jclass c, jlong s), s)
-HOOK(Object, jobject, queueSurface, "(JZ)Landroid/view/Surface;",
-     (JNIEnv* env, jclass c, jlong q, jboolean handle), q, handle)
-HOOK(Void, void, queueUpdate, "(JJJJI)V",
-     (JNIEnv* env, jclass c, jlong q, jlong s, jlong w, jlong h, jint format), q, s, w, h, format)
-HOOK(Boolean, jboolean, queueIsSame, "(JJ)Z", (JNIEnv* env, jclass c, jlong q, jlong s), q, s)
+#define HOOK(kind, result, name, signature, parameters, ...) \
+  HOOK_IN(g_hooks, kind, result, name, #name, signature, parameters, __VA_ARGS__)
+#define LAYER(kind, result, name, method, signature, parameters, ...) \
+  HOOK_IN(g_layers, kind, result, name, method, signature, parameters, ##__VA_ARGS__)
+#define TX JNIEnv *env, jclass c, jlong t, jlong s
+LAYER(Long, jlong, layerCreate, "create", "(IJ)J",
+      (JNIEnv* env, jclass c, jobject session, jstring name, jint w, jint h, jint format, jint flags, jlong parent,
+       jobject facts), flags, parent)
+LAYER(Void, void, layerOrder, "order", "(JI)V", (TX, jint z), s, z)
+LAYER(Void, void, layerPlace, "place", "(JFF)V", (TX, jfloat x, jfloat y), s, x, y)
+LAYER(Void, void, layerScale, "matrix", "(JFFFF)V", (TX, jfloat x, jfloat y), s, x, 0.0, 0.0, y)
+LAYER(Void, void, layerMatrix, "matrix", "(JFFFF)V", (TX, jfloat dsdx, jfloat dtdx, jfloat dtdy, jfloat dsdy),
+      s, dsdx, dtdx, dtdy, dsdy)
+LAYER(Void, void, layerAlpha, "alpha", "(JF)V", (TX, jfloat alpha), s, alpha)
+LAYER(Void, void, layerFlags, "flags", "(JII)V", (TX, jint flags, jint mask), s, flags, mask)
+LAYER(Void, void, layerWindowCrop, "crop", "(JFFFF)V", (TX, jint left, jint top, jint right, jint bottom),
+      s, (double)left, (double)top, (double)right, (double)bottom)
+LAYER(Void, void, layerCrop, "crop", "(JFFFF)V", (TX, jfloat left, jfloat top, jfloat right, jfloat bottom),
+      s, left, top, right, bottom)
+LAYER(Void, void, layerColor, "color", "(J[F)V", (TX, jfloatArray color), s, color)
+LAYER(Void, void, layerParent, "parent", "(JJ)V", (TX, jlong parent), s, parent)
+LAYER(Long, jlong, queueCreate, "queueCreate", "()J", (JNIEnv* env, jclass c, jstring name, jboolean update))
+LAYER(Void, void, queueDestroy, "queueDestroy", "(J)V", (JNIEnv* env, jclass c, jlong q), q)
+LAYER(Object, jobject, queueSurface, "queueSurface", "(J)Landroid/view/Surface;",
+      (JNIEnv* env, jclass c, jlong q, jboolean handle), q)
+LAYER(Void, void, queueUpdate, "queueUpdate", "(JJJJ)V",
+      (JNIEnv* env, jclass c, jlong q, jlong s, jlong w, jlong h, jint format), q, s, w, h)
+LAYER(Boolean, jboolean, queueIsSame, "queueIsSame", "(JJ)Z", (JNIEnv* env, jclass c, jlong q, jlong s), q, s)
+LAYER(Long, jlong, queueWindowOf, "queueWindow", "(JJ)J", (JNIEnv* env, jclass c, jlong own, jlong q), q, own)
+
+// ---------------------------------------------------------------- pictures that arrive
+#define MEDIA(F) F(AImageReader_newWithUsage) F(AImageReader_getWindow) F(AImageReader_setImageListener) \
+  F(AImageReader_acquireLatestImage) F(AImageReader_delete) F(AImage_getHardwareBuffer) F(AImage_getCropRect) F(AImage_delete)
+#define FIELD(name) __typeof__(&name) name;
+static struct { MEDIA(FIELD) } media;
+static struct {
+  void (*describe)(const AHardwareBuffer*, AHardwareBuffer_Desc*);
+  int (*lock)(AHardwareBuffer*, uint64_t, int32_t, const ARect*, void**);
+  int (*unlock)(AHardwareBuffer*, int32_t*);
+  void (*acquire)(ANativeWindow*);
+  jobject (*toSurface)(JNIEnv*, ANativeWindow*);
+  int (*lockPixels)(JNIEnv*, jobject, void**);
+  int (*unlockPixels)(JNIEnv*, jobject);
+} calls;
+
+static void FindCalls(void) {
+  if (media.AImage_delete) return;
+  void* library = dlopen("libmediandk.so", RTLD_NOW);
+  if (!library) LOGE("%s", dlerror());
+#define FIND(name) media.name = (__typeof__(&name))dlsym(library, #name);
+  MEDIA(FIND)
+  void* w = dlopen("libnativewindow.so", RTLD_NOW);
+  *(void**)&calls.describe = dlsym(w, "AHardwareBuffer_describe");
+  *(void**)&calls.lock = dlsym(w, "AHardwareBuffer_lock");
+  *(void**)&calls.unlock = dlsym(w, "AHardwareBuffer_unlock");
+  *(void**)&calls.acquire = dlsym(w, "ANativeWindow_acquire");
+  *(void**)&calls.toSurface = dlsym(dlopen("libandroid.so", RTLD_NOW), "ANativeWindow_toSurface");
+  void* g = dlopen("libjnigraphics.so", RTLD_NOW);
+  *(void**)&calls.lockPixels = dlsym(g, "AndroidBitmap_lockPixels");
+  *(void**)&calls.unlockPixels = dlsym(g, "AndroidBitmap_unlockPixels");
+}
+
+static uint32_t Mix(uint32_t rgb) { return rgb | 0xFF000000; }
+
+static void CopyRow(uint32_t* to, const uint8_t* from, int width, uint32_t format) {
+  switch (format) {
+    case AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM: memcpy(to, from, 4 * width); break;
+    case AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM:
+      for (int x = 0; x < width; x++) to[x] = Mix(((const uint32_t*)from)[x]);
+      break;
+    case AHARDWAREBUFFER_FORMAT_R8G8B8_UNORM:
+      for (int x = 0; x < width; x++) to[x] = Mix(from[3 * x] | from[3 * x + 1] << 8 | from[3 * x + 2] << 16);
+      break;
+    case AHARDWAREBUFFER_FORMAT_R5G6B5_UNORM:
+      for (int x = 0; x < width; x++) {
+        const uint32_t v = ((const uint16_t*)from)[x], r = v >> 11, g = v >> 5 & 63, b = v & 31;
+        to[x] = Mix((r << 3 | r >> 2) | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2) << 16);
+      }
+      break;
+    default: memset(to, 0, 4 * width);
+  }
+}
+
+static uint32_t Clamp(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
+
+// Video: brightness for each dot, and colours for every four (BT.601).
+static void CopyYuv(uint32_t* to, const uint8_t* all, const AHardwareBuffer_Desc* d, int left, int row, int width) {
+  const int planar = d->format == 0x32315659, stride = d->stride;
+  const int half = planar ? (stride / 2 + 15) & ~15 : stride, step = planar ? 1 : 2;
+  const uint8_t *second = all + (size_t)stride * d->height, *u = second, *v = second + 1;
+  if (d->format == 0x11) u = second + 1, v = second;
+  if (planar) v = second, u = second + (size_t)half * ((d->height + 1) / 2);
+  for (int x = left; x < left + width; x++) {
+    const int l = 298 * (all[(size_t)stride * row + x] - 16) + 128;
+    const size_t at = (size_t)half * (row / 2) + x / 2 * step;
+    const int cb = u[at] - 128, cr = v[at] - 128;
+    to[x - left] = Mix(Clamp((l + 409 * cr) >> 8) | Clamp((l - 100 * cb - 208 * cr) >> 8) << 8 | Clamp((l + 516 * cb) >> 8) << 16);
+  }
+}
+
+static void Arrived(void* context, AImageReader* reader) {
+  JNIEnv* env = 0;
+  if (EnvHere(0, (void**)&env, JNI_VERSION_1_6) != JNI_OK) return;
+  static jmethodID room, arrived;
+  if (!arrived) {
+    room = (*env)->GetStaticMethodID(env, g_layers, "room", "(JII)Landroid/graphics/Bitmap;");
+    arrived = (*env)->GetStaticMethodID(env, g_layers, "arrived", "(J)V");
+  }
+  AImage* image = 0;
+  if (media.AImageReader_acquireLatestImage(reader, &image) != AMEDIA_OK || !image) return;
+  AHardwareBuffer* buffer = 0;
+  AHardwareBuffer_Desc d;
+  AImageCropRect crop;
+  void *from = 0, *to = 0;
+  media.AImage_getCropRect(image, &crop);
+  const int width = crop.right - crop.left, height = crop.bottom - crop.top;
+  if (width > 0 && height > 0 && media.AImage_getHardwareBuffer(image, &buffer) == AMEDIA_OK &&
+      !calls.lock(buffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, 0, &from)) {
+    calls.describe(buffer, &d);
+    const jobject bitmap = (*env)->CallStaticObjectMethod(env, g_layers, room, (jlong)context, width, height);
+    if (bitmap && !calls.lockPixels(env, bitmap, &to)) {
+      const int size = d.format == AHARDWAREBUFFER_FORMAT_R5G6B5_UNORM ? 2 : d.format == AHARDWAREBUFFER_FORMAT_R8G8B8_UNORM ? 3 : 4;
+      const int yuv = d.format == 0x11 || d.format == 0x23 || d.format == 0x32315659;
+      for (int y = 0; y < height; y++) {
+        uint32_t* line = (uint32_t*)to + (size_t)width * y;
+        if (yuv) {
+          CopyYuv(line, from, &d, crop.left, crop.top + y, width);
+        } else {
+          CopyRow(line, (uint8_t*)from + ((size_t)d.stride * (crop.top + y) + crop.left) * size, width, d.format);
+        }
+      }
+      calls.unlockPixels(env, bitmap);
+    }
+    calls.unlock(buffer, 0);
+    if (to) (*env)->CallStaticVoidMethod(env, g_layers, arrived, (jlong)context);
+    if (bitmap) (*env)->DeleteLocalRef(env, bitmap);
+  }
+  if ((*env)->ExceptionCheck(env)) {
+    (*env)->ExceptionDescribe(env);
+    (*env)->ExceptionClear(env);
+  }
+  media.AImage_delete(image);
+}
+
+JNIEXPORT jlongArray JNICALL Java_engine_Native_openReader(JNIEnv* env, jclass c, jint width, jint height, jlong queue) {
+  FindCalls();
+  AImageReader* reader = 0;
+  ANativeWindow* window = 0;
+  if (!media.AImageReader_newWithUsage ||
+      media.AImageReader_newWithUsage(width, height, AIMAGE_FORMAT_RGBA_8888, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, 3, &reader) ||
+      media.AImageReader_getWindow(reader, &window)) {
+    LOGE("no queue of %dx%d", width, height);
+    return 0;
+  }
+  AImageReader_ImageListener listener = {(void*)queue, Arrived};
+  media.AImageReader_setImageListener(reader, &listener);
+  // Its consumer can change the size later, but the library does not offer it.
+  uintptr_t consumer = 0;
+  const uintptr_t kind = (uintptr_t)dlsym(dlopen("libgui.so", RTLD_NOW), "_ZTVN7android18BufferItemConsumerE");
+  uintptr_t* fields = (uintptr_t*)reader;
+  for (int i = 1; kind && i < 48 && !consumer; i++) {
+    const uintptr_t p = fields[i];
+    if (p < 0x10000 || p & 7 || p >> 47) continue;
+    int near = 0;  // to the window, where only pointers are
+    for (int k = -1; k < 4; k++) near |= k != 0 && fields[i + k] == (uintptr_t)window;
+    if (!near) continue;
+    const uintptr_t table = *(uintptr_t*)p;
+    if (table > kind && table < kind + 256) consumer = p;
+  }
+  if (!consumer) LOGE("the consumer of a queue was not found");
+  const jlong all[3] = {(jlong)reader, (jlong)window, (jlong)consumer};
+  const jlongArray result = (*env)->NewLongArray(env, 3);
+  (*env)->SetLongArrayRegion(env, result, 0, 3, all);
+  return result;
+}
+
+JNIEXPORT void JNICALL Java_engine_Native_resizeReader(JNIEnv* env, jclass c, jlongArray reader, jint width, jint height) {
+  static int (*resize)(void*, uint32_t, uint32_t);
+  if (!resize) resize = dlsym(dlopen("libgui.so", RTLD_NOW), "_ZN7android12ConsumerBase20setDefaultBufferSizeEjj");
+  jlong all[3];
+  (*env)->GetLongArrayRegion(env, reader, 0, 3, all);
+  if (resize && all[2]) {
+    resize((void*)all[2], width, height);
+  } else {
+    LOGE("a queue keeps its size");
+  }
+}
+
+JNIEXPORT void JNICALL Java_engine_Native_closeReader(JNIEnv* env, jclass c, jlong reader) {
+  media.AImageReader_setImageListener((AImageReader*)reader, 0);
+  media.AImageReader_delete((AImageReader*)reader);
+}
+
+JNIEXPORT jobject JNICALL Java_engine_Native_toSurface(JNIEnv* env, jclass c, jlong window) {
+  return calls.toSurface(env, (ANativeWindow*)window);
+}
+
+// The window of a queue for a Surface, which already may have it.
+static jlong queueWindow(JNIEnv* env, jclass c, jlong own, jlong q) {
+  const jlong window = queueWindowOf(env, c, own, q);
+  if (window && window != own) calls.acquire((ANativeWindow*)window);
+  return window;
+}
+
 HOOK(Long, jlong, frameReceiver, "(Ljava/lang/ref/WeakReference;)J",
      (JNIEnv* env, jclass c, jobject receiver), receiver)
 HOOK(Void, void, scheduleFrame, "(J)V", (JNIEnv* env, jclass c, jlong r), r)
@@ -63,8 +285,10 @@ HOOK(Void, void, inputDisposed, "(J)V", (JNIEnv* env, jclass c, jlong r), r)
 
 static const struct { const char* name; void* function; } kFunctions[] = {
 #define F(name) {#name, (void*)name}
-    F(Zero), F(One), F(FullKeyboard), F(First), F(NewId), F(Finalizer), F(lockCanvas), F(unlockCanvas),
-    F(surfaceWidth), F(surfaceHeight), F(queueSurface), F(queueUpdate), F(queueIsSame),
+    F(Zero), F(One), F(FullKeyboard), F(First), F(NewId), F(Finalizer), F(layerCreate), F(layerOrder),
+    F(layerPlace), F(layerScale), F(layerMatrix), F(layerAlpha), F(layerFlags), F(layerWindowCrop), F(layerCrop),
+    F(layerColor), F(layerParent), F(queueCreate), F(queueDestroy), F(queueSurface), F(queueUpdate), F(queueIsSame),
+    F(queueWindow), F(startProcess),
     F(frameReceiver), F(scheduleFrame), F(latestFrame), F(inputReceiver), F(inputDisposed),
 };
 
@@ -88,22 +312,136 @@ JNIEXPORT void JNICALL Java_engine_Native_replace(JNIEnv* env, jclass c, jclass 
 // ---------------------------------------------------------------- services for native code
 // engine.NativeServices takes the place of the service manager.  Android's own
 // C++ code has functions for that; a sp<> is one pointer.
+// ---------------------------------------------------------------- other programs
+// java.lang.UNIXProcess, with vfork: fork would copy the memory, which Windows cannot do.
+static int Pipe(int wanted, int pipe[2]) {
+  pipe[0] = pipe[1] = -1;
+  return wanted == -1 ? pipe2(pipe, O_CLOEXEC) : 0;
+}
+
+static char** Split(char* block, int count, char* first) {
+  char** out = calloc(count + 2, sizeof(char*));
+  int n = 0;
+  if (first) out[n++] = first;
+  for (int i = 0; i < count; i++, block += strlen(block) + 1) out[n++] = block;
+  return out;
+}
+
+static char* Bytes(JNIEnv* env, jbyteArray from) {
+  const jsize n = from ? (*env)->GetArrayLength(env, from) : 0;
+  char* out = calloc(n + 1, 1);
+  if (from) (*env)->GetByteArrayRegion(env, from, 0, n, (jbyte*)out);
+  return out;
+}
+
+static jint startProcess(JNIEnv* env, jobject self, jbyteArray program, jbyteArray words, jint word_count,
+                         jbyteArray environment, jint environment_count, jbyteArray folder, jintArray files,
+                         jboolean together) {
+  jint fd[3];
+  int in[2], out[2], err[2] = {-1, -1};
+  (*env)->GetIntArrayRegion(env, files, 0, 3, fd);
+  volatile int failed = 0;
+  if (Pipe(fd[0], in) || Pipe(fd[1], out) || (!together && Pipe(fd[2], err))) failed = errno;
+  char *name = Bytes(env, program), *word_block = Bytes(env, words), *env_block = Bytes(env, environment),
+       *place = folder ? Bytes(env, folder) : 0;
+  char **argv = Split(word_block, word_count, name), **envp = environment ? Split(env_block, environment_count, 0) : environ;
+  const char* path = getenv("PATH");
+  char full[4096];
+  const pid_t pid = failed ? -1 : vfork();
+  if (pid == 0) {
+    dup2(in[0] == -1 ? fd[0] : in[0], 0);
+    dup2(out[1] == -1 ? fd[1] : out[1], 1);
+    dup2(together ? 1 : err[1] == -1 ? fd[2] : err[1], 2);
+    syscall(436, 3, ~0u, 4);  // close_range, at exec
+    if (place && chdir(place)) {
+      failed = errno;
+      _exit(127);
+    }
+    if (strchr(name, '/')) {
+      execve(name, argv, envp);
+      failed = errno;
+      _exit(127);
+    }
+    int denied = 0;
+    for (const char* at = path ? path : "/system/bin"; *at;) {
+      const size_t n = strcspn(at, ":");
+      if (n && n + strlen(name) + 2 < sizeof full) {
+        memcpy(full, at, n);
+        full[n] = '/';
+        strcpy(full + n + 1, name);
+        execve(full, argv, envp);
+        if (errno == EACCES) denied = 1;
+      }
+      at += n + (at[n] == ':');
+    }
+    failed = denied ? EACCES : ENOENT;
+    _exit(127);
+  }
+  if (pid < 0 && !failed) failed = errno;
+  if (pid > 0 && failed) waitpid(pid, 0, 0);
+  if (in[0] != -1) close(in[0]);
+  if (out[1] != -1) close(out[1]);
+  if (err[1] != -1) close(err[1]);
+  if (failed) {
+    if (in[1] != -1) close(in[1]);
+    if (out[0] != -1) close(out[0]);
+    if (err[0] != -1) close(err[0]);
+    char text[200];
+    snprintf(text, sizeof text, "error=%d, %s", failed, strerror(failed));
+    (*env)->ThrowNew(env, (*env)->FindClass(env, "java/io/IOException"), text);
+  } else {
+    fd[0] = in[1];
+    fd[1] = out[0];
+    fd[2] = err[0];
+    (*env)->SetIntArrayRegion(env, files, 0, 3, fd);
+  }
+  if (envp != environ) free(envp);
+  free(argv);
+  free(name);
+  free(word_block);
+  free(env_block);
+  free(place);
+  return failed ? -1 : pid;
+}
+
+// The native side of a Java service, for ever.  It must know its JavaVM, which it asks for a JNIEnv:
+// the answer is then good for every thread, also for those that only native code uses.
+static void Keep(JNIEnv* env, jobject binder, void** native) {
+  static const struct JNIInvokeInterface table = {.GetEnv = EnvHere};
+  static const struct JNIInvokeInterface* mine = &table;
+  static void (*toNative)(void**, JNIEnv*, jobject);
+  if (!toNative) toNative = dlsym(dlopen("libandroid_runtime.so", RTLD_NOW), "_ZN7android20ibinderForJavaObjectEP7_JNIEnvP8_jobject");
+  if (!toNative) return;
+  toNative(native, env, binder);
+  void** fields = *native;
+  for (int i = 1; fields && i < 12; i++) {
+    if (fields[i] != g_vm) continue;
+    fields[i] = &mine;
+    return;
+  }
+  LOGE("a service only for threads of Java");
+}
+
+JNIEXPORT void JNICALL Java_engine_Native_keep(JNIEnv* env, jclass c, jobject binder) {
+  void* native = 0;
+  if (!g_vm) (*env)->GetJavaVM(env, &g_vm);
+  Keep(env, binder, &native);
+}
+
 JNIEXPORT void JNICALL Java_engine_Native_serviceManager(JNIEnv* env, jclass c, jobject binder) {
-  void (*toNative)(void**, JNIEnv*, jobject) =
-      dlsym(RTLD_DEFAULT, "_ZN7android20ibinderForJavaObjectEP7_JNIEnvP8_jobject");
+  if (!g_vm) (*env)->GetJavaVM(env, &g_vm);
   void* library = dlopen("libbinder.so", RTLD_NOW);
   void (*asInterface)(void**, void* const*) =
       dlsym(library, "_ZN7android2os15IServiceManager11asInterfaceERKNS_2spINS_7IBinderEEE");
   void (*wrap)(void**, void* const*) =
       dlsym(library, "_ZN7android51getServiceManagerShimFromAidlServiceManagerForTestsERKNS_2spINS_2os15IServiceManagerEEE");
   void (*set)(void* const*) = dlsym(library, "_ZN7android24setDefaultServiceManagerERKNS_2spINS_15IServiceManagerEEE");
-  if (!toNative) toNative = dlsym(dlopen("libandroid_runtime.so", RTLD_NOW), "_ZN7android20ibinderForJavaObjectEP7_JNIEnvP8_jobject");
-  if (!toNative || !asInterface || !wrap || !set) {
-    LOGE("no native services: %p %p %p %p", toNative, asInterface, wrap, set);
+  if (!asInterface || !wrap || !set) {
+    LOGE("no native services: %p %p %p", asInterface, wrap, set);
     return;
   }
   void *native = 0, *manager = 0, *all = 0;  // they are kept for ever
-  toNative(&native, env, binder);
+  Keep(env, binder, &native);
   asInterface(&manager, &native);
   wrap(&all, &manager);
   set(&all);
@@ -127,6 +465,8 @@ JNIEXPORT jboolean JNICALL Java_engine_Native_patch(JNIEnv* env, jclass c, jlong
 
 JNIEXPORT jint JNICALL Java_engine_Native_start(JNIEnv* env, jclass c) {
   g_hooks = (*env)->NewGlobalRef(env, (*env)->FindClass(env, "engine/Hooks"));
+  g_layers = (*env)->NewGlobalRef(env, (*env)->FindClass(env, "engine/Layers"));
+  (*env)->GetJavaVM(env, &g_vm);
   void* runtime = dlopen("libandroid_runtime.so", RTLD_NOW | RTLD_GLOBAL);
   if (!runtime) {
     LOGE("%s", dlerror());

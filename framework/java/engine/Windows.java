@@ -181,32 +181,36 @@ final class Windows {
         synchronized (sWindows) {
             windows = new ArrayList<>(sWindows);
         }
-        // After a change of size, the old picture stays until the windows have the new one.
-        for (Window w : windows) {
-            Bitmap content = w.visible ? Screen.content(w.control) : null;
-            Rect outer = w.attrs.surfaceInsets;
-            if (content != null && SystemClock.uptimeMillis() - sResized < 700
-                    && (content.getWidth() != w.frame.width() + outer.left + outer.right
-                    || content.getHeight() != w.frame.height() + outer.top + outer.bottom)) return;
-        }
-        Bitmap picture = sPicture;
-        if (picture == null || picture.getWidth() != Screen.sWidth || picture.getHeight() != Screen.sHeight) {
-            picture = Bitmap.createBitmap(Screen.sWidth, Screen.sHeight, Bitmap.Config.ARGB_8888);
-        }
-        Canvas canvas = new Canvas(picture);
-        canvas.drawColor(0xff000000);
-        for (Window w : windows) {
-            Bitmap content = w.visible ? Screen.content(w.control) : null;
-            if (content == null) continue;
-            if ((w.attrs.flags & WindowManager.LayoutParams.FLAG_DIM_BEHIND) != 0) {
-                canvas.drawColor((int) (w.attrs.dimAmount * 255) << 24);
+        synchronized (Layers.class) {
+            // After a change of size, the old picture stays until the windows have the new one.
+            for (Window w : windows) {
+                Bitmap content = w.visible ? Layers.content(w.control) : null;
+                Rect outer = w.attrs.surfaceInsets;
+                if (content != null && SystemClock.uptimeMillis() - sResized < 700
+                        && (content.getWidth() != w.frame.width() + outer.left + outer.right
+                        || content.getHeight() != w.frame.height() + outer.top + outer.bottom)) return;
             }
-            Rect outer = w.attrs.surfaceInsets;
-            canvas.drawBitmap(content, w.frame.left - outer.left, w.frame.top - outer.top, null);
+            Bitmap picture = sPicture;
+            if (picture == null || picture.getWidth() != Screen.sWidth || picture.getHeight() != Screen.sHeight) {
+                picture = Bitmap.createBitmap(Screen.sWidth, Screen.sHeight, Bitmap.Config.ARGB_8888);
+            }
+            Canvas canvas = new Canvas(picture);
+            canvas.drawColor(0xff000000);
+            for (Window w : windows) {
+                if (!w.visible || Layers.content(w.control) == null) continue;
+                if ((w.attrs.flags & WindowManager.LayoutParams.FLAG_DIM_BEHIND) != 0) {
+                    canvas.drawColor((int) (w.attrs.dimAmount * 255) << 24);
+                }
+                Rect outer = w.attrs.surfaceInsets;
+                canvas.save();
+                canvas.translate(w.frame.left - outer.left, w.frame.top - outer.top);
+                Layers.draw(canvas, w.control, true);
+                canvas.restore();
+            }
+            canvas.setBitmap(null);
+            sPicture = picture;
+            Desktop.show(picture);
         }
-        canvas.setBitmap(null);
-        sPicture = picture;
-        Desktop.show(picture);
     }
 
     private static long sResized;

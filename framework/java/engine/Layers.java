@@ -1,0 +1,249 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+package engine;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Matrix;
+import android.view.Surface;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * What SurfaceFlinger is on a phone: layers that lie on each other, and the
+ * pictures that programs give them.
+ *
+ * SurfaceControl and BLASTBufferQueue have only a number here instead of their
+ * native object; engine.c brings their native methods to this class.  Behind a
+ * queue is a real BufferQueue of Android, whose other end is an AImageReader.
+ */
+final class Layers {
+    private static final class Layer {
+        long parent;
+        int order;
+        float x, y, dsdx = 1, dtdx, dtdy, dsdy = 1, alpha = 1;
+        float left, top, right = -1, bottom = -1;  // what is seen of it; empty: all
+        boolean hidden;
+        float[] color;
+        Bitmap front;
+    }
+
+    private static final class Queue {
+        long control;
+        int width, height;
+        long[] reader;  // AImageReader, its ANativeWindow, its consumer
+        Bitmap back;
+    }
+
+    private static final Map<Long, Layer> sLayers = new HashMap<>();
+    private static final Map<Long, Queue> sQueues = new HashMap<>();
+    private static long sNext = 0x1000;
+
+    // ---------------------------------------------------------------- SurfaceControl
+    static synchronized long create(int flags, long parent) {
+        Layer layer = new Layer();
+        layer.parent = parent;
+        layer.hidden = (flags & 4) != 0;  // SurfaceControl.HIDDEN
+        sNext += 16;
+        sLayers.put(sNext, layer);
+        return sNext;
+    }
+
+    /** Changes are seen with the next picture.  (A phone waits until the transaction is applied.) */
+    private static Layer layer(long id) {
+        Layer layer = sLayers.get(id);
+        return layer == null ? new Layer() : layer;
+    }
+
+    static synchronized void order(long id, int order) {
+        layer(id).order = order;
+    }
+
+    static synchronized void place(long id, float x, float y) {
+        Layer l = layer(id);
+        l.x = x;
+        l.y = y;
+    }
+
+    static synchronized void matrix(long id, float dsdx, float dtdx, float dtdy, float dsdy) {
+        Layer l = layer(id);
+        l.dsdx = dsdx;
+        l.dtdx = dtdx;
+        l.dtdy = dtdy;
+        l.dsdy = dsdy;
+    }
+
+    static synchronized void alpha(long id, float alpha) {
+        layer(id).alpha = alpha;
+    }
+
+    static synchronized void crop(long id, float left, float top, float right, float bottom) {
+        Layer l = layer(id);
+        l.left = left;
+        l.top = top;
+        l.right = right;
+        l.bottom = bottom;
+    }
+
+    static void flags(long id, int flags, int mask) {
+        if ((mask & 1) == 0) return;
+        synchronized (Layers.class) {
+            layer(id).hidden = (flags & 1) != 0;
+        }
+        later();
+    }
+
+    static synchronized void color(long id, float[] color) {
+        layer(id).color = color;
+    }
+
+    static void parent(long id, long parent) {
+        synchronized (Layers.class) {
+            if (parent == 0) {
+                sLayers.remove(id);
+            } else {
+                layer(id).parent = parent;
+            }
+        }
+        later();
+    }
+
+    private static boolean sLater;
+
+    /** Something moved without a new picture. */
+    private static void later() {
+        if (sLater) return;
+        sLater = true;
+        Main.handler().postDelayed(() -> {
+            sLater = false;
+            Windows.compose();
+        }, 8);
+    }
+
+    // ---------------------------------------------------------------- BLASTBufferQueue
+    static synchronized long queueCreate() {
+        sNext += 16;
+        sQueues.put(sNext, new Queue());
+        return sNext;
+    }
+
+    static void queueDestroy(long id) {
+        Queue queue;
+        synchronized (Layers.class) {
+            queue = sQueues.remove(id);
+        }
+        if (queue != null && queue.reader != null) Native.closeReader(queue.reader[0]);
+    }
+
+    static void queueUpdate(long id, long control, long width, long height) {
+        Queue queue;
+        boolean changed;
+        synchronized (Layers.class) {
+            queue = sQueues.get(id);
+            if (queue == null) return;
+            queue.control = control;
+            changed = queue.width != width || queue.height != height;
+            queue.width = (int) width;
+            queue.height = (int) height;
+        }
+        if (width <= 0 || height <= 0) return;
+        if (queue.reader == null) {
+            queue.reader = Native.openReader((int) width, (int) height, id);
+        } else if (changed) {
+            Native.resizeReader(queue.reader, (int) width, (int) height);
+        }
+    }
+
+    static synchronized boolean queueIsSame(long id, long control) {
+        Queue queue = sQueues.get(id);
+        return queue != null && queue.control == control;
+    }
+
+    static Surface queueSurface(long id) {
+        long window = queueWindow(id, 0);
+        return window == 0 ? null : Native.toSurface(window);
+    }
+
+    /** The ANativeWindow of a queue. */
+    private static synchronized long window(long id) {
+        Queue queue = sQueues.get(id);
+        return queue == null || queue.reader == null ? 0 : queue.reader[1];
+    }
+
+    static long queueWindow(long id, long own) {
+        return window(id);
+    }
+
+    // ---------------------------------------------------------------- pictures
+    /** Where the new picture of a queue goes.  Called by engine.c, on the thread of the reader. */
+    static synchronized Bitmap room(long id, int width, int height) {
+        Queue queue = sQueues.get(id);
+        if (queue == null) return null;
+        if (queue.back == null || queue.back.getWidth() != width || queue.back.getHeight() != height) {
+            queue.back = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        }
+        return queue.back;
+    }
+
+    static void arrived(long id) {
+        synchronized (Layers.class) {
+            Queue queue = sQueues.get(id);
+            Layer layer = queue == null ? null : sLayers.get(queue.control);
+            if (layer == null) return;
+            Bitmap old = layer.front;
+            layer.front = queue.back;
+            queue.back = old;
+        }
+        Screen.sFrames++;
+        Windows.compose();
+    }
+
+    static synchronized Bitmap content(long id) {
+        return layer(id).front;
+    }
+
+    /** Draws a layer and those that belong to it.  With the lock of this class. */
+    static void draw(Canvas canvas, long id, boolean root) {
+        Layer layer = sLayers.get(id);
+        if (layer == null || !root && (layer.hidden || layer.alpha <= 0)) return;
+        int state = canvas.save();
+        if (!root) {
+            canvas.translate(layer.x, layer.y);
+            if (layer.dsdx != 1 || layer.dtdx != 0 || layer.dtdy != 0 || layer.dsdy != 1) {
+                Matrix matrix = new Matrix();
+                matrix.setValues(new float[] {layer.dsdx, layer.dtdx, 0, layer.dtdy, layer.dsdy, 0, 0, 0, 1});
+                canvas.concat(matrix);
+            }
+            if (layer.right > layer.left && layer.bottom > layer.top) {
+                canvas.clipRect(layer.left, layer.top, layer.right, layer.bottom);
+            }
+        }
+        List<Map.Entry<Long, Layer>> inside = new ArrayList<>();
+        for (Map.Entry<Long, Layer> other : sLayers.entrySet()) {
+            if (other.getValue().parent == id) inside.add(other);
+        }
+        inside.sort((a, b) -> a.getValue().order != b.getValue().order
+                ? Integer.compare(a.getValue().order, b.getValue().order) : Long.compare(a.getKey(), b.getKey()));
+        for (Map.Entry<Long, Layer> other : inside) if (other.getValue().order < 0) draw(canvas, other.getKey(), false);
+        int alpha = (int) (Math.min(1, layer.alpha) * 255);
+        if (layer.color != null && layer.color.length >= 3 && layer.color[0] >= 0) {
+            canvas.drawColor(alpha << 24 | (int) (layer.color[0] * 255) << 16 | (int) (layer.color[1] * 255) << 8
+                    | (int) (layer.color[2] * 255));
+        }
+        if (layer.front != null) {
+            android.graphics.Paint paint = null;
+            if (alpha < 255 || !canvas.getMatrix().isIdentity()) {
+                paint = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
+                paint.setAlpha(root ? 255 : alpha);
+            }
+            canvas.drawBitmap(layer.front, 0, 0, paint);
+        }
+        for (Map.Entry<Long, Layer> other : inside) if (other.getValue().order >= 0) draw(canvas, other.getKey(), false);
+        canvas.restoreToCount(state);
+    }
+
+    private Layers() {}
+}

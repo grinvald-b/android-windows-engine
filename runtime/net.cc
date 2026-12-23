@@ -14,6 +14,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <mstcpip.h>
+#include <iphlpapi.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -88,6 +89,7 @@ int64_t Wait(bool wait, uint64_t deadline, F attempt) {
 }
 
 using Files = std::vector<FileRef>;
+int64_t AskNetwork(uint64_t request, uint64_t argument);
 
 // Addresses are in the form of Linux, as bytes.
 class SocketFile : public File {
@@ -101,6 +103,9 @@ class SocketFile : public File {
     return Send(data, size, 0, "", {});
   }
   int64_t GetStat(Stat* out) override { return StatSpecial(0140777, out); }
+  int64_t Ioctl(uint64_t request, uint64_t argument) override {
+    return request >= 0x8910 && request <= 0x8933 ? AskNetwork(request, argument) : -kENOTTY;
+  }
 
   virtual int64_t ConnectTo(const std::string&) { return -kEOPNOTSUPP; }
   virtual int64_t Bind(const std::string&) { return -kEOPNOTSUPP; }
@@ -1143,6 +1148,215 @@ int64_t ReceiveMessage(SocketFile* s, uint64_t at, int flags) {
   return WriteGuest(at, m) ? n : -kEFAULT;
 }
 
+// ---- networks: what getifaddrs asks
+
+constexpr int kNetlink = 16;
+
+struct Network {
+  int index;
+  std::string name, address;  // address: of the hardware
+  uint32_t flags, mtu;
+  bool loopback;
+  struct One {
+    int family, prefix;
+    std::string bytes;
+  };
+  std::vector<One> addresses;
+};
+
+std::vector<Network> Networks() {
+  std::vector<Network> out;
+  ULONG size = 32768;
+  std::vector<char> data;
+  IP_ADAPTER_ADDRESSES* all;
+  ULONG error;
+  do {
+    data.resize(size);
+    all = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(data.data());
+    error = GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER |
+                                                GAA_FLAG_SKIP_FRIENDLY_NAME, nullptr, all, &size);
+  } while (error == ERROR_BUFFER_OVERFLOW);
+  if (error != NO_ERROR) return out;
+  int cards = 0;
+  for (; all; all = all->Next) {
+    if (all->OperStatus != IfOperStatusUp) continue;
+    Network n;
+    n.loopback = all->IfType == IF_TYPE_SOFTWARE_LOOPBACK;
+    n.index = n.loopback ? 1 : static_cast<int>(all->IfIndex ? all->IfIndex : all->Ipv6IfIndex) + 1;
+    // Apps know the first network of a phone by this name.
+    n.name = n.loopback ? "lo" : "wlan" + std::to_string(cards++);
+    n.address.assign(reinterpret_cast<char*>(all->PhysicalAddress), all->PhysicalAddressLength);
+    n.flags = n.loopback ? 0x10049 : 0x11043;  // UP, RUNNING, LOWER_UP; LOOPBACK, or BROADCAST and MULTICAST
+    n.mtu = std::min<ULONG>(all->Mtu, 65536);
+    for (IP_ADAPTER_UNICAST_ADDRESS* u = all->FirstUnicastAddress; u; u = u->Next) {
+      const sockaddr* a = u->Address.lpSockaddr;
+      if (a->sa_family == AF_INET) {
+        n.addresses.push_back({kInet, u->OnLinkPrefixLength,
+                               {reinterpret_cast<const char*>(&reinterpret_cast<const sockaddr_in*>(a)->sin_addr), 4}});
+      } else if (a->sa_family == AF_INET6) {
+        n.addresses.push_back({kInet6, u->OnLinkPrefixLength,
+                               {reinterpret_cast<const char*>(&reinterpret_cast<const sockaddr_in6*>(a)->sin6_addr), 16}});
+      }
+    }
+    out.push_back(std::move(n));
+  }
+  return out;
+}
+
+class Netlink : public SocketFile {
+ public:
+  explicit Netlink(int type) : SocketFile(kNetlink, type, 0) { path = "socket:[2]"; }
+
+  int64_t Bind(const std::string&) override { return 0; }
+  int64_t ConnectTo(const std::string&) override { return 0; }
+  int64_t Shutdown(int) override { return 0; }
+  int64_t Name(bool, std::string* out) override {
+    const uint32_t address[3] = {kNetlink, static_cast<uint32_t>(g_pid), 0};
+    out->assign(reinterpret_cast<const char*>(address), sizeof address);
+    return 0;
+  }
+
+  int64_t Send(const void* data, uint64_t size, int, const std::string&, const Files&) override {
+    Header h;
+    if (size < sizeof h) return -kEINVAL;
+    memcpy(&h, data, sizeof h);
+    std::string all;
+    if (h.type == 18 || h.type == 22) {  // RTM_GETLINK, RTM_GETADDR
+      for (const Network& n : Networks()) {
+        if (h.type == 18) {
+          std::string body(16, 0);
+          const uint16_t kind = n.loopback ? 772 : 1;
+          memcpy(&body[2], &kind, 2);
+          memcpy(&body[4], &n.index, 4);
+          memcpy(&body[8], &n.flags, 4);
+          Attribute(&body, 3, n.name + '\0');
+          Attribute(&body, 1, n.address.empty() ? std::string(6, 0) : n.address);
+          Attribute(&body, 2, std::string(6, n.loopback ? 0 : -1));
+          Attribute(&body, 4, {reinterpret_cast<const char*>(&n.mtu), 4});
+          Attribute(&body, 16, std::string(1, 6));
+          Message(&all, 16, h, body);
+          continue;
+        }
+        for (const Network::One& a : n.addresses) {
+          std::string body = {static_cast<char>(a.family), static_cast<char>(a.prefix), static_cast<char>(0x80), 0};
+          const bool near = a.family == kInet6 && static_cast<uint8_t>(a.bytes[0]) == 0xFE;
+          body[3] = static_cast<char>(n.loopback ? 254 : near ? 253 : 0);
+          body.append(reinterpret_cast<const char*>(&n.index), 4);
+          Attribute(&body, 1, a.bytes);
+          if (a.family == kInet) {
+            Attribute(&body, 2, a.bytes);
+            if (!n.loopback) {
+              uint32_t ip;
+              memcpy(&ip, a.bytes.data(), 4);
+              ip |= htonl(a.prefix >= 32 ? 0 : ~0u >> a.prefix);
+              Attribute(&body, 4, {reinterpret_cast<const char*>(&ip), 4});
+            }
+            Attribute(&body, 3, n.name + '\0');
+          }
+          Message(&all, 20, h, body);
+        }
+      }
+      Message(&all, 3, h, std::string(4, 0));
+    } else {
+      const int error = -kEOPNOTSUPP;
+      std::string body(reinterpret_cast<const char*>(&error), 4);
+      body.append(reinterpret_cast<const char*>(&h), sizeof h);
+      Message(&all, 2, h, body);
+    }
+    Lock lock(&lock_);
+    answer_ += all;
+    FileChanged();
+    return size;
+  }
+
+  // As many whole messages as fit.
+  int64_t Receive(void* data, uint64_t size, int flags, std::string* from, Files*, bool* cut) override {
+    if (from) {
+      const uint32_t kernel[3] = {kNetlink, 0, 0};
+      from->assign(reinterpret_cast<const char*>(kernel), sizeof kernel);
+    }
+    return Wait(MayWait(flags), Deadline(receive_wait_), [&]() -> int64_t {
+      Lock lock(&lock_);
+      if (answer_.empty()) return -kEAGAIN;
+      size_t n = 0;
+      while (n < answer_.size()) {
+        uint32_t next;
+        memcpy(&next, &answer_[n], 4);
+        next = (next + 3) & ~3u;
+        if (n + next > size) break;
+        n += next;
+      }
+      if (n == 0) {
+        n = std::min<size_t>(size, answer_.size());
+        if (cut) *cut = true;
+      }
+      memcpy(data, answer_.data(), n);
+      if (!(flags & kMsgPeek)) answer_.erase(0, n);
+      return n;
+    });
+  }
+  int Poll(int events) override {
+    Lock lock(&lock_);
+    return (answer_.empty() ? 4 : 5) & events;
+  }
+
+ private:
+  struct Header {
+    uint32_t size;
+    uint16_t type, flags;
+    uint32_t number, from;
+  };
+  static void Attribute(std::string* to, uint16_t type, const std::string& value) {
+    const uint16_t head[2] = {static_cast<uint16_t>(4 + value.size()), type};
+    to->append(reinterpret_cast<const char*>(head), 4);
+    *to += value;
+    to->resize((to->size() + 3) & ~size_t{3});
+  }
+  static void Message(std::string* to, uint16_t type, const Header& question, const std::string& body) {
+    const Header h = {static_cast<uint32_t>(sizeof h + body.size()), type, static_cast<uint16_t>(type == 2 ? 0 : 2),
+                      question.number, static_cast<uint32_t>(g_pid)};
+    to->append(reinterpret_cast<const char*>(&h), sizeof h);
+    *to += body;
+    to->resize((to->size() + 3) & ~size_t{3});
+  }
+  SRWLOCK lock_ = SRWLOCK_INIT;
+  std::string answer_;
+};
+
+// struct ifreq: a name of 16 bytes, and then what is asked about.
+int64_t AskNetwork(uint64_t request, uint64_t argument) {
+  char q[40];
+  if (!ReadGuest(argument, &q)) return -kEFAULT;
+  int index;
+  memcpy(&index, q + 16, 4);
+  q[15] = 0;
+  for (const Network& n : Networks()) {
+    if (request == 0x8910 ? n.index != index : n.name != q) continue;
+    memset(q + 16, 0, 24);
+    switch (request) {
+      case 0x8910:  // SIOCGIFNAME
+        memset(q, 0, 16);
+        memcpy(q, n.name.data(), std::min<size_t>(15, n.name.size()));
+        memcpy(q + 16, &n.index, 4);
+        break;
+      case 0x8913: memcpy(q + 16, &n.flags, 2); break;
+      case 0x8921: memcpy(q + 16, &n.mtu, 4); break;
+      case 0x8933: memcpy(q + 16, &n.index, 4); break;
+      case 0x8915:  // SIOCGIFADDR
+        q[16] = kInet;
+        for (const Network::One& a : n.addresses) {
+          if (a.family == kInet) memcpy(q + 20, a.bytes.data(), 4);
+        }
+        break;
+      case 0x8927:  // SIOCGIFHWADDR: apps do not learn it on a phone either
+        q[16] = 1;
+        break;
+    }
+    return WriteGuest(argument, q) ? 0 : -kEFAULT;
+  }
+  return -19;  // ENODEV
+}
+
 }  // namespace
 
 int64_t SocketCall(int number, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
@@ -1151,6 +1365,12 @@ int64_t SocketCall(int number, uint64_t a, uint64_t b, uint64_t c, uint64_t d, u
   if (number == 41 || number == 53) {  // socket, socketpair
     const int type = b & 0xF, kind = 2 | (b & kNonBlock);
     const bool on_exec = b & 02000000;
+    if (a == kNetlink && number == 41) {
+      if (c != 0) return -kEPROTONOSUPPORT;  // NETLINK_ROUTE
+      file = std::make_shared<Netlink>(type);
+      file->flags = kind;
+      return AddFile(file, on_exec);
+    }
     if (type != kStream && type != kDatagram && type != kSeqPacket) return -kESOCKTNOSUPPORT;
     if (number == 53) {
       if (a != kUnix) return -kEOPNOTSUPP;

@@ -94,12 +94,30 @@ int64_t Fcntl(int fd, int command, uint64_t argument) {
     case 2: SetFdFlags(fd, static_cast<int>(argument)); return 0;
     case 3: return f->flags;
     case 4: f->flags = (f->flags & ~06000) | (argument & 06000); return 0;
-    case 5: case 6: case 7: case 36: case 37: case 38: return 0;  // locks: one process
+    case 5: case 36: {  // Who has a lock?  Nobody: it is all one process.
+      const int16_t none = 2;
+      return WriteGuest(argument, none) ? 0 : -kEFAULT;
+    }
+    case 6: case 7: case 37: case 38: return 0;
     case 1033: case 1034: return 0;                               // memfd seals
     case 1031: return argument;                                   // size of a pipe
     case 1032: return 65536;
     default: return -kEINVAL;
   }
+}
+
+// utimensat and its older kinds.  size: of the part after the seconds, in nanoseconds.
+int64_t ChangeTimes(int dir, uint64_t name, uint64_t at, int unit, bool follow) {
+  int64_t times[4] = {0, (1 << 30) - 1, 0, (1 << 30) - 1};
+  std::string path;
+  if (at != 0) {
+    if (!ReadGuest(at, &times)) return -kEFAULT;
+    if (unit != 1) times[1] *= unit, times[3] *= unit;
+  }
+  if (name != 0) return ReadString(name, &path) ? SetTimes(dir, path, follow, times) : -kEFAULT;
+  FileRef f = GetFile(dir);
+  if (f == nullptr) return -kEBADF;
+  return f->path[0] == '/' ? SetTimes(-100, f->path, true, times) : 0;
 }
 
 int64_t Sleep(Thread* t, uint64_t deadline) {
@@ -357,11 +375,29 @@ int64_t Dispatch(Thread* t) {
     case 51: case 52: case 53: case 54: case 55: case 288: case 299: case 307:
       return SocketCall(static_cast<int>(r.rax), a, b, c, d, e, f);
     case 56: return Clone(t, a, b, c, d, e);
-    case 60: ExitThisThread(t);
-    case 231: ExitAll(static_cast<int>(a & 0xFF));
-    case 61: return -10;  // no child processes
+    case 58: return StartChild(t, 0);
+    case 59: return ReadString(a, &path) ? Execute(t, path, b, c) : -kEFAULT;
+    case 60:
+      if (t->child) return EndChild(t, fd);
+      ExitThisThread(t);
+    case 231:
+      if (t->child) return EndChild(t, fd);
+      ExitAll(static_cast<int>(a & 0xFF));
+    case 61: return WaitChild(t, fd, b, static_cast<int>(c));
+    case 247: return WaitId(t, fd, static_cast<int>(b), c, static_cast<int>(d));
+    case 436: {  // close_range
+      for (int open : OpenFds()) {
+        if (static_cast<uint64_t>(open) < a || static_cast<uint64_t>(open) > (b & ~0u)) continue;
+        if (c & 4) {
+          SetFdFlags(open, 1);
+        } else {
+          CloseFile(open);
+        }
+      }
+      return 0;
+    }
     case 62: {
-      if (static_cast<int>(a) != g_pid && a != 0) return -kESRCH;
+      if (static_cast<int>(a) != g_pid && a != 0) return KillChild(fd, static_cast<int>(b));
       Thread* main = FindThread(g_pid);
       return SendSignal(main ? main : t, static_cast<int>(b), nullptr);
     }
@@ -413,7 +449,16 @@ int64_t Dispatch(Thread* t) {
     }
     case 268:
     case 452: return ReadString(b, &path) ? ChangeMode(fd, path, static_cast<uint32_t>(c)) : -kEFAULT;
-    case 92: case 93: case 94: case 260: case 280: return 0;
+    case 92: case 93: case 94: case 260: return 0;
+    case 132: {
+      int64_t times[2], out[4] = {0, (1 << 30) - 1, 0, (1 << 30) - 1};
+      if (!ReadString(a, &path) || (b != 0 && !ReadGuest(b, &times))) return -kEFAULT;
+      if (b != 0) out[0] = times[0], out[1] = 0, out[2] = times[1], out[3] = 0;
+      return SetTimes(-100, path, true, out);
+    }
+    case 235: return ChangeTimes(-100, a, b, 1000, true);
+    case 261: return ChangeTimes(fd, b, c, 1000, true);
+    case 280: return ChangeTimes(fd, b, c, 1, !(d & 0x100));
     case 95: return 022;
     case 96: {
       const uint64_t now = Nanoseconds(0);
@@ -548,6 +593,27 @@ int64_t Dispatch(Thread* t) {
       file = NewEventFd(a, r.rax == 290 && (b & 1));
       file->flags = 2 | (r.rax == 290 ? b & 04000 : 0);
       return AddFile(file, r.rax == 290 && (b & 02000000));
+    case 283:
+      file = NewTimer(fd);
+      file->flags = 2 | (b & 04000);
+      return AddFile(file, b & 02000000);
+    case 286:
+    case 287: {
+      file = GetFile(fd);
+      if (file == nullptr) return -kEBADF;
+      const uint64_t old_at = r.rax == 286 ? d : b;
+      uint64_t left[2] = {}, v[4];
+      if (int64_t error = GetTimer(file.get(), left)) return error;
+      for (int i = 0; i < 4; i++) v[i] = i % 2 ? left[i / 2] % 1000000000 : left[i / 2] / 1000000000;
+      if (r.rax == 286) {
+        uint64_t given[4];
+        if (!ReadGuest(c, &given)) return -kEFAULT;
+        if (given[1] >= 1000000000 || given[3] >= 1000000000) return -kEINVAL;
+        const uint64_t wanted[2] = {given[0] * 1000000000 + given[1], given[2] * 1000000000 + given[3]};
+        SetTimer(file.get(), b & 1, wanted);
+      }
+      return old_at == 0 || WriteGuest(old_at, v) ? 0 : -kEFAULT;
+    }
     case 318:
       if (!Usable(a, b, kProtWrite)) return -kEFAULT;
       return SystemFunction036(reinterpret_cast<void*>(a), static_cast<ULONG>(b)) ? b : -kEIO;

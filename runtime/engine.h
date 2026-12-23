@@ -75,6 +75,7 @@ struct alignas(64) Thread {
   uint64_t alt_stack, alt_size;
   int alt_flags;
   char name[16];
+  struct Child* child;    // process.cc: the thread plays a process that it made
 };
 static_assert(offsetof(Thread, r) == 32 && offsetof(Thread, full) == 176 &&
               offsetof(Thread, fx) == 192);
@@ -187,6 +188,7 @@ class File {
  public:
   virtual ~File() {}
   virtual HANDLE Handle() { return nullptr; }  // if Windows can map it
+  virtual HANDLE Stream() { return nullptr; }  // for programs of Windows, as it is
   // offset -1: at the current position, which moves.
   virtual int64_t Read(void* data, uint64_t size, int64_t offset) = 0;
   virtual int64_t Write(const void* data, uint64_t size, int64_t offset) = 0;
@@ -218,9 +220,16 @@ int64_t RenamePath(int from_dir, const std::string& from, int to_dir, const std:
 int64_t ChangeMode(int dir, const std::string& name, uint32_t mode);
 int64_t AccessPath(int dir, const std::string& name, int wanted);  // R_OK, W_OK, X_OK
 int64_t ChangeDir(const std::string& path);
+// times: seconds and nanoseconds of the last use and the last change.
+int64_t SetTimes(int dir, const std::string& name, bool follow, const int64_t* times);
 std::string CurrentDir();
 FileRef NewPipeEnd(FileRef* other);
 FileRef NewEventFd(uint64_t value, bool semaphore);
+FileRef NewTimer(int clock);
+int64_t SetTimer(File* timer, bool absolute, const uint64_t* wanted);  // {every, first} in nanoseconds
+int64_t GetTimer(File* timer, uint64_t* left);
+void* CopyFds();  // the file table, for a child of this thread
+void DropFds(void* fds);
 FileRef NewMemoryFile(const std::string& name);
 FileRef NewEpoll();
 int64_t EpollControl(File* epoll, int operation, int fd, uint64_t event);
@@ -248,6 +257,14 @@ int64_t SetAttribute(int dir, const std::string& path, bool follow, const std::s
 int64_t GetAttribute(int dir, const std::string& path, bool follow, const std::string& name,
                      std::string* value);
 int64_t RemoveAttribute(int dir, const std::string& path, bool follow, const std::string& name);
+// ---------------------------------------------------------------- process.cc
+int64_t StartChild(Thread* t, uint64_t stack);
+int64_t EndChild(Thread* t, int code);
+int64_t Execute(Thread* t, const std::string& program, uint64_t words, uint64_t environment);
+int64_t WaitChild(Thread* t, int pid, uint64_t status, int options);
+int64_t WaitId(Thread* t, int kind, int pid, uint64_t info, int options);
+int64_t KillChild(int pid, int signal);
+
 void AddWindowsRoots();  // roots.cc
 // The system calls about sockets (net.cc).
 int64_t SocketCall(int number, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f);

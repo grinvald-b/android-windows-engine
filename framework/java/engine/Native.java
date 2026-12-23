@@ -19,6 +19,9 @@ final class Native {
         serviceManager(binder);
     }
 
+    /** Lets native code of every thread call it. */
+    static native void keep(Object binder);
+
     /** Changes a method of a few instructions.  False: it is not as expected. */
     private static native boolean patch(long method, short[] before, short[] after);
 
@@ -31,6 +34,15 @@ final class Native {
             throw new IllegalStateException(e);
         }
     }
+
+    /** A queue of pictures: {AImageReader, ANativeWindow, consumer}.  New ones go to Layers.arrived. */
+    static native long[] openReader(int width, int height, long queue);
+
+    static native void resizeReader(long[] reader, int width, int height);
+
+    static native void closeReader(long reader);
+
+    static native android.view.Surface toSurface(long window);
 
     static native void replace(Class<?> where, String name, String signature, String function);
 
@@ -54,6 +66,14 @@ final class Native {
             String function = functions.get(method.getName());
             if (function == null) function = method.getName().endsWith("Finalizer") ? "Finalizer" : "Zero";
             replace(where, method.getName(), signature.toString(), function);
+        }
+    }
+
+    static Class<?> named(String name) {
+        try {
+            return Class.forName(name);
+        } catch (ClassNotFoundException e) {
+            throw new IllegalStateException(e);
         }
     }
 

@@ -466,10 +466,13 @@ public final class ChecksActivity extends Activity {
                 .setDigests("SHA-256", "SHA-1").setEncryptionPaddings("OAEPPadding").build());
         java.security.KeyPair pair = g.generateKeyPair();
         Cipher c = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
-        c.init(Cipher.ENCRYPT_MODE, pair.getPublic());
-        byte[] closed = c.doFinal(new byte[] {1, 2, 3}), iv = c.getParameters() == null ? null : new byte[0];
-        c.init(Cipher.DECRYPT_MODE, pair.getPrivate(), new javax.crypto.spec.OAEPParameterSpec("SHA-256", "MGF1",
-                java.security.spec.MGF1ParameterSpec.SHA1, javax.crypto.spec.PSource.PSpecified.DEFAULT));
+        // Both sides are told the same mask: the two providers have different ones when nothing is said.
+        java.security.spec.AlgorithmParameterSpec how = new javax.crypto.spec.OAEPParameterSpec("SHA-256", "MGF1",
+                java.security.spec.MGF1ParameterSpec.SHA1, javax.crypto.spec.PSource.PSpecified.DEFAULT);
+        c.init(Cipher.ENCRYPT_MODE, pair.getPublic(), how);
+        byte[] closed = c.doFinal(new byte[] {1, 2, 3});
+        c = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
+        c.init(Cipher.DECRYPT_MODE, pair.getPrivate(), how);
         must(Arrays.equals(c.doFinal(closed), new byte[] {1, 2, 3}), "oaep");
         store.deleteEntry("oaep");
         must(!store.containsAlias("oaep"), "not deleted");

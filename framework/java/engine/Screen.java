@@ -3,76 +3,22 @@
 package engine;
 
 import android.content.res.Configuration;
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
 import android.graphics.Rect;
 import android.hardware.display.DisplayManagerGlobal;
 import android.hardware.display.IDisplayManagerCallback;
 import android.os.LocaleList;
 import android.view.Display;
 import android.view.DisplayInfo;
-import android.view.Surface;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
-/** The display, and the surfaces that windows draw on. */
+/** The display. */
 final class Screen {
     static int sWidth = 400, sHeight = 720, sDensity = 160;
 
-    /** What a window draws on.  Its number is the native object of a Surface. */
-    static final class Buffer {
-        long control;  // the SurfaceControl it belongs to
-        int width, height;
-        Bitmap back, front;
-    }
-
-    private static final Map<Long, Buffer> sBuffers = new HashMap<>();
-    static int sFrames;
-
-    static synchronized Buffer buffer(long queue) {
-        return sBuffers.computeIfAbsent(queue, q -> new Buffer());
-    }
-
-    static synchronized void resize(long queue, long control, int width, int height) {
-        Buffer b = buffer(queue);
-        b.control = control;
-        b.width = width;
-        b.height = height;
-    }
-
-    static synchronized long lock(long surface, Canvas canvas, Rect dirty) {
-        Buffer b = buffer(surface);
-        if (b.width <= 0 || b.height <= 0) throw new IllegalArgumentException("surface without a size");
-        if (b.back == null || b.back.getWidth() != b.width || b.back.getHeight() != b.height) {
-            b.back = Bitmap.createBitmap(b.width, b.height, Bitmap.Config.ARGB_8888);
-            if (dirty != null) dirty.set(0, 0, b.width, b.height);
-        }
-        canvas.setBitmap(b.back);
-        if (dirty != null) canvas.clipRect(dirty);
-        return surface;
-    }
-
-    static synchronized void unlock(long surface, Canvas canvas) {
-        Buffer b = buffer(surface);
-        canvas.setBitmap(null);
-        b.front = b.back;
-        sFrames++;
-        Windows.compose();
-    }
-
-    /** What the window with this SurfaceControl shows now. */
-    static synchronized Bitmap content(long control) {
-        Bitmap latest = null;
-        for (Buffer b : sBuffers.values()) if (b.control == control && b.front != null) latest = b.front;
-        return latest;
-    }
-
-    static Surface surface(long queue) {
-        return Native.make(Surface.class, queue);
-    }
+    /** How many pictures there were. */
+    static volatile int sFrames;
 
     static Configuration configuration() {
         Configuration c = new Configuration();

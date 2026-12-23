@@ -73,6 +73,7 @@ int64_t Clone(Thread* t, uint64_t flags, uint64_t stack, uint64_t parent_tid, ui
               uint64_t tls) {
   constexpr uint64_t kVm = 0x100, kThread = 0x10000, kSetTls = 0x80000, kParentSetTid = 0x100000,
                      kChildClearTid = 0x200000, kChildSetTid = 0x1000000;
+  if ((flags & 0x4100) == 0x4100 && !(flags & kThread)) return StartChild(t, stack);  // vfork
   if ((flags & (kVm | kThread)) != (kVm | kThread)) {
     Log("new processes are not supported yet (clone flags %llx)", flags);
     return -kENOSYS;

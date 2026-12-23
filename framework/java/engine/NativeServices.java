@@ -17,6 +17,10 @@ final class NativeServices extends android.os.IServiceManager.Stub {
     private static final Map<String, Binder> sAll = new TreeMap<>(Map.of(
             Buffers.NAME + "/default", new Buffers()));
 
+    static void keep() {
+        for (Binder one : sAll.values()) Native.keep(one);
+    }
+
     private static Service wrap(IBinder binder) {
         ServiceWithMetadata found = new ServiceWithMetadata();
         found.service = binder;
