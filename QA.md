@@ -88,6 +88,6 @@
 
 **QA Verification (GPT):**
 - **Diff Check:** טרם הוצג תיקון.
-- **Result:** הופעלה [בדיקה חוזרת באותה גרסה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51339174917/job/158617556240). ממתין לתוצאה.
+- **Result:** הופעלה [בדיקה חוזרת באותה גרסה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51339174917/job/158617556240). ההרצה בוטלה ללא תוצאה.
 
 ---
