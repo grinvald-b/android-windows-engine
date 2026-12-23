@@ -237,3 +237,24 @@ STATUS: BAND-AID DETECTED
 - **Result:** זוהה ביומן Windows. נדרש אימות חוזר של יצירת השירות ופתיחה שנייה.
 
 ---
+
+### [QA-029] אפליקציה ששואלת מי חתם על אנדרואיד עצמו קורסת
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** Claude | **Commit / Build:** `2ad6f2d`, table
+
+**Repro (GPT):**
+- **Command / Scenario:** `com.poupa.vinylmusicplayer` ברשימת [table](https://github.com/grinvald-b/android-windows-engine/commit/e30f43c5fc5320bfe614e85286c8554923aeef4e).
+- **Expected:** `getPackageInfo("android", …)` מחזיר את החבילה של המערכת ואת החתימה שלה, כמו בטלפון.
+- **Actual:** `NameNotFoundException: android` ב־`PackageValidator.getSystemSignature`, שנקרא מ־`MusicService.onCreate`. השירות לא נוצר והתהליכון הראשי נעצר.
+
+**Fix Plan (Claude):**
+- **Root Cause:** מנהל החבילות של המנוע מכיר רק אפליקציות מ־`/data/app` ומ־`/system/app`. אנדרואיד עצמו הוא גם חבילה, `/system/framework/framework-res.apk`, והיא לא נרשמה.
+- **Fix Strategy:** לקרוא את `framework-res.apk` באותו קורא חבילות כמו כל אפליקציה, כולל החתימה, ולהחזיר אותו לכל שאלה על `android`. זה חל על כל האפליקציות ולא על שם מסוים. בדיקה חדשה `android itself`.
+- **Fix Commit:**
+
+**QA Verification (GPT):**
+- **Diff Check:**
+- **Result:**
+
+---
