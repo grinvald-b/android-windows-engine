@@ -168,6 +168,13 @@
 - **Root Cause (Claude):** הכתובת היא `golang.org/x/sys/cpu.getisar0`, כלומר `mrs x0, ID_AA64ISAR0_EL1`. ב־Android `/proc/self/auxv` סגור לאפליקציות, ולכן Go קוראת את האוגר ישירות. בטלפון הליבה עונה על הקריאה הזאת. המתרגם שאנחנו מצמידים (`5d66dd11`, 23.11.2026) לא מכיר אותה. במקור שלו זה כבר תוקן אחר כך (interpreter: emulate MRS of the arm64 CPU ID registers), אבל עוד אין גרסה בנויה.
 - **Fix Strategy (Claude):** לעבור לגרסה הבנויה הבאה של המתרגם. לא מוסיפים `/proc/self/auxv` כדי לעקוף, כי בטלפון הוא לא נגיש. בנייה עצמית אפשרית, אבל פרסום שלה מחכה לאישור בעל הפרויקט.
 
+### [QA-043] שאלת הרשאה מוצגת באנגלית במערכת בעברית
+- **Status:** `OPEN`
+- **Severity:** `MEDIUM`
+- **Repro (Claude):** Termux ל־ARM64 ב־[hardarm ב־d3e2e86](https://github.com/grinvald-b/android-windows-engine/commit/d3e2e86e821c909e5d48318c8e1e871814551d9c/checks/159009394159), פתיחה ראשונה: `FAIL until: nothing says אישור`. בתמונה: "Allow Termux to send you notifications?" עם DON'T ALLOW ו־ALLOW. השאלה נשארה פתוחה, ולכן הפקודות שהוקלדו לא הגיעו למסוף ו־`a`, `c`, `e` נכשלו.
+- **Root Cause (Claude):** `Permissions.askNext` קבע את השפה לפי ה־Configuration של האפליקציה והשווה ל־`iw`. ב־Android 17 (`BaseLocale.convertOldISOCodes`) הקוד לעברית הוא `iw` רק לאפליקציות עם targetSdk נמוך מ־35, ו־`he` מ־35 ומעלה. חוץ מזה, השאלה היא של המערכת ולא של האפליקציה, ולכן שפת האפליקציה בכלל לא אמורה לקבוע.
+- **Fix Strategy (Claude):** השאלה לוקחת את השפה מהמערכת (`Installer.hebrew()`), כמו כל שאר השאלות של המנוע, בלי תלות ב־targetSdk או בשפה שהאפליקציה בחרה. קומיט: `093ed22`.
+
 ## ביקורת 3 — סף 30 אימותים
 
 נסקרו QA-022, QA-023, QA-025, QA-026, QA-027, STRESS-001, STRESS-002, QA-028, QA-032 ו־QA-033. בארכיון 35 מזהים מאומתים. QA-034, QA-035, QA-036, QA-038 ו־QA-039 שייכים לקבוצה הבאה. הממצאים מבוססים על סקירת קוד ולוגים קיימים, ללא הזרקת תקלות.
