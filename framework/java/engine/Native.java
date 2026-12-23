@@ -56,7 +56,7 @@ final class Native {
     static native void hearClose(long recorder);
 
     /** Changes a method of a few instructions.  False: it is not as expected. */
-    private static native boolean patch(long method, short[] before, short[] after);
+    private static native boolean patch(long method, short[] before, short[] after, long interpreted);
 
     private static native void keepOriginal(long method);
 
@@ -74,11 +74,16 @@ final class Native {
         }
     }
 
+    /** The framework may be compiled; this class is not, so its methods begin in the interpreter. */
+    private boolean interpreted() {
+        return false;
+    }
+
     static void patch(Method method, short[] before, short[] after) {
         try {
             Field pointer = java.lang.reflect.Executable.class.getDeclaredField("artMethod");
             pointer.setAccessible(true);
-            if (!patch(pointer.getLong(method), before, after)) System.err.println("engine: another " + method);
+            if (!patch(pointer.getLong(method), before, after, pointer.getLong(method(Native.class, "interpreted")))) System.err.println("engine: another " + method);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }

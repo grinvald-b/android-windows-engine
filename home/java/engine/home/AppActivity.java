@@ -86,7 +86,7 @@ public final class AppActivity extends Activity implements Downloads.Watcher {
         ImageView icon = new ImageView(this);
         icon.setBackground(Ui.round(this, getColor(R.color.card), 22));
         Ui.corners(icon, 22);
-        Pictures.show(icon, mApp.url("icon"), Ui.dp(this, 80));
+        Pictures.icon(icon, mApp, Ui.dp(this, 80));
         head.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 80), Ui.dp(this, 80)));
         LinearLayout words = Ui.column(this);
         words.addView(Ui.line(Ui.title(this, mApp.title(), 23), 2));

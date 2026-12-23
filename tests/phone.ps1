@@ -12,11 +12,12 @@ Add-Type -AssemblyName System.Windows.Forms
 $Exe = Resolve-Path $Exe; $Root = Resolve-Path $Root
 New-Item -ItemType Directory -Force $Out | Out-Null; $Out = Resolve-Path $Out
 $boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
+$image = if (Test-Path "$Root/data/boot/x86_64/boot.art") { '/data/boot/boot.art' } else { '/none' }  # (aot.ps1 -Make)
 $script:logs = @()
 function Start-App([string[]]$Words) {
   $info = [Diagnostics.ProcessStartInfo]::new($Exe)
   @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot",
-    '-Xusejit:false', '-Ximage:/none', '-Xmx512m', 'engine.Main', '--verbose') + $Words | ForEach-Object { $info.ArgumentList.Add($_) }
+    '-Xusejit:false', "-Ximage:$image", '-Xmx512m', 'engine.Main', '--verbose') + $Words | ForEach-Object { $info.ArgumentList.Add($_) }
   $info.RedirectStandardError = $true; $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
   $info.Environment['ANDROID_RUN_LOG'] = '1'
   $p = [Diagnostics.Process]::Start($info)
@@ -84,7 +85,7 @@ try {
     Check 'a crash is told' ($null -ne $dialog) $(if ($dialog) { [W]::Title($dialog) })
     if (-not $dialog) { continue }
     Start-Sleep -Milliseconds 700; Save-Screen "h$(if ($again) { 7 } else { 6 })"
-    [void][W]::PostMessage($dialog, 0x111, [IntPtr]$(if ($again) { 6 } else { 7 }), [IntPtr]::Zero)  # IDYES, IDNO
+    [void][W]::PostMessage($dialog, 0x466, [IntPtr]$(if ($again) { 6 } else { 7 }), [IntPtr]::Zero)  # IDYES, IDNO
     Check 'then the app is gone' ($app.WaitForExit(15000)) "exit code $(if ($app.HasExited) { $app.ExitCode })"
     $new = Wait-For $(if ($again) { 20 } else { 3 }) { Get-Others | Where-Object { Get-Window $_.Id } | Select-Object -First 1 }
     Check $(if ($again) { 'and opens again when the person wants it' } else { 'and does not open by itself' }) ([bool]$new -eq $again)

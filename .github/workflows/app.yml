@@ -180,6 +180,8 @@ jobs:
           PYTHONUTF8: 1
         run: |
           $run = 'תיקייה שלי/android-run.exe', 'תיקייה שלי/root'; $bad = 0
+          # As the setup leaves a phone: the framework compiled for this PC.
+          if ($env:WHAT -match 'phone|browser|home|more|chats|google|web|stress') { ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 8; $bad += $LASTEXITCODE }
           switch -Regex ($env:WHAT) {
             'apps' {
               ./tests/app.ps1 @run expected pictures; $bad += $LASTEXITCODE

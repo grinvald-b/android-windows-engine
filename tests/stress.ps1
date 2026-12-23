@@ -67,13 +67,13 @@ $apps = @((Start-App 'engine.home'), (Start-App 'engine.browser'), (Start-App 'e
 $shown = 0; foreach ($app in $apps) { if ((Wait-Shown $app 90) -and -not $app.Process.HasExited) { $shown++ } else { Show-Log $app } }
 Check 'five apps are open' ($shown -eq 5) $shown
 Start-Sleep -Seconds 6
-$work = [W]::Work(); $inside = 0; $memory = 0
+$work = [W]::Work(); $inside = 0; $memory = 0; $aside = 0
 foreach ($app in $apps) {
   $r = [W]::Seen($app.Window); if ($r.L -ge $work.L -and $r.T -ge $work.T -and $r.R -le $work.R -and $r.B -le $work.B) { $inside++ }
-  $app.Process.Refresh(); $memory += $app.Process.PrivateMemorySize64
+  $app.Process.Refresh(); $memory += $app.Process.WorkingSet64; $aside += $app.Process.PrivateMemorySize64
 }
 Check 'all of them on the screen' ($inside -eq 5) $inside
-Check 'their memory' ($memory -lt 4GB) "$([int]($memory / 1MB)) MB together"
+Check 'their memory' ($memory -lt 4GB) "$([int]($memory / 1MB)) MB together, $([int]($aside / 1MB)) MB set aside"
 $closed = 0; foreach ($app in $apps) { if (Close-App $app 30) { $closed++ } else { Show-Log $app } }
 Check 'all of them close' ($closed -eq 5) $closed
 

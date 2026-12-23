@@ -293,7 +293,7 @@ public final class StoreActivity extends Activity implements Downloads.Watcher {
             Catalog.Entry app = getItem(at);
             row.title.setText(app.title());
             row.summary.setText(app.summary());
-            Pictures.show(row.icon, app.url("icon"), Ui.dp(a, 54));
+            Pictures.icon(row.icon, app, Ui.dp(a, 54));
             Downloads.Job job = Downloads.get(app.name);
             // (A button in a row must not take the focus, or the row gets no clicks.)
             row.button.setFocusable(false);

@@ -668,7 +668,7 @@ JNIEXPORT void JNICALL Java_engine_Native_serviceManager(JNIEnv* env, jclass c, 
 
 // The code of a method in the interpreter: a header of 16 bytes, then its words.
 JNIEXPORT jboolean JNICALL Java_engine_Native_patch(JNIEnv* env, jclass c, jlong method, jshortArray before,
-                                                    jshortArray after) {
+                                                    jshortArray after, jlong interpreted) {
   uint8_t* code = *(uint8_t**)(method + 16);
   jshort from[16], to[16];
   const jsize n = (*env)->GetArrayLength(env, before);
@@ -679,6 +679,8 @@ JNIEXPORT jboolean JNICALL Java_engine_Native_patch(JNIEnv* env, jclass c, jlong
   const uintptr_t page = (uintptr_t)code & ~4095ul;
   if (mprotect((void*)page, 8192, PROT_READ | PROT_WRITE)) return JNI_FALSE;
   memcpy(code + 16, to, 2 * n);
+  // Where a call begins (entry_point_from_quick_compiled_code_): not in compiled code of the old words.
+  *(void**)(method + 24) = *(void**)(interpreted + 24);
   return JNI_TRUE;
 }
 

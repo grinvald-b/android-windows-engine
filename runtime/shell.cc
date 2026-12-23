@@ -19,6 +19,7 @@
 // new text, after a letter: "t", or "s" for a secret.
 #include "engine.h"
 
+#include <commctrl.h>
 #include <shellapi.h>
 #include <shobjidl.h>
 
@@ -577,6 +578,49 @@ void ShellEnds() {
   }
 }
 
+namespace {
+
+struct Question {
+  std::wstring title, words;  // what happened, an empty line, and the question
+  int answer;
+};
+
+DWORD WINAPI Ask(void* arg) {
+  Question* q = static_cast<Question*>(arg);
+  const bool hebrew = std::any_of(q->words.begin(), q->words.end(), [](wchar_t c) { return c >= 0x5D0 && c <= 0x5EA; });
+  const size_t gap = q->words.find(L"\n\n");
+  const std::wstring first = q->words.substr(0, gap), second = gap == std::wstring::npos ? L"" : q->words.substr(gap + 2);
+  const TASKDIALOG_BUTTON buttons[] = {{IDYES, hebrew ? L"פתיחה מחדש" : L"Open again"}, {IDNO, hebrew ? L"סגירה" : L"Close"}};
+  TASKDIALOGCONFIG c = {};
+  c.cbSize = sizeof c;
+  c.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | (hebrew ? TDF_RTL_LAYOUT : 0);
+  c.pszWindowTitle = q->title.c_str();
+  c.pszMainIcon = TD_WARNING_ICON;
+  c.pszMainInstruction = first.c_str();
+  c.pszContent = second.c_str();
+  c.cButtons = 2;
+  c.pButtons = buttons;
+  c.nDefaultButton = IDYES;
+  c.pfCallback = [](HWND w, UINT what, WPARAM, LPARAM, LONG_PTR) -> HRESULT {
+    if (what == TDN_CREATED) {
+      SetWindowPos(w, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+      SetForegroundWindow(w);
+    }
+    return S_OK;
+  };
+  // (Only the newer one of the two libraries of this name has it.)
+  const auto show = reinterpret_cast<decltype(&TaskDialogIndirect)>(
+      reinterpret_cast<void*>(GetProcAddress(LoadLibraryW(L"comctl32.dll"), "TaskDialogIndirect")));
+  if (show == nullptr || FAILED(show(&c, &q->answer, nullptr, nullptr))) {
+    q->answer = MessageBoxW(nullptr, q->words.c_str(), q->title.c_str(),
+                            MB_YESNO | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST |
+                                (hebrew ? MB_RTLREADING | MB_RIGHT : 0));
+  }
+  return 0;
+}
+
+}  // namespace
+
 void ShellCrashed() {
   std::vector<std::string> what;
   if (!TryAcquireSRWLockExclusive(&g_lock)) return;  // the crash may be anywhere
@@ -584,11 +628,13 @@ void ShellCrashed() {
   ReleaseSRWLockExclusive(&g_lock);
   if (what.empty() || !g_window) return;
   ShellEnds();
-  const bool hebrew = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_HEBREW;
-  const int answer = MessageBoxW(nullptr, Wide(what[3]).c_str(), Wide(what[2]).c_str(),
-                                 MB_YESNO | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST |
-                                     (hebrew ? MB_RTLREADING | MB_RIGHT : 0));
-  if (answer != IDYES) return;
+  Question question = {Wide(what[2]), Wide(what[3]), IDNO};
+  // (In a thread of its own: this one crashed, and may have little stack left.)
+  HANDLE thread = CreateThread(nullptr, 1 << 20, Ask, &question, 0, nullptr);
+  if (thread == nullptr) return;
+  WaitForSingleObject(thread, INFINITE);
+  CloseHandle(thread);
+  if (question.answer != IDYES) return;
   if (g_place) InterlockedExchange64(g_place, 0);  // this process is not the app any more
   StartApp({"app", what[1]});
 }

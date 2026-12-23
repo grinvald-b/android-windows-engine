@@ -9,11 +9,12 @@ param([string]$Exe, [string]$Root, [string]$Out, [int]$Limit, [Parameter(ValueFr
 $Exe = Resolve-Path $Exe; $Root = Resolve-Path $Root
 New-Item -ItemType Directory -Force $Out, "$Root/data/shown" | Out-Null
 $boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
+$image = if (Test-Path "$Root/data/boot/x86_64/boot.art") { '/data/boot/boot.art' } else { '/none' }  # (aot.ps1 -Make)
 $name = ($Words[0] -split '/')[-1] -replace '\.apk$'; $n = 0
 $Words = @($Words | ForEach-Object { if ($_ -eq 'shot') { $n++; "shot=/data/shown/$name-$n.png" } else { $_ } }) + 'quit'
 $info = [Diagnostics.ProcessStartInfo]::new($Exe)
 @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot",
-  '-Xusejit:false', '-Ximage:/none', '-Xmx512m', 'engine.Main', '--verbose') + $Words | ForEach-Object { $info.ArgumentList.Add($_) }
+  '-Xusejit:false', "-Ximage:$image", '-Xmx512m', 'engine.Main', '--verbose') + $Words | ForEach-Object { $info.ArgumentList.Add($_) }
 $info.RedirectStandardOutput = $info.RedirectStandardError = $true
 $info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
 $info.Environment['ANDROID_RUN_LOG'] = '1'

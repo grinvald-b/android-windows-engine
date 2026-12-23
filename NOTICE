@@ -20,7 +20,8 @@ licenses.
 android-run.exe holds no Android code.  The Android folder that it runs is made
 on the build machine from Google's SDK package system-images;android-37.0;default
 (AOSP).  It is used for tests only, and is neither in this repository nor
-published from it.
+published from it.  Setup.exe downloads the same package from Google, after the
+person has accepted the terms that Google shows with it.
 
 Each project's own license file, at the commit in aosp.lock, applies to it.
 Android is a trademark of Google LLC. This project is not affiliated with Google.

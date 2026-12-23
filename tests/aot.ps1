@@ -3,8 +3,9 @@
 #
 # Lets Android's own compiler make machine code of the framework on Windows, and
 # shows what it takes and what it gives.
-#   aot.ps1 <android-run.exe> <Android folder> <where to put pictures>
-param([string]$Exe, [string]$Root, [string]$Out)
+#   aot.ps1 <android-run.exe> <Android folder> <where to put pictures> [-Make]
+# -Make: only makes it, as the setup does, for the tests that come after it.
+param([string]$Exe, [string]$Root, [string]$Out, [switch]$Make)
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $Exe = Resolve-Path $Exe; $Root = Resolve-Path $Root
 New-Item -ItemType Directory -Force $Out, "$Root/data/boot/x86_64", "$Root/data/shown" | Out-Null
@@ -30,7 +31,7 @@ function Show($r, [string]$Name, [int]$Lines) {
   $log -join "`n"
 }
 $bad = 0
-foreach ($filter in 'speed-profile', 'speed') {
+foreach ($filter in @('speed-profile')) {  # ("speed", all of it, takes 325 MB and is slower to start)
   Remove-Item "$Root/data/boot/x86_64/*"
   $words = @('/apex/com.android.art/bin/dex2oat64', '--instruction-set=x86_64', '--instruction-set-variant=x86_64', '--instruction-set-features=default',
     '--runtime-arg', "-Xbootclasspath:$frame", '--runtime-arg', "-Xbootclasspath-locations:$frame", '--runtime-arg', '-Xms64m', '--runtime-arg', '-Xmx512m',
@@ -42,6 +43,7 @@ foreach ($filter in 'speed-profile', 'speed') {
   $made = Run 170 $words
   Show $made "dex2oat $filter" 300
   if ($made.Code -ne 0) { $bad++; continue }
+  if ($Make) { continue }
   $files = Get-ChildItem "$Root/data/boot/x86_64"
   "$($files.Count) files, $([int](($files | Measure-Object Length -Sum).Sum / 1MB)) MB"; $files | Sort-Object Length -Descending | Select-Object -First 6 | ForEach-Object { "  $($_.Name) $($_.Length)" }
   foreach ($image in '/none', '/data/boot/boot.art') {
@@ -50,7 +52,7 @@ foreach ($filter in 'speed-profile', 'speed') {
       $steps = if ($app -like '*checks*') { @('wait=100000') } else { @() }
       $r = Run 150 (@('/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false', "-Ximage:$image", '-Xmx512m',
         'engine.Main', '--verbose', $app) + $steps + "shot=/data/shown/$name.png" + 'quit')
-      if ($r.Code -ne 0) { $bad++ }
+      if ($r.Code -ne 0 -or $r.Said -match '(?m)^FAIL (?!microphone|voice message)') { $bad++ }  # (these two need what show.ps1 prepares)
       if ($app -like '*checks*') { "######## ${name}: exit $($r.Code)  $($r.Seconds) s  $($r.Memory) MB"; $r.Said -split "`n" | Where-Object { $_ -match '^(PASS|FAIL|CHECKS) |^F/|stopped|image' } }
       else { Show $r $name 50 }
       if (Test-Path "$Root/data/shown/$name.png") { "PNG $Out/$name.png " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$Root/data/shown/$name.png")) } else { $bad++; 'no picture' }
