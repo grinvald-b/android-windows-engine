@@ -39,3 +39,5 @@ hwservicemanager.disabled=true
 media.c2.hal.selection=aidl
 media.stagefright.extractremote=true
 debug.stagefright.c2-poolmask=786432
+# The surface that an encoder reads its pictures from is made in the app's process too.
+debug.stagefright.c2inputsurface=-1

@@ -44,6 +44,8 @@ final class Cameras {
     private static final int PRESENT = 1, NOT_AVAILABLE = -2;
     /** Formats of pictures: photos, what the phone likes best, and YUV_420_888. */
     static final int BLOB = 0x21, PRIVATE = 0x22, YUV = 0x23;
+    /** What an app calls a photo; the camera and the memory for it call it BLOB. */
+    private static final int JPEG = 256;
     private static final long FRAME = 33_333_333;  // nanoseconds
     static final float ZOOM = 4;
 
@@ -316,8 +318,8 @@ final class Cameras {
 
     /** Whether a camera can fill these surfaces. */
     static void check(Camera camera, OutputConfiguration output) {
-        int format = output.getConfiguredFormat();
-        if (format == BLOB || format == YUV) {
+        int format = output.getConfiguredFormat();  // (as an app calls it)
+        if (format == JPEG || format == YUV) {
             if (!java.util.Arrays.asList(camera.sizes).contains(output.getConfiguredSize())) {
                 throw new ServiceSpecificException(BAD, "no pictures of " + output.getConfiguredSize());
             }
