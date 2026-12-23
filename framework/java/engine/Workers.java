@@ -57,7 +57,7 @@ final class Workers {
         ComponentName name = new ComponentName(found.serviceInfo.packageName, found.serviceInfo.name);
         // Such a service locks its process up to run code that nobody trusts, so it may never run here.
         if ((found.serviceInfo.flags & ServiceInfo.FLAG_ISOLATED_PROCESS) != 0) {
-            Main.say("isolated service not started: " + name.flattenToShortString());
+            Main.step("isolated service not started: " + name.flattenToShortString());
             return null;
         }
         Worker worker = mWorkers.get(name);
