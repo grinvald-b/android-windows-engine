@@ -109,6 +109,10 @@ final class Explore {
             if (mCount % 3 == 0) {
                 swipe();
             } else {
+                // Behind the last screen the app may end, and this test with it: so what was done is told before.
+                Main.OUT.println("explored so far: " + mTouched.values().stream().mapToInt(Integer::intValue).sum() + " touches, "
+                        + mTouched.size() + " things, " + mScreens.size() + " screens, nothing new here; back");
+                Main.OUT.flush();
                 Main.step("explore: back");
                 key(KeyEvent.KEYCODE_BACK);
                 Main.handler().postDelayed(this::step, PAUSE);

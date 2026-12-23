@@ -80,8 +80,11 @@ function Get-Doubt([string[]]$Pictures, [string]$Said) {
 #   $Files: pictures that must be there; $Touched: those that were taken while it was touched
 function Get-Verdict($Run, [string[]]$Files, [string[]]$Touched, [bool]$Explores, [string]$Known) {
   $missing = @($Files | Where-Object { -not (Test-Path $_) }).Count
-  # Games end their own process when "back" leaves their last screen, as System.exit does in others.
-  $left = $Run.Code -eq 137 -and $Run.Log -match 'the app ended itself' -and @($Run.Log -split "`n" | Where-Object { $_ -match 'engine: \S+ explore: ' })[-1] -match 'explore: back'
+  # Games end their own process when "back" leaves their last screen, as System.exit does in others.  That is
+  # an end like others only if they were used until then: before each "back" it is told what was done (Explore.java).
+  $acts = @($Run.Log -split "`n" | Where-Object { $_ -match 'engine: \S+ explore: ' }); $backs = @($acts -match 'explore: back').Count
+  $told = @($Run.Said -split "`n" | Where-Object { $_ -match '^explored so far: [1-9]\d* touches, [1-9]\d* things, .*; back\s*$' }).Count
+  $left = $Run.Code -eq 137 -and $Run.Log -match 'the app ended itself' -and $acts[-1] -match 'explore: back' -and $told -eq $backs
   $doubt = Get-Doubt @(@($Files) + @($Touched) | Where-Object { $_ }) $Run.Said
   $ok = ($Run.Code -eq 0 -or $left) -and -not $missing -and $Run.Said -notmatch '(?m)^FAIL ' -and $Run.Log -notmatch 'shows nothing to touch' -and
     (-not $Explores -or $left -or $Run.Said -match '(?m)^explored: ') -and $doubt -ne 'EMPTY'
@@ -100,6 +103,13 @@ $itself = @((Get-Verdict $right @() @() $true '').Ok, -not (Get-Verdict $right @
   -not (Get-Verdict ([pscustomobject]@{ Code = 0; Said = "FAIL x`n$($right.Said)"; Log = '' }) @() @() $true '').Ok,
   -not (Get-Verdict ([pscustomobject]@{ Code = 0; Said = $right.Said; Log = 'the app shows nothing to touch' }) @() @() $true '').Ok,
   -not (Get-Verdict ([pscustomobject]@{ Code = 137; Said = $right.Said; Log = 'the app ended itself' }) @() @() $true '').Ok)
+# An app that ended itself: used until then; too early, untouched, and after something else.
+$end = "engine: 1 explore: place1`nengine: 2 explore: back`nthe app ended itself"; $far = 'explored so far: 9 touches, 9 things, 2 screens, nothing new here; back'
+$itself += (Get-Verdict ([pscustomobject]@{ Code = 137; Said = $far; Log = $end }) @() @() $true '').Ok,
+  -not (Get-Verdict ([pscustomobject]@{ Code = 137; Said = ''; Log = $end }) @() @() $true '').Ok,
+  -not (Get-Verdict ([pscustomobject]@{ Code = 137; Said = $far -replace '9 touches, 9', '0 touches, 0'; Log = $end }) @() @() $true '').Ok,
+  -not (Get-Verdict ([pscustomobject]@{ Code = 137; Said = $far; Log = "$end`nengine: 3 explore: place2" }) @() @() $true '').Ok,
+  -not (Get-Verdict ([pscustomobject]@{ Code = 139; Said = $far; Log = $end }) @() @() $true '').Ok
 if ($itself -contains $false) { $bad++; "FAIL  the judgement itself: $itself" }
 foreach ($r in $results | Sort-Object App) {
   $files = @(for ($i = 1; $i -le $r.Shots; $i++) { "$Root/data/apps/$($r.App)-$i.png" })
