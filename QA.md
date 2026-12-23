@@ -135,7 +135,7 @@
 - איך נבדק:
 
 ### QA-004: קריסה חוזרת ב־Windows בתוך גשר התרגום החדש בזמן פתיחת ArmActivity
-- מצב: חדש
+- מצב: נסגר
 - חומרה: קריטי
 - גרסה: `d29f220` בענף `arm64`, הרצת `arm64.yml` מספר 51276820051.
 - סביבה: GitHub Actions, Windows Server 2025 ‏(10.0.26100), x64. כרטיס מסך, זיכרון וקנה מידה לא אומתו. בוצעה הרצה חוזרת של משימת Windows בלבד על מכונה נפרדת. נבדקו יומני שני הניסיונות ויומן הייחוס.
@@ -152,6 +152,8 @@
 - השערה: סיבת הקריסה טרם אומתה.
 
 - מעקב ב־`9635b8e`: ב[ניסיון הראשון ב־Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/51278056119/job/158399508339) התהליך יצא בקוד 0 והצילום נוצר, אך לא בוצעו החישובים בהצלחה. ב־`System.loadLibrary` הופיעה `UnsatisfiedLinkError: no error` בשורה 57 של ArmActivity. הסיכום היה 0 הצלחות ו־16 כישלונות מול [16 הצלחות ב־Linux](https://github.com/grinvald-b/android-windows-engine/actions/runs/51278056119/job/158398639791). זוהי תוצאת כשל אחרת. [הניסיון החוזר](https://github.com/grinvald-b/android-windows-engine/actions/runs/51278056119/job/158402400230) בוטל לפני קבלת תוצאה. אין די נתונים לאשר שהקריסה נפתרה.
+
+- אימות סגירה ב־`d0f0d0d`: [Windows בניסיון הראשון](https://github.com/grinvald-b/android-windows-engine/actions/runs/51279360505/job/158404433273) ו[הרצת QA חוזרת על מכונה חדשה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51279360505/job/158405259491) עברו 16 מתוך 16 בדיקות בכל ניסיון, כולל זיהוי `aarch64` ותוצאת חיבור 6912. בשניהם התקבל צילום וקוד יציאה 0. ביומן ובצילום הראשון אומת הסיכום. הקריסה לא חזרה ב־2 מתוך 2 ניסיונות. זהו אימות של APK הבדיקה בלבד. QA-005 נותר לבדיקת שילוב.
 
 **טיפול**
 - שוחזר:
