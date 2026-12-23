@@ -9,8 +9,9 @@ pkg="system-images;android-37.0;default;x86_64"
 PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
 echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules > /dev/null
 sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; sleep 1; ls -l /dev/kvm
+export ANDROID_AVD_HOME="$PWD/avd"; mkdir -p "$ANDROID_AVD_HOME"
 echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n reference -k "$pkg" > /dev/null
-avd=$(find ~/.android/avd ~/.config/.android/avd -maxdepth 2 -name config.ini 2> /dev/null | head -1)
+avd="$ANDROID_AVD_HOME/reference.avd/config.ini"
 sed -i '/^hw.lcd\|^hw.ramSize\|^disk.dataPartition/d' "$avd"
 printf 'hw.lcd.width=400\nhw.lcd.height=720\nhw.lcd.density=160\nhw.ramSize=4096\ndisk.dataPartition.size=4G\n' >> "$avd"
 emulator -avd reference -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
