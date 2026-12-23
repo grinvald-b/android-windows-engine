@@ -180,6 +180,26 @@ void Decommit(uint64_t start, uint64_t end) {
   });
 }
 
+// Whether all of it is ordinary memory that is there: then it can get new contents where it is.
+bool AllThere(uint64_t start, uint64_t end) {
+  for (uint64_t at = start; at < end;) {
+    const auto it = Find(at);
+    if (it == g_map.end() || it->second.view != 0 || it->second.section || it->second.engine) return false;
+    at = it->second.end;
+  }
+  bool all = true;
+  ForEachPart(start, end, [&](uint64_t, uint64_t, bool committed) { all &= committed; });
+  return all;
+}
+
+// Word by word (or zeros), so that who reads it meanwhile sees what was there or what comes, and nothing else.
+void Overwrite(uint64_t to, uint64_t from, uint64_t size) {
+  for (uint64_t i = 0; i < size; i += 8) {
+    const uint64_t word = from ? *reinterpret_cast<const uint64_t*>(from + i) : 0;
+    __atomic_store_n(reinterpret_cast<uint64_t*>(to + i), word, __ATOMIC_RELAXED);
+  }
+}
+
 // Back from a placeholder to an ordinary part of the zone.
 void Restore(uint64_t start, uint64_t end) {
   if (!g_alloc2(GetCurrentProcess(), Pointer(start), end - start, MEM_RESERVE | kReplace, PAGE_NOACCESS, nullptr, 0)) {
@@ -771,6 +791,9 @@ int64_t Remap(uint64_t old, uint64_t old_size, uint64_t new_size, int flags, uin
   auto it = Find(old);
   if (it == g_map.end()) return -kEFAULT;
   if (!MayReplace(old, old + old_size) || (fixed && !MayReplace(to, to + new_size))) return -kENOMEM;
+  // Linux puts the pages in the place of others in one step.  Android's linker counts on it: so it changes the table
+  // of the calls that are allowed (linker_cfi.cpp), while other threads look into it.
+  bool over = false;
   if (!fixed) {
     if (new_size <= old_size) {
       if (new_size < old_size) Remove(old + new_size, old + old_size);
@@ -790,7 +813,20 @@ int64_t Remap(uint64_t old, uint64_t old_size, uint64_t new_size, int flags, uin
     if (it->second.view != 0) return -kENOMEM;
     if (!may_move || (to & (kPage - 1)) || !ZoneOf(to, to + new_size)) return -kEINVAL;
     if (to < old + old_size && old < to + new_size) return -kEINVAL;
-    Remove(to, to + new_size);
+    over = AllThere(to, to + new_size);
+    if (!over) {
+      Remove(to, to + new_size);
+    } else {
+      NoteLost(to, to + new_size);
+      Split(to);
+      Split(to + new_size);
+      bool code = false;
+      for (it = g_map.lower_bound(to); it != g_map.end() && it->first < to + new_size; it = g_map.erase(it)) {
+        code |= (it->second.prot & kProtExec) != 0;
+      }
+      if (code) ForgetPatches(to, to + new_size);
+      SetProt(to, to + new_size, kProtRead | kProtWrite);
+    }
   }
   const uint64_t copied = std::min(old_size, new_size);
   Split(old);
@@ -802,9 +838,16 @@ int64_t Remap(uint64_t old, uint64_t old_size, uint64_t new_size, int flags, uin
   }
   for (auto& [start, m] : pieces) {
     ForEachPart(start, std::min(m.end, old + copied), [&](uint64_t a, uint64_t b, bool committed) {
-      if (!committed) return;
+      if (!committed) {
+        if (over) Overwrite(a - old + to, 0, b - a);
+        return;
+      }
       DWORD before;
       VirtualProtect(reinterpret_cast<void*>(a), b - a, PAGE_READWRITE, &before);
+      if (over) {
+        Overwrite(a - old + to, a, b - a);
+        return;
+      }
       Commit(a - old + to, b - old + to, kProtRead | kProtWrite);
       memcpy(reinterpret_cast<void*>(a - old + to), reinterpret_cast<void*>(a), b - a);
     });
@@ -818,6 +861,10 @@ int64_t Remap(uint64_t old, uint64_t old_size, uint64_t new_size, int flags, uin
     Mapping rest = pieces.back().second;
     rest.end = to + new_size;
     rest.offset = 0;
+    if (over) {
+      Overwrite(to + copied, 0, new_size - copied);
+      SetProt(to + copied, rest.end, rest.prot);
+    }
     rest.committed = CommitWritable(to + copied, rest.end, rest.prot);
     g_map[to + copied] = rest;
   }
