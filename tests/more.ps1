@@ -5,12 +5,14 @@
 # its pictures as base64 (for a log).  Lines are as in more_apps.txt; "known=<pattern>"
 # is an end that is not the engine's fault, or a gap that the README tells about.
 #   more.ps1 <android-run.exe> <Android folder> <list> <folder with APKs> <where to put pictures> [-Part 2/4] [-Limit s]
+# differ=1,2: pictures 1 and 2 must be different ones (a page was turned); same=2,4: these not.
 # -Together 1 is for a list with the same app more than once, which on a phone too is open once.
 param([string]$Exe, [string]$Root, [string]$List, [string]$Apks, [string]$Out, [string]$Part = '1/1', [int]$Limit = 150, [int]$Lines = 45, [int]$Together = 2)
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $Exe = Resolve-Path $Exe; $Root = Resolve-Path $Root
 New-Item -ItemType Directory -Force $Out, $Apks, "$Root/data/apps", "$Root/data/system" | Out-Null
 New-Item -ItemType File -Force "$Root/data/system/gl_debug" | Out-Null  # (complaints of OpenGL go to the log)
+. "$PSScriptRoot/pictures.ps1"
 $boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
 $image = if (Test-Path "$Root/data/boot/x86_64/boot.art") { '/data/boot/boot.art' } else { '/none' }  # (aot.ps1 -Make)
 $which, $of = $Part -split '/' | ForEach-Object { [int]$_ }
@@ -19,7 +21,8 @@ $mine = Get-Content $List -Encoding utf8 | Where-Object { $_.Trim() } | Where-Ob
 $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $app, $steps = $_.Trim() -split '\s+'
   $known = @($steps | Where-Object { $_ -like 'known=*' }) -replace '^known='
-  $steps = @($steps | Where-Object { $_ -notlike 'known=*' })
+  $pairs = @(@($steps) -match '^(differ|same)=')
+  $steps = @($steps | Where-Object { $_ -notmatch '^(known|differ|same)=' })
   $Root = $using:Root; $word = "/data/apps/$app.apk"
   if ($app -like 'engine.*' -or $app -like '*:*') {  # (installed before; what comes after ":" is only for the names of the pictures)
     $word = $app -replace ':.*'; $app = $app -replace ':', '-'
@@ -47,7 +50,7 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $memory = if ($ended) { 0 } else { [int]($process.PeakWorkingSet64 / 1MB) }
   if (-not $ended) { $process.Kill(); $process.WaitForExit() }
   if ($using:Together -eq 1) { Get-Process android-run -ErrorAction Ignore | Stop-Process -Force }  # (what it opened beside itself)
-  [pscustomobject]@{ App = $app; Known = "$known"; Shots = $n; Explores = [bool]($steps -like 'explore=*'); Code = if ($ended) { $process.ExitCode } else { "too long, $memory MB" }
+  [pscustomobject]@{ App = $app; Known = "$known"; Pairs = $pairs; Shots = $n; Explores = [bool]($steps -like 'explore=*'); Code = if ($ended) { $process.ExitCode } else { "too long, $memory MB" }
                      Seconds = $watch.Elapsed.TotalSeconds; Said = $stdout.Result; Log = $stderr.Result }
 }
 $bad = 0
@@ -55,9 +58,14 @@ foreach ($r in $results | Sort-Object App) {
   $files = @(for ($i = 1; $i -le $r.Shots; $i++) { "$Root/data/apps/$($r.App)-$i.png" })
   $missing = @($files | Where-Object { -not (Test-Path $_) }).Count
   $ok = $r.Code -eq 0 -and -not $missing -and $r.Said -notmatch '(?m)^FAIL ' -and (-not $r.Explores -or $r.Said -match '(?m)^explored: ') -and $r.Log -notmatch 'shows nothing to touch'
+  $wrong = @(if (-not $missing) { foreach ($pair in $r.Pairs) {
+    $what, $one, $two = $pair -split '[=,]'; $far = [Pictures]::Far($files[$one - 1], $files[$two - 1], $null)
+    "pictures $one and $two differ in $('{0:n1}' -f $far)%"
+    if (($far -gt 10) -ne ($what -eq 'differ')) { $ok = $false; 'WHICH IS WRONG' }
+  } }) -join ', '
   $known = -not $ok -and $r.Known -and $r.Log -match $r.Known
   if (-not $ok -and -not $known) { $bad++ }
-  '######## {0}: exit {1}  {2:n1} s  {3}' -f $r.App, $r.Code, $r.Seconds, $(if ($ok -and $r.Said -match '(?m)^shows an error: ') { 'PASS, BUT IT SHOWS AN ERROR' } elseif ($ok) { 'PASS' } elseif ($known) { "KNOWN, $($r.Known)" } else { "FAIL, $missing pictures missing" })
+  '######## {0}: exit {1}  {2:n1} s  {3}' -f $r.App, $r.Code, $r.Seconds, $(if ($ok -and $r.Said -match '(?m)^shows an error: ') { 'PASS, BUT IT SHOWS AN ERROR' } elseif ($ok) { 'PASS' } elseif ($known) { "KNOWN, $($r.Known)" } else { "FAIL, $missing pictures missing" }) + $(if ($wrong) { ", $wrong" })
   ($r.Said -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch 'not done' } | ForEach-Object { $_.Substring(0, [Math]::Min(300, $_.Length)) } | Select-Object -First $Lines) -join "`n"
   '==== log'
   # A crash is told at the end, and the reason before it.

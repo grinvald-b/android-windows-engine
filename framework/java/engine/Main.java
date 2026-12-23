@@ -27,8 +27,16 @@ public final class Main {
         sHandler.post(work);
     }
 
-    /** For tests.  (Some apps put something of their own in the place of System.out.) */
-    static final java.io.PrintStream OUT = System.out;
+    /** For tests and the log.  (Some apps put something of their own in the place of both, also of the files 1 and 2.) */
+    static final java.io.PrintStream OUT = own(java.io.FileDescriptor.out, System.out), ERR = own(java.io.FileDescriptor.err, System.err);
+
+    private static java.io.PrintStream own(java.io.FileDescriptor from, java.io.PrintStream otherwise) {
+        try {
+            return new java.io.PrintStream(new java.io.FileOutputStream(android.system.Os.dup(from)), true, "UTF-8");
+        } catch (Exception e) {
+            return otherwise;
+        }
+    }
 
     public static void main(String[] words) throws Throwable {
         int at = 0;
@@ -172,7 +180,7 @@ public final class Main {
     }
 
     static void step(String what) {
-        if (sVerbose) System.err.println("engine: " + System.nanoTime() / 1000000 % 1000000 + " " + what);
+        if (sVerbose) ERR.println("engine: " + System.nanoTime() / 1000000 % 1000000 + " " + what);
     }
 
     // ---------------------------------------------------------------- steps, for tests
