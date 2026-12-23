@@ -266,6 +266,7 @@ public final class ChecksActivity extends Activity {
         if (only != null) check(only, "install", this::install);  // a person must agree (tests/box.ps1)
         check(only, "service", this::service);
         check(only, "battery", this::battery);
+        check(only, "name of the process", this::processName);
         check(only, "another process", () -> Far.check(this));
         check(only, "broadcast", this::broadcast);
         check(only, "provider", this::provider);
@@ -647,6 +648,13 @@ public final class ChecksActivity extends Activity {
             must(Color.red(back.getPixel(290, 190)) > 245, "another colour: " + f);
         }
         return "ok";
+    }
+
+    private String processName() throws Exception {
+        String line = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/proc/self/cmdline")), "UTF-8").trim();
+        must(line.equals(getPackageName()), "the command line is " + line);
+        must(android.app.Application.getProcessName().equals(line), "another name: " + android.app.Application.getProcessName());
+        return line;
     }
 
     private String battery() {

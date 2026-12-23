@@ -25,7 +25,7 @@ final class Hooks {
         sMain = new Handler(android.os.Looper.getMainLooper());
         sDispatch = Native.method(DisplayEventReceiver.class, "dispatchVsync", long.class, long.class, int.class);
         // It writes over the command line of a process that the zygote started.
-        Native.replaceSome(android.os.Process.class, Map.of("setArgV0Native", "Zero",
+        Native.replaceSome(android.os.Process.class, Map.of("setArgV0Native", "setArgV0",
                 "sendSignal", "sendSignal", "sendSignalQuiet", "sendSignal"));
         OldCamera.install();
         Runtime.getRuntime().addShutdownHook(new Thread(Activities::ending));

@@ -486,6 +486,27 @@ JNIEXPORT jint JNICALL Java_engine_Native_early(JNIEnv* env, jclass c) {
 }
 
 // ---------------------------------------------------------------- an app that ends itself
+// The name of the process is written over the words that it was started with, for whoever reads its command line.
+static void setArgV0(JNIEnv* env, jclass c, jstring name) {
+  char line[1024] = "";
+  const int fd = open("/proc/self/stat", O_RDONLY | O_CLOEXEC);
+  const ssize_t n = fd < 0 ? -1 : read(fd, line, sizeof line - 1);
+  close(fd);
+  const char* at = n > 0 ? strrchr(line, ')') : 0;  // (after the 2nd of the fields)
+  for (int field = 2; at && field < 48; field++) at = strchr(at + 1, ' ');
+  unsigned long start = 0, end = 0;
+  if (!at || sscanf(at, "%lu %lu", &start, &end) != 2 || start == 0 || end <= start) {
+    LOGE("the name of the process is not set: %s", line);
+    return;
+  }
+  const char* text = (*env)->GetStringUTFChars(env, name, 0);
+  memset((void*)start, 0, end - start);
+  strlcpy((char*)start, text, end - start);
+  const size_t length = strlen(text);
+  pthread_setname_np(pthread_self(), text + (length > 15 ? length - 15 : 0));
+  (*env)->ReleaseStringUTFChars(env, name, text);
+}
+
 static void sendSignal(JNIEnv* env, jclass c, jint pid, jint number) {
   if (pid == getpid() && number == SIGKILL) {
     const jmethodID id = (*env)->GetStaticMethodID(env, g_hooks, "ending", "()V");
@@ -497,7 +518,7 @@ static void sendSignal(JNIEnv* env, jclass c, jint pid, jint number) {
 
 static const struct { const char* name; void* function; } kFunctions[] = {
 #define F(name) {#name, (void*)name}
-    F(sendSignal), F(Zero), F(One), F(FullKeyboard), F(First), F(NewId), F(Finalizer), F(layerCreate), F(layerOrder), F(layerBeside),
+    F(sendSignal), F(setArgV0), F(Zero), F(One), F(FullKeyboard), F(First), F(NewId), F(Finalizer), F(layerCreate), F(layerOrder), F(layerBeside),
     F(layerPlace), F(layerScale), F(layerMatrix), F(layerAlpha), F(layerFlags), F(layerWindowCrop), F(layerCrop),
     F(layerColor), F(layerParent), F(queueCreate), F(queueDestroy), F(queueSurface), F(queueUpdate), F(queueIsSame), F(queueChanges),
     F(queueWindow), F(startProcess), F(playerInvoke),

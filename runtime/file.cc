@@ -19,7 +19,7 @@
 
 std::string g_command_line, g_program;
 std::vector<std::string> g_environment;
-uint64_t g_stack_start;
+uint64_t g_stack_start, g_words_start, g_words_end;
 
 namespace {
 
@@ -1000,16 +1000,18 @@ bool SystemText(const std::string& path, std::string* out) {
     return true;
   }
   if (path == "/proc/self/cmdline") {
-    *out = g_command_line;
+    // A program may write over its own words, and Android does: then they are its name.
+    if (!Usable(g_words_start, g_words_end - g_words_start, kProtRead)) return false;
+    out->assign(reinterpret_cast<const char*>(g_words_start), g_words_end - g_words_start);
     return true;
   }
   if (path == "/proc/self/stat") {
-    // Field 28 is where the main stack starts.
-    char line[256];
+    // Field 28 is where the main stack starts, 48 and 49 are where the words of the program are.
+    char line[320];
     snprintf(line, sizeof line, "%d (main) R %d %d %d %d %d 0 0 0 0 0 1 1 0 0 20 0 %zu 0 1 0 0 "
-             "18446744073709551615 0 0 %llu 0 0 0 0 0 0 0 0 0 17 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n",
+             "18446744073709551615 0 0 %llu 0 0 0 0 0 0 0 0 0 17 0 0 0 0 0 0 0 0 0 %llu %llu 0 0 0\n",
              g_pid, ParentOf(g_pid), GroupOf(g_pid), SessionOf(g_pid), TerminalOf(g_pid) < 0 ? 0 : 0x8800 | TerminalOf(g_pid),
-             ForegroundOf(TerminalOf(g_pid)), ThreadIds().size(), g_stack_start);
+             ForegroundOf(TerminalOf(g_pid)), ThreadIds().size(), g_stack_start, g_words_start, g_words_end);
     *out = line;
     return true;
   }

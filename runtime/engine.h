@@ -514,7 +514,7 @@ extern std::vector<std::string> g_environment;  // that this program began with
 extern std::string g_program;                    // its path
 extern std::string g_command_line;  // for /proc/self/cmdline, with zero bytes
 extern std::string g_program;
-extern uint64_t g_stack_start;
+extern uint64_t g_stack_start, g_words_start, g_words_end;
 
 // ---------------------------------------------------------------- syscall.cc
 extern "C" void HandleSyscall(Thread* t);

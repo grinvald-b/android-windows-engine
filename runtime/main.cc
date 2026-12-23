@@ -286,7 +286,14 @@ int main() {
     return sp;
   };
   std::vector<uint64_t> argv, envp;
-  for (const std::string& s : arguments) argv.push_back(push(s.c_str(), s.size() + 1));
+  std::string words;  // one after the other, as in Linux
+  for (const std::string& s : arguments) {
+    argv.push_back(words.size());
+    words += s + '\0';
+  }
+  g_words_start = push(words.data(), words.size());
+  g_words_end = g_words_start + words.size();
+  for (uint64_t& at : argv) at += g_words_start;
   for (const std::string& s : environment) envp.push_back(push(s.c_str(), s.size() + 1));
   const uint64_t platform = push("x86_64", 7), name = push(g_program.c_str(), g_program.size() + 1);
   uint8_t random[16];
