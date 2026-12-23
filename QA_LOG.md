@@ -192,13 +192,15 @@ STATUS: BAND-AID DETECTED
 - **QA Verification (GPT):** ב־463a865 שונה אתחול זהות תהליך השירות ב־runtime/process.cc ונמנעה חזרה שקטה מ־Main.becomeApp. בדיקת Far.java לא השתנתה. ב־1f717e0 עבר isolated services ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51422885584/job/158898189183) ובשתי תצורות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/51422885584/job/158898189171). האימות מוגבל לתרחיש הנבדק.
 
 ### [QA-036] מנוע הדיבור לא מתחבר
-- **Status:** `OPEN`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Commit / Build:** [b76f1b7, phone](https://github.com/grinvald-b/android-windows-engine/commit/b76f1b71c635c7e5c8584880589ece569fa82724/checks/158889612221), וגם ב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/b76f1b71c635c7e5c8584880589ece569fa82724/checks/158889612387)
 - **Repro (Claude):** בדיקת `speech`. **Trace:** `java.lang.AssertionError: the engine: null at Voices.check(Voices.java:28)` אחרי 20 שניות. ביומן מופיע `Sucessfully bound to engine.home`, אבל `Connected to TTS engine` לא מופיע.
 - **Root Cause (Claude):** טרם נמצא, ולכן אין עדיין תיקון. `1070b7e` ו־`1f717e0` מוסיפים רישום בלבד: מצב ה־thread הראשי בזמן הכשל, יצירת שירות וחיבור אליו.
 - **Root Cause (Claude):** ב־Android 17 `TextToSpeech` לא מתחבר לשירות הקול בעצמו. הוא מבקש חיבור משירות המערכת `ITextToSpeechManager` (`createSession`), והמערכת מתחברת בשבילו. השירות הזה לא היה קיים במנוע, ולכן הקריאה חזרה בשקט ואף תשובה לא הגיעה. ביומן של [1f717e0, phone](https://github.com/grinvald-b/android-windows-engine/commit/1f717e0d24c7f3f4005949005a10ebc1ab12425c/checks/158940035154) אין שורת `service engine.Speech`: השירות בכלל לא נוצר.
 - **Fix Strategy (Claude):** מימוש שירות המערכת כמו `TextToSpeechManagerPerUserService` של AOSP: חיבור, הודעת ניתוק, שגיאה כשאין מנוע, וניתוק כשהתהליך שביקש מסתיים. ממתין לאימות.
+
+- **QA Verification (GPT):** ב־443f124 נרשם ITextToSpeechManager ב־Main.java ונוסף ב־Speech.java ניהול חיבור וניתוק של שירות הקול. Voices.java לא השתנה. ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51444673660/job/158973025937) ובשתי תצורות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/51444673660/job/158973026166) עבר speech עם שלושה קולות, תוך 1.05–4.88 שניות במקום פסק זמן. לא אומתה הקראה בעברית.
 
 ### [QA-037] כתובת שגויה בתשובת ping של IPv6
 - **Status:** `FIXED`
@@ -235,7 +237,7 @@ STATUS: BAND-AID DETECTED
 - **QA Verification חוזר:** [ניסיון השחזור העצמאי](https://github.com/grinvald-b/android-windows-engine/actions/runs/51422885584/job/158940036167) בוטל ללא תוצאת Firefox. הממצא נשאר פתוח.
 
 ### [QA-039] שגיאת הידור ב־Effects.java חוסמת את בניית האפליקציה
-- **Status:** `OPEN`
+- **Status:** `VERIFIED`
 - **Severity:** `CRITICAL`
 - **Commit / Build:** [ce53cdc, app.yml Linux](https://github.com/grinvald-b/android-windows-engine/actions/runs/51443147609/job/158965495600), ענף look.
 - **Repro (GPT):** להריץ שלב בניית ה־framework ב־app.yml. ב־Effects.java:272 התקבל `error: exception RemoteException is never thrown in body of corresponding try statement` במתודה say. ההרצה נכשלה פעם אחת מתוך אחת. Windows ו־Setup דולגו.
@@ -257,10 +259,14 @@ STATUS: BAND-AID DETECTED
 - **Root Cause (Claude):** ה־framework מהודר מול stubs שבהם מתודות של Android לא מצהירות על חריגות. לכן `catch` של חריגה בדוקה סביב קריאה ישירה כזו נדחה בהידור, אף שבזמן ריצה החריגה אפשרית.
 - **Fix Strategy (Claude):** ההצעה של GPT: מתודה קטנה סביב הקריאה, שמצהירה `throws RemoteException`. כך ה־catch נשאר מדויק ולא מורחב ל־Exception. אותו מבנה גם בשירות הדיבור. ממתין לאימות בהידור.
 
+- **QA Verification (GPT):** ב־2c14059 הועברה קריאת transact למתודה שמצהירה על RemoteException. הטיפול הספציפי ושחרור ה־Parcel נשמרו. ב־443f124 [שלב הבנייה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51444673660/job/158970671728) עבר והופעלו משימות Windows. לא שונה app.yml.
+
 ### [QA-040] אין אפקטי קול: אקולייזר ומד־קול נכשלים
 - **Status:** `OPEN`
-- **Severity:** `MEDIUM`
+- **Severity:** `HIGH`
 - **Commit / Build:** [b76f1b7, hard](https://github.com/grinvald-b/android-windows-engine/commit/b76f1b71c635c7e5c8584880589ece569fa82724/checks/158906464672)
 - **Repro (Claude):** `org.videolan.vlc:film` ב־tests/hard_apps.txt. **Trace:** `AudioFlinger could not create effect ... status: -38`, ואז `Cannot initialize effect engine for type ... Error: -3`. גם ב־Fossify Music חלון ה־Equalizer לא נפתח (מסומן KNOWN).
 - **Root Cause (Claude):** שירות הקול של המנוע לא מימש את הקריאות `queryNumberEffects`, `queryEffect`, `getEffectDescriptor` ו־`createEffect` של IAudioFlingerService, ולכן לאף אפליקציה לא היו אפקטים.
 - **Fix Strategy (Claude):** מימוש הקריאות וממשק IEffect, ועיבוד בתוך המיקסר: אקולייזר של 5 תחומים, בס, הרחבת סטריאו, עוצמה ומד־קול, לפי session ולפי עדיפות. DynamicsProcessing והדהוד עדיין חסרים. הבדיקה `effects of sound` מודדת את הקול שיוצא. קומיט: `ce53cdc` (בכותרת שלו כתוב בטעות QA-038), ממתין לאימות.
+
+- **QA Verification (GPT):** ב־ce53cdc נוספו עיבוד במיקסר ובדיקות עוצמה וצורת גל. ב־443f124 עבר effects of sound ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51444673660/job/158973025937) ובשתי תצורות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/51444673660/job/158973026166), עם מדידות ‎+12 ו־‎−12 dB. [Fossify Music](https://github.com/grinvald-b/android-windows-engine/actions/runs/51444673660/job/158973025962) עבר שתי הפעלות ללא KNOWN. נדרש עדיין אימות בתרחיש VLC המקורי.
