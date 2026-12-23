@@ -92,6 +92,7 @@ final class Workers {
 
     private static void create(Worker worker) throws RemoteException {
         worker.house = Kin.of(worker.info, worker.isolated);
+        Main.step("service " + worker.name.flattenToShortString());
         worker.house.tell(app -> app.scheduleCreateService(worker.token, worker.info,
                 CompatibilityInfo.DEFAULT_COMPATIBILITY_INFO, Activities.TOP));
     }
@@ -236,6 +237,7 @@ final class Workers {
             if (bond.token != bind || bond.published) continue;
             bond.published = true;
             bond.service = service;
+            Main.step("service " + worker.name.flattenToShortString() + (service == null ? " lets nobody bind it" : " is there for " + bond.connections.size()));
             for (Link link : bond.connections) link.connection.connected(worker.name, service, null, false);
         }
     }
