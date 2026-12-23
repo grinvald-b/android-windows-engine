@@ -149,6 +149,8 @@
 - לוג או צילום: [Windows מקורי](https://github.com/grinvald-b/android-windows-engine/actions/runs/51276820051/job/158396029106) · [Windows בדיקת QA חוזרת](https://github.com/grinvald-b/android-windows-engine/actions/runs/51276820051/job/158397487388) · [Linux](https://github.com/grinvald-b/android-windows-engine/actions/runs/51276820051/job/158394583035)
 - השערה: סיבת הקריסה טרם אומתה.
 
+- מעקב ב־`9635b8e`: ב[ניסיון הראשון ב־Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/51278056119/job/158399508339) התהליך יצא בקוד 0 והצילום נוצר, אך לא בוצעו החישובים בהצלחה. ב־`System.loadLibrary` הופיעה `UnsatisfiedLinkError: no error` בשורה 57 של ArmActivity. הסיכום היה 0 הצלחות ו־16 כישלונות מול [16 הצלחות ב־Linux](https://github.com/grinvald-b/android-windows-engine/actions/runs/51278056119/job/158398639791). זוהי תוצאת כשל אחרת. [הניסיון החוזר](https://github.com/grinvald-b/android-windows-engine/actions/runs/51278056119/job/158402400230) בוטל לפני קבלת תוצאה. אין די נתונים לאשר שהקריסה נפתרה.
+
 **טיפול**
 - שוחזר:
 - סיבה:
