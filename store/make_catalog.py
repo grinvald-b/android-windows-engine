@@ -206,12 +206,12 @@ def official():
             file.write(data)
             file.flush()
             # (One line for each certificate; a file that has changed keys has them for other versions of Android.)
-            signers = re.findall(r"(?m)^(Signer.*?) certificate SHA-256 digest: (\w+)", tool("apksigner", "verify", "--print-certs", file.name))
+            signers = re.findall(r"(?m)^(.*?):? certificate SHA-256 digest: (\w+)", tool("apksigner", "verify", "--print-certs", file.name))
             facts = tool("aapt", "dump", "badging", file.name)
         package, code, version = re.search(r"package: name='(.*?)' versionCode='(.*?)' versionName='(.*?)'", facts).groups()
         native = re.search(r"(?m)^native-code:.*", facts)
         print(package, version, code, len(data) // 1024, "KB, signed by", signers, native and native[0])
-        if package != name or app["signer"] not in [s for _, s in signers] or any(who.startswith("Signer #2") for who, _ in signers):
+        if package != name or app["signer"] not in [s for _, s in signers] or any("#2" in who for who, _ in signers):
             wrong.append(name)
             continue
         rows.append("\t".join(clean(v) for v in [{
