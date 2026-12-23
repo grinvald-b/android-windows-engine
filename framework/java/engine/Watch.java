@@ -34,7 +34,7 @@ final class Watch extends Thread {
                 Main.post(() -> mAnswered = question);
             } else if (!told && now - asked > mLate) {
                 told = true;
-                tell();
+                tell("the app does not answer");
             }
             try {
                 Thread.sleep(500);
@@ -44,8 +44,8 @@ final class Watch extends Thread {
         }
     }
 
-    private static void tell() {
-        StringBuilder all = new StringBuilder("engine: the app does not answer\n");
+    static void tell(String why) {
+        StringBuilder all = new StringBuilder("engine: " + why + "\n");
         Thread main = android.os.Looper.getMainLooper().getThread();
         add(all, main, main.getStackTrace());
         for (Map.Entry<Thread, StackTraceElement[]> one : Thread.getAllStackTraces().entrySet()) {

@@ -69,6 +69,7 @@ final class Explore {
         if (SystemClock.uptimeMillis() > mEnd) {
             System.out.println("explored: " + mCount + " touches, " + mTouched.size() + " things, " + mScreens.size() + " screens");
             sWorks = false;
+            if (mTouched.isEmpty() && Main.sVerbose) Watch.tell("the app shows nothing to touch");
             mDone.run();
             return;
         }

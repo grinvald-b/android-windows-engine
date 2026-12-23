@@ -580,13 +580,13 @@ void ShellEnds() {
 
 namespace {
 
-struct Question {
+struct CrashNote {
   std::wstring title, words;  // what happened, an empty line, and the question
   int answer;
 };
 
 DWORD WINAPI Ask(void* arg) {
-  Question* q = static_cast<Question*>(arg);
+  CrashNote* q = static_cast<CrashNote*>(arg);
   const bool hebrew = std::any_of(q->words.begin(), q->words.end(), [](wchar_t c) { return c >= 0x5D0 && c <= 0x5EA; });
   const size_t gap = q->words.find(L"\n\n");
   const std::wstring first = q->words.substr(0, gap), second = gap == std::wstring::npos ? L"" : q->words.substr(gap + 2);
@@ -628,7 +628,7 @@ void ShellCrashed() {
   ReleaseSRWLockExclusive(&g_lock);
   if (what.empty() || !g_window) return;
   ShellEnds();
-  Question question = {Wide(what[2]), Wide(what[3]), IDNO};
+  CrashNote question = {Wide(what[2]), Wide(what[3]), IDNO};
   // (In a thread of its own: this one crashed, and may have little stack left.)
   HANDLE thread = CreateThread(nullptr, 1 << 20, Ask, &question, 0, nullptr);
   if (thread == nullptr) return;

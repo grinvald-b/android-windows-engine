@@ -64,8 +64,9 @@ foreach ($r in $results | Sort-Object App) {
   $log = @($r.Log -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^[VDI][/ ]|hiddenapi|engine: \S+ explore|setting boot class path|not done|RippleDrawable|Aconfig|PackageParser: Unknown|FeatureFlagsImplExport|OverlayConfig|ServiceSingleton|registerForNotif' } |
     ForEach-Object { $_.Substring(0, [Math]::Min(260, $_.Length)) })
   ($log | Select-Object -First $Lines) -join "`n"
+  if ($r.Log -match 'shows nothing to touch') { '==== all it said'; (@($r.Log -split "`n" | Where-Object { $_ -notmatch 'hiddenapi|not done|^\s+at |explore ' }) | Select-Object -First 400) -join "`n" }
   $walk = @($r.Log -split "`n" | Where-Object { $_ -match "engine: \S+ explore" })
-  $all = $r.Log -split "`n"; $hang = [Array]::FindIndex([string[]]$all, [Predicate[string]] { $args[0] -match 'the app does not answer' })
+  $all = $r.Log -split "`n"; $hang = [Array]::FindIndex([string[]]$all, [Predicate[string]] { $args[0] -match 'the app does not answer|shows nothing to touch' })
   if ($hang -ge 0) { '==== where it stands'; ($all | Select-Object -Skip $hang -First 900) -join "`n" }
   if (-not $ok -and $walk.Count) { "==== the last touches"; ($walk | Select-Object -Last 12) -join "`n" }
   if (-not $ok -and $log.Count -gt $Lines) {
