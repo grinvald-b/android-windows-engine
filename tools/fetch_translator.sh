@@ -14,12 +14,12 @@ curl -fsSL --retry 3 -o "$tmp/t.tar.gz" "https://github.com/DigitalisX64/digital
 echo "$sha  $tmp/t.tar.gz" | sha256sum -c -
 tar -C "$tmp" -xzf "$tmp/t.tar.gz"
 from=$tmp/digitalis-prebuilts/system
-# (The programs that run ARM64 programs by themselves are not used.)
 as=(sudo); [ -w "$root" ] && [ -w "$root/system" ] && as=()
 "${as[@]}" mkdir -p "$root/system/lib64/arm64" "$root/system/bin/arm64" "$root/system/etc"
 "${as[@]}" cp "$from"/lib64/*.so "$root/system/lib64/"
 "${as[@]}" cp "$from"/lib64/arm64/*.so "$root/system/lib64/arm64/"
 "${as[@]}" cp "$from"/bin/arm64/{app_process64,linker64} "$root/system/bin/arm64/"
+"${as[@]}" cp "$from/bin/berberis_program_runner_arm64" "$root/system/bin/"
 "${as[@]}" cp "$from/etc/ld.config.arm64.txt" "$root/system/etc/"
-"${as[@]}" chmod -R a+rX "$root/system/lib64/arm64" "$root/system/bin/arm64"
+"${as[@]}" chmod -R a+rX "$root/system/bin/berberis_program_runner_arm64" "$root/system/lib64/arm64" "$root/system/bin/arm64"
 du -sh "$from"; find "$from" -name '*.so' | wc -l

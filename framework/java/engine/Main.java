@@ -27,6 +27,9 @@ public final class Main {
         sHandler.post(work);
     }
 
+    /** For tests.  (Some apps put something of their own in the place of System.out.) */
+    static final java.io.PrintStream OUT = System.out;
+
     public static void main(String[] words) throws Throwable {
         int at = 0;
         boolean window = false;

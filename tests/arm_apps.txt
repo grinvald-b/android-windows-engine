@@ -1,4 +1,4 @@
-com.artifex.mupdf.viewer.app shot explore=25
+com.artifex.mupdf.viewer.app intent=intent:///data/apps/sample.pdf#Intent;scheme=file;type=application/pdf;action=android.intent.action.VIEW;component=com.artifex.mupdf.viewer.app/com.artifex.mupdf.viewer.DocumentActivity;end shot swipe=200,600,200,150 wait=1000 shot explore=25
 org.videolan.vlc shot explore=25
 app.organicmaps shot explore=25
 net.osmand.plus shot explore=25

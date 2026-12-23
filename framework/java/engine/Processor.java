@@ -53,8 +53,9 @@ final class Processor {
         try {
             android.system.Os.setenv("ENGINE_CODE_CACHE", app.dataDir + "/code_cache", true);
             new File(app.dataDir, "code_cache").mkdirs();
-            // (what all the properties are made from; an app cannot change those itself)
-            ((java.util.Properties) Native.field(System.class, "unchangeableProps").get(null)).put("os.arch", "aarch64");
+            // An app cannot change this one, only what stands behind: the defaults.
+            ((java.util.Properties) Native.field(java.util.Properties.class, "defaults").get(System.getProperties()))
+                    .put("os.arch", "aarch64");
         } catch (Exception e) {
             System.err.println("engine: " + e);
         }

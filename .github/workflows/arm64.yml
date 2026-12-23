@@ -98,6 +98,8 @@ jobs:
           bash tools/fetch_translator.sh overlay
           sudo cp -r overlay/system/. root/system/
           bash tests/arm/build.sh more/org.example.arm.apk
+          BOTH=1 bash tests/arm/build.sh more/org.example.both.apk
+          bash tests/app/build.sh more/org.example.note.apk tests/note
           ls -la root/system/lib64/libberberis* | head -5; cat root/system/etc/ld.config.arm64.txt | head -40
       - uses: actions/upload-artifact@v7
         with: {name: overlay, path: overlay, retention-days: 1}
@@ -153,12 +155,14 @@ jobs:
           ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 4; $bad += $LASTEXITCODE
           if ($env:WHAT -eq 'test') {
             ./tests/more.ps1 @run tests/arm.txt more pictures/arm -Lines 400 -Together 1; $bad += $LASTEXITCODE
+            ./tests/together.ps1 @run more pictures/together; $bad += $LASTEXITCODE
           } else {
             $part = [int]($env:WHAT -replace '\D'); $at = 0
             Get-Content tests/arm_apps.txt | Where-Object { $at++; ($at - $part) % 4 -eq 0 } | Out-File mine.txt
             if (-not (Test-Path real)) { python tests/fetch_apps.py mine.txt real }
             New-Item -ItemType Directory -Force "$($run[1])/data/system" | Out-Null
             New-Item -ItemType File -Force "$($run[1])/data/system/arm64_first" | Out-Null
+            Copy-Item tests/arm/sample.pdf "$(New-Item -ItemType Directory -Force "$($run[1])/data/apps")/"
             ./tests/more.ps1 @run mine.txt real pictures/arm -Lines 160 -Limit 240; $bad += $LASTEXITCODE
           }
           exit [int]($bad -ne 0)

@@ -1,12 +1,14 @@
 // Copyright 2026 The android-windows-engine authors
 // SPDX-License-Identifier: Apache-2.0
 //
-// Code that is only there for ARM64.  Each function uses another part of what a
-// translator must do.
-#ifndef __aarch64__
-#error "this test is about ARM64"
-#endif
+// Code for ARM64.  Each function uses another part of what a translator must do.
+// (Built for x86-64 too, for an app that has both: that must not be translated.)
+#ifdef __aarch64__
 #include <arm_neon.h>
+constexpr char kKind[] = "ARM64 code, ";
+#else
+constexpr char kKind[] = "x86-64 code, ";
+#endif
 #include <jni.h>
 #include <math.h>
 #include <pthread.h>
@@ -39,16 +41,18 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
 }
 
 JNI(jint, add)(JNIEnv*, jclass, jint a, jint b) {
-  // An instruction that no other processor has: a + b, and then "a" back to front, twice.
-  int64_t result;
+  int64_t result = a + b;
+#ifdef __aarch64__
+  // An instruction that no other processor has: back to front, twice.
   asm("add %w0, %w1, %w2\n rbit %w0, %w0\n rbit %w0, %w0" : "=&r"(result) : "r"(a), "r"(b));
+#endif
   return static_cast<jint>(result);
 }
 
 JNI(jstring, machine)(JNIEnv* env, jclass) {
   utsname name;
   uname(&name);
-  return env->NewStringUTF((std::string("ARM64 code, ") + name.machine).c_str());
+  return env->NewStringUTF((std::string(kKind) + name.machine).c_str());
 }
 
 JNI(jlong, primes)(JNIEnv*, jclass, jint below) { return base_count_primes(below); }
@@ -84,6 +88,7 @@ JNI(void, reverse)(JNIEnv* env, jclass, jintArray array) {
 }
 
 JNI(jfloat, neon)(JNIEnv*, jclass) {
+#ifdef __aarch64__
   float a[64], b[64];
   for (int i = 0; i < 64; i++) a[i] = i, b[i] = 0.5f;
   float32x4_t sum = vdupq_n_f32(0);
@@ -91,6 +96,9 @@ JNI(jfloat, neon)(JNIEnv*, jclass) {
   uint8x16_t bytes = vdupq_n_u8(200);
   uint16x8_t wide = vaddl_u8(vget_low_u8(bytes), vget_high_u8(bytes));  // 400 in each
   return vaddvq_f32(sum) + vaddvq_u16(wide);                            // 1008 + 3200
+#else
+  return 1008 + 3200;
+#endif
 }
 
 static std::atomic<int64_t> g_count;

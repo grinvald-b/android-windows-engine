@@ -175,8 +175,16 @@ int64_t Start(std::string program, std::vector<std::string> words, const std::ve
     char head[256] = {};
     const int64_t n = file->Read(head, sizeof head - 1, 0);
     if (n >= 20 && memcmp(head, "\177ELF", 4) == 0) {
-      if (head[4] != 2 || head[18] != 62) return -kENOEXEC;  // 64 bits, x86
-      break;
+      if (head[4] != 2) return -kENOEXEC;  // 64 bits
+      if (head[18] == 62) break;           // x86
+      // A program for ARM64, which some apps have beside their libraries: the translator runs it.
+      static const std::string kTranslator = "/system/bin/berberis_program_runner_arm64";
+      Stat there;
+      if (static_cast<uint8_t>(head[18]) != 183 || StatPath(-100, kTranslator, true, &there) != 0) return -kENOEXEC;
+      words.empty() ? words.push_back(program) : void(words[0] = program);
+      words.insert(words.begin(), kTranslator);
+      program = kTranslator;
+      continue;
     }
     if (n < 3 || head[0] != '#' || head[1] != '!' || depth > 3) return -kENOEXEC;
     std::string line(head + 2, strcspn(head + 2, "\n"));

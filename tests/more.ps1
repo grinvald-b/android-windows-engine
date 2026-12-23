@@ -26,7 +26,7 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   } elseif (Test-Path "$using:Apks/$app.apk") {
     Copy-Item "$using:Apks/$app.apk" "$Root/data/apps/"
   } else {  # never a success: nobody has seen it run
-    return [pscustomobject]@{ App = $app; Known = ''; Shots = 0; Code = 'NOT TESTED'; Seconds = 0; Said = 'its APK was not downloaded'; Log = '' }
+    return [pscustomobject]@{ App = $app; Known = ''; Shots = 0; Explores = $false; Code = 'NOT TESTED'; Seconds = 0; Said = 'its APK was not downloaded'; Log = '' }
   }
   $options = @($steps | Where-Object { $_ -like 'intent=*' } | ForEach-Object { "--$_" })
   $steps = @($steps | Where-Object { $_ -notlike 'intent=*' })
@@ -47,14 +47,14 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $memory = if ($ended) { 0 } else { [int]($process.PeakWorkingSet64 / 1MB) }
   if (-not $ended) { $process.Kill(); $process.WaitForExit() }
   if ($using:Together -eq 1) { Get-Process android-run -ErrorAction Ignore | Stop-Process -Force }  # (what it opened beside itself)
-  [pscustomobject]@{ App = $app; Known = "$known"; Shots = $n; Code = if ($ended) { $process.ExitCode } else { "too long, $memory MB" }
+  [pscustomobject]@{ App = $app; Known = "$known"; Shots = $n; Explores = [bool]($steps -like 'explore=*'); Code = if ($ended) { $process.ExitCode } else { "too long, $memory MB" }
                      Seconds = $watch.Elapsed.TotalSeconds; Said = $stdout.Result; Log = $stderr.Result }
 }
 $bad = 0
 foreach ($r in $results | Sort-Object App) {
   $files = @(for ($i = 1; $i -le $r.Shots; $i++) { "$Root/data/apps/$($r.App)-$i.png" })
   $missing = @($files | Where-Object { -not (Test-Path $_) }).Count
-  $ok = $r.Code -eq 0 -and -not $missing -and $r.Said -notmatch '(?m)^FAIL ' -and $r.Log -notmatch 'shows nothing to touch'
+  $ok = $r.Code -eq 0 -and -not $missing -and $r.Said -notmatch '(?m)^FAIL ' -and (-not $r.Explores -or $r.Said -match '(?m)^explored: ') -and $r.Log -notmatch 'shows nothing to touch'
   $known = -not $ok -and $r.Known -and $r.Log -match $r.Known
   if (-not $ok -and -not $known) { $bad++ }
   '######## {0}: exit {1}  {2:n1} s  {3}' -f $r.App, $r.Code, $r.Seconds, $(if ($ok) { 'PASS' } elseif ($known) { "KNOWN, $($r.Known)" } else { "FAIL, $missing pictures missing" })
