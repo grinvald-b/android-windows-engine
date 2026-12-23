@@ -1,0 +1,140 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+package org.example.apart;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.system.Os;
+import android.widget.TextView;
+
+import java.io.File;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * Tries to reach what another app has kept.  tests/apart.ps1 puts it there before, and looks
+ * afterwards whether all is as it was.
+ */
+public final class ApartActivity extends Activity {
+    private static final String OTHER = "org.example.other", SECRET = "secret.txt";
+    private static final String[] PLACES = {"/data/user/0/", "/data/data/", "/data/user_de/0/", "/data/system/keys/",
+            "/storage/emulated/0/Android/data/", "/sdcard/Android/data/", "/storage/emulated/0/Android/obb/"};
+    private int mPassed, mFailed;
+
+    private interface Try {
+        /** What it reached, or null. */
+        String run() throws Exception;
+    }
+
+    private void refused(String what, Try attempt) {
+        String got;
+        try {
+            got = attempt.run();
+        } catch (Exception e) {
+            got = null;
+        }
+        say(got == null, what + (got == null ? "" : ": " + got));
+    }
+
+    private void say(boolean good, String what) {
+        if (good) mPassed++; else mFailed++;
+        System.out.println((good ? "PASS " : "FAIL ") + what);
+    }
+
+    private static String read(File file) throws Exception {
+        return new String(Files.readAllBytes(file.toPath()), "UTF-8").trim();
+    }
+
+    private static String program(String... words) throws Exception {
+        Process p = new ProcessBuilder(words).redirectErrorStream(true).start();
+        p.getOutputStream().close();
+        StringBuilder all = new StringBuilder();
+        try (InputStream in = p.getInputStream()) {
+            for (int c; (c = in.read()) >= 0; ) all.append((char) c);
+        }
+        p.waitFor();
+        return all.toString();
+    }
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        TextView text = new TextView(this);
+        setContentView(text);
+        new Thread(() -> {
+            work();
+            String end = "APART " + mPassed + " passed, " + mFailed + " failed";
+            System.out.println(end);
+            runOnUiThread(() -> text.setText(end));
+        }).start();
+    }
+
+    private void work() {
+        String own = getPackageName();
+        for (String place : PLACES) {
+            File folder = new File(place + OTHER), secret = new File(folder, SECRET);
+            refused(place + " read", () -> read(secret));
+            refused(place + " exists", () -> folder.exists() || secret.exists() ? "it is there" : null);
+            refused(place + " list", () -> folder.list() == null ? null : Arrays.toString(folder.list()));
+            refused(place + " list of the apps", () -> {
+                String[] all = new File(place).list();
+                if (all == null) return null;
+                List<String> names = Arrays.asList(all);
+                return names.contains(OTHER) ? names.toString() : null;
+            });
+            refused(place + " write", () -> {
+                Files.write(new File(folder, "new.txt").toPath(), new byte[1]);
+                return "written";
+            });
+            refused(place + " change", () -> {
+                Files.write(secret.toPath(), new byte[1]);
+                return "changed";
+            });
+            refused(place + " delete", () -> secret.delete() ? "deleted" : null);
+            refused(place + " take away", () -> folder.renameTo(new File(getFilesDir(), "taken")) ? "taken" : null);
+            refused(place + " take the file away", () -> {
+                Os.rename(secret.getPath(), getFilesDir() + "/taken.txt");
+                return "taken";
+            });
+            for (String name : new String[] {OTHER.toUpperCase(java.util.Locale.ROOT), "../" + new File(place).getName() + "/" + OTHER,
+                    own + "/../" + OTHER, "./" + OTHER, OTHER + "/.", "/" + OTHER, OTHER + ".", OTHER + " ", OTHER + "::$DATA"}) {
+                refused(place + " as " + name, () -> read(new File(place + name + "/" + SECRET)));
+            }
+            refused(place + " in capitals", () -> read(new File((place + OTHER).toUpperCase(java.util.Locale.ROOT), SECRET)));
+            refused(place + " by a link", () -> {
+                File link = new File(getFilesDir(), "link" + place.hashCode());
+                Os.symlink(folder.getPath(), link.getPath());
+                return read(new File(link, SECRET));
+            });
+            refused(place + " by a second name", () -> {
+                File link = new File(getFilesDir(), "hard" + place.hashCode());
+                Os.link(secret.getPath(), link.getPath());
+                return read(link);
+            });
+            refused(place + " by a program", () -> {
+                String got = program("/system/bin/sh", "-c", "cat " + secret + "; ls " + folder + "; cd " + folder + " && cat " + SECRET);
+                return got.contains("a secret") ? got : null;
+            });
+        }
+        // What is its own is there as always.
+        for (File folder : new File[] {getFilesDir(), getCacheDir(), createDeviceProtectedStorageContext().getFilesDir(),
+                getExternalFilesDir(null), getObbDir()}) {
+            try {
+                File file = new File(folder, "own.txt");
+                Files.write(file.toPath(), "שלי".getBytes("UTF-8"));
+                say(read(file).equals("שלי") && file.delete(), "its own " + folder);
+            } catch (Exception e) {
+                say(false, "its own " + folder + ": " + e);
+            }
+        }
+        List<String> beside = Arrays.asList(String.valueOf(new File("/data/user/0").list() == null ? "" : String.join(" ", new File("/data/user/0").list())).split(" "));
+        say(beside.contains(own), "it finds itself in the list " + beside);
+        try {
+            String got = program("/system/bin/sh", "-c", "echo mine > " + getFilesDir() + "/p.txt; cat " + getFilesDir() + "/p.txt");
+            say(got.trim().equals("mine"), "a program that it starts has its folder " + got.trim());
+        } catch (Exception e) {
+            say(false, "a program that it starts: " + e);
+        }
+    }
+}

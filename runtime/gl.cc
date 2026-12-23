@@ -100,7 +100,16 @@ const int64_t g_second = [] {
 // These are called with the lock, through the gate.
 EGLBoolean WINAPI MakeCurrent(EGLDisplay display, EGLSurface draw, EGLSurface read, EGLContext context) {
   const EGLBoolean done = g_make_current(display, draw, read, context);
-  if (!done) return done;
+  if (!done) {
+    static int told = 0;
+    if (told < 5) {
+      told++;
+      Log("eglMakeCurrent(%p, %p) refused", draw, context);
+      for (const auto& [thread, c] : g_current) Log("  thread %lu has %p, %p", thread, c.draw, c.context);
+      for (const Doomed& d : g_doomed) Log("  %p was destroyed", d.object);
+    }
+    return done;
+  }
   t_leaving.used = true;
   if (context) {
     g_current[GetCurrentThreadId()] = {display, draw, read, context};

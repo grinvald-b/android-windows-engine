@@ -69,7 +69,6 @@ final class Faster {
         ClassLoader loader = android.app.ActivityThread.currentApplication().getClassLoader();
         Map<String, String> all = new java.util.concurrent.ConcurrentHashMap<>();
         // (What a class loader is asked for comes to this reporter.)
-        dalvik.system.BaseDexClassLoader.Reporter old = dalvik.system.BaseDexClassLoader.getReporter();
         dalvik.system.BaseDexClassLoader.setReporter(some -> {
             for (Object path : some.keySet()) all.put((String) path, String.valueOf(some.get(path)));
         });
@@ -78,9 +77,19 @@ final class Faster {
                 ((dalvik.system.BaseDexClassLoader) loader).reportClassLoaderChain();
             }
         } finally {
-            dalvik.system.BaseDexClassLoader.setReporter(old);
+            dalvik.system.BaseDexClassLoader.setReporter(android());
         }
         return all;
+    }
+
+    /** The reporter that Android gives an app at its start. */
+    private static dalvik.system.BaseDexClassLoader.Reporter android() {
+        try {
+            return (dalvik.system.BaseDexClassLoader.Reporter)
+                    Native.method(Class.forName("android.app.DexLoadReporter"), "getInstance").invoke(null);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private static boolean needed(String path, String around) throws Exception {

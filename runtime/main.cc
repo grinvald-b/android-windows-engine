@@ -142,14 +142,15 @@ bool ReadTask(const wchar_t* name, std::string* program, std::vector<std::string
   for (size_t at = 0, end; (end = text.find('\0', at)) != std::string::npos; at = end + 1) {
     all.push_back(text.substr(at, end - at));
   }
-  if (all.size() < 5) return false;
-  const size_t count = 5 + atoi(all[4].c_str());
-  if (all.size() < count || count < 6) return false;
+  if (all.size() < 6) return false;
+  const size_t count = 6 + atoi(all[5].c_str());
+  if (all.size() < count || count < 7) return false;
+  SeeOnly(all[4]);  // (a program sees what the app that started it sees)
   *program = all[0];
   ChangeDir(all[1]);
   g_user = static_cast<uint32_t>(strtoul(all[2].c_str(), nullptr, 10));
   g_group = static_cast<uint32_t>(strtoul(all[3].c_str(), nullptr, 10));
-  arguments->assign(all.begin() + 5, all.begin() + count);
+  arguments->assign(all.begin() + 6, all.begin() + count);
   environment->assign(all.begin() + count, all.end());
   return true;
 }

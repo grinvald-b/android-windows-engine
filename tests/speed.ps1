@@ -36,7 +36,7 @@ function Open-App([string]$App, [string[]]$Steps) {
 $bad = 0; $table = @()
 function Fail([string]$Why, $Run) {
   $script:bad++; "FAIL  $Why"
-  $Run.Log -split "`n" | Where-Object { $_ -match '^engine|dex2oat|^[EF]/|odex|oat file' -and $_ -notmatch 'cutils' } | Select-Object -Last 40
+  $Run.Log -split "`n" | Where-Object { $_ -match '^engine|dex2oat|^[EF]/|odex|oat file|Exception|Error' -and $_ -notmatch 'cutils|not done' } | Select-Object -Last 40
 }
 # How far two pictures are from each other in %; one that is not there is as far as can be.
 function Get-Far([string[]]$Two, [int[]]$Except) {

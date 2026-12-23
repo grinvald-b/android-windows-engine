@@ -38,6 +38,7 @@ final class Connection {
     private int mNext = 1;
     private boolean mOnline, mWatching;
     private long mAsked = -PAUSE;
+    private java.net.InterfaceAddress mAddress;
 
     Connection() {
         sThis = this;
@@ -51,13 +52,30 @@ final class Connection {
         return sThis.getActiveNetwork();
     }
 
+    /** The address of this computer in its network, or null. */
+    static java.net.InterfaceAddress address() {
+        return sThis.online() ? sThis.mAddress : null;
+    }
+
+    private static java.net.InterfaceAddress find(InetAddress own) throws java.net.SocketException {
+        java.net.NetworkInterface network = java.net.NetworkInterface.getByInetAddress(own);
+        if (network == null) return null;
+        for (java.net.InterfaceAddress one : network.getInterfaceAddresses()) {
+            if (own.equals(one.getAddress())) return one;
+        }
+        return null;
+    }
+
     /** Whether Windows knows a way to the internet.  Nothing is sent for this. */
-    private static boolean look() {
+    private boolean look() {
         for (byte[] address : new byte[][] {{8, 8, 8, 8}, {0x20, 1, 0x48, 0x60, 0x48, 0x60, 0, 0, 0, 0, 0, 0, 0, 0, (byte) 0x88, (byte) 0x88}}) {
             try (DatagramSocket socket = new DatagramSocket()) {
                 socket.connect(InetAddress.getByAddress(address), 53);
                 InetAddress own = socket.getLocalAddress();
-                if (own != null && !own.isAnyLocalAddress() && !own.isLoopbackAddress()) return true;
+                if (own != null && !own.isAnyLocalAddress() && !own.isLoopbackAddress()) {
+                    mAddress = find(own);
+                    return true;
+                }
             } catch (Exception e) {
                 // no way there
             }
@@ -87,12 +105,15 @@ final class Connection {
         for (int ability : ABILITIES) out.addCapability(ability);
         out.setLinkDownstreamBandwidthKbps(100000);
         out.setLinkUpstreamBandwidthKbps(50000);
+        out.setTransportInfo(Wifi.info());
         return out;
     }
 
     private LinkProperties link() {
         LinkProperties out = new LinkProperties();
         out.setInterfaceName("wlan0");
+        java.net.InterfaceAddress own = address();
+        if (own != null) out.addLinkAddress(new android.net.LinkAddress(own.getAddress(), own.getNetworkPrefixLength()));
         return out;
     }
 

@@ -5,9 +5,9 @@
 // Windows does for its programs - the firewall, a filter, a VPN, the names in
 // its hosts file - happens to Android's apps too.  There is no other way out.
 //
-// Unix sockets stay inside the process.  Two of them reach something: the one
-// of Android's log, and the one where Android's C library asks for the
-// addresses of names, which Windows finds.
+// Unix sockets stay inside the process, whose parts find each other by the names
+// that they bind.  Two names reach something else: that of Android's log, and the
+// one where Android's C library asks for the addresses of names, which Windows finds.
 
 #include "engine.h"
 // (after windows.h, in its lean form)
@@ -36,7 +36,7 @@ enum {  // Linux
   kMsgPeek = 2, kMsgTrunc = 0x20, kMsgDontWait = 0x40, kMsgWaitAll = 0x100,
   kEPROTONOSUPPORT = 93, kESOCKTNOSUPPORT = 94, kENOPROTOOPT = 92, kEISCONN = 106,
   kENOTCONN = 107, kECONNREFUSED = 111, kEALREADY = 114, kEINPROGRESS = 115,
-  kECONNRESET = 104, kEDESTADDRREQ = 89, kEMSGSIZE = 90,
+  kECONNRESET = 104, kEDESTADDRREQ = 89, kEMSGSIZE = 90, kEPROTOTYPE = 91, kEADDRINUSE = 98,
 };
 
 int Error(int windows) {
@@ -867,6 +867,7 @@ struct Pieces {  // what one side wrote and the other has not read
   struct Piece {
     std::string bytes;
     Files files;
+    std::string from;
   };
   SRWLOCK lock = SRWLOCK_INIT;
   std::deque<Piece> pieces;
@@ -875,7 +876,11 @@ struct Pieces {  // what one side wrote and the other has not read
   bool ignored = false;  // nobody will read
 };
 
-class UnixSocket : public SocketFile {
+class UnixSocket;
+SRWLOCK g_names_lock = SRWLOCK_INIT;
+std::map<std::string, std::weak_ptr<UnixSocket>> g_names;  // by path, or a zero and an abstract name
+
+class UnixSocket : public SocketFile, public std::enable_shared_from_this<UnixSocket> {
  public:
   explicit UnixSocket(int type) : SocketFile(kUnix, type, 0) { path = "socket:[1]"; }
   ~UnixSocket() override { Shutdown(2); }
@@ -900,11 +905,96 @@ class UnixSocket : public SocketFile {
       names_ = true;
       return 0;
     }
-    if (g_verbose) Log("nobody is at the socket %s", name.c_str());
-    return name.empty() ? -kECONNREFUSED : -kENOENT;
+    if (type_ != kDatagram && out_) return -kEISCONN;
+    std::shared_ptr<UnixSocket> to;
+    if (int64_t e = Find(address, &to)) {
+      if (g_verbose) Log("nobody is at the socket %s", name.empty() ? address.c_str() + 3 : name.c_str());
+      return e;
+    }
+    peer_ = address;
+    if (type_ == kDatagram) {
+      out_ = to->in_;
+      many_ = true;
+      return 0;
+    }
+    auto side = std::make_shared<UnixSocket>(type_);
+    side->name_ = to->name_;
+    side->peer_ = name_;
+    side->in_ = std::make_shared<Pieces>();
+    side->out_ = std::make_shared<Pieces>();
+    {
+      Lock lock(&to->lock_);
+      if (!to->listening_ || to->closed_) return -kECONNREFUSED;
+      in_ = side->out_;
+      out_ = side->in_;
+      to->come_.push_back(side);
+    }
+    FileChanged();
+    return 0;
   }
 
-  int64_t Send(const void* data, uint64_t size, int flags, const std::string&,
+  int64_t Bind(const std::string& address) override {
+    if (!name_.empty()) return -kEINVAL;
+    std::string whole = address, key;
+    if (whole.size() == 2) {  // any name
+      static LONG next = 0;
+      char text[8];
+      snprintf(text, sizeof text, "%05lx", static_cast<unsigned long>(InterlockedIncrement(&next)) & 0xFFFFF);
+      whole += std::string(1, '\0') + text;
+    }
+    if (whole[2] == 0) {
+      key = whole.substr(2);
+    } else {  // a file shows the name to others
+      FileRef file;
+      const int64_t e = OpenPath(-100, whole.substr(2, strnlen(whole.data() + 2, whole.size() - 2)), 0302, 0666, &file);
+      if (e != 0) return e == -kEEXIST ? -kEADDRINUSE : e;
+      key = file->path;
+    }
+    Lock lock(&g_names_lock);
+    for (auto it = g_names.begin(); it != g_names.end();) it = it->second.expired() ? g_names.erase(it) : std::next(it);
+    if (key[0] == 0 && g_names.count(key)) return -kEADDRINUSE;  // (a file is new, whoever had its name before)
+    g_names[key] = weak_from_this();
+    name_ = whole;
+    if (type_ == kDatagram && !in_) in_ = std::make_shared<Pieces>();
+    return 0;
+  }
+
+  int64_t Listen(int) override {
+    if (type_ == kDatagram) return -kEOPNOTSUPP;
+    if (name_.empty() || out_) return -kEINVAL;
+    Lock lock(&lock_);
+    listening_ = true;
+    return 0;
+  }
+
+  int64_t Accept(FileRef* out, std::string* from) override {
+    if (!listening_) return type_ == kDatagram ? -kEOPNOTSUPP : -kEINVAL;
+    std::shared_ptr<UnixSocket> side;
+    const int64_t e = Wait(MayWait(0), Deadline(receive_wait_), [&]() -> int64_t {
+      Lock lock(&lock_);
+      if (closed_) return -kEINVAL;
+      if (come_.empty()) return -kEAGAIN;
+      side = come_.front();
+      come_.pop_front();
+      return 0;
+    });
+    if (e != 0) return e;
+    *from = side->peer_.empty() ? std::string("\1\0", 2) : side->peer_;
+    *out = side;
+    return 0;
+  }
+
+  int64_t Ioctl(uint64_t request, uint64_t argument) override {
+    if (request != 0x541B) return SocketFile::Ioctl(request, argument);
+    int n = 0;  // FIONREAD
+    if (in_) {
+      Lock lock(&in_->lock);
+      n = static_cast<int>(type_ == kStream ? in_->size : in_->pieces.empty() ? 0 : in_->pieces.front().bytes.size());
+    }
+    return WriteGuest(argument, n) ? 0 : -kEFAULT;
+  }
+
+  int64_t Send(const void* data, uint64_t size, int flags, const std::string& to,
                const Files& files) override {
     const char* p = static_cast<const char*>(data);
     if (log_) {
@@ -923,22 +1013,28 @@ class UnixSocket : public SocketFile {
       FileChanged();
       return size;
     }
-    if (out_ == nullptr) return -kENOTCONN;
+    std::shared_ptr<Pieces> there = out_;
+    if (type_ == kDatagram && !to.empty()) {
+      std::shared_ptr<UnixSocket> other;
+      if (int64_t e = Find(to, &other)) return e;
+      there = other->in_;
+    }
+    if (there == nullptr) return -kENOTCONN;
     const int64_t result = Wait(MayWait(flags), Deadline(send_wait_), [&]() -> int64_t {
-      Lock lock(&out_->lock);
-      if (out_->ignored || out_->ended) return -kEPIPE;
-      if (out_->size >= kMost) return -kEAGAIN;
-      out_->size += size;
-      if (size || type_ != kStream) out_->pieces.push_back({std::string(p, size), files});
+      Lock lock(&there->lock);
+      if (there->ignored || there->ended) return there == out_ && !many_ ? -kEPIPE : -kECONNREFUSED;
+      if (there->size >= kMost) return -kEAGAIN;
+      there->size += size;
+      if (size || type_ != kStream) there->pieces.push_back({std::string(p, size), files, type_ == kStream ? "" : name_});
       return size;
     });
     FileChanged();
     return result;
   }
 
-  int64_t Receive(void* data, uint64_t size, int flags, std::string*, Files* files,
+  int64_t Receive(void* data, uint64_t size, int flags, std::string* from, Files* files,
                   bool* cut) override {
-    if (in_ == nullptr) return -kENOTCONN;
+    if (in_ == nullptr) return type_ == kStream ? -kEINVAL : -kENOTCONN;
     char* p = static_cast<char*>(data);
     const int64_t result = Wait(MayWait(flags), Deadline(receive_wait_), [&]() -> int64_t {
       Lock lock(&in_->lock);
@@ -950,6 +1046,7 @@ class UnixSocket : public SocketFile {
         memcpy(p + done, it->bytes.data(), n);
         done += n;
         if (files) files->insert(files->end(), it->files.begin(), it->files.end());
+        if (from) *from = it->from;
         if (type_ != kStream && n < it->bytes.size() && cut) *cut = true;
         const bool whole = type_ != kStream || n == it->bytes.size();
         const bool more = type_ == kStream && whole && done < size && it->files.empty();
@@ -972,21 +1069,28 @@ class UnixSocket : public SocketFile {
   }
 
   int64_t Shutdown(int how) override {
+    std::deque<std::shared_ptr<UnixSocket>> gone;  // (they came and nobody took them)
+    if (listening_) {
+      Lock lock(&lock_);
+      closed_ = true;
+      gone.swap(come_);
+    }
     if (in_ && how != 1) {
       Lock lock(&in_->lock);
       in_->ignored = in_->ended = true;
     }
-    if (out_ && how != 0) {
+    if (out_ && how != 0 && !many_) {
       Lock lock(&out_->lock);
       out_->ended = true;
     }
     FileChanged();
-    return in_ || out_ ? 0 : -kENOTCONN;
+    return in_ || out_ || listening_ ? 0 : -kENOTCONN;
   }
 
   int64_t Name(bool other, std::string* out) override {
-    if (other && !in_) return -kENOTCONN;
-    out->assign("\1\0", 2);
+    if (other && !out_ && !names_ && !log_) return -kENOTCONN;
+    *out = other ? peer_ : name_;
+    if (out->empty()) out->assign("\1\0", 2);
     return 0;
   }
 
@@ -1001,6 +1105,10 @@ class UnixSocket : public SocketFile {
 
   int Poll(int events) override {
     int ready = 0;
+    if (listening_) {
+      Lock lock(&lock_);
+      return (closed_ ? kPollIn | kPollHup : come_.empty() ? 0 : kPollIn) & (events | kPollErr | kPollHup);
+    }
     if (in_) {
       Lock lock(&in_->lock);
       if (!in_->pieces.empty()) ready |= kPollIn;
@@ -1017,7 +1125,28 @@ class UnixSocket : public SocketFile {
   }
 
  private:
+  int64_t Find(const std::string& address, std::shared_ptr<UnixSocket>* out) {
+    if (address.size() < 3) return -kEINVAL;
+    std::string key = address.substr(2);
+    if (key[0] != 0) {
+      FileRef file;
+      if (int64_t e = OpenPath(-100, key.c_str(), 0, 0, &file)) return e;
+      key = file->path;
+    }
+    {
+      Lock lock(&g_names_lock);
+      auto it = g_names.find(key);
+      if (it != g_names.end()) *out = it->second.lock();
+    }
+    if (*out == nullptr) return -kECONNREFUSED;
+    return (*out)->type_ == type_ ? 0 : -kEPROTOTYPE;
+  }
+
   static constexpr size_t kMost = 212992;
+  SRWLOCK lock_ = SRWLOCK_INIT;
+  std::deque<std::shared_ptr<UnixSocket>> come_;  // who connected to this name and was not taken yet
+  std::string name_, peer_;                       // addresses, or nothing
+  bool closed_ = false, many_ = false;            // many_: others write to the same place too
   std::shared_ptr<Pieces> in_, out_;
   std::string request_;
   bool log_ = false, names_ = false;

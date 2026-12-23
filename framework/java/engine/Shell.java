@@ -48,6 +48,11 @@ final class Shell {
         }
     }
 
+    /** The same for a test, which has no window. */
+    static void name(String name) {
+        send("name", name);
+    }
+
     /** Writes to the log where each thread waits, also in native code. */
     static void threads() {
         send("threads");

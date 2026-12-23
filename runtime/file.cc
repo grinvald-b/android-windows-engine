@@ -697,6 +697,22 @@ bool ProcFd(const std::string& path, FileRef* out) {
   return true;
 }
 
+// The private folders of apps.  An app sees its own, and those of the Google services that run in
+// its process; for it the others are not there.
+std::string g_only;  // the app of this process, or nothing if it may see all
+bool Foreign(const std::string& path) {
+  if (g_only.empty()) return false;
+  for (const char* folder : {"/data/user/0/", "/data/user_de/0/", "/data/data/", "/data/system/keys/",
+                             "/storage/emulated/0/Android/data/", "/storage/emulated/0/Android/obb/"}) {
+    // (For Windows big and small letters are the same.)
+    const size_t n = strlen(folder);
+    if (path.size() <= n || _strnicmp(path.c_str(), folder, n) != 0) continue;
+    const std::string name = path.substr(n, path.find('/', n) - n);
+    return name != g_only && name != "com.google.android.gms" && name != "com.android.vending";
+  }
+  return false;
+}
+
 // The path without "..", "." and symbolic links.
 int64_t Resolve(int dir, const std::string& path, bool follow, std::string* out) {
   if (path.empty()) return -kENOENT;
@@ -753,6 +769,7 @@ int64_t Resolve(int dir, const std::string& path, bool follow, std::string* out)
     }
     done = next;
   }
+  if (Foreign(done)) return -kENOENT;
   *out = done;
   return 0;
 }
@@ -861,7 +878,7 @@ bool List(const std::string& path, std::vector<DirEntry>* out) {
   if (h == INVALID_HANDLE_VALUE) return false;
   do {
     const std::string name = Narrow(d.cFileName);
-    if (name == "." || name == "..") continue;
+    if (name == "." || name == ".." || Foreign(Join(path, name))) continue;
     out->push_back({name, static_cast<uint8_t>(
                               d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ? 4
                               : d.dwFileAttributes & kPipeMark ? 1 : 8)});
@@ -911,6 +928,15 @@ int64_t StatSpecial(uint32_t mode, Stat* s) {
 int64_t File::Ioctl(uint64_t, uint64_t) { return -kENOTTY; }
 
 const std::wstring& HostRoot() { return g_root; }
+
+const std::string& OnlyApp() { return g_only; }
+// Before the app runs, and once: afterwards nothing can widen it.
+void SeeOnly(const std::string& app) {
+  Stat s;
+  if (!g_only.empty() || app.empty()) return;
+  if (app == "engine.home" && StatPath(-100, "/system/app/engine.home", true, &s) == 0) return;  // it installs and removes apps
+  g_only = app;
+}
 
 void AddMount(const std::string& path, const std::wstring& place) {
   Lock lock(&g_mounts_lock);

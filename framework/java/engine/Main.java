@@ -87,6 +87,7 @@ public final class Main {
         Installer installer = new Installer();
         Installed app = installer.find(words[at++]);
         if (window && !named && !Shell.own(app.app.packageName, sIntent)) Runtime.getRuntime().halt(0);
+        if (!window) Shell.name(app.app.packageName);
         Packages packages = new Packages(app);
         String own = app.app.packageName;
         new Thread(() -> {
@@ -113,6 +114,7 @@ public final class Main {
         Services.add("android.app.IAlarmManager", new Broadcasts.Alarms());
         Services.add("android.app.INotificationManager", new Notices());
         Services.add("android.net.IConnectivityManager", new Connection());
+        Services.add("android.net.wifi.IWifiManager", new Wifi());
         Services.add("android.media.metrics.IMediaMetricsManager", new Media());
         Services.add("android.media.IAudioService", new Audio());
         Services.add("android.os.storage.IStorageManager", new Storage());

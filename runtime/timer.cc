@@ -1,0 +1,211 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+//
+// Timers that send a signal when they are due: timer_create, setitimer, alarm.
+// (Those that are files are in file.cc.)
+
+#include "engine.h"
+
+#include <string.h>
+
+#include <algorithm>
+#include <map>
+#include <memory>
+
+namespace {
+
+struct Notice {  // struct sigevent
+  uint64_t value;
+  int signal, how, tid, unused[11];
+};
+static_assert(sizeof(Notice) == 64);
+enum { kSignal = 0, kNothing = 1, kToThread = 4 };
+
+class SignalTimer {
+ public:
+  SignalTimer(int id, int clock, const Notice& notice, int code)
+      // (The time of one thread cannot be asked from another; that of the process is near.)
+      : id_(id), clock_(clock == 3 || clock < 0 ? 2 : clock), code_(code), notice_(notice) {
+    alarm_ = CreateThreadpoolTimer(Ring, this, nullptr);
+  }
+  ~SignalTimer() {
+    {
+      Lock lock(&lock_);
+      due_ = 0;
+    }
+    SetThreadpoolTimer(alarm_, nullptr, 0, 0);
+    WaitForThreadpoolTimerCallbacks(alarm_, TRUE);
+    CloseThreadpoolTimer(alarm_);
+  }
+  void Set(bool absolute, uint64_t every, uint64_t first) {
+    Lock lock(&lock_);
+    every_ = every;
+    due_ = first == 0 ? 0 : absolute ? first : Nanoseconds(clock_) + first;
+    missed_ = 0;
+    Arm();
+  }
+  void Get(uint64_t* every, uint64_t* left) {
+    Lock lock(&lock_);
+    const uint64_t now = Nanoseconds(clock_);
+    *every = every_;
+    *left = due_ == 0 ? 0 : due_ > now ? due_ - now : 1;
+  }
+  int Overrun() {
+    Lock lock(&lock_);
+    return reported_;
+  }
+
+ private:
+  void Arm() {
+    if (due_ == 0) {
+      SetThreadpoolTimer(alarm_, nullptr, 0, 0);
+      return;
+    }
+    const uint64_t now = Nanoseconds(clock_);
+    uint64_t left = due_ > now ? due_ - now : 0;
+    if (clock_ == 2) left = std::clamp<uint64_t>(left, 1000000, 10000000);  // it runs at a pace of its own
+    LARGE_INTEGER wait;
+    wait.QuadPart = -static_cast<int64_t>((left + 99) / 100);
+    FILETIME when = {wait.LowPart, static_cast<DWORD>(wait.HighPart)};
+    SetThreadpoolTimer(alarm_, &when, 0, 0);
+  }
+
+  // Any thread may get a signal to the process: the main one, unless it does not want it now.
+  Thread* Target() const {
+    if (notice_.how == kToThread) return FindThread(notice_.tid);
+    const uint64_t bit = 1ull << (notice_.signal - 1);
+    Thread* main = FindThread(g_pid);
+    if (main != nullptr && !(main->signal_mask & bit)) return main;
+    for (int tid : ThreadIds()) {
+      Thread* t = FindThread(tid);
+      if (t != nullptr && !(t->signal_mask & bit)) return t;
+    }
+    return main;
+  }
+
+  static void CALLBACK Ring(PTP_CALLBACK_INSTANCE, void* me, PTP_TIMER) { static_cast<SignalTimer*>(me)->Due(); }
+  void Due() {
+    Lock lock(&lock_);
+    if (due_ == 0) return;
+    const uint64_t now = Nanoseconds(clock_);
+    if (now < due_) {
+      Arm();
+      return;
+    }
+    const uint64_t times = every_ ? 1 + (now - due_) / every_ : 1;
+    due_ = every_ ? due_ + times * every_ : 0;
+    Arm();
+    if (notice_.how == kNothing) return;
+    Thread* t = Target();
+    if (t == nullptr) return;
+    if (t->pending & 1ull << (notice_.signal - 1)) {  // the last one has not come yet
+      missed_ += times;
+      return;
+    }
+    reported_ = static_cast<int>(std::min<uint64_t>(missed_ + times - 1, INT32_MAX));
+    missed_ = 0;
+    uint8_t info[128] = {};
+    memcpy(info + 8, &code_, 4);
+    if (code_ == -2) {  // SI_TIMER
+      memcpy(info + 16, &id_, 4);
+      memcpy(info + 20, &reported_, 4);
+      memcpy(info + 24, &notice_.value, 8);
+    }
+    SendSignal(t, notice_.signal, info);
+  }
+
+  const int id_, clock_, code_;
+  const Notice notice_;
+  PTP_TIMER alarm_;
+  SRWLOCK lock_ = SRWLOCK_INIT;
+  uint64_t due_ = 0, every_ = 0, missed_ = 0;
+  int reported_ = 0;
+};
+
+SRWLOCK g_lock = SRWLOCK_INIT;
+std::map<int, std::shared_ptr<SignalTimer>> g_timers;  // -1 to -3: those of setitimer
+int g_next = 0;
+
+std::shared_ptr<SignalTimer> Find(int id) {
+  Lock lock(&g_lock);
+  auto it = g_timers.find(id);
+  return it == g_timers.end() ? nullptr : it->second;
+}
+
+// The timer that every process has for one of three clocks.
+std::shared_ptr<SignalTimer> OfProcess(int which) {
+  static const int signals[] = {14, 26, 27};  // SIGALRM, SIGVTALRM, SIGPROF
+  Lock lock(&g_lock);
+  auto& t = g_timers[-1 - which];
+  if (t == nullptr) t = std::make_shared<SignalTimer>(0, which == 0 ? 1 : 2, Notice{0, signals[which], kSignal}, 0x80);
+  return t;
+}
+
+}  // namespace
+
+int64_t TimerCall(int number, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
+  constexpr uint64_t kSecond = 1000000000;
+  const int id = static_cast<int>(a);
+  uint64_t every, left;
+  switch (number) {
+    case 36:    // getitimer
+    case 38: {  // setitimer
+      if (a > 2) return -kEINVAL;
+      const auto t = OfProcess(id);
+      const uint64_t old_at = number == 36 ? b : c;
+      t->Get(&every, &left);
+      if (number == 38) {
+        uint64_t given[4] = {};
+        if (b != 0 && !ReadGuest(b, &given)) return -kEFAULT;
+        if (given[1] >= 1000000 || given[3] >= 1000000) return -kEINVAL;
+        t->Set(false, given[0] * kSecond + given[1] * 1000, given[2] * kSecond + given[3] * 1000);
+      }
+      const uint64_t old[4] = {every / kSecond, every % kSecond / 1000, left / kSecond, left % kSecond / 1000};
+      return old_at == 0 || WriteGuest(old_at, old) ? 0 : -kEFAULT;
+    }
+    case 37: {  // alarm
+      const auto t = OfProcess(0);
+      t->Get(&every, &left);
+      t->Set(false, 0, static_cast<uint32_t>(a) * kSecond);
+      return (left + kSecond - 1) / kSecond;
+    }
+    case 222: {  // timer_create
+      if (id > 11 || id == 4 || id == 5 || id == 6 || id == 10) return -kEINVAL;
+      Notice notice = {0, 14, kSignal};
+      if (b != 0 && !ReadGuest(b, &notice)) return -kEFAULT;
+      if (notice.how != kSignal && notice.how != kNothing && notice.how != kToThread) return -kEINVAL;
+      if (notice.how != kNothing && (notice.signal < 1 || notice.signal > 64)) return -kEINVAL;
+      if (notice.how == kToThread && FindThread(notice.tid) == nullptr) return -kEINVAL;
+      int made;
+      {
+        Lock lock(&g_lock);
+        made = g_next++;
+        if (b == 0) notice.value = made;
+        g_timers[made] = std::make_shared<SignalTimer>(made, id, notice, -2);
+      }
+      return WriteGuest(c, made) ? 0 : -kEFAULT;
+    }
+    case 226: {  // timer_delete
+      std::shared_ptr<SignalTimer> t;  // (it ends without the lock)
+      Lock lock(&g_lock);
+      auto it = id < 0 ? g_timers.end() : g_timers.find(id);
+      if (it == g_timers.end()) return -kEINVAL;
+      t = std::move(it->second);
+      g_timers.erase(it);
+      return 0;
+    }
+  }
+  const auto t = id < 0 ? nullptr : Find(id);
+  if (t == nullptr) return -kEINVAL;
+  if (number == 225) return t->Overrun();
+  t->Get(&every, &left);
+  const uint64_t old_at = number == 223 ? d : b;
+  if (number == 223) {  // timer_settime
+    uint64_t given[4];
+    if (!ReadGuest(c, &given)) return -kEFAULT;
+    if (given[1] >= kSecond || given[3] >= kSecond) return -kEINVAL;
+    t->Set(b & 1, given[0] * kSecond + given[1], given[2] * kSecond + given[3]);
+  }
+  const uint64_t old[4] = {every / kSecond, every % kSecond, left / kSecond, left % kSecond};
+  return old_at == 0 || WriteGuest(old_at, old) ? 0 : -kEFAULT;
+}

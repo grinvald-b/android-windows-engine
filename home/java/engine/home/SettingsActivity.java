@@ -79,6 +79,10 @@ public final class SettingsActivity extends Activity {
         String page = intent.getStringExtra(PAGE);
         mPage = page != null ? page : mApp != null ? "app"
                 : ACTIONS.getOrDefault(String.valueOf(intent.getAction()), "main");
+        // (Another app asks to remove it.  The person decides in the question that comes.)
+        if (state == null && mApp != null && intent.getBooleanExtra("engine.remove", false)) {
+            startActivity(new Intent(Intent.ACTION_DELETE, Uri.fromParts("package", mApp, null)));
+        }
     }
 
     @Override protected void onResume() {

@@ -20,6 +20,7 @@ final class Store {
     private static final File FILE = new File("/data/system/settings.txt");
     private static final Map<String, TreeMap<String, String>> sTables = new HashMap<>();
     private static long sStamp = -1;
+    private static String sNumber;
 
     private static void put(String table, String name, String value) {
         sTables.computeIfAbsent(table, t -> new TreeMap<>()).put(name, value);
@@ -34,6 +35,22 @@ final class Store {
         put("global", "device_provisioned", "1");
         put("global", "development_settings_enabled", "0");
         put("secure", "user_setup_complete", "1");
+        put("secure", "accessibility_enabled", "0");
+        put("secure", "location_mode", "0");
+        // (Apps give this name to others, as in a list of the devices of an account.)
+        for (String name : new String[] {"device_name", "default_device_name"}) put("global", name, android.os.Build.MODEL);
+        put("secure", "bluetooth_name", android.os.Build.MODEL);
+        for (String on : new String[] {"auto_time", "auto_time_zone", "wifi_on", "window_animation_scale",
+                "transition_animation_scale", "animator_duration_scale"}) put("global", on, "1");
+        for (String off : new String[] {"adb_enabled", "airplane_mode_on", "data_roaming", "mobile_data", "bluetooth_on",
+                "stay_on_while_plugged_in"}) put("global", off, "0");
+        put("system", "screen_off_timeout", "600000");
+        put("system", "screen_brightness", "255");
+        put("system", "screen_brightness_mode", "0");
+        put("system", "accelerometer_rotation", "0");
+        put("system", "user_rotation", "0");
+        put("system", "haptic_feedback_enabled", "0");
+        put("system", "sound_effects_enabled", "1");
         put("system", "time_12_24", "24");
         put("system", "font_scale", "1.0");
         if (!FILE.exists()) return;
@@ -63,7 +80,29 @@ final class Store {
         }
     }
 
+    /** Android's number for an app on this device: another one for each app, and always the same. */
+    private static String number() {
+        File file = new File("/data/system/number");
+        try {
+            if (file.length() != 32) {
+                File part = new File(file.getPath() + "." + android.os.Process.myPid());
+                byte[] made = new byte[32];
+                new java.security.SecureRandom().nextBytes(made);
+                Files.write(part.toPath(), made);
+                part.renameTo(file);
+            }
+            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+            digest.update(Files.readAllBytes(file.toPath()));
+            byte[] out = digest.digest(String.valueOf(android.app.ActivityThread.currentPackageName()).getBytes(StandardCharsets.UTF_8));
+            return String.format("%016x", java.nio.ByteBuffer.wrap(out).getLong());
+        } catch (IOException | java.security.GeneralSecurityException e) {
+            System.err.println("engine: no number: " + e);
+            return "0123456789abcdef";
+        }
+    }
+
     static synchronized String get(String table, String name) {
+        if ("android_id".equals(name) && table.equals("secure")) return sNumber != null ? sNumber : (sNumber = number());
         load();
         return sTables.getOrDefault(table, new TreeMap<>()).get(name);
     }
