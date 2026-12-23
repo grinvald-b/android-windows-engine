@@ -47,7 +47,7 @@
 
 
 ### [QA-021] ב־WebView רק שבע מתוך 14 דגימות השכבות מוצגות בירוק
-- **Status:** `OPEN`
+- **Status:** `BAND-AID DETECTED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** `c4b2273` בענף box
 
@@ -62,8 +62,11 @@
 - **Fix Commit:** `5556794` לא הספיק: בעמוד מלא נראות 13 שכבות מ־14. **זהו הניסיון הראשון שנכשל.** ההערכה שלי של גודל האריחים הייתה שגויה. ההרצה הבאה מודדת כמה שכבות נכנסות בשישה גבהים, ואין תיקון נוסף לפני התוצאה.
 
 **QA Verification (GPT):**
+STATUS: BAND-AID DETECTED
 - **Diff Check:** 5556794 הגדיל את העמוד וב־bcf0435 כיוון הפסים והדגימה הוחלף. המדידה בשישה גבהים מתבצעת רק אם הבדיקה החדשה נכשלת.
 - **Result:** ב[הרצה החוזרת](https://github.com/grinvald-b/android-windows-engine/actions/runs/51345592843/job/158637937592) שוחזרו 7 מתוך 14. ב־[9a1a407](https://github.com/grinvald-b/android-windows-engine/actions/runs/51349474276/job/158642719880) התקבלו 13 מתוך 14 וב־[bcf0435](https://github.com/grinvald-b/android-windows-engine/actions/runs/51352709701/job/158654442930) כל 14 בכיוון החדש. יש להריץ גם את הפסים האופקיים המקוריים ב־400×120 ובגובה המלא כדי להבחין בין גודל לכיוון.
+- **Diff Check נוסף:** ב־[567f21f](https://github.com/grinvald-b/android-windows-engine/blob/567f21fcd7253de10e10cca6b4750a788000032e/tests/checks/java/org/example/checks/ChecksActivity.java#L2028-L2036) שתי המדידות בגובה 120 נכנסות למחרוזת `low` בלבד. תנאי `must` בודק רק את `across` ו־`down` בגובה מלא. גם הפסים והדגימות הוזזו ל־80% המרכזיים. כך ניתן לקבל PASS אפילו אם 7 מתוך 14 דגימות בגובה המקורי לבנות. זהו פער באימות, ללא קביעה שהמנוע עצמו אשם.
+- **Result נוסף:** יש לשמר בדיקה מחייבת נפרדת בגודל 400×120 עם הפסים האופקיים המקוריים. אם זו מגבלת פלטפורמה, נדרשת השוואה להרצת ייחוס באותה גאומטריה וסיווג נפרד. [הרצת הגרסה החדשה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51357560929) טרם סיפקה תוצאות Windows בזמן הבדיקה.
 
 ---
 
