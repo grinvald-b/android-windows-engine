@@ -979,13 +979,6 @@ int64_t Resolve(int dir, const std::string& path, bool follow, std::string* out)
   return 0;
 }
 
-std::string CpuList() {
-  SYSTEM_INFO i;
-  GetSystemInfo(&i);
-  const int n = static_cast<int>(i.dwNumberOfProcessors);
-  return n == 1 ? "0\n" : "0-" + std::to_string(n - 1) + "\n";
-}
-
 std::string RandomId() {
   uint8_t b[16];
   SystemFunction036(b, sizeof b);
@@ -1087,17 +1080,11 @@ bool SystemText(const std::string& path, std::string* out) {
     *out = RandomId();
     return true;
   }
-  if (path == "/sys/devices/system/cpu/online" || path == "/sys/devices/system/cpu/possible" ||
-      path == "/sys/devices/system/cpu/present") {
-    *out = CpuList();
-    return true;
-  }
-  return false;
+  return HardwareText(path, out);
 }
 
-bool List(const std::string& path, std::vector<DirEntry>* out) {
-  out->push_back({".", 4});
-  out->push_back({"..", 4});
+// What is in a folder that only we have.
+bool ListOwn(const std::string& path, std::vector<DirEntry>* out) {
   if (path == "/proc/self/task") {
     for (int tid : ThreadsHere()) out->push_back({std::to_string(tid), 4});
     return true;
@@ -1106,6 +1093,17 @@ bool List(const std::string& path, std::vector<DirEntry>* out) {
     for (int fd : OpenFds()) out->push_back({std::to_string(fd), 10});
     return true;
   }
+  std::vector<std::string> folders, files;
+  if (!HardwareFolder(path, &folders, &files)) return false;
+  for (const std::string& one : folders) out->push_back({one, 4});
+  for (const std::string& one : files) out->push_back({one, 8});
+  return true;
+}
+
+bool List(const std::string& path, std::vector<DirEntry>* out) {
+  out->push_back({".", 4});
+  out->push_back({"..", 4});
+  if (ListOwn(path, out)) return true;
   std::vector<HostEntry> entries;
   if (!ListHost(HostPath(path), &entries)) return false;
   for (const HostEntry& e : entries) {
@@ -1383,7 +1381,8 @@ int64_t OpenPath(int dir, const std::string& name, int flags, int, FileRef* out)
     if (path.compare(0, 6, "/proc/") == 0 || path.compare(0, 5, "/sys/") == 0) {
       if (SystemText(path, &text)) {
         f = std::make_shared<MemoryFile>(text, kReg | 0444);
-      } else if ((path == "/proc/self/task" || path == "/proc/self/fd") && List(path, &entries)) {
+      } else if (ListOwn(path, &entries)) {
+        entries.insert(entries.begin(), {{".", 4}, {"..", 4}});
         f = std::make_shared<Directory>(path, entries);
       } else {
         return -kENOENT;
@@ -1481,6 +1480,8 @@ static int64_t StatResolved(int dir, const std::string& name, const std::string&
     return StatSpecial(kDirMode | 0555, out);
   }
   if (path.compare(0, 6, "/proc/") == 0 || path.compare(0, 5, "/sys/") == 0) {
+    std::vector<DirEntry> entries;
+    if (ListOwn(path, &entries)) return StatSpecial(kDirMode | 0555, out);
     return SystemText(path, &text) ? StatSpecial(kReg | 0444, out) : -kENOENT;
   }
   HANDLE h = OpenHost(HostPath(path), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,

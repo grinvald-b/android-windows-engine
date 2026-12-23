@@ -261,6 +261,7 @@ public final class ChecksActivity extends Activity {
         check(only, "shared storage", this::shared);
         check(only, "media library", this::library);
         check(only, "choreographer", this::frames);
+        check(only, "processor", this::processor);
         check(only, "threads", this::threads);
         check(only, "memory", this::memory);
         check(only, "made anew", this::madeAnew);
@@ -558,7 +559,40 @@ public final class ChecksActivity extends Activity {
         File own = getExternalFilesDir(null);
         must(own != null && (own.isDirectory() || own.mkdirs()), "no folder: " + own);
         Files.write(new File(own, "a").toPath(), new byte[9]);
-        return Environment.getExternalStorageState() + " " + own + " " + (own.getUsableSpace() >> 30) + " GB free";
+        long all = own.getTotalSpace(), free = own.getUsableSpace();
+        must(all > 0 && free > 0 && free <= all, free + " bytes free of " + all);
+        must(getFilesDir().getTotalSpace() == all, "another disk inside: " + getFilesDir().getTotalSpace());
+        // (Java looks for the disk in /proc/mounts.)
+        java.nio.file.FileStore disk = Files.getFileStore(getFilesDir().toPath());
+        must(disk.getTotalSpace() == all, "as a FileStore " + disk.getTotalSpace());
+        must(!new File("/data/no such folder").exists() && new File("/data/no such folder").getTotalSpace() == 0, "a disk of nothing");
+        return Environment.getExternalStorageState() + " " + own + " a disk of " + all + " bytes, " + (free >> 30) + " GB free";
+    }
+
+    /** What games look at to choose how much to draw. */
+    private String processor() throws Exception {
+        int count = 0;
+        String name = null, abilities = null;
+        for (String line : Files.readAllLines(new File("/proc/cpuinfo").toPath())) {
+            if (line.startsWith("processor")) count++;
+            if (line.startsWith("model name")) name = line.substring(line.indexOf(':') + 1).trim();
+            if (line.startsWith("flags")) abilities = line + " ";
+        }
+        int here = Runtime.getRuntime().availableProcessors();
+        must(count == here, count + " processors in cpuinfo, " + here + " for Java");
+        must(name != null && !name.isEmpty(), "no name");
+        for (String one : new String[] {"sse2", "ssse3", "sse4_1", "sse4_2", "popcnt"}) {  // (what every x86-64 Android has)
+            must(abilities != null && abilities.contains(" " + one + " "), one + " is not in " + abilities);
+        }
+        String[] folders = new File("/sys/devices/system/cpu").list((folder, one) -> one.matches("cpu[0-9]+"));
+        must(folders != null && folders.length == here, "folders: " + java.util.Arrays.toString(folders));
+        File most = new File("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq");
+        String speed = most.exists() ? new String(Files.readAllBytes(most.toPath())).trim() : "not told";
+        must(speed.equals("not told") || Long.parseLong(speed) > 500_000, "a speed of " + speed);
+        String sum = null, pages = new String(Files.readAllBytes(new File("/proc/self/smaps").toPath()));
+        for (String line : Files.readAllLines(new File("/proc/self/smaps_rollup").toPath())) if (line.startsWith("Rss:")) sum = line;
+        must(sum != null && pages.contains("libc.so") && pages.contains("VmFlags: rd ex"), "smaps");
+        return count + " x " + name + ", " + speed + " kHz, " + sum;
     }
 
     // ---------------------------------------------------------------- load
@@ -594,6 +628,9 @@ public final class ChecksActivity extends Activity {
                 .getProcessMemoryInfo(new int[] {android.os.Process.myPid()});
         must(all.length == 1 && all[0].getTotalPss() > 20_000 && all[0].getTotalPss() < 8_000_000,
                 all.length + " processes, " + (all.length == 0 ? 0 : all[0].getTotalPss()) + " KB");
+        android.os.Debug.MemoryInfo mine = new android.os.Debug.MemoryInfo();
+        android.os.Debug.getMemoryInfo(mine);
+        must(mine.getTotalPss() > 20_000 && mine.getTotalPss() < 8_000_000, "of its own pages " + mine.getTotalPss() + " KB");
         return (most >> 20) + " MB, " + rounds + " rounds, " + all[0].getTotalPss() + " KB in all";
     }
 

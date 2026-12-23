@@ -212,6 +212,11 @@ bool WriteGuest(uint64_t address, const T& value) {
 }
 bool ReadString(uint64_t address, std::string* out);
 
+// ---------------------------------------------------------------- system.cc
+// What a file of /proc or /sys about the processor and the memory says; what is in such a folder.
+bool HardwareText(const std::string& path, std::string* out);
+bool HardwareFolder(const std::string& path, std::vector<std::string>* folders, std::vector<std::string>* files);
+
 // ---------------------------------------------------------------- patch.cc
 // Rewrites the instructions of [code, code + size), which is still writable.
 // fs: also those that use fs, which work without it, though more slowly.
