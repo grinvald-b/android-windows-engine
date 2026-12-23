@@ -1,0 +1,77 @@
+name: translator
+# Builds the translator of ARM64 code from its sources, so that what the engine
+# ships was made here and not taken ready from others: Digitalis, which adds ARM64
+# to Berberis of the Android Open Source Project (both Apache License 2.0).
+# Everything is pinned: PREBUILTS pins the scripts, and its config/versions.json
+# pins each project of the sources and the images that the ARM64 libraries of
+# Android come from.
+on:
+  push:
+    branches: [translator]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: translator
+env:
+  PREBUILTS: 631dc9b3fae1a55bff2aa9f67bc546a09c3365fc
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: ours}
+      - name: Scripts
+        run: |
+          git init -q prebuilts; cd prebuilts
+          git fetch -q --depth 1 https://github.com/DigitalisX64/digitalis_prebuilts "$PREBUILTS"
+          git checkout -q FETCH_HEAD; [ "$(git rev-parse HEAD)" = "$PREBUILTS" ]
+      - name: Room on the disk
+        run: prebuilts/scripts/free-runner-disk.sh translator
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends binutils e2fsprogs erofs-utils jq
+      - name: Libraries of Android
+        run: |
+          cd prebuilts
+          python3 scripts/fetch_aosp_libs.py --android android17 --framework-out "$DIGITALIS_WORK/framework-libs" \
+            --guest-out "$DIGITALIS_WORK/guest-libs" --work-dir "$DIGITALIS_WORK"
+          ls -l "$DIGITALIS_WORK/guest-libs"
+      - name: Sources
+        run: cd prebuilts && python3 scripts/fetch_source.py --android android17 --top "$DIGITALIS_WORK/aosp" --jobs 8
+      - name: Our changes
+        run: |
+          cd "$DIGITALIS_WORK/aosp/frameworks/libs/binary_translation"
+          bash "$GITHUB_WORKSPACE/ours/changes.sh"
+      - name: Build
+        timeout-minutes: 290
+        run: |
+          cd prebuilts
+          scripts/build.sh "$DIGITALIS_WORK/aosp" "$DIGITALIS_WORK/framework-libs"
+          python3 scripts/package_bundle.py package \
+            --config-mk "$DIGITALIS_WORK/aosp/frameworks/libs/binary_translation/berberis_config.mk" \
+            --product-out "$DIGITALIS_WORK/aosp/out/target/product/digitalis_prebuilts" \
+            --guest-libs "$DIGITALIS_WORK/guest-libs" --out "$DIGITALIS_WORK/dist" \
+            --android android17 --date "$(date -u +%Y-%m-%d)" --username engine \
+            --sources "$DIGITALIS_WORK/aosp/.digitalis-sources.json" --license "$DIGITALIS_WORK/aosp/digitalis/LICENSE" --bt-ref ""
+          mkdir -p "$DIGITALIS_WORK/out"
+          cp "$DIGITALIS_WORK"/dist/digitalis-prebuilts-*.tar.gz "$DIGITALIS_WORK/out/translator.tar.gz"
+          cp "$DIGITALIS_WORK/dist/digitalis-prebuilts/"{MANIFEST.txt,SOURCES.json} "$DIGITALIS_WORK/out/"
+          cd "$DIGITALIS_WORK/out"; sha256sum translator.tar.gz; tar -tzf translator.tar.gz | grep 'bin/'; cat MANIFEST.txt
+      - name: Its own tests
+        run: cd prebuilts && scripts/run-host-tests.sh "$DIGITALIS_WORK/aosp" "$DIGITALIS_WORK/reports" 2>&1 | tail -60
+      - uses: actions/upload-artifact@v7
+        with: {name: translator, path: '${{ env.DIGITALIS_WORK }}/out', if-no-files-found: error, retention-days: 90}
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: logs
+          path: |
+            ${{ env.DIGITALIS_WORK }}/aosp/out/error.log
+            ${{ env.DIGITALIS_WORK }}/aosp/out/soong.log
+            ${{ env.DIGITALIS_WORK }}/aosp/out/missing-inputs.txt
+            ${{ env.DIGITALIS_WORK }}/reports/
+          if-no-files-found: ignore
+          retention-days: 3
