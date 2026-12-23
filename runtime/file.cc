@@ -1135,6 +1135,7 @@ FileRef OpenDevice(const std::string& path) {
   if (path == "/dev/engine/clipboard") return NewClipboard();
   if (path == "/dev/engine/gl") return NewGl();
   if (path == "/dev/engine/sound") return NewSound();
+  if (path == "/dev/engine/voices" || path == "/dev/engine/speech") return NewSpeech(path == "/dev/engine/voices");
   if (path.starts_with("/dev/engine/microphone-")) return NewMicrophone(path.substr(23));
   if (path.starts_with("/dev/engine/camera")) return NewCamera(path.substr(18));
   if (path == "/dev/urandom" || path == "/dev/random") {

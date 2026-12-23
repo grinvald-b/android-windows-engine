@@ -201,6 +201,7 @@ final class Packages {
         Intent wanted = intent.getSelector() == null ? intent : intent.getSelector();
         ComponentName name = wanted.getComponent();
         String only = name != null ? name.getPackageName() : wanted.getPackage();
+        if (kind == SERVICE && Speech.means(wanted)) result.add(Speech.found());
         if (only == null || only.equals(mPackage.packageName)) find(mMain, kind, wanted, name, type, flags, result);
         if (mPackage.packageName.equals(only)) return result;
         for (Installed guest : Guests.all()) {
@@ -332,7 +333,7 @@ final class Packages {
     }
 
     ServiceInfo getServiceInfo(ComponentName name, long flags, int user) {
-        return (ServiceInfo) part(SERVICE, name, flags);
+        return Speech.NAME.equals(name) ? Speech.found().serviceInfo : (ServiceInfo) part(SERVICE, name, flags);
     }
 
     ProviderInfo getProviderInfo(ComponentName name, long flags, int user) {

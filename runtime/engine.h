@@ -391,6 +391,7 @@ FileRef NewClipboard();
 FileRef NewGl();       // gl.cc: null if there is none
 FileRef NewSound();    // sound.cc: null if there is no loudspeaker
 FileRef NewMicrophone(const std::string& name);  // "16000-1": rate and channels; null if there is none
+FileRef NewSpeech(bool list);  // speech.cc: the voices of Windows, or one that speaks
 FileRef NewCamera(const std::string& name);  // camera.cc: "s" is their list, "s-there" whether there are any, "-0-640x480" the pictures of the first
 // For an app in a box, on a connection to it: what "s" and "s-there" say, and the pictures of a camera until it has enough.
 std::string CameraLines(const std::string& name);
