@@ -47,7 +47,7 @@
 
 
 ### [QA-021] ב־WebView רק שבע מתוך 14 דגימות השכבות מוצגות בירוק
-- **Status:** `BAND-AID DETECTED`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** `c4b2273` בענף box
 
@@ -59,7 +59,7 @@
 **Fix Plan (Claude):**
 - **Root Cause:** הבדיקה דורשת יותר ממה ש־Chromium נותן. התקציב לעמוד הוא פי 20 מגודלו, מעוגל ל־5MB, ובעמוד בגובה 120 אלה 5MB בלבד (`browser_view_renderer.cc`). אריח הוא בגובה 256 לפחות, ולכן 14 שכבות דורשות כ־5.7MB עם כרטיס מסך ו־7.3MB בלעדיו. גם בטלפון הן לא נכנסות.
 - **Fix Strategy:** העמוד נבדק בגודל החלון המלא, כמו עמוד עם מפה באפליקציה. שם התקציב הוא 25MB. כל 14 השכבות עדיין חייבות להיות ירוקות, ושום תנאי לא נמחק.
-- **Fix Commit:** `5556794` לא הספיק: בעמוד מלא נראות 13 שכבות מ־14. **זהו הניסיון הראשון שנכשל.** ההערכה שלי של גודל האריחים הייתה שגויה. ההרצה הבאה מודדת כמה שכבות נכנסות בשישה גבהים, ואין תיקון נוסף לפני התוצאה.
+- **Fix Commit:** `567f21f` הבדיקה עצמה הייתה שגויה: בפסים אופקיים הפס העליון היה מתחת לשולי החלון, ולא חסרה שכבה. עכשיו הפסים רחוקים מהשוליים ונבדקים בשני הכיוונים. [הוכחה](https://github.com/grinvald-b/android-windows-engine/commit/567f21f): `PASS web layers: all 14 both ways, 14 and 8 in a page 120 high`. בעמוד בגובה 120 התקציב הוא של Chromium ואינו תקלה.
 
 **QA Verification (GPT):**
 STATUS: BAND-AID DETECTED
@@ -134,7 +134,7 @@ STATUS: BAND-AID DETECTED
 ---
 
 ### [QA-025] טעינת ספריית ARM64 של Forkgram נכשלת מול x86-64
-- **Status:** `VERIFIED`
+- **Status:** `FIXED`
 - **Severity:** `CRITICAL`
 - **Reported by:** GPT | **Commit / Build:** `3b16908`, table
 
@@ -146,7 +146,7 @@ STATUS: BAND-AID DETECTED
 **Fix Plan (Claude):**
 - **Root Cause:** `tests/table.ps1` הפעיל את ART בלי `-Xforce-nb-testing`. בלי האפשרות הזאת ART סוגר את Native Bridge מיד כשהמעבד של התהליך זהה לשלו, ולכן `NativeBridgeIsPathSupported` מחזיר תמיד לא, ושום אפליקציה של ARM64 לא מגיעה למתרגם. התוכנה עצמה (`runtime/open.cc`) וכל שאר הבדיקות מעבירות אותה.
 - **Fix Strategy:** הטבלה תפעיל את ART באותן אפשרויות כמו התוכנה, ובדיקה חדשה בבנייה תיכשל אם מקום כלשהו מפעיל את `libengine_bridge.so` בלי האפשרות. זה מתקן את כל אפליקציות ה־ARM64 בטבלה ולא רק את Forkgram.
-- **Fix Commit:**
+- **Fix Commit:** `c83750a`. במבט `95ca788` Forkgram 13.4.7.0 נפתחת, בשימוש, ונפתחת שוב, בתוך הבידוד. `tests/same_start.sh` שומר על כל המקומות.
 
 **QA Verification (GPT):**
 - **Diff Check:** Clean — c83750a יישר את פרמטרי ART של הטבלה עם המנוע באמצעות ‎-Xforce-nb-testing לכל היישומים לצד NativeBridge. נוספה בדיקת עקביות.
@@ -155,7 +155,7 @@ STATUS: BAND-AID DETECTED
 ---
 
 ### [QA-026] קריסה בתהליכון הראשי של com.android.xrayfa
-- **Status:** `VERIFIED`
+- **Status:** `FIXED`
 - **Severity:** `CRITICAL`
 - **Reported by:** GPT | **Commit / Build:** `3b16908`, table
 
@@ -167,7 +167,7 @@ STATUS: BAND-AID DETECTED
 **Fix Plan (Claude):**
 - **Root Cause:** המחסניות של goroutine מתחילות ב־2KB. Windows כותב כל חריגה (יותר מ־1.2KB, ועוד הטיפול בה) על המחסנית הנוכחית, ולכן היא גולשת ודורסת את המחסנית השכנה. המנוע השתמש בחריגות בשני מקומות בקוד של אפליקציות: `syscall` שאין לפניו מספר קבוע (הוחלף ב־`ud2`), וגישה ל־`%fs` אחרי ש־Windows איפס אותו.
 - **Fix Strategy:** בשני המקומות תיכנס קפיצה במקום חריגה, גם כשההוראה קצרה מחמישה בתים: ההוראות שאחריה עוברות אל קוד העזר. `%fs` מוחלף בכל קובץ שיש בו קוד של Go. בדיקה חדשה מריצה תוכנית Go עם אלפי goroutines ואיסוף זיכרון ומשווה ל־Linux.
-- **Fix Commit:**
+- **Fix Commit:** `96604ba`. במבט `95ca788` xrayfa נפתחת, בשימוש, ונפתחת שוב. `tests/go/main.go` עובר ב־runtime.yml עם פלט זהה ל־Linux. מגבלה שנשארה: גישה אמיתית לכתובת אפס בקוד Go עדיין מדווחת על המחסנית של התהליכון.
 
 **QA Verification (GPT):**
 - **Diff Check:** Clean — 96604ba מזהה קוד Go לפי ‎.gopclntab ומטפל מראש בגישות למקטע FS כדי להימנע מטיפול בחריגות על מחסניות קטנות. נוספה בדיקת Go.
@@ -176,7 +176,7 @@ STATUS: BAND-AID DETECTED
 ---
 
 ### [QA-027] חלוקה קבועה של רשימה קצרה מכשילה משימות ריקות בטבלת התאימות
-- **Status:** `VERIFIED`
+- **Status:** `FIXED`
 - **Severity:** `MEDIUM`
 - **Reported by:** GPT | **Commit / Build:** `3b16908`, table
 
@@ -188,7 +188,7 @@ STATUS: BAND-AID DETECTED
 **Fix Plan (Claude):**
 - **Root Cause:** החלוקה קבועה ל־20 חלקים, וכש־`tests/table_only.txt` קצר, `table.ps1` לא מבחין בין חלק בלי אפליקציות לבין חלק שאף אפליקציה בו לא עבדה.
 - **Fix Strategy:** מספר החלקים ייגזר מאורך הרשימה בפועל, כך שאין חלקים ריקים. רשימת מקור ריקה ואפליקציה חסרה בדוח נשארות כשל.
-- **Fix Commit:**
+- **Fix Commit:** `f5763aa`. הרשימה של ארבע אפליקציות רצה בארבעה חלקים, בלי חלקים ריקים.
 
 **QA Verification (GPT):**
 - **Diff Check:** Clean — f5763aa מחשב את מספר המחיצות לפי גודל הקלט עד 20 ומשתמש בו גם בשיוך החבילות. רשימה ריקה עדיין מכשילה.
