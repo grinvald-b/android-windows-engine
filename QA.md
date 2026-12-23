@@ -354,6 +354,8 @@
 - לוג או צילום: [הניסיון המקורי](https://github.com/grinvald-b/android-windows-engine/actions/runs/51285133828/job/158423245249) · [בדיקה חוזרת שבוטלה ללא תוצאה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51285133828/job/158432842299)
 - השערה: הסיבה לא אומתה.
 
+- אימות חוזר: ב[גרסה c3ace7d](https://github.com/grinvald-b/android-windows-engine/actions/runs/51292332160/job/158448161817) עדיין מתקבלות תמונות ריקות בשתי ההפעלות. קודי היציאה הם 137 ו־0, כפי שנצפה גם ב־0b9d70a. אין שחזור של קוד 139 המקורי, אך ההפעלה הראשונה אינה מסתיימת בהצלחה.
+
 **טיפול**
 - שוחזר: כן, 2 מתוך 2 ביומן של `d92b42c`.
 - סיבה: טקסטורות ETC1. ההשערה אושרה: אחרי התיקון אין יותר signal 11 באף אחת משתי הפתיחות. נשארה תקלה נפרדת: המסך של המשחק שחור.
@@ -361,7 +363,7 @@
 - איך נבדק: [real4 של `0b9d70a`](https://github.com/grinvald-b/android-windows-engine/actions/runs/51290071548): הקריסה נעלמה בשתי הפתיחות, אבל התמונות שחורות והבדיקה נכשלת על כך. לכן הממצא נשאר פתוח. ב־`ab262ee` נוספה אבחנה שכותבת ליומן מה צויר, לאן, ומה צבע מרכז התמונה.
 
 ### QA-013: Ente Photos חורגת ממגבלת הזמן בשתי פתיחות
-- מצב: תוקן
+- מצב: נסגר
 - חומרה: גבוה
 - גרסה: `d92b42c`
 - סביבה: GitHub Actions, Windows x64, העדפת ARM64, משימת windows (real4). נבדקו יומנים. מפרט תצוגה וזיכרון לא אומת.
@@ -375,6 +377,8 @@
 - כמה פעמים קרה: שתי פתיחות מתוך שתיים באותה משימה.
 - לוג או צילום: [הניסיון המקורי](https://github.com/grinvald-b/android-windows-engine/actions/runs/51285133828/job/158423245249) · [בדיקה חוזרת שבוטלה ללא תוצאה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51285133828/job/158432842299)
 - השערה: הסיבה לא אומתה.
+
+- אימות חוזר: בדקתי את השינוי ב־4a6531d ב־NativeServices.java וב־ChecksActivity.java. נוספה אספקת אירועי תצוגה דרך חיבור כללי עם תזמון פריימים. בהשוואה ל־d92b42c נותרו אותה פקודת סריקה, העדפת ARM64 ומגבלות 240 ו־100 שניות ב־arm64.yml וב־more.ps1. ב[גרסה 0b9d70a](https://github.com/grinvald-b/android-windows-engine/actions/runs/51290071548/job/158440473237) שתי הפתיחות הסתיימו בקוד 0 תוך 55.8 ו־34.6 שניות וב[גרסה c3ace7d](https://github.com/grinvald-b/android-windows-engine/actions/runs/51292332160/job/158448161817) תוך 54.7 ו־33.8 שניות. נסגרה חריגת הזמן בלבד. שינוי המסך היה מזערי ולא אומתו צריכת הזיכרון או ניווט מלא.
 
 **טיפול**
 - שוחזר: כן, 2 מתוך 2 ביומן של `d92b42c`.
@@ -403,3 +407,25 @@
 - סיבה: הצילום מוקדם מדי: בפתיחה הראשונה Tux Paint עדיין טוען גופנים, והצילום נעשה כשנייה אחרי שהחלון נפתח. בנוסף הבדיקה לא ניסתה לצייר כלל.
 - תיקון: `tests/arm_apps.txt`: המתנה לסיום הטעינה, צילום משטח הציור, גרירת קו וצילום נוסף, ודרישה ששני הצילומים יהיו שונים. ההמתנה חלה גם על הפתיחה השנייה.
 - איך נבדק: עוד לא. שמירה ופתיחה חוזרת של ציור עוד לא נבדקות.
+
+### QA-015: קריסות בתהליכון CameraAvailabil בדפדפן, בבדיקת הטלפון וביישומי ARM64
+- מצב: חדש
+- חומרה: קריטי
+- גרסה: `c3ace7d` בענף arm64. שתי הרצות על אותו commit.
+- סביבה: GitHub Actions, Windows x64. נבדקו יומנים. חומרת גרפיקה, זיכרון וקנה מידה לא אומתו.
+- אפליקציה: דפדפן המנוע, בדיקות הטלפון, GraphHopper Maps ו־Aurora Store מרשימת בדיקות ARM64. גרסאות החבילות החיצוניות לא אומתו.
+- רמת הצלחה: ניווט לא אומת.
+- צעדים לשחזור:
+  1. להריץ את windows (web) ב־app.yml ולבדוק את תרחיש Wikipedia ואת סיכום תשעת האתרים.
+  2. באותה גרסה לבדוק את windows (phone), את שתי הפתיחות של com.graphhopper.maps ב־real6 ואת הפתיחה החוזרת של com.aurora.store ב־real3.
+- מה קרה: כל תשעת תרחישי האינטרנט נכשלו לעומת תשע הצלחות ב־d1c4b94 בענף apps. ב־Wikipedia נרשמה יציאה 139 ללא צילום. בתהליכון CameraAvailabil הופיע אות 11 גם בטלפון, בשתי הפתיחות של Maps ובפתיחה השנייה של Aurora. ב־0b9d70a שתי הפתיחות של Maps והפתיחה השנייה של Aurora הסתיימו בקוד 0.
+- מה היה צריך לקרות: לטעון את הדפים ולהפעיל את היישומים ללא קריסה גם כשאין מצלמה זמינה. לאמת שוב את שני מסלולי הבדיקה באותה גרסה.
+- כמה פעמים קרה: נכשלה הרצת web אחת מתוך אחת. Maps קרסה פעמיים מתוך שתיים, Aurora בפתיחה החוזרת היחידה שנבדקה בגרסה זו.
+- לוג או צילום: [דפדפן](https://github.com/grinvald-b/android-windows-engine/actions/runs/51292332275/job/158449654863) · [טלפון](https://github.com/grinvald-b/android-windows-engine/actions/runs/51292332275/job/158449654745) · [Maps](https://github.com/grinvald-b/android-windows-engine/actions/runs/51292332160/job/158448161951) · [Aurora](https://github.com/grinvald-b/android-windows-engine/actions/runs/51292332160/job/158448161999) · [דפדפן קודם](https://github.com/grinvald-b/android-windows-engine/actions/runs/51290059064/job/158440937599) · [Maps קודם](https://github.com/grinvald-b/android-windows-engine/actions/runs/51290071548/job/158440472944) · [Aurora קודם](https://github.com/grinvald-b/android-windows-engine/actions/runs/51290071548/job/158440472831)
+- השערה: ייתכן שמדובר בגורם משותף. שם התהליכון לבדו אינו מוכיח זאת.
+
+**טיפול**
+- שוחזר:
+- סיבה:
+- תיקון:
+- איך נבדק:
