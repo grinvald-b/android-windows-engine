@@ -833,7 +833,7 @@ bool List(const std::string& path, std::vector<DirEntry>* out) {
 FileRef OpenDevice(const std::string& path) {
   if (path == "/dev/null") return std::make_shared<Device>(Device::kNull);
   if (path == "/dev/zero") return std::make_shared<Device>(Device::kZero);
-  if (path == "/dev/binder") return NewBinder();
+  if (path == "/dev/binder" || path == "/dev/hwbinder") return NewBinder();
   if (path == "/dev/engine/window") return NewWindow();
   if (path == "/dev/engine/shell") return NewShell();
   if (path == "/dev/engine/clipboard") return NewClipboard();

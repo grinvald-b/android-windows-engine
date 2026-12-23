@@ -465,6 +465,18 @@ JNIEXPORT void JNICALL Java_engine_Native_letGo(JNIEnv* env, jclass c, jlong nat
   }
 }
 
+JNIEXPORT jboolean JNICALL Java_engine_Native_run(JNIEnv* env, jclass c, jstring library, jstring function) {
+  const char* l = (*env)->GetStringUTFChars(env, library, 0);
+  const char* f = (*env)->GetStringUTFChars(env, function, 0);
+  void* opened = dlopen(l, RTLD_NOW);
+  if (!opened) LOGE("%s", dlerror());
+  void (*code)(void) = opened ? dlsym(opened, f) : 0;
+  (*env)->ReleaseStringUTFChars(env, library, l);
+  (*env)->ReleaseStringUTFChars(env, function, f);
+  if (code) code();
+  return code ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT void JNICALL Java_engine_Native_serviceManager(JNIEnv* env, jclass c, jobject binder) {
   if (!g_vm) (*env)->GetJavaVM(env, &g_vm);
   void* library = dlopen("libbinder.so", RTLD_NOW);

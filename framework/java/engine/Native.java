@@ -27,6 +27,9 @@ final class Native {
 
     static native void letGo(long held);
 
+    /** Calls a function of one of Android's own libraries. */
+    static native boolean run(String library, String function);
+
     // native/sound.c
     static native long soundOpen(int file, long size, int frames, int channels, int layout, int format, int rate,
             int stream, int fixed, long offset);

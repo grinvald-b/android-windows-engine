@@ -28,7 +28,9 @@ import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
+import android.media.MediaCodec;
 import android.media.MediaCodecList;
+import android.media.MediaFormat;
 import android.media.ToneGenerator;
 import android.net.ConnectivityManager;
 import android.net.Uri;
@@ -201,6 +203,10 @@ public final class ChecksActivity extends Activity {
         check(only, "texture view", this::texture);
         check(only, "web page", this::webPage);
         check(only, "codecs", this::codecs);
+        check(only, "player", this::player);
+        check(only, "film sound", () -> film(false));
+        check(only, "film pictures", () -> film(true));
+        check(only, "cinema", this::cinema);
     }
 
     // ---------------------------------------------------------------- storage
@@ -549,6 +555,188 @@ public final class ChecksActivity extends Activity {
         int n = new MediaCodecList(MediaCodecList.ALL_CODECS).getCodecInfos().length;
         must(n > 0, "none");
         return n + " codecs";
+    }
+
+    /** A sound file of 0.6 seconds, as others make them. */
+    private File wave(int high) throws Exception {
+        int rate = 44100, n = rate * 6 / 10;
+        ByteBuffer b = ByteBuffer.allocate(44 + 2 * n).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        b.put("RIFF".getBytes()).putInt(36 + 2 * n).put("WAVEfmt ".getBytes()).putInt(16).putShort((short) 1)
+                .putShort((short) 1).putInt(rate).putInt(2 * rate).putShort((short) 2).putShort((short) 16)
+                .put("data".getBytes()).putInt(2 * n);
+        for (int i = 0; i < n; i++) b.putShort((short) (8000 * Math.sin(i * 2 * Math.PI * high / rate)));
+        File file = new File(getCacheDir(), "wave.wav");
+        Files.write(file.toPath(), b.array());
+        return file;
+    }
+
+    private static String play(android.media.MediaPlayer player) throws Exception {
+        java.util.concurrent.CountDownLatch ended = new java.util.concurrent.CountDownLatch(1);
+        String[] wrong = new String[1];
+        player.setOnCompletionListener(p -> ended.countDown());
+        player.setOnErrorListener((p, what, extra) -> {
+            wrong[0] = "error " + what + " " + extra;
+            ended.countDown();
+            return true;
+        });
+        player.prepare();
+        int length = player.getDuration();
+        player.start();
+        must(ended.await(15, java.util.concurrent.TimeUnit.SECONDS), "it does not end, at " + player.getCurrentPosition());
+        must(wrong[0] == null, wrong[0]);
+        return length + " ms";
+    }
+
+    private String player() throws Exception {
+        android.media.MediaPlayer player = new android.media.MediaPlayer();
+        try {
+            player.setDataSource(wave(330).getPath());
+            return play(player);
+        } finally {
+            player.release();
+        }
+    }
+
+    /** Runs a codec to its end: what goes in comes from "in", what comes out goes to "out". */
+    private interface Source { int next(ByteBuffer to, long[] time) throws Exception; }
+    private interface Sink { void take(ByteBuffer data, MediaCodec.BufferInfo info, MediaFormat format) throws Exception; }
+
+    private static void run(MediaCodec codec, Source in, Sink out) throws Exception {
+        codec.start();
+        MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+        boolean all = false;
+        long end = SystemClock.uptimeMillis() + 30000;
+        while (SystemClock.uptimeMillis() < end) {
+            int at = all ? -1 : codec.dequeueInputBuffer(5000);
+            if (at >= 0) {
+                long[] time = new long[1];
+                int size = in.next(codec.getInputBuffer(at), time);
+                all = size < 0;
+                codec.queueInputBuffer(at, 0, Math.max(size, 0), time[0], all ? MediaCodec.BUFFER_FLAG_END_OF_STREAM : 0);
+            }
+            int got = codec.dequeueOutputBuffer(info, 5000);
+            if (got < 0) continue;
+            if (info.size > 0) out.take(codec.getOutputBuffer(got), info, codec.getOutputFormat());
+            codec.releaseOutputBuffer(got, false);
+            if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) return;
+        }
+        throw new AssertionError("the codec does not end");
+    }
+
+    /** Makes a film with AAC sound or AVC pictures in it, as a camera does, and reads it again. */
+    private String film(boolean video) throws Exception {
+        File file = new File(getCacheDir(), video ? "film.mp4" : "sound.m4a");
+        MediaFormat f = video ? MediaFormat.createVideoFormat("video/avc", 320, 240) : MediaFormat.createAudioFormat("audio/mp4a-latm", 44100, 1);
+        f.setInteger(MediaFormat.KEY_BIT_RATE, video ? 500000 : 96000);
+        if (video) {
+            f.setInteger(MediaFormat.KEY_COLOR_FORMAT, android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar);
+            f.setInteger(MediaFormat.KEY_FRAME_RATE, 25);
+            f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
+        }
+        MediaCodec coder = MediaCodec.createEncoderByType(f.getString(MediaFormat.KEY_MIME));
+        coder.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+        android.media.MediaMuxer box = new android.media.MediaMuxer(file.getPath(), android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+        int[] track = {-1}, done = {0};
+        run(coder, (to, time) -> {
+            if (video) {
+                time[0] = done[0] * 40000L;
+                if (done[0]++ >= 25) return -1;
+                for (int i = 0; i < 320 * 240; i++) to.put((byte) (i % 320 < 160 ? 60 : 180));
+                for (int i = 0; i < 320 * 120; i++) to.put((byte) 128);
+                return 320 * 360;
+            }
+            time[0] = done[0] * 1000000L / 44100;
+            if (done[0] >= 44100) return -1;
+            int n = Math.min(1024, to.remaining() / 2);
+            to.order(java.nio.ByteOrder.nativeOrder());
+            for (int i = 0; i < n; i++) to.putShort((short) (8000 * Math.sin((done[0] + i) * 2 * Math.PI * 550 / 44100)));
+            done[0] += n;
+            return 2 * n;
+        }, (data, info, format) -> {
+            if (track[0] < 0) {
+                track[0] = box.addTrack(format);
+                box.start();
+            }
+            if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) box.writeSampleData(track[0], data, info);
+        });
+        String name = coder.getName();
+        coder.release();
+        box.stop();
+        box.release();
+        android.media.MediaExtractor from = new android.media.MediaExtractor();
+        from.setDataSource(file.getPath());
+        must(from.getTrackCount() == 1, from.getTrackCount() + " tracks");
+        MediaFormat inside = from.getTrackFormat(0);
+        from.selectTrack(0);
+        MediaCodec reader = MediaCodec.createDecoderByType(inside.getString(MediaFormat.KEY_MIME));
+        reader.configure(inside, null, null, 0);
+        int[] seen = new int[3];
+        run(reader, (to, time) -> {
+            int size = from.readSampleData(to, 0);
+            time[0] = Math.max(0, from.getSampleTime());
+            from.advance();
+            return size;
+        }, (data, info, format) -> {
+            seen[0]++;
+            if (video) {
+                int row = format.containsKey(MediaFormat.KEY_STRIDE) ? format.getInteger(MediaFormat.KEY_STRIDE) : 320;
+                int left = data.get(info.offset + 100 * row + 40) & 255, right = data.get(info.offset + 100 * row + 280) & 255;
+                if (Math.abs(left - 60) < 12 && Math.abs(right - 180) < 12) seen[1]++;
+            } else {
+                java.nio.ShortBuffer s = data.order(java.nio.ByteOrder.nativeOrder()).asShortBuffer();
+                for (int before = 0; s.hasRemaining(); ) {
+                    int now = s.get();
+                    if (before < 0 && now >= 0) seen[1]++;
+                    before = now;
+                }
+            }
+        });
+        String second = reader.getName();
+        reader.release();
+        from.release();
+        if (video) must(seen[0] == 25 && seen[1] == 25, seen[0] + " pictures, " + seen[1] + " right");
+        else must(Math.abs(seen[1] - 550) < 60, seen[1] + " waves");
+        return name + ", " + file.length() + " bytes, " + second;
+    }
+
+    /** A film in a window, as in a video app. */
+    private String cinema() throws Exception {
+        android.view.TextureView[] view = new android.view.TextureView[1];
+        SurfaceTexture[] made = new SurfaceTexture[1];
+        java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(1);
+        runOnUiThread(() -> {
+            view[0] = new TextureView(this);
+            view[0].setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+                @Override public void onSurfaceTextureAvailable(SurfaceTexture s, int w, int h) {
+                    made[0] = s;
+                    ready.countDown();
+                }
+                @Override public void onSurfaceTextureSizeChanged(SurfaceTexture s, int w, int h) {}
+                @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture s) { return true; }
+                @Override public void onSurfaceTextureUpdated(SurfaceTexture s) {}
+            });
+            addContentView(view[0], new ViewGroup.LayoutParams(320, 240));
+        });
+        must(ready.await(10, java.util.concurrent.TimeUnit.SECONDS), "no surface");
+        android.media.MediaPlayer player = new android.media.MediaPlayer();
+        try {
+            player.setSurface(new Surface(made[0]));
+            player.setDataSource(new File(getCacheDir(), "film.mp4").getPath());
+            String length = play(player);
+            Bitmap[] seen = new Bitmap[1];
+            java.util.concurrent.CountDownLatch taken = new java.util.concurrent.CountDownLatch(1);
+            runOnUiThread(() -> {
+                seen[0] = view[0].getBitmap(320, 240);
+                taken.countDown();
+            });
+            taken.await(10, java.util.concurrent.TimeUnit.SECONDS);
+            int left = Color.red(seen[0].getPixel(40, 100)), right = Color.red(seen[0].getPixel(280, 100));
+            must(right - left > 90, "the picture is " + left + " and " + right);
+            return length + ", " + player.getVideoWidth() + "x" + player.getVideoHeight() + ", " + left + " and " + right;
+        } finally {
+            player.release();
+            runOnUiThread(() -> ((ViewGroup) view[0].getParent()).removeView(view[0]));
+        }
     }
 
     // ---------------------------------------------------------------- graphics

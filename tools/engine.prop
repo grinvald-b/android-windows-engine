@@ -29,3 +29,9 @@ servicemanager.installed=false
 fw.revocable_fd=true
 debug.hwui.renderer=skiagl
 ro.hwui.use_vulkan=false
+# Sound and video files are read and decoded by Android's own software, in the app's process.
+ro.vendor.api_level=202404
+hwservicemanager.disabled=true
+media.c2.hal.selection=aidl
+media.stagefright.extractremote=false
+debug.stagefright.c2-poolmask=786432

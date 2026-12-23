@@ -9,7 +9,7 @@
 root=$1; apks=$2; out=$3; part=${4:-1/1}
 sudo mkdir -p "$root/data/apps" "$root/dev/binderfs"; sudo chmod 777 "$root/data" "$root/data/apps"; mkdir -p "$out"
 mountpoint -q "$root/dev/binderfs" || sudo mount --bind /dev/binderfs "$root/dev/binderfs"
-sudo chmod 666 /dev/binderfs/binder; sudo ln -sfn binderfs/binder "$root/dev/binder"
+sudo chmod 666 /dev/binderfs/{,hw}binder; for b in binder hwbinder; do sudo ln -sfn binderfs/$b "$root/dev/$b"; done
 boot=$(cat "$root/system/etc/boot_class_path.txt"):/system/framework/engine.jar
 sudo python3 "$(dirname "$0")/dns_on_linux.py" "$root/dev/socket/dnsproxyd" > /dev/null 2>&1 &
 sed -n "${part/\//\~}p" "${APPS:-$(dirname "$0")/apps.txt}" | while read -r app steps; do

@@ -14,13 +14,30 @@ import java.util.TreeMap;
 
 /** The services that native code finds.  They read parcels, as those of a phone do. */
 final class NativeServices extends android.os.IServiceManager.Stub {
-    private static final Map<String, Binder> sAll = new TreeMap<>(Map.of(
+    private static final Map<String, IBinder> sAll = new TreeMap<>(Map.of(
             Buffers.NAME + "/default", new Buffers(),
             "media.audio_flinger", new Sound.Player(),
             "media.audio_policy", new Sound.Policy()));
 
     static void keep() {
-        for (Binder one : sAll.values()) Native.keep(one);
+        for (IBinder one : sAll.values()) Native.keep(one);
+    }
+
+    static IBinder await(String name, long milliseconds) {
+        long end = android.os.SystemClock.uptimeMillis() + milliseconds;
+        synchronized (sAll) {
+            while (!sAll.containsKey(name)) {
+                long left = end - android.os.SystemClock.uptimeMillis();
+                if (left <= 0) return null;
+                try {
+                    sAll.wait(left);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return null;
+                }
+            }
+            return sAll.get(name);
+        }
     }
 
     private static Service wrap(IBinder binder) {
@@ -38,7 +55,9 @@ final class NativeServices extends android.os.IServiceManager.Stub {
     }
 
     @Override public IBinder checkService(String name) {
-        IBinder found = sAll.get(name);
+        IBinder found;
+        synchronized (sAll) { found = sAll.get(name); }
+        if (found == null) found = Media.find(name);
         if (found == null) Main.step("native code finds no " + name);
         return found;
     }
@@ -48,11 +67,14 @@ final class NativeServices extends android.os.IServiceManager.Stub {
     }
 
     @Override public void addService(String name, IBinder service, boolean isolated, int priority) {
-        Main.step("native code offers " + name);
+        synchronized (sAll) {
+            sAll.put(name, service);
+            sAll.notifyAll();
+        }
     }
 
     @Override public String[] listServices(int priority) {
-        return sAll.keySet().toArray(new String[0]);
+        synchronized (sAll) { return sAll.keySet().toArray(new String[0]); }
     }
 
     @Override public void registerForNotifications(String name, IServiceCallback callback) {}
@@ -61,12 +83,13 @@ final class NativeServices extends android.os.IServiceManager.Stub {
 
     /** "mapper" is a library: /vendor/lib64/hw/mapper.engine.so. */
     @Override public boolean isDeclared(String name) {
-        return sAll.containsKey(name) || name.equals("mapper/engine");
+        synchronized (sAll) { return sAll.containsKey(name) || Media.known(name) || name.equals("mapper/engine"); }
     }
 
     @Override public String[] getDeclaredInstances(String type) {
         if (type.equals("mapper")) return new String[] {"engine"};
-        return sAll.containsKey(type + "/default") ? new String[] {"default"} : new String[0];
+        if (Media.CODECS.startsWith(type + "/")) return new String[] {"software"};
+        synchronized (sAll) { return sAll.containsKey(type + "/default") ? new String[] {"default"} : new String[0]; }
     }
 
     @Override public String updatableViaApex(String name) {
