@@ -470,7 +470,7 @@ final class CameraWork implements Cameras.Open {
 
     /** Another part of the app opens a camera, which only one can have. */
     @Override public void evict() {
-        CaptureResultExtras about = new CaptureResultExtras(NONE, 0, 0, 0, NONE, 0, NONE, null, NONE, NONE, NONE, false, 0);
+        CaptureResultExtras about = about(NONE, 0, NONE, 0, NONE, NONE);
         tell(() -> mApp.onDeviceError(DISCONNECTED, about));
         disconnect();
     }
@@ -550,7 +550,7 @@ final class CameraWork implements Cameras.Open {
         System.err.println("engine: the camera stopped: " + OsConstants.errnoName(error)
                 + (error == OsConstants.EACCES ? " (Windows does not allow programs to use it)" : ""));
         int code = error == OsConstants.EACCES ? DISABLED : error == OsConstants.ENODEV ? DISCONNECTED : DEVICE;
-        CaptureResultExtras about = new CaptureResultExtras(NONE, 0, 0, 0, NONE, 0, NONE, null, NONE, NONE, NONE, false, 0);
+        CaptureResultExtras about = about(NONE, 0, NONE, 0, NONE, NONE);
         tell(() -> mApp.onDeviceError(code, about));
         synchronized (this) {
             mBroken = true;
@@ -574,7 +574,22 @@ final class CameraWork implements Cameras.Open {
     }
 
     private CaptureResultExtras about(Shot shot, long frame, int stream) {
-        return new CaptureResultExtras(shot.request, shot.index, 0, 0, frame, 1, stream, null, mDone, NONE, NONE, false, 0);
+        return about(shot.request, shot.index, frame, 1, stream, mDone);
+    }
+
+    private static final java.lang.reflect.Field READERS =
+            Native.field(CaptureResultExtras.class, "multiResConcurrentReadersStartInfo");
+    private static final Object NO_READERS = java.lang.reflect.Array.newInstance(READERS.getType().getComponentType(), 0);
+
+    /** Between processes Android reads these facts from a parcel, which always makes the list of readers; the constructor does not. */
+    private static CaptureResultExtras about(int request, int index, long frame, int parts, int stream, long done) {
+        CaptureResultExtras about = new CaptureResultExtras(request, index, 0, 0, frame, parts, stream, null, done, NONE, NONE, false, 0);
+        try {
+            READERS.set(about, NO_READERS);
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
+        return about;
     }
 
     private void take(Shot shot, long frame, List<Object[]> targets, long picture, Size mode) {
