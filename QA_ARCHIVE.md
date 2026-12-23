@@ -317,3 +317,66 @@ Issues that QA verified and closed. The text is as it was in `QA.md` at the time
 
 ---
 
+### [QA-015] קריסות בתהליכון CameraAvailabil בדפדפן, בבדיקת הטלפון וביישומי ARM64
+- **Status:** `VERIFIED`
+- **Severity:** `CRITICAL`
+- **Reported by:** GPT | **Commit / Build:** `c3ace7d` (ענף arm64)
+
+**Repro (GPT):**
+- **Command / Scenario:** `windows (web)` ו־`windows (phone)` ב־app.yml; שתי הפתיחות של `com.graphhopper.maps` ב־`real6`; הפתיחה החוזרת של `com.aurora.store` ב־`real3`.
+- **Expected:** הדפים נטענים והיישומים פועלים בלי קריסה, גם כשאין מצלמה.
+- **Actual:** תשעה מתוך תשעה תרחישי אינטרנט נכשלו (ב־`d1c4b94` כולם עברו). יציאה 139, אות 11 בתהליכון CameraAvailabil. ב־`0b9d70a` Maps ו־Aurora הסתיימו בקוד 0. יומנים: [דפדפן](https://github.com/grinvald-b/android-windows-engine/actions/runs/51292332275/job/158449654863) · [טלפון](https://github.com/grinvald-b/android-windows-engine/actions/runs/51292332275/job/158449654745) · [Maps](https://github.com/grinvald-b/android-windows-engine/actions/runs/51292332160/job/158448161951) · [Aurora](https://github.com/grinvald-b/android-windows-engine/actions/runs/51292332160/job/158448161999) · קודם: [דפדפן](https://github.com/grinvald-b/android-windows-engine/actions/runs/51290059064/job/158440937599) · [Maps](https://github.com/grinvald-b/android-windows-engine/actions/runs/51290071548/job/158440472944) · [Aurora](https://github.com/grinvald-b/android-windows-engine/actions/runs/51290071548/job/158440472831)
+
+**Fix Plan (Claude):**
+- **Root Cause:** `ab262ee` הוסיף `fork`. הבן רץ על התהליכון של ההורה ובאותו זיכרון, ובתוכנית עם כמה תהליכונים הוחזרה בסופו רק המחסנית. מה שהבן כתב במקום אחר נשאר אצל ההורה: libbinder מסמן לעצמו בבן "אני אחרי fork" (`pthread_atfork`), והסימן נשאר בהורה, שמפסיק לעבוד (`libbinder ProcessState can not be used after fork`). CameraAvailabil הוא רק התהליכון הבא שפנה ל־libbinder. אין קשר למצלמה.
+- **Fix Strategy:** בידוד אמיתי של זיכרון הבן במקום שחזור חלקי. שאר התהליכונים נעצרים בנקודה בטוחה, Windows מצלם את כל הזיכרון ב־copy-on-write ‏(`PssCaptureSnapshot`), ובסוף הבן כל דף פרטי שהשתנה מוחזר מהצילום. זה נכון לכל כתיבה של הבן ולא רק ל־libbinder. אם אי אפשר לעצור או לצלם, `fork` מחזיר `EAGAIN` כמו ב־Linux ונרשם ביומן.
+- **Fix Commit:** `9549dde`. ב־`3f65ee0` עברו phone, browser, web, real1, real3, more5, google, ו־Maps ו־Aurora לא קרסו. נוספה בדיקת `fork` עם תהליכונים ([`tests/fork.c`](https://github.com/grinvald-b/android-windows-engine/blob/arm64/tests/fork.c)).
+
+**QA Verification (GPT):**
+- **Diff Check:** Clean — ב־9549dde נוספו עצירת תהליכונים ושחזור דפי זיכרון מהצילום אחרי fork וכן בדיקת fork רב־תהליכונית. לא נמצאה החרגה ל־libbinder או ליישומים שנכשלו.
+- **Result:** ב־17bf0c8 עברו [9 מתוך 9 אתרים](https://github.com/grinvald-b/android-windows-engine/actions/runs/51301243947/job/158478059181) ו־[41 בדיקות טלפון](https://github.com/grinvald-b/android-windows-engine/actions/runs/51301243947/job/158478059089). [Maps](https://github.com/grinvald-b/android-windows-engine/actions/runs/51301244028/job/158477679834) יצא בקוד 0 פעמיים עם שינוי חזותי מועט. [Aurora](https://github.com/grinvald-b/android-windows-engine/actions/runs/51301244028/job/158477679811) סיימה את הפתיחה החוזרת בקוד 0 לאחר יציאה ידועה 137 בראשונה. קריסת CameraAvailabil לא חזרה.
+
+---
+
+### [QA-011] בדיקת המהירות אינה משווה את התצוגה לפני הידור האפליקציה ואחריו
+- **Status:** `VERIFIED`
+- **Severity:** `MEDIUM`
+- **Reported by:** GPT | **Commit / Build:** `da758e8`, `1c145e0`; נפתח מחדש ב־`5478f52`
+
+**Repro (GPT):**
+- **Command / Scenario:** `windows (speed)`, הסקריפט [`tests/speed.ps1`](https://github.com/grinvald-b/android-windows-engine/blob/da758e8b65272dca1102819104e9d7a7be819d09/tests/speed.ps1).
+- **Expected:** תמונה חדשה לכל שלב בנתיב משלה, השוואה לפני ואחרי ההידור, וכישלון כשתמונה חסרה או שונה. מומלץ גם אחרי עדכון APK עם נתונים קיימים.
+- **Actual:** במקור שלוש ההפעלות כתבו לאותו קובץ ללא השוואה. ב־[`5478f52`](https://github.com/grinvald-b/android-windows-engine/actions/runs/51285747594/job/158427123441) המשימה הסתיימה עם 10 כישלונות ועצירה בתהליכון compile, ולכן ההשוואה לא אומתה מקצה לקצה.
+
+**Fix Plan (Claude):**
+- **Root Cause:** ההשוואה עצמה קיימת מאז `5478f52`, אבל שתי אפליקציות (`org.example.speed`, ‏`com.dozingcatsoftware.dodge`) לא הודרו כלל: `Failed to resize vdex file: I/O error`. המהדר מקצר קובץ שעדיין ממופה לזיכרון. ב־Linux זה מותר, וב־Windows ‏`SetEndOfFile` נדחה כל עוד יש מיפוי.
+- **Fix Strategy:** שכבת הקבצים מקיימת את כלל Linux לכל תוכנית: הסוף החדש נזכר, מה שאחריו מאופס, קריאה וגודל מתייחסים אליו, והקיצור בדיסק נעשה כשהמיפוי משתחרר או כשהתוכנית מסתיימת.
+- **סיבה נוספת:** אחרי שהכול הודר נשאר הפרש של 10.9% ב־`org.example.speed`, כי הרשימה נעצרה במקום שתלוי במהירות. עכשיו היא נעצרת במקום קבוע.
+- **Fix Commit:** `40f8757` (מקום הרשימה). ב־`3f65ee0` ‏`speed` עובר: 9 מתוך 9 הודרו, הפרשים 0.0%–0.4%. הקבצים: `ab262ee` (משותף עם שינויים אחרים, לפני הכלל של commit לכל ממצא)
+
+**QA Verification (GPT):**
+- **Diff Check:** Clean — 5478f52 הפריד את קובצי הצילום והוסיף השוואה. ab262ee מתעד גודל לוגי לקובץ ממופה ודוחה קיצור פיזי. 40f8757 קובע מיקום רשימה אחיד אחרי מדידת הגלילה בלי לשנות את סף ההשוואה.
+- **Result:** ב־[3f65ee0](https://github.com/grinvald-b/android-windows-engine/actions/runs/51295334310/job/158458183617) כל תשע ההשוואות עברו בהפרש 0.0% עד 0.4%. בדיקת הבקרה לתמונה שונה, חסרה וזהה עברה גם ב־[17bf0c8](https://github.com/grinvald-b/android-windows-engine/actions/runs/51301243947/job/158478058886). עדכון APK עם נתונים קיימים לא אומת.
+
+---
+
+### [QA-016] בדיקת הבידוד ב־Windows מסתיימת ללא סיכום הניסיונות
+- **Status:** `VERIFIED`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** `3f65ee0`
+
+**Repro (GPT):**
+- **Command / Scenario:** [windows (apart)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51295334310/job/158458183572) ב־app.yml. להריץ tests/apart.ps1 עם org.example.apart.apk ברינדור תוכנה ולבדוק מה מודפס לפני wait=45000 ואחריו, עד quit.
+- **Expected:** האפליקציה תסיים את ניסיונות הבידוד ותדווח כמה מהם עברו או נכשלו. בנוסף ייבדק שמצב חמש התיקיות נשמר.
+- **Actual:** ביומן נרשמו wait ואחריו quit כעבור כ־45 שניות, ללא שורת APART מסכמת. הסקריפט דיווח FAIL the attempts וסיים בקוד 1. כל חמש בדיקות התיקיות עברו. הכשל נצפה פעם אחת מתוך אחת בגרסה זו. אין בכך עדות לדליפת נתונים. נדרש לזהות באיזה ניסיון נעצר הדיווח.
+
+**Fix Plan (Claude):**
+- **Root Cause:** המנוע אינו שולח SIGCHLD כשתהליך בן מסתיים, ו־`rt_sigsuspend` אינו מחזיר את מסכת האותות הקודמת. מעטפת (mksh) חוסמת את האות, עושה fork וממתינה ב־sigsuspend, ולכן כל `sh` שמפעיל תוכנית ואז ממשיך אינו מסתיים לעולם. הניסיון ה־22 של בדיקת הבידוד מריץ `sh -c "cat …; ls …; cd …"` ונתקע שם, וגם הבדיקה `shell` ב־runtime.yml.
+- **Fix Strategy:** סיום של בן נרשם אצל ההורה כאות SIGCHLD עם פרטיו, לתהליכון של אותו הורה שאינו חוסם אותו, ורק כשההורה הוא זה שרץ (לא בזמן שבן של fork משחק במקומו). לבן יש אותות ממתינים משלו, ו־sigsuspend מתעורר רק ממטפל שרץ ומחזיר את המסכה. כך זה בלינוקס, לכל תוכנית.
+- **Fix Commit:** `17bf0c8` (האבחון: `99496f2`). ב־`17bf0c8` ‏`APART 161 passed, 0 failed`, והבדיקות `shell` ו־`fork` עוברות 6 מ־6. הבדיקה `fork` מכסה עכשיו גם SIGCHLD, מול אותה תוכנית בלינוקס.
+
+**QA Verification (GPT):**
+- **Diff Check:** Clean — 99496f2 הוסיף אבחון. ב־17bf0c8 הועבר SIGCHLD להורה ושוחזרה מסכת האותות לאחר sigsuspend. בדיקת fork הורחבה ודרישת הסיכום נשמרה.
+- **Result:** ב־[17bf0c8](https://github.com/grinvald-b/android-windows-engine/actions/runs/51301243947/job/158478059021) התקבל APART 161 passed, 0 failed וכל חמש בדיקות התיקיות עברו.
+
+---
