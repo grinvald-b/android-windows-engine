@@ -185,7 +185,7 @@ public final class Main {
             android.system.Os.chmod(name, 0777);
         }
         android.system.Os.setgid(UID);
-        android.system.Os.setuid(UID);
+        if (!Native.becomeApp(UID)) throw new IllegalStateException("not the user of an app");
     }
 
     private static void setTimeZone() throws android.system.ErrnoException {

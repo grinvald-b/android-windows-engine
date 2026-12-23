@@ -375,8 +375,7 @@ void Answer(DWORD who, Packet& question, Packet* answer) {
     return;
   }
   if (what == kBinder) {
-    const int pid = question.Get<int>(), user = question.Get<int>();
-    answer->files.push_back(NewBinderFor(pid, user));
+    answer->files.push_back(NewBinderFor(question.Get<int>()));
     return;
   }
   std::shared_ptr<Export> e;
@@ -610,12 +609,11 @@ bool AskProcess(DWORD host, const Packet& question, Packet* answer) {
   return true;
 }
 
-FileRef AskForBinder(DWORD host, int pid, int user) {
+FileRef AskForBinder(DWORD host, int pid) {
   Packet question, answer;
   question.Put(kBinder);
   question.Put<uint64_t>(0);
   question.Put(pid);
-  question.Put(user);
   return AskProcess(host, question, &answer) ? answer.GetFile() : nullptr;
 }
 

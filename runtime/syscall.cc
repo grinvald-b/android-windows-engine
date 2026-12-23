@@ -43,7 +43,8 @@ uint64_t Nanoseconds(int clock) {
   return n / frequency * 1000000000 + n % frequency * 1000000000 / frequency;
 }
 
-uint32_t g_user = 0, g_group = 0;
+uint32_t g_user = 0, g_saved_user = 0, g_group = 0;
+uint32_t ActsAs(const Thread* t) { return t->acts_as ? t->acts_as - 1 : g_user; }
 
 namespace {
 
@@ -212,6 +213,20 @@ int64_t RLimit(int resource, uint64_t old) {
 int64_t Uname(uint64_t out) {
   char u[6][65] = {"Linux", "localhost", "6.12.0-android", "#1 SMP", "x86_64", "(none)"};
   return WriteGuest(out, u) ? 0 : -kEFAULT;
+}
+
+// The three users of a thread; -1: as before.  The effective one is its own, as in Linux.  The others count for the
+// whole program here: Android sets them once, when it is a single thread.
+int64_t SetUser(Thread* t, int real, int effective, int saved) {
+  for (int one : {real, effective, saved}) {
+    const uint32_t user = static_cast<uint32_t>(one);
+    if (one != -1 && ActsAs(t) != 0 && user != ActsAs(t) && user != g_user && user != g_saved_user) return -kEPERM;
+  }
+  const uint32_t acts_as = effective != -1 ? static_cast<uint32_t>(effective) : ActsAs(t);
+  if (real != -1) g_user = static_cast<uint32_t>(real);
+  if (saved != -1) g_saved_user = static_cast<uint32_t>(saved);
+  t->acts_as = acts_as == g_user ? 0 : acts_as + 1;
+  return 0;
 }
 
 int64_t SysInfo(uint64_t out) {
@@ -508,15 +523,16 @@ int64_t Dispatch(Thread* t) {
       return WriteGuest(b, usage) ? 0 : -kEFAULT;
     }
     case 99: return SysInfo(a);
-    // Who the program is.  Windows has other users and rights; this is only a
-    // number that programs look at.
-    case 102: case 107: return g_user;
+    case 102: return g_user;
+    case 107: return ActsAs(t);
     case 104: case 108: return g_group;
-    case 105: case 113: case 117:  // setuid, setreuid, setresuid
-      if (static_cast<int>(a) != -1) g_user = static_cast<uint32_t>(a);
-      return 0;
-    case 106: case 114: case 119:
-      if (static_cast<int>(a) != -1) g_group = static_cast<uint32_t>(a);
+    case 105: return ActsAs(t) == 0 ? SetUser(t, fd, fd, fd) : SetUser(t, -1, fd, -1);  // setuid
+    case 113: return SetUser(t, fd, static_cast<int>(b), static_cast<int>(b));  // setreuid
+    case 117: return SetUser(t, fd, static_cast<int>(b), static_cast<int>(c));  // setresuid
+    case 106: case 114: case 119:  // setgid, setregid, setresgid
+      if (fd == -1) return 0;
+      if (ActsAs(t) != 0 && static_cast<uint32_t>(fd) != g_group) return -kEPERM;
+      g_group = static_cast<uint32_t>(fd);
       return 0;
     case 109: return SetGroup(ProcessOf(t), fd, static_cast<int>(b));
     case 111: return GroupOf(ProcessOf(t));
@@ -524,11 +540,8 @@ int64_t Dispatch(Thread* t) {
     case 121: return GroupOf(fd ? fd : ProcessOf(t));
     case 124: return SessionOf(fd ? fd : ProcessOf(t));
     case 115: return 0;
-    case 118:
-    case 120: {
-      const uint32_t id = r.rax == 118 ? g_user : g_group;
-      return WriteGuest(a, id) && WriteGuest(b, id) && WriteGuest(c, id) ? 0 : -kEFAULT;
-    }
+    case 118: return WriteGuest(a, g_user) && WriteGuest(b, ActsAs(t)) && WriteGuest(c, g_saved_user) ? 0 : -kEFAULT;
+    case 120: return WriteGuest(a, g_group) && WriteGuest(b, g_group) && WriteGuest(c, g_group) ? 0 : -kEFAULT;
     case 125: {
       const uint32_t all[6] = {~0u, ~0u, 0, ~0u, ~0u, 0};
       return b == 0 || WriteGuest(b, all) ? 0 : -kEFAULT;

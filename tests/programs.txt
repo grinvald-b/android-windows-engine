@@ -8,6 +8,7 @@ links	/data/links
 tty	/data/tty
 names	/data/names
 again	/data/again
+users	/data/users
 binder	/data/binder
 shell	/system/bin/sh /data/fork.sh
 go	/data/gocheck

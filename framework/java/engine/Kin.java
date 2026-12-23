@@ -166,10 +166,14 @@ final class Kin extends Binder {
                 mOrders.add(order);
                 return;
             }
+            // An app takes orders from the system only.
+            if (!Native.actAs(android.os.Process.SYSTEM_UID)) throw new IllegalStateException("not the system");
             try {
                 order.to(mApp);
             } catch (android.os.DeadObjectException e) {
                 Main.step(name + " has just ended");  // (binderDied comes, and does the rest)
+            } finally {
+                Native.actAs(Main.UID);
             }
         }
 

@@ -81,7 +81,7 @@ struct Object {
 // A command to the Hub; the data of a call and the places of its objects follow.
 struct Order {
   uint32_t command, handle;
-  uint64_t pointer, cookie;
+  uint64_t pointer, cookie;  // cookie of a call: the user that the thread acts as
   uint32_t code, flags;
   uint64_t size;
   uint32_t objects, files;
@@ -178,7 +178,6 @@ struct Member {  // a thread
 
 struct Process {
   int pid;
-  uint32_t user;
   std::map<uint64_t, Node*> nodes;
   std::map<uint32_t, Reference*> references;
   std::map<Node*, Reference*> by_node;
@@ -192,10 +191,9 @@ struct Process {
 
 class Hub {
  public:
-  Process* Join(int pid, int user) {
+  Process* Join(int pid) {
     Lock lock(&lock_);
-    Process* p = new Process{pid, static_cast<uint32_t>(user)};
-    return p;
+    return new Process{pid};
   }
 
   void Leave(Process* p) {
@@ -585,7 +583,7 @@ class Hub {
     c->code = o.code;
     c->flags = o.flags;
     c->pid = one_way ? 0 : p->pid;
-    c->user = p->user;
+    c->user = static_cast<uint32_t>(o.cookie);
     if (o.size <= all.bytes.size() - all.at) {
       c->data = all.bytes.substr(all.at, o.size);
       all.at += o.size;
@@ -983,6 +981,7 @@ class Binder : public File {
     o->handle = static_cast<uint32_t>(t.target);
     o->code = t.code;
     o->flags = t.flags;
+    o->cookie = ActsAs(CurrentThread());
     o->size = t.data_size;
     o->objects = static_cast<uint32_t>(t.offsets_size / 8);
     std::vector<FileRef> files;
@@ -1090,7 +1089,7 @@ class Binder : public File {
 
 class NearBinder : public Binder {
  public:
-  NearBinder(Hub& hub, int pid, int user) : hub_(hub), process_(hub.Join(pid, user)) {}
+  NearBinder(Hub& hub, int pid) : hub_(hub), process_(hub.Join(pid)) {}
   ~NearBinder() override { hub_.Leave(process_); }
   int64_t Ask(int tid, Packet& orders, bool reads, Packet* news) override {
     return hub_.Exchange(process_, tid, orders, reads, news);
@@ -1131,13 +1130,13 @@ FileRef NewBinder(bool of_hardware) {
     const DWORD first = FirstProcess();
     if (first != 0 && first != GetCurrentProcessId()) {
       // (Only an app with services in other processes answers.)
-      if (FileRef theirs = AskForBinder(first, g_pid, static_cast<int>(g_user))) return theirs;
+      if (FileRef theirs = AskForBinder(first, g_pid)) return theirs;
     }
   }
-  return std::make_shared<NearBinder>(TheHub(of_hardware), g_pid, static_cast<int>(g_user));
+  return std::make_shared<NearBinder>(TheHub(of_hardware), g_pid);
 }
 
-FileRef NewBinderFor(int pid, int user) { return std::make_shared<NearBinder>(TheHub(false), pid, user); }
+FileRef NewBinderFor(int pid) { return std::make_shared<NearBinder>(TheHub(false), pid); }
 FileRef NewRemoteBinder(RemoteLink link) { return std::make_shared<FarBinder>(std::move(link)); }
 
 int64_t AnswerBinder(File* file, Packet& question, Packet* answer) {

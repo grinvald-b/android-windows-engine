@@ -72,6 +72,7 @@ struct alignas(64) Thread {
   HANDLE event;           // wakes the thread from a wait
   uint64_t clear_tid;     // zeroed, with a futex wake, when the thread ends
   uint64_t signal_mask;
+  uint32_t acts_as;       // 1 + the effective user of this thread, or 0: g_user
   uint64_t pending;       // signals waiting for delivery
   uint8_t pending_info[64][128];
   uint64_t alt_stack, alt_size;
@@ -326,14 +327,14 @@ bool WireServes();  // from now on this process answers
 bool Served();      // this thread does it: it may not wait for anything
 inline bool MayWait(const File& file) { return !(file.flags & 04000) && !Served(); }  // O_NONBLOCK
 bool AskProcess(DWORD host, const Packet& question, Packet* answer);
-FileRef AskForBinder(DWORD host, int pid, int user);
+FileRef AskForBinder(DWORD host, int pid);
 SECURITY_ATTRIBUTES* RightsOfFamily(PSID box);  // for what the processes of one app may open; box: theirs, or null
 SECURITY_ATTRIBUTES* FamilyRights();            // the same, for this process
 FileRef FromHandle(HANDLE handle);    // file.cc: a file of Windows
 FileRef NewRemoteSocket(RemoteLink link);  // net.cc
 int64_t AnswerSocket(File* file, Packet& question, Packet* answer);
 FileRef NewRemoteBinder(RemoteLink link);  // binder.cc
-FileRef NewBinderFor(int pid, int user);
+FileRef NewBinderFor(int pid);
 int64_t AnswerBinder(File* file, Packet& question, Packet* answer);
 
 void FilesInit(const std::wstring& root);
@@ -445,7 +446,9 @@ const std::wstring& HostRoot();                  // the Android folder
 void AddMount(const std::string& path, const std::wstring& place);  // a file or folder of Windows
 std::vector<std::pair<std::string, std::wstring>> Mounts();         // all of them, and where they are
 std::wstring PlaceOf(const std::string& path);   // where it is in Windows, as \\\\?\\...
-extern uint32_t g_user, g_group;  // syscall.cc
+// Who the program is: a number that programs look at.  Windows has other users and rights.
+extern uint32_t g_user, g_saved_user, g_group;  // syscall.cc
+uint32_t ActsAs(const Thread* t);               // the effective user, which every thread has for itself
 // Extended attributes: small named values that a program keeps with a file.
 int64_t SetAttribute(int dir, const std::string& path, bool follow, const std::string& name,
                      const std::string& value, int flags);

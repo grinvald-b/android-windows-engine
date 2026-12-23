@@ -187,6 +187,7 @@ int64_t Clone(Thread* t, uint64_t flags, uint64_t stack, uint64_t parent_tid, ui
   n->fs_base = flags & kSetTls ? tls : t->fs_base;
   n->gs_base = 0;
   n->signal_mask = t->signal_mask;
+  n->acts_as = t->acts_as;
   memcpy(n->name, t->name, sizeof n->name);
   CommitMapping(n->r.rsp - 1);
   DWORD tid;

@@ -193,7 +193,7 @@ bool ReadTask(const wchar_t* name, std::string* program, std::vector<std::string
   SeeOnly(all[4]);  // (a program sees what the app that started it sees)
   *program = all[0];
   ChangeDir(all[1]);
-  g_user = static_cast<uint32_t>(strtoul(all[2].c_str(), nullptr, 10));
+  g_user = g_saved_user = static_cast<uint32_t>(strtoul(all[2].c_str(), nullptr, 10));
   g_group = static_cast<uint32_t>(strtoul(all[3].c_str(), nullptr, 10));
   g_pid = atoi(all[5].c_str());
   for (int i = 0; i < 3; i++) terminals[i] = all[6 + i];

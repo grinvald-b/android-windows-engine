@@ -571,6 +571,16 @@ JNIEXPORT jboolean JNICALL Java_engine_Native_first(JNIEnv* env, jclass c, jobje
   return native && state && become(state) ? JNI_TRUE : JNI_FALSE;
 }
 
+// The user of an app.  1000, the system, is kept aside: see actAs.
+JNIEXPORT jboolean JNICALL Java_engine_Native_becomeApp(JNIEnv* env, jclass c, jint user) {
+  return syscall(SYS_setresuid, user, user, 1000) == 0;
+}
+
+// Only for this thread; libc has no name for that.
+JNIEXPORT jboolean JNICALL Java_engine_Native_actAs(JNIEnv* env, jclass c, jint user) {
+  return syscall(SYS_setresuid, -1, user, -1) == 0;
+}
+
 JNIEXPORT void JNICALL Java_engine_Native_serve(JNIEnv* env, jclass c) {
   void* library = dlopen("libbinder.so", RTLD_NOW);
   void* (*thread)(void) = dlsym(library, "_ZN7android14IPCThreadState4selfEv");
