@@ -104,6 +104,34 @@ int64_t Futex(Thread* t, uint64_t address, int op, uint32_t value, uint64_t time
     }
     case 1: return FutexWake(key(address), static_cast<int>(value), ~0u);
     case 10: return FutexWake(key(address), static_cast<int>(value), value3);
+    case 5: {  // WAKE_OP: changes the second word, and wakes those who wait for either (Qt's semaphores)
+      if (!Usable(address, 4, kProtRead) || !Usable(address2, 4, kProtWrite) || (address2 & 3)) return -kEFAULT;
+      const uint64_t from = key(address), next = key(address2);
+      const uint32_t what = value3 >> 28 & 7, compare = value3 >> 24 & 15;
+      int32_t with = static_cast<int32_t>(value3 << 8) >> 20;
+      const int32_t against = static_cast<int32_t>(value3 << 20) >> 20;
+      if (value3 >> 31) with = static_cast<int32_t>(1u << (with & 31));
+      if (what > 4 || compare > 5) return -kENOSYS;
+      auto* word = reinterpret_cast<int32_t*>(address2);
+      Lock lock(&g_lock);
+      int32_t before = 0;
+      switch (what) {
+        case 0: before = __atomic_exchange_n(word, with, __ATOMIC_SEQ_CST); break;
+        case 1: before = __atomic_fetch_add(word, with, __ATOMIC_SEQ_CST); break;
+        case 2: before = __atomic_fetch_or(word, with, __ATOMIC_SEQ_CST); break;
+        case 3: before = __atomic_fetch_and(word, ~with, __ATOMIC_SEQ_CST); break;
+        case 4: before = __atomic_fetch_xor(word, with, __ATOMIC_SEQ_CST); break;
+      }
+      const bool too = compare == 0   ? before == against
+                       : compare == 1 ? before != against
+                       : compare == 2 ? before < against
+                       : compare == 3 ? before <= against
+                       : compare == 4 ? before > against
+                                      : before >= against;
+      int done = WakeLocked(from, static_cast<int>(value), ~0u);
+      if (too) done += WakeLocked(next, static_cast<int>(timeout), ~0u);  // (as many as "timeout" says)
+      return done;
+    }
     case 3:    // REQUEUE
     case 4: {  // CMP_REQUEUE
       if (!Usable(address, 4, kProtRead)) return -kEFAULT;
