@@ -25,8 +25,8 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
     $word = $app -replace ':.*'; $app = $app -replace ':', '-'
   } elseif (Test-Path "$using:Apks/$app.apk") {
     Copy-Item "$using:Apks/$app.apk" "$Root/data/apps/"
-  } else {
-    return
+  } else {  # never a success: nobody has seen it run
+    return [pscustomobject]@{ App = $app; Known = ''; Shots = 0; Code = 'NOT TESTED'; Seconds = 0; Said = 'its APK was not downloaded'; Log = '' }
   }
   $options = @($steps | Where-Object { $_ -like 'intent=*' } | ForEach-Object { "--$_" })
   $steps = @($steps | Where-Object { $_ -notlike 'intent=*' })
@@ -84,6 +84,8 @@ foreach ($r in $results | Sort-Object App) {
     "PNG pictures/$(Split-Path $file -Leaf) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($file))
   }
 }
-"$(@($results).Count) apps, $bad failed"
+$absent = @($results | Where-Object Code -eq 'NOT TESTED').Count
+"$(@($mine).Count) apps in the list, $(@($results).Count - $absent) tested, $absent not tested, $bad failed or not tested"
+if (@($results).Count -ne @($mine).Count) { 'some apps have no result'; exit 1 }
 if ($bad) { exit 1 }
 exit 0

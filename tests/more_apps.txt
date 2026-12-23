@@ -10,10 +10,10 @@ name.boyle.chris.sgtpuzzles shot tap=200,300 shot explore=25
 org.andstatus.game2048 shot explore=25
 com.serwylo.lexica shot explore=25
 org.secuso.privacyfriendlydicer shot explore=25
-org.secuso.privacyfriendlyshoppinglist shot explore=25
+privacyfriendlyshoppinglist.secuso.org.privacyfriendlyshoppinglist shot explore=25
 net.osmand.plus shot explore=25
 app.organicmaps shot explore=25
-com.artifex.mupdf.viewer.app shot explore=25
+org.fossify.notes shot explore=25
 org.fossify.gallery shot explore=25
 org.fossify.filemanager shot explore=25
 org.fossify.calendar shot explore=25
