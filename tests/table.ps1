@@ -116,6 +116,10 @@ $rows = foreach ($r in $results | Sort-Object App) {
     # Where native code stopped is told first, and its last calls and its stack after that.
     $at = [Array]::FindIndex([string[]]$told, [Predicate[string]] { param($l) $l -match '\] thread \d+ \(.*\), signal \d+' })
     if ($at -ge 0 -and $at -lt $told.Count - 40) { Write-Host (($told[([Math]::Max(0, $at - 8))..($at + 14)] -join "`n") + "`n...") }
+    if ($bad.Code -eq 'too long') {  # what the threads of the app wait for, the first time that it was told
+      $first = [Array]::FindIndex([string[]]$told, [Predicate[string]] { param($l) $l -match '\] thread \d+ \(main\), at ' })
+      if ($first -ge 0) { Write-Host (($told[$first..($first + 220)] | Where-Object { $_ -match '^\[engine ' }) -join "`n"); continue }
+    }
     Write-Host (($told | Select-Object -Last 40) -join "`n")
   }
 }
