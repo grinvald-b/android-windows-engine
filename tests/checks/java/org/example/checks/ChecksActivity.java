@@ -207,10 +207,14 @@ public final class ChecksActivity extends Activity {
         long start = SystemClock.uptimeMillis();
         AtomicReference<String> said = new AtomicReference<>();
         AtomicReference<Throwable> wrong = new AtomicReference<>();
+        Thread main = getMainLooper().getThread();
         Thread t = new Thread(() -> {
             try {
                 said.set(check.run());
             } catch (Throwable e) {
+                Exception there = new Exception("(what the main thread did then)");
+                there.setStackTrace(main.getStackTrace());
+                e.addSuppressed(there);
                 wrong.set(e);
             }
         }, name);
@@ -687,22 +691,23 @@ public final class ChecksActivity extends Activity {
         must(selected.size() == 1 && selected.get(0).isSystemRoute(), "selected: " + selected);
         must(selected.get(0).getFeatures().contains(android.media.MediaRoute2Info.FEATURE_LIVE_AUDIO), "it has no sound");
 
+        android.media.AudioManager audio = getSystemService(android.media.AudioManager.class);
+        int before = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC), other = before > 5 ? before - 1 : before + 1;
         CountDownLatch heard = new CountDownLatch(1);
         android.media.MediaRouter2.ControllerCallback told = new android.media.MediaRouter2.ControllerCallback() {
+            // (Android tells of the place first, and then of what plays there: the first call may have the old volume.)
             @Override public void onControllerUpdated(android.media.MediaRouter2.RoutingController c) {
-                heard.countDown();
+                if (c.getVolume() == other) heard.countDown();
             }
         };
         android.media.MediaRouter2.RouteCallback seen = new android.media.MediaRouter2.RouteCallback() {};
         router.registerControllerCallback(Runnable::run, told);
         router.registerRouteCallback(Runnable::run, seen, new android.media.RouteDiscoveryPreference.Builder(
                 java.util.List.of(android.media.MediaRoute2Info.FEATURE_LIVE_AUDIO), false).build());
-        android.media.AudioManager audio = getSystemService(android.media.AudioManager.class);
-        int before = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC), other = before > 5 ? before - 1 : before + 1;
         try {
             system.setVolume(other);
             must(audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) == other, "the volume stays");
-            must(heard.await(5, TimeUnit.SECONDS), "nobody hears of the volume");
+            must(heard.await(5, TimeUnit.SECONDS), "nobody hears of the volume, which is " + system.getVolume());
             must(system.getVolume() == other, "the router has another volume: " + system.getVolume());
         } finally {
             audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, before, 0);
