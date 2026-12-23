@@ -21,7 +21,8 @@ import java.util.Map;
 final class NotHere {
     private static final String[] CONTACTS = {"אפליקציית אנשי קשר", "app for contacts"}, CALENDAR = {"אפליקציית יומן", "app for a calendar"},
             WALLPAPERS = {"רקעים חיים", "live wallpapers"}, CERTIFICATES = {"תעודות אישיות", "personal certificates"},
-            VPN = {"VPN של אפליקציות", "VPN by apps"}, CAMERA = {"אפליקציית מצלמה של הטלפון", "camera app of its own"};
+            VPN = {"VPN של אפליקציות", "VPN by apps"}, CAMERA = {"אפליקציית מצלמה של הטלפון", "camera app of its own"},
+            BLUETOOTH = {"Bluetooth", "Bluetooth"};
     private static final Map<String, String[]> ACTIONS = Map.ofEntries(
             Map.entry("android.app.action.ADD_DEVICE_ADMIN", new String[] {"מנהלי מכשיר", "device administrators"}),
             Map.entry("android.service.wallpaper.CHANGE_LIVE_WALLPAPER", WALLPAPERS),
@@ -29,6 +30,9 @@ final class NotHere {
             Map.entry("android.intent.action.SET_WALLPAPER", WALLPAPERS),
             Map.entry("com.android.keychain.CHOOSER", CERTIFICATES),
             Map.entry("android.credentials.INSTALL", CERTIFICATES),
+            Map.entry("android.bluetooth.adapter.action.REQUEST_ENABLE", BLUETOOTH),
+            Map.entry("android.bluetooth.adapter.action.REQUEST_DISABLE", BLUETOOTH),
+            Map.entry("android.bluetooth.adapter.action.REQUEST_DISCOVERABLE", BLUETOOTH),
             Map.entry("android.media.action.IMAGE_CAPTURE", CAMERA),
             Map.entry("android.media.action.VIDEO_CAPTURE", CAMERA),
             Map.entry("android.intent.action.RINGTONE_PICKER", new String[] {"רשימת צלצולים", "list of ringtones"}),
