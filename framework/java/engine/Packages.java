@@ -99,6 +99,8 @@ final class Packages {
                 try (InputStream in = zip.getInputStream(entry)) {
                     Files.copy(in, to.toPath(), StandardCopyOption.REPLACE_EXISTING);
                 }
+                to.setReadable(true, false);
+                to.setExecutable(true, false);  // (some are programs)
             }
         }
     }

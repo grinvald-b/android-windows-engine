@@ -270,7 +270,10 @@ int64_t Start(std::string program, std::vector<std::string> words, std::vector<s
                               close.size() * sizeof(HANDLE), nullptr, nullptr);
   }
   PROCESS_INFORMATION made = {};
-  const DWORD how = EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | (GetConsoleWindow() ? 0 : CREATE_NO_WINDOW);
+  // Android's compiler works while the person does something else.
+  const bool aside = program.size() > 8 && program.compare(program.size() - 9, 9, "dex2oat64") == 0;
+  const DWORD how = EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | (GetConsoleWindow() ? 0 : CREATE_NO_WINDOW) |
+                    (aside ? BELOW_NORMAL_PRIORITY_CLASS : 0);
   const bool good = CreateProcessW(own, line.data(), nullptr, nullptr, !close.empty(), how, nullptr, nullptr,
                                    &info.StartupInfo, &made);
   const DWORD error = GetLastError();

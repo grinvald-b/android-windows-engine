@@ -110,7 +110,8 @@ jobs:
           APPS=tests/arm.txt LIMIT=60 LINES_SHOWN=250 bash tests/apps_on_linux.sh root more pictures
           echo ==== the whole log; grep -v 'hiddenapi: \|setting boot class path\|Aconfig' log.txt | cut -c1-400 | uniq | tail -400
           for f in pictures/*.png; do [ ! -f "$f" ] || echo "PNG $f $(base64 -w0 "$f")"; done
-          [ -f pictures/org.example.arm-1.png ] && grep -q '^ARM64 .* 0 failed' out.txt
+          # (Linux itself cannot start a program for ARM64: here only the engine's own Windows part can.)
+          [ -f pictures/org.example.arm-1.png ] && grep -q '^ARM64 [0-9]* passed' out.txt && ! grep '^FAIL ' out.txt | grep -v '^FAIL a program: .*\(Exec format error\|Permission denied\)'
   windows:
     needs: [exe, linux]
     if: success() || failure()

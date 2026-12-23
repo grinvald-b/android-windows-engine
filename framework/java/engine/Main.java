@@ -135,6 +135,8 @@ public final class Main {
         Services.add("android.view.IWindowSession", new Windows.Session());
         Services.add("android.hardware.display.IDisplayManager", new Screen());
         android.security.keystore2.AndroidKeyStoreProvider.install();
+        step("its classes: " + Faster.state(app.app.sourceDir));
+        if (window) Faster.later();
         sSteps = words;
         sStep = at;
         sHandler.postDelayed(Main::next, 50);
@@ -229,6 +231,12 @@ public final class Main {
                             Windows.key(action, Integer.parseInt(step[1]), 0, 0, 0, SystemClock.uptimeMillis());
                         }
                         break;
+                    case "compile":  // as it is done by itself in a window
+                        new Thread(() -> {
+                            Faster.make();
+                            sHandler.post(Main::next);
+                        }, "compile").start();
+                        return;
                     case "explore":
                         Explore.run(step[1], Main::next);
                         return;

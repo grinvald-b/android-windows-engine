@@ -2,7 +2,7 @@ name: app
 on:
   push:
     branches-ignore: [arm64]  # (arm64.yml, until it is merged)
-    paths: ['setup/**', 'framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/*.ps1', 'tests/*_apps.txt', 'tests/home.txt', 'tests/checks/**', 'home/**', 'browser/**', 'devices/**', 'compat/utf8.*', '.github/workflows/app.yml']
+    paths: ['setup/**', 'framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/*.ps1', 'tests/*_apps.txt', 'tests/home.txt', 'tests/checks/**', 'tests/speed/**', 'home/**', 'browser/**', 'devices/**', 'compat/utf8.*', '.github/workflows/app.yml']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -102,6 +102,7 @@ jobs:
           cp root/data/hello.apk overlay/data/
           mkdir -p overlay/system/app && cp -r root/system/app/engine.{home,browser,devices} overlay/system/app/
           bash tests/app/build.sh overlay/data/checks.apk tests/checks
+          bash tests/app/build.sh overlay/data/speed.apk tests/speed
           bash tests/make_installs.sh overlay/data/installs
       - uses: actions/upload-artifact@v7
         with: {name: overlay, path: overlay, retention-days: 1}
@@ -142,7 +143,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [apps, phone, window, browser, install, home, more1, more2, more3, more4, more5, more6, chats, google, web, aot, stress]
+        what: [apps, phone, window, browser, install, home, more1, more2, more3, more4, more5, more6, chats, google, web, aot, stress, speed]
     env:
       MSYS_NO_PATHCONV: 1
       MSYS2_ARG_CONV_EXCL: '*'
@@ -167,7 +168,7 @@ jobs:
         if: matrix.what == 'apps' || matrix.what == 'window'
         with: {name: expected, path: expected}
       - uses: actions/cache/restore@v6
-        if: matrix.what == 'apps'
+        if: matrix.what == 'apps' || matrix.what == 'speed'
         with:
           path: apps
           key: apps2-${{ hashFiles('tests/apps.txt', 'tests/fetch_apps.py') }}
@@ -186,7 +187,7 @@ jobs:
         run: |
           $run = 'תיקייה שלי/android-run.exe', 'תיקייה שלי/root'; $bad = 0
           # As the setup leaves a phone: the framework compiled for this PC.
-          if ($env:WHAT -match 'phone|browser|home|more|chats|google|web|stress') { ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 8; $bad += $LASTEXITCODE }
+          if ($env:WHAT -match 'phone|browser|home|more|chats|google|web|stress|speed') { ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 8; $bad += $LASTEXITCODE }
           switch -Regex ($env:WHAT) {
             'apps' {
               ./tests/app.ps1 @run expected pictures; $bad += $LASTEXITCODE
@@ -197,6 +198,7 @@ jobs:
               $said = ./tests/apps.ps1 @run nothing expected/apps pictures/nothing; $told = $LASTEXITCODE -eq 1 -and @($said -like 'NOT TESTED*').Count -eq @(Get-Content tests/apps.txt | Where-Object { $_.Trim() }).Count
               $said; "$(if ($told) { 'PASS' } else { 'FAIL'; $bad++ })  the test tells what is missing"
             }
+            'speed' { ./tests/speed.ps1 @run apps pictures/speed; $bad += $LASTEXITCODE }
             'stress' { ./tests/stress.ps1 @run; $bad += $LASTEXITCODE }
             'aot' { ./tests/aot.ps1 @run pictures/aot; $bad += $LASTEXITCODE }
             'phone' { ./tests/show.ps1 @run pictures/checks 200 /data/checks.apk wait=100000 shot; $bad += $LASTEXITCODE }
