@@ -171,6 +171,7 @@ public final class DevicesActivity extends Activity {
                     return;
                 }
                 mDevices.add(found);
+                java.util.Collections.sort(mDevices, (a, b) -> String.valueOf(a.name).compareToIgnoreCase(String.valueOf(b.name)));
                 keep();
                 fill();
             });

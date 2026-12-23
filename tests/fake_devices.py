@@ -5,9 +5,13 @@ ports 8131 to 8134, and one at port 80 that is found by mDNS.  Prints what they 
 import json
 import socket
 import struct
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
+
+if len(sys.argv) > 1:
+    sys.stdout = open(sys.argv[1], "w", encoding="utf-8", buffering=1)
 
 
 class Fake(BaseHTTPRequestHandler):
@@ -55,7 +59,7 @@ def tasmota(s, path, query, body):
         return None
     words = unquote(query["cmnd"][0]).split()
     if words[0] == "Status":
-        return {"Status": {"DeviceName": "שקע דוד"}, "StatusNET": {"Mac": "AA:BB:CC:00:00:03"}}
+        return {"Status": {"DeviceName": "שקע דוד"}, "StatusNET": {"Mac": "AA:BB:CC:00:00:09"}}
     if words[0].startswith("Power"):
         s["on"] = words[1] == "On"
     if words[0] == "Dimmer":

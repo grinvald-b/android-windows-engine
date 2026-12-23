@@ -9,7 +9,7 @@
 root=$1; apks=$2; out=$3; part=${4:-1/1}
 sudo mkdir -p "$root/data/apps" "$root/dev/binderfs"; sudo chmod 777 "$root/data" "$root/data/apps"; mkdir -p "$out"
 mountpoint -q "$root/dev/binderfs" || sudo mount --bind /dev/binderfs "$root/dev/binderfs"
-sudo chmod 666 /dev/binderfs/{,hw}binder; for b in binder hwbinder; do sudo ln -sfn binderfs/$b "$root/dev/$b"; done
+sudo chmod 666 /dev/binderfs/{,hw}binder; sudo touch "$root/dev/ion"; for b in binder hwbinder; do sudo ln -sfn binderfs/$b "$root/dev/$b"; done
 boot=$(cat "$root/system/etc/boot_class_path.txt"):/system/framework/engine.jar
 sudo python3 "$(dirname "$0")/dns_on_linux.py" "$root/dev/socket/dnsproxyd" > /dev/null 2>&1 &
 sed -n "${part/\//\~}p" "${APPS:-$(dirname "$0")/apps.txt}" | while read -r app steps; do
@@ -21,10 +21,10 @@ sed -n "${part/\//\~}p" "${APPS:-$(dirname "$0")/apps.txt}" | while read -r app 
     [ -f "$apks/$app.apk" ] || continue
     cp "$apks/$app.apk" "$root/data/apps/"
   fi
-  n=0; list=()
+  n=0; list=(); options=()
   for step in $steps; do
     [ "$step" != shot ] || { n=$((n + 1)); step=shot=/data/apps/$app-$n.png; }
-    list+=("$step")
+    if [[ $step == intent=* ]]; then options+=("--$step"); else list+=("$step"); fi
   done
   sudo rm -f "$root/dev/socket/logdw"
   sudo python3 "$(dirname "$0")/../tools/logd.py" "$root/dev/socket/logdw" > log.txt 2>&1 & sleep 0.7
@@ -36,7 +36,7 @@ sed -n "${part/\//\~}p" "${APPS:-$(dirname "$0")/apps.txt}" | while read -r app 
   [ "$app" != "${TRACED:-}" ] || export TRACE=trace.txt TRACE_HOW="-e trace=!futex,read,write,ioctl,madvise,mprotect,epoll_pwait"
   LIMIT_SIGNAL=SEGV LIMIT=${LIMIT:-20} bash "$(dirname "$0")/../tools/run_on_linux.sh" "$root" \
     /apex/com.android.art/bin/dalvikvm64 "-Xbootclasspath:$boot" "-Xbootclasspath-locations:$boot" \
-    -Xusejit:false -Ximage:/none -Xmx512m engine.Main --verbose "$word" "${list[@]}" quit \
+    -Xusejit:false -Ximage:/none -Xmx512m engine.Main --verbose "${options[@]}" "$word" "${list[@]}" quit \
     > out.txt 2>&1 < /dev/null || code=$?
   echo "######## $app: exit $code"
   grep -v '^$\|not done' out.txt | cut -c1-300 | head -${LINES_SHOWN:-45}
@@ -44,7 +44,7 @@ sed -n "${part/\//\~}p" "${APPS:-$(dirname "$0")/apps.txt}" | while read -r app 
   [ ! -s "$heard" ] || python3 "$(dirname "$0")/hear.py" "$heard"; sudo rm -f "$heard"
   echo "==== not done"; grep -o 'not done: .*' out.txt | cut -c11- | sort -u | tr '\n' ' '
   echo; echo "==== log"
-  grep '^[EFW]' log.txt | grep -v 'runtime.cc:\|hiddenapi: \|setting boot class path\|RippleDrawable\|GraphicsEnv\|/none\|cutils-trace\|Core settings\|OverlayConfig\|oat file name\|Aconfig\|PackageParser: Unknown\|FeatureFlagsImplExport\|registerForNotif\|ServiceSingleton\|OnBackInvokedCallback is' | cut -c1-260 | uniq | head -${LINES_SHOWN:-45}
+  grep '^[EFW]\|^D.*\(CCodec\|Codec2\|MediaCodec\|NuPlayer\)' log.txt | grep -v 'runtime.cc:\|hiddenapi: \|setting boot class path\|RippleDrawable\|GraphicsEnv\|/none\|cutils-trace\|Core settings\|OverlayConfig\|oat file name\|Aconfig\|PackageParser: Unknown\|FeatureFlagsImplExport\|registerForNotif\|ServiceSingleton\|OnBackInvokedCallback is' | cut -c1-260 | uniq | head -${LINES_SHOWN:-45}
   cp "$root"/data/apps/"$app"-*.png "$out/" 2> /dev/null
 done
 sudo pkill -f dns_on_linux.py

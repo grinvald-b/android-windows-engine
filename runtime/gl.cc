@@ -37,6 +37,7 @@ struct Current {
 SRWLOCK g_card = SRWLOCK_INIT;
 DWORD g_owner;            // the thread whose context the device has
 int64_t g_since, g_last;  // when it began, and its last call
+int64_t g_entered;        // when the call began that runs now
 std::map<DWORD, Current> g_current;
 struct Doomed {
   EGLDisplay display;
@@ -48,6 +49,7 @@ EGLBoolean(WINAPI* g_make_current)(EGLDisplay, EGLSurface, EGLSurface, EGLContex
 EGLBoolean(WINAPI* g_destroy_surface)(EGLDisplay, EGLSurface);
 EGLBoolean(WINAPI* g_destroy_context)(EGLDisplay, EGLContext);
 EGLBoolean(WINAPI* g_release_thread)();
+EGLBoolean(WINAPI* g_initialize)(EGLDisplay, int*, int*);
 
 // Gone with the thread.  (Its number may be given to another one.)
 struct Leaving {
@@ -89,7 +91,13 @@ int64_t Ticks() {
   return t.QuadPart;
 }
 
-// These four are called with the lock, through the gate.
+const int64_t g_second = [] {
+  LARGE_INTEGER f;
+  QueryPerformanceFrequency(&f);
+  return f.QuadPart;
+}();
+
+// These are called with the lock, through the gate.
 EGLBoolean WINAPI MakeCurrent(EGLDisplay display, EGLSurface draw, EGLSurface read, EGLContext context) {
   const EGLBoolean done = g_make_current(display, draw, read, context);
   if (!done) return done;
@@ -122,6 +130,88 @@ EGLBoolean WINAPI DestroyContext(EGLDisplay display, EGLContext context) {
   return 1;
 }
 
+// ---------------------------------------------------------------- what is kept
+// Making machine code of an app's drawing programs takes seconds, so ANGLE gives us
+// the result to keep, for the next time and for other apps.
+std::wstring KeptAt(const void* key, intptr_t size) {
+  static const std::wstring folder = [] {
+    std::wstring f = HostRoot() + L"\\data\\cache";
+    CreateDirectoryW(f.c_str(), nullptr);
+    f += L"\\gl";
+    CreateDirectoryW(f.c_str(), nullptr);
+    // What nobody has used for a month goes, and everything if it is too much.
+    WIN32_FIND_DATAW found;
+    HANDLE find = FindFirstFileW((f + L"\\*").c_str(), &found);
+    uint64_t all = 0;
+    FILETIME now;
+    GetSystemTimeAsFileTime(&now);
+    const auto number = [](const FILETIME& t) { return static_cast<uint64_t>(t.dwHighDateTime) << 32 | t.dwLowDateTime; };
+    if (find != INVALID_HANDLE_VALUE) {
+      do {
+        if (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+        all += found.nFileSizeLow;
+        if (all > 256 << 20 || number(found.ftLastWriteTime) + 30ull * 86400 * 10000000 < number(now)) {
+          DeleteFileW((f + L"\\" + found.cFileName).c_str());
+        }
+      } while (FindNextFileW(find, &found));
+      FindClose(find);
+    }
+    return f;
+  }();
+  uint64_t a = 14695981039346656037ull, b = 0x9E3779B97F4A7C15ull;
+  for (intptr_t i = 0; i < size; i++) {
+    const uint8_t c = static_cast<const uint8_t*>(key)[i];
+    a = (a ^ c) * 1099511628211ull;
+    b = (b + c) * 0xD6E8FEB86659FD93ull;
+    b ^= b >> 32;
+  }
+  wchar_t name[40];
+  swprintf(name, 40, L"\\%016llx%016llx", static_cast<unsigned long long>(a), static_cast<unsigned long long>(b));
+  return folder + name;
+}
+
+void WINAPI Keep(const void* key, intptr_t key_size, const void* value, intptr_t size) {
+  if (size <= 0 || size > 16 << 20) return;
+  const std::wstring place = KeptAt(key, key_size), part = place + L"." + std::to_wstring(GetCurrentThreadId());
+  HANDLE h = CreateFileW(part.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return;
+  DWORD n = 0;
+  const bool done = WriteFile(h, value, static_cast<DWORD>(size), &n, nullptr) && n == size;
+  CloseHandle(h);
+  if (!done || !MoveFileExW(part.c_str(), place.c_str(), MOVEFILE_REPLACE_EXISTING)) DeleteFileW(part.c_str());
+}
+
+// Asked twice: how much there is, and for it.
+intptr_t WINAPI Kept(const void* key, intptr_t key_size, void* value, intptr_t room) {
+  HANDLE h = CreateFileW(KeptAt(key, key_size).c_str(), GENERIC_READ | FILE_WRITE_ATTRIBUTES,
+                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return 0;
+  LARGE_INTEGER size;
+  intptr_t result = GetFileSizeEx(h, &size) && size.QuadPart <= 16 << 20 ? size.QuadPart : 0;
+  if (value != nullptr && result != 0 && room >= result) {
+    DWORD n = 0;
+    if (!ReadFile(h, value, static_cast<DWORD>(result), &n, nullptr) || n != result) result = 0;
+    FILETIME now;
+    GetSystemTimeAsFileTime(&now);
+    SetFileTime(h, nullptr, nullptr, &now);
+  }
+  CloseHandle(h);
+  return result;
+}
+
+EGLBoolean WINAPI Initialize(EGLDisplay display, int* major, int* minor) {
+  const EGLBoolean done = g_initialize(display, major, minor);
+  static EGLDisplay told;
+  if (done && told != display) {
+    told = display;
+    const auto keep = reinterpret_cast<void(WINAPI*)(EGLDisplay, decltype(&Keep), decltype(&Kept))>(
+        reinterpret_cast<void*>(g_find("eglSetBlobCacheFuncsANDROID")));
+    if (keep) keep(display, &Keep, &Kept);
+    if (g_verbose) Log("drawing programs are %s", keep ? "kept" : "not kept");
+  }
+  return done;
+}
+
 FARPROC Ours(const std::string& name, FARPROC real) {
   const auto take = [real](auto* theirs, auto ours) {
     *theirs = reinterpret_cast<std::remove_pointer_t<decltype(theirs)>>(reinterpret_cast<void*>(real));
@@ -129,6 +219,7 @@ FARPROC Ours(const std::string& name, FARPROC real) {
   };
   if (!real) return real;
   if (name == "eglMakeCurrent") return take(&g_make_current, &MakeCurrent);
+  if (name == "eglInitialize") return take(&g_initialize, &Initialize);
   if (name == "eglReleaseThread") return take(&g_release_thread, &ReleaseThread);
   if (name == "eglDestroySurface") return take(&g_destroy_surface, &DestroySurface);
   if (name == "eglDestroyContext") return take(&g_destroy_context, &DestroyContext);
@@ -252,16 +343,12 @@ class Gl : public File {
 
 // Before and after each call of ANGLE (enter.S).
 extern "C" void GateEnter() {
-  static const int64_t second = [] {
-    LARGE_INTEGER f;
-    QueryPerformanceFrequency(&f);
-    return f.QuadPart;
-  }();
+  const int64_t second = g_second;
   const DWORD me = GetCurrentThreadId();
   for (int turns = 0;; turns++) {
     AcquireSRWLockExclusive(&g_card);
+    const int64_t now = g_entered = Ticks();
     if (g_owner == me) return;
-    const int64_t now = Ticks();
     // Changing takes long, so whoever draws keeps the device for a while.
     if (g_owner != 0 && now - g_last < second / 10000 && now - g_since < second / 250) {
       ReleaseSRWLockExclusive(&g_card);
@@ -285,7 +372,9 @@ extern "C" void GateEnter() {
 }
 
 extern "C" void GateLeave() {
+  const int64_t began = g_entered;
   g_last = Ticks();
+  if (g_last - began > 2 * g_second) Log("OpenGL needed %lld ms for one call", (g_last - began) * 1000 / g_second);
   ReleaseSRWLockExclusive(&g_card);
 }
 

@@ -32,9 +32,10 @@ if (-not $ended) { $process.Kill(); $process.WaitForExit() }
 $said = $stdout.Result
 $said
 '==== log'
-($stderr.Result -split "`n" | Where-Object { $_ -and $_ -notmatch '^[VD]/|hiddenapi|setting boot class path|not done|RippleDrawable|Aconfig|PackageParser: Unknown|FeatureFlagsImplExport|OverlayConfig' } |
-  ForEach-Object { if ($_.Length -gt 260) { $_.Substring(0, 260) } else { $_ } } | Tee-Object -Variable all | Select-Object -First 200) -join "`n"
-if ($all.Count -gt 200) { '...'; ($all | Select-Object -Skip 200 | Select-Object -Last 330) -join "`n" }
+$all = @($stderr.Result -split "`n" | Where-Object { $_ -and ($_ -notmatch '^[VD]/' -or $_ -match '^D/(C2|CC|Codec|MediaCodec|Buffer|Simple|FMQ|NuPlayer|MPEG)') -and $_ -notmatch 'chromium|XmlParser|InfoBuilder|temporal|Hidl|native code finds|hiddenapi|setting boot class path|not done|RippleDrawable|Aconfig|PackageParser: Unknown|FeatureFlagsImplExport|OverlayConfig' } |
+  ForEach-Object { if ($_.Length -gt 260) { $_.Substring(0, 260) } else { $_ } })
+($all | Select-Object -First 700) -join "`n"
+if ($all.Count -gt 700) { '...'; ($all | Select-Object -Skip 700 | Select-Object -Last 200) -join "`n" }
 if ($stderr.Result -match '(?m)^\[engine \d+\] thread \d+ \(') {
   '==== threads that wait'
   $blocks = $stderr.Result -split '(?m)(?=^\[engine \d+\] thread \d+ \()' | Select-Object -Skip 1

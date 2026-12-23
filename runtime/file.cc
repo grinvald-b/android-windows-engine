@@ -1144,6 +1144,9 @@ int64_t StatPath(int dir, const std::string& name, bool follow, Stat* out) {
     }
   }
   if (FileRef f = OpenDevice(path)) return f->GetStat(out);
+  // (Codecs see here that their memory comes from engine.Buffers.  Without it they map it as
+  // memory of Linux' DMA heaps, which is not there.)
+  if (path == "/dev/ion") return StatSpecial(kChr | 0666, out);
   std::string text;
   if (path == "/proc/self" || path == "/proc/self/fd" || path == "/proc/self/task") {
     return StatSpecial(kDirMode | 0555, out);

@@ -132,6 +132,11 @@ void Dump(Thread* t, int signal, uint64_t address) {
 }
 
 [[noreturn]] void Fatal(Thread* t, int signal, uint64_t address) {
+  if (t->fault != 0) {  // Android's handler has run since; what happened is of more use
+    t->r = t->fault_at;
+    signal = t->fault;
+    address = t->fault_address;
+  }
   Dump(t, signal, address);
   ShellCrashed();
   ExitAll(128 + signal);
@@ -150,6 +155,11 @@ void Deliver(Thread* t, int signal, const uint8_t* info, uint64_t trap, uint64_t
   if (forced && (a.handler == 1 || (t->signal_mask & Bit(signal)))) a.handler = 0;
   if (a.handler == 1 || (a.handler == 0 && IgnoredByDefault(signal))) return;
   if (a.handler == 0) Fatal(t, signal, address);
+  if (forced || signal == kSigAbrt) {
+    t->fault_at = t->r;
+    t->fault = signal;
+    t->fault_address = address;
+  }
 
   uint64_t sp = t->r.rsp - 128;  // below the red zone
   const bool on_alt = sp >= t->alt_stack && sp < t->alt_stack + t->alt_size;
@@ -328,6 +338,11 @@ extern "C" EXCEPTION_DISPOSITION GateFault(EXCEPTION_RECORD* x, void*, CONTEXT* 
   return ExceptionContinueSearch;
 }
 
+// The thread starts Android's program that describes crashes.  Here the engine does that.
+void Crashed(Thread* t) {
+  if (t->fault != 0) Fatal(t, t->fault, t->fault_address);
+}
+
 void ShowThreads() {
   for (int tid : ThreadIds()) {
     Thread* t = FindThread(tid);
@@ -335,7 +350,25 @@ void ShowThreads() {
     const Thread::Call& c = t->calls[(t->call_count + 39) % 40];
     Log("thread %d (%s), at %s, last call %lld(%llx, %llx, %llx) = %lld", tid, t->name, Describe(t->r.rip).c_str(),
         c.number, c.words[0], c.words[1], c.words[2], c.result);
-    Stack(t->r, 24);
+    Regs now = t->r;
+    if (HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, tid)) {
+      // (Nothing between these two may need a lock that the thread has.)
+      CONTEXT context = {};
+      context.ContextFlags = CONTEXT_CONTROL;
+      const bool there = tid != static_cast<int>(GetCurrentThreadId()) && SuspendThread(h) != static_cast<DWORD>(-1);
+      const bool known = there && GetThreadContext(h, &context);
+      if (there) ResumeThread(h);
+      FILETIME began, ended, kernel = {}, user = {};
+      GetThreadTimes(h, &began, &ended, &kernel, &user);
+      CloseHandle(h);
+      Log("  %llu ms of work, %llu ms in Windows", (static_cast<uint64_t>(user.dwHighDateTime) << 32 | user.dwLowDateTime) / 10000,
+          (static_cast<uint64_t>(kernel.dwHighDateTime) << 32 | kernel.dwLowDateTime) / 10000);
+      if (known && IsGuest(context.Rip)) {  // it runs
+        Log("  now at %s%s", Describe(context.Rip).c_str(), Symbol(context.Rip).c_str());
+        now.rsp = context.Rsp;
+      }
+    }
+    Stack(now, 24);
   }
 }
 
@@ -370,6 +403,7 @@ int64_t SigReturn(Thread* t) {
     memcpy(t->fx, reinterpret_cast<void*>(m.fpstate), 512);
   }
   t->signal_mask = u.mask;
+  t->fault = 0;  // the program has dealt with it
   t->full = 1;
   return m.rax;
 }

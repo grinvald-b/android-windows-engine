@@ -81,6 +81,9 @@ struct alignas(64) Thread {
     int64_t result;
   } calls[40];            // the last system calls, for the report of a crash
   uint32_t call_count;
+  Regs fault_at;          // the last error that the program met, for that report too
+  int fault;              // its signal, or 0
+  uint64_t fault_address;
 };
 static_assert(offsetof(Thread, r) == 32 && offsetof(Thread, full) == 176 &&
               offsetof(Thread, fx) == 192);
@@ -169,6 +172,7 @@ constexpr uint32_t SlotOffset(int slot) { return 0x1480 + 8 * slot; }
 
 // ---------------------------------------------------------------- signal.cc
 void SignalsInit();
+void Crashed(Thread* t);  // ends the process if the thread has met an error
 void ShowThreads();  // where each thread waits, for the log
 int64_t SigAction(int signal, uint64_t action, uint64_t old);
 int64_t SigReturn(Thread* t);

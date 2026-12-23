@@ -14,7 +14,7 @@ function Run([int]$Limit, [string[]]$Words, [string]$Verbose) {
   @("$Root") + $Words | ForEach-Object { $info.ArgumentList.Add($_) }
   $info.RedirectStandardOutput = $info.RedirectStandardError = $true
   $info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
-  $info.Environment['ANDROID_RUN_LOG'] = '1'
+  $info.Environment['ANDROID_RUN_LOG'] = '1'; $info.Environment['ANDROID_RUN_STUCK'] = "$([Math]::Min(40, $Limit - 10))"
   if ($Verbose) { $info.Environment['ANDROID_RUN_VERBOSE'] = $Verbose }
   $watch = [Diagnostics.Stopwatch]::StartNew()
   $process = [Diagnostics.Process]::Start($info)
@@ -39,9 +39,9 @@ foreach ($filter in 'speed-profile', 'speed') {
     '--profile-file=/apex/com.android.art/etc/boot-image.prof', '--profile-file=/system/etc/boot-image.prof',
     '--preloaded-classes=/system/etc/preloaded-classes', '--dirty-image-objects=/system/etc/dirty-image-objects')
   foreach ($jar in $frame -split ':') { $words += "--dex-file=$jar", "--dex-location=$jar" }
-  $made = Run 240 $words
-  Show $made "dex2oat $filter" 40
-  if ($made.Code -ne 0) { $bad++ }
+  $made = Run 170 $words
+  Show $made "dex2oat $filter" 300
+  if ($made.Code -ne 0) { $bad++; continue }
   $files = Get-ChildItem "$Root/data/boot/x86_64"
   "$($files.Count) files, $([int](($files | Measure-Object Length -Sum).Sum / 1MB)) MB"; $files | Sort-Object Length -Descending | Select-Object -First 6 | ForEach-Object { "  $($_.Name) $($_.Length)" }
   foreach ($image in '/none', '/data/boot/boot.art') {

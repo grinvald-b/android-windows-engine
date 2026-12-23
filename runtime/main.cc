@@ -7,6 +7,7 @@
 // links.txt in the folder.  Variables of our own:
 //   ANDROID_RUN_LOG=1       show the Android log (logcat)
 //   ANDROID_RUN_VERBOSE=1   report what is missing; 2: every system call
+//   ANDROID_RUN_STUCK=60    report every 60 s where each thread is
 
 #include "engine.h"
 
@@ -165,6 +166,15 @@ int main() {
   wchar_t verbose[8] = L"";
   GetEnvironmentVariableW(L"ANDROID_RUN_VERBOSE", verbose, 8);
   g_verbose = _wtoi(verbose);
+  wchar_t stuck[8] = L"";
+  if (GetEnvironmentVariableW(L"ANDROID_RUN_STUCK", stuck, 8) && _wtoi(stuck) > 0) {
+    CloseHandle(CreateThread(nullptr, 0, [](void* seconds) -> DWORD {
+      for (;;) {
+        Sleep(static_cast<DWORD>(reinterpret_cast<uintptr_t>(seconds)) * 1000);
+        ShowThreads();
+      }
+    }, reinterpret_cast<void*>(static_cast<uintptr_t>(_wtoi(stuck))), 0, nullptr));
+  }
   if (!IsProcessorFeaturePresent(22)) {  // PF_RDWRFSGSBASE_AVAILABLE
     Die("this processor or version of Windows is too old (no wrfsbase)");
   }

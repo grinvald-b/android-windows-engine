@@ -78,6 +78,7 @@ int64_t Clone(Thread* t, uint64_t flags, uint64_t stack, uint64_t parent_tid, ui
     Log("new processes are not supported yet (clone flags %llx)", flags);
     return -kENOSYS;
   }
+  if (!(flags & 0x400)) Crashed(t);  // files of its own: only the handler of crashes wants that
   Thread* n = NewThread(0);
   n->r = t->r;
   memcpy(n->fx, t->fx, sizeof n->fx);

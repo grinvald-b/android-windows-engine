@@ -137,7 +137,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [apps, phone, window, browser, install, home, more1, more2, more3, more4, more5, more6, chats, google, web, aot]
+        what: [apps, phone, window, browser, install, home, more1, more2, more3, more4, more5, more6, chats, google, web, aot, stress]
     env:
       MSYS_NO_PATHCONV: 1
       MSYS2_ARG_CONV_EXCL: '*'
@@ -186,6 +186,7 @@ jobs:
               ./tests/apps.ps1 @run apps expected/apps pictures/apps; $bad += $LASTEXITCODE
               ./tests/apps.ps1 @run apps expected/apps pictures/card -Card; $bad += $LASTEXITCODE
             }
+            'stress' { ./tests/stress.ps1 @run; $bad += $LASTEXITCODE }
             'aot' { ./tests/aot.ps1 @run pictures/aot; $bad += $LASTEXITCODE }
             'phone' { ./tests/show.ps1 @run pictures/checks 200 /data/checks.apk wait=100000 shot; $bad += $LASTEXITCODE }
             'window' {
@@ -201,9 +202,9 @@ jobs:
               ./tests/background.ps1 @run; $bad += $LASTEXITCODE
             }
             'home' {
-              $fake = Start-Process python -ArgumentList '-u', 'tests/fake_devices.py' -PassThru -NoNewWindow -RedirectStandardOutput fake.txt
+              $fake = Start-Process python -ArgumentList '-u', 'tests/fake_devices.py', 'fake.txt' -PassThru -NoNewWindow
               Get-Content tests/home.txt | Where-Object { $_ -like 'engine.*' } | Out-File home.txt
-              ./tests/more.ps1 @run home.txt more pictures/home -Lines 120; $bad += $LASTEXITCODE
+              ./tests/more.ps1 @run home.txt more pictures/home -Lines 120 -At 1; $bad += $LASTEXITCODE
               $fake.Kill(); '==== what the devices heard'; Get-Content fake.txt | Select-Object -Unique
               foreach ($order in 'relay/0\?turn=', 'Switch.Set', 'Power', 'mdns', '10\.\S* .*/shelly') {
                 $heard = [bool](Select-String $order fake.txt -Quiet); if (-not $heard) { $bad++ }
@@ -214,11 +215,11 @@ jobs:
               if (-not (Test-Path more)) { python tests/fetch_official.py more google }
               Copy-Item 'תיקייה שלי/root/data/checks.apk' more/org.example.checks.apk
               # (The first ones install them.  The second has no screen of its own.)
-              'com.google.android.gms shot', 'com.android.vending', 'org.example.checks' | Out-File first.txt
+              'com.google.android.gms wait=1 shot', 'com.android.vending wait=1', 'org.example.checks wait=1' | Out-File first.txt
               ./tests/more.ps1 @run first.txt more pictures/google
-              ./tests/more.ps1 @run tests/google.txt more pictures/google -Lines 90; $bad += $LASTEXITCODE
+              ./tests/more.ps1 @run tests/google.txt more pictures/google -Lines 90 -At 1; $bad += $LASTEXITCODE
             }
-            'web' { ./tests/more.ps1 @run tests/web.txt more pictures/web; $bad += $LASTEXITCODE }
+            'web' { ./tests/more.ps1 @run tests/web.txt more pictures/web -At 1; $bad += $LASTEXITCODE }
             'more|chats' {
               $list = if ($env:WHAT -eq 'chats') { 'tests/official_apps.txt' } else { 'tests/more_apps.txt' }
               if ($env:WHAT -match '\d') { $part = $Matches[0] + '/6' } else { $part = '1/1' }

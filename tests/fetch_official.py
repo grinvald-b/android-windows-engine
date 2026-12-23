@@ -8,17 +8,25 @@ checks their signatures.
 """
 import hashlib
 import html
+import http.client
 import json
 import os
 import re
 import sys
+import time
 import urllib.request
 import zipfile
 
 
 def get(url):
     request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Linux; Android 14)"})
-    return urllib.request.urlopen(request, timeout=300).read()
+    for attempt in range(5):
+        try:
+            return urllib.request.urlopen(request, timeout=300).read()
+        except (OSError, http.client.HTTPException) as error:  # it was cut off
+            if attempt == 4 or getattr(error, "code", 500) < 500:
+                raise
+            time.sleep(3)
 
 
 def telegram():
