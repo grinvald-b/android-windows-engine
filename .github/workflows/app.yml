@@ -236,7 +236,10 @@ jobs:
               ./tests/more.ps1 @run first.txt more pictures/google; $bad += $LASTEXITCODE
               ./tests/more.ps1 @run tests/google.txt more pictures/google -Lines 90 -Together 1; $bad += $LASTEXITCODE
             }
-            'web' { ./tests/more.ps1 @run tests/web.txt more pictures/web -Together 1; $bad += $LASTEXITCODE }
+            'web' {
+              ./tests/more.ps1 @run tests/web.txt more pictures/web -Together 1; $bad += $LASTEXITCODE
+              ./tests/internet.ps1 @run; $bad += $LASTEXITCODE
+            }
             'more|chats' {
               $list = if ($env:WHAT -eq 'chats') { 'tests/official_apps.txt' } else { 'tests/more_apps.txt' }
               if ($env:WHAT -match '\d') { $part = $Matches[0] + '/6' } else { $part = '1/1' }

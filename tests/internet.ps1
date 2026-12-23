@@ -1,34 +1,47 @@
 # Copyright 2026 The android-windows-engine authors
 # SPDX-License-Identifier: Apache-2.0
 #
-# Android programs on the internet through Windows: its names, its hosts file
+# An Android app on the internet through Windows: its names, its hosts file
 # and its root certificates.  The last two are how internet filters work, so a
 # small "filter" is made here.  Changes this computer: only for a test machine.
+#   internet.ps1 <android-run.exe> <Android folder>
 param([string]$Exe, [string]$Root)
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $ErrorActionPreference = 'Stop'
 $Exe = Resolve-Path $Exe; $Root = Resolve-Path $Root
-$boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim()
+$boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
+$image = if (Test-Path "$Root/data/boot/x86_64/boot.art") { '/data/boot/boot.art' } else { '/none' }  # (aot.ps1 -Make)
 $failed = 0
+# What an app gets of each page.
 function Get-Pages([string[]]$Pages) {
   $info = [Diagnostics.ProcessStartInfo]::new($Exe)
   @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false',
-    '-Ximage:/none', '-cp', '/data/check.jar', 'Network') + $Pages | ForEach-Object { $info.ArgumentList.Add($_) }
+    "-Ximage:$image", '-Xmx512m', 'engine.Main', '--verbose',
+    "--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.pages=$([Uri]::EscapeDataString($Pages -join ','));end",
+    '/data/checks.apk', 'wait=100000', 'quit') | ForEach-Object { $info.ArgumentList.Add($_) }
   $info.RedirectStandardOutput = $info.RedirectStandardError = $true
   $info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
-  $info.Environment['ANDROID_RUN_STUCK'] = '30'  # where its threads are, if it takes so long
   $p = [Diagnostics.Process]::Start($info)
-  $out = $p.StandardOutput.ReadToEndAsync(); $err = $p.StandardError.ReadToEndAsync()
-  $ended = $p.WaitForExit(40000 + 15000 * $Pages.Count)
-  if (-not $ended) { $p.Kill($true) }
-  $lines = $out.Result -split "`r?`n"
-  $lines | Out-Host
-  if (-not $ended -or $p.ExitCode -ne 0) {
-    $script:failed++
-    "FAIL: ended $ended, exit code $($p.ExitCode)" | Out-Host
-    $text = $err.Result; $text.Substring(0, [Math]::Min(9000, $text.Length)) | Out-Host
+  $err = $p.StandardError.ReadToEndAsync()
+  $until = [DateTime]::Now.AddSeconds(90); $lines = @(); $ended = $false
+  while (-not $ended) {
+    $next = $p.StandardOutput.ReadLineAsync()
+    if (-not $next.Wait([Math]::Max(0, [int]($until - [DateTime]::Now).TotalMilliseconds)) -or $null -eq $next.Result) { break }
+    $lines += $next.Result; $ended = $next.Result -eq 'PAGES end'
   }
-  @($lines | Where-Object { $_ -match '^PAGE .* 200 true$' }).Count
+  if (-not $p.HasExited) { $p.Kill($true) }
+  $lines -like 'PAGE*' | Out-Host
+  if (-not $ended) {
+    $script:failed++
+    'FAIL: it did not come to the end of the pages' | Out-Host
+    $text = $err.Result; $text.Substring([Math]::Max(0, $text.Length - 9000)) | Out-Host
+  }
+  @($lines -like 'PAGE *')
+}
+# Only the certificate may be what stops it: another error would say nothing about trust.
+function Test-Refused([string]$Page) {
+  $said = @(Get-Pages $Page)
+  if ($said.Count -eq 1 -and $said[0] -match 'SSLHandshakeException.*(CertPathValidatorException|Trust anchor)') { 'PASS' } else { $script:failed++; 'FAIL: it had to be refused for its certificate' }
 }
 $key = @{ CertStoreLocation = 'Cert:\LocalMachine\My'; NotAfter = (Get-Date).AddDays(2) }
 $ca = New-SelfSignedCertificate @key -Subject 'CN=Test filter' -KeyUsage CertSign, CRLSign -Type Custom `
@@ -51,18 +64,20 @@ $server = Start-ThreadJob -ArgumentList $listener, $site {
     $client.Dispose()
   }
 }
-'--- a filter that Windows does not trust'
-if ((Get-Pages "https://filter.test:$port/") -ne 0) { $failed++; 'FAIL: the page was trusted' } else { 'PASS' }
-$file = New-TemporaryFile
-Export-Certificate $ca -FilePath $file | Out-Null
-Import-Certificate $file -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
-'--- the same filter, after Windows trusts it, and the internet'
-$pages = "https://filter.test:$port/", 'https://f-droid.org/robots.txt', 'https://github.com/robots.txt', 'http://example.com/'
-if ((Get-Pages $pages) -ne 4) { $failed++; 'FAIL' } else { 'PASS' }
-$ca, $site | ForEach-Object { Remove-Item "Cert:\LocalMachine\Root\$($_.Thumbprint)" -ErrorAction Ignore }
-'--- and when Windows no longer does'
-if ((Get-Pages "https://filter.test:$port/") -ne 0) { $failed++; 'FAIL: the page was trusted' } else { 'PASS' }
-'--- the end'
-# PowerShell waits for its other threads before it ends, and this one waits for a next visitor.
-$listener.Stop(); Remove-Job $server -Force
+try {
+  '--- a filter that Windows does not trust'
+  Test-Refused "https://filter.test:$port/"
+  $file = "$(New-TemporaryFile).cer"
+  Export-Certificate -Cert $ca -FilePath $file | Out-Null
+  Import-Certificate -FilePath $file -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+  '--- the same filter, after Windows trusts it, and the internet'
+  $pages = "https://filter.test:$port/", 'https://f-droid.org/robots.txt', 'https://github.com/robots.txt', 'https://example.com/'
+  if (@(@(Get-Pages $pages) -match ' 200 True$').Count -ne 4) { $failed++; 'FAIL' } else { 'PASS' }
+  $ca, $site | ForEach-Object { Remove-Item "Cert:\LocalMachine\Root\$($_.Thumbprint)" -ErrorAction Ignore }
+  '--- and when Windows no longer does'
+  Test-Refused "https://filter.test:$port/"
+} finally {
+  # PowerShell waits for its other threads before it ends, also after an error, and this one waits for a next visitor.
+  $listener.Stop(); Remove-Job $server -Force
+}
 exit $failed

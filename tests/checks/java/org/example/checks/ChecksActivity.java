@@ -125,10 +125,36 @@ public final class ChecksActivity extends Activity {
             mList.postDelayed(() -> { if (mAsked != 0) say("FAIL ask: no answer came", Color.RED); }, 14_000);
             return;
         }
+        String pages = getIntent().getStringExtra("pages");
+        if (pages != null) {  // (tests/internet.ps1)
+            new Thread(() -> {
+                for (String page : pages.split(",")) System.out.println("PAGE " + page + " " + read(page));
+                System.out.println("PAGES end");
+                System.out.flush();
+            }, "pages").start();
+            return;
+        }
         new Thread(() -> {
             runAll(only);
             say("CHECKS " + mPassed + " passed, " + mFailed + " failed", mFailed == 0 ? 0xFF1B7F3B : Color.RED);
         }, "checks").start();
+    }
+
+    /** What comes of a page: the names, the certificates and the way there must all work. */
+    private static String read(String page) {
+        try {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(page).openConnection();
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(15000);
+            int size = 0;
+            try (java.io.InputStream in = c.getInputStream()) {
+                byte[] part = new byte[10000];
+                for (int n; (n = in.read(part)) > 0;) size += n;
+            }
+            return c.getResponseCode() + " " + (size > 0);
+        } catch (java.io.IOException e) {
+            return e.toString().replace('\n', ' ');
+        }
     }
 
     private long mAsked;

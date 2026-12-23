@@ -3,15 +3,12 @@
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
-import java.io.InputStream;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
-import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
-import java.net.URL;
 import java.nio.ByteBuffer;
 import java.nio.channels.SelectionKey;
 import java.nio.channels.Selector;
@@ -24,7 +21,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
-/** Sockets, all inside this computer; or, with addresses, real pages. */
+/** Sockets, all inside this computer. */
 final class Network {
   private static final InetAddress HERE = here();
 
@@ -202,24 +199,5 @@ final class Network {
     }
     show("localhost", InetAddress.getByName("localhost").isLoopbackAddress());
     pool.shutdown();
-  }
-
-  /** Reads pages: the names, the certificates and the way there must all work. */
-  public static void main(String[] pages) throws Exception {
-    for (String page : pages) {
-      try {
-        HttpURLConnection c = (HttpURLConnection) new URL(page).openConnection();
-        c.setConnectTimeout(15000);
-        c.setReadTimeout(15000);
-        int size = 0;
-        try (InputStream in = c.getInputStream()) {
-          byte[] part = new byte[10000];
-          for (int n; (n = in.read(part)) > 0;) size += n;
-        }
-        System.out.println("PAGE " + page + " " + c.getResponseCode() + " " + (size > 0));
-      } catch (Exception e) {
-        System.out.println("PAGE " + page + " " + e);
-      }
-    }
   }
 }
