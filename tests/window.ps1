@@ -41,7 +41,8 @@ try {
   [void][W]::SetForegroundWindow($w)
   Click $w 200 177; $picture = Wait-Quiet $w; Save $picture 'w2'
   $want = [Drawing.Bitmap]::new("$Steps/2.png")
-  if ($picture.Height -eq $want.Height) { $far = Get-Far $picture $want; Check 'a click counts' ($far -lt 8) ('{0:n1} of 1000 pixels are others' -f $far) }
+  if ($picture.Height -eq $want.Height) { $far = Get-Far $picture $want; Check 'a click counts' ($far -lt 8) ('{0:n1} of 1000 pixels are others' -f $far)
+    if ($far -ge 8) { $want.Save("$Out/w2-expected.png"); Show 'w2'; Show 'w2-expected' } }
 
   Click $w 200 245; [W]::Hebrew($w); $before = Wait-Quiet $w
   foreach ($k in 'AKUO123'.ToCharArray()) { [W]::Key([byte]$k) }  # "shalom" in Hebrew, and numbers

@@ -883,6 +883,7 @@ FileRef OpenDevice(const std::string& path) {
   if (path == "/dev/engine/clipboard") return NewClipboard();
   if (path == "/dev/engine/gl") return NewGl();
   if (path == "/dev/engine/sound") return NewSound();
+  if (path.starts_with("/dev/engine/microphone-")) return NewMicrophone(path.substr(23));
   if (path == "/dev/urandom" || path == "/dev/random") {
     return std::make_shared<Device>(Device::kRandom);
   }

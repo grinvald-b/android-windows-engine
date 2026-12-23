@@ -27,6 +27,7 @@ import android.graphics.SurfaceTexture;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioManager;
+import android.content.pm.PackageManager;
 import android.media.AudioTrack;
 import android.media.MediaCodec;
 import android.media.MediaCodecList;
@@ -202,10 +203,12 @@ public final class ChecksActivity extends Activity {
         check(only, "crash report", this::exitReason);
         check(only, "sound", this::sound);
         check(only, "tone", this::tone);
+        check(only, "microphone", this::microphone);
         check(only, "codecs", this::codecs);
         check(only, "player", this::player);
         check(only, "film sound", () -> film(false));
         check(only, "film pictures", () -> film(true));
+        check(only, "voice message", this::voice);
         check(only, "graphics", this::graphics);
         check(only, "texture view", this::texture);
         check(only, "cinema", this::cinema);
@@ -583,6 +586,67 @@ public final class ChecksActivity extends Activity {
         SystemClock.sleep(150);
         t.release();
         return "ok";
+    }
+
+    /** The tests put a tone of 1000 Hz where the microphone is. */
+    private String microphone() {
+        must(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
+                "it is not allowed");
+        int rate = 16000;
+        int least = android.media.AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT);
+        must(least > 0, "no size: " + least);
+        android.media.AudioRecord record = new android.media.AudioRecord(android.media.MediaRecorder.AudioSource.MIC,
+                rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, least * 2);
+        must(record.getState() == android.media.AudioRecord.STATE_INITIALIZED, "not made");
+        short[] heard = new short[rate / 2];
+        record.startRecording();
+        must(record.getRecordingState() == android.media.AudioRecord.RECORDSTATE_RECORDING, "it does not start");
+        long start = System.nanoTime();
+        int n = 0;
+        while (n < heard.length) {
+            int got = record.read(heard, n, heard.length - n);
+            must(got > 0, "reading gives " + got);
+            n += got;
+        }
+        long took = (System.nanoTime() - start) / 1000000;
+        record.stop();
+        record.release();
+        int turns = 0, loud = 0;
+        for (int i = 1; i < n; i++) {
+            if (heard[i - 1] < 0 && heard[i] >= 0) turns++;
+            loud = Math.max(loud, Math.abs(heard[i]));
+        }
+        must(took > 350 && took < 1500, "half a second took " + took + " ms");
+        must(loud == 0 || turns > 400 && turns < 600, turns + " turns, " + loud + " loud");
+        return (loud == 0 ? "silence" : turns * 2 + " Hz, " + loud + " loud") + ", " + took + " ms, at least " + least;
+    }
+
+    /** As chat apps record and play one. */
+    private String voice() throws Exception {
+        File file = new File(getCacheDir(), "voice.m4a");
+        android.media.MediaRecorder recorder = new android.media.MediaRecorder(this);
+        recorder.setAudioSource(android.media.MediaRecorder.AudioSource.MIC);
+        recorder.setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4);
+        recorder.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC);
+        recorder.setAudioSamplingRate(16000);
+        recorder.setAudioChannels(1);
+        recorder.setAudioEncodingBitRate(32000);
+        recorder.setOutputFile(file.getPath());
+        recorder.prepare();
+        recorder.start();
+        SystemClock.sleep(1200);
+        int loud = recorder.getMaxAmplitude();
+        recorder.stop();
+        recorder.release();
+        must(file.length() > 500, "a file of " + file.length());
+        android.media.MediaPlayer player = new android.media.MediaPlayer();
+        try {
+            player.setDataSource(file.getPath());
+            return file.length() + " bytes, " + loud + " loud, played " + play(player);
+        } finally {
+            player.release();
+        }
     }
 
     private String codecs() {

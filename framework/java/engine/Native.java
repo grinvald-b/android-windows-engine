@@ -49,6 +49,12 @@ final class Native {
 
     static native boolean soundActive();
 
+    static native long hearOpen(int file, long size, int frames, int channels, int format, int rate);
+
+    static native void hearSwitch(long recorder, boolean on);
+
+    static native void hearClose(long recorder);
+
     /** Changes a method of a few instructions.  False: it is not as expected. */
     private static native boolean patch(long method, short[] before, short[] after);
 

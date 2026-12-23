@@ -4,6 +4,9 @@
 // /dev/engine/sound: what the app plays, as floats for left and right, 48000 of
 // each in a second.  Writing waits until Windows has room.  When there is no
 // loudspeaker, or another one is chosen, writing fails and the app opens it anew.
+//
+// /dev/engine/microphone-<rate>-<channels>: what the microphone hears, as floats.
+// Windows shows in the taskbar that it is in use, for as long as this is open.
 #include "engine.h"
 
 #include <initguid.h>
@@ -11,6 +14,7 @@
 #include <mmdeviceapi.h>
 
 #include <algorithm>
+#include <vector>
 
 namespace {
 
@@ -129,9 +133,119 @@ class Loudspeaker : public File {
   bool playing_ = false;
 };
 
+class Microphone : public File {
+ public:
+  Microphone(uint32_t rate, uint32_t channels) : rate_(rate), frame_(channels * 4) {}
+
+  ~Microphone() override {
+    if (client_) client_->Stop();
+    Release(&capture_);
+    Release(&client_);
+    if (some_) CloseHandle(some_);
+  }
+
+  bool Start() {
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    IMMDeviceEnumerator* devices = nullptr;
+    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator),
+                                reinterpret_cast<void**>(&devices)))) {
+      return false;
+    }
+    IMMDevice* device = nullptr;
+    HRESULT result = devices->GetDefaultAudioEndpoint(eCapture, eConsole, &device);
+    Release(&devices);
+    if (FAILED(result)) return false;
+    result = device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(&client_));
+    Release(&device);
+    WAVEFORMATEX format = {};
+    format.wFormatTag = WAVE_FORMAT_IEEE_FLOAT;
+    format.nChannels = static_cast<WORD>(frame_ / 4);
+    format.nSamplesPerSec = rate_;
+    format.wBitsPerSample = 32;
+    format.nBlockAlign = static_cast<WORD>(frame_);
+    format.nAvgBytesPerSec = rate_ * frame_;
+    some_ = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    if (SUCCEEDED(result)) {
+      result = client_->Initialize(AUDCLNT_SHAREMODE_SHARED,
+                                   AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM |
+                                       AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
+                                   1000000, 0, &format, nullptr);  // 100 ms
+    }
+    if (SUCCEEDED(result)) result = client_->SetEventHandle(some_);
+    if (SUCCEEDED(result)) {
+      result = client_->GetService(__uuidof(IAudioCaptureClient), reinterpret_cast<void**>(&capture_));
+    }
+    if (SUCCEEDED(result)) result = client_->Start();
+    // (Windows' own switch for the microphone gives "access denied".)
+    if (FAILED(result)) Log("no microphone: %08lx", static_cast<unsigned long>(result));
+    return SUCCEEDED(result);
+  }
+
+  int64_t Read(void* data, uint64_t size, int64_t) override {
+    uint8_t* to = static_cast<uint8_t*>(data);
+    uint64_t done = 0;
+    size -= size % frame_;
+    while (done < size) {
+      if (at_ == rest_.size()) {
+        BYTE* from = nullptr;
+        UINT32 frames = 0;
+        DWORD flags = 0;
+        const HRESULT result = capture_->GetBuffer(&from, &frames, &flags, nullptr, nullptr);
+        if (FAILED(result)) return -kEIO;
+        if (result == AUDCLNT_S_BUFFER_EMPTY || frames == 0) {
+          if (WaitForSingleObject(some_, 1000) != WAIT_OBJECT_0) return -kEIO;
+          continue;
+        }
+        at_ = 0;
+        if (flags & AUDCLNT_BUFFERFLAGS_SILENT) {
+          rest_.assign(static_cast<size_t>(frames) * frame_, 0);
+        } else {
+          rest_.assign(from, from + static_cast<size_t>(frames) * frame_);
+        }
+        if (FAILED(capture_->ReleaseBuffer(frames))) return -kEIO;
+      }
+      const uint64_t part = std::min<uint64_t>(size - done, rest_.size() - at_);
+      memcpy(to + done, rest_.data() + at_, part);
+      at_ += part;
+      done += part;
+    }
+    return static_cast<int64_t>(done);
+  }
+
+  int64_t Write(const void*, uint64_t, int64_t) override { return -kEINVAL; }
+
+  int64_t GetStat(Stat* out) override {
+    *out = {};
+    out->ino = 7;
+    out->nlink = 1;
+    out->mode = 0020444;
+    out->rdev = 0x0A00 | 205;
+    out->blksize = 4096;
+    return 0;
+  }
+
+ private:
+  const uint32_t rate_, frame_;
+  IAudioClient* client_ = nullptr;
+  IAudioCaptureClient* capture_ = nullptr;
+  HANDLE some_ = nullptr;
+  std::vector<uint8_t> rest_;  // of the last packet
+  size_t at_ = 0;
+};
+
 }  // namespace
 
 FileRef NewSound() {
   auto file = std::make_shared<Loudspeaker>();
+  return file->Start() ? file : nullptr;
+}
+
+FileRef NewMicrophone(const std::string& name) {
+  unsigned rate = 0, channels = 0;
+  if (sscanf(name.c_str(), "%u-%u", &rate, &channels) != 2 || rate < 4000 || rate > 384000 || channels < 1 ||
+      channels > 2) {
+    return nullptr;
+  }
+  auto file = std::make_shared<Microphone>(rate, channels);
   return file->Start() ? file : nullptr;
 }

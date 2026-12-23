@@ -29,6 +29,9 @@ sed -n "${part/\//\~}p" "${APPS:-$(dirname "$0")/apps.txt}" | while read -r app 
   sudo rm -f "$root/dev/socket/logdw"
   sudo python3 "$(dirname "$0")/../tools/logd.py" "$root/dev/socket/logdw" > log.txt 2>&1 & sleep 0.7
   sudo mkdir -p "$root/data/system"; heard=$root/data/system/sound.raw; sudo rm -f "$heard"; sudo touch "$heard"; sudo chmod 666 "$heard"
+  sudo mkdir -p "$root/data/system/permissions"; echo microphone=true | sudo tee "$root/data/system/permissions/org.example.checks" > /dev/null
+  python3 -c 'import array, math, sys; array.array("f", (0.3 * math.sin(i * math.pi / 8) for i in range(16000))).tofile(sys.stdout.buffer)' |
+    sudo tee "$root/data/system/microphone.raw" > /dev/null
   code=0; unset TRACE
   [ "$app" != "${TRACED:-}" ] || export TRACE=trace.txt TRACE_HOW="-e trace=!futex,read,write,ioctl,madvise,mprotect,epoll_pwait"
   LIMIT_SIGNAL=SEGV LIMIT=${LIMIT:-20} bash "$(dirname "$0")/../tools/run_on_linux.sh" "$root" \

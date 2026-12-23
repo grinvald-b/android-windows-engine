@@ -20,6 +20,10 @@ $info.Environment['ANDROID_RUN_LOG'] = '1'
 $info.Environment['ANDROID_RUN_TIMEZONE'] = 'Asia/Jerusalem'
 New-Item -ItemType Directory -Force "$Root/data/system" | Out-Null
 $heard = "$Root/data/system/sound.raw"; [IO.File]::WriteAllBytes($heard, [byte[]]::new(0))
+New-Item -ItemType Directory -Force "$Root/data/system/permissions" | Out-Null
+'microphone=true' | Out-File "$Root/data/system/permissions/org.example.checks"
+$voice = [IO.MemoryStream]::new(); foreach ($i in 0..15999) { $voice.Write([BitConverter]::GetBytes([float](0.3 * [Math]::Sin($i * [Math]::PI / 8))), 0, 4) }
+[IO.File]::WriteAllBytes("$Root/data/system/microphone.raw", $voice.ToArray())
 $process = [Diagnostics.Process]::Start($info)
 $stdout = $process.StandardOutput.ReadToEndAsync(); $stderr = $process.StandardError.ReadToEndAsync()
 $ended = $process.WaitForExit($Limit * 1000)
@@ -31,7 +35,7 @@ $said
 ($stderr.Result -split "`n" | Where-Object { $_ -and $_ -notmatch '^[VD]/|hiddenapi|setting boot class path|not done|RippleDrawable|Aconfig|PackageParser: Unknown|FeatureFlagsImplExport|OverlayConfig' } |
   ForEach-Object { if ($_.Length -gt 260) { $_.Substring(0, 260) } else { $_ } } | Select-Object -First 260) -join "`n"
 if ((Get-Item $heard).Length) { python "$PSScriptRoot/hear.py" $heard }
-Remove-Item $heard
+Remove-Item $heard, "$Root/data/system/microphone.raw"
 foreach ($file in Get-ChildItem "$Root/data/shown/$name-*.png") {
   Copy-Item $file $Out
   "PNG pictures/$($file.Name) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($file))

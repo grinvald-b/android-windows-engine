@@ -17,6 +17,7 @@
 #include <stdatomic.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -591,4 +592,158 @@ CALL(jboolean, soundActive) {
   for (struct Track* t = g_tracks; t; t = t->next) any |= t->on;
   pthread_mutex_unlock(&g_lock);
   return any;
+}
+
+// ---------------------------------------------------------------- the microphone
+// The other way round: this side writes, and android::AudioRecord reads.
+struct Recorder {
+  struct Shared* shared;
+  size_t size;
+  uint8_t* data;
+  uint32_t frames, ring;
+  int channels, format, bytes, rate;
+  pthread_t thread;
+  int threaded, on, closing;  // with g_lock
+  pthread_cond_t work;
+  int64_t taken;
+};
+
+static void Put(uint8_t* p, int format, float v) {
+  v = v > 1 ? 1 : v < -1 ? -1 : v;
+  int32_t whole = (int32_t)fmin(v * 2147483648.0, 2147483647.0);
+  switch (format) {
+    case kU8: *p = (uint8_t)((whole >> 24) + 128); break;
+    case kS16: *(int16_t*)p = (int16_t)(whole >> 16); break;
+    case kS32: *(int32_t*)p = whole; break;
+    case kQ8_24: *(int32_t*)p = whole >> 8; break;
+    case kS24: p[0] = whole >> 8, p[1] = whole >> 16, p[2] = whole >> 24; break;
+    default: *(float*)p = v;
+  }
+}
+
+// What does not fit is lost, as on a phone.
+static void Give(struct Recorder* r, const float* from, int frames, int channels) {
+  struct Shared* s = r->shared;
+  const int32_t rear = atomic_load(&s->u.stream.rear), front = atomic_load(&s->u.stream.front);
+  const uint32_t filled = (uint32_t)rear - (uint32_t)front;
+  if (filled > r->frames) return;
+  if ((uint32_t)frames > r->frames - filled) frames = r->frames - filled;
+  for (int i = 0; i < frames; i++) {
+    uint8_t* to = r->data + (size_t)(((uint32_t)rear + i) & (r->ring - 1)) * r->bytes * r->channels;
+    for (int c = 0; c < r->channels; c++) Put(to + c * r->bytes, r->format, from[i * channels + c % channels]);
+  }
+  if (frames > 0) {
+    r->taken += frames;
+    s->server += frames;
+    const int32_t n = atomic_load(&s->stamp.sequence);
+    atomic_store(&s->stamp.sequence, n + 1);
+    atomic_thread_fence(memory_order_seq_cst);
+    for (int i = 0; i < 5; i++) s->stamp.value.time[i] = -1;
+    s->stamp.value.position[1] = s->stamp.value.position[2] = r->taken;
+    s->stamp.value.time[1] = s->stamp.value.time[2] = Now();
+    atomic_store(&s->stamp.sequence, n + 2);
+    atomic_store(&s->u.stream.rear, (int32_t)((uint32_t)rear + frames));
+  }
+  if (!(atomic_fetch_or(&s->futex, kFutexWake) & kFutexWake)) {
+    syscall(__NR_futex, &s->futex, FUTEX_WAKE, INT_MAX, 0, 0, 0);
+  }
+}
+
+static void* Hear(void* which) {
+  struct Recorder* r = which;
+  prctl(PR_SET_NAME, "microphone");
+  const int channels = r->channels == 1 ? 1 : 2, block = r->rate / 100;
+  const size_t size = sizeof(float) * block * channels;
+  float* heard = malloc(size);
+  char name[64];
+  snprintf(name, sizeof name, "/dev/engine/microphone-%d-%d", r->rate, channels);
+  // Tests speak with this file (one channel).
+  const int test = channels == 1 ? open("/data/system/microphone.raw", O_RDONLY | O_CLOEXEC) : -1;
+  int in = -1, pause = 0;
+  int64_t next = Now();
+  pthread_mutex_lock(&g_lock);
+  while (!r->closing) {
+    if (!r->on) {
+      if (in >= 0) {
+        pthread_mutex_unlock(&g_lock);
+        close(in);
+        in = -1;
+        pthread_mutex_lock(&g_lock);
+        continue;
+      }
+      pthread_cond_wait(&r->work, &g_lock);
+      next = Now();
+      pause = 0;
+      continue;
+    }
+    pthread_mutex_unlock(&g_lock);
+    if (in < 0 && test < 0 && --pause < 0) {
+      in = open(name, O_RDONLY | O_CLOEXEC);
+      pause = 100;  // there may be one in a second
+      next = Now();
+    }
+    next += block * 1000000000ll / r->rate;
+    if (in < 0 || read(in, heard, size) != (ssize_t)size) {
+      if (in >= 0) close(in);
+      in = -1;
+      memset(heard, 0, size);
+      if (test >= 0 && read(test, heard, size) != (ssize_t)size) lseek(test, 0, SEEK_SET);
+      const struct timespec until = {next / 1000000000, next % 1000000000};
+      clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, 0);
+    }
+    pthread_mutex_lock(&g_lock);
+    if (r->on) Give(r, heard, block, channels);
+  }
+  pthread_mutex_unlock(&g_lock);
+  if (in >= 0) close(in);
+  if (test >= 0) close(test);
+  free(heard);
+  return 0;
+}
+
+CALL(jlong, hearOpen, jint file, jlong size, jint frames, jint channels, jint format, jint rate) {
+  static const int kBytes[] = {1, 2, 4, 4, 4, 3};
+  if (format < 0 || format > 5 || channels < 1 || channels > 8 || frames < 1 || rate < 4000) return 0;
+  struct Recorder* r = calloc(1, sizeof *r);
+  r->shared = mmap(0, size, PROT_READ | PROT_WRITE, MAP_SHARED, file, 0);
+  if (r->shared == MAP_FAILED) {
+    LOGE("no memory for a recording: %s", strerror(errno));
+    free(r);
+    return 0;
+  }
+  r->size = size;
+  r->data = (uint8_t*)(r->shared + 1);
+  r->bytes = kBytes[format];
+  r->frames = frames;
+  r->ring = RoundUp(frames);
+  r->channels = channels;
+  r->format = format;
+  r->rate = rate;
+  r->shared->volume = 0xE000E000;
+  for (int i = 0; i < 5; i++) r->shared->stamp.value.time[i] = -1;
+  pthread_cond_init(&r->work, 0);
+  return (jlong)r;
+}
+
+CALL(void, hearSwitch, jlong recorder, jboolean on) {
+  struct Recorder* r = (struct Recorder*)recorder;
+  pthread_mutex_lock(&g_lock);
+  r->on = on;
+  atomic_store(&r->shared->state, on ? kActive : kIdle);
+  if (on && !r->threaded) r->threaded = !pthread_create(&r->thread, 0, Hear, r);
+  pthread_cond_signal(&r->work);
+  pthread_mutex_unlock(&g_lock);
+}
+
+CALL(void, hearClose, jlong recorder) {
+  struct Recorder* r = (struct Recorder*)recorder;
+  pthread_mutex_lock(&g_lock);
+  r->closing = 1;
+  r->on = 0;
+  pthread_cond_signal(&r->work);
+  pthread_mutex_unlock(&g_lock);
+  if (r->threaded) pthread_join(r->thread, 0);
+  pthread_cond_destroy(&r->work);
+  munmap(r->shared, r->size);
+  free(r);
 }

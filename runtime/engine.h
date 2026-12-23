@@ -254,6 +254,7 @@ FileRef NewShell();
 FileRef NewClipboard();
 FileRef NewGl();       // gl.cc: null if there is none
 FileRef NewSound();    // sound.cc: null if there is no loudspeaker
+FileRef NewMicrophone(const std::string& name);  // "16000-1": rate and channels; null if there is none
 bool HasGl();
 std::string GlName(uint64_t address);             // the function of OpenGL ES that this may be in
 // shell.cc

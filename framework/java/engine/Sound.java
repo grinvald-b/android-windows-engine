@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * memory for a track.  Playing is native/sound.c.
  */
 final class Sound {
-    private static final int RATE = 48000, FRAMES = 960, LATENCY = 40, OUTPUT = 13;
+    private static final int RATE = 48000, FRAMES = 960, LATENCY = 40, OUTPUT = 13, INPUT = 22;
     private static final int CONTROL = 232;  // audio_track_cblk_t, before the sound
     private static final int BAD = -22, CANNOT = -38;
     private static final AtomicInteger sNext = new AtomicInteger(2);
@@ -54,6 +54,21 @@ final class Sound {
         out.writeInt(1);  // PCM
         out.writeInt(4);  // of floats
         out.writeString("");
+        end(out, start);
+    }
+
+    /** AudioConfigBase */
+    private static void writeConfig(Parcel out, int rate, int kind, int mask, int format) {
+        int start = begin(out);
+        out.writeInt(rate);
+        out.writeInt(1);
+        out.writeInt(kind);
+        out.writeInt(mask);
+        int inside = begin(out);
+        out.writeInt(1);
+        out.writeInt(format);
+        out.writeString("");
+        end(out, inside);
         end(out, start);
     }
 
@@ -180,6 +195,39 @@ final class Sound {
         }
     }
 
+    // ---------------------------------------------------------------- one recording
+    private static final class Recorder extends Base {
+        final long mSize;
+        final FileDescriptor mFile;
+        private long mNative;
+
+        Recorder(int frames, int ring, int size, int channels, int format, int rate) throws Exception {
+            super("android.media.IAudioRecord");
+            mSize = CONTROL + (long) ring * size;
+            mFile = Os.memfd_create("recording", 0);
+            Os.ftruncate(mFile, mSize);
+            try (ParcelFileDescriptor file = ParcelFileDescriptor.dup(mFile)) {
+                mNative = Native.hearOpen(file.getFd(), mSize, frames, channels, format, rate);
+            }
+            if (mNative == 0) throw new IllegalStateException("no recording");
+        }
+
+        @Override void call(int code, Parcel in, Parcel out) throws Exception {
+            if (code == 1 || code == 2) Native.hearSwitch(mNative, code == 1);
+            nothing(out);
+        }
+
+        @Override protected void finalize() {
+            if (mNative != 0) Native.hearClose(mNative);
+            mNative = 0;
+            try {
+                Os.close(mFile);
+            } catch (Exception e) {
+                System.err.println("engine: a recording was not closed: " + e);
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- android.media.IAudioFlingerService
     static final class Player extends Base {
         Player() {
@@ -274,10 +322,98 @@ final class Sound {
             }
         }
 
+        private static void record(Parcel in, Parcel out) throws Exception {
+            enter(in);
+            in.setDataPosition(enter(in));  // AudioAttributes
+            int config = enter(in);
+            int rate = in.readInt();
+            in.readInt();
+            int kind = in.readInt(), mask = in.readInt();
+            enter(in);
+            int type = in.readInt(), format = in.readInt();
+            in.setDataPosition(config);
+            in.setDataPosition(enter(in));  // AudioClient
+            in.readInt();
+            in.readInt();
+            int flags = in.readInt();
+            long frames = in.readLong(), told = in.readLong();
+            in.readInt();
+            int session = in.readInt();
+
+            if (Permissions.check("android.permission.RECORD_AUDIO") != 0) {
+                refuse(out, -1);
+                return;
+            }
+            int channels = Integer.bitCount(mask);
+            if (rate == 0) rate = RATE;
+            if (type != 1 || format < 0 || format > 5 || kind < 2 || kind > 4 || channels < 1 || channels > 8
+                    || rate < 4000 || rate > 192000) {
+                Main.step("a recording of another kind: type " + type + " " + format + ", channels " + kind + " " + mask
+                        + ", " + rate + " Hz");
+                refuse(out, BAD);
+                return;
+            }
+            int size = channels * new int[] {1, 2, 4, 4, 4, 3}[format];
+            frames = Math.max(frames, 2L * least(rate));
+            if (frames * size > 1 << 26) {
+                refuse(out, BAD);
+                return;
+            }
+            if (told <= 0 || told > frames / 2) told = frames / 2;
+            int ring = Integer.highestOneBit((int) frames);
+            if (ring < frames) ring <<= 1;
+            Recorder recorder = new Recorder((int) frames, ring, size, channels, format, rate);
+            long held = Native.hold(recorder);
+
+            out.writeNoException();
+            int start = begin(out);
+            out.writeInt(flags & ~5);  // not fast, not direct
+            out.writeLong(frames);
+            out.writeLong(told);
+            out.writeInt(0);  // device
+            out.writeInt(session != 0 ? session : id(1));
+            out.writeInt(rate);
+            out.writeInt(INPUT);
+            int memory = begin(out);
+            try (ParcelFileDescriptor file = ParcelFileDescriptor.dup(recorder.mFile)) {
+                out.writeTypedObject(file, 0);
+            }
+            out.writeLong(0);
+            out.writeLong(recorder.mSize);
+            out.writeInt(1);
+            end(out, memory);
+            out.writeInt(0);  // the sound comes after the control block
+            out.writeInt(id(7));
+            out.writeStrongBinder(recorder);
+            writeConfig(out, rate, kind, mask, format);
+            writeConfig(out, rate, kind, mask, format);
+            end(out, start);
+            Native.letGo(held);
+        }
+
+        /** 20 ms */
+        private static int least(int rate) {
+            return (rate + 49) / 50;
+        }
+
+        /** How many bytes a recording needs at least. */
+        private static void inputSize(Parcel in, Parcel out) {
+            int rate = in.readInt(), end = enter(in), type = in.readInt(), format = in.readInt();
+            in.setDataPosition(end);
+            in.readInt();
+            int kind = in.readInt(), channels = Integer.bitCount(in.readInt());
+            boolean fine = type == 1 && format >= 0 && format <= 5 && kind >= 2 && kind <= 4 && channels > 0
+                    && channels <= 8 && rate >= 4000 && rate <= 192000;
+            out.writeNoException();
+            out.writeLong(!fine ? 0 : (long) least(rate) * channels * new int[] {1, 2, 4, 4, 4, 3}[format]);
+        }
+
         @Override void call(int code, Parcel in, Parcel out) throws Exception {
             switch (code) {
                 case 1: track(in, out); return;
-                case 2: case 27: case 29: case 38: case 39: case 71: refuse(out, CANNOT); return;
+                case 2: record(in, out); return;
+                case 21: inputSize(in, out); return;
+                case 27: case 29: case 38: case 39: case 71: refuse(out, CANNOT); return;
                 case 3: case 43: out.writeNoException(); out.writeInt(RATE); return;
                 case 4: out.writeNoException(); writeFormat(out); return;
                 case 5: case 44: case 54: out.writeNoException(); out.writeLong(FRAMES); return;
