@@ -31,7 +31,9 @@ function Show($r, [string]$Name, [int]$Lines) {
   $log -join "`n"
 }
 $bad = 0
-. "$PSScriptRoot/camera_film.ps1"; New-CameraFilm "$Root/data/system/camera.raw"; $env:ANDROID_RUN_CAMERA = "$Root/data/system/camera.raw"
+if (-not $Make) {  # (the tests after "-Make" have cameras of their own, or none)
+  . "$PSScriptRoot/camera_film.ps1"; $env:ANDROID_RUN_CAMERA = "$(Resolve-Path $Out)/camera.raw"; New-CameraFilm $env:ANDROID_RUN_CAMERA
+}
 foreach ($filter in @('speed-profile')) {  # ("speed", all of it, takes 325 MB and is slower to start)
   Remove-Item "$Root/data/boot/x86_64/*"
   $words = @('/apex/com.android.art/bin/dex2oat64', '--instruction-set=x86_64', '--instruction-set-variant=x86_64', '--instruction-set-features=default',
