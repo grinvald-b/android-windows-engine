@@ -333,9 +333,12 @@ final class Explore {
             } catch (RuntimeException e) {
                 // it has no name
             }
+            int before = all.size();
             add(all, path + kind + id, words(v, 0), place,
                     // (Nothing where a phone number goes: it could be somebody's.)
                     v instanceof EditText && (((EditText) v).getInputType() & 15) != 3);
+            // The "yes" of a dialog is tried first: after "no" some apps show nothing more.
+            if (v.getId() == android.R.id.button1 && all.size() > before) all.add(0, all.remove(before));
         }
         if (v instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) v;
