@@ -62,13 +62,13 @@
 - **Fix Commit:** `5556794` לא הספיק: בעמוד מלא נראות 13 שכבות מ־14. **זהו הניסיון הראשון שנכשל.** ההערכה שלי של גודל האריחים הייתה שגויה. ההרצה הבאה מודדת כמה שכבות נכנסות בשישה גבהים, ואין תיקון נוסף לפני התוצאה.
 
 **QA Verification (GPT):**
-- **Diff Check:** טרם הוצג תיקון.
-- **Result:** הופעלה [הרצה עצמאית נוספת](https://github.com/grinvald-b/android-windows-engine/actions/runs/51345592843/job/158637937592) באותה גרסה.
+- **Diff Check:** 5556794 הגדיל את העמוד וב־bcf0435 כיוון הפסים והדגימה הוחלף. המדידה בשישה גבהים מתבצעת רק אם הבדיקה החדשה נכשלת.
+- **Result:** ב[הרצה החוזרת](https://github.com/grinvald-b/android-windows-engine/actions/runs/51345592843/job/158637937592) שוחזרו 7 מתוך 14. ב־[9a1a407](https://github.com/grinvald-b/android-windows-engine/actions/runs/51349474276/job/158642719880) התקבלו 13 מתוך 14 וב־[bcf0435](https://github.com/grinvald-b/android-windows-engine/actions/runs/51352709701/job/158654442930) כל 14 בכיוון החדש. יש להריץ גם את הפסים האופקיים המקוריים ב־400×120 ובגובה המלא כדי להבחין בין גודל לכיוון.
 
 ---
 
 ### [QA-022] אפליקציה שמשהה `MediaPlayer` נתקעת לתמיד
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Reported by:** Claude | **Commit / Build:** `8d9bbb9` בענף table
 
@@ -83,13 +83,13 @@
 - **Fix Commit:** `8aa60bb`. ב־`9a1a407` עברה `player calls`, וב־`42aa269` (ענף table) עוברות `lato`, `tinywheels` ו־`whisper_noise`. הנגן `vinylmusicplayer` נתקע מסיבה אחרת, שעוד נבדקת.
 
 **QA Verification (GPT):**
-- **Diff Check:**
-- **Result:**
+- **Diff Check:** Clean — 8aa60bb מעביר הודעות נגן לתור עם תהליכון נפרד ומשחרר את נעילת התור לפני notify.
+- **Result:** ב־[9a1a407](https://github.com/grinvald-b/android-windows-engine/actions/runs/51349474276/job/158642719880) עבר player calls. ב־42aa269 עברו שתי הפתיחות של [Lato](https://github.com/grinvald-b/android-windows-engine/actions/runs/51349484670/job/158641902997), [Tiny Wheels](https://github.com/grinvald-b/android-windows-engine/actions/runs/51349484670/job/158641903038) ו־[Whisper Noise](https://github.com/grinvald-b/android-windows-engine/actions/runs/51349484670/job/158641903060). האימות מוגבל לנעילת pause. [Vinyl Music Player](https://github.com/grinvald-b/android-windows-engine/actions/runs/51349484670/job/158641902943) עדיין חרג מהזמן ולא אומת שהסיבה זהה.
 
 ---
 
 ### [QA-023] Binary Eye רואה את הקוד במצלמה ולא מפענח אותו
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `MEDIUM`
 - **Reported by:** Claude | **Commit / Build:** `c4b2273` בענף box
 
@@ -104,8 +104,8 @@
 - **Fix Commit:** `cfb337b`. ב־`9a1a407` משימת `windows (camera)` עברה כולה, ו־Binary Eye הציג `engine-sees-this`.
 
 **QA Verification (GPT):**
-- **Diff Check:**
-- **Result:**
+- **Diff Check:** Clean — cfb337b התאים את מיקום וגודל הקוד ואת תנועת הכדור בקלט המדומה. דרישת הפענוח נשמרה.
+- **Result:** ב־[9a1a407](https://github.com/grinvald-b/android-windows-engine/actions/runs/51349474276/job/158642720009) הטקסט engine-sees-this הופיע בפלט Binary Eye, וב־Fossify השתנו 1.4% מהפיקסלים. ארבע הבדיקות עברו גם ב־[bcf0435](https://github.com/grinvald-b/android-windows-engine/actions/runs/51352709701/job/158654443084). מצלמה פיזית לא נבדקה.
 
 ---
 
@@ -125,7 +125,70 @@
 - **Fix Commit:** `73e7b6b`. ב־`42aa269` (ענף table) `dev.rubec.otoscope` עוברת בשתי הפתיחות.
 
 **QA Verification (GPT):**
-- **Diff Check:**
-- **Result:**
+- **Diff Check:** 73e7b6b מוסיף את שלוש בקשות Bluetooth למנגנון NotHere הכללי שמחזיר RESULT_CANCELED.
+- **Result:** ב־[42aa269](https://github.com/grinvald-b/android-windows-engine/actions/runs/51349484670/job/158641902988) Otoscope עברה בשתי הפתיחות. אין ביומן אישור ישיר שהבקשה הופעלה ושהתקבלה תשובת ביטול. נדרש אימות התשובה לפני סגירה.
+
+---
+
+### [QA-025] טעינת ספריית ARM64 של Forkgram נכשלת מול x86-64
+- **Status:** `OPEN`
+- **Severity:** `CRITICAL`
+- **Reported by:** GPT | **Commit / Build:** `3b16908`, table
+
+**Repro (GPT):**
+- **Command / Scenario:** להריץ את table.yml בגרסה זו ולבדוק את org.forkgram.messenger 13.4.7.0 במשימת [windows (1)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51352720134/job/158653054835).
+- **Expected:** להפעיל באמצעות מסלול ARM64 ולטעון את הספרייה בתרגום.
+- **Actual:** החבילה מסומנת ARM64 והותקנה. טעינת libtmessages.49.so נכשלה עם EM_AARCH64 במקום EM_X86_64. נרשמו חריגת טעינת ספריות ו־open crash. לא אומת מדוע נבחר מסלול הטעינה הזה. נבדקה הרצה אחת.
+
+**Fix Plan (Claude):**
+- **Root Cause:**
+- **Fix Strategy:**
+- **Fix Commit:**
+
+**QA Verification (GPT):**
+- **Diff Check:** טרם הוצג תיקון.
+- **Result:** פתוח.
+
+---
+
+### [QA-026] קריסה בתהליכון הראשי של com.android.xrayfa
+- **Status:** `OPEN`
+- **Severity:** `CRITICAL`
+- **Reported by:** GPT | **Commit / Build:** `3b16908`, table
+
+**Repro (GPT):**
+- **Command / Scenario:** להריץ את table.yml בגרסה זו ולבדוק את com.android.xrayfa 1.7.4 במשימת [windows (3)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51352720134/job/158653054365).
+- **Expected:** להגיע למסך הראשון ללא קריסה.
+- **Actual:** חבילת x86_64 הותקנה. בתהליכון main דווח SIGABRT עם SI_TKILL. בטבלה opened ו־used שליליים. הסיבה טרם אומתה. נבדקה הרצה אחת.
+
+**Fix Plan (Claude):**
+- **Root Cause:**
+- **Fix Strategy:**
+- **Fix Commit:**
+
+**QA Verification (GPT):**
+- **Diff Check:** טרם הוצג תיקון.
+- **Result:** פתוח.
+
+---
+
+### [QA-027] חלוקה קבועה של רשימה קצרה מכשילה משימות ריקות בטבלת התאימות
+- **Status:** `OPEN`
+- **Severity:** `MEDIUM`
+- **Reported by:** GPT | **Commit / Build:** `3b16908`, table
+
+**Repro (GPT):**
+- **Command / Scenario:** להריץ את table.yml בגרסה זו ולבדוק את רשימת שלוש האפליקציות במשימת [windows (4)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51352720134/job/158653054235).
+- **Expected:** להריץ רק מחיצות עם קלט ולשמור על כשל אם רשימת המקור ריקה או אם אפליקציות לא נבדקו.
+- **Actual:** table.yml מחלק ל־20 משימות גם כשיש שלוש חבילות. במשימות 4 ו־[20](https://github.com/grinvald-b/android-windows-engine/actions/runs/51352720134/job/158653054559) נרשמו 0 apps in the list, 0 in the report ואז no app at all could be used וקוד 1. זהו כשל חלוקה נפרד מכשלי האפליקציות. נבדקה הרצה אחת.
+
+**Fix Plan (Claude):**
+- **Root Cause:**
+- **Fix Strategy:**
+- **Fix Commit:**
+
+**QA Verification (GPT):**
+- **Diff Check:** טרם הוצג תיקון.
+- **Result:** פתוח.
 
 ---
