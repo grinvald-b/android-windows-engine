@@ -97,7 +97,9 @@ jobs:
       - name: Run
         shell: pwsh
         run: ./run_android.ps1 -Exe './תיקייה שלי/android-run.exe' -Root './תיקייה שלי/root' -Expected ./android/expected
+      # (A step that takes too long shows what it said; a job that does shows nothing.)
       - name: Internet
         if: always()
+        timeout-minutes: 5
         shell: pwsh
         run: ./internet.ps1 -Exe './תיקייה שלי/android-run.exe' -Root './תיקייה שלי/root'

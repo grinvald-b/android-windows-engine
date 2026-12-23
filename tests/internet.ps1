@@ -62,4 +62,7 @@ if ((Get-Pages $pages) -ne 4) { $failed++; 'FAIL' } else { 'PASS' }
 $ca, $site | ForEach-Object { Remove-Item "Cert:\LocalMachine\Root\$($_.Thumbprint)" -ErrorAction Ignore }
 '--- and when Windows no longer does'
 if ((Get-Pages "https://filter.test:$port/") -ne 0) { $failed++; 'FAIL: the page was trusted' } else { 'PASS' }
+'--- the end'
+# PowerShell waits for its other threads before it ends, and this one waits for a next visitor.
+$listener.Stop(); Remove-Job $server -Force
 exit $failed
