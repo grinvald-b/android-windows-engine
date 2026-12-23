@@ -4,6 +4,7 @@
 # Opens the test app in a real window and uses it as a person does: the mouse,
 # the keyboard in Hebrew, dragging, another size, closing.
 #   window.ps1 <android-run.exe> <Android folder> <pictures of the steps run> <where to put pictures>
+# Every picture is compared with one of that size: of the steps, or of its folder "small".
 param([string]$Exe, [string]$Root, [string]$Steps, [string]$Out)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -34,24 +35,25 @@ try {
   "screen $([W]::Work()), window $([W]::Seen($w)), inside $([W]::Client($w))"
   Check 'the window is on the screen' (Test-Inside $w)
   $want = [Drawing.Bitmap]::new("$Steps/1.png")
-  if ($picture.Width -eq $want.Width -and $picture.Height -eq $want.Height) {
-    $far = Get-Far $picture $want; Check 'the picture is right' ($far -lt 8) ('{0:n1} of 1000 pixels are others' -f $far)
-  }
+  if ($picture.Height -ne $want.Height) { $Steps = "$Steps/small"; $want = [Drawing.Bitmap]::new("$Steps/1.png") }
+  Check 'there are pictures of this size' ($picture.Width -eq $want.Width -and $picture.Height -eq $want.Height) "$($picture.Width)x$($picture.Height), $($want.Width)x$($want.Height)"
+  $far = Get-Far $picture $want; Check 'the picture is right' ($far -lt 8) ('{0:n1} of 1000 pixels are others' -f $far)
 
   [void][W]::SetForegroundWindow($w)
   Click $w 200 177; Start-Sleep -Milliseconds 300
   $c = [W]::Client($w); [W]::Move($c.L + 200, $c.B - 20)  # (a button under the mouse has another colour)
   Start-Sleep -Milliseconds 700; $picture = Wait-Quiet $w; Save $picture 'w2'
   $want = [Drawing.Bitmap]::new("$Steps/2.png")
-  if ($picture.Height -eq $want.Height) { $far = Get-Far $picture $want; Check 'a click counts' ($far -lt 8) ('{0:n1} of 1000 pixels are others' -f $far)
-    if ($far -ge 8) { $want.Save("$Out/w2-expected.png"); Show 'w2'; Show 'w2-expected' } }
+  $far = Get-Far $picture $want; Check 'a click counts' ($far -lt 8) ('{0:n1} of 1000 pixels are others' -f $far)
+  if ($far -ge 8) { $want.Save("$Out/w2-expected.png"); Show 'w2'; Show 'w2-expected' }
 
   Click $w 200 245; [W]::Hebrew($w); $before = Wait-Quiet $w
   foreach ($k in 'AKUO123'.ToCharArray()) { [W]::Key([byte]$k) }  # "shalom" in Hebrew, and numbers
   $picture = Wait-Quiet $w; Save $picture 'w3'
   Check 'the keyboard types' (-not (Test-Same $picture $before))
   $want = [Drawing.Bitmap]::new("$Steps/3.png")
-  if ($picture.Height -eq $want.Height) { $far = Get-Far $picture $want; Check 'and in Hebrew' ($far -lt 8) ('{0:n1} of 1000 pixels are others' -f $far) }
+  $far = Get-Far $picture $want; Check 'and in Hebrew' ($far -lt 8) ('{0:n1} of 1000 pixels are others' -f $far)
+  if ($far -ge 8) { $want.Save("$Out/w3-expected.png"); Show 'w3'; Show 'w3-expected' }
   $typed = $picture
   [W]::Key(65); [W]::Key(8)
   $picture = Wait-Quiet $w
