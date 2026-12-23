@@ -52,6 +52,8 @@
 - **Repro:** להפעיל את org.mozilla.fennec_fdroid פעמיים דרך tests/more.ps1 עם ‎-Part 6 -Twice. בשתי הפתיחות התקבל exit 1 וסיווג KNOWN.
 - **Trace:** `Caused by: java.lang.RuntimeException: Cannot reuse process tab22: STARTED`
 
+- **QA Verification:** ב־[ce702df, windows (hard)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51391991650/job/158790641528) גם Firefox הרשמי נכשל. להפעיל org.mozilla.firefox עם ACTION_VIEW ל־https://example.org/ לפי tests/hard_apps.txt ולפתוח שוב. הפעלה ראשונה exit 1 עם `Unable to create service org.mozilla.gecko.process.GeckoChildProcessServices$gpu` ו־`Cannot reuse process gpu: STARTED`. בשנייה exit 139 עם `Fatal signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0x0` בתהליכון AndroidUI, `libxul.so(x)+0x7794e6a`. הקשר הסיבתי בין החריגות לא הוכח.
+
 ### [STRESS-002] VLC נכשל בפתיחה ראשונה בקריאת חבילת המערכת
 - **Severity:** `CRITICAL`
 - **Status:** `VERIFIED` לתרחיש הפתיחה. [fc33835, windows (more4)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51386139816/job/158771603256). קשור לבדיקת QA-029.
@@ -67,3 +69,13 @@
 - **QA Verification (GPT):** בפלט הניסיון החריג נרשם `exit code 0, ended True` וגם `120000 calls, 0 wrong`. אין ראיה לקריסה. נדרשת הצגת ההפרש מול פלט הייחוס של אותו ניסיון, כולל stderr בנפרד, בלי לרכך את ההשוואה.
 
 יש לדחות פריטי BACKLOG עד שכל פריטי CRITICAL ו־HIGH יהיו VERIFIED.
+
+## עדכון כיסוי מטריצת העומס ב־ce702df
+
+לפי יומני [hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51391991650/job/158790641528) ו־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51391991650/job/158790641556), WhatsApp ו־Telegram עברו שתי פתיחות. Smart Life, Waze ו־Chrome לא נבדקו כי לא הורדו. Home Assistant נפתח אך אינו מאמת גילוי Tuya. OsmAnd, VLC, RetroArch ו־Termux עברו שתי פתיחות בכל מסלול. VLC 3.7.2 נבדק עם חבילות x86_64 ו־arm64-v8a נפרדות. סנכרון שמע ווידאו לא אומת. בשני המסלולים הופיעה אזהרה על שינוי מזערי בתמונות RetroArch.
+
+### [STRESS-003] אין אימות פלט לפקודות Termux
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Repro (GPT):** להריץ את שורת com.termux ב־tests/hard_apps.txt בגרסה שלעיל, כולל פקודות echo, uname -m, stty size ופתיחה חוזרת. בשני יומני Windows התקבל PASS בלי הצגת תוצאת הפקודות. בשניהם דווחה אותה חבילה מרובת ABI, כך ששמות המשימות לבדם אינם מוכיחים שנבחרו ארכיטקטורות שונות.
+- **QA Verification (GPT):** פער כיסוי. יש לאמת מתוך פלט המסוף שורה בעברית, ארכיטקטורה בפועל ומידות מסוף חיוביות לפני שינוי גודל ואחריו. יש לוודא שבדיקת ביקורת עם פקודה שאינה קיימת אינה מקבלת PASS רק בזכות צילום. לא הוכח כשל במעטפת עצמה.
