@@ -71,7 +71,7 @@ final class Process {
         long all = 0;
         try {
             for (String line : Files.readAllLines(Paths.get("/proc/self/status"))) {
-                if (line.startsWith("VmRSS:")) all = Long.parseLong(line.replaceAll("\D", ""));
+                if (line.startsWith("VmRSS:")) all = Long.parseLong(line.replaceAll("\\D", ""));
             }
         } catch (IOException e) {
             throw new IllegalStateException(e);

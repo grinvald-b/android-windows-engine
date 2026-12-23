@@ -6,9 +6,11 @@
 
 First those that the store shows first; then from every category in turn, in each by the hash of the
 name.  So nobody chooses apps because they work, and the same ones are tested again the next time.
+With tests/table_only.txt there it takes the apps named in it instead: for a closer look, not for a table.
 """
 import gzip
 import hashlib
+import os
 import sys
 import urllib.request
 
@@ -20,6 +22,10 @@ fields = lines[0].split("\t")[2:]
 apps = [dict(zip(fields, line.split("\t"))) for line in lines[1:]]
 # (What is not from F-Droid has an address of its own, and a test of its own.)
 apps = [a for a in apps if a["apk"].startswith("/") and int(a["size"]) <= MOST]
+only = os.path.join(os.path.dirname(__file__), "table_only.txt")
+if os.path.exists(only):
+    names = open(only, encoding="utf-8").read().split()
+    apps = [a for a in apps if a["package"] in names]
 chosen = sorted((a for a in apps if a["popular"] not in ("", "0")), key=lambda a: int(a["popular"]))
 kinds = {}
 for app in sorted(apps, key=lambda a: hashlib.sha256(a["package"].encode()).hexdigest()):

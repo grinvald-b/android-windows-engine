@@ -162,6 +162,7 @@ jobs:
         with: {pattern: 'report-*', path: reports}
       - run: python3 tests/make_table.py picked.txt reports "$GITHUB_SHA" out
       - name: Publish
+        if: hashFiles('tests/table_only.txt') == ''
         run: |
           cd out
           git init -q -b compat .

@@ -107,7 +107,11 @@ $rows = foreach ($r in $results | Sort-Object App) {
   if ($row.why -and $r.Installed) {
     $bad = if ($row.used) { $r.Two } else { $r.One }
     Write-Host "######## $($r.App): $($row.why)"
-    Write-Host ((@($bad.Log -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^[VDI][/ ]|hiddenapi|not done|setting boot class path' } | ForEach-Object { $_.Substring(0, [Math]::Min(240, $_.Length)) }) | Select-Object -Last 40) -join "`n")
+    $told = @($bad.Log -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^[VDI][/ ]|hiddenapi|not done|setting boot class path' } | ForEach-Object { $_.Substring(0, [Math]::Min(240, $_.Length)) })
+    # Where native code stopped is told first, and its last calls and its stack after that.
+    $at = [Array]::FindIndex([string[]]$told, [Predicate[string]] { param($l) $l -match '\] thread \d+ \(.*\), signal \d+' })
+    if ($at -ge 0 -and $at -lt $told.Count - 40) { Write-Host (($told[([Math]::Max(0, $at - 8))..($at + 14)] -join "`n") + "`n...") }
+    Write-Host (($told | Select-Object -Last 40) -join "`n")
   }
 }
 @($rows | ForEach-Object { $_ | ConvertTo-Json -Compress }) | Out-File $Report -Encoding utf8
