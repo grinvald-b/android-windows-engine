@@ -4,5 +4,5 @@ org.secuso.privacyfriendlysudoku shot tap=348,695 shot
 com.dozingcatsoftware.dodge shot tap=198,360 shot
 net.gsantner.markor shot tap=200,400 shot
 org.fossify.notes shot tap=200,300 type=שלום shot
-org.fossify.clock except=30,95,340,130 shot tap=249,680 shot
+org.fossify.clock except=30,95,340,130 shot texts tap=249,680 shot
 de.salomax.currencies shot

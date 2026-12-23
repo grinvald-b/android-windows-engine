@@ -161,6 +161,23 @@ final class Explore {
         all.add(t);
     }
 
+    /** All that is written in the window in front. */
+    static String texts() {
+        StringBuilder all = new StringBuilder();
+        for (View v : (List<View>) WindowManagerGlobal.getInstance().getWindowViews()) {
+            if (!v.isShown() || v.getWidth() == 0) continue;
+            all.setLength(0);
+            texts(v, all);
+        }
+        return all.toString().replace('\n', ' ');
+    }
+
+    private static void texts(View v, StringBuilder all) {
+        if (!v.isShown()) return;
+        if (v instanceof TextView && ((TextView) v).getText().length() > 0) all.append(((TextView) v).getText()).append(" | ");
+        for (int i = 0; v instanceof ViewGroup && i < ((ViewGroup) v).getChildCount(); i++) texts(((ViewGroup) v).getChildAt(i), all);
+    }
+
     private static CharSequence words(View v, int depth) {
         if (v.getContentDescription() != null) return v.getContentDescription();
         if (v instanceof TextView) return ((TextView) v).getText();

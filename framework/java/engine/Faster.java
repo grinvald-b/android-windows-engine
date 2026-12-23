@@ -22,7 +22,13 @@ final class Faster {
     private static final int LATER = 15_000;
 
     static void later() {
-        Main.handler().postDelayed(() -> new Thread(Faster::make, "compile").start(), LATER);
+        Main.handler().postDelayed(() -> new Thread(() -> {
+            try {
+                make();
+            } catch (Throwable e) {  // the app itself does not need it
+                System.err.println("engine: not compiled: " + e);
+            }
+        }, "compile").start(), LATER);
     }
 
     /** False: something did not work, and the log says what. */
@@ -61,11 +67,18 @@ final class Faster {
     /** The files of the app's classes, each with those that its class loader looks in too. */
     private static Map<String, String> files() {
         ClassLoader loader = android.app.ActivityThread.currentApplication().getClassLoader();
-        Map<String, String> all = new java.util.LinkedHashMap<>();
-        for (; loader instanceof dalvik.system.BaseDexClassLoader; loader = loader.getParent()) {
-            String[] some = (String[]) Native.call(
-                    Native.method(dalvik.system.BaseDexClassLoader.class, "computeClassLoaderContextsNative"), loader);
-            for (int i = 0; some != null && i + 1 < some.length; i += 2) all.put(some[i], some[i + 1]);
+        Map<String, String> all = new java.util.concurrent.ConcurrentHashMap<>();
+        // (What a class loader is asked for comes to this reporter.)
+        dalvik.system.BaseDexClassLoader.Reporter old = dalvik.system.BaseDexClassLoader.getReporter();
+        dalvik.system.BaseDexClassLoader.setReporter(some -> {
+            for (Object path : some.keySet()) all.put((String) path, String.valueOf(some.get(path)));
+        });
+        try {
+            for (; loader instanceof dalvik.system.BaseDexClassLoader; loader = loader.getParent()) {
+                ((dalvik.system.BaseDexClassLoader) loader).reportClassLoaderChain();
+            }
+        } finally {
+            dalvik.system.BaseDexClassLoader.setReporter(old);
         }
         return all;
     }
