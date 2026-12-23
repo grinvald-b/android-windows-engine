@@ -164,6 +164,8 @@ public class SpeedActivity extends Activity {
                 for (int i = 0; i < times.length; i++) times[i] = mFrames[i + 1] - mFrames[i];
                 Arrays.sort(times);
                 say("SPEED scrolling: " + (mCount - 1) / 5 + " frames a second, a slow one takes " + times[times.length * 99 / 100] / 1_000_000 + " ms");
+                // How far it came depends on the speed; its last picture must not, for it is compared.
+                mList.setSelection(50);
                 say("SPEED end");
             }
         });
