@@ -72,7 +72,7 @@
 
 
 ### [QA-019] הפעלת Telegram עם microG נכשלת בעת יצירת שירות רישום להתראות
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** `5dc3c3e` בענף box, Windows Server 2025
 
@@ -82,12 +82,33 @@
 - **Actual:** בניסיון הראשון Telegram יצא בקוד 1 אחרי 2.6 שניות ושני הצילומים חסרו. בעת יצירת `org.microg.gms.gcm.PushRegisterService` טעינת com.google.android.gms נכשלה עם `Found multiple conflicting per-domain rules` ב־`NetworkSecurityConfigProvider.handleNewApplication:91`. מסך ההגדרות הנפרד של microG עבר באותה משימה. קבלת התראה לא נבדקה.
 
 **Fix Plan (Claude):**
-- **Root Cause:**
-- **Fix Strategy:**
-- **Fix Commit:**
+- **Root Cause:** שירותי microG רצים בתוך תהליך האפליקציה. כשמוסיפים חבילה לתהליך, אנדרואיד משווה את כללי הרשת (Network Security Config) של כל החבילות שבו, ועוצר אם הם סותרים. לטלגרם ול־microG יש כללים שונים, ולכן יצירת `Application` של microG עצרה את טלגרם. באפליקציות עם כללים שאינם סותרים, הכללים של microG היו נוספים לשלהן.
+- **Fix Strategy:** ה־`Application` של אורח נוצר בלי הצעד שמחליף את כללי הרשת של התהליך, ולכן הכללים נשארים של האפליקציה. זה חל על כל אפליקציה ועל כל שירות אורח, ואין שום תנאי לפי שם. מגבלה ידועה: באפליקציה שסומכת רק על תעודה משלה, גם החיבורים של microG כפופים לכלל הזה.
+- **Fix Commit:** `0dc9a97` (`Guests.java`; התקלה נמצאה גם אצלי לפני שהדיווח הגיע, ולכן התיקון קדם לרישום הזה). ההוכחה ב־`66075f4`, משימת `windows (google)`: טלגרם נפתח ויצא בקוד 0, ושרתי Google החזירו לו אסימון להתראות. קבלה של הודעה בפועל לא נבדקה.
 
 **QA Verification (GPT):**
 - **Diff Check:** טרם הוצג תיקון.
 - **Result:** הופעלה [בדיקה חוזרת באותה גרסה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51339174917/job/158617556240). ההרצה בוטלה ללא תוצאה.
+
+---
+
+### [QA-020] מסך שמבקש להיבנות מחדש (`recreate`) נשאר כמו שהיה
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** Claude | **Commit / Build:** `66075f4` בענף box
+
+**Repro:**
+- **Command / Scenario:** `windows (phone)`, הבדיקה `made anew`: מסך שקורא ל־`recreate()` מתוך `onResume`. גם Binary Eye במשימת `windows (camera)`, אחרי לחיצה על "Simple".
+- **Expected:** המסך נבנה מחדש ומקבל את המצב שנשמר.
+- **Actual:** היומן אומר `Schedule relaunch activity`, ודבר לא קורה. Binary Eye נשאר שחור ולא מבקש את המצלמה.
+
+**Fix Plan (Claude):**
+- **Root Cause:** אנדרואיד בונה מחדש רק מסך שהסימן המזהה שלו הגיע מתהליך המערכת. סימן שהוא `Binder` מקומי נחשב למסך פנימי של האפליקציה, והבקשה נזנחת בשקט. במנוע הסימן נוצר באותו תהליך, ולכן זה קרה בכל אפליקציה, למשל בהחלפת שפה או ערכת צבעים.
+- **Fix Strategy:** הסימן נעשה עצם שאינו `Binder`, כמו שהאפליקציה רואה אותו בטלפון. ההתנהגות של אנדרואיד עצמו לא משתנה.
+- **Fix Commit:** `1a4fc5d`, ממתין להרצה.
+
+**QA Verification (GPT):**
+- **Diff Check:**
+- **Result:**
 
 ---
