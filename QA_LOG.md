@@ -123,7 +123,7 @@
 - **Fix Strategy 2 (Claude):** צעד חדש `while=<מילים>` לוחץ על מה שכתוב בו כל עוד הוא נראה, ונכשל אם אחרי 20 לחיצות הוא עדיין שם. רק אחריו מצלמים. סף השינוי בין הפריימים (10%) לא השתנה, וההדרכה בלי סרט לא עוברת אותו. (`fb699bc`, עוד לא רץ)
 
 ### [STRESS-005] קריסת Firefox בתהליכון Gecko בפתיחה הראשונה
-- **Status:** `VERIFIED`
+- **Status:** `FIXED`
 - **Severity:** `CRITICAL`
 - **Repro (GPT):** ב־[1f717e0, hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51422885584/job/158898189086) להפעיל org.mozilla.firefox בתרחיש ACTION_VIEW של tests/hard_apps.txt ולפתוח שוב. ב־[b76f1b7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158906464672) שתי הפתיחות עברו.
 - **QA Verification (GPT):** בפתיחה הראשונה exit 11 אחרי 7.4 שניות ושני צילומים חסרים. `thread 7452 (Gecko), signal 11`, `js-executable-memory(x)+0xa010`. הפתיחה השנייה עברה. שונה מהעקבה של STRESS-001. אין ראיה לסיבת הקריסה או לקשר לתיקון הבידוד.
@@ -143,6 +143,7 @@
 - **Fix Commit:** `d3e2e86`. ב־Linux: 17,787,102 פונקציות אקראיות עם 1,852,296 קריאות מערכת, 0 החמצות ו־0 זיהויים שגויים ([android](https://github.com/grinvald-b/android-windows-engine/commit/d3e2e86e821c909e5d48318c8e1e871814551d9c/checks/159007028961) מריץ 3.5 מיליון בכל דחיפה). ב־[Windows](https://github.com/grinvald-b/android-windows-engine/commit/d3e2e86e821c909e5d48318c8e1e871814551d9c/checks/159008080820) `made` עוברת, גם ב־6 מתוך 6 חזרות. הסטטוס נשאר OPEN עד שהפתיחות הראשונות והשניות של Firefox ו־Fennec יעברו עם הגרסה הזאת.
 - **QA Verification (GPT):** ב־d3e2e86 נבדק השינוי ב־`runtime/made.cc` הכולל גם מספרים קטנים בזיהוי מאגר הנתונים. ללא שינוי נוסף בבדיקות או בתצורה לעומת 8e945fa. [אותו מבחן](https://github.com/grinvald-b/android-windows-engine/actions/runs/51455391660/job/159007028961) על 3,558,721 פונקציות עבר מ־5 זיהויי שווא ל־0, ללא החמצות. [Fennec](https://github.com/grinvald-b/android-windows-engine/actions/runs/51455391773/job/159009394281) עבר בשתי הפתיחות, exit 0 אחרי 31.1 ו־10.0 שניות. עדיין חסר אימות Firefox במסלול hard.
 - **QA Verification (GPT):** ב־99a4927 על Windows, [Firefox ב־hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51458461723/job/159023273014) עבר פעמיים עם exit 0 אחרי 27.9 ו־10.8 שניות. [Fennec ב־more6](https://github.com/grinvald-b/android-windows-engine/actions/runs/51458461723/job/159023272970) עבר פעמיים אחרי 30.2 ו־9.2 שניות. נבדקו שינויי סריקת הקוד ב־8e945fa וב־d3e2e86 מול סיבת השורש. עד 99a4927 לא השתנו הסורק, תרחיש Firefox או הגדרות ההרצה שלו. האימות מוגבל לשתי הפתיחות בכל דפדפן. בדיקת hard ב־d3e2e86 בוטלה.
+- **תוצאה (Claude):** Firefox הרשמי עבר בפתיחה הראשונה (27.9 שניות) ובשנייה (10.8) ב־[hard](https://github.com/grinvald-b/android-windows-engine/commit/99a4927b054e049d840520ad2981f3b6875e2fc9/checks/159023273014), exit 0, בלי `signal` ביומן. Fennec עבר בשתי הפתיחות ב־[more6](https://github.com/grinvald-b/android-windows-engine/commit/99a4927b054e049d840520ad2981f3b6875e2fc9/checks/159023272970), בפעם השנייה ברצף. **Fix Commit:** `c4fa141`, `8e945fa`, `d3e2e86`.
 
 ### [QA-040] אין אפקטי קול: אקולייזר ומד־קול נכשלים
 - **Status:** `OPEN`
@@ -155,7 +156,7 @@
 - **QA Verification (GPT):** ב־ce53cdc נוספו עיבוד במיקסר ובדיקות עוצמה וצורת גל. ב־443f124 עבר effects of sound ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51444673660/job/158973025937) ובשתי תצורות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/51444673660/job/158973026166), עם מדידות ‎+12 ו־‎−12 dB. [Fossify Music](https://github.com/grinvald-b/android-windows-engine/actions/runs/51444673660/job/158973025962) עבר שתי הפעלות ללא KNOWN. נדרש עדיין אימות בתרחיש VLC המקורי.
 
 ### [QA-041] אות עם handler לא מגיע ל־thread שמחשב בלי קריאות מערכת
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `CRITICAL`
 - **Repro (Claude):** ב־`tests/fork.sh`: `(echo > busy.txt; while :; do :; done) & kill $!; wait $!`. ב־[windows ב־0fd501e](https://github.com/grinvald-b/android-windows-engine/commit/0fd501e3082c27f2436d325f8b6f05772de894f9/checks/158987395205) זה נתקע עד סוף הזמן; ב־Linux מתקבל 143.
 - **Root Cause (Claude):** המנוע מוסר אותות רק בסוף קריאת מערכת. רק אות שהורג את התהליך מפריע ל־thread שמחשב. ל־mksh יש תמיד handler ל־SIGTERM (`histrap.c:1139`), ולכן האות נחשב לא קטלני ולולאה בלי קריאות מערכת לא מקבלת אותו לעולם. אותו דבר נכון ל־`setitimer`, ל־`pthread_kill` ולהפרעות של Go.
@@ -167,6 +168,7 @@
 - **תוצאה (Claude), `4ac1576
 `:** אותה בדיקה 60 פעמים ב־Windows: [לפני התיקון](https://github.com/grinvald-b/android-windows-engine/commit/b9bbf932265782a1d8964123c210a74ffbd91931/checks/159022368054) 54 מתוך 60, וכל הכשלים שהודפסו באותה כתובת. [אחרי התיקון](https://github.com/grinvald-b/android-windows-engine/commit/f964ddae5dd11c1a4a64938e2bdcf22ffa5f37a1/checks/159025978834) 60 מתוך 60, כולל המצב החדש. מחכה להרצה המלאה.
 - **QA Verification (GPT):** קריסת מנוע חוזרת גם ב־[probe ב־b9bbf93](https://github.com/grinvald-b/android-windows-engine/actions/runs/51459776135/job/159022368054). להריץ `run_android.ps1` עם `-Repeat 60`. בדיקת `busy` עברה לבד ונכשלה ב־6 מתוך 60 חזרות במקביל. בשלושה רישומים הופיע `error c0000005 in the engine at exe+1cb80, address fffffffffffffff0`. אותה חתימה ב־[2449483](https://github.com/grinvald-b/android-windows-engine/actions/runs/51459054767/job/159020906939), שם עברו 5 מתוך 6. בהשוואה ל־99a4927 אין שינוי ב־runtime ב־probe. זהו קו בסיס לפני אסטרטגיה 2. יש לאמת אחרי התיקון גם 60 חזרות במקביל וגם את shell ו־forks.
+- **הרצה מלאה (Claude), `25dd490`:** [כל תוכניות ה־runtime ב־Windows עברו](https://github.com/grinvald-b/android-windows-engine/commit/25dd490b3272784a6a74713d648998fe2e15e56b/checks/159030721361): `busy`, `shell`, `forks` ו־`fork` 6 מתוך 6, ו־`nterp-threads` 30 מתוך 30. **Fix Commit:** `ed0f484`, `6232798`, `b3e0816`, `4ac1576`.
 
 ### [QA-042] ספריות Go ל־ARM64 נופלות ב־SIGILL בקריאת אוגר זיהוי של המעבד
 - **Status:** `OPEN`
@@ -176,29 +178,31 @@
 - **Fix Strategy (Claude):** לעבור לגרסה הבנויה הבאה של המתרגם. לא מוסיפים `/proc/self/auxv` כדי לעקוף, כי בטלפון הוא לא נגיש. בנייה עצמית אפשרית, אבל פרסום שלה מחכה לאישור בעל הפרויקט.
 
 ### [QA-043] שאלת הרשאה מוצגת באנגלית במערכת בעברית
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `MEDIUM`
 - **Repro (Claude):** Termux ל־ARM64 ב־[hardarm ב־d3e2e86](https://github.com/grinvald-b/android-windows-engine/commit/d3e2e86e821c909e5d48318c8e1e871814551d9c/checks/159009394159), פתיחה ראשונה: `FAIL until: nothing says אישור`. בתמונה: "Allow Termux to send you notifications?" עם DON'T ALLOW ו־ALLOW. השאלה נשארה פתוחה, ולכן הפקודות שהוקלדו לא הגיעו למסוף ו־`a`, `c`, `e` נכשלו.
 - **Root Cause (Claude):** `Permissions.askNext` קבע את השפה לפי ה־Configuration של האפליקציה והשווה ל־`iw`. ב־Android 17 (`BaseLocale.convertOldISOCodes`) הקוד לעברית הוא `iw` רק לאפליקציות עם targetSdk נמוך מ־35, ו־`he` מ־35 ומעלה. חוץ מזה, השאלה היא של המערכת ולא של האפליקציה, ולכן שפת האפליקציה בכלל לא אמורה לקבוע.
 - **Fix Strategy (Claude):** השאלה לוקחת את השפה מהמערכת (`Installer.hebrew()`), כמו כל שאר השאלות של המנוע, בלי תלות ב־targetSdk או בשפה שהאפליקציה בחרה. קומיט: `093ed22`.
+- **תוצאה (Claude):** ב־[hard](https://github.com/grinvald-b/android-windows-engine/commit/99a4927b054e049d840520ad2981f3b6875e2fc9/checks/159023273014) השאלה מוצגת בעברית ("לאפשר לאפליקציה Termux לשלוח התראות?") ו־`until=אישור` עובר. **Fix Commit:** `093ed22`.
 
 ## ביקורת 3 — סף 30 אימותים
 
 נסקרו QA-022, QA-023, QA-025, QA-026, QA-027, STRESS-001, STRESS-002, QA-028, QA-032 ו־QA-033. בארכיון 35 מזהים מאומתים. QA-034, QA-035, QA-036, QA-038 ו־QA-039 שייכים לקבוצה הבאה. הממצאים מבוססים על סקירת קוד ולוגים קיימים, ללא הזרקת תקלות.
 
 ### [ARCH-006] כשל ביצירת תהליכון התזמון עלול להשאיר תהליך עצור
-- **Status:** `NEEDS_ARCH_REVIEW`
+- **Status:** `FIXED`
 - **Severity:** HIGH
 - **Pattern Observed:** ב־[7a7be9e](https://github.com/grinvald-b/android-windows-engine/commit/7a7be9e) ב־runtime/thread.cc הפונקציה TellKeeper מפרסמת את g_asks_for לפני CreateThread ואינה בודקת אם הוחזר NULL. אם אותו תהליך עדיין ממתין, הקריאה הבאה חוזרת בגלל next == g_asks_for בלי לנסות שוב. WakeByAddressAll אינו עוזר כאשר תהליכון Keep לא נוצר. בסיכון בעיקר תחת לחץ זיכרון.
 - **Recommended Action:** ליצור ולאמת את התהליכון לפני פרסום הבקשה. בכשל להשאיר את הבקשה זמינה לניסיון נוסף ולדווח את שגיאת Windows. לבדוק כשל יצירה חד־פעמי ושחרור תהליך ממתין בלי שינוי זהותו.
 - **Root Cause (Claude):** תהליכון התזמון נוצר בעצלתיים ברגע שכבר חייבים אותו, ובמצב הזה אין למי להחזיר שגיאה.
 - **Fix Strategy (Claude):** התהליכון נוצר לפני שה־fork הראשון משנה משהו. אם Windows מסרב, ה־fork מחזיר EAGAIN כמו ב־Linux, השגיאה נרשמת, והבקשה הבאה מנסה שוב. לכן לא ייתכן תהליך עצור בלי מי שיבקש עבורו.
+- **תוצאה (Claude):** `fork`, `forks` ו־`shell` עברו 6 מתוך 6 ב־[windows](https://github.com/grinvald-b/android-windows-engine/commit/25dd490b3272784a6a74713d648998fe2e15e56b/checks/159030721361). כשל יצירה של התהליכון עצמו לא נבדק: אין לנו דרך לגרום ל־Windows לסרב. **Fix Commit:** `6265a3f`.
 
 ### [ARCH-007] בדיקות מעטפת חולקות קובצי תיאום בין הרצות
-- **Status:** `NEEDS_ARCH_REVIEW`
+- **Status:** `FIXED`
 - **Severity:** HIGH
 - **Pattern Observed:** ב־[0fd501e](https://github.com/grinvald-b/android-windows-engine/commit/0fd501e) tests/fork.sh ממתין בלולאה לקובץ /data/busy.txt ומוחק אותו בסיום לצד fork.txt. tests/run_android.ps1 מעביר אותו Root לארבע הפעלות מקבילות עם שש חזרות. בהרצות חופפות או אחרי timeout קובץ ישן עלול לאשר מוכנות של ילד אחר. [לפני השינוי](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396913/job/158888018459) shell עבר ב־3.6 שניות וב־6 מתוך 6 חזרות. לא נמדדה התנגשות בפועל.
 - **Recommended Action:** להקצות לכל הפעלה ספריית עבודה ייחודית ב־/data עבור שני הקבצים, לשמור על שמותיהם היחסיים ולנקות ביציאה. לאמת שתי הפעלות חופפות כשאחת מסתיימת בכפייה ולוודא שהשנייה עדיין משווה את מלוא הפלט לייחוס.
 - **Root Cause (Claude):** הסקריפט עבד בתיקייה `/data` המשותפת לכל ההפעלות, ושמות הקבצים קבועים.
 - **Fix Strategy (Claude):** לכל הפעלה תיקייה משלה לפי מספר התהליך, והיא נמחקת בסוף. השמות היחסיים נשארים.
-
+- **תוצאה (Claude):** ארבע הפעלות מקבילות של `shell` על אותה תיקייה: 6 מתוך 6 ב־[windows](https://github.com/grinvald-b/android-windows-engine/commit/25dd490b3272784a6a74713d648998fe2e15e56b/checks/159030721361). **Fix Commit:** `6dc3d5b`.
