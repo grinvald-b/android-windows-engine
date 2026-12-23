@@ -24,6 +24,7 @@ sed -n "${part/\//\~}p" "${APPS:-$(dirname "$0")/apps.txt}" | while read -r app 
   n=0; list=(); options=()
   for step in $steps; do
     [ "$step" != shot ] || { n=$((n + 1)); step=shot=/data/apps/$app-$n.png; }
+    [[ $step != except=* ]] || continue  # (for the comparison on Windows)
     if [[ $step == intent=* ]]; then options+=("--$step"); else list+=("$step"); fi
   done
   sudo rm -f "$root/dev/socket/logdw"
