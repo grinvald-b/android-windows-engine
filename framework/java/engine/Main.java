@@ -214,6 +214,7 @@ public final class Main {
     private static String[] sSteps;
     private static int sStep, sSeen = -1, sQuiet;
     private static long sSince;
+    private static boolean sMoving;
 
     /** How long an app may show nothing before its first picture is taken as it is. */
     private static final int LONGEST_START = 60000;
@@ -260,7 +261,7 @@ public final class Main {
         sSeen = Screen.sFrames;
         // (Some pictures move all the time.)
         if (sSince == 0) sSince = SystemClock.uptimeMillis();
-        if (sQuiet >= 8 || sSeen > 0 && SystemClock.uptimeMillis() - sSince > 8000) {
+        if (sQuiet >= 8 || sMoving || sSeen > 0 && SystemClock.uptimeMillis() - sSince > 8000) {
             sQuiet = 0;
             sSince = 0;
             String[] step = sSteps[sStep++].split("=", 2);
@@ -271,6 +272,9 @@ public final class Main {
                         synchronized (Layers.class) { try (FileOutputStream out = new FileOutputStream(step[1])) {
                             Windows.sPicture.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
                         } }
+                        break;
+                    case "moving":  // a film: no step waits until the picture is quiet
+                        sMoving = true;
                         break;
                     case "press":  // what says these words, with "_" for a space
                     case "tap":

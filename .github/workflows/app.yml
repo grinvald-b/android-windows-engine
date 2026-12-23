@@ -109,10 +109,10 @@ jobs:
           mkdir -p overlay/system/etc; cp tools/media_profiles.xml overlay/system/etc/media_profiles_V1_0.xml
           bash tools/fetch_translator.sh overlay
           bash tests/make_installs.sh overlay/data/installs
-          # A film for the apps that play some: its picture changes all the time.
+          # A film for the apps that play some: all of its picture changes all the time.
           command -v ffmpeg || { sudo apt-get update; sudo apt-get install -y --no-install-recommends ffmpeg; } > /dev/null
           mkdir -p overlay/storage/emulated/0/Movies
-          ffmpeg -loglevel error -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine=frequency=440 -t 40 \
+          ffmpeg -loglevel error -f lavfi -i testsrc2=size=1280x720:rate=30,hue=H=t -f lavfi -i sine=frequency=440 -t 90 \
             -c:v libx264 -profile:v high -pix_fmt yuv420p -c:a aac overlay/storage/emulated/0/Movies/clip.mp4
       - uses: actions/upload-artifact@v7
         with: {name: overlay, path: overlay, retention-days: 1}

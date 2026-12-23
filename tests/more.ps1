@@ -13,7 +13,8 @@
 #   its programs gave to nobody but the eye; there they write it down too.)
 # -Twice: each app is opened a second time, with what it kept from the first.
 # again=--pick=/data/sent/a.pdf: an option for that second time (here, what is chosen when it asks for a file).
-#   Without "--" it is a step before its picture (again=wait=45000); its own pictures are <app>-x-again<n>.png.
+#   Without "--" it is a step before its picture (again=wait=45000); its own pictures are <app>-x-again<n>.png,
+#   and again=differ=1,2 is about those.
 # kept=2,3: what came into the first opening between pictures 2 and 3 (a line was drawn) is in the last
 #   picture of the second one too, at the same place: it was saved.  kept=2,3,40,170,320,250: only what is in
 #   this area (x, y, width, height) is what the person made; buttons beside it show other things then.
@@ -39,6 +40,7 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $known = @($steps | Where-Object { $_ -like 'known=*' }) -replace '^known='
   $absent = "$(@($steps) -like 'nofile=*' -replace '^nofile=')"
   $later = @(@($steps) -like 'again=*' -replace '^again=')
+  $laterPairs = @($later -match '^(differ|changes|same)='); $later = @($later -notmatch '^(differ|changes|same)=')
   $first = @($later | Where-Object { $_ -notlike '--*' }); $later = @($later | Where-Object { $_ -like '--*' })
   $pairs = @(@($steps) -match '^(differ|changes|same|kept)='); $must = @(@($steps) -match '^said=') -replace '^said='; $logged = @(@($steps) -match '^logged=') -replace '^logged='; $wrote = @(@($steps) -match '^file=') -replace '^file='
   $steps = @($steps | Where-Object { $_ -notmatch '^(known|differ|changes|same|kept|again|said|logged|file)=' })
@@ -82,12 +84,19 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $one = & $open $options $steps $using:Limit
   # An app that starts itself again after its first screens is seen in full only now.
   $two = if ($using:Twice) { & $open $later ($first + @("shot=/data/apps/$app-again.png", "explore=$(if ("$known" -match 'open.again') { 25 } else { 5 }):/data/apps/$app-again-x", 'quit')) 150 }
-  [pscustomobject]@{ App = $app; Known = "$known"; Pairs = $pairs; Must = $must; Logged = $logged; Wrote = $wrote; Shots = $n; Explores = [bool]($steps -like 'explore=*'); Code = $one.Code; Seconds = $one.Seconds; Said = $one.Said; Log = $one.Log; Two = $two }
+  [pscustomobject]@{ App = $app; Known = "$known"; Pairs = $pairs; LaterPairs = $laterPairs; Must = $must; Logged = $logged; Wrote = $wrote; Shots = $n; Explores = [bool]($steps -like 'explore=*'); Code = $one.Code; Seconds = $one.Seconds; Said = $one.Said; Log = $one.Log; Two = $two }
 }
 $bad = 0
 function Get-Words($v) {
   (@(if ($v.Ok -and $v.Error) { 'PASS, BUT IT SHOWS AN ERROR' } elseif ($v.Ok) { 'PASS' } elseif ($v.Known) { "KNOWN, $($v.Pattern)" } else { "FAIL, $($v.Missing) pictures missing" }) +
     @(if ($v.Ok -and $v.Left) { 'back ended it' }) + $v.Wrong) -join ', '
+}
+# Whether two pictures are as different as they should be.
+function Test-Pair($v, [string]$What, [string]$Names, [string]$One, [string]$Two) {
+  $far = [Pictures]::Far($One, $Two, $null)
+  $v.Wrong += "$Names differ in $('{0:n1}' -f $far)%"
+  $so = switch ($What) { 'differ' { $far -gt 10 } 'changes' { $far -gt 0.1 } 'same' { $far -le 10 } }
+  if (-not $so) { $v.Ok = $false; $v.Wrong += 'WHICH IS WRONG' }
 }
 function Get-Pictures([string]$Name) { @(Get-ChildItem "$Root/data/apps/$Name*.png" -ErrorAction Ignore | ForEach-Object FullName) }
 # The test itself: what says FAIL, or has no picture, passes in no opening.
@@ -131,10 +140,7 @@ foreach ($r in $results | Sort-Object App) {
       if ($kept -lt 80) { $v.Ok = $false; $v.Wrong += 'WHICH IS WRONG' }
       continue
     }
-    $far = [Pictures]::Far($files[$one - 1], $files[$two - 1], $null)
-    $v.Wrong += "pictures $one and $two differ in $('{0:n1}' -f $far)%"
-    $so = switch ($what) { 'differ' { $far -gt 10 } 'changes' { $far -gt 0.1 } 'same' { $far -le 10 } }
-    if (-not $so) { $v.Ok = $false; $v.Wrong += 'WHICH IS WRONG' }
+    Test-Pair $v $what "pictures $one and $two" $files[$one - 1] $files[$two - 1]
   } }
   foreach ($one in $r.Must) { if ($r.Said -notmatch $one) { $v.Ok = $false; $v.Wrong += "IT DOES NOT SAY $one" } }
   foreach ($one in $r.Wrote) {
@@ -181,6 +187,12 @@ foreach ($r in $results | Sort-Object App) {
 
   if ($r.Two) {
     $w = Get-Verdict $r.Two @("$Root/data/apps/$($r.App)-again.png") (Get-Pictures "$($r.App)-again-x") $true $r.Known
+    foreach ($pair in $r.LaterPairs) {
+      $what, $one, $two = $pair -split '[=,]'
+      $both = @($one, $two | ForEach-Object { "$Root/data/apps/$($r.App)-x-again$_.png" })
+      if ((Test-Path $both[0]) -and (Test-Path $both[1])) { Test-Pair $w $what "its pictures $one and $two" $both[0] $both[1] }
+      else { $w.Ok = $false; $w.Wrong += "ITS PICTURES $one AND $two ARE MISSING" }
+    }
     "######## $($r.App), the second time: exit $($r.Two.Code)  $('{0:n1}' -f $r.Two.Seconds) s  $(Get-Words $w)"
     $r.Two.Said -split "`n" | Where-Object { $_ -match '^((explored|shows an error): |FAIL )' }
     if (-not $w.Ok -and -not $w.Known) {
