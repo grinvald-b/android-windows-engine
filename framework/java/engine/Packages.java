@@ -83,6 +83,7 @@ final class Packages {
     /** The app that runs here, or another one that is installed, or null. */
     private Installed get(String name) {
         if (mPackage.packageName.equals(name)) return mMain;
+        if (Installed.PHONE.equals(name)) return Installed.phone();
         Installed guest = Guests.get(name);
         return guest != null ? guest : Installed.get(name);
     }
@@ -295,7 +296,8 @@ final class Packages {
         if ((flags & lock) == 0) flags |= lock;
         if (app == null) return null;
         PackageInfo info = PackageParser.generatePackageInfo(app.pkg, new int[0], (int) flags, app.time, app.time,
-                Permissions.granted(app.app.packageName), FrameworkPackageUserState.DEFAULT, 0);
+                name.equals(Installed.PHONE) ? new java.util.HashSet<String>(app.pkg.requestedPermissions)
+                        : Permissions.granted(app.app.packageName), FrameworkPackageUserState.DEFAULT, 0);
         Guests.dress(info, flags);
         return info;
     }

@@ -299,6 +299,7 @@ public final class ChecksActivity extends Activity {
         check(only, "web page", this::webPage);
         check(only, "web layers", this::webLayers);
         check(only, "web drawings", this::webDrawings);
+        check(only, "android itself", this::androidItself);
         check(only, "camera", () -> camera(false));
         check(only, "front camera", () -> camera(true));
         check(only, "camera film", this::cameraFilm);
@@ -2031,6 +2032,21 @@ public final class ChecksActivity extends Activity {
                 + webLayers(14, 120, false).replaceAll("[^g]", "").length() + " in a page 120 high";
         must(across.equals(all) && down.equals(all), "the layers are " + across + " across and " + down + " down, " + low);
         return "all 14 both ways, " + low;
+    }
+
+    /** Android is a package too.  Players look at who signed it, to know the system from others that call them. */
+    private String androidItself() throws Exception {
+        PackageManager packages = getPackageManager();
+        android.content.pm.PackageInfo info = packages.getPackageInfo("android",
+                PackageManager.GET_SIGNATURES | PackageManager.GET_SIGNING_CERTIFICATES);
+        must(info.signatures != null && info.signatures.length == 1, "nobody signed it");
+        must(info.signingInfo != null && info.signingInfo.getApkContentsSigners()[0].equals(info.signatures[0]), "two answers");
+        must(packages.checkSignatures("android", getPackageName()) == PackageManager.SIGNATURE_NO_MATCH, "it is of the same people");
+        android.content.pm.ApplicationInfo app = packages.getApplicationInfo("android", 0);
+        must(app.uid == android.os.Process.SYSTEM_UID && (app.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0, "its number is " + app.uid);
+        String word = packages.getResourcesForApplication("android").getString(android.R.string.cancel);
+        must(word.equals(getString(android.R.string.cancel)), "its word is " + word);
+        return info.versionName + ", " + packages.getApplicationLabel(app) + ", " + app.sourceDir;
     }
 
     /** What pages draw themselves: in two dimensions, small and as large as a map, and with WebGL. */

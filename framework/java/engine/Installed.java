@@ -39,10 +39,14 @@ final class Installed {
     final long time;
     private final String mStamp;
 
+    /** Android itself is a package too: apps look at who signed it, and take words and pictures from it. */
+    static final String PHONE = "android";
+    private static final File PHONE_APK = new File("/system/framework/framework-res.apk");
+
     private Installed(File place, PackageParser.Package pkg, String stamp) {
         this.pkg = pkg;
         mStamp = stamp;
-        system = SYSTEM.equals(place.getParentFile());
+        system = SYSTEM.equals(place.getParentFile()) || PHONE_APK.equals(place);
         time = new File(pkg.baseCodePath).lastModified();
         app = pkg.applicationInfo;
         String name = app.packageName;
@@ -54,6 +58,10 @@ final class Installed {
         app.deviceProtectedDataDir = "/data/user_de/0/" + name;
         app.nativeLibraryDir = "/data/app-lib/" + name;
         app.primaryCpuAbi = "x86_64";
+        if (name.equals(PHONE)) {
+            app.uid = android.os.Process.SYSTEM_UID;
+            app.dataDir = app.credentialProtectedDataDir = app.deviceProtectedDataDir = "/data/system";
+        }
         if (app.processName == null) app.processName = name;
         // Apps from before this permission was: the phone itself asks for them (Notices).
         String notices = "android.permission.POST_NOTIFICATIONS";
@@ -85,6 +93,20 @@ final class Installed {
             return known;
         }
         return null;
+    }
+
+    /** Android itself.  (It is not among all(), whose parts are looked through for each intent.) */
+    static synchronized Installed phone() {
+        Installed known = sKnown.get(PHONE);
+        if (known != null) return known;
+        String stamp = Long.toHexString(PHONE_APK.length() * 31 + PHONE_APK.lastModified());
+        try {
+            known = new Installed(PHONE_APK, cached(PHONE, PHONE_APK, stamp), stamp);
+        } catch (Exception e) {
+            throw new IllegalStateException(PHONE_APK.getPath(), e);
+        }
+        sKnown.put(PHONE, known);
+        return known;
     }
 
     private static File place(File folder, String name) {
