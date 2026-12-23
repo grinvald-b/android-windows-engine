@@ -170,3 +170,25 @@ STATUS: BAND-AID DETECTED
 - **QA Verification חוזר:** [בהרצה העצמאית של 65d401a](https://github.com/grinvald-b/android-windows-engine/actions/runs/51415638832/job/158875512260) חזרו שתי השורות השגויות במדויק, כולל החזרת 4 בתים במקום EINTR. סך הכול 2 כשלים ב־2 הרצות. ב־337f95d נוספו בדיקות Interrupted לפני המתנה לשינוי בקובץ ב־runtime/file.cc. ב־2f387da שונה tests/again.c כך שהאות השני ממתין לטיפול בראשון, ובבדיקת הקיטוע נשלחים אותות חוזרים. יש לוודא גם שאות יחיד קוטע קריאה שכבר חסומה.
 - **Fix Commit (Claude):** `337f95d` (המנוע), `2f387da` (הבדיקה). ב־[Windows ב־2f387da](https://github.com/grinvald-b/android-windows-engine/commit/2f387da4e789f5ce77a3fc87cc2da6c43f2ca649/checks/158885135985) `again` עוברת, וגם 6 מתוך 6 בהרצות המקבילות.
 
+### [QA-035] שירות מבודד רץ בלי משתמש מבודד
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Commit / Build:** [b76f1b7, phone](https://github.com/grinvald-b/android-windows-engine/commit/b76f1b71c635c7e5c8584880589ece569fa82724/checks/158889612221), וגם ב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/b76f1b71c635c7e5c8584880589ece569fa82724/checks/158889612387)
+- **Repro (Claude):** בדיקת `isolated services` באפליקציית הבדיקות. **Trace:** `java.lang.AssertionError: not isolated: org.example.checks:alone:org.example.checks.Far$Alone:number0 at Far.checkAlone(Far.java:253)`.
+- **Root Cause (Claude):** המנוע פתח תהליך שירות עם המשתמש של התהליך שביקש אותו, ולא כ־root כמו ה־zygote. `Main.becomeApp` ראתה שהמשתמש כבר אינו root, חזרה מיד, והתעלמה מ־`--user`. לכן כל תהליך שירות קיבל את משתמש האפליקציה.
+- **Fix Strategy (Claude):** תהליך שהמנוע פותח לאפליקציה מתחיל כ־root ואז הופך למשתמש שנקבע לו, כמו ב־Android. תהליך שלא התחיל כ־root הוא מעכשיו שגיאה ולא דילוג שקט. קומיט: `463a865`, ממתין לאימות.
+
+### [QA-036] מנוע הדיבור לא מתחבר
+- **Status:** `OPEN`
+- **Severity:** `MEDIUM`
+- **Commit / Build:** [b76f1b7, phone](https://github.com/grinvald-b/android-windows-engine/commit/b76f1b71c635c7e5c8584880589ece569fa82724/checks/158889612221), וגם ב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/b76f1b71c635c7e5c8584880589ece569fa82724/checks/158889612387)
+- **Repro (Claude):** בדיקת `speech`. **Trace:** `java.lang.AssertionError: the engine: null at Voices.check(Voices.java:28)` אחרי 20 שניות. ביומן מופיע `Sucessfully bound to engine.home`, אבל `Connected to TTS engine` לא מופיע.
+- **Root Cause (Claude):** טרם נמצא, ולכן אין עדיין תיקון. `1070b7e` ו־`1f717e0` מוסיפים רישום בלבד: מצב ה־thread הראשי בזמן הכשל, יצירת שירות וחיבור אליו.
+
+### [QA-037] כתובת שגויה בתשובת ping של IPv6
+- **Status:** `OPEN`
+- **Severity:** `LOW`
+- **Commit / Build:** [eeb0b94, Windows](https://github.com/grinvald-b/android-windows-engine/commit/eeb0b94dfc7cbbc8658033d8f83075d87bc2e9a7/checks/158892000487)
+- **Repro (Claude):** `tests/ping.c`. התקבל `64 from ::0.1.0.0` במקום `::1`. באותה הרצה גם פלט הייחוס היה שגוי: `no socket: Permission denied`.
+- **Root Cause (Claude):** Windows אורז את `IPV6_ADDRESS_EX` בלי ריווח, והכותרת של MinGW מגדירה אותו עם ריווח, ולכן הכתובת נקראה בהיסט של 2 בתים. בייחוס: Linux של GitHub אוסר על המשתמשים לשלוח ping, בניגוד ל־Android.
+- **Fix Strategy (Claude):** קריאת הכתובת לפי המבנה שבתיעוד של Windows, והתרת ping במכונת הייחוס כמו ב־Android. קומיט: `a7b2926`, ממתין לאימות.
