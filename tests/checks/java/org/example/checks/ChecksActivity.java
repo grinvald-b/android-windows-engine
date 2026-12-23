@@ -294,6 +294,7 @@ public final class ChecksActivity extends Activity {
         check(only, "surface size", this::surfaceSize);
         check(only, "covered dialog", this::coveredDialog);
         check(only, "web page", this::webPage);
+        check(only, "web layers", this::webLayers);
         check(only, "camera", () -> camera(false));
         check(only, "front camera", () -> camera(true));
         check(only, "camera film", this::cameraFilm);
@@ -1930,6 +1931,40 @@ public final class ChecksActivity extends Activity {
         });
         must(Color.green(color) > 150 && Color.red(color) < 60, "drawn as " + Integer.toHexString(color));
         return onScreen(() -> web.getSettings().getUserAgentString());
+    }
+
+    /** Pages with maps have many pictures over each other; each has one stripe here, and all must be seen. */
+    private String webLayers() throws Exception {
+        int layers = 14;
+        Bridge bridge = new Bridge();
+        WebView web = onScreen(() -> {
+            WebView w = new WebView(this);
+            w.getSettings().setJavaScriptEnabled(true);
+            w.addJavascriptInterface(bridge, "phone");
+            mStage.removeAllViews();
+            mStage.addView(w, new LinearLayout.LayoutParams(-1, -1));
+            w.loadDataWithBaseURL("https://example.org/", "<body style='margin:0;background:#fff'><script>"
+                    + "for (let i = 0; i < " + layers + "; i++) {"
+                    + "  const d = document.createElement('div'), s = document.createElement('div');"
+                    + "  d.style.cssText = 'position:fixed;inset:0;will-change:transform;background:repeating-linear-gradient(45deg,transparent 0 9px,rgba(0,0,0,.02) 9px 10px)';"
+                    + "  s.style.cssText = `position:absolute;left:0;right:0;top:${100 * i / " + layers + "}%;height:${100 / " + layers + "}%;background:#00c800`;"
+                    + "  d.append(s); document.body.append(d);"
+                    + "}"
+                    + "requestAnimationFrame(() => requestAnimationFrame(() => phone.tell(innerWidth + 'x' + innerHeight + ' of ' + devicePixelRatio)));"
+                    + "</script>", "text/html", "UTF-8", null);
+            return w;
+        });
+        must(bridge.called.await(25, TimeUnit.SECONDS), "the page did not run");
+        String seen = "";
+        for (int i = 0; i < 10 && !seen.equals("g".repeat(layers)); i++) {
+            SystemClock.sleep(500);
+            Bitmap all = screen(web);
+            StringBuilder now = new StringBuilder();
+            for (int n = 0; n < layers; n++) now.append(colour(all.getPixel(all.getWidth() / 2, all.getHeight() * (2 * n + 1) / (2 * layers))));
+            seen = now.toString();
+        }
+        must(seen.equals("g".repeat(layers)), "the layers are " + seen + ", the page is " + bridge.said);
+        return bridge.said;
     }
 
     private String vibration() {
