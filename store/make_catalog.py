@@ -11,6 +11,7 @@ FIELDS names.  Every APK has its SHA-256, which the store checks.
 """
 import gzip
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -48,7 +49,7 @@ def get(url):
     for wait in (5, 20, 60, 0):
         try:
             return urllib.request.urlopen(url, timeout=300).read()
-        except OSError as error:
+        except (OSError, http.client.HTTPException) as error:
             if not wait:
                 raise
             print(url, error, "- again")
