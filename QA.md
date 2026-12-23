@@ -115,7 +115,7 @@ STATUS: BAND-AID DETECTED
 ---
 
 ### [QA-018] בדיקות צילום קדמי ואחורי מסתיימות ללא תמונה למרות הצלחת הווידאו
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** `7a7a2e4` בענף box
 
@@ -125,9 +125,9 @@ STATUS: BAND-AID DETECTED
 - **Actual:** ב־phone ארבעה מתוך ארבעה ניסיונות הסתיימו ב־`AssertionError: nothing came: the photo` לאחר כ־10.7 עד 16.3 שניות. camera film עבר עם 90 פריימים. ב־apart שני ניסיונות הצילום נכשלו באותה הודעה, הווידאו עבר עם 91 פריימים ו־161 בדיקות הבידוד עברו.
 
 **Fix Plan (Claude):**
-- **Root Cause:**
-- **Fix Strategy:**
-- **Fix Commit:**
+- **Root Cause:** תמונת סטילס מגיעה במאגר מסוג BLOB (JPEG). רכיב המאגרים שלנו, `mapper.c`, ידע לתאר את מבנה הזיכרון רק של כמה פורמטים, ול־BLOB החזיר "לא קיים" (ENOSYS). לכן הכתיבה למאגר נכשלה והאפליקציה לא קיבלה תמונה. וידאו משתמש ב־YUV, שהיה מתואר, ולכן עבר.
+- **Fix Strategy:** לתאר ברכיב את כל הפורמטים שהמנוע מקצה ושהיו חסרים (BLOB, RGB565, 1010102, R8), כך שהתיקון חל על כל כתיבה ממעבד למאגר ולא רק על המצלמה.
+- **Fix Commit:** `97697b7` (נכתב לפני פתיחת הממצא, ולכן אין בו את מספרו). ב־`898a6e4` ‏phone ו־apart עוברים, ובתוך הבידוד: camera ו־front camera עם תמונה של 6,155 בתים.
 
 **QA Verification (GPT):**
 - **Diff Check:** טרם הוצג תיקון.
