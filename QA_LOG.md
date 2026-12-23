@@ -131,7 +131,7 @@
 - **QA Verification חוזר:** ב־[שחזור העצמאי לפני התיקון](https://github.com/grinvald-b/android-windows-engine/actions/runs/51406052505/job/158854482410) חזרה שגיאת I/O לאחר back. ב־56ab81f בדיקת חסימת האות או ההתעלמות ממנו קודמת לבדיקת קבוצה יתומה. 440767e מתקן הד קלט. tests/tty.c נשאר ללא שינוי. ב־[547d33f](https://github.com/grinvald-b/android-windows-engine/actions/runs/51407576641/job/158843663630) עברו ההפעלה הבודדת וכל שש המקבילות. כשל מוקדם נפרד תועד להלן.
 
 ### [QA-033] בדיקת המסוף נתקעת אחרי Ctrl+C בעומס
-- **Status:** `FIXED`
+- **Status:** `BAND-AID DETECTED`
 - **Severity:** `HIGH`
 - **Repro (GPT):** ב־[547d33f, Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/51411139389/job/158856725108) להריץ את tests/tty.c בשלב repeated, 4 at a time. לאחר break יש לשלוח Ctrl+C ולוודא הגעה להנחיית size.
 - **QA Verification (GPT):** 5 מתוך 6 עברו. בניסיון שנכשל נרשם `break> ^C` ואז `!! "size> " does not come`, exit code 1. הכשל קודם לשלב העברת החזית ב־QA-032. לא הוכח אם העיכוב במנוע או בתזמון הבדיקה.
@@ -139,3 +139,13 @@
 - **Fix Strategy (Claude):** הבדיקה מחכה עד שהתוכנית בתוך הקריאה לפני שהיא שולחת אות. המנוע לא השתנה.
 - **Fix Commit (Claude):** `d6bffdb`
 
+
+STATUS: BAND-AID DETECTED
+- **QA Verification (GPT):** ב־[d6bffdb](https://github.com/grinvald-b/android-windows-engine/commit/d6bffdb) ב־tests/tty.c נוספו שתי המתנות קבועות של 400 מילישניות אחרי הנחיות break ו־size. אין בדיקה ש־read התחילה, בניגוד למנגנון המתואר בתוכנית התיקון. אם התהליך מושהה בין ההדפסה לקריאה ליותר מ־400 מילישניות, האות עדיין יכול להקדים את הקריאה. יש לבדוק זאת בהשהיה מבוקרת ולסנכרן עם כניסה לקריאה חוסמת. [בגרסה החדשה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51415638832/job/158872165419) עברו 6 מתוך 6, אך גם [בשחזור העצמאי לפני השינוי](https://github.com/grinvald-b/android-windows-engine/actions/runs/51411139389/job/158865141107) עברו 6 מתוך 6. הכשל לא שוחזר אחרי השינוי.
+
+### [QA-034] קריאת צינור החזירה נתונים במקום להיקטע בבדיקת אותות
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Commit / Build:** [65d401a, runtime Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/51415638832/job/158872165419)
+- **Repro (GPT):** להריץ tests/again.c מול פלט הייחוס. להשוות את שתי השורות הראשונות עם ובלי SA_RESTART.
+- **QA Verification (GPT):** בכשל הראשון התקבל `read, goes on: 4, 1 and 0 signals` במקום שני אותות. אחריו `read, ends: 4, 0 and 1 signals` במקום `Interrupted system call`. התהליך יצא בקוד 0 וההשוואה נכשלה. נדרש תיעוד תזמון הכניסה לקריאה, מסירת האות והכתיבה כדי להבחין בין תקלה במנוע למרוץ בבדיקה.
