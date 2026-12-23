@@ -133,7 +133,7 @@ $rows = foreach ($r in $results | Sort-Object App) {
       if ($first -ge 0) { Write-Host (($told[$first..($first + 220)] | Where-Object { $_ -match '^\[engine ' }) -join "`n") }
       $told = @($told | Where-Object { $_ -notmatch '^\[engine ' })
     }
-    Write-Host (($told | Select-Object -Last 40) -join "`n")
+    Write-Host (($told | Select-Object -Last $(if ($wordy.Count) { 400 } else { 40 })) -join "`n")
   }
 }
 @($rows | ForEach-Object { $_ | ConvertTo-Json -Compress }) | Out-File $Report -Encoding utf8
