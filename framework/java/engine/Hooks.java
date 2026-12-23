@@ -26,8 +26,18 @@ final class Hooks {
         sDispatch = Native.method(DisplayEventReceiver.class, "dispatchVsync", long.class, long.class, int.class);
         // It writes over the command line of a process that the zygote started.
         Native.replaceSome(android.os.Process.class, Map.of("setArgV0Native", "Zero"));
-        // Pictures in the memory of a graphics card, which a phone's driver makes.
-        Native.replaceSome(android.graphics.HardwareRenderer.class, Map.of("preInitBufferAllocator", "Zero"));
+        // Pictures in the memory of a graphics card, which a phone's driver makes.  The renderer
+        // draws to the Surface of a window like to any other: it does not know the numbers
+        // that SurfaceControl and BLASTBufferQueue have here.
+        Map<String, String> renderer = new HashMap<>();
+        for (String name : new String[] {"preInitBufferAllocator", "nSetSurfaceControl", "nSetBLASTBufferQueue",
+                "nSetCornerRadiiCallback", "nSetWaitForBufferReleaseCallback", "nSetASurfaceTransactionCallback",
+                "nSetPrepareSurfaceControlForWebviewCallback", "nSyncNextTransaction", "nMergeWithNextTransaction",
+                "nApplyPendingTransactions", "nClearSyncTransaction", "nUpdateRenderTargetSize"}) {
+            renderer.put(name, "Zero");
+        }
+        renderer.put("nGatherPendingTransactions", "queueChanges");
+        Native.replaceSome(android.graphics.HardwareRenderer.class, renderer);
         // A web page is drawn in the process of the app: "return true" becomes "return false".
         Native.patch(Native.method(android.webkit.WebViewDelegate.class, "isMultiProcessEnabled"),
                 new short[] {0x1012, 0x000F}, new short[] {0x0012, 0x000F});
@@ -43,7 +53,8 @@ final class Hooks {
                 Map.entry("nativeSetColor", "layerColor"), Map.entry("nativeReparent", "layerParent")));
         Native.replaceAll(android.graphics.BLASTBufferQueue.class, Map.of(
                 "nativeCreate", "queueCreate", "nativeDestroy", "queueDestroy", "nativeGetSurface", "queueSurface",
-                "nativeUpdate", "queueUpdate", "nativeIsSameSurfaceControl", "queueIsSame"));
+                "nativeUpdate", "queueUpdate", "nativeIsSameSurfaceControl", "queueIsSame",
+                "nativeGatherPendingTransactions", "queueChanges"));
         Native.replaceSome(Native.named("java.lang.UNIXProcess"), Map.of("forkAndExec", "startProcess"));
         Native.replaceSome(Surface.class, Map.of("nativeGetFromBlastBufferQueue", "queueWindow",
                 "nativeCreateFromSurfaceControl", "Zero", "nativeGetFromSurfaceControl", "Zero"));

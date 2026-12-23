@@ -100,6 +100,8 @@ LAYER(Void, void, queueUpdate, "queueUpdate", "(JJJJ)V",
       (JNIEnv* env, jclass c, jlong q, jlong s, jlong w, jlong h, jint format), q, s, w, h)
 LAYER(Boolean, jboolean, queueIsSame, "queueIsSame", "(JJ)Z", (JNIEnv* env, jclass c, jlong q, jlong s), q, s)
 LAYER(Long, jlong, queueWindowOf, "queueWindow", "(JJ)J", (JNIEnv* env, jclass c, jlong own, jlong q), q, own)
+LAYER(Object, jobject, queueChanges, "changes", "()Landroid/view/SurfaceControl$Transaction;",
+      (JNIEnv* env, jclass c, jlong renderer, jlong frame))
 
 // ---------------------------------------------------------------- pictures that arrive
 #define MEDIA(F) F(AImageReader_newWithUsage) F(AImageReader_getWindow) F(AImageReader_setImageListener) \
@@ -392,7 +394,7 @@ static const struct { const char* name; void* function; } kFunctions[] = {
 #define F(name) {#name, (void*)name}
     F(Zero), F(One), F(FullKeyboard), F(First), F(NewId), F(Finalizer), F(layerCreate), F(layerOrder),
     F(layerPlace), F(layerScale), F(layerMatrix), F(layerAlpha), F(layerFlags), F(layerWindowCrop), F(layerCrop),
-    F(layerColor), F(layerParent), F(queueCreate), F(queueDestroy), F(queueSurface), F(queueUpdate), F(queueIsSame),
+    F(layerColor), F(layerParent), F(queueCreate), F(queueDestroy), F(queueSurface), F(queueUpdate), F(queueIsSame), F(queueChanges),
     F(queueWindow), F(startProcess),
     F(frameReceiver), F(scheduleFrame), F(latestFrame), F(inputReceiver), F(inputDisposed),
 };

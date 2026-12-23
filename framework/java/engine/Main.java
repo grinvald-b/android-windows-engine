@@ -35,6 +35,8 @@ public final class Main {
             switch (option[0]) {
                 case "window": window = true; break;
                 case "verbose": sVerbose = true; break;
+                case "software": Screen.sAccelerated = false; break;
+                case "card": Screen.sAccelerated = null; break;
                 case "intent":
                     sIntent = android.content.Intent.parseUri(option[1], android.content.Intent.URI_INTENT_SCHEME);
                     break;

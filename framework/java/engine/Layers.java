@@ -162,6 +162,11 @@ final class Layers {
         return queue != null && queue.control == control;
     }
 
+    /** Changes that wait for a picture: there are none, since each is done at once. */
+    static android.view.SurfaceControl.Transaction changes() {
+        return new android.view.SurfaceControl.Transaction();
+    }
+
     static Surface queueSurface(long id) {
         long window = queueWindow(id, 0);
         return window == 0 ? null : Native.toSurface(window);

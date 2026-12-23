@@ -20,6 +20,25 @@ final class Screen {
     /** How many pictures there were. */
     static volatile int sFrames;
 
+    static Boolean sAccelerated;  // null: not known yet
+
+    /** Whether windows are drawn by the graphics card.  A person can turn that off in the settings. */
+    static synchronized boolean accelerated() {
+        if (sAccelerated == null) {
+            sAccelerated = false;
+            if (!"0".equals(Store.get("global", "engine_graphics"))) {
+                try (java.io.FileInputStream driver = new java.io.FileInputStream("/dev/engine/gl")) {
+                    sAccelerated = true;
+                } catch (java.io.IOException e) {
+                    Main.step("no graphics card: " + e.getMessage());
+                }
+            }
+            // Its thread then keeps time by itself, instead of asking SurfaceFlinger.
+            android.graphics.HardwareRenderer.setIsolatedProcess(true);
+        }
+        return sAccelerated;
+    }
+
     static Configuration configuration() {
         Configuration c = new Configuration();
         c.setToDefaults();
@@ -69,6 +88,10 @@ final class Screen {
 
     int[] getDisplayIds(boolean all) {
         return new int[] {Display.DEFAULT_DISPLAY};
+    }
+
+    android.hardware.OverlayProperties getOverlaySupport() {
+        return android.hardware.OverlayProperties.getDefault();
     }
 
     DisplayInfo getDisplayInfo(int id) {

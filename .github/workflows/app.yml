@@ -164,6 +164,10 @@ jobs:
         if: success() || failure()
         shell: pwsh
         run: ./tests/apps.ps1 'תיקייה שלי/android-run.exe' 'תיקייה שלי/root' apps expected/apps pictures/apps
+      - name: Real apps with the graphics card
+        if: success() || failure()
+        shell: pwsh
+        run: ./tests/apps.ps1 'תיקייה שלי/android-run.exe' 'תיקייה שלי/root' apps expected/apps pictures/card -Card
       - name: What a phone can do
         if: success() || failure()
         shell: pwsh

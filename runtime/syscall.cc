@@ -362,6 +362,7 @@ int64_t Dispatch(Thread* t) {
     case 439: return ReadString(b, &path) ? AccessPath(fd, path, static_cast<int>(c)) : -kEFAULT;
     case 22:
     case 293: {
+      if (r.rax == 293 && (static_cast<uint32_t>(b) & ~02044200u)) return -kEINVAL;
       file = NewPipeEnd(&file2);
       const int flags = r.rax == 293 ? static_cast<int>(b) : 0;
       file->flags = flags & 04000;
@@ -384,7 +385,9 @@ int64_t Dispatch(Thread* t) {
       file = GetFile(fd);
       return file ? AddFile(file, false) : -kEBADF;
     case 33: return fd == static_cast<int>(b) ? fd : DupFile(fd, static_cast<int>(b), false);
-    case 292: return DupFile(fd, static_cast<int>(b), c & 02000000);
+    case 292:
+      if (static_cast<uint32_t>(c) & ~02000000u) return -kEINVAL;
+      return DupFile(fd, static_cast<int>(b), c & 02000000);
     case 35: return Nanosleep(t, 1, false, a);
     case 230: return Nanosleep(t, fd, b & 1, c);
     case 39: return g_pid;
@@ -609,10 +612,12 @@ int64_t Dispatch(Thread* t) {
     case 273: return 0;
     case 284:
     case 290:
+      if (r.rax == 290 && (static_cast<uint32_t>(b) & ~02004001u)) return -kEINVAL;
       file = NewEventFd(a, r.rax == 290 && (b & 1));
       file->flags = 2 | (r.rax == 290 ? b & 04000 : 0);
       return AddFile(file, r.rax == 290 && (b & 02000000));
     case 283:
+      if (static_cast<uint32_t>(b) & ~02004000u) return -kEINVAL;
       file = NewTimer(fd);
       file->flags = 2 | (b & 04000);
       return AddFile(file, b & 02000000);
@@ -637,6 +642,7 @@ int64_t Dispatch(Thread* t) {
       if (!Usable(a, b, kProtWrite)) return -kEFAULT;
       return SystemFunction036(reinterpret_cast<void*>(a), static_cast<ULONG>(b)) ? b : -kEIO;
     case 319:
+      if (static_cast<uint32_t>(b) & ~0x1Fu) return -kEINVAL;
       if (!ReadString(a, &path)) return -kEFAULT;
       file = NewMemoryFile(path);
       file->seals = b & 2 ? 0 : kSealSeal;  // MFD_ALLOW_SEALING
@@ -673,6 +679,7 @@ int64_t Dispatch(Thread* t) {
     }
     case 213:
     case 291:
+      if (r.rax == 291 && (static_cast<uint32_t>(a) & ~02000000u)) return -kEINVAL;
       return AddFile(NewEpoll(), r.rax == 291 && (a & 02000000));
     case 233:
       file = GetFile(fd);

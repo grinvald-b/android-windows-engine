@@ -3,8 +3,9 @@
 #
 # Runs the real apps of apps.txt on Windows, several at a time, and compares
 # their pictures with those of apps_on_linux.sh.
-#   apps.ps1 <android-run.exe> <Android folder> <folder with APKs> <pictures of Linux> <where to put pictures>
-param([string]$Exe, [string]$Root, [string]$Apks, [string]$Expected, [string]$Out, [int]$Limit = 40)
+# With -Card the windows are drawn by the graphics card, and then pictures may differ a little.
+#   apps.ps1 <android-run.exe> <Android folder> <folder with APKs> <pictures of Linux> <where to put pictures> [-Card]
+param([string]$Exe, [string]$Root, [string]$Apks, [string]$Expected, [string]$Out, [int]$Limit = 40, [switch]$Card)
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $Exe = Resolve-Path $Exe; $Root = Resolve-Path $Root; $Expected = Resolve-Path $Expected
 New-Item -ItemType Directory -Force $Out, "$Root/data/apps" | Out-Null
@@ -33,15 +34,16 @@ Add-Type -TypeDefinition $source -ReferencedAssemblies System.Drawing.Common, Sy
 $lines = Get-Content "$PSScriptRoot/apps.txt" -Encoding utf8 | Where-Object { $_.Trim() }
 $results = $lines | ForEach-Object -ThrottleLimit 4 -Parallel {
   $app, $steps = $_.Trim() -split '\s+'
-  $Root = $using:Root; $Limit = $using:Limit
+  $Root = $using:Root; $Limit = $using:Limit; $Card = $using:Card
   if (-not (Test-Path "$using:Apks/$app.apk")) { return }
   Copy-Item "$using:Apks/$app.apk" "$Root/data/apps/"
   $n = 0
+  Remove-Item "$Root/data/apps/$app-*.png" -ErrorAction Ignore
   $steps = @($steps | ForEach-Object { if ($_ -eq 'shot') { $n++; "shot=/data/apps/$app-$n.png" } else { $_ } }) + 'quit'
   $info = [Diagnostics.ProcessStartInfo]::new($using:Exe)
   @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$using:boot",
     "-Xbootclasspath-locations:$using:boot", '-Xusejit:false', '-Ximage:/none', '-Xmx512m', 'engine.Main',
-    '--verbose', "/data/apps/$app.apk") + $steps | ForEach-Object { $info.ArgumentList.Add($_) }
+    '--verbose', $(if ($Card) { '--card' } else { '--software' }), "/data/apps/$app.apk") + $steps | ForEach-Object { $info.ArgumentList.Add($_) }
   $info.RedirectStandardOutput = $info.RedirectStandardError = $true
   $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
   $info.Environment['ANDROID_RUN_LOG'] = '1'

@@ -27,3 +27,5 @@ sys.boot_completed=1
 sys.use_memfd=true
 servicemanager.installed=false
 fw.revocable_fd=true
+debug.hwui.renderer=skiagl
+ro.hwui.use_vulkan=false

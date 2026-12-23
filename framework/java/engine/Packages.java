@@ -58,10 +58,11 @@ final class Packages {
         }
         for (String file : main.files()) unpackLibraries(new File(file), new File(app.nativeLibraryDir));
         mMain = main;
-        // There is no graphics card behind the surface yet: draw in memory.
-        app.flags &= ~ApplicationInfo.FLAG_HARDWARE_ACCELERATED;
-        for (PackageParser.Activity a : (List<PackageParser.Activity>) mPackage.activities) {
-            a.info.flags &= ~ActivityInfo.FLAG_HARDWARE_ACCELERATED;
+        if (!Screen.accelerated()) {  // draw in memory
+            app.flags &= ~ApplicationInfo.FLAG_HARDWARE_ACCELERATED;
+            for (PackageParser.Activity a : (List<PackageParser.Activity>) mPackage.activities) {
+                a.info.flags &= ~ActivityInfo.FLAG_HARDWARE_ACCELERATED;
+            }
         }
         mApp = getApplicationInfo(app.packageName, EVERYTHING, 0);
     }
