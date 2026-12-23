@@ -525,7 +525,7 @@ EXPORT const char* eglQueryString(EGLDisplay d, EGLint name) {
   if (!*list) {
     static const char* const kSame[] = {"EGL_KHR_gl_texture_2D_image", "EGL_KHR_gl_texture_cubemap_image",
         "EGL_KHR_gl_renderbuffer_image", "EGL_KHR_fence_sync", "EGL_KHR_wait_sync", "EGL_KHR_surfaceless_context",
-        "EGL_KHR_create_context", "EGL_KHR_no_config_context", "EGL_KHR_get_all_proc_addresses", "EGL_KHR_image_base"};
+        "EGL_KHR_create_context", "EGL_EXT_create_context_robustness", "EGL_KHR_no_config_context", "EGL_KHR_get_all_proc_addresses", "EGL_KHR_image_base"};
     char all[2048] = "EGL_KHR_image EGL_ANDROID_image_native_buffer EGL_ANDROID_recordable EGL_ANDROID_framebuffer_target "
                      "EGL_EXT_buffer_age EGL_KHR_partial_update EGL_KHR_swap_buffers_with_damage ";
     const char* theirs = egl.eglQueryString(g_display, EGL_EXTENSIONS);
@@ -595,11 +595,18 @@ EXPORT EGLBoolean eglGetConfigAttrib(EGLDisplay d, EGLConfig config, EGLint what
 
 // ---------------------------------------------------------------- contexts
 EXPORT EGLContext eglCreateContext(EGLDisplay d, EGLConfig config, EGLContext share, const EGLint* wanted) {
-  EGLint keep[] = {EGL_CONTEXT_CLIENT_VERSION, 1, EGL_CONTEXT_MINOR_VERSION_KHR, 0, EGL_NONE};
+  EGLint keep[9] = {EGL_CONTEXT_CLIENT_VERSION, 1, EGL_CONTEXT_MINOR_VERSION_KHR, 0, EGL_NONE};
+  int n = 4;
   for (const EGLint* a = wanted; a && *a != EGL_NONE; a += 2) {
     if (a[0] == EGL_CONTEXT_CLIENT_VERSION) keep[1] = a[1];
     if (a[0] == EGL_CONTEXT_MINOR_VERSION_KHR) keep[3] = a[1];
+    // Whether the program is told when the graphics card starts anew.  Android's web view has WebGL only then.
+    if ((a[0] == EGL_CONTEXT_OPENGL_ROBUST_ACCESS_EXT || a[0] == EGL_CONTEXT_OPENGL_RESET_NOTIFICATION_STRATEGY_EXT) && n < 8) {
+      keep[n++] = a[0];
+      keep[n++] = a[1];
+    }
   }
+  keep[n] = EGL_NONE;
   const int two = keep[1] == 2;
   if (two) keep[1] = 3;  // it can do all of 2, and pictures need it
   EGLContext c = egl.eglCreateContext(g_display, config, share, keep);
