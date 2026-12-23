@@ -443,6 +443,27 @@ JNIEXPORT void JNICALL Java_engine_Native_keep(JNIEnv* env, jclass c, jobject bi
   Keep(env, binder, &native);
 }
 
+// Like keep, but only until letGo; after that it lives as long as native code has it.
+JNIEXPORT jlong JNICALL Java_engine_Native_hold(JNIEnv* env, jclass c, jobject binder) {
+  void* native = 0;
+  if (!g_vm) (*env)->GetJavaVM(env, &g_vm);
+  Keep(env, binder, &native);
+  return (jlong)native;
+}
+
+JNIEXPORT void JNICALL Java_engine_Native_letGo(JNIEnv* env, jclass c, jlong native) {
+  static void (*dec)(const void*, const void*);
+  if (!dec) *(void**)&dec = dlsym(dlopen("libutils.so", RTLD_NOW), "_ZNK7android7RefBase9decStrongEPKv");
+  if (!native || !dec) return;
+  // RefBase is a virtual base of IBinder: its place is written before the table of functions.
+  const intptr_t offset = (*(intptr_t**)native)[-3];
+  if (offset > 0 && offset < 4096) {
+    dec((char*)native + offset, 0);
+  } else {
+    LOGE("a service of another shape: %ld", (long)offset);
+  }
+}
+
 JNIEXPORT void JNICALL Java_engine_Native_serviceManager(JNIEnv* env, jclass c, jobject binder) {
   if (!g_vm) (*env)->GetJavaVM(env, &g_vm);
   void* library = dlopen("libbinder.so", RTLD_NOW);

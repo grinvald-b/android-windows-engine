@@ -22,6 +22,27 @@ final class Native {
     /** Lets native code of every thread call it. */
     static native void keep(Object binder);
 
+    /** The same until letGo(); then native code decides how long it lives. */
+    static native long hold(Object binder);
+
+    static native void letGo(long held);
+
+    // native/sound.c
+    static native long soundOpen(int file, long size, int frames, int channels, int layout, int format, int rate,
+            int stream, int fixed, long offset);
+
+    static native void soundStart(long track);
+
+    static native void soundStop(long track, boolean pause);
+
+    static native void soundFlush(long track);
+
+    static native void soundClose(long track);
+
+    static native void soundVolume(int stream, float volume);
+
+    static native boolean soundActive();
+
     /** Changes a method of a few instructions.  False: it is not as expected. */
     private static native boolean patch(long method, short[] before, short[] after);
 

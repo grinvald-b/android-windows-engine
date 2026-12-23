@@ -251,6 +251,7 @@ FileRef NewWindow();  // window.cc
 FileRef NewShell();
 FileRef NewClipboard();
 FileRef NewGl();       // gl.cc: null if there is none
+FileRef NewSound();    // sound.cc: null if there is no loudspeaker
 bool HasGl();   // shell.cc
 std::string WindowsAllows();                       // lines such as "camera=1"
 void ShellWindow(HWND window);                    // the window of this process

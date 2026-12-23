@@ -15,7 +15,9 @@ import java.util.TreeMap;
 /** The services that native code finds.  They read parcels, as those of a phone do. */
 final class NativeServices extends android.os.IServiceManager.Stub {
     private static final Map<String, Binder> sAll = new TreeMap<>(Map.of(
-            Buffers.NAME + "/default", new Buffers()));
+            Buffers.NAME + "/default", new Buffers(),
+            "media.audio_flinger", new Sound.Player(),
+            "media.audio_policy", new Sound.Policy()));
 
     static void keep() {
         for (Binder one : sAll.values()) Native.keep(one);

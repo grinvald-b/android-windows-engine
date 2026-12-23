@@ -98,6 +98,7 @@ public final class Main {
         Services.add("android.app.INotificationManager", new Notices());
         Services.add("android.net.IConnectivityManager", new Connection());
         Services.add("android.media.metrics.IMediaMetricsManager", new Media());
+        Services.add("android.media.IAudioService", new Audio());
         Services.add("android.os.storage.IStorageManager", new Storage());
         Services.add("android.permission.IPermissionManager", new Permissions());
         Services.add("android.app.IActivityClientController", activities);

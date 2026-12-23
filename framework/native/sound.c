@@ -83,7 +83,7 @@ struct Track {
   const uint8_t* data;
   void* fixed_map;  // of a track whose sound is there from the start
   uint32_t frames, ring;
-  int channels, layout, format, bytes, rate;
+  int channels, layout, format, bytes, rate, stream;
   int on, stopping, filling, missing;
   int32_t flush, stop_seen, playback_seen, wanted_seen;
   uint32_t position, loop_start, loop_end, loop_sequence, position_sequence;
@@ -100,7 +100,7 @@ static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_work = PTHREAD_COND_INITIALIZER;
 static struct Track* g_tracks;
 static int g_running;
-static float g_volume = 1;
+static float g_volume[16] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};  // of each stream
 
 // libsonic of Android, for other speeds without another pitch.
 static struct {
@@ -396,7 +396,7 @@ static void Mix(struct Track* t, float* mix, int64_t now) {
   int needed = (int)(t->phase + step * kBlock) + 3;
   if (needed > kFifo - 1024) needed = kFifo - 1024;
   Fill(t, needed);
-  const float left = Volume(s->volume & 0xFFFF) * g_volume, right = Volume(s->volume >> 16) * g_volume;
+  const float left = Volume(s->volume & 0xFFFF) * g_volume[t->stream], right = Volume(s->volume >> 16) * g_volume[t->stream];
   // Four points, so that high tones stay clean.  Frame 0 of the fifo is the one before.
   for (int i = 0; i < kBlock; i++) {
     const int at = (int)t->phase;
@@ -431,7 +431,7 @@ static void Mix(struct Track* t, float* mix, int64_t now) {
 
 static void* Run(void* unused) {
   prctl(PR_SET_NAME, "sound");
-  int out = -1, silent = 0, tried = 0;
+  int out = -1, silent = 0, pause = 0;
   // Tests hear with this file.
   const int record = open("/data/system/sound.raw", O_WRONLY | O_APPEND | O_CLOEXEC);
   int64_t next = Now();
@@ -449,7 +449,7 @@ static void* Run(void* unused) {
     if (silent > 100) {  // a second: let Windows rest
       if (out >= 0) close(out);
       out = -1;
-      tried = 0;
+      pause = 0;
       while (1) {
         for (struct Track* t = g_tracks; t; t = t->next) any |= t->on;
         if (any) break;
@@ -462,14 +462,16 @@ static void* Run(void* unused) {
     pthread_mutex_unlock(&g_lock);
     for (int i = 0; i < kBlock * 2; i++) mix[i] = mix[i] > 1 ? 1 : mix[i] < -1 ? -1 : mix[i];
     if (record >= 0 && any) write(record, mix, sizeof mix);
-    if (out < 0 && !tried) {
+    if (out < 0 && --pause < 0) {
       out = open("/dev/engine/sound", O_WRONLY | O_CLOEXEC);
-      tried = 1;
+      pause = 100;  // try again in a second: there may be a loudspeaker by then
       next = Now();
     }
     next += kBlock * 1000000000ll / kRate;
     // The device waits until it has room.  Without one the time passes in silence.
     if (out < 0 || write(out, mix, sizeof mix) != sizeof mix) {
+      if (out >= 0) close(out);
+      out = -1;
       const struct timespec until = {next / 1000000000, next % 1000000000};
       clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, 0);
     }
@@ -482,7 +484,7 @@ static void* Run(void* unused) {
 #define CALL(type, name, ...) JNIEXPORT type JNICALL Java_engine_Native_##name(JNIEnv* env, jclass c, ##__VA_ARGS__)
 
 CALL(jlong, soundOpen, jint file, jlong size, jint frames, jint channels, jint layout, jint format, jint rate,
-     jint fixed, jlong offset) {
+     jint stream, jint fixed, jlong offset) {
   static const int kBytes[] = {1, 2, 4, 4, 4, 3};
   if (format < 0 || format > 5 || channels < 1 || channels > 32 || frames < 1 || rate < 100) return 0;
   struct Track* t = calloc(1, sizeof *t);
@@ -513,6 +515,7 @@ CALL(jlong, soundOpen, jint file, jlong size, jint frames, jint channels, jint l
   t->layout = layout;
   t->format = format;
   t->rate = rate;
+  t->stream = stream & 15;
   t->speed = t->pitch = 1;
   t->shared->volume = 0xE000E000;
   t->shared->threshold = frames;
@@ -562,8 +565,6 @@ CALL(void, soundFlush, jlong track) {
   if (!t->on && !t->fixed_map) Flush(t);
   t->ready = 0;
   t->phase = 0;
-  t->taken = 0;
-  t->flushed = 0;
   pthread_mutex_unlock(&g_lock);
 }
 
@@ -582,7 +583,7 @@ CALL(void, soundClose, jlong track) {
   free(t);
 }
 
-CALL(void, soundVolume, jfloat volume) { g_volume = volume; }
+CALL(void, soundVolume, jint stream, jfloat volume) { g_volume[stream & 15] = volume; }
 
 CALL(jboolean, soundActive) {
   int any = 0;
