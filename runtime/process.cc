@@ -334,7 +334,8 @@ int64_t Start(std::string program, std::vector<std::string> words, std::vector<s
       if (files[j] == files[i]) terminals[i] = "=" + std::to_string(j);
     }
   }
-  std::vector<std::string> task = {program, CurrentDir(), std::to_string(g_user), std::to_string(g_group), OnlyApp(),
+  // As those that the zygote makes, a process of an app starts as root, and becomes the user that it is made for.
+  std::vector<std::string> task = {program, CurrentDir(), std::to_string(ours ? 0 : g_user), std::to_string(ours ? 0 : g_group), OnlyApp(),
                                    std::to_string(pid), terminals[0], terminals[1], terminals[2], ours ? "1" : "0",
                                    std::to_string(words.size())};
   task.insert(task.end(), words.begin(), words.end());

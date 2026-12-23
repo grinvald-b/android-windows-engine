@@ -181,9 +181,9 @@ public final class Main {
 
     /** Folders that belong to everybody, and then the rights of an app instead of those of the system. */
     private static void becomeApp() throws android.system.ErrnoException {
-        if (android.system.Os.getuid() != 0) return;
-        // (For a box, the process outside has made them.)
-        if (!Shell.boxed()) for (String name : new String[] {"/data", "/data/app", "/data/app-lib", "/data/app-staging", "/data/user",
+        if (android.system.Os.getuid() != 0) throw new IllegalStateException("started as user " + android.system.Os.getuid());
+        // (For a box, the process outside has made them, and for a service the first process.)
+        if (!Shell.boxed() && Kin.sName == null) for (String name : new String[] {"/data", "/data/app", "/data/app-lib", "/data/app-staging", "/data/user",
                 "/data/user/0", "/data/user_de", "/data/user_de/0", "/data/system", "/data/system/package_cache",
                 "/data/system/permissions", Accounts.FOLDER, Keys.FOLDER, "/storage", "/storage/emulated", "/storage/emulated/0"}) {
             new java.io.File(name).mkdirs();
