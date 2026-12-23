@@ -2019,7 +2019,11 @@ public final class ChecksActivity extends Activity {
         return onScreen(() -> web.getSettings().getUserAgentString());
     }
 
-    /** Pages with maps have many pictures over each other; each has one stripe here, and all must be seen. */
+    /**
+     * Pages with maps have many pictures over each other; each has one stripe here, and all must be seen.
+     * The page has the whole window: Chromium gives a page memory for twenty times its own size, rounded
+     * to 5 MB, and tiles are 256 high at least, so in a low view fourteen layers have no room on a phone either.
+     */
     private String webLayers() throws Exception {
         int layers = 14;
         Bridge bridge = new Bridge();
@@ -2027,8 +2031,7 @@ public final class ChecksActivity extends Activity {
             WebView w = new WebView(this);
             w.getSettings().setJavaScriptEnabled(true);
             w.addJavascriptInterface(bridge, "phone");
-            mStage.removeAllViews();
-            mStage.addView(w, new LinearLayout.LayoutParams(-1, -1));
+            addContentView(w, new ViewGroup.LayoutParams(-1, -1));
             w.loadDataWithBaseURL("https://example.org/", "<body style='margin:0;background:#fff'><script>"
                     + "for (let i = 0; i < " + layers + "; i++) {"
                     + "  const d = document.createElement('div'), s = document.createElement('div');"
@@ -2049,6 +2052,11 @@ public final class ChecksActivity extends Activity {
             for (int n = 0; n < layers; n++) now.append(colour(all.getPixel(all.getWidth() / 2, all.getHeight() * (2 * n + 1) / (2 * layers))));
             seen = now.toString();
         }
+        onScreen(() -> {
+            ((ViewGroup) web.getParent()).removeView(web);
+            web.destroy();
+            return null;
+        });
         must(seen.equals("g".repeat(layers)), "the layers are " + seen + ", the page is " + bridge.said);
         return bridge.said;
     }
