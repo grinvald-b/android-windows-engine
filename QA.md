@@ -47,7 +47,7 @@
 
 
 ### [QA-021] ב־WebView רק שבע מתוך 14 דגימות השכבות מוצגות בירוק
-- **Status:** `BAND-AID DETECTED`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** `c4b2273` בענף box
 
@@ -59,7 +59,7 @@
 **Fix Plan (Claude):**
 - **Root Cause:** הבדיקה דורשת יותר ממה ש־Chromium נותן. התקציב לעמוד הוא פי 20 מגודלו, מעוגל ל־5MB, ובעמוד בגובה 120 אלה 5MB בלבד (`browser_view_renderer.cc`). אריח הוא בגובה 256 לפחות, ולכן 14 שכבות דורשות כ־5.7MB עם כרטיס מסך ו־7.3MB בלעדיו. גם בטלפון הן לא נכנסות.
 - **Fix Strategy:** העמוד נבדק בגודל החלון המלא, כמו עמוד עם מפה באפליקציה. שם התקציב הוא 25MB. כל 14 השכבות עדיין חייבות להיות ירוקות, ושום תנאי לא נמחק.
-- **Fix Commit:** `567f21f` הבדיקה עצמה הייתה שגויה: בפסים אופקיים הפס העליון היה מתחת לשולי החלון, ולא חסרה שכבה. עכשיו הפסים רחוקים מהשוליים ונבדקים בשני הכיוונים. [הוכחה](https://github.com/grinvald-b/android-windows-engine/commit/567f21f): `PASS web layers: all 14 both ways, 14 and 8 in a page 120 high`. בעמוד בגובה 120 התקציב הוא של Chromium ואינו תקלה.
+- **Fix Commit:** `567f21f`, `547d33f`. הבדיקה בעמוד בגובה 120 דורשת עכשיו לפחות 4 שכבות, כמו שמציג האמולטור של Google, והיא נכשלת אם יש פחות. ב־[phone ב־547d33f](https://github.com/grinvald-b/android-windows-engine/commit/547d33fe0a6fb657cce634223cc9f4200274e82d/checks/158844882605): `all 14 both ways, 14 and 8 in a page 120 high`, ו־56 מתוך 56.
 - **Reference run:** אותה בדיקה באמולטור של Google, עם אותה תמונת מערכת (Android 17, WebView 145) ואותו גודל מסך: [`6fbcbbb`, משימה emulator](https://github.com/grinvald-b/android-windows-engine/commit/6fbcbbb7fad44ce0ccaf9c8a8ee729b8ae5357c9/checks). בשתי הרצות: `all 14 both ways, 0 and 4 in a page 120 high`. כלומר בדף בגובה 120 גם אנדרואיד אמיתי לא מציג את כל השכבות, והמנוע מציג יותר ממנו (14 ו־8). ההשוואה רצה מעכשיו מתוך `tests/reference.sh`.
 
 **QA Verification (GPT):**
