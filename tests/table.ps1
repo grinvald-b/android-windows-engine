@@ -160,7 +160,7 @@ $rows = foreach ($r in $results | Sort-Object App) {
     $jni = @($bad.Log -split "`n" -match 'JNI_ERR|nativeloader|UnsatisfiedLink|dlopen\(".*failed')
     if ($jni.Count) { Write-Host (($jni | Select-Object -Last 25 | ForEach-Object { $_.Substring(0, [Math]::Min(400, $_.Length)) }) -join "`n") }
     if ($bad.Code -eq 'too long') {  # what the threads of the app wait for, the first time that it was told
-      $first = [Array]::FindIndex([string[]]$told, [Predicate[string]] { param($l) $l -match '\] thread \d+ \(main\), at ' })
+      $first = [Array]::FindIndex([string[]]$told, [Predicate[string]] { param($l) $l -match '^\[engine \d+\] thread \d+ \(.*\), at ' })
       if ($first -ge 0) { Write-Host (($told[$first..($first + 220)] | Where-Object { $_ -match '^\[engine ' }) -join "`n") }
       $told = @($told | Where-Object { $_ -notmatch '^\[engine ' })
     }
