@@ -2025,18 +2025,28 @@ public final class ChecksActivity extends Activity {
      * to 5 MB, and tiles are 256 high at least, so in a low view fourteen layers have no room on a phone either.
      */
     private String webLayers() throws Exception {
-        int layers = 14;
+        String all = "g".repeat(14), seen = webLayers(14, -1);
+        if (seen.equals(all)) return "all 14";
+        // How many have room in pages of other heights tells what one of them costs.
+        StringBuilder more = new StringBuilder();
+        for (int high : new int[] {120, 240, 360, 480, 600, 720}) {
+            more.append(", of 40 in ").append(high).append(": ").append(webLayers(40, high).replaceAll("[^g]", "").length());
+        }
+        throw new AssertionError("the layers are " + seen + more);
+    }
+
+    private String webLayers(int layers, int high) throws Exception {
         Bridge bridge = new Bridge();
         WebView web = onScreen(() -> {
             WebView w = new WebView(this);
             w.getSettings().setJavaScriptEnabled(true);
             w.addJavascriptInterface(bridge, "phone");
-            addContentView(w, new ViewGroup.LayoutParams(-1, -1));
+            addContentView(w, new ViewGroup.LayoutParams(-1, high));
             w.loadDataWithBaseURL("https://example.org/", "<body style='margin:0;background:#fff'><script>"
                     + "for (let i = 0; i < " + layers + "; i++) {"
                     + "  const d = document.createElement('div'), s = document.createElement('div');"
                     + "  d.style.cssText = 'position:fixed;inset:0;will-change:transform;background:repeating-linear-gradient(45deg,transparent 0 9px,rgba(0,0,0,.02) 9px 10px)';"
-                    + "  s.style.cssText = `position:absolute;left:0;right:0;top:${100 * i / " + layers + "}%;height:${100 / " + layers + "}%;background:#00c800`;"
+                    + "  s.style.cssText = `position:absolute;top:0;bottom:0;left:${100 * i / " + layers + "}%;width:${100 / " + layers + "}%;background:#00c800`;"
                     + "  d.append(s); document.body.append(d);"
                     + "}"
                     + "requestAnimationFrame(() => requestAnimationFrame(() => phone.tell(innerWidth + 'x' + innerHeight + ' of ' + devicePixelRatio)));"
@@ -2049,7 +2059,7 @@ public final class ChecksActivity extends Activity {
             SystemClock.sleep(500);
             Bitmap all = screen(web);
             StringBuilder now = new StringBuilder();
-            for (int n = 0; n < layers; n++) now.append(colour(all.getPixel(all.getWidth() / 2, all.getHeight() * (2 * n + 1) / (2 * layers))));
+            for (int n = 0; n < layers; n++) now.append(colour(all.getPixel(all.getWidth() * (2 * n + 1) / (2 * layers), all.getHeight() / 2)));
             seen = now.toString();
         }
         onScreen(() -> {
@@ -2057,8 +2067,7 @@ public final class ChecksActivity extends Activity {
             web.destroy();
             return null;
         });
-        must(seen.equals("g".repeat(layers)), "the layers are " + seen + ", the page is " + bridge.said);
-        return bridge.said;
+        return seen;
     }
 
     private String vibration() {

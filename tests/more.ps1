@@ -131,6 +131,8 @@ foreach ($r in $results | Sort-Object App) {
     if (-not $told.Count) { $v.Ok = $false; $v.Wrong += "ITS LOG HAS NO $one" }
     $told | Select-Object -First 25 | ForEach-Object { '  ' + $_.Substring(0, [Math]::Min(200, $_.Length)) }
   })
+  # What the step "web" found.
+  $shown += @($r.Log -split "`n" | Where-Object { $_ -match '^engine: \d+ web page: ' } | ForEach-Object { '  ' + $_.Substring(0, [Math]::Min(3000, $_.Length)) })
   $ok = $v.Ok; $known = $v.Known
   if (-not $ok -and -not $known) { $bad++ }
   '######## {0}: exit {1}  {2:n1} s  {3}' -f $r.App, $r.Code, $r.Seconds, (Get-Words $v)

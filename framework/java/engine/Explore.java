@@ -152,7 +152,7 @@ final class Explore {
     private static void web(View v, String script) {
         if (v instanceof WebView) {
             // (Its answer is a string of JavaScript, in quotation marks.)
-            ((WebView) v).evaluateJavascript(script, said -> Main.step("web page: " + String.valueOf(said).replace("\\n", "\n    ")));
+            ((WebView) v).evaluateJavascript(script, said -> Main.step("web page: " + String.valueOf(said).replace("\\n", " | ")));
         }
         if (!(v instanceof ViewGroup)) return;
         for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) web(((ViewGroup) v).getChildAt(i), script);

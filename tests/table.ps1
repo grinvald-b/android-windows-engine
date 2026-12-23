@@ -124,13 +124,14 @@ $rows = foreach ($r in $results | Sort-Object App) {
     $at = [Array]::FindIndex([string[]]$told, [Predicate[string]] { param($l) $l -match '\] thread \d+ \(.*\), signal \d+' })
     if ($at -ge 0 -and $at -lt $told.Count - 40) { Write-Host (($told[([Math]::Max(0, $at - 8))..($at + 14)] -join "`n") + "`n...") }
     # Programs in Go tell first why they stop, and then hundreds of lines about where they are.
-    $go = @($told -match '^[EF]/Go\s*: ')
-    if ($go.Count) { Write-Host (($go | Select-Object -First 25) -join "`n") }
-    $jni = @($bad.Log -split "`n" -match 'JNI_ERR|JNI_OnLoad|UnsatisfiedLink|dlopen\(')
+    $go = @($bad.Log -split "`n" -match '^\w/(Go|GoLog)\s*: ')
+    if ($go.Count) { Write-Host (($go | Select-Object -First 40 | ForEach-Object { $_.Substring(0, [Math]::Min(200, $_.Length)) }) -join "`n") }
+    $jni = @($bad.Log -split "`n" -match 'JNI_ERR|nativeloader|UnsatisfiedLink|dlopen\(".*failed')
     if ($jni.Count) { Write-Host (($jni | Select-Object -Last 25 | ForEach-Object { $_.Substring(0, [Math]::Min(400, $_.Length)) }) -join "`n") }
     if ($bad.Code -eq 'too long') {  # what the threads of the app wait for, the first time that it was told
       $first = [Array]::FindIndex([string[]]$told, [Predicate[string]] { param($l) $l -match '\] thread \d+ \(main\), at ' })
-      if ($first -ge 0) { Write-Host (($told[$first..($first + 220)] | Where-Object { $_ -match '^\[engine ' }) -join "`n"); continue }
+      if ($first -ge 0) { Write-Host (($told[$first..($first + 220)] | Where-Object { $_ -match '^\[engine ' }) -join "`n") }
+      $told = @($told | Where-Object { $_ -notmatch '^\[engine ' })
     }
     Write-Host (($told | Select-Object -Last 40) -join "`n")
   }
