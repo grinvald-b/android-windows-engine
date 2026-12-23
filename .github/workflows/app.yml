@@ -243,7 +243,7 @@ jobs:
               if (-not (Test-Path more)) { python tests/fetch_official.py more google }
               Copy-Item 'תיקייה שלי/root/data/checks.apk' more/org.example.checks.apk
               # (The first ones install them.  The second has no screen of its own.)
-              'com.google.android.gms wait=1 shot', 'com.android.vending wait=1 known=no.screen.to.open', 'org.example.checks intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=files;end wait=1' | Out-File first.txt
+              'com.google.android.gms wait=1 shot', 'com.android.vending wait=1', 'org.example.checks intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=files;end wait=1' | Out-File first.txt
               ./tests/more.ps1 @run first.txt more pictures/google; $bad += $LASTEXITCODE
               ./tests/more.ps1 @run tests/google.txt more pictures/google -Lines 90 -Together 1; $bad += $LASTEXITCODE
             }

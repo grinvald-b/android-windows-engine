@@ -33,6 +33,8 @@ def level(row):
         return "not tested"
     if not row["installed"]:
         return "not installed"
+    if not row.get("screen", True):
+        return "no screen of its own"
     if not row["opened"]:
         return "does not open"
     if not row["used"]:
@@ -44,7 +46,7 @@ def level(row):
 
 for row in rows:
     row["level"] = level(row)
-order = ["works", "look at it", "fails the second time", "opens, then fails", "does not open", "not installed", "not tested"]
+order = ["works", "look at it", "no screen of its own", "fails the second time", "opens, then fails", "does not open", "not installed", "not tested"]
 count = collections.Counter(row["level"] for row in rows)
 tested = len(rows) - count["not tested"]
 
@@ -68,14 +70,18 @@ first = sorted(row["first"] for row in rows if row.get("first"))
 if first:
     words += ["", f"The first picture came after {first[len(first) // 2] / 1000:.1f} seconds in the middle, "
                   f"and after {first[len(first) * 9 // 10] / 1000:.1f} in the slowest tenth (two apps at once, on a machine without a graphics card)."]
-words += ["", "| App | Category | Version | Result | Why |", "|---|---|---|---|---|"]
+arm = [row for row in rows if row.get("code") == "ARM64"]
+if arm:
+    words += ["", f"{len(arm)} of the apps have native code for ARM64 only, which is translated: "
+                  f"{sum(row['level'] in ('works', 'look at it') for row in arm)} of these came through all of it."]
+words += ["", "| App | Category | Version | Code | Result | Why |", "|---|---|---|---|---|---|"]
 for row in sorted(rows, key=lambda r: (order.index(r["level"]), r["title"].lower())):
-    words.append(f"| {cell(row['title'])} `{row['app']}` | {cell(row['kind'])} | {cell(row['version'])} | {row['level']} | {cell(row.get('why', ''))} |")
+    words.append(f"| {cell(row['title'])} `{row['app']}` | {cell(row['kind'])} | {cell(row['version'])} | {row.get('code') or ''} | {row['level']} | {cell(row.get('why', ''))} |")
 os.makedirs(out, exist_ok=True)
 with open(os.path.join(out, "COMPATIBILITY.md"), "w", encoding="utf-8", newline="\n") as file:
     file.write("\n".join(words) + "\n")
 with open(os.path.join(out, "compatibility.json"), "w", encoding="utf-8", newline="\n") as file:
     json.dump({"version": version, "apps": rows}, file, ensure_ascii=False, indent=1)
 print("\n".join(words[:20]))
-for why, n in collections.Counter(row.get("why", "")[:90] for row in rows if row["level"] not in ("works", "look at it")).most_common(40):
+for why, n in collections.Counter(row.get("why", "")[:90] for row in rows if row["level"] not in order[:3]).most_common(40):
     print(n, why)

@@ -259,6 +259,8 @@ public final class ChecksActivity extends Activity {
         check(only, "choreographer", this::frames);
         check(only, "threads", this::threads);
         check(only, "memory", this::memory);
+        check(only, "made anew", this::madeAnew);
+        check(only, "not here", this::notHere);
         check(only, "pictures", this::pictures);
         check(only, "settings", this::settings);
         if (only != null) check(only, "install", this::install);  // a person must agree (tests/box.ps1)
@@ -573,7 +575,54 @@ public final class ChecksActivity extends Activity {
             block[rounds] = 1;
             total += block.length;
         }
-        return (most >> 20) + " MB, " + rounds + " rounds";
+        android.os.Debug.MemoryInfo[] all = getSystemService(android.app.ActivityManager.class)
+                .getProcessMemoryInfo(new int[] {android.os.Process.myPid()});
+        must(all.length == 1 && all[0].getTotalPss() > 20_000 && all[0].getTotalPss() < 8_000_000,
+                all.length + " processes, " + (all.length == 0 ? 0 : all[0].getTotalPss()) + " KB");
+        return (most >> 20) + " MB, " + rounds + " rounds, " + all[0].getTotalPss() + " KB in all";
+    }
+
+    /** Some apps make their screen anew from its own onResume. */
+    private String madeAnew() throws Exception {
+        AgainActivity.sMade = AgainActivity.sResumed = AgainActivity.sKept = 0;
+        AgainActivity.sLast = new java.util.concurrent.CompletableFuture<>();
+        runOnUiThread(() -> startActivity(new Intent(this, AgainActivity.class)));
+        AgainActivity last = get(AgainActivity.sLast, "the new screen");
+        String said = AgainActivity.sMade + " made, " + AgainActivity.sResumed + " resumed, " + AgainActivity.sKept + " with what was kept";
+        runOnUiThread(last::finish);
+        must(said.equals("2 made, 2 resumed, 1 with what was kept"), said);
+        return said;
+    }
+
+    /** What every phone has and this one does not: the app hears "no", as if the person had left that screen. */
+    private String notHere() throws Exception {
+        Intent pick = new Intent(Intent.ACTION_PICK).setType("vnd.android.cursor.dir/phone_v2");
+        must(getPackageManager().resolveActivity(pick, 0) == null, "it says that there are contacts");
+        mGiven = new java.util.concurrent.CompletableFuture<>();
+        runOnUiThread(() -> startActivityForResult(pick, 77));
+        for (int i = 0; i < 40 && !mGiven.isDone(); i++) {
+            SystemClock.sleep(250);
+            // The person presses the only button.
+            onScreen(() -> {
+                for (android.view.View root : android.view.inspector.WindowInspector.getGlobalWindowViews()) {
+                    android.view.View ok = root.findViewById(android.R.id.button1);
+                    if (ok != null && ok.isShown()) ok.performClick();
+                }
+                return null;
+            });
+        }
+        int code = get(mGiven, "an answer");
+        must(code == RESULT_CANCELED, "the answer is " + code);
+        Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+        android.content.pm.ResolveInfo found = getPackageManager().resolveActivity(home, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+        must(found != null && found.activityInfo.packageName.equals("engine.home"), "the home screen is " + found);
+        return "ok";
+    }
+
+    private java.util.concurrent.CompletableFuture<Integer> mGiven;
+
+    @Override protected void onActivityResult(int request, int code, Intent data) {
+        if (request == 77) mGiven.complete(code); else super.onActivityResult(request, code, data);
     }
 
     private String pictures() {

@@ -15,6 +15,8 @@
 
 #include "engine.h"
 
+#include <psapi.h>
+
 std::string g_command_line, g_program;
 uint64_t g_stack_start;
 
@@ -873,6 +875,19 @@ std::string RandomId() {
   return id + "\n";
 }
 
+struct Memory {
+  unsigned long long reserved, peak, resident, most, shared;  // in bytes
+};
+
+// (Windows counts what the process has asked for; what others could share is the rest of what is in memory.)
+Memory MemoryOfProcess() {
+  PROCESS_MEMORY_COUNTERS_EX c = {};
+  c.cb = sizeof c;
+  if (!K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&c), sizeof c)) return {};
+  return {c.PrivateUsage, c.PeakPagefileUsage, c.WorkingSetSize, c.PeakWorkingSetSize,
+          c.WorkingSetSize > c.PrivateUsage ? c.WorkingSetSize - c.PrivateUsage : 0};
+}
+
 bool SystemText(const std::string& path, std::string* out) {
   if (path == "/proc/self/maps") {
     *out = MemoryMaps();
@@ -896,9 +911,20 @@ bool SystemText(const std::string& path, std::string* out) {
       const std::string one = "\t" + std::to_string(id);
       return what + (":" + one + one + one + one + "\n");
     };
+    const Memory m = MemoryOfProcess();
+    const auto kilobytes = [](const char* what, uint64_t bytes) { return std::string(what) + ":\t" + std::to_string(bytes >> 10) + " kB\n"; };
     *out = "Name:\tmain\nState:\tR (running)\nTgid:\t" + std::to_string(g_pid) + "\nPid:\t" +
            std::to_string(g_pid) + "\nPPid:\t1\nTracerPid:\t0\n" + ids("Uid", g_user) + ids("Gid", g_group) +
+           kilobytes("VmPeak", m.peak) + kilobytes("VmSize", m.reserved) + kilobytes("VmHWM", m.most) + kilobytes("VmRSS", m.resident) +
+           kilobytes("RssAnon", m.resident - m.shared) + kilobytes("RssFile", m.shared) + kilobytes("VmData", m.reserved) +
            "Threads:\t" + std::to_string(ThreadIds().size()) + "\n";
+    return true;
+  }
+  if (path == "/proc/self/statm") {
+    const Memory m = MemoryOfProcess();
+    char line[128];
+    snprintf(line, sizeof line, "%llu %llu %llu 0 0 %llu 0\n", m.reserved >> 12, m.resident >> 12, m.shared >> 12, m.reserved >> 12);
+    *out = line;
     return true;
   }
   if (path == "/sys/engine/allowed") {

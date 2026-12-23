@@ -13,6 +13,7 @@ New-Item -ItemType Directory -Force $Out, "$Root/data/apps", "$Root/data/sent/ta
 . "$PSScriptRoot/windows.ps1"
 . "$PSScriptRoot/pictures.ps1"
 . "$PSScriptRoot/judge.ps1"
+Add-Type -AssemblyName System.IO.Compression.FileSystem
 $boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
 $image = if (Test-Path "$Root/data/boot/x86_64/boot.art") { '/data/boot/boot.art' } else { '/none' }
 $names = @(Get-Content $List -Encoding utf8 | Where-Object { $_.Trim() } | ForEach-Object { ($_.Trim() -split '\s+')[0] })
@@ -29,21 +30,27 @@ $results = $names | ForEach-Object -ThrottleLimit $Together -Parallel {
     $watch = [Diagnostics.Stopwatch]::StartNew()
     $process = [Diagnostics.Process]::Start($info)
     $stdout = $process.StandardOutput.ReadToEndAsync(); $stderr = $process.StandardError.ReadToEndAsync()
-    $asked = 0; $crash = $false; $box = $false
+    $asked = 0; $files = 0; $crash = $false; $box = $false
     while (-not $process.WaitForExit(400) -and $watch.Elapsed.TotalSeconds -lt $most) {
       if (-not $box) { $box = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($process.Id) AND Name='android-run.exe'").Count -gt 0 }
       $dialog = [W]::Dialog($process.Id)
       if ($dialog -eq [IntPtr]::Zero) { continue }
-      # A question, which gets a yes; or that the app has stopped, and nobody opens it again.
+      # Windows shows its files, and nobody chooses one; a question, which gets a yes; or that the app
+      # has stopped, and nobody opens it again.
+      if ([W]::ForFiles($dialog)) { $files++; [void][W]::PostMessage($dialog, 0x111, [IntPtr]2, [IntPtr]::Zero); continue }
       if ([W]::Title($dialog) -in 'Permission', 'הרשאה') { $asked++; [void][W]::PostMessage($dialog, 0x466, [IntPtr]6, [IntPtr]::Zero) }
       else { $crash = $true; [void][W]::PostMessage($dialog, 0x466, [IntPtr]7, [IntPtr]::Zero) }
     }
     $ended = $process.HasExited
     if (-not $ended) { $process.Kill($true); $process.WaitForExit() }
-    [pscustomobject]@{ Code = if ($ended) { $process.ExitCode } else { "too long" }; Asked = $asked; Crash = $crash; Box = $box
+    [pscustomobject]@{ Code = if ($ended) { $process.ExitCode } else { "too long" }; Asked = $asked; Files = $files; Crash = $crash; Box = $box
                        Seconds = $watch.Elapsed.TotalSeconds; Said = $stdout.Result; Log = $stderr.Result }
   }
   Copy-Item "$using:Apks/$app.apk" "$Root/data/apps/"
+  $zip = [IO.Compression.ZipFile]::OpenRead("$using:Apks/$app.apk")
+  $kinds = @($zip.Entries | ForEach-Object { if ($_.FullName -match '^lib/([^/]+)/') { $Matches[1] } } | Select-Object -Unique)
+  $zip.Dispose()
+  $code = if (-not $kinds.Count) { '' } elseif ('x86_64' -in $kinds) { 'x86-64' } elseif ('arm64-v8a' -in $kinds) { 'ARM64' } else { $kinds -join ' ' }
   $install = & $open @("/data/apps/$app.apk", 'quit') 120
   $there = Test-Path "$Root/data/app/$app/current"
   $one = $two = $null
@@ -53,24 +60,36 @@ $results = $names | ForEach-Object -ThrottleLimit $Together -Parallel {
     $two = & $open @('--window', $app, "shot=$at-again.png", "explore=5:$at-again-x", 'quit') 120
   }
   Remove-Item "$Root/data/apps/$app.apk"
-  [pscustomobject]@{ App = $app; There = $true; Install = $install; Installed = $there; One = $one; Two = $two }
+  [pscustomobject]@{ App = $app; There = $true; Code = $code; Install = $install; Installed = $there; One = $one; Two = $two }
 }
 # Why it did not come further, in the words of the log.
 function Get-Why($Run) {
-  $all = @($Run.Log -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-  foreach ($pattern in 'the app crashed: (.*)', '((?:java|kotlin|android|dalvik)\.[\w.$]+(?:Exception|Error)\b.*)', '(signal \d+.*)', '(FATAL.*|Fatal signal.*)', '(shows nothing to touch)', '(no picture came.*)') {
-    $line = $all | Where-Object { $_ -match $pattern } | Select-Object -First 1
-    if ($line -and $line -match $pattern) { $words = $Matches[1]; return $words.Substring(0, [Math]::Min(160, $words.Length)) }
+  $all = @($Run.Log -split "`n" | ForEach-Object { $_.TrimEnd() } | Where-Object { $_.Trim() })
+  $words = ''
+  # What nobody caught, and there the cause of it.  (Others that the log tells were caught, by Android or the app.)
+  $at = [Array]::FindIndex([string[]]$all, [Predicate[string]] { param($l) $l -match '^engine: the app stopped, thread ' })
+  if ($at -ge 0) {
+    $trace = @(for ($i = $at + 1; $i -lt $all.Count -and $all[$i] -notmatch '^(engine: |\[engine )'; $i++) { if ($all[$i] -notmatch '^\s') { $all[$i] } })
+    $cause = @($trace -match '^Caused by: ')
+    $words = if ($cause.Count) { $cause[-1] -replace '^Caused by: ' } elseif ($trace.Count) { $trace[0] } else { 'it stopped' }
   }
+  foreach ($pattern in '(signal \d+.*)', '(FATAL.*|Fatal signal.*|FORTIFY: .*)', '(shows nothing to touch)', '(no picture came.*)') {
+    if ($words) { break }
+    $line = $all | Where-Object { $_ -match $pattern } | Select-Object -First 1
+    if ($line -and $line -match $pattern) { $words = $Matches[1] }
+  }
+  if ($words) { return $words.Substring(0, [Math]::Min(160, $words.Length)) }
   if ($Run.Code -eq 'too long') { return 'it did not come to an end in time' }
   "exit code $($Run.Code)"
 }
 $rows = foreach ($r in $results | Sort-Object App) {
-  $row = [ordered]@{ app = $r.App; downloaded = $r.There; installed = [bool]$r.Installed; opened = $false; used = $false; again = $false; boxed = $false; asked = 0; first = $null; look = $false; why = '' }
+  $row = [ordered]@{ app = $r.App; downloaded = $r.There; code = $r.Code; installed = [bool]$r.Installed; screen = $true; opened = $false; used = $false; again = $false; boxed = $false; asked = 0; first = $null; look = $false; why = '' }
   if (-not $r.There) {
     $row.why = 'not downloaded'
   } elseif (-not $r.Installed) {
     $row.why = Get-Why $r.Install
+  } elseif ($r.One.Log -match 'the app has no screen of its own') {
+    $row.screen = $false; $row.why = 'a service, a tile or a keyboard for other apps'
   } else {
     $at = "$Root/data/sent/table/$($r.App)"
     $touched = @(Get-ChildItem "$at-x*.png" -ErrorAction Ignore | ForEach-Object FullName)
@@ -81,7 +100,7 @@ $rows = foreach ($r in $results | Sort-Object App) {
     $row.boxed = $r.One.Box -and $r.Two.Box; $row.asked = $r.One.Asked
     $row.look = [bool]($v.Error -or $w.Error -or $v.Wrong)  # (it told an error, or hardly changed: a person has to look)
     if ($r.One.Log -match 'the first picture came after (\d+) ms') { $row.first = [int]$Matches[1] }
-    $row.why = if (-not $row.used) { Get-Why $r.One } elseif (-not $row.again) { "the second time: $(Get-Why $r.Two)" } elseif (-not $row.boxed) { 'it ran outside of a box' } else { '' }
+    $row.why = if (-not $row.used) { if ($v.Wrong) { "$($v.Wrong)".ToLower() } else { Get-Why $r.One } } elseif (-not $row.again) { "the second time: $(Get-Why $r.Two)" } elseif (-not $row.boxed) { 'it ran outside of a box' } else { '' }
     foreach ($file in "$at-1.png", "$at-x2.png", "$at-again.png") { if (Test-Path $file) { Copy-Item $file $Out } }
   }
   [pscustomobject]$row
@@ -92,7 +111,7 @@ $rows = foreach ($r in $results | Sort-Object App) {
   }
 }
 @($rows | ForEach-Object { $_ | ConvertTo-Json -Compress }) | Out-File $Report -Encoding utf8
-$rows | Format-Table app, installed, opened, used, again, boxed, asked, first -AutoSize | Out-String -Width 200
+$rows | Format-Table app, code, installed, opened, used, again, boxed, asked, first -AutoSize | Out-String -Width 200
 "$($names.Count) apps in the list, $(@($rows).Count) in the report"
 # An app that fails is a result and not a mistake of this test; a missing line is.
 if (@($rows).Count -ne $names.Count) { exit 1 }

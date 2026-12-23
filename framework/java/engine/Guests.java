@@ -176,7 +176,7 @@ final class Guests {
         ActivityThread thread = ActivityThread.currentActivityThread();
         try {
             LoadedApk loaded = loaded(app);
-            Application application = loaded.makeApplicationInner(false, null);
+            Application application = application(thread, loaded);
             List<ProviderInfo> providers = Packages.sThis.providers(app);
             Native.call(Native.method(ActivityThread.class, "installContentProviders", Context.class, List.class),
                     thread, application, providers);
@@ -186,6 +186,31 @@ final class Guests {
             System.err.println("engine: " + name + " did not start");
             e.printStackTrace();
         }
+    }
+
+    /**
+     * As LoadedApk.makeApplicationInner, but the rules for the network stay those of the app itself.  Android has
+     * one set of them in a process: it takes the more lenient of two apps, and stops the process if they cannot
+     * be made one ("conflicting per-domain rules").  On a phone the services are not in this process at all, so
+     * they must neither loosen the rules of the app nor stop it.
+     */
+    private static Application application(ActivityThread thread, LoadedApk loaded) throws ReflectiveOperationException {
+        java.lang.reflect.Field own = Native.field(LoadedApk.class, "mApplication");
+        Application made = (Application) own.get(loaded);
+        if (made != null) return made;
+        Class<?> contexts = Native.named("android.app.ContextImpl");
+        Context context = (Context) Native.call(Native.method(contexts, "createAppContext", ActivityThread.class, LoadedApk.class),
+                null, thread, loaded);
+        String name = loaded.getApplicationInfo().className;
+        made = thread.getInstrumentation().newApplication(loaded.getClassLoader(), name == null ? "android.app.Application" : name, context);
+        Native.call(Native.method(contexts, "setOuterContext", Context.class), context, made);
+        Native.call(Native.method(ActivityThread.class, "addApplication", Application.class), thread, made);
+        own.set(loaded, made);
+        Map<String, Application> all = (Map<String, Application>) Native.field(LoadedApk.class, "sApplications").get(null);
+        synchronized (all) {
+            all.put(loaded.getPackageName(), made);
+        }
+        return made;
     }
 
     /** As prepare(), and returns once it is done. */

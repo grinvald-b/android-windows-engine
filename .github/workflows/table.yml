@@ -133,7 +133,7 @@ jobs:
           time tar -C 'תיקייה שלי/root' -xzf packed/root.tar.gz 2> /dev/null || true
           cp -r overlay/. 'תיקייה שלי/root/'; cp -r android-run.exe angle 'תיקייה שלי/'
           awk -v part=${{ matrix.part }} 'NR % 20 == part % 20 { print $1 }' picked.txt > mine.txt; cat mine.txt
-          PYTHONUTF8=1 python tests/fetch_apps.py mine.txt apps
+          PYTHONUTF8=1 FETCH_ABI=x86_64,arm64-v8a python tests/fetch_apps.py mine.txt apps
       - name: Test
         shell: pwsh
         run: |

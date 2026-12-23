@@ -93,7 +93,14 @@ final class Activities {
     /** Opens the screen that the picture on the home screen opens. */
     private void first() {
         ActivityInfo first = mPackages.launcher();
-        if (first == null) throw new IllegalStateException("the app has no screen to open");
+        if (first == null) {
+            // It serves other apps, or is a tile or a keyboard: a phone has no picture of it either, only its page in the settings.
+            Main.step("the app has no screen of its own");
+            if (Desktop.there()) Shell.app("engine.home", new Intent("android.settings.APPLICATION_DETAILS_SETTINGS",
+                    android.net.Uri.fromParts("package", mPackages.mPackage.packageName, null)));
+            exit();
+            return;
+        }
         Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .setComponent(new ComponentName(first.packageName, first.name));
@@ -348,7 +355,9 @@ final class Activities {
         }
         if (found == null) {
             if (intent.getData() != null && Shell.web(intent.getData())) return ActivityManager.START_SUCCESS;
-            if (Pick.windows(intent)) return ActivityManager.START_SUCCESS;
+            if (Pick.windows(intent) || NotHere.open(intent, (code, data) -> Main.post(() -> giveResult(caller, who, request, code, data)))) {
+                return ActivityManager.START_SUCCESS;
+            }
             Main.step("nothing opens " + intent);
             return intent.getComponent() != null ? ActivityManager.START_CLASS_NOT_FOUND
                     : ActivityManager.START_INTENT_NOT_RESOLVED;
@@ -447,6 +456,19 @@ final class Activities {
             Activity a = activity(r);
             Main.step("screen " + r.info.name + (r.stopped ? ", stopped" : "") + (r.finishing ? ", finishing" : "") + ": "
                     + (a == null ? "none" : a + (a.isResumed() ? ", resumed" : ", not resumed") + (a.isDestroyed() ? ", destroyed" : "")));
+            if (a == null) continue;
+            StringBuilder fields = new StringBuilder();
+            try {
+                fields.append("asks for permissions ").append(Native.field(Activity.class, "mHasCurrentPermissionsRequest").get(a));
+                for (java.lang.reflect.Field one : a.getClass().getDeclaredFields()) {
+                    one.setAccessible(true);
+                    String value = String.valueOf(one.get(a));
+                    fields.append(", ").append(one.getName()).append(' ').append(value, 0, Math.min(80, value.length()));
+                }
+            } catch (IllegalAccessException e) {
+                fields.append(e);
+            }
+            Main.step("screen " + r.info.name + " has: " + fields);
         }
     }
 

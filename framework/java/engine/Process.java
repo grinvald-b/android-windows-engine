@@ -7,8 +7,12 @@ import android.app.ApplicationErrorReport;
 import android.content.pm.ConfigurationInfo;
 import android.content.pm.IPackageDataObserver;
 import android.content.res.Configuration;
+import android.os.Debug;
 import android.os.IBinder;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -51,6 +55,31 @@ final class Process {
         out.availMem = android.os.Process.getFreeMemory();
         out.threshold = 200L << 20;
         out.lowMemory = out.availMem < out.threshold;
+    }
+
+    /** How much memory processes take.  An app sees only itself, as on a phone. */
+    Debug.MemoryInfo[] getProcessMemoryInfo(int[] pids) {
+        Debug.MemoryInfo[] result = new Debug.MemoryInfo[pids.length];
+        for (int i = 0; i < pids.length; i++) {
+            result[i] = new Debug.MemoryInfo();
+            if (pids[i] == android.os.Process.myPid()) measure(result[i]);
+        }
+        return result;
+    }
+
+    private static void measure(Debug.MemoryInfo info) {
+        long all = 0;
+        try {
+            for (String line : Files.readAllLines(Paths.get("/proc/self/status"))) {
+                if (line.startsWith("VmRSS:")) all = Long.parseLong(line.replaceAll("\D", ""));
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        Runtime java = Runtime.getRuntime();
+        info.dalvikPss = info.dalvikPrivateDirty = (int) (java.totalMemory() >> 10);
+        info.nativePss = info.nativePrivateDirty = (int) (Debug.getNativeHeapAllocatedSize() >> 10);
+        info.otherPss = info.otherPrivateDirty = (int) Math.max(0, all - info.dalvikPss - info.nativePss);
     }
 
     int checkPermission(String permission, int pid, int uid) {
