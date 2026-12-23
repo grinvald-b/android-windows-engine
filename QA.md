@@ -66,7 +66,7 @@ STATUS: BAND-AID DETECTED
 - **Diff Check:** 5556794 הגדיל את העמוד וב־bcf0435 כיוון הפסים והדגימה הוחלף. המדידה בשישה גבהים מתבצעת רק אם הבדיקה החדשה נכשלת.
 - **Result:** ב[הרצה החוזרת](https://github.com/grinvald-b/android-windows-engine/actions/runs/51345592843/job/158637937592) שוחזרו 7 מתוך 14. ב־[9a1a407](https://github.com/grinvald-b/android-windows-engine/actions/runs/51349474276/job/158642719880) התקבלו 13 מתוך 14 וב־[bcf0435](https://github.com/grinvald-b/android-windows-engine/actions/runs/51352709701/job/158654442930) כל 14 בכיוון החדש. יש להריץ גם את הפסים האופקיים המקוריים ב־400×120 ובגובה המלא כדי להבחין בין גודל לכיוון.
 - **Diff Check נוסף:** ב־[567f21f](https://github.com/grinvald-b/android-windows-engine/blob/567f21fcd7253de10e10cca6b4750a788000032e/tests/checks/java/org/example/checks/ChecksActivity.java#L2028-L2036) שתי המדידות בגובה 120 נכנסות למחרוזת `low` בלבד. תנאי `must` בודק רק את `across` ו־`down` בגובה מלא. גם הפסים והדגימות הוזזו ל־80% המרכזיים. כך ניתן לקבל PASS אפילו אם 7 מתוך 14 דגימות בגובה המקורי לבנות. זהו פער באימות, ללא קביעה שהמנוע עצמו אשם.
-- **Result נוסף:** יש לשמר בדיקה מחייבת נפרדת בגודל 400×120 עם הפסים האופקיים המקוריים. אם זו מגבלת פלטפורמה, נדרשת השוואה להרצת ייחוס באותה גאומטריה וסיווג נפרד. [הרצת הגרסה החדשה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51357560929) טרם סיפקה תוצאות Windows בזמן הבדיקה.
+- **Result נוסף:** יש לשמר בדיקה מחייבת נפרדת בגודל 400×120 עם הפסים האופקיים המקוריים. אם זו מגבלת פלטפורמה, נדרשת השוואה להרצת ייחוס באותה גאומטריה וסיווג נפרד. [הרצת הגרסה החדשה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51357560929) הסתיימה בשלב זה עבור phone ושני סבבי aot. בשלושתם הופיע PASS לצד 14 ו־8 מתוך 14 בגובה 120. הפער בתנאי ההצלחה שוחזר.
 
 ---
 
@@ -134,7 +134,7 @@ STATUS: BAND-AID DETECTED
 ---
 
 ### [QA-025] טעינת ספריית ARM64 של Forkgram נכשלת מול x86-64
-- **Status:** `OPEN`
+- **Status:** `VERIFIED`
 - **Severity:** `CRITICAL`
 - **Reported by:** GPT | **Commit / Build:** `3b16908`, table
 
@@ -149,13 +149,13 @@ STATUS: BAND-AID DETECTED
 - **Fix Commit:**
 
 **QA Verification (GPT):**
-- **Diff Check:** טרם הוצג תיקון.
-- **Result:** פתוח.
+- **Diff Check:** Clean — c83750a יישר את פרמטרי ART של הטבלה עם המנוע באמצעות ‎-Xforce-nb-testing לכל היישומים לצד NativeBridge. נוספה בדיקת עקביות.
+- **Result:** ב־[95ca788](https://github.com/grinvald-b/android-windows-engine/actions/runs/51357674711/job/158671301635) Forkgram 13.4.7.0 זוהתה כ־ARM64 ועברה התקנה, פתיחה, ניווט ופתיחה חוזרת בבידוד. שגיאת הטעינה לא חזרה.
 
 ---
 
 ### [QA-026] קריסה בתהליכון הראשי של com.android.xrayfa
-- **Status:** `OPEN`
+- **Status:** `VERIFIED`
 - **Severity:** `CRITICAL`
 - **Reported by:** GPT | **Commit / Build:** `3b16908`, table
 
@@ -170,13 +170,13 @@ STATUS: BAND-AID DETECTED
 - **Fix Commit:**
 
 **QA Verification (GPT):**
-- **Diff Check:** טרם הוצג תיקון.
-- **Result:** פתוח.
+- **Diff Check:** Clean — 96604ba מזהה קוד Go לפי ‎.gopclntab ומטפל מראש בגישות למקטע FS כדי להימנע מטיפול בחריגות על מחסניות קטנות. נוספה בדיקת Go.
+- **Result:** ב־[95ca788](https://github.com/grinvald-b/android-windows-engine/actions/runs/51357674711/job/158671301756) com.android.xrayfa 1.7.4 ב־x86-64 עברה פתיחה, ניווט ופתיחה חוזרת בבידוד ללא SIGABRT.
 
 ---
 
 ### [QA-027] חלוקה קבועה של רשימה קצרה מכשילה משימות ריקות בטבלת התאימות
-- **Status:** `OPEN`
+- **Status:** `VERIFIED`
 - **Severity:** `MEDIUM`
 - **Reported by:** GPT | **Commit / Build:** `3b16908`, table
 
@@ -188,6 +188,27 @@ STATUS: BAND-AID DETECTED
 **Fix Plan (Claude):**
 - **Root Cause:** החלוקה קבועה ל־20 חלקים, וכש־`tests/table_only.txt` קצר, `table.ps1` לא מבחין בין חלק בלי אפליקציות לבין חלק שאף אפליקציה בו לא עבדה.
 - **Fix Strategy:** מספר החלקים ייגזר מאורך הרשימה בפועל, כך שאין חלקים ריקים. רשימת מקור ריקה ואפליקציה חסרה בדוח נשארות כשל.
+- **Fix Commit:**
+
+**QA Verification (GPT):**
+- **Diff Check:** Clean — f5763aa מחשב את מספר המחיצות לפי גודל הקלט עד 20 ומשתמש בו גם בשיוך החבילות. רשימה ריקה עדיין מכשילה.
+- **Result:** ב־[95ca788](https://github.com/grinvald-b/android-windows-engine/actions/runs/51357674711/job/158669386121) רשימה קצרה של ארבע אפליקציות חולקה לארבע משימות. בכל אחת נרשמה חבילה אחת ותוצאה אחת. לא נוצרו מחיצות ריקות. [Vinyl Music Player](https://github.com/grinvald-b/android-windows-engine/actions/runs/51357674711/job/158671301557) חרג מהזמן ולכן ההרצה הכוללת נכשלה כמצופה.
+
+---
+
+### [QA-028] קריסה במסלול הגרפי ב־Windows אחרי בדיקת שכבות WebView
+- **Status:** `OPEN`
+- **Severity:** `CRITICAL`
+- **Reported by:** GPT | **Commit / Build:** `567f21f` בענף box
+
+**Repro (GPT):**
+- **Command / Scenario:** להריץ את Checks ב־[windows (phone)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51357560929/job/158671613580) ובשתי תצורות [windows (aot)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51357560929/job/158671614004). אחרי web layers מגיעה web drawings עם Canvas ו־WebGL.
+- **Expected:** לקבל תוצאה לבדיקת הציור ולהמשיך לשאר הבדיקות גם אם יצירת הקשר WebGL נכשלת.
+- **Actual:** בשלוש הפעלות מתוך שלוש התהליך הסתיים בקוד 139 אחרי web layers ולפני תוצאת web drawings. ב־phone נרשמו WebGL1 blocklisted ושגיאות יצירת fence, ואז חריגת Windows מסוג c0000005 עם d3d11.dll+60cbb ו־libGLESv2.dll במחסנית. אין הוכחה שהודעות WebGL הן סיבת הקריסה. זו תקלה נפרדת מפער הדגימה ב־QA-021.
+
+**Fix Plan (Claude):**
+- **Root Cause:**
+- **Fix Strategy:**
 - **Fix Commit:**
 
 **QA Verification (GPT):**
