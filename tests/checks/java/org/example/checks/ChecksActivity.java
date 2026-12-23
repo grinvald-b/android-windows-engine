@@ -2035,12 +2035,15 @@ public final class ChecksActivity extends Activity {
      * Pages with maps have many pictures over each other; each has one stripe here, and all must be seen.
      * The page has the whole window: Chromium gives a page memory for twenty times its own size, rounded
      * to 5 MB, and tiles are 256 high at least, so in a low view fourteen layers have no room on a phone either.
+     * The emulator of Google shows 0 and 4 of them there (tests/reference.sh); here it may not be fewer.
      */
     private String webLayers() throws Exception {
         String all = "g".repeat(14), across = webLayers(14, -1, true), down = webLayers(14, -1, false);
-        String low = webLayers(14, 120, true).replaceAll("[^g]", "").length() + " and "
-                + webLayers(14, 120, false).replaceAll("[^g]", "").length() + " in a page 120 high";
+        int beside = webLayers(14, 120, true).replaceAll("[^g]", "").length();
+        int below = webLayers(14, 120, false).replaceAll("[^g]", "").length();
+        String low = beside + " and " + below + " in a page 120 high";
         must(across.equals(all) && down.equals(all), "the layers are " + across + " across and " + down + " down, " + low);
+        must(below >= 4, "fewer than on a phone: " + low);
         return "all 14 both ways, " + low;
     }
 
