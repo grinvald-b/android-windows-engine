@@ -226,3 +226,26 @@ STATUS: BAND-AID DETECTED
 - **Severity:** `CRITICAL`
 - **Repro (GPT):** ב־[1f717e0, hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51422885584/job/158898189086) להפעיל org.mozilla.firefox בתרחיש ACTION_VIEW של tests/hard_apps.txt ולפתוח שוב. ב־[b76f1b7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158906464672) שתי הפתיחות עברו.
 - **QA Verification (GPT):** בפתיחה הראשונה exit 11 אחרי 7.4 שניות ושני צילומים חסרים. `thread 7452 (Gecko), signal 11`, `js-executable-memory(x)+0xa010`. הפתיחה השנייה עברה. שונה מהעקבה של STRESS-001. אין ראיה לסיבת הקריסה או לקשר לתיקון הבידוד.
+
+- **QA Verification חוזר:** [ניסיון השחזור העצמאי](https://github.com/grinvald-b/android-windows-engine/actions/runs/51422885584/job/158940036167) בוטל ללא תוצאת Firefox. הממצא נשאר פתוח.
+
+### [QA-039] שגיאת הידור ב־Effects.java חוסמת את בניית האפליקציה
+- **Status:** `OPEN`
+- **Severity:** `CRITICAL`
+- **Commit / Build:** [ce53cdc, app.yml Linux](https://github.com/grinvald-b/android-windows-engine/actions/runs/51443147609/job/158965495600), ענף look.
+- **Repro (GPT):** להריץ שלב בניית ה־framework ב־app.yml. ב־Effects.java:272 התקבל `error: exception RemoteException is never thrown in body of corresponding try statement` במתודה say. ההרצה נכשלה פעם אחת מתוך אחת. Windows ו־Setup דולגו.
+- **QA Verification (GPT):** ב־ce53cdc נוסף טיפול בחריגה בדוקה סביב client.transact. לפי המהדר אין קריאה שמצהירה עליה ב־try בתצורת הבנייה הזו. יש לשמר טיפול בחריגת Binder בזמן ריצה ולבדוק גם ניתוק לקוח בזמן שליחת אירוע.
+- **Suggested Diff** הצעה לבדיקת המפתח בלבד. להצהיר על החריגה בגבול קריאת Binder כדי לשמור על התאמה גם מול ממשק שמצהיר עליה.
+```diff
+--- a/framework/java/engine/Effects.java
++++ b/framework/java/engine/Effects.java
+@@
++        private void sendEffect(int code, Parcel in) throws android.os.RemoteException {
++            client.transact(code, in, null, FLAG_ONEWAY);
++        }
++
+         private void say(int code, boolean yes) {
+@@
+-                client.transact(code, in, null, FLAG_ONEWAY);
++                sendEffect(code, in);
+```
