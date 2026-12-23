@@ -249,5 +249,6 @@ int main() {
   t->r.rsp = sp;
   t->r.rip = linker.entry ? linker.entry : program.entry;
   t->r.flags = 0x202;
+  GoesOut(t);
   EnterGuest(t);
 }

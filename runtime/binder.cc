@@ -75,6 +75,7 @@ class Binder : public File {
     if (w.read_size >= 8) {
       if (count == 1) {
         // A thread that waits for calls from others.
+        Waits waits;
         WaitForSingleObject(CurrentThread()->event, INFINITE);
         result = -kEINTR;
       } else {

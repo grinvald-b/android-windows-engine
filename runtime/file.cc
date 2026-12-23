@@ -481,7 +481,7 @@ class PipeEnd : public File {
     while (d_->bytes.empty()) {
       if (d_->ends[1] == 0) return 0;
       if (flags & kNonBlock) return -kEAGAIN;
-      SleepConditionVariableSRW(&d_->changed, &d_->lock, INFINITE, 0);
+      WaitChanged(&d_->changed, &d_->lock);
     }
     const size_t n = std::min<uint64_t>(size, d_->bytes.size());
     std::copy_n(d_->bytes.begin(), n, static_cast<char*>(data));
@@ -498,7 +498,7 @@ class PipeEnd : public File {
     const size_t most = me && me->child ? 256 << 20 : 65536;
     while (d_->bytes.size() >= most && d_->ends[0] != 0) {
       if (flags & kNonBlock) return -kEAGAIN;
-      SleepConditionVariableSRW(&d_->changed, &d_->lock, INFINITE, 0);
+      WaitChanged(&d_->changed, &d_->lock);
     }
     if (d_->ends[0] == 0) return -kEPIPE;
     const char* p = static_cast<const char*>(data);
@@ -550,7 +550,7 @@ int64_t OpenNamedPipe(const std::string& path, int flags, FileRef* out) {
   if (!(flags & kNonBlock) && !(reads && writes)) {  // until somebody is at the other end
     Lock lock(&data->lock);
     while (reads ? !data->written : data->ends[0] == 0) {
-      SleepConditionVariableSRW(&data->changed, &data->lock, INFINITE, 0);
+      WaitChanged(&data->changed, &data->lock);
     }
   }
   return 0;
@@ -564,7 +564,7 @@ class EventFd : public File {
     Lock lock(&lock_);
     while (value_ == 0) {
       if (flags & kNonBlock) return -kEAGAIN;
-      SleepConditionVariableSRW(&changed_, &lock_, INFINITE, 0);
+      WaitChanged(&changed_, &lock_);
     }
     const uint64_t n = semaphore_ ? 1 : value_;
     value_ -= n;
@@ -1589,5 +1589,6 @@ void WaitForFileChange(uint32_t seen, uint64_t deadline) {
     if (now >= deadline) return;
     wait = static_cast<DWORD>(std::min<uint64_t>((deadline - now + 999999) / 1000000, 1000000));
   }
+  Waits waits;
   WaitOnAddress(&g_changes, &seen, sizeof seen, wait);
 }

@@ -87,6 +87,7 @@ class Loudspeaker : public File {
       if (part == 0) {
         if (!playing_ && FAILED(client_->Start())) return -kEIO;
         playing_ = true;
+        Waits waits;
         if (WaitForSingleObject(room_, 1000) != WAIT_OBJECT_0) return -kEIO;
         continue;
       }
@@ -193,6 +194,7 @@ class MicrophoneFile : public File {
         const HRESULT result = capture_->GetBuffer(&from, &frames, &flags, nullptr, nullptr);
         if (FAILED(result)) return -kEIO;
         if (result == AUDCLNT_S_BUFFER_EMPTY || frames == 0) {
+          Waits waits;
           if (WaitForSingleObject(some_, 1000) != WAIT_OBJECT_0) return -kEIO;
           continue;
         }

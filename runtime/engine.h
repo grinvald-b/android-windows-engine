@@ -84,7 +84,9 @@ struct alignas(64) Thread {
   Regs fault_at;          // the last error that the program met, for that report too
   int fault;              // its signal, or 0
   uint64_t fault_address;
+  int place;              // kInGuest, kInEngine or kWaits, for StopOthers
 };
+enum { kInGuest, kInEngine, kWaits };
 static_assert(offsetof(Thread, r) == 32 && offsetof(Thread, full) == 176 &&
               offsetof(Thread, fx) == 192);
 
@@ -101,6 +103,30 @@ int64_t Clone(Thread* t, uint64_t flags, uint64_t stack, uint64_t parent_tid, ui
 void SetGsBase(Thread* t, uint64_t base);
 void SetFsBase(Thread* t, uint64_t base);
 extern "C" [[noreturn]] void EnterGuest(Thread* t);
+
+// While a thread plays a process of its own (process.cc), the others stand still: those in
+// Android code are suspended, and those in the engine stop when they come out of a wait or
+// begin a system call, never with a lock of the engine.  False if they did not come to a stop.
+bool StopOthers(Thread* t);
+void LetOthersGo(Thread* t);
+void ComesIn(Thread* t);  // from Android code; stays here while another one is alone
+inline void GoesOut(Thread* t) { __atomic_store_n(&t->place, kInGuest, __ATOMIC_SEQ_CST); }
+// Around every wait that can be long.  No lock may be held.
+class Waits {
+ public:
+  Waits() : thread_(CurrentThread()) {
+    if (thread_) __atomic_store_n(&thread_->place, kWaits, __ATOMIC_SEQ_CST);
+  }
+  ~Waits() {
+    if (thread_) ComesIn(thread_);
+  }
+  Waits(const Waits&) = delete;
+
+ private:
+  Thread* thread_;
+};
+// The same for a wait with a lock, which is not held while this thread stands still.
+void WaitChanged(CONDITION_VARIABLE* changed, SRWLOCK* lock);
 
 // ---------------------------------------------------------------- memory.cc
 enum { kProtRead = 1, kProtWrite = 2, kProtExec = 4 };
@@ -130,6 +156,11 @@ void CommitMapping(uint64_t address);
 bool Usable(uint64_t address, uint64_t size, int access);
 bool IsGuest(uint64_t address);
 bool IsMapped(uint64_t address, uint64_t size);  // all of it
+// For a child in the memory of its parent, while no other thread runs: keeps the memory as
+// it is, and brings it back.  Null if Windows cannot.
+struct MemoryCopy;
+MemoryCopy* SaveMemory();
+void LoadMemory(MemoryCopy* copy);
 void EndViews();  // of files, when the program ends
 extern volatile bool g_ending;
 std::string MemoryMaps();
@@ -258,11 +289,6 @@ FileRef NewEventFd(uint64_t value, bool semaphore);
 FileRef NewTimer(int clock);
 int64_t SetTimer(File* timer, bool absolute, const uint64_t* wanted);  // {every, first} in nanoseconds
 int64_t GetTimer(File* timer, uint64_t* left);
-// For a child in the memory of its parent: keeps what it could change, and brings it back.
-// whole: all of the memory, otherwise the stack from there.
-struct MemoryCopy;
-MemoryCopy* SaveMemory(uint64_t stack, bool whole);
-void LoadMemory(MemoryCopy* copy);
 void* CopyFds();  // the file table, for a child of this thread
 void DropFds(void* fds);
 FileRef NewMemoryFile(const std::string& name);
@@ -306,7 +332,7 @@ int64_t RemoveAttribute(int dir, const std::string& path, bool follow, const std
 int64_t StartChild(Thread* t, uint64_t stack, bool fork = false);
 void* CopyActions();  // signal.cc: what the program does at each signal
 void DropActions(void* copy);
-int64_t EndChild(Thread* t, int code);
+int64_t EndChild(Thread* t, int code, int signal = 0);
 int64_t Execute(Thread* t, const std::string& program, uint64_t words, uint64_t environment);
 int64_t WaitChild(Thread* t, int pid, uint64_t status, int options);
 int64_t WaitId(Thread* t, int kind, int pid, uint64_t info, int options);

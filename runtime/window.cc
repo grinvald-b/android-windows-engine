@@ -59,7 +59,7 @@ class Window : public File {
     Lock lock(&lock_);
     while (events_.empty()) {
       if (flags & 04000) return -kEAGAIN;
-      SleepConditionVariableSRW(&changed_, &lock_, INFINITE, 0);
+      WaitChanged(&changed_, &lock_);
     }
     const size_t n = std::min<uint64_t>(size / sizeof(Event), events_.size());
     std::copy_n(events_.begin(), n, static_cast<Event*>(data));

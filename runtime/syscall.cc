@@ -139,6 +139,7 @@ int64_t Sleep(Thread* t, uint64_t deadline) {
     const uint64_t now = Nanoseconds(1);
     if (now >= deadline) return 0;
     if (t->pending & ~t->signal_mask) return -kEINTR;
+    Waits waits;
     WaitForSingleObject(t->event, static_cast<DWORD>(std::min<uint64_t>(
                                       (deadline - now + 999999) / 1000000, 1000000)));
   }
@@ -537,7 +538,10 @@ int64_t Dispatch(Thread* t) {
       if (!ReadGuest(a, &set)) return -kEFAULT;
       const uint64_t before = t->signal_mask;
       t->signal_mask = set;
-      while (!(t->pending & ~t->signal_mask)) WaitForSingleObject(t->event, INFINITE);
+      while (!(t->pending & ~t->signal_mask)) {
+        Waits waits;
+        WaitForSingleObject(t->event, INFINITE);
+      }
       t->r.rax = -kEINTR;
       DeliverPending(t);
       t->signal_mask |= before;
@@ -714,9 +718,15 @@ int64_t Dispatch(Thread* t) {
 }  // namespace
 
 void HandleSyscall(Thread* t) {
+  ComesIn(t);
   const uint64_t number = t->r.rax;
   const Regs before = t->r;
-  const int64_t result = Dispatch(t);
+  int64_t result = Dispatch(t);
+  constexpr uint64_t kKill = 1ull << 8;  // SIGKILL: only the process that this thread plays
+  if (t->child && (__atomic_load_n(&t->pending, __ATOMIC_SEQ_CST) & kKill)) {
+    __atomic_and_fetch(&t->pending, ~kKill, __ATOMIC_SEQ_CST);
+    result = EndChild(t, 0, 9);
+  }
   t->r.rax = result;
   Thread::Call& last = t->calls[t->call_count++ % 40];
   last = {number, {before.rdi, before.rsi, before.rdx, before.r10}, result};
@@ -728,4 +738,5 @@ void HandleSyscall(Thread* t) {
         before.rsi, before.rdx, before.r10, before.r8, before.r9, text.c_str(), result);
   }
   if (__atomic_load_n(&t->pending, __ATOMIC_RELAXED) & ~t->signal_mask) DeliverPending(t);
+  GoesOut(t);
 }

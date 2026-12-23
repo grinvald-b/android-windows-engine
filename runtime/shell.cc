@@ -304,7 +304,10 @@ int64_t PickFiles(const std::vector<std::string>& request, std::string* answer) 
   if (!q.owner) return -6;  // ENXIO
   HANDLE thread = CreateThread(nullptr, 1 << 20, Choose, &q, 0, nullptr);
   if (!thread) return -kENOMEM;
-  WaitForSingleObject(thread, INFINITE);
+  {
+    Waits waits;
+    WaitForSingleObject(thread, INFINITE);
+  }
   CloseHandle(thread);
   for (const std::wstring& place : q.places) {
     // Not the engine's own folder: there one app could reach another.

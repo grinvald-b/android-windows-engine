@@ -7,10 +7,10 @@
 // android-run.exe starts, and the thread is the parent again.
 //
 // fork is the same, only that the memory is afterwards as it was before.  So the
-// parent waits until its child runs a program or ends.  Shells work with that;
-// a child that goes on for long beside its parent does not.  In a program with
-// more threads, where a child may hardly do anything but run a program, only the
-// stack is brought back, for the others go on.
+// parent waits until its child runs a program or ends, and with it all its threads
+// (StopOthers): what they wrote meanwhile would be lost.  Shells work with that; a
+// child that goes on for long beside its parent does not.  One that keeps other
+// threads waiting for more than kPatience is ended, as by SIGKILL, and the log says so.
 #include "engine.h"
 
 #include <string.h>
@@ -27,6 +27,7 @@ struct Child {
   MemoryCopy* memory;
   void* actions;
   Child* outer;  // it is itself a child of one
+  HANDLE timer = nullptr;
 };
 
 namespace {
@@ -41,13 +42,25 @@ struct Started {
 std::map<int, Started> g_started;
 std::atomic<int> g_never = 0x40000000;  // numbers for children that ran no program
 
+constexpr DWORD kPatience = 15000;
+
+void CALLBACK TooLong(void* tid, BOOLEAN) {
+  Thread* t = FindThread(static_cast<int>(reinterpret_cast<intptr_t>(tid)));
+  if (t == nullptr) return;
+  Log("the child of a fork is ended: it ran no program for %lu s, and %s waits for it", kPatience / 1000, t->name);
+  SendSignal(t, 9, nullptr);
+}
+
 constexpr int kECHILD = 10, kENOEXEC = 8, kE2BIG = 7;
 
 int64_t BackToParent(Thread* t, int64_t result) {
   Child* c = t->child;
   t->child = c->outer;
   DropFds(c->fds);
-  if (c->memory) LoadMemory(c->memory);
+  if (c->timer) {
+    DeleteTimerQueueTimer(nullptr, c->timer, INVALID_HANDLE_VALUE);
+    __atomic_and_fetch(&t->pending, ~(1ull << 8), __ATOMIC_SEQ_CST);  // (it was for the child)
+  }
   if (c->actions) DropActions(c->actions);
   {  // nobody waits for its children any more
     Lock lock(&g_lock);
@@ -64,6 +77,10 @@ int64_t BackToParent(Thread* t, int64_t result) {
   memcpy(t->fx, c->fx, sizeof t->fx);
   SetFsBase(t, c->fs_base);
   SetGsBase(t, c->gs_base);
+  if (c->memory) {
+    LoadMemory(c->memory);
+    LetOthersGo(t);
+  }
   t->signal_mask = c->signal_mask;
   ChangeDir(c->cwd);
   delete c;
@@ -359,7 +376,14 @@ int64_t Await(Thread* t, int wanted, int options, int* status) {
 
 int64_t StartChild(Thread* t, uint64_t stack, bool fork) {
   MemoryCopy* memory = nullptr;
-  if (fork && !(memory = SaveMemory(t->r.rsp, ThreadIds().size() == 1))) return -kENOMEM;
+  if (fork) {
+    if (!StopOthers(t)) return -kEAGAIN;
+    memory = SaveMemory();
+    if (memory == nullptr) {
+      LetOthersGo(t);
+      return -kEAGAIN;
+    }
+  }
   Child* c = new Child;
   c->memory = memory;
   c->actions = fork ? CopyActions() : nullptr;
@@ -372,17 +396,21 @@ int64_t StartChild(Thread* t, uint64_t stack, bool fork) {
   c->cwd = CurrentDir();
   c->fds = CopyFds();
   t->child = c;
+  if (fork && ThreadIds().size() > 1) {
+    CreateTimerQueueTimer(&c->timer, nullptr, TooLong, reinterpret_cast<void*>(static_cast<intptr_t>(t->tid)), kPatience, 0,
+                          WT_EXECUTEONLYONCE);
+  }
   if (stack != 0) t->r.rsp = stack;
   return 0;
 }
 
-int64_t EndChild(Thread* t, int code) {
+int64_t EndChild(Thread* t, int code, int signal) {
   const int pid = g_never++;
   {
     Lock lock(&g_lock);
     Started s;
     s.ended = true;
-    s.status = (code & 0xFF) << 8;
+    s.status = (code & 0xFF) << 8 | signal;
     s.parent = t->child->outer;
     g_started[pid] = s;
   }

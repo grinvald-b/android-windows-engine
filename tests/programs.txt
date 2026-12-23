@@ -2,6 +2,7 @@ echo	/system/bin/toybox echo toybox-works שלום
 hash	/system/bin/toybox sha256sum /apex/com.android.art/lib64/libart.so /system/etc/hosts
 sort	/system/bin/toybox sort /system/etc/public.libraries.txt
 list	/system/bin/toybox ls -1 /apex/com.android.tzdata/etc/tz /system/etc
+fork	/data/fork
 shell	/system/bin/sh /data/fork.sh
 hello	/apex/com.android.art/bin/dalvikvm64 @boot -Xusejit:false -Xint -Ximage:/none -cp /data/check.jar Hello
 language	/apex/com.android.art/bin/dalvikvm64 @boot -Xusejit:false -Xint -Ximage:/none -cp /data/check.jar Check language

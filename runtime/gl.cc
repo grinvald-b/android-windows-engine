@@ -352,6 +352,7 @@ class Gl : public File {
 
 // Before and after each call of ANGLE (enter.S).
 extern "C" void GateEnter() {
+  ComesIn(CurrentThread());
   const int64_t second = g_second;
   const DWORD me = GetCurrentThreadId();
   for (int turns = 0;; turns++) {
@@ -385,6 +386,7 @@ extern "C" void GateLeave() {
   g_last = Ticks();
   if (g_last - began > 2 * g_second) Log("OpenGL needed %lld ms for one call", (g_last - began) * 1000 / g_second);
   ReleaseSRWLockExclusive(&g_card);
+  GoesOut(CurrentThread());
 }
 
 bool HasGl() { return g_gles != nullptr; }

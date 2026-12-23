@@ -4,6 +4,9 @@
 #include <immintrin.h>
 #include <string.h>
 
+#include <atomic>
+#include <set>
+
 #include "engine.h"
 
 int g_pid;
@@ -17,9 +20,101 @@ DWORD WINAPI Run(void* argument) {
   TlsSetValue(kSlotThread, t);
   TlsSetValue(kSlotGsBase, reinterpret_cast<void*>(t->gs_base));
   TlsSetValue(kSlotFsBase, reinterpret_cast<void*>(t->fs_base));
+  ComesIn(t);
+  GoesOut(t);
   EnterGuest(t);
 }
+
+std::atomic<int> g_alone = 0;  // the thread that all others wait for
+int g_turns = 0;               // how often it asked for it: a child can have a child
+std::vector<HANDLE> g_stopped;
 }  // namespace
+
+void ComesIn(Thread* t) {
+  for (;;) {
+    __atomic_store_n(&t->place, kInEngine, __ATOMIC_SEQ_CST);
+    int alone = g_alone;
+    if (alone == 0 || alone == t->tid) return;
+    __atomic_store_n(&t->place, kWaits, __ATOMIC_SEQ_CST);
+    WaitOnAddress(&g_alone, &alone, sizeof alone, INFINITE);
+  }
+}
+
+void WaitChanged(CONDITION_VARIABLE* changed, SRWLOCK* lock) {
+  Thread* t = CurrentThread();
+  if (t) __atomic_store_n(&t->place, kWaits, __ATOMIC_SEQ_CST);
+  SleepConditionVariableSRW(changed, lock, INFINITE, 0);
+  if (t == nullptr) return;
+  __atomic_store_n(&t->place, kInEngine, __ATOMIC_SEQ_CST);
+  const int alone = g_alone;
+  if (alone == 0 || alone == t->tid) return;
+  ReleaseSRWLockExclusive(lock);
+  ComesIn(t);
+  AcquireSRWLockExclusive(lock);
+}
+
+bool StopOthers(Thread* t) {
+  for (int none = 0; !g_alone.compare_exchange_strong(none, t->tid); none = 0) {
+    if (none == t->tid) {
+      g_turns++;
+      return true;
+    }
+    ComesIn(t);  // another one is alone now
+  }
+  g_turns = 1;
+  std::set<Thread*> still;
+  const uint64_t late = Nanoseconds(1) + 5000000000ull;
+  for (;;) {
+    std::vector<Thread*> all;
+    {
+      Lock lock(&g_lock);
+      for (const auto& [tid, other] : g_threads) {
+        if (other != t) all.push_back(other);
+      }
+    }
+    Thread* moves = nullptr;
+    for (Thread* other : all) {
+      if (still.count(other)) continue;
+      const int place = __atomic_load_n(&other->place, __ATOMIC_SEQ_CST);
+      if (place == kWaits) continue;
+      if (place == kInGuest) {
+        // (It holds no lock of the engine, for all of those are taken inside.)
+        if (HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, other->tid)) {
+          CONTEXT c = {};
+          c.ContextFlags = CONTEXT_CONTROL;
+          if (SuspendThread(h) != static_cast<DWORD>(-1)) {
+            if (GetThreadContext(h, &c) && __atomic_load_n(&other->place, __ATOMIC_SEQ_CST) == kInGuest && IsGuest(c.Rip)) {
+              g_stopped.push_back(h);
+              still.insert(other);
+              continue;
+            }
+            ResumeThread(h);  // on its way in or out
+          }
+          CloseHandle(h);
+        }
+      }
+      moves = other;
+    }
+    if (moves == nullptr) return true;
+    if (Nanoseconds(1) > late) {
+      Log("no fork: thread %d (%s) does not come to a stop", moves->tid, moves->name);
+      LetOthersGo(t);
+      return false;
+    }
+    ::Sleep(all.size() > 1 ? 1 : 0);
+  }
+}
+
+void LetOthersGo(Thread*) {
+  if (--g_turns > 0) return;
+  for (HANDLE h : g_stopped) {
+    ResumeThread(h);
+    CloseHandle(h);
+  }
+  g_stopped.clear();
+  g_alone = 0;
+  WakeByAddressAll(&g_alone);
+}
 
 void ThreadsInit() {
   // The generated code has these slot numbers in it.
@@ -44,6 +139,7 @@ Thread* NewThread(int tid) {
   t->tid = tid;
   t->event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
   t->alt_flags = 2;  // SS_DISABLE
+  t->place = kInEngine;
   _fxsave64(t->fx);
   const uint32_t mxcsr = 0x1F80;
   memcpy(t->fx + 24, &mxcsr, 4);

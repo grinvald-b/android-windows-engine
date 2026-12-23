@@ -55,7 +55,11 @@ int64_t Wait(Thread* t, uint64_t address, uint64_t key, uint32_t value, uint32_t
                              : static_cast<DWORD>(std::min<uint64_t>(
                                    (deadline - now + 999999) / 1000000, 1000000));
     }
-    const DWORD result = WaitForSingleObject(t->event, wait);
+    DWORD result;
+    {
+      Waits waits;
+      result = WaitForSingleObject(t->event, wait);
+    }
     Lock lock(&g_lock);
     if (w.woken) return 0;
     const bool signal = (t->pending & ~t->signal_mask) != 0;

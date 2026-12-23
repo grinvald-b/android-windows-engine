@@ -218,9 +218,21 @@ void ToContext(const Thread* t, CONTEXT* c) {
   c->EFlags = static_cast<DWORD>(r.flags);
 }
 
+// The thread is in the engine while it looks at an error of Android code.
+struct Inside {
+  Thread* thread;
+  Inside(Thread* t) : thread(t && __atomic_load_n(&t->place, __ATOMIC_SEQ_CST) == kInGuest ? t : nullptr) {
+    if (thread) ComesIn(thread);
+  }
+  ~Inside() {
+    if (thread) GoesOut(thread);
+  }
+};
+
 LONG CALLBACK OnException(EXCEPTION_POINTERS* e) {
   if (g_ending) Sleep(INFINITE);
   Thread* t = CurrentThread();
+  Inside inside(t);
   const EXCEPTION_RECORD* x = e->ExceptionRecord;
   CONTEXT* c = e->ContextRecord;
   if (t == nullptr && x->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
@@ -523,6 +535,7 @@ int64_t SigTimedWait(Thread* t, uint64_t set, uint64_t info, uint64_t timeout) {
       if (now >= deadline) return -kEAGAIN;
       wait = static_cast<DWORD>((deadline - now + 999999) / 1000000);
     }
+    Waits waits;
     WaitForSingleObject(t->event, wait);
   }
 }
