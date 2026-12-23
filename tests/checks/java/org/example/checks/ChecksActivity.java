@@ -2074,6 +2074,7 @@ public final class ChecksActivity extends Activity {
                     + "  c.addEventListener('webglcontextcreationerror', e => said.push('error: ' + e.statusMessage));"
                     + "  document.body.append(c); return c };"
                     // Upper part: a large one, green over red, moved as maps do it.
+                    + "const draw = () => {"
                     + "const large = make(10, 40, innerWidth, innerHeight), a = large.getContext('2d');"
                     + "large.style.willChange = 'transform';"
                     + "a.fillStyle = '#f00'; a.fillRect(0, 0, large.width, large.height);"
@@ -2095,7 +2096,9 @@ public final class ChecksActivity extends Activity {
                     + "  g.drawArrays(g.TRIANGLES, 0, 3); const o = new Uint8Array(4); g.readPixels(100, 50, 1, 1, g.RGBA, g.UNSIGNED_BYTE, o);"
                     + "  const d = g.getExtension('WEBGL_debug_renderer_info');"
                     + "  said.push(kind + ': ' + o + ' ' + g.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : g.VERSION) + ' error ' + g.getError()) });"
-                    + "requestAnimationFrame(() => requestAnimationFrame(() => phone.tell(said.join('; '))));"
+                    + "requestAnimationFrame(() => requestAnimationFrame(() => phone.tell(said.join('; ')))) };"
+                    // (A page can run before its view has a place, and then nothing in it has a size.)
+                    + "const wait = () => innerWidth && innerHeight ? draw() : requestAnimationFrame(wait); wait();"
                     + "</script>", "text/html", "UTF-8", null);
             return w;
         });

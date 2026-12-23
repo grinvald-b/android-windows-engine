@@ -3,6 +3,7 @@
 package engine;
 
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageParser;
 import android.content.pm.Signature;
@@ -99,14 +100,31 @@ final class Installed {
     static synchronized Installed phone() {
         Installed known = sKnown.get(PHONE);
         if (known != null) return known;
-        String stamp = Long.toHexString(PHONE_APK.length() * 31 + PHONE_APK.lastModified());
+        PackageInfo info = phone(PackageManager.GET_SIGNATURES);
+        PackageParser.Package pkg = new PackageParser.Package(PHONE);
+        pkg.applicationInfo = info.applicationInfo;
+        pkg.baseCodePath = pkg.codePath = PHONE_APK.getPath();
+        pkg.mVersionName = info.versionName;
+        pkg.mVersionCode = info.versionCode;
         try {
-            known = new Installed(PHONE_APK, cached(PHONE, PHONE_APK, stamp), stamp);
+            pkg.mSigningDetails = new PackageParser.SigningDetails(info.signatures, 3);
         } catch (Exception e) {
             throw new IllegalStateException(PHONE_APK.getPath(), e);
         }
+        known = new Installed(PHONE_APK, pkg, "");
         sKnown.put(PHONE, known);
         return known;
+    }
+
+    /**
+     * What Android's newer reader finds in its own APK.  (PackageParser, which the apps are read with, knows
+     * the kinds of permissions up to Android 11 only, and those are all that apps may declare.)
+     */
+    static PackageInfo phone(long flags) {
+        PackageInfo info = android.app.ActivityThread.currentActivityThread().getSystemContext().getPackageManager()
+                .getPackageArchiveInfo(PHONE_APK.getPath(), PackageManager.PackageInfoFlags.of(flags));
+        if (info == null) throw new IllegalStateException("no package in " + PHONE_APK);
+        return info;
     }
 
     private static File place(File folder, String name) {

@@ -295,9 +295,13 @@ final class Packages {
         long lock = PackageManager.MATCH_DIRECT_BOOT_AWARE | PackageManager.MATCH_DIRECT_BOOT_UNAWARE;
         if ((flags & lock) == 0) flags |= lock;
         if (app == null) return null;
+        if (name.equals(Installed.PHONE)) {
+            PackageInfo phone = Installed.phone(flags);
+            phone.applicationInfo = getApplicationInfo(name, flags, user);
+            return phone;
+        }
         PackageInfo info = PackageParser.generatePackageInfo(app.pkg, new int[0], (int) flags, app.time, app.time,
-                name.equals(Installed.PHONE) ? new java.util.HashSet<String>(app.pkg.requestedPermissions)
-                        : Permissions.granted(app.app.packageName), FrameworkPackageUserState.DEFAULT, 0);
+                Permissions.granted(app.app.packageName), FrameworkPackageUserState.DEFAULT, 0);
         Guests.dress(info, flags);
         return info;
     }
