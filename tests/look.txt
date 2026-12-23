@@ -1,0 +1,1 @@
+/system/lib64/libhwui.so 48894118895110 700 300
