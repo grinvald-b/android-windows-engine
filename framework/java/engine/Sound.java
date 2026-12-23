@@ -205,7 +205,7 @@ final class Sound {
             long offset = 0, bytes = 0;
             if (in.readInt() != 0) {
                 in.readInt();
-                fixed = in.readTypedObject(ParcelFileDescriptor.CREATOR);
+                fixed = (ParcelFileDescriptor) in.readTypedObject(ParcelFileDescriptor.CREATOR);
                 offset = in.readLong();
                 bytes = in.readLong();
                 in.readInt();
