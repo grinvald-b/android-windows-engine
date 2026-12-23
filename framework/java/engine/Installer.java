@@ -246,13 +246,21 @@ final class Installer {
     /**
      * A dialog of the phone in front of an app.  A theme that is only laid over that of the app keeps
      * what it does not name itself: the buttons of some were white on white.  So this one begins from nothing.
+     * The app may also put views of its own in the place of those that a layout names, and its views ask for
+     * its theme.  An inflater that is copied from that of the activity does so too; a new one does not.
      */
     static AlertDialog.Builder dialog(Activity activity) {
         boolean dark = (activity.getResources().getConfiguration().uiMode & 0x30) == 0x20;
         int style = dark ? android.R.style.Theme_DeviceDefault_Dialog_Alert : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
         android.content.res.Resources.Theme theme = activity.getResources().newTheme();
         theme.applyStyle(style, true);
-        return new AlertDialog.Builder(new android.view.ContextThemeWrapper(activity, theme), style);
+        return new AlertDialog.Builder(new android.view.ContextThemeWrapper(activity, theme) {
+            private final android.view.LayoutInflater mOwn = new com.android.internal.policy.PhoneLayoutInflater(this);
+
+            @Override public Object getSystemService(String name) {
+                return LAYOUT_INFLATER_SERVICE.equals(name) ? mOwn : super.getSystemService(name);
+            }
+        }, style);
     }
 
     /** Asks before another app installs or removes something.  Stores of our own ask by themselves. */
