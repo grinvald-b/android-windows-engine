@@ -113,6 +113,11 @@ $itself += (Get-Verdict ([pscustomobject]@{ Code = 137; Said = $far; Log = $end 
   -not (Get-Verdict ([pscustomobject]@{ Code = 137; Said = $far -replace '9 touches, 9', '0 touches, 0'; Log = $end }) @() @() $true '').Ok,
   -not (Get-Verdict ([pscustomobject]@{ Code = 137; Said = $far; Log = "$end`nengine: 3 explore: place2" }) @() @() $true '').Ok,
   -not (Get-Verdict ([pscustomobject]@{ Code = 139; Said = $far; Log = $end }) @() @() $true '').Ok
+# One that closed its last screen: after "back"; after "back" somewhere else and then without it; by itself.
+$end = "engine: 1 explore: place1`nengine: 2 explore: back`nengine: 3 finish a.Main"
+$itself += (Get-Verdict ([pscustomobject]@{ Code = 0; Said = $far; Log = $end }) @() @() $true '').Ok,
+  -not (Get-Verdict ([pscustomobject]@{ Code = 0; Said = $far; Log = "$end`nengine: 4 explore: place2`nengine: 5 finish a.Main" }) @() @() $true '').Ok,
+  -not (Get-Verdict ([pscustomobject]@{ Code = 0; Said = ''; Log = "engine: 1 explore: place1`nengine: 3 finish a.Main" }) @() @() $true '').Ok
 # A line that was kept, and one that was lost.
 $some = foreach ($line in 0, 1, 2) {
   $b = [Drawing.Bitmap]::new(40, 40); $g = [Drawing.Graphics]::FromImage($b); $g.Clear([Drawing.Color]::White)

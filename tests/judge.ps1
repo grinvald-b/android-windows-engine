@@ -16,7 +16,10 @@ function Get-Verdict($Run, [string[]]$Files, [string[]]$Touched, [bool]$Explores
   # an end like others only if they were used until then: before each "back" it is told what was done (Explore.java).
   $acts = @($Run.Log -split "`n" | Where-Object { $_ -match 'engine: \S+ explore: ' }); $backs = @($acts -match 'explore: back').Count
   $told = @($Run.Said -split "`n" | Where-Object { $_ -match '^explored so far: [1-9]\d* touches, [1-9]\d* things, .*; back\s*$' }).Count
-  $left = $Run.Code -eq 137 -and $Run.Log -match 'the app ended itself' -and $acts[-1] -match 'explore: back' -and $told -eq $backs
+  # Others close their last screen then, and the process ends by itself with 0.
+  $leaves = ($Run.Code -eq 137 -and $Run.Log -match 'the app ended itself') -or
+    ($Run.Code -eq 0 -and $Run.Said -notmatch '(?m)^explored: ' -and $Run.Log -match '(?s)explore: back\s*\n(?!.*explore: ).*engine: \S+ finish ')
+  $left = $leaves -and $acts[-1] -match 'explore: back' -and $told -eq $backs
   $doubt = Get-Doubt @(@($Files) + @($Touched) | Where-Object { $_ }) $Run.Said
   $ok = ($Run.Code -eq 0 -or $left) -and -not $missing -and $Run.Said -notmatch '(?m)^FAIL ' -and $Run.Log -notmatch 'shows nothing to touch' -and
     (-not $Explores -or $left -or $Run.Said -match '(?m)^explored: ') -and $doubt -ne 'EMPTY'

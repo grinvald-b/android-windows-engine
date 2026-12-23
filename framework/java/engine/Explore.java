@@ -34,9 +34,9 @@ import java.util.regex.Pattern;
  */
 final class Explore {
     private static final int PAUSE = 450, MOST_PICTURES = 8;
-    /** What only a person may decide: agreements, money, calls, and to delete an account. */
+    /** What only a person may decide: agreements, money, calls, to delete an account, and to leave the app. */
     private static final Pattern NEVER = Pattern.compile("(?i).*(\\bagree|\\baccept|\\bconsent|\\bbuy\\b|purchase"
-            + "|\\bpay\\b|\\border\\b|donat|subscri|\\bcall\\b|delete (my )?account|מסכי|הסכמ|לאשר את התנאים|קני|רכיש|תשלום"
+            + "|\\bexit\\b|\\bquit\\b|יציאה מהאפליקציה|\\bpay\\b|\\border\\b|donat|subscri|\\bcall\\b|delete (my )?account|מסכי|הסכמ|לאשר את התנאים|קני|רכיש|תשלום"
             + "|לשלם|הזמנה|תרומ|לתרום|מינוי|חייג|להתקשר|מחיקת חשבון).*", Pattern.DOTALL);
 
     private static final class Target {
