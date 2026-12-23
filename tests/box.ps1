@@ -54,7 +54,7 @@ public static class Box {
 $Exe = Resolve-Path $Exe; $Root = "$(Resolve-Path $Root)"
 New-Item -ItemType Directory -Force $Out, "$Root/data/apps" | Out-Null; $Out = Resolve-Path $Out
 $app = 'org.example.apart'; Copy-Item $Apk "$Root/data/apps/$app.apk"
-$places = 'data/user/0', 'data/user_de/0', 'data/system/keys', 'storage/emulated/0/Android/data', 'storage/emulated/0/Android/obb'
+$places = 'data/user/0', 'data/user_de/0', 'data/system/keys', 'data/system/boxes', 'storage/emulated/0/Android/data', 'storage/emulated/0/Android/obb'
 foreach ($place in $places) {
   New-Item -ItemType Directory -Force "$Root/$place/org.example.other" | Out-Null
   [IO.File]::WriteAllText("$Root/$place/org.example.other/secret.txt", 'a secret')

@@ -648,6 +648,9 @@ public final class ChecksActivity extends Activity {
         });
         must(manager.addAccountExplicitly(account, "secret", data), "not added");
         must(!manager.addAccountExplicitly(account, "secret", data), "added twice");
+        java.io.File shared = new java.io.File("/data/system/accounts/accounts.json");
+        must(new java.io.File("/data/system/boxes/" + getPackageName() + "/accounts.json").length() > 20, "it is not in the app's own folder");
+        must(!shared.exists() || !new String(java.nio.file.Files.readAllBytes(shared.toPath()), "UTF-8").contains(kind), "every app can read it");
         must("secret".equals(manager.getPassword(account)), "another password");
         must("חיפה".equals(manager.getUserData(account, "city")), "other data");
         must(Arrays.asList(manager.getAccounts()).contains(account), "not in the list");

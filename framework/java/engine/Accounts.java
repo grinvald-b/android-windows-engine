@@ -67,22 +67,50 @@ final class Accounts {
     Accounts(Packages packages) {
         mPackages = packages;
         sThis = this;
+        // (Once the first screen is there.  Only the app itself knows which accounts are its own.)
+        if (SHARED.exists()) Main.handler().postDelayed(() -> mWork.execute(this::tidy), 5000);
     }
 
     // ---------------------------------------------------------------- the file
     private static final class Kept {
+        File file;
         Account account;
         String password, before;
         final Map<String, String> data = new HashMap<>(), tokens = new HashMap<>();
         final Map<String, Integer> visible = new HashMap<>();
     }
 
-    private final File mFile = new File(FOLDER, "accounts.json");
-    private long mStamp = -1;
+    /**
+     * Google's accounts are for every app that the person lets use them.  Those that an app makes itself are in
+     * its own folder, which no other box can open.  (The settings see them all.)
+     */
+    private static final File SHARED = new File(FOLDER, "accounts.json");
+    private static final File BOXES = new File("/data/system/boxes");
+    private String mStamp;
     private List<Kept> mKept = new ArrayList<>();
 
-    private long stamp() {
-        return mFile.lastModified() * 31 + mFile.length();
+    private static File of(String app) {
+        return new File(new File(BOXES, app), "accounts.json");
+    }
+
+    private List<File> files() {
+        List<File> all = new ArrayList<>(List.of(SHARED));
+        String own = mPackages.mPackage.packageName;
+        String[] apps = own.equals("engine.home") ? BOXES.list() : new String[] {own};
+        if (apps != null) for (String app : apps) all.add(of(app));
+        return all;
+    }
+
+    /** Where accounts of this kind belong, or null if nobody here makes them. */
+    private File place(String type) {
+        Maker maker = maker(type);
+        return maker == null ? null : maker.owner.equals(Guests.SERVICES) ? SHARED : of(maker.owner);
+    }
+
+    private static String stamp(List<File> files) {
+        StringBuilder all = new StringBuilder();
+        for (File file : files) all.append(file.lastModified()).append(' ').append(file.length()).append('\n');
+        return all.toString();
     }
 
     private static void put(JSONObject to, String name, Map<String, ?> values) throws JSONException {
@@ -99,28 +127,12 @@ final class Accounts {
     }
 
     private synchronized List<Kept> kept() {
-        long now = stamp();
-        if (now == mStamp) return mKept;
+        List<File> files = files();
+        String now = stamp(files);
+        if (now.equals(mStamp)) return mKept;
         List<Kept> result = new ArrayList<>();
         try {
-            if (mFile.exists()) {
-                JSONArray all = new JSONArray(new String(Files.readAllBytes(mFile.toPath()), StandardCharsets.UTF_8));
-                for (int i = 0; i < all.length(); i++) {
-                    JSONObject one = all.getJSONObject(i);
-                    Kept k = new Kept();
-                    k.account = new Account(one.getString("name"), one.getString("type"));
-                    k.password = one.has("password") ? one.getString("password") : null;
-                    k.before = one.has("before") ? one.getString("before") : null;
-                    strings(one, "data", k.data);
-                    strings(one, "tokens", k.tokens);
-                    JSONObject visible = one.optJSONObject("visible");
-                    if (visible != null) for (Iterator<String> v = (Iterator<String>) visible.keys(); v.hasNext();) {
-                        String key = (String) v.next();
-                        k.visible.put(key, visible.getInt(key));
-                    }
-                    result.add(k);
-                }
-            }
+            for (File file : files) if (file.exists()) read(file, result);
         } catch (IOException | JSONException e) {
             System.err.println("engine: the accounts were not read: " + e);
             return mKept;
@@ -129,16 +141,40 @@ final class Accounts {
         return mKept = result;
     }
 
+    private static void read(File file, List<Kept> to) throws IOException, JSONException {
+        JSONArray all = new JSONArray(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject one = all.getJSONObject(i);
+            Kept k = new Kept();
+            k.file = file;
+            k.account = new Account(one.getString("name"), one.getString("type"));
+            k.password = one.has("password") ? one.getString("password") : null;
+            k.before = one.has("before") ? one.getString("before") : null;
+            strings(one, "data", k.data);
+            strings(one, "tokens", k.tokens);
+            JSONObject visible = one.optJSONObject("visible");
+            if (visible != null) for (Iterator<String> v = (Iterator<String>) visible.keys(); v.hasNext();) {
+                String key = (String) v.next();
+                k.visible.put(key, visible.getInt(key));
+            }
+            to.add(k);
+        }
+    }
+
     /** Changes the list, while no other app does.  Whether `change` said that something is new. */
     private synchronized boolean change(Predicate<List<Kept>> change) {
-        boolean done;
+        // (Who makes which accounts is asked before others have to wait.)
+        Map<String, File> places = new HashMap<>();
+        for (Maker maker : makers()) places.put(maker.type, place(maker.type));
         try (RandomAccessFile guard = new RandomAccessFile(new File(FOLDER, "lock"), "rw");
                 FileLock lock = guard.getChannel().lock()) {
-            mStamp = -1;
+            mStamp = null;
             List<Kept> all = kept();
-            done = change.test(all);
-            if (!done) return false;
-            JSONArray out = new JSONArray();
+            if (mStamp == null) return false;  // it could not be read, and must not be written over
+            if (!change.test(all)) return false;
+            mStamp = null;
+            Map<File, JSONArray> out = new HashMap<>();
+            for (File file : files()) if (file.exists()) out.put(file, new JSONArray());
             for (Kept k : all) {
                 JSONObject one = new JSONObject().put("name", k.account.name).put("type", k.account.type);
                 if (k.password != null) one.put("password", k.password);
@@ -146,18 +182,36 @@ final class Accounts {
                 put(one, "data", k.data);
                 put(one, "tokens", k.tokens);
                 put(one, "visible", k.visible);
-                out.put(one);
+                File place = places.get(k.account.type);  // (an older version had them all in one file)
+                out.computeIfAbsent(place != null ? place : k.file, f -> new JSONArray()).put(one);
             }
-            File part = new File(FOLDER, "accounts.part");
-            Files.write(part.toPath(), out.toString().getBytes(StandardCharsets.UTF_8));
-            Files.move(part.toPath(), mFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            mStamp = stamp();
+            // First where an account comes to, and then where it was.
+            List<File> order = new ArrayList<>(out.keySet());
+            order.sort((x, y) -> Boolean.compare(x.equals(SHARED), y.equals(SHARED)));
+            for (File file : order) write(file, out.get(file).toString().getBytes(StandardCharsets.UTF_8));
+            kept();
         } catch (IOException | JSONException e) {
             System.err.println("engine: the accounts were not kept: " + e);
-            mStamp = -1;
+            mStamp = null;
             return false;
         }
         return true;
+    }
+
+    private static void write(File file, byte[] text) throws IOException {
+        if (file.exists() && java.util.Arrays.equals(Files.readAllBytes(file.toPath()), text)) return;
+        file.getParentFile().mkdirs();
+        File part = new File(file.getPath() + ".part");
+        Files.write(part.toPath(), text);
+        Files.move(part.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    /** Accounts of this app that an older version kept where all apps read them go to its own folder. */
+    void tidy() {
+        change(all -> all.stream().anyMatch(k -> {
+            File place = place(k.account.type);
+            return place != null && !place.equals(k.file);
+        }));
     }
 
     private Kept get(Account account) {
@@ -311,6 +365,7 @@ final class Accounts {
         boolean done = change(all -> {
             if (in(all, account) != null || account.name.length() > 200) return false;
             Kept k = new Kept();
+            k.file = place(account.type);
             k.account = new Account(account.name, account.type);
             k.password = password;
             if (data != null) for (String key : (java.util.Set<String>) data.keySet()) {
