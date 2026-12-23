@@ -138,6 +138,7 @@ public final class Main {
         Services.add("android.os.IThermalService", new Device.Thermal());
         Services.add("android.os.IPowerManager", new Device.Power());
         Services.add("android.os.IDeviceIdentifiersPolicyService", new Device.Number());
+        Services.add("com.android.internal.telephony.ITelephony", new Device.Radio());
         Services.add("android.net.INetworkStatsService", new Device.Traffic());
         Services.add("android.content.IClipboard", new Clipboard());
         Services.add("android.content.IContentService", new Content());

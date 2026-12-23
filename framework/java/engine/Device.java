@@ -51,6 +51,16 @@ final class Device {
         }
     }
 
+    /**
+     * ITelephony of a phone without a SIM card and out of reach of any network.  (Most of its
+     * methods may say null then, and that is what a method says that is not here.)
+     */
+    static final class Radio {
+        String getNetworkCountryIsoForPhone(int slot) {
+            return "";  // "or empty string if not available", never null
+        }
+    }
+
     /** INetworkStatsService: how much each app used the network.  Windows counts that. */
     static final class Traffic {
         Object getRateLimitCacheConfig() throws ReflectiveOperationException {
