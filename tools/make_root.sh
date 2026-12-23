@@ -27,9 +27,8 @@ mkdir -p "$out"/{system/bin,apex,data,dev,linkerconfig,tmp}
 sudo cp -a "$s"/{lib64,etc,fonts,framework,usr,build.prop} "$out/system/"
 sudo cp -a "$s"/bin/{linker64,sh,toybox,toolbox} "$out/system/bin/"
 # ls, cat, getprop and the like are links to these two.
-for link in "$s"/bin/*; do
-  [[ -L $link && $(readlink "$link") =~ ^(/system/bin/)?(toybox|toolbox)$ ]] && sudo cp -a "$link" "$out/system/bin/"
-done
+# (Only root may look into that folder.)
+sudo find "$s/bin" -maxdepth 1 -type l \( -lname "*toybox" -o -lname "*toolbox" \) -exec cp -a -t "$out/system/bin/" {} +
 [ -L "$out/system/bin/cat" ]
 sudo rm -rf "$out/system/lib64/bootstrap" "$out"/system/framework/{x86_64,x86,oat}
 apexes=()

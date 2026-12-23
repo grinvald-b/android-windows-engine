@@ -910,6 +910,19 @@ EXPORT void glTexImage2D(GLenum target, GLint level, GLint inside, GLsizei width
   host.glTexImage2D(target, level, inside, width, height, border, format, type, pixels);
 }
 
+// Every phone knows ETC1, and games come with nothing else.  Here it is read as
+// ETC2, whose first half it is.
+static GLenum Packed(GLenum format) { return format == GL_ETC1_RGB8_OES ? GL_COMPRESSED_RGB8_ETC2 : format; }
+EXPORT void glCompressedTexImage2D(GLenum target, GLint level, GLenum inside, GLsizei width, GLsizei height, GLint border,
+                                   GLsizei size, const void* data) {
+  host.glCompressedTexImage2D(target, level, Packed(inside), width, height, border, size, data);
+}
+EXPORT void glCompressedTexSubImage2D(GLenum target, GLint level, GLint x, GLint y, GLsizei width, GLsizei height,
+                                      GLenum format, GLsizei size, const void* data) {
+  host.glCompressedTexSubImage2D(target, level, x, y, width, height, Packed(format), size, data);
+  WroteBound(target);
+}
+
 // ---------------------------------------------------------------- names
 EXPORT void glDebugMessageCallback(GLDEBUGPROC callback, const void* user) {}
 EXPORT void glDebugMessageCallbackKHR(GLDEBUGPROCKHR callback, const void* user) {}
@@ -930,6 +943,7 @@ static const char* Extensions(const char* theirs) {
           !strncmp(word, "GL_EXT_EGL_image", 16) || !strncmp(word, "GL_NV_EGL_", 10)) continue;
       strcat(strcat(list, word), " ");
     }
+    if (!strstr(list, "GL_OES_compressed_ETC1_RGB8_texture ")) strcat(list, "GL_OES_compressed_ETC1_RGB8_texture ");
     strcat(list, "GL_OES_EGL_image GL_OES_EGL_image_external GL_OES_EGL_image_external_essl3");
     free(all);
     cache[i].theirs = theirs;
@@ -938,6 +952,48 @@ static const char* Extensions(const char* theirs) {
   const char* result = cache[i].ours;
   pthread_mutex_unlock(&lock);
   return result;
+}
+
+// The same list, one by one.
+static int Extension(int number, char* out, size_t room) {
+  const char* theirs = (const char*)host.glGetString(GL_EXTENSIONS);
+  int count = 0;
+  for (const char* at = theirs ? Extensions(theirs) : ""; *at; count++) {
+    const size_t n = strcspn(at, " ");
+    if (count == number && n < room) snprintf(out, room, "%.*s", (int)n, at);
+    at += n;
+    while (*at == ' ') at++;
+  }
+  return count;
+}
+EXPORT const GLubyte* glGetStringi(GLenum name, GLuint number) {
+  static __thread char text[128];
+  if (name != GL_EXTENSIONS || (int)number < 0) return host.glGetStringi(name, number);
+  *text = 0;
+  if ((int)number >= Extension(number, text, sizeof text)) return host.glGetStringi(name, ~0u);  // (which is an error)
+  // What it gives must stay: each name is kept once.
+  static const char* kept[512];
+  static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+  pthread_mutex_lock(&lock);
+  int i = 0;
+  while (i < 511 && kept[i] && strcmp(kept[i], text)) i++;
+  if (!kept[i]) kept[i] = strdup(text);
+  const char* result = kept[i];
+  pthread_mutex_unlock(&lock);
+  return (const GLubyte*)result;
+}
+EXPORT void glGetIntegerv(GLenum name, GLint* out) {
+  if (name == GL_NUM_EXTENSIONS && out) {
+    *out = Extension(-1, NULL, 0);
+    return;
+  }
+  host.glGetIntegerv(name, out);
+  if (name == GL_NUM_COMPRESSED_TEXTURE_FORMATS && out) ++*out;
+  if (name == GL_COMPRESSED_TEXTURE_FORMATS && out) {
+    GLint count = 0;
+    host.glGetIntegerv(GL_NUM_COMPRESSED_TEXTURE_FORMATS, &count);
+    out[count] = GL_ETC1_RGB8_OES;
+  }
 }
 
 EXPORT const GLubyte* glGetString(GLenum name) {
