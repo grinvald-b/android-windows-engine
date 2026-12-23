@@ -36,7 +36,7 @@ FIELDS = ["package", "name_en", "name_he", "summary_en", "summary_he", "icon", "
           "version_code", "apk", "size", "sha256", "min_sdk", "updated", "license", "author", "screenshots",
           "popular", "anti"]
 # Shown first in the store: well-known apps of many kinds.
-POPULAR = """org.mozilla.fennec_fdroid org.telegram.messenger org.videolan.vlc org.schabi.newpipe com.fsck.k9
+POPULAR = """org.videolan.vlc org.schabi.newpipe com.fsck.k9
 org.wikipedia app.organicmaps net.osmand.plus de.danoeh.antennapod com.nextcloud.client org.breezyweather
 com.beemdevelopment.aegis com.kunzisoft.keepass.libre org.fossify.gallery org.fossify.filemanager
 org.fossify.calendar org.fossify.notes org.fossify.clock com.darkempire78.opencalculator net.gsantner.markor
