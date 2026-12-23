@@ -141,6 +141,11 @@ foreach ($r in $results | Sort-Object App) {
   $all = $r.Log -split "`n"; $hang = [Array]::FindIndex([string[]]$all, [Predicate[string]] { $args[0] -match 'the app does not answer|shows nothing to touch' })
   if ($hang -ge 0) { '==== where it stands'; ($all | Select-Object -Skip $hang -First 900) -join "`n" }
   if (-not $ok -and $walk.Count) { "==== the last touches"; ($walk | Select-Object -Last 12) -join "`n" }
+  if (-not $ok) {  # what the app and Android say to nobody in particular
+    '==== the last it said, all of it'
+    (@($r.Log -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch 'hiddenapi|not done|mediametrics' }) | Select-Object -Last 160 |
+      ForEach-Object { $_.Substring(0, [Math]::Min(260, $_.Length)) }) -join "`n"
+  }
   if (-not $ok -and $log.Count -gt $Lines) {
     $rest = @($log | Select-Object -Skip $Lines)
     if ($rest.Count -gt 100) {
