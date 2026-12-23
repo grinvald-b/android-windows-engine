@@ -26,7 +26,7 @@ $results = $names | ForEach-Object -ThrottleLimit $Together -Parallel {
       '-XX:NativeBridge=libengine_bridge.so', "-Ximage:$image", '-Xmx512m', 'engine.Main', '--verbose') + $words | ForEach-Object { $info.ArgumentList.Add($_) }
     $info.RedirectStandardOutput = $info.RedirectStandardError = $true
     $info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
-    $info.Environment['ANDROID_RUN_LOG'] = '1'
+    $info.Environment['ANDROID_RUN_LOG'] = '1'; $info.Environment['ANDROID_RUN_STUCK'] = '100'  # (then every thread tells where it is)
     $watch = [Diagnostics.Stopwatch]::StartNew()
     $process = [Diagnostics.Process]::Start($info)
     $stdout = $process.StandardOutput.ReadToEndAsync(); $stderr = $process.StandardError.ReadToEndAsync()
