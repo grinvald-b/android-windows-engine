@@ -230,6 +230,7 @@ void SetFdFlags(int fd, int flags);
 std::vector<int> OpenFds();
 int64_t OpenPath(int dir, const std::string& path, int flags, int mode, FileRef* out);
 int64_t StatPath(int dir, const std::string& path, bool follow, Stat* out);
+int64_t StatFile(File* file, Stat* out);  // of an open one
 int64_t ReadLink(int dir, const std::string& path, std::string* out);
 int64_t MakeDir(int dir, const std::string& path);
 int64_t MakeNode(int dir, const std::string& path, uint32_t mode);
