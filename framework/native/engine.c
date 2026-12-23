@@ -283,35 +283,6 @@ HOOK(Long, jlong, inputReceiver, "(Ljava/lang/ref/WeakReference;Landroid/view/In
      (JNIEnv* env, jclass c, jobject receiver, jobject channel), receiver, channel)
 HOOK(Void, void, inputDisposed, "(J)V", (JNIEnv* env, jclass c, jlong r), r)
 
-static const struct { const char* name; void* function; } kFunctions[] = {
-#define F(name) {#name, (void*)name}
-    F(Zero), F(One), F(FullKeyboard), F(First), F(NewId), F(Finalizer), F(layerCreate), F(layerOrder),
-    F(layerPlace), F(layerScale), F(layerMatrix), F(layerAlpha), F(layerFlags), F(layerWindowCrop), F(layerCrop),
-    F(layerColor), F(layerParent), F(queueCreate), F(queueDestroy), F(queueSurface), F(queueUpdate), F(queueIsSame),
-    F(queueWindow), F(startProcess),
-    F(frameReceiver), F(scheduleFrame), F(latestFrame), F(inputReceiver), F(inputDisposed),
-};
-
-// Makes `function` the code of a native method.
-JNIEXPORT void JNICALL Java_engine_Native_replace(JNIEnv* env, jclass c, jclass where, jstring name,
-                                                  jstring signature, jstring function) {
-  const char* n = (*env)->GetStringUTFChars(env, name, 0);
-  const char* s = (*env)->GetStringUTFChars(env, signature, 0);
-  const char* f = (*env)->GetStringUTFChars(env, function, 0);
-  void* code = 0;
-  for (size_t i = 0; i < sizeof(kFunctions) / sizeof(kFunctions[0]); i++) {
-    if (!strcmp(kFunctions[i].name, f)) code = kFunctions[i].function;
-  }
-  JNINativeMethod method = {(char*)n, (char*)s, code};
-  if (!code || (*env)->RegisterNatives(env, where, &method, 1) != 0) LOGE("cannot replace %s%s", n, s);
-  (*env)->ReleaseStringUTFChars(env, name, n);
-  (*env)->ReleaseStringUTFChars(env, signature, s);
-  (*env)->ReleaseStringUTFChars(env, function, f);
-}
-
-// ---------------------------------------------------------------- services for native code
-// engine.NativeServices takes the place of the service manager.  Android's own
-// C++ code has functions for that; a sp<> is one pointer.
 // ---------------------------------------------------------------- other programs
 // java.lang.UNIXProcess, with vfork: fork would copy the memory, which Windows cannot do.
 static int Pipe(int wanted, int pipe[2]) {
@@ -404,6 +375,35 @@ static jint startProcess(JNIEnv* env, jobject self, jbyteArray program, jbyteArr
   return failed ? -1 : pid;
 }
 
+static const struct { const char* name; void* function; } kFunctions[] = {
+#define F(name) {#name, (void*)name}
+    F(Zero), F(One), F(FullKeyboard), F(First), F(NewId), F(Finalizer), F(layerCreate), F(layerOrder),
+    F(layerPlace), F(layerScale), F(layerMatrix), F(layerAlpha), F(layerFlags), F(layerWindowCrop), F(layerCrop),
+    F(layerColor), F(layerParent), F(queueCreate), F(queueDestroy), F(queueSurface), F(queueUpdate), F(queueIsSame),
+    F(queueWindow), F(startProcess),
+    F(frameReceiver), F(scheduleFrame), F(latestFrame), F(inputReceiver), F(inputDisposed),
+};
+
+// Makes `function` the code of a native method.
+JNIEXPORT void JNICALL Java_engine_Native_replace(JNIEnv* env, jclass c, jclass where, jstring name,
+                                                  jstring signature, jstring function) {
+  const char* n = (*env)->GetStringUTFChars(env, name, 0);
+  const char* s = (*env)->GetStringUTFChars(env, signature, 0);
+  const char* f = (*env)->GetStringUTFChars(env, function, 0);
+  void* code = 0;
+  for (size_t i = 0; i < sizeof(kFunctions) / sizeof(kFunctions[0]); i++) {
+    if (!strcmp(kFunctions[i].name, f)) code = kFunctions[i].function;
+  }
+  JNINativeMethod method = {(char*)n, (char*)s, code};
+  if (!code || (*env)->RegisterNatives(env, where, &method, 1) != 0) LOGE("cannot replace %s%s", n, s);
+  (*env)->ReleaseStringUTFChars(env, name, n);
+  (*env)->ReleaseStringUTFChars(env, signature, s);
+  (*env)->ReleaseStringUTFChars(env, function, f);
+}
+
+// ---------------------------------------------------------------- services for native code
+// engine.NativeServices takes the place of the service manager.  Android's own
+// C++ code has functions for that; a sp<> is one pointer.
 // The native side of a Java service, for ever.  It must know its JavaVM, which it asks for a JNIEnv:
 // the answer is then good for every thread, also for those that only native code uses.
 static void Keep(JNIEnv* env, jobject binder, void** native) {

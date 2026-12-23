@@ -1239,8 +1239,8 @@ class Netlink : public SocketFile {
         }
         for (const Network::One& a : n.addresses) {
           std::string body = {static_cast<char>(a.family), static_cast<char>(a.prefix), static_cast<char>(0x80), 0};
-          const bool near = a.family == kInet6 && static_cast<uint8_t>(a.bytes[0]) == 0xFE;
-          body[3] = static_cast<char>(n.loopback ? 254 : near ? 253 : 0);
+          const bool local = a.family == kInet6 && static_cast<uint8_t>(a.bytes[0]) == 0xFE;
+          body[3] = static_cast<char>(n.loopback ? 254 : local ? 253 : 0);
           body.append(reinterpret_cast<const char*>(&n.index), 4);
           Attribute(&body, 1, a.bytes);
           if (a.family == kInet) {
