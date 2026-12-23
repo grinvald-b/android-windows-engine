@@ -5,7 +5,8 @@
 # its pictures as base64 (for a log).  Lines are as in more_apps.txt; "known=<pattern>"
 # is an end that is not the engine's fault, or a gap that the README tells about.
 #   more.ps1 <android-run.exe> <Android folder> <list> <folder with APKs> <where to put pictures> [-Part 2/4] [-Limit s]
-# differ=1,2: pictures 1 and 2 must be different ones (a page was turned); same=2,4: these not.
+# differ=1,2: pictures 1 and 2 must be different ones (a page was turned); changes=1,2: at least a
+# little (a line was drawn); same=2,4: these not.
 # -Twice: each app is opened a second time, with what it kept from the first.
 # again=--pick=/data/sent/a.pdf: an option for that second time (here, what is chosen when it asks for a file).
 #   Without "--" it is a step before its picture (again=wait=45000).
@@ -28,8 +29,8 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $known = @($steps | Where-Object { $_ -like 'known=*' }) -replace '^known='
   $later = @(@($steps) -like 'again=*' -replace '^again=')
   $first = @($later | Where-Object { $_ -notlike '--*' }); $later = @($later | Where-Object { $_ -like '--*' })
-  $pairs = @(@($steps) -match '^(differ|same)=')
-  $steps = @($steps | Where-Object { $_ -notmatch '^(known|differ|same|again)=' })
+  $pairs = @(@($steps) -match '^(differ|changes|same)=')
+  $steps = @($steps | Where-Object { $_ -notmatch '^(known|differ|changes|same|again)=' })
   $Root = $using:Root; $word = "/data/apps/$app.apk"
   if ($app -like 'engine.*' -or $app -like '*:*') {  # (installed before; what comes after ":" is only for the names of the pictures)
     $word = $app -replace ':.*'; $app = $app -replace ':', '-'
@@ -105,7 +106,8 @@ foreach ($r in $results | Sort-Object App) {
   if (-not $v.Missing) { foreach ($pair in $r.Pairs) {
     $what, $one, $two = $pair -split '[=,]'; $far = [Pictures]::Far($files[$one - 1], $files[$two - 1], $null)
     $v.Wrong += "pictures $one and $two differ in $('{0:n1}' -f $far)%"
-    if (($far -gt 10) -ne ($what -eq 'differ')) { $v.Ok = $false; $v.Wrong += 'WHICH IS WRONG' }
+    $so = switch ($what) { 'differ' { $far -gt 10 } 'changes' { $far -gt 0.1 } 'same' { $far -le 10 } }
+    if (-not $so) { $v.Ok = $false; $v.Wrong += 'WHICH IS WRONG' }
   } }
   $ok = $v.Ok; $known = $v.Known
   if (-not $ok -and -not $known) { $bad++ }

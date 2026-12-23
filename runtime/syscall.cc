@@ -536,16 +536,7 @@ int64_t Dispatch(Thread* t) {
     case 130: {  // rt_sigsuspend
       uint64_t set;
       if (!ReadGuest(a, &set)) return -kEFAULT;
-      const uint64_t before = t->signal_mask;
-      t->signal_mask = set;
-      while (!(t->pending & ~t->signal_mask)) {
-        Waits waits;
-        WaitForSingleObject(t->event, INFINITE);
-      }
-      t->r.rax = -kEINTR;
-      DeliverPending(t);
-      t->signal_mask |= before;
-      return t->r.rax;
+      return SigSuspend(t, set);
     }
     case 131: {
       const uint64_t old[3] = {t->alt_stack, static_cast<uint64_t>(t->alt_flags), t->alt_size};

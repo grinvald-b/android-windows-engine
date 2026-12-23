@@ -171,6 +171,9 @@ void Deliver(Thread* t, int signal, const uint8_t* info, uint64_t trap, uint64_t
     t->fault_address = address;
   }
 
+  const uint64_t after = t->suspended ? t->mask_after : t->signal_mask;
+  t->suspended = false;
+
   uint64_t sp = t->r.rsp - 128;  // below the red zone
   const bool on_alt = sp >= t->alt_stack && sp < t->alt_stack + t->alt_size;
   if ((a.flags & kSaOnStack) && t->alt_flags == 0 && !on_alt) sp = t->alt_stack + t->alt_size;
@@ -188,8 +191,8 @@ void Deliver(Thread* t, int signal, const uint8_t* info, uint64_t trap, uint64_t
   const Regs& r = t->r;
   m = {r.r8, r.r9, r.r10, r.r11, r.r12, r.r13, r.r14, r.r15, r.rdi, r.rsi, r.rbp, r.rbx,
        r.rdx, r.rax, r.rcx, r.rsp, r.rip, r.flags, 0x33, 0, 0, 0x2B, error, trap,
-       t->signal_mask, address, fp, {}};
-  f.context.mask = t->signal_mask;
+       after, address, fp, {}};
+  f.context.mask = after;
   memcpy(f.info, info, 128);
   memcpy(reinterpret_cast<void*>(frame_at), &f, sizeof f);
   t->signal_mask |= a.mask;
@@ -473,6 +476,35 @@ int64_t SigReturn(Thread* t) {
   t->fault = 0;  // the program has dealt with it
   t->full = 1;
   return m.rax;
+}
+
+// A signal that is blocked stays there: the program may ask for it, or change what it does.
+bool Ignores(const Thread* t, int signal) {
+  if (t->signal_mask & Bit(signal)) return false;
+  Lock lock(&g_lock);
+  const uint64_t handler = g_actions[signal].handler;
+  return handler == 1 || (handler == 0 && IgnoredByDefault(signal));
+}
+
+// Waits with another mask until a handler runs.  That one returns to the mask from before.
+int64_t SigSuspend(Thread* t, uint64_t mask) {
+  t->mask_after = t->signal_mask;
+  t->suspended = true;
+  t->signal_mask = mask & ~(Bit(kSigKill) | Bit(kSigStop));
+  t->r.rax = -kEINTR;
+  while (t->suspended) {
+    const uint64_t pending = __atomic_load_n(&t->pending, __ATOMIC_SEQ_CST);
+    if (t->child && (pending & Bit(kSigKill))) {  // the child that it plays ends (HandleSyscall)
+      t->suspended = false;
+      t->signal_mask = t->mask_after;
+    } else if (pending & ~t->signal_mask) {
+      DeliverPending(t);
+    } else {
+      Waits waits;
+      WaitForSingleObject(t->event, INFINITE);
+    }
+  }
+  return t->r.rax;
 }
 
 int64_t SendSignal(Thread* t, int signal, const void* info) {

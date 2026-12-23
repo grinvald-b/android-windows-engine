@@ -9,10 +9,25 @@ param([string]$Exe, [string]$Root)
 $ErrorActionPreference = 'Stop'
 $Exe = Resolve-Path $Exe; $Root = Resolve-Path $Root
 $boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim()
+$failed = 0
 function Get-Pages([string[]]$Pages) {
-  $lines = & $Exe $Root /apex/com.android.art/bin/dalvikvm64 "-Xbootclasspath:$boot" "-Xbootclasspath-locations:$boot" `
-    -Xusejit:false -Ximage:/none -cp /data/check.jar Network @Pages
+  $info = [Diagnostics.ProcessStartInfo]::new($Exe)
+  @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false',
+    '-Ximage:/none', '-cp', '/data/check.jar', 'Network') + $Pages | ForEach-Object { $info.ArgumentList.Add($_) }
+  $info.RedirectStandardOutput = $info.RedirectStandardError = $true
+  $info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
+  $info.Environment['ANDROID_RUN_STUCK'] = '30'  # where its threads are, if it takes so long
+  $p = [Diagnostics.Process]::Start($info)
+  $out = $p.StandardOutput.ReadToEndAsync(); $err = $p.StandardError.ReadToEndAsync()
+  $ended = $p.WaitForExit(40000 + 15000 * $Pages.Count)
+  if (-not $ended) { $p.Kill($true) }
+  $lines = $out.Result -split "`r?`n"
   $lines | Out-Host
+  if (-not $ended -or $p.ExitCode -ne 0) {
+    $script:failed++
+    "FAIL: ended $ended, exit code $($p.ExitCode)" | Out-Host
+    $text = $err.Result; $text.Substring(0, [Math]::Min(9000, $text.Length)) | Out-Host
+  }
   @($lines | Where-Object { $_ -match '^PAGE .* 200 true$' }).Count
 }
 $key = @{ CertStoreLocation = 'Cert:\LocalMachine\My'; NotAfter = (Get-Date).AddDays(2) }
@@ -36,7 +51,6 @@ $server = Start-ThreadJob -ArgumentList $listener, $site {
     $client.Dispose()
   }
 }
-$failed = 0
 '--- a filter that Windows does not trust'
 if ((Get-Pages "https://filter.test:$port/") -ne 0) { $failed++; 'FAIL: the page was trusted' } else { 'PASS' }
 $file = New-TemporaryFile

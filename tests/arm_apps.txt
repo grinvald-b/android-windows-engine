@@ -8,10 +8,10 @@ com.kunzisoft.keepass.libre shot explore=25
 im.vector.app shot explore=25
 com.aurora.store shot explore=25 known=open.again.com.aurora.store
 org.thunderdog.challegram shot explore=25
-org.koreader.launcher.fdroid shot explore=25
+org.koreader.launcher.fdroid shot wait=45000 shot explore=25 again=wait=45000
 org.linphone shot explore=25
 net.gcompris.full shot explore=25
-org.tuxpaint shot wait=45000 shot swipe=140,310,260,380 wait=3000 shot differ=2,3 explore=15 again=wait=45000
+org.tuxpaint shot wait=45000 shot swipe=140,310,260,380 wait=3000 shot changes=2,3 explore=15 again=wait=45000
 chat.simplex.app shot explore=25
 io.ente.photos.fdroid shot explore=25
 dev.jdtech.jellyfin shot explore=25
