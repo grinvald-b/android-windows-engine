@@ -195,11 +195,11 @@ public final class ChecksActivity extends Activity {
         check(only, "vibration", this::vibration);
         check(only, "process", this::process);
         check(only, "crash report", this::exitReason);
+        check(only, "sound", this::sound);
+        check(only, "tone", this::tone);
         check(only, "graphics", this::graphics);
         check(only, "texture view", this::texture);
         check(only, "web page", this::webPage);
-        check(only, "sound", this::sound);
-        check(only, "tone", this::tone);
         check(only, "codecs", this::codecs);
     }
 

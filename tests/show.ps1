@@ -18,6 +18,8 @@ $info.RedirectStandardOutput = $info.RedirectStandardError = $true
 $info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
 $info.Environment['ANDROID_RUN_LOG'] = '1'
 $info.Environment['ANDROID_RUN_TIMEZONE'] = 'Asia/Jerusalem'
+New-Item -ItemType Directory -Force "$Root/data/system" | Out-Null
+$heard = "$Root/data/system/sound.raw"; [IO.File]::WriteAllBytes($heard, [byte[]]::new(0))
 $process = [Diagnostics.Process]::Start($info)
 $stdout = $process.StandardOutput.ReadToEndAsync(); $stderr = $process.StandardError.ReadToEndAsync()
 $ended = $process.WaitForExit($Limit * 1000)
@@ -28,6 +30,8 @@ $said
 '==== log'
 ($stderr.Result -split "`n" | Where-Object { $_ -and $_ -notmatch '^[VD]/|hiddenapi|setting boot class path|not done|RippleDrawable|Aconfig|PackageParser: Unknown|FeatureFlagsImplExport|OverlayConfig' } |
   ForEach-Object { if ($_.Length -gt 260) { $_.Substring(0, 260) } else { $_ } } | Select-Object -First 260) -join "`n"
+if ((Get-Item $heard).Length) { python "$PSScriptRoot/hear.py" $heard }
+Remove-Item $heard
 foreach ($file in Get-ChildItem "$Root/data/shown/$name-*.png") {
   Copy-Item $file $Out
   "PNG pictures/$($file.Name) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($file))

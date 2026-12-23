@@ -62,7 +62,8 @@ final class Hooks {
                 "nativeInit", "frameReceiver", "nativeScheduleVsync", "scheduleFrame",
                 "nativeGetLatestVsyncEventData", "latestFrame"));
         Native.replaceAll(android.view.InputEventReceiver.class, Map.of(
-                "nativeInit", "inputReceiver", "nativeDispose", "inputDisposed"));
+                "nativeInit", "inputReceiver", "nativeDispose", "inputDisposed",
+                "nativeGetFrameMetricsObserver", "frameObserver"));
         Native.replaceAll(InputChannel.class, Map.of("nativeIsValid", "One", "nativeDup", "NewId"));
         // A computer has no sensors that a phone's app would want.
         Native.replaceAll(android.hardware.SystemSensorManager.class, Map.of("nativeCreate", "NewId"));
@@ -106,6 +107,17 @@ final class Hooks {
 
     static synchronized void inputDisposed(long id) {
         sReceivers.remove(id);
+    }
+
+    private static android.graphics.HardwareRendererObserver sObserver;
+
+    /** The renderer wants to tell each window when its pictures were seen.  Nobody asks, and nothing is told. */
+    static synchronized long frameObserver(long id) {
+        if (sObserver == null) {
+            sObserver = new android.graphics.HardwareRendererObserver(dropped -> {}, new long[32], sMain, true);
+        }
+        return (long) Native.call(Native.method(android.graphics.HardwareRendererObserver.class, "getNativeInstance"),
+                sObserver);
     }
 
     private Hooks() {}

@@ -297,6 +297,7 @@ HOOK(Object, jobject, latestFrame, "(J)Ljava/lang/Object;", (JNIEnv* env, jclass
 HOOK(Long, jlong, inputReceiver, "(Ljava/lang/ref/WeakReference;Landroid/view/InputChannel;)J",
      (JNIEnv* env, jclass c, jobject receiver, jobject channel), receiver, channel)
 HOOK(Void, void, inputDisposed, "(J)V", (JNIEnv* env, jclass c, jlong r), r)
+HOOK(Long, jlong, frameObserver, "(J)J", (JNIEnv* env, jclass c, jlong r), r)
 
 // ---------------------------------------------------------------- other programs
 // java.lang.UNIXProcess, with vfork: fork would copy the memory, which Windows cannot do.
@@ -396,7 +397,7 @@ static const struct { const char* name; void* function; } kFunctions[] = {
     F(layerPlace), F(layerScale), F(layerMatrix), F(layerAlpha), F(layerFlags), F(layerWindowCrop), F(layerCrop),
     F(layerColor), F(layerParent), F(queueCreate), F(queueDestroy), F(queueSurface), F(queueUpdate), F(queueIsSame), F(queueChanges),
     F(queueWindow), F(startProcess),
-    F(frameReceiver), F(scheduleFrame), F(latestFrame), F(inputReceiver), F(inputDisposed),
+    F(frameReceiver), F(scheduleFrame), F(latestFrame), F(inputReceiver), F(inputDisposed), F(frameObserver),
 };
 
 // Makes `function` the code of a native method.
