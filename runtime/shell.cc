@@ -9,10 +9,14 @@
 //   running <package>        ENOENT if the app is not open
 //   web <address>             a page, a mail address or a page of the settings of Windows
 // framework/java/engine/Shell.java is the other side.
+//
+// /dev/engine/clipboard: reading gives the text that Windows holds.  One write is a
+// new text, after a letter: "t", or "s" for a secret.
 #include "engine.h"
 
 #include <shellapi.h>
 
+#include <algorithm>
 #include <deque>
 
 namespace {
@@ -203,7 +207,102 @@ class Shell : public File {
   }
 };
 
+// Another program may have the clipboard open for a moment.
+bool OpenIt(HWND owner) {
+  for (int i = 0; i < 20; i++) {
+    if (OpenClipboard(owner)) return true;
+    Sleep(10);
+  }
+  return false;
+}
+
+HGLOBAL Copy(const void* data, size_t size) {
+  HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, size);
+  if (memory) {
+    memcpy(GlobalLock(memory), data, size);
+    GlobalUnlock(memory);
+  }
+  return memory;
+}
+
+class Clipboard : public File {
+ public:
+  int64_t Read(void* data, uint64_t size, int64_t) override {
+    if (at_ == 0) {
+      text_.clear();
+      if (!IsClipboardFormatAvailable(CF_UNICODETEXT)) return 0;
+      if (!OpenIt(nullptr)) return -11;  // EAGAIN
+      if (HANDLE memory = GetClipboardData(CF_UNICODETEXT)) {
+        if (const wchar_t* wide = static_cast<const wchar_t*>(GlobalLock(memory))) {
+          std::wstring lines(wide, wcsnlen(wide, GlobalSize(memory) / 2));
+          GlobalUnlock(memory);
+          std::wstring plain;
+          for (size_t i = 0; i < lines.size(); i++) {
+            if (lines[i] != L'\r' || i + 1 == lines.size() || lines[i + 1] != L'\n') plain += lines[i];
+          }
+          const int n = WideCharToMultiByte(CP_UTF8, 0, plain.data(), static_cast<int>(plain.size()), nullptr, 0,
+                                            nullptr, nullptr);
+          text_.resize(n);
+          WideCharToMultiByte(CP_UTF8, 0, plain.data(), static_cast<int>(plain.size()), text_.data(), n, nullptr,
+                              nullptr);
+        }
+      }
+      CloseClipboard();
+    }
+    const size_t n = std::min<size_t>(size, text_.size() - at_);
+    memcpy(data, text_.data() + at_, n);
+    at_ += n;
+    return n;
+  }
+
+  int64_t Write(const void* data, uint64_t size, int64_t) override {
+    if (size == 0 || size > (64 << 20)) return -kEINVAL;
+    HWND owner;
+    {
+      Lock lock(&g_lock);
+      owner = g_window;
+    }
+    if (!owner) return -6;  // ENXIO: without a window nothing can be copied
+    const std::wstring plain = Wide(std::string(static_cast<const char*>(data) + 1, size - 1));
+    std::wstring lines;
+    for (size_t i = 0; i < plain.size(); i++) {
+      if (plain[i] == L'\n' && (i == 0 || plain[i - 1] != L'\r')) lines += L'\r';
+      lines += plain[i];
+    }
+    if (!OpenIt(owner)) return -11;
+    EmptyClipboard();
+    HGLOBAL text = lines.empty() ? nullptr : Copy(lines.c_str(), 2 * (lines.size() + 1));
+    if (text && !SetClipboardData(CF_UNICODETEXT, text)) GlobalFree(text);
+    if (*static_cast<const char*>(data) == 's') {
+      const DWORD none = 0;
+      for (const wchar_t* name : {L"ExcludeClipboardContentFromMonitorProcessing", L"CanIncludeInClipboardHistory",
+                                  L"CanUploadToCloudClipboard"}) {
+        HGLOBAL no = Copy(&none, sizeof none);
+        if (no && !SetClipboardData(RegisterClipboardFormatW(name), no)) GlobalFree(no);
+      }
+    }
+    CloseClipboard();
+    return size;
+  }
+
+  int64_t GetStat(Stat* out) override {
+    *out = {};
+    out->ino = 4;
+    out->nlink = 1;
+    out->mode = 0020666;
+    out->rdev = 0x0A00 | 202;
+    out->blksize = 4096;
+    return 0;
+  }
+
+ private:
+  std::string text_;
+  size_t at_ = 0;
+};
+
 }  // namespace
+
+FileRef NewClipboard() { return std::make_shared<Clipboard>(); }
 
 // What the person allows desktop programs in the settings of Windows.
 std::string WindowsAllows() {

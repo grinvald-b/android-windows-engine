@@ -233,7 +233,10 @@ void WaitForFileChange(uint32_t seen, uint64_t deadline);
 int64_t StatSpecial(uint32_t mode, Stat* out);  // of something that is not a file of Windows
 FileRef NewBinder();  // binder.cc
 FileRef NewWindow();  // window.cc
-FileRef NewShell();   // shell.cc
+FileRef NewShell();
+FileRef NewClipboard();
+FileRef NewGl();       // gl.cc: null if there is none
+bool HasGl();   // shell.cc
 std::string WindowsAllows();                       // lines such as "camera=1"
 void ShellWindow(HWND window);                    // the window of this process
 bool ShellAsked(const COPYDATASTRUCT* data);     // another process sent an intent

@@ -12,6 +12,26 @@ import java.util.Map;
 final class Native {
     static native int start();
 
+    private static native void serviceManager(Object binder);
+
+    /** What native code asks for services, as Java code asks Services. */
+    static void setServiceManager(android.os.IBinder binder) {
+        serviceManager(binder);
+    }
+
+    /** Changes a method of a few instructions.  False: it is not as expected. */
+    private static native boolean patch(long method, short[] before, short[] after);
+
+    static void patch(Method method, short[] before, short[] after) {
+        try {
+            Field pointer = java.lang.reflect.Executable.class.getDeclaredField("artMethod");
+            pointer.setAccessible(true);
+            if (!patch(pointer.getLong(method), before, after)) System.err.println("engine: another " + method);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     static native void replace(Class<?> where, String name, String signature, String function);
 
     /** Gives every native method of a class new code: by name, or else "Zero". */

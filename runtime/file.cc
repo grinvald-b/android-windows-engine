@@ -748,6 +748,8 @@ FileRef OpenDevice(const std::string& path) {
   if (path == "/dev/binder") return NewBinder();
   if (path == "/dev/engine/window") return NewWindow();
   if (path == "/dev/engine/shell") return NewShell();
+  if (path == "/dev/engine/clipboard") return NewClipboard();
+  if (path == "/dev/engine/gl") return NewGl();
   if (path == "/dev/urandom" || path == "/dev/random") {
     return std::make_shared<Device>(Device::kRandom);
   }

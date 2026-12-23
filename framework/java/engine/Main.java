@@ -67,6 +67,7 @@ public final class Main {
         if (window) Desktop.open();
         Hooks.install();
         Services.install();
+        Native.setServiceManager(new NativeServices());
         android.app.ActivityThread.initializeMainlineModules();
         becomeApp();
         Installer installer = new Installer();
@@ -85,8 +86,10 @@ public final class Main {
         Services.add("android.app.IActivityManager", new Workers(packages));
         Services.add("android.app.IActivityManager", new Broadcasts(packages));
         Services.add("android.app.IActivityManager", new Process(packages));
+        Services.add("android.app.IActivityManager", new Process.Facts());
         Services.add("android.app.job.IJobScheduler", new Jobs(packages));
         Services.add("android.app.IActivityTaskManager", activities);
+        Services.add("android.app.IActivityTaskManager", new Process.Facts());
         Services.add("android.app.IUiModeManager", new Look());
         Services.add("android.app.IAlarmManager", new Broadcasts.Alarms());
         Services.add("android.app.INotificationManager", new Notices());
@@ -98,6 +101,8 @@ public final class Main {
         Services.add("android.system.keystore2.IKeystoreService", new Keys(own));
         Services.add("android.os.IThermalService", new Device.Thermal());
         Services.add("android.os.IPowerManager", new Device.Power());
+        Services.add("android.net.INetworkStatsService", new Device.Traffic());
+        Services.add("android.content.IClipboard", new Clipboard());
         Services.add("android.hardware.input.IInputManager", new Inputs());
         Services.add("android.os.IUserManager", new Users());
         Services.add("android.view.IWindowManager", new Windows.Manager());

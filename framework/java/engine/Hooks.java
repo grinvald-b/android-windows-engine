@@ -30,6 +30,9 @@ final class Hooks {
         Native.replaceSome(android.os.Process.class, Map.of("setArgV0Native", "Zero"));
         // Pictures in the memory of a graphics card, which a phone's driver makes.
         Native.replaceSome(android.graphics.HardwareRenderer.class, Map.of("preInitBufferAllocator", "Zero"));
+        // A web page is drawn in the process of the app: "return true" becomes "return false".
+        Native.patch(Native.method(android.webkit.WebViewDelegate.class, "isMultiProcessEnabled"),
+                new short[] {0x1012, 0x000F}, new short[] {0x0012, 0x000F});
         // The way that Inputs reads the map loses its type, and then text fields take nothing.
         Native.replaceSome(android.view.KeyCharacterMap.class, Map.of("nativeGetKeyboardType", "FullKeyboard"));
         Native.replaceAll(android.view.SurfaceControl.class, Map.of(

@@ -4,6 +4,7 @@
 #
 # Runs real apps on Linux and keeps their pictures as <app>-1.png and so on.
 #   apps_on_linux.sh <root> <folder with APKs> <where to put pictures> [part]
+# TRACED: an app whose failing system calls are listed.
 # part: "2/8" takes the second eighth of the apps.  APPS: another list than apps.txt.
 root=$1; apks=$2; out=$3; part=${4:-1/1}
 sudo mkdir -p "$root/data/apps" "$root/dev/binderfs"; sudo chmod 777 "$root/data" "$root/data/apps"; mkdir -p "$out"
@@ -27,13 +28,15 @@ sed -n "${part/\//\~}p" "${APPS:-$(dirname "$0")/apps.txt}" | while read -r app 
   done
   sudo rm -f "$root/dev/socket/logdw"
   sudo python3 "$(dirname "$0")/../tools/logd.py" "$root/dev/socket/logdw" > log.txt 2>&1 & sleep 0.7
-  code=0
+  code=0; unset TRACE
+  [ "$app" != "${TRACED:-}" ] || export TRACE=trace.txt TRACE_HOW=-Z  # only calls that fail
   LIMIT_SIGNAL=SEGV LIMIT=${LIMIT:-20} bash "$(dirname "$0")/../tools/run_on_linux.sh" "$root" \
     /apex/com.android.art/bin/dalvikvm64 "-Xbootclasspath:$boot" "-Xbootclasspath-locations:$boot" \
     -Xusejit:false -Ximage:/none -Xmx512m engine.Main --verbose "$word" "${list[@]}" quit \
     > out.txt 2>&1 < /dev/null || code=$?
   echo "######## $app: exit $code"
   grep -v '^$\|not done' out.txt | cut -c1-300 | head -${LINES_SHOWN:-45}
+  [ -z "${TRACE:-}" ] || { echo "==== calls that Linux does not know"; sudo grep ENOSYS trace.txt | cut -c1-200 | sort | uniq -c | head -20; }
   echo "==== not done"; grep -o 'not done: .*' out.txt | cut -c11- | sort -u | tr '\n' ' '
   echo; echo "==== log"
   grep '^[EFW]' log.txt | grep -v 'runtime.cc:\|hiddenapi: \|setting boot class path\|RippleDrawable\|GraphicsEnv\|/none\|cutils-trace\|Core settings\|OverlayConfig\|oat file name\|Aconfig\|PackageParser: Unknown\|FeatureFlagsImplExport\|registerForNotif\|ServiceSingleton\|OnBackInvokedCallback is' | cut -c1-260 | uniq | head -${LINES_SHOWN:-45}

@@ -1,0 +1,35 @@
+# Copyright 2026 The android-windows-engine authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Runs one app without a window and shows what it said, and its pictures as
+# base64 (for a log).
+#   show.ps1 <android-run.exe> <Android folder> <where to put pictures> <seconds> <app> [steps]
+param([string]$Exe, [string]$Root, [string]$Out, [int]$Limit, [Parameter(ValueFromRemainingArguments)][string[]]$Words)
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+$Exe = Resolve-Path $Exe; $Root = Resolve-Path $Root
+New-Item -ItemType Directory -Force $Out, "$Root/data/shown" | Out-Null
+$boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
+$name = ($Words[0] -split '/')[-1] -replace '\.apk$'; $n = 0
+$Words = @($Words | ForEach-Object { if ($_ -eq 'shot') { $n++; "shot=/data/shown/$name-$n.png" } else { $_ } }) + 'quit'
+$info = [Diagnostics.ProcessStartInfo]::new($Exe)
+@($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot",
+  '-Xusejit:false', '-Ximage:/none', '-Xmx512m', 'engine.Main', '--verbose') + $Words | ForEach-Object { $info.ArgumentList.Add($_) }
+$info.RedirectStandardOutput = $info.RedirectStandardError = $true
+$info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
+$info.Environment['ANDROID_RUN_LOG'] = '1'
+$info.Environment['ANDROID_RUN_TIMEZONE'] = 'Asia/Jerusalem'
+$process = [Diagnostics.Process]::Start($info)
+$stdout = $process.StandardOutput.ReadToEndAsync(); $stderr = $process.StandardError.ReadToEndAsync()
+$ended = $process.WaitForExit($Limit * 1000)
+if (-not $ended) { $process.Kill(); $process.WaitForExit() }
+"######## ${name}: exit $(if ($ended) { $process.ExitCode } else { 'too long' })"
+$said = $stdout.Result
+$said
+'==== log'
+($stderr.Result -split "`n" | Where-Object { $_ -and $_ -notmatch '^[VD]/|hiddenapi|setting boot class path|not done|RippleDrawable|Aconfig|PackageParser: Unknown|FeatureFlagsImplExport|OverlayConfig' } |
+  ForEach-Object { if ($_.Length -gt 260) { $_.Substring(0, 260) } else { $_ } } | Select-Object -First 260) -join "`n"
+foreach ($file in Get-ChildItem "$Root/data/shown/$name-*.png") {
+  Copy-Item $file $Out
+  "PNG pictures/$($file.Name) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($file))
+}
+if (-not $ended -or $process.ExitCode -ne 0 -or $said -match '(?m)^FAIL ') { exit 1 }

@@ -17,7 +17,7 @@ env:
 jobs:
   exe:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache@v6
@@ -84,10 +84,12 @@ jobs:
         run: |
           bash framework/build.sh root
           bash tests/app/build.sh root/data/hello.apk
-          mkdir -p overlay/system/{framework,lib64} overlay/data
+          mkdir -p overlay/system/{framework,lib64} overlay/data overlay/vendor/lib64/egl
           cp root/system/framework/engine.jar overlay/system/framework/
-          cp root/system/lib64/libengine.so overlay/system/lib64/
+          cp root/system/lib64/{libengine,mapper.engine}.so overlay/system/lib64/
+          cp root/vendor/lib64/egl/libGLES_engine.so overlay/vendor/lib64/egl/
           cp root/data/hello.apk overlay/data/
+          bash tests/app/build.sh overlay/data/checks.apk tests/checks
       - uses: actions/upload-artifact@v7
         with: {name: overlay, path: overlay, retention-days: 1}
       - name: Run
@@ -119,7 +121,7 @@ jobs:
   windows:
     needs: [exe, linux]
     runs-on: windows-2025
-    timeout-minutes: 10
+    timeout-minutes: 14
     env:
       MSYS_NO_PATHCONV: 1
       MSYS2_ARG_CONV_EXCL: '*'
@@ -155,6 +157,10 @@ jobs:
         if: success() || failure()
         shell: pwsh
         run: ./tests/apps.ps1 'תיקייה שלי/android-run.exe' 'תיקייה שלי/root' apps expected/apps pictures/apps
+      - name: What a phone can do
+        if: success() || failure()
+        shell: pwsh
+        run: ./tests/show.ps1 'תיקייה שלי/android-run.exe' 'תיקייה שלי/root' pictures/checks 100 /data/checks.apk wait=60000 shot
       - name: In a window
         if: success() || failure()
         shell: pwsh

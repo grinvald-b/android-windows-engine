@@ -320,6 +320,11 @@ final class Packages {
         return null;
     }
 
+    /** Nobody but the person installed it. */
+    android.content.pm.InstallSourceInfo getInstallSourceInfo(String name, int user) {
+        return new android.content.pm.InstallSourceInfo(null, null, null, null);
+    }
+
     synchronized void setComponentEnabledSetting(ComponentName name, int state, int flags, int user, String caller) {
         mSwitched.put(name.getClassName(), state);
     }

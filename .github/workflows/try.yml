@@ -46,10 +46,11 @@ jobs:
         run: |
           part=${GITHUB_JOB#part}
           if [ "$part" = 0 ]; then
-            cp tests/home.txt mine.txt; mkdir -p apps; export LIMIT=60
+            cp tests/home.txt mine.txt; mkdir -p apps; export LIMIT=60 LINES_SHOWN=160
             bash tests/app/build.sh apps/org.example.checks.apk tests/checks
           elif [ "$part" = 9 ]; then
-            cp tests/official_apps.txt mine.txt; export LIMIT=45
+            cp tests/official_apps.txt mine.txt; export LIMIT=45 TRACED=org.telegram.messenger.web
+            sudo apt-get -qq install -y strace > /dev/null
             [ -d apps ] || python3 tests/fetch_official.py apps
           else
             sed -n "$part~8p" tests/more_apps.txt > mine.txt

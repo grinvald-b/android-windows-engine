@@ -20,13 +20,16 @@ final class Process {
         mPackages = packages;
     }
 
-    ConfigurationInfo getDeviceConfigurationInfo() {
-        ConfigurationInfo info = new ConfigurationInfo();
-        info.reqTouchScreen = Configuration.TOUCHSCREEN_FINGER;
-        info.reqKeyboardType = Configuration.KEYBOARD_QWERTY;
-        info.reqNavigation = Configuration.NAVIGATION_NONAV;
-        info.reqGlEsVersion = 0x30000;
-        return info;
+    /** Asked for at two services. */
+    static final class Facts {
+        ConfigurationInfo getDeviceConfigurationInfo() {
+            ConfigurationInfo info = new ConfigurationInfo();
+            info.reqTouchScreen = Configuration.TOUCHSCREEN_FINGER;
+            info.reqKeyboardType = Configuration.KEYBOARD_QWERTY;
+            info.reqNavigation = Configuration.NAVIGATION_NONAV;
+            info.reqGlEsVersion = 0x30000;
+            return info;
+        }
     }
 
     List<ActivityManager.RunningAppProcessInfo> getRunningAppProcesses() {

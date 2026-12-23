@@ -124,13 +124,18 @@ final class Services {
             mBinder = binder;
             mType = type;
             if (work == null) return;
-            for (Object worker : work) {
-                for (Method method : worker.getClass().getDeclaredMethods()) {
-                    if (java.lang.reflect.Modifier.isStatic(method.getModifiers())) continue;
-                    method.setAccessible(true);
-                    mMethods.put(method.getName() + '/' + method.getParameterCount(), method);
-                    mWorkers.put(method, worker);
-                }
+            for (Object worker : work) add(worker, worker.getClass());
+        }
+
+        /** The methods of a class, over those of the class that it extends. */
+        private void add(Object worker, Class<?> type) {
+            if (type == Object.class) return;
+            add(worker, type.getSuperclass());
+            for (Method method : type.getDeclaredMethods()) {
+                if (java.lang.reflect.Modifier.isStatic(method.getModifiers()) || method.isBridge()) continue;
+                method.setAccessible(true);
+                mMethods.put(method.getName() + '/' + method.getParameterCount(), method);
+                mWorkers.put(method, worker);
             }
         }
 

@@ -146,6 +146,12 @@ LONG CALLBACK OnException(EXCEPTION_POINTERS* e) {
   Thread* t = CurrentThread();
   const EXCEPTION_RECORD* x = e->ExceptionRecord;
   CONTEXT* c = e->ContextRecord;
+  if (t == nullptr && x->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
+    // A thread of the graphics driver may be the first to use memory of the program.
+    const uint64_t kind = x->ExceptionInformation[0];
+    const uint64_t address = x->ExceptionInformation[1];
+    if (kind < 2 && IsGuest(address) && HandleFault(address, kind ? kProtWrite : kProtRead)) return EXCEPTION_CONTINUE_EXECUTION;
+  }
   if (t == nullptr || (x->ExceptionCode >> 30) != 3) {
     if (t == nullptr || x->ExceptionCode != EXCEPTION_BREAKPOINT) return EXCEPTION_CONTINUE_SEARCH;
   }
@@ -198,7 +204,13 @@ LONG CALLBACK OnException(EXCEPTION_POINTERS* e) {
       return EXCEPTION_CONTINUE_SEARCH;
   }
   if (!IsGuest(c->Rip) && !(signal == kSigSegv && address == c->Rip)) {
-    HMODULE self = GetModuleHandleW(nullptr);
+    HMODULE self = GetModuleHandleW(nullptr), there = nullptr;
+    // Libraries of Windows may expect a fault, and handle it.
+    if (HasGl() && GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                      reinterpret_cast<const wchar_t*>(c->Rip), &there) && there != self) {
+      if (g_verbose) Log("error %lx in a library of Windows at %llx, address %llx", x->ExceptionCode, c->Rip, address);
+      return EXCEPTION_CONTINUE_SEARCH;
+    }
     Log("error %lx in the engine at exe+%llx, address %llx, registers rcx %llx rdx %llx rsp %llx",
         x->ExceptionCode, c->Rip - reinterpret_cast<uint64_t>(self), address, c->Rcx, c->Rdx, c->Rsp);
     FromContext(c, t);

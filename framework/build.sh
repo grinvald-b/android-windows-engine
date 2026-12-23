@@ -17,6 +17,10 @@ javac -nowarn -Xlint:none -Xmaxerrs 200 -encoding UTF-8 --release 17 -classpath 
 sudo rm -f "$root/system/framework/engine.jar"
 (cd "$tmp" && zip -q "$root/system/framework/engine.jar" classes.dex)
 ndk=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}
-"$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android35-clang" -O2 -Wall -shared -fPIC \
-  -o "$root/system/lib64/libengine.so" "$here/native/engine.c" -llog -ldl
+clang=("$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android35-clang" -O2 -Wall -shared -fPIC -fvisibility=hidden)
+"${clang[@]}" -o "$root/system/lib64/libengine.so" "$here/native/engine.c" -llog -ldl
+"${clang[@]}" -fvisibility=default -o "$root/system/lib64/mapper.engine.so" "$here/native/mapper.c" -llog
+sudo mkdir -p "$root/vendor/lib64/egl"; sudo chmod 777 "$root/vendor/lib64/egl"
+python3 "$here/../tools/make_gl.py" "$ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include" > "$tmp/gl_all.h"
+"${clang[@]}" -I "$tmp" -I "$here/native" -o "$root/vendor/lib64/egl/libGLES_engine.so" "$here/native/gl.c" -llog -ldl -lm
 rm -rf "$tmp"

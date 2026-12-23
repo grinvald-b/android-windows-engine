@@ -18,7 +18,7 @@
 
 namespace {
 
-enum { kSize = 1, kTouch, kWheel, kKey, kText, kClose, kFocus, kOpen };  // Event::kind
+enum { kSize = 1, kTouch, kWheel, kKey, kText, kClose, kFocus, kOpen, kCopied };  // Event::kind
 enum { kPicture = 1, kTitle, kIcon, kMinimize };                  // Message::kind
 enum { kDown, kUp, kMove, kCancel };                              // MotionEvent.ACTION_*
 
@@ -438,6 +438,7 @@ class Window : public File {
       case WM_COPYDATA:  // the app is opened again, from another process
         if (ShellAsked(reinterpret_cast<const COPYDATASTRUCT*>(l))) Tell(kOpen);
         return TRUE;
+      case WM_CLIPBOARDUPDATE: Tell(kCopied); return 0;
       case WM_QUERYENDSESSION: Tell(kClose); return TRUE;
 
       case kNewTitle: {
@@ -480,6 +481,7 @@ class Window : public File {
       Die("no window: error %lu", GetLastError());
     }
     ShellWindow(self->window_);
+    AddClipboardFormatListener(self->window_);
     self->FirstPlace();
     ShowWindow(self->window_, SW_SHOW);
     SetForegroundWindow(self->window_);

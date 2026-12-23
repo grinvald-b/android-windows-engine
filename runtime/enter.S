@@ -85,6 +85,31 @@ RestoreGuest:                           // %rbx is the Thread
         movq    48(%rcx), %rcx
         jmpq    *%gs:0x1480+8*63
 
+// Calls a function of Windows, whose address is in %r11, from Android code that
+// already used the calling convention of Windows.  The function gets the
+// Windows stack of the thread, with up to 12 parameters from the other one.
+        .globl  HostGate
+        .p2align 4
+HostGate:
+        pushq   %rbp
+        movq    %rsp, %rbp
+        movq    %gs:0x1480+8*60, %r10
+        movq    8(%r10), %rsp
+        subq    $0x80, %rsp
+        .set    i, 0
+        .rept   12
+        movq    0x30+8*i(%rbp), %rax
+        movq    %rax, 0x20+8*i(%rsp)
+        .set    i, i+1
+        .endr
+        callq   *%r11
+        movq    %gs:0x1480+8*60, %r10
+        movq    16(%r10), %r10
+        wrfsbase %r10                   // cleared if Windows did something else in between
+        movq    %rbp, %rsp
+        popq    %rbp
+        retq
+
 // void EnterGuest(Thread*): starts Android code, and never returns.
         .p2align 4
 EnterGuest:

@@ -8,7 +8,9 @@
 #include <dlfcn.h>
 #include <jni.h>
 #include <stdatomic.h>
+#include <stdint.h>
 #include <string.h>
+#include <sys/mman.h>
 
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "engine", __VA_ARGS__)
 
@@ -81,6 +83,46 @@ JNIEXPORT void JNICALL Java_engine_Native_replace(JNIEnv* env, jclass c, jclass 
   (*env)->ReleaseStringUTFChars(env, name, n);
   (*env)->ReleaseStringUTFChars(env, signature, s);
   (*env)->ReleaseStringUTFChars(env, function, f);
+}
+
+// ---------------------------------------------------------------- services for native code
+// engine.NativeServices takes the place of the service manager.  Android's own
+// C++ code has functions for that; a sp<> is one pointer.
+JNIEXPORT void JNICALL Java_engine_Native_serviceManager(JNIEnv* env, jclass c, jobject binder) {
+  void (*toNative)(void**, JNIEnv*, jobject) =
+      dlsym(RTLD_DEFAULT, "_ZN7android20ibinderForJavaObjectEP7_JNIEnvP8_jobject");
+  void* library = dlopen("libbinder.so", RTLD_NOW);
+  void (*asInterface)(void**, void* const*) =
+      dlsym(library, "_ZN7android2os15IServiceManager11asInterfaceERKNS_2spINS_7IBinderEEE");
+  void (*wrap)(void**, void* const*) =
+      dlsym(library, "_ZN7android51getServiceManagerShimFromAidlServiceManagerForTestsERKNS_2spINS_2os15IServiceManagerEEE");
+  void (*set)(void* const*) = dlsym(library, "_ZN7android24setDefaultServiceManagerERKNS_2spINS_15IServiceManagerEEE");
+  if (!toNative) toNative = dlsym(dlopen("libandroid_runtime.so", RTLD_NOW), "_ZN7android20ibinderForJavaObjectEP7_JNIEnvP8_jobject");
+  if (!toNative || !asInterface || !wrap || !set) {
+    LOGE("no native services: %p %p %p %p", toNative, asInterface, wrap, set);
+    return;
+  }
+  void *native = 0, *manager = 0, *all = 0;  // they are kept for ever
+  toNative(&native, env, binder);
+  asInterface(&manager, &native);
+  wrap(&all, &manager);
+  set(&all);
+}
+
+// The code of a method in the interpreter: a header of 16 bytes, then its words.
+JNIEXPORT jboolean JNICALL Java_engine_Native_patch(JNIEnv* env, jclass c, jlong method, jshortArray before,
+                                                    jshortArray after) {
+  uint8_t* code = *(uint8_t**)(method + 16);
+  jshort from[16], to[16];
+  const jsize n = (*env)->GetArrayLength(env, before);
+  if (n > 16 || n != (*env)->GetArrayLength(env, after) || !code || (uintptr_t)code & 1) return JNI_FALSE;
+  (*env)->GetShortArrayRegion(env, before, 0, n, from);
+  (*env)->GetShortArrayRegion(env, after, 0, n, to);
+  if (*(uint32_t*)(code + 12) != (uint32_t)n || memcmp(code + 16, from, 2 * n)) return JNI_FALSE;
+  const uintptr_t page = (uintptr_t)code & ~4095ul;
+  if (mprotect((void*)page, 8192, PROT_READ | PROT_WRITE)) return JNI_FALSE;
+  memcpy(code + 16, to, 2 * n);
+  return JNI_TRUE;
 }
 
 JNIEXPORT jint JNICALL Java_engine_Native_start(JNIEnv* env, jclass c) {
