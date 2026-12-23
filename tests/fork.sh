@@ -1,8 +1,9 @@
 # What shells do with children of their own: each line must come out as on Linux.
-cd /data
+# (Several may run at once: each has a folder of its own.)
+cd /data; mine=fork.$$; mkdir $mine; cd $mine
 x=before
 echo mine > fork.txt; cat fork.txt; ls fork.txt
-(x=inside; cd /system; echo "$x $PWD"; exit 3); echo "$? $x $PWD"
+(x=inside; cd /system; echo "$x $PWD"; exit 3); echo "$? $x ${PWD%.*}"
 y=$(echo one; x=other; echo two); echo "$y $x"
 echo "$(echo "deep $(echo deeper; (echo deepest))")"
 echo 'שלום world' | cat | tr a-z A-Z
@@ -25,3 +26,4 @@ trap 'echo bye' EXIT
 (trap 'echo child' EXIT; echo leaves)
 /system/bin/no-such-program 2> /dev/null; echo $?
 rm fork.txt busy.txt; [ -e fork.txt ] || echo gone
+cd ..; rmdir $mine; [ -e $mine ] || echo "its folder too"
