@@ -146,13 +146,19 @@ final class Downloads {
         }
     }
 
-    /** Whether this is the app, whole, and signed with the one certificate of this SHA-256. */
+    /**
+     * Whether this is the app, whole, and signed with the certificate of this SHA-256, or with a
+     * newer one that this one has signed for: so Android too knows an app that changes its key.
+     */
     private static boolean signed(Context c, File file, String app, String signer) throws IOException {
         // (With the certificates asked for, Android checks every byte of the file against them.)
         PackageInfo info = c.getPackageManager().getPackageArchiveInfo(file.getPath(), PackageManager.GET_SIGNING_CERTIFICATES);
         if (info == null || info.signingInfo == null || !app.equals(info.packageName)) return false;
-        Signature[] by = info.signingInfo.getApkContentsSigners();
-        return by != null && by.length == 1 && hash(new ByteArrayInputStream(by[0].toByteArray())).equals(signer);
+        if (info.signingInfo.hasMultipleSigners()) return false;
+        for (Signature by : info.signingInfo.getSigningCertificateHistory()) {
+            if (hash(new ByteArrayInputStream(by.toByteArray())).equals(signer)) return true;
+        }
+        return false;
     }
 
     private static String hash(File file) throws IOException {

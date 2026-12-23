@@ -12,7 +12,7 @@ FIELDS names.  Every APK has its SHA-256, which the store checks.
 
 Known apps that are in neither come from the sites of those who make them (OFFICIAL).
 There the file changes at any hour, so the store checks who signed it instead: "signer" is the
-SHA-256 of the certificate.  This program downloads each to look at it, and keeps none.
+SHA-256 of the certificate, or of one before it that has handed over to it.  This program downloads each to look at it, and keeps none.
 """
 import gzip
 import hashlib
@@ -171,6 +171,8 @@ def make_rows(out, repo, index, own, arm=False):
             "screenshots": ",".join(prefix + s["name"] for s in shots[:5]),
             "popular": POPULAR.index(name) + 1 if name in POPULAR else 0,
             "anti": ",".join(anti),
+            "signer": "",
+            "find": "",
         }
         row.update(own.get(name) or TEXTS.get(name, {}))
         rows.append("\t".join(clean(row[f]) for f in FIELDS))
@@ -203,12 +205,13 @@ def official():
         with tempfile.NamedTemporaryFile(suffix=".apk") as file:
             file.write(data)
             file.flush()
-            signers = set(re.findall(r"certificate SHA-256 digest: (\w+)", tool("apksigner", "verify", "--print-certs", file.name)))
+            # (One line for each certificate; a file that has changed keys has them for other versions of Android.)
+            signers = re.findall(r"(?m)^(Signer.*?) certificate SHA-256 digest: (\w+)", tool("apksigner", "verify", "--print-certs", file.name))
             facts = tool("aapt", "dump", "badging", file.name)
         package, code, version = re.search(r"package: name='(.*?)' versionCode='(.*?)' versionName='(.*?)'", facts).groups()
         native = re.search(r"(?m)^native-code:.*", facts)
-        print(package, version, code, len(data) // 1024, "KB, signed by", *signers, native and native[0])
-        if package != name or signers != {app["signer"]}:
+        print(package, version, code, len(data) // 1024, "KB, signed by", signers, native and native[0])
+        if package != name or app["signer"] not in [s for _, s in signers] or any(who.startswith("Signer #2") for who, _ in signers):
             wrong.append(name)
             continue
         rows.append("\t".join(clean(v) for v in [{
