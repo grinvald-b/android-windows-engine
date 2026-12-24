@@ -35,6 +35,8 @@ final class Sound {
         return start + in.readInt();
     }
 
+    private static final int SPEAKER = 2, MICROPHONE = 3;  // the numbers of the devices
+
     static int begin(Parcel out) {
         out.writeInt(1);
         int start = out.dataPosition();
@@ -71,6 +73,32 @@ final class Sound {
         end(out, device);
         for (int i = 0; i < 5; i++) out.writeInt(0);  // flags, formats, two about capsules, where the speakers are
         end(out, start);
+    }
+
+    /** MicrophoneInfoFw: Windows does not tell where in the computer it is, nor how well it hears. */
+    private static void writeMicrophone(Parcel out, int id, String name) {
+        int all = begin(out), info = begin(out);
+        out.writeString(name);
+        int device = begin(out), type = begin(out);
+        out.writeInt(9);  // AudioDeviceType.IN_MICROPHONE, as in writeDevice
+        out.writeString("");
+        end(out, type);
+        out.writeInt(1);
+        out.writeInt(0);
+        out.writeString("");
+        end(out, device);
+        out.writeInt(1);  // on the body of the device
+        out.writeInt(-1);  // of no group
+        out.writeInt(-1);
+        for (int i = 0; i < 5; i++) out.writeInt(0);  // sensitivity, directions, frequencies, position, orientation
+        end(out, info);
+        int now = begin(out);
+        out.writeString(name);
+        out.writeInt(1);
+        out.writeInt(1);  // its one channel comes as it is
+        end(out, now);
+        out.writeInt(id);
+        end(out, all);
     }
 
     /** AudioPortExtSys */
@@ -496,6 +524,11 @@ final class Sound {
                 case 39: Effects.create(in, out, () -> id(3)); return;
                 case 27: case 29: case 71: refuse(out, CANNOT); return;
                 case 3: case 43: out.writeNoException(); out.writeInt(RATE); return;
+                case 55:
+                    out.writeNoException();
+                    out.writeInt(1);
+                    writeMicrophone(out, MICROPHONE, "Built-In Mic");
+                    return;
                 case 4: out.writeNoException(); writeFormat(out); return;
                 case 5: case 44: case 54: out.writeNoException(); out.writeLong(FRAMES); return;
                 case 6: out.writeNoException(); out.writeInt(LATENCY); return;
@@ -542,8 +575,8 @@ final class Sound {
                     out.writeNoException();
                     out.writeInt(0);
                     out.writeInt(2);
-                    writePort(out, 2, "Speaker", false);
-                    writePort(out, 3, "Built-In Mic", true);
+                    writePort(out, SPEAKER, "Speaker", false);
+                    writePort(out, MICROPHONE, "Built-In Mic", true);
                     return;
                 case 87:
                     int stream = in.readInt();
