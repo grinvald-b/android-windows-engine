@@ -207,6 +207,9 @@ jobs:
               New-Item -ItemType Directory -Force nothing | Out-Null
               $said = ./tests/apps.ps1 @run nothing expected/apps pictures/nothing; $told = $LASTEXITCODE -eq 1 -and @($said -like 'NOT TESTED*').Count -eq @(Get-Content tests/apps.txt | Where-Object { $_.Trim() }).Count
               $said; "$(if ($told) { 'PASS' } else { 'FAIL'; $bad++ })  the test tells what is missing"
+              'org.example.missing:film wait=1 shot' | Out-File missing.txt
+              $said = ./tests/more.ps1 @run missing.txt nothing pictures/nothing; $told = $LASTEXITCODE -eq 1 -and "$said" -match 'NOT TESTED' -and "$said" -match 'org.example.missing is not installed'
+              $said; "$(if ($told) { 'PASS' } else { 'FAIL'; $bad++ })  the test does not open an app that is not installed"
             }
             'speed' { ./tests/speed.ps1 @run apps pictures/speed; $bad += $LASTEXITCODE }
             'apart' {

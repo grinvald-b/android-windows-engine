@@ -49,6 +49,9 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $Root = $using:Root; $word = "/data/apps/$app.apk"
   if ($app -like 'engine.*' -or $app -like '*:*') {  # (installed before; what comes after ":" is only for the names of the pictures)
     $word = $app -replace ':.*'; $app = $app -replace ':', '-'
+    if (-not (Get-ChildItem "$Root/data/app/$word", "$Root/system/app/$word" -Recurse -Filter *.apk -ErrorAction Ignore)) {
+      return [pscustomobject]@{ App = $app; Known = ''; Shots = 0; Explores = $false; Code = 'NOT TESTED'; Seconds = 0; Said = "$word is not installed"; Log = '' }
+    }
   } elseif (Test-Path "$using:Apks/$app.apk") {
     Copy-Item "$using:Apks/$app.apk" "$Root/data/apps/"
   } elseif ($absent) {
