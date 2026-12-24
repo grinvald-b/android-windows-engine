@@ -257,7 +257,7 @@ jobs:
               # (The settings show the languages of an app, so that one has to be installed.)
               if (-not (Test-Path more)) { New-Item -ItemType Directory more | Out-Null }
               Copy-Item 'תיקייה שלי/root/data/checks.apk' more/org.example.checks.apk
-              'org.example.checks intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=files,what%20a%20phone%20says,for%20the%20eye%20only;end wait=20000 logged=pictures.of.the.screen.show.black logged=pictures.of.the.screen.show.the.window' | Out-File first.txt
+              'org.example.checks intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=files,what%20a%20phone%20says;end wait=20000' | Out-File first.txt
               ./tests/more.ps1 @run first.txt more pictures/home; $bad += $LASTEXITCODE
               . ./tests/place.ps1; $env:ANDROID_RUN_PLACE = "$PWD/place"; New-Place $env:ANDROID_RUN_PLACE  # (for the page that wants to know)
               ./tests/more.ps1 @run home.txt more pictures/home -Lines 120 -Together 1; $bad += $LASTEXITCODE

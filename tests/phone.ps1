@@ -115,6 +115,23 @@ try {
     Check $(if ($again) { 'and opens again when the person wants it' } else { 'and does not open by itself' }) ([bool]$new -eq $again)
     if ($new) { $new.Kill() }
   }
+
+  # What an app keeps from pictures is black in a picture of the screen, and only as long as the app wants it.
+  function Get-Dark([IntPtr]$Window) {
+    $r = [W]::Client($Window); $b = [Drawing.Bitmap]::new($r.R - $r.L, $r.B - $r.T)
+    [Drawing.Graphics]::FromImage($b).CopyFromScreen($r.L, $r.T, 0, 0, $b.Size)
+    $n = 0; foreach ($x in 1..20) { foreach ($y in 1..20) { $p = $b.GetPixel([int]($b.Width * $x / 21), [int]($b.Height * $y / 21)); if ($p.R + $p.G + $p.B -lt 12) { $n++ } } }
+    $n / 400
+  }
+  $app = Start-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=a%20secret%20screen;end', 'org.example.checks'; $mine += $app.Id
+  $a = Wait-For 30 { Get-Window $app.Id }
+  if (-not $a) { $a = Wait-For 5 { Get-Others | ForEach-Object { Get-Window $_.Id } | Select-Object -First 1 } }
+  [void][W]::SetForegroundWindow($a)
+  $dark = Wait-For 15 { $d = Get-Dark $a; if ($d -gt 0.98) { $d } }; Save-Screen 'h8'
+  Check 'a secret screen is black in pictures' ($null -ne $dark) "now $(Get-Dark $a)"
+  $light = Wait-For 15 { $d = Get-Dark $a; if ($d -lt 0.5) { "$d" } }; Save-Screen 'h9'
+  Check 'and is seen again when it is no secret' ($null -ne $light) "now $(Get-Dark $a)"
+  [void][W]::PostMessage($a, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); [void]$app.WaitForExit(15000)
 } catch {
   $_; $script:failed++
 } finally {

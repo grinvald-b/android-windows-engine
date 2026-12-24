@@ -322,6 +322,7 @@ public final class ChecksActivity extends Activity {
         if (only != null) check(only, "answers", () -> Answers.tell(this));  // (long, and for a person to compare)
         check(only, "who it is", () -> Person.check(this));
         check(only, "for the eye only", this::forTheEye);
+        if (only != null) check(only, "a secret screen", this::secretScreen);  // (tests/phone.ps1 takes pictures of it)
         check(only, "documents", () -> Paper.documents(this));
         if (only != null) check(only, "printing", () -> Paper.print(this));  // (needs the printer of tests/print.ps1)
         if (only != null) check(only, "what was printed", () -> Paper.show(this));
@@ -2734,6 +2735,19 @@ public final class ChecksActivity extends Activity {
     }
 
     /** What banks do with their screens.  Only the other side of the window knows whether it helps (tests/home.txt reads that). */
+    private String secretScreen() throws Exception {
+        onScreen(() -> {
+            getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+            return null;
+        });
+        Thread.sleep(8000);
+        onScreen(() -> {
+            getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+            return null;
+        });
+        return "for 8 seconds";
+    }
+
     private String forTheEye() throws Exception {
         onScreen(() -> {
             getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
