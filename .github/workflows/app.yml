@@ -259,7 +259,9 @@ jobs:
               Copy-Item 'תיקייה שלי/root/data/checks.apk' more/org.example.checks.apk
               'org.example.checks intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=files,what%20a%20phone%20says;end wait=20000' | Out-File first.txt
               ./tests/more.ps1 @run first.txt more pictures/home; $bad += $LASTEXITCODE
+              . ./tests/place.ps1; $env:ANDROID_RUN_PLACE = "$PWD/place"; New-Place $env:ANDROID_RUN_PLACE  # (for the page that wants to know)
               ./tests/more.ps1 @run home.txt more pictures/home -Lines 120 -Together 1; $bad += $LASTEXITCODE
+              $env:ANDROID_RUN_PLACE = $null
               ./tests/phone.ps1 @run pictures/person; $bad += $LASTEXITCODE
               $fake.Kill(); '==== what the devices heard'; Get-Content fake.txt | Select-Object -Unique
               foreach ($order in 'relay/0\?turn=', 'Switch.Set', 'Power', 'mdns') {

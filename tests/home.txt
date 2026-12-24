@@ -4,6 +4,7 @@ engine.home:settings tap=128,667 shot swipe=200,600,200,200 shot tap=200,300 sho
 engine.home:shortcuts long=Checks wait=1500 shot texts said=(?s)In.the.file.*While.it.was.open press=While_it_was_open wait=2500 logged=shortcut.given.of.org.example.checks long=Checks wait=1500 press=In_the_file wait=2500 logged=shortcut.fixed.of.org.example.checks shot
 engine.home:wide size=1000x700 shot
 engine.browser shot size=1000x700 shot
+engine.browser:place intent=intent://localhost:8135/place#Intent;action=android.intent.action.VIEW;scheme=http;component=engine.browser/engine.home.BrowserActivity;end wait=4000 shot press=אישור wait=1500 shot press=אישור wait=8000 web wait=1500 shot logged=web.page:.*#at=31\.777,35\.23[45]
 org.example.checks shot wait=40000 shot
 engine.devices intent=intent:#Intent;component=engine.devices/engine.home.DevicesActivity;S.address=localhost:8131%20localhost:8132%20localhost:8133%20localhost:8134;end wait=4000 shot tap=58,177 tap=58,320 tap=58,455 tap=58,573 wait=2500 shot explore=20
 engine.devices:find wait=10000 shot size=1000x700 shot

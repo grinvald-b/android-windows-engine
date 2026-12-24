@@ -1,7 +1,8 @@
 # Copyright 2026 The android-windows-engine authors
 # SPDX-License-Identifier: Apache-2.0
 """Plugs and lamps that are not there, for the test of engine.devices: one of each kind at the
-ports 8131 to 8134, and one at port 80 that is found by mDNS.  Prints what they hear."""
+ports 8131 to 8134, and one at port 80 that is found by mDNS.  Prints what they hear.
+At port 8135 is a page for engine.browser that wants to know where it is, and adds it to its address."""
 import json
 import socket
 import struct
@@ -19,8 +20,10 @@ class Fake(BaseHTTPRequestHandler):
         pass
 
     def answer(self, value):
-        data = json.dumps(value).encode()
+        data = value.encode() if isinstance(value, str) else json.dumps(value).encode()
         self.send_response(200 if value is not None else 404)
+        if isinstance(value, str):
+            self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -76,6 +79,13 @@ def wled(s, path, query, body):
         return {"on": s["on"], "bri": s.get("bri", 128)}
 
 
+def place(s, path, query, body):
+    return """<!DOCTYPE html><title>Where</title><script>
+navigator.geolocation.getCurrentPosition(
+  p => location.hash = 'at=' + p.coords.latitude.toFixed(3) + ',' + p.coords.longitude.toFixed(3),
+  e => location.hash = 'no=' + e.code + encodeURIComponent(e.message), {timeout: 20000})</script>""" if path == "/place" else None
+
+
 def serve(port, kind, mac):
     try:
         server = ThreadingHTTPServer(("0.0.0.0", port), Fake)
@@ -86,7 +96,7 @@ def serve(port, kind, mac):
     threading.Thread(target=server.serve_forever).start()
 
 
-for n, (port, kind) in enumerate(((8131, shelly1), (8132, shelly2), (8133, tasmota), (8134, wled), (80, shelly1))):
+for n, (port, kind) in enumerate(((8131, shelly1), (8132, shelly2), (8133, tasmota), (8134, wled), (80, shelly1), (8135, place))):
     serve(port, kind, f"AABBCC00000{n}")
 ear = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 ear.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
