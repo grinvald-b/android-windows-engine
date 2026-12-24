@@ -47,6 +47,24 @@
 4. Fennec נכשל בפתיחה. בדיקות גלישה, זיכרון, וידאו ותעודות לא הושלמו.
 5. VLC נכשל בפתיחה הראשונה ב־fc33835. [מסלול ARM64](https://github.com/grinvald-b/android-windows-engine/actions/runs/51362979742/job/158688769272) ב־2ad6f2d עבר שתי פתיחות. חסרה השוואת ABI על אותה גרסה עם ניגון וסנכרון. RetroArch או מבחן גרפי חלופי ו־Termux לא נבדקו.
 
+### [QA-077] `dexdump` קורס על קובץ פגום אחד מתוך 800 ב־`build` של `main`
+- **Status:** `OPEN`
+- **Repro:** [test-windows של 3be41c9](https://github.com/grinvald-b/android-windows-engine/commit/3be41c9fc2b52fd33a2069aa5ba9b46505cf42ec/checks/159284093594), `13-262.dex: 0xC0000005`. לפני כן `9-127.dex` ב־`e4de8ed`. המספר הראשון הוא מספר ההרצה, ולכן הקבצים משוחזרים: `python3 tests/make_broken.py hello.dex hello.apk out 13 300`.
+- **Root Cause (Claude):** באג בקוד המקור של Google, לא בהסבה ל־Windows. `DexFile::DecodeDebugLocalInfo` (`libdexfile/dex/dex_file-inl.h`) כותב את `this` אל `local_in_reg[registers_size - ins_size]` בלי לבדוק גבול. כש־`ins_size` הוא 0 הכתיבה היא אחרי סוף הווקטור. ב־24,000 קבצים ה־`dexdump` של Google בלינוקס קורס בעצמו ב־11, ותשע הקריסות מסוג `0xC0000005` אצלנו הן באותם תשעה קבצים ובאותה כתובת. בשאר נפגעת ערימת הזיכרון, ולכן מי שמגלה זאת משתנה בין הרצות. הבדיקה דרשה מהכלי יותר ממה שהמקור שלו עושה.
+- **Fix Strategy (Claude):** לתקן את הבאג עצמו בקוד שאנחנו בונים, בבדיקת גבול במקום הכתיבה. הבדיקה נשארת מחמירה כפי שהייתה: אף קובץ פגום לא מפיל את הכלי. הכלי אינו חלק מהתוכנה המותקנת.
+
+### [QA-078] הודעה שמתחילה במילה באנגלית מוצגת משמאל לימין
+- **Status:** `OPEN`
+- **Repro:** [home של 258e1b2](https://github.com/grinvald-b/android-windows-engine/commit/258e1b22615315072e64007884dc994a06dc7e30/checks/159290166797), תמונה `person/h1`: "Windows לא מאפשר עכשיו לאפליקציות…" מיושר לשמאל, והנקודה בסוף המשפט בצד הלא נכון.
+- **Root Cause (Claude):** הטקסט של `AlertDialog` מקבל את ברירת המחדל של Android, כיוון לפי האות החזקה הראשונה. הטקסטים האחרים שלנו נוצרים ב־`Ui.text` עם כיוון לפי שפת המכשיר, והחלונות לא עברו דרכו.
+- **Fix Strategy (Claude):** חלון שאלה נוצר במקום אחד, `Ui.dialog`, שנותן להודעה את כיוון השפה, וכל האפליקציות שלנו משתמשות בו.
+
+### [QA-079] בדיקת מסך הבית לוחצת מתחת להודעה על חסימה של Windows
+- **Status:** `OPEN`
+- **Repro:** אותה הרצה: `FAIL its window has its name 2048 Open Fun Game`.
+- **Root Cause (Claude):** הבדיקה האקראית של ההגדרות פתחה את דפי הפרטיות של Windows, ומאז Windows חוסם מצלמה, מיקום ומיקרופון. מסך הבית הודיע על כך פעם אחת, כמתוכנן. `phone.ps1` הניח שמצב Windows זהה למה שהיה בפתיחה קודמת, ולחץ בלי לדעת שיש הודעה.
+- **Fix Strategy (Claude):** הבדיקה פותחת קודם את מסך הבית פעם אחת כדי שההודעה, אם יש, תיאמר. אחר כך היא בודקת שבפתיחה השנייה ההודעה לא חוזרת.
+
 ### [QA-031] תוצאה לא עקבית בבדיקת Go בעומס מקבילי
 - **Status:** `OPEN`
 - **Severity:** `HIGH`
@@ -347,7 +365,7 @@
 - **Root Cause (Claude):** `ApplicationInfo.sharedLibraryInfos` אף פעם לא מתמלא. שרת החבילות של Android קורא את `etc/permissions`, פותר את `uses-library`, ומוסיף לאפליקציות ישנות ספריות שפעם היו חלק מהמערכת. אצלנו השלב הזה חסר לגמרי.
 - **Fix Strategy (Claude):** אותם כללים כמו `SystemConfig` ו־`PackageBackwardCompatibility`, מתוך אותם קבצים, לכל אפליקציה ולכל ספרייה. בלי תנאי על שם של אפליקציה.
 - **Fix Commit (Claude):** `d9bc6d7`. הבדיקה `shared libraries` עוברת ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/3be41c9fc2b52fd33a2069aa5ba9b46505cf42ec/checks): ספרייה עם שתי תלויות נטענת בטוען נפרד, ספרייה שלא ביקשו לא נראית. PinDroid לא קורסת יותר בטבלה של `21b589d`, בשתי הפתיחות. היא מסומנת שם `look at it` כי בלי חשבון יש לה רק מסך כניסה.
-- **תיקון (Claude):** כתבתי כאן קודם שהבדיקה עברה גם באמולטור של Google. זה לא נכון: הרשימה שם נקטעת לפניה. נוספה הרצה ישירה שלה, והתוצאה עוד לא ידועה.
+- **תיקון (Claude):** כתבתי כאן קודם שהבדיקה עברה גם באמולטור של Google. זה לא נכון: הרשימה שם נקטעת לפניה. נוספה הרצה ישירה שלה, והיא [עוברת באמולטור](https://github.com/grinvald-b/android-windows-engine/commit/258e1b22615315072e64007884dc994a06dc7e30/checks): 19 ספריות, ואותם טוענים.
 - **הבדל מכוון מ־Android:** אפליקציה שדורשת ספרייה שאין כאן מותקנת, והחוסר נרשם ביומן. Android מסרב להתקין אותה.
 
 ### [ARCH-010] בדיקת סוג המעבד מאחדת ראיות משתי פתיחות
