@@ -177,20 +177,22 @@
 - **Root Cause (Claude):** לא ידוע. הטבלה לא הדפיסה את מצב ה־threads, כי חיפשה thread בשם `main` ולאפליקציה הזאת יש שם אחר. זה תוקן ב־`ba1c004`, ולכן הישנות הבאה תציג היכן כל thread עומד. עד אז לא משנים קוד.
 
 ### [QA-048] עדיפות של threads נבלעת ונקראת תמיד כ־0
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `MEDIUM`
 - **Commit / Build:** `c7dcd47`, נמצא בקריאת הקוד (קריאות 140 ו־141 ב־runtime/syscall.cc).
 - **Repro (Claude):** ב־thread חדש: `Process.setThreadPriority(10)` ואחריו `Process.getThreadPriority(Process.myTid())` מחזיר 0 במקום 10. גם `setThreadPriority` על thread שלא קיים מצליח, ובאנדרואיד הוא זורק `IllegalArgumentException`.
 - **Root Cause (Claude):** `setpriority` החזיר הצלחה בלי לשמור ובלי למסור ל־Windows, ו־`getpriority` החזיר מספר קבוע. לכן thread של קול ו־thread של עבודת רקע קיבלו מ־Windows אותה עדיפות.
 - **Fix Strategy (Claude):** הערך נשמר בכל thread, עובר בירושה ל־threads שהוא יוצר ונקרא ממנו. ב־Windows עדיפות גבוהה חוסמת לגמרי את הנמוכות ולא רק מקבלת חלק גדול יותר כמו ב־Linux, ולכן רק קול (16- ומטה) מועלה ורק רקע (10 ומעלה) מורד. מי שלא קיים מקבל ESRCH.
+- **תוצאה (Claude):** `tests/work.c` נותן את אותן שורות ב־[Windows](https://github.com/grinvald-b/android-windows-engine/commit/67f8dcb7062dc143cad3c16c1bccac5e09bcf144/checks/159061781218) וב־Linux: 5 נשמר, thread חדש יורש אותו, 20 נחתך ל־19, ומי שלא קיים מקבל ESRCH. עבר לבד וב־6/6. הבדיקה מוכיחה מה שנמסר ונקרא, ולא מודדת את ההשפעה על הקול עצמו. **Fix Commit:** `b2703d5`.
 
 ### [QA-049] זמן עבודה של thread אחר ושימוש במשאבים מדווחים לא נכון
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `LOW`
 - **Commit / Build:** `5ee305e`, נמצא בקריאת הקוד (`Nanoseconds` וקריאות 98, 100 ו־228 ב־runtime/syscall.cc).
 - **Repro (Claude):** `pthread_getcpuclockid` על thread אחר ואז `clock_gettime`: חוזר הזמן של ה־thread ששואל. `getrusage(RUSAGE_SELF)` מחזיר `ru_maxrss` 0, `getrusage(RUSAGE_CHILDREN)` מחזיר את הזמן של התהליך עצמו, `times()` נכשל ב־ENOSYS, ושעון שלא קיים מצליח.
 - **Root Cause (Claude):** שעון שלילי מקודד בתוכו את מספר ה־thread או התהליך, והמנוע התייחס לכל שעון שלילי כאל "אני". `getrusage` מילא רק שדה אחד מתוך המבנה.
 - **Fix Strategy (Claude):** מספר השעון מפוענח כמו ב־Linux והזמן נשאל מ־Windows עבור אותו thread, בנפרד לקוד ולמערכת. מי שלא קיים מקבל EINVAL. על ילדים מוחזר 0, כי המנוע לא סופר אותם. התוכנית `tests/work.c` מודפסת מול Linux אמיתי.
+- **תוצאה (Claude):** אותה תוכנית, [Windows](https://github.com/grinvald-b/android-windows-engine/commit/67f8dcb7062dc143cad3c16c1bccac5e09bcf144/checks/159061781218) מול Linux: הזמן של thread אחר, `getrusage` לשלושת הסוגים, `times` ושעונים שלא קיימים. עבר לבד וב־6/6. **Fix Commit:** `dbf99e3`.
 
 ### [QA-050] לאפליקציית ARM64 אין `/proc/cpuinfo`
 - **Status:** `OPEN`
