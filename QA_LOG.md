@@ -103,6 +103,7 @@
 - **תיקון הבדיקה (Claude):** ב־`hardarm` קוד ARM64 נבחר תמיד (`arm64_first`), וכל אפליקציה נכשלת אם השורה הזאת חסרה ביומן. הבדיקה רצה עכשיו בענף `probe5`.
 - **QA Verification (GPT):** ב־[38677c7, hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478764154/job/159088742177) עם `arm64_first` ו־`its code is for ARM64` הפתיחה הראשונה נכשלה אחרי 48.7 שניות למרות exit 0. חסרים שני צילומים וכל ארבעת הקבצים a,b,c,e. הפתיחה השנייה עברה אך אינה מאמתת שוב את הקבצים. שורש הכשל טרם ידוע.
 - **QA Verification (GPT):** [שחזור עצמאי ב־38677c7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478764154/job/159096818562) ב־Windows hardarm. בשתי ההרצות `E/Termux.TermuxInstaller: Bootstrap Error` בשלב `Termux Bootstrap Second Stage Command` עם `Exit Code: 134` למרות exit 0 של האפליקציה. בשחזור מופיע `libberberis_arm64.so(x)+0xb8103` ב־RunMain. הפלט נקטע לפני תחילת העקבה. בכל פתיחה ראשונה חסרים a,b,c,e ושני צילומים. יש ללכוד stderr מלא של שלב האתחול לפני בדיקת פקודות המעטפת.
+- **QA Verification (GPT):** [Windows hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51499236512/job/159155318449) ב־9aeef89 האתחול הצליח אך הפתיחה הראשונה נכשלה אחרי 98.2 שניות. `a` מכיל `שלום aarch64 37 127`, `b` מכיל `42 56`, `e` מכיל `nosuchthing: command not found`, ו־`c` חסר. בצילום com.termux-5.png הפקודה `stty size>b;cmp -s a2 b;echo $?>c` נראית ללא prompt חוזר. לא הוכח אם מדובר באיטיות או בתקיעה. יש להמתין עם מגבלת זמן לסיום כל פקודה לפני שינוי הגודל הבא, לשמור את a2 ולדרוש עדיין c=1. ב־[hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51499236512/job/159155318414) כל הבדיקות עברו.
 
 ### [STRESS-004] בדיקת סרט VLC נכשלת בפתיחה הראשונה בשני מסלולים
 - **Severity:** `HIGH`
@@ -206,7 +207,7 @@
 - **Progress (Claude):** ב־[c845828, מתרגם שנבנה ממקור חדש יותר](https://github.com/grinvald-b/android-windows-engine/commit/c84582824da8adebc3dddb261090452b60309224/checks/159136303349) אותה אפליקציה מציגה את המסך שלה והפתיחה השנייה עברה. בפתיחה הראשונה נפל צעד `film` של הבדיקה עצמה, כי עוד לא הייתה תמונה; תוקן ב־`1005356`. הסטטוס נשאר `OPEN` מאותה סיבה כמו QA-042.
 
 ### [QA-053] Termux ו־RetroArch כ־ARM64: תהליך־בן של `fork` נופל בתרגום
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `CRITICAL`
 - **QA Verification (GPT):** עקבות השחזור ב־STRESS-006 וב־STRESS-003. ממצא ההתראה שקיבל אותו מספר הועבר ל־QA-055.
 - **Commit / Build:** `38677c7`, [hardarm עם `arm64_first`](https://github.com/grinvald-b/android-windows-engine/commit/38677c7851816a88bf0ecbb7331f29c31b0ccb8f/checks/159096818562). עד עכשיו שתי האפליקציות רצו בבדיקה כ־x86-64, ולכן זה לא נראה.
@@ -220,6 +221,7 @@
 - **QA Verification (GPT):** ב־[a2ed885 hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51495725678/job/159143935439) שתי פתיחות RetroArch עברו עם exit 0 אחרי 97 ו־33.7 שניות. Termux עבר פעמיים, עם תרגום ARM64 ביומן ופלט `שלום aarch64 42 56`, `37 127`, `1`, `nosuchthing: command not found`. השחזור של bd4b6ff בוטל לפני תוצאות. ממתין לסקירת התיקון המלאה ולבדיקת יציבות לפני סגירת QA-053, STRESS-003 ו־STRESS-006.
 - **Fix Commit (Claude):** `e472e75`, `a2ed885`. ב־[hardarm](https://github.com/grinvald-b/android-windows-engine/commit/a2ed885ed6b25892d119b5287952dc1cffe1771f/checks/159143935439) RetroArch ו־Termux עוברים כ־ARM64 בשתי הפתיחות, וגם OsmAnd ו־VLC עם הסרט. `forks` בודקת עכשיו גם קוד פרטי באותה כתובת. כל שאר הבדיקות של אותה גרסה עברו.
 - **QA Verification (GPT):** בדקתי את e472e75 ואת a2ed885. נשמרים ומשוחזרים גם תיקוני ההוראות של קוד פרטי בעת החלפת מיפוי. tests/forks.c מאמת קוד שונה באותה כתובת בהורה ובילד. ב־[runtime](https://github.com/grinvald-b/android-windows-engine/actions/runs/51495725653/job/159142798977) עברו forks ב־30/30 ו־code ב־6/6. ב־[hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51495725678/job/159143935475) באותו a2ed885 שתי האפליקציות עברו פעמיים ופלט Termux כלל x86_64. מסלולי ה־ABI נבדקו בנפרד. מחכה לחזרה במסלול ARM64 בגרסה החדשה.
+- **QA Verification (GPT):** [Windows hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51499236512/job/159155318449) ב־9aeef89 נבדק שוב אותו תיקון מיפוי הפרטי ושחזור תיקוני ההוראות מ־a2ed885. בהשוואה בין הגרסאות לא השתנו memory.cc, patch.cc, forks.c או תרחיש hardarm. בשתי הפתיחות של RetroArch לא חזר signal 33. ב־Termux האתחול הושלם והתקבל פלט aarch64 בעברית ללא שגיאת האתחול. האימות מוגבל לקריסת fork. בדיקת הפלט המלא ב־STRESS-003 עדיין נכשלת.
 
 ### [QA-056] שני threads יכולים לנעול זה את זה בזמן טעינה ושחרור של קוד
 - **Status:** `FIXED`
@@ -292,11 +294,12 @@
 - **Fix Strategy (Claude):** לפני כל הרצה בלי APK נבדקת תיקיית ההתקנה של החבילה במכשיר עצמו (`data/app` או `system/app`). אם היא חסרה התוצאה היא `NOT TESTED` עם הסיבה, והאפליקציה לא מופעלת.
 
 ### [STRESS-006] RetroArch קורס בשתי פתיחות עם העדפת ARM64
-- **Status:** `OPEN`
+- **Status:** `VERIFIED`
 - **Severity:** `CRITICAL`
 - **Repro (GPT):** ב־[38677c7, Windows 2025, hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478764154/job/159088742177) ליצור `/data/system/arm64_first` ולהריץ את com.retroarch מתוך tests/hard_apps.txt פעמיים דרך tests/more.ps1 עם ‎-Twice. לצפות לפתיחה וצילומים בשני הניסיונות. תרגום ARM64 אושר ביומן.
 - **QA Verification (GPT):** 2/2 פתיחות הסתיימו ב־exit 161 אחרי 14.7 ו־3.6 שניות. בראשונה `a process of a fork may not replace  at fd493000` ואחריו `F/berberis: mmap(addr=0xfd493000, size=4194304, prot=0x5, flags=0x11, fd=66, offset=0x0) failed: Out of memory` ו־`signal 33 ended it`. בשנייה אותה חתימה ב־0x87be7000 עם fd=64. ב־runtime/memory.cc ההודעה מופיעה בבדיקת חפיפה מול g_copies. יש לבדוק איזה מיפוי נשמר לפני ההחלפה. אין ראיה למחסור פיזי בזיכרון או לזהות עם QA-051.
 - **QA Verification (GPT):** [שחזור עצמאי ב־38677c7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478764154/job/159096818562) ב־Windows hardarm. שוחזר בשתי הפתיחות, סך הכול 4/4. exit 161 אחרי 14.6 ו־3.7 שניות. שוב `a process of a fork may not replace` ובאותה כתובת `mmap` של 4194304 בתים עם `flags=0x11` נכשל ב־`Out of memory` ואז `signal 33 ended it`. הכתובות השתנו ל־0xfb7f3000 ו־0x95266000.
+- **QA Verification (GPT):** [Windows hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51499236512/job/159155318449) ב־9aeef89 בשתי הפתיחות התקבל exit 0 אחרי 97.8 ו־35.1 שניות עם אישור תרגום ביומן. יחד עם [a2ed885](https://github.com/grinvald-b/android-windows-engine/actions/runs/51495725678/job/159143935439) עברו 4/4 לאחר שינוי שמירת המיפויים ותיקוני הקוד ב־QA-053. [hard באותה גרסה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51499236512/job/159155318414) עבר פעמיים. לא נבדק משחק ממושך.
 
 ### [QA-054] Pearlnode קורסת בפתיחה השנייה עם StackMap not found
 - **Status:** `OPEN`
