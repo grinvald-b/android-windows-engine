@@ -268,10 +268,14 @@ final class Activities {
                     new MergedConfiguration(now, new Configuration()), false, new ActivityWindowInfo(),
                     Display.DEFAULT_DISPLAY));
         } else {
-            items.add(new ActivityConfigurationChangeItem(r.token, new Configuration(),
-                    new ActivityWindowInfo(), Display.DEFAULT_DISPLAY));
+            // Android leaves one out if a newer one waits, and one without a number is never the newest.
+            Configuration own = new Configuration();
+            own.seq = ++mTold;
+            items.add(new ActivityConfigurationChangeItem(r.token, own, new ActivityWindowInfo(), Display.DEFAULT_DISPLAY));
         }
     }
+
+    private int mTold;  // how often a screen heard of another configuration
 
     /** The window has another size: the app gets it as a phone's app does when the phone is turned. */
     void resize(int width, int height, int density) {
