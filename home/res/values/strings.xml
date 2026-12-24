@@ -11,6 +11,7 @@
   <string name="install">Install</string>
   <string name="update">Update</string>
   <string name="remove">Remove</string>
+  <string name="unpin">Remove from the home screen</string>
   <string name="save_apk">Save as an APK file</string>
   <string name="details">App details</string>
   <string name="cancel">Cancel</string>

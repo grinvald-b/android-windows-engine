@@ -59,6 +59,7 @@ public final class HomeActivity extends Activity {
         String label, name;
         ComponentName screen;
         Drawable icon;
+        ShortcutInfo pin;  // not an app but a part of one, which the person put here
     }
 
     /** Kept between screens, by app and the time it was installed. */
@@ -246,6 +247,10 @@ public final class HomeActivity extends Activity {
         for (ResolveInfo one : found) {
             seen.append(one.activityInfo.name).append(new java.io.File(one.activityInfo.applicationInfo.sourceDir).lastModified());
         }
+        LauncherApps apps = getSystemService(LauncherApps.class);
+        List<ShortcutInfo> pins = apps.getShortcuts(new LauncherApps.ShortcutQuery().setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED),
+                Process.myUserHandle());
+        for (ShortcutInfo one : pins) seen.append('\n').append(key(one));
         if (seen.toString().equals(mSeen)) return;
         mSeen = seen.toString();
         List<App> all = new ArrayList<>();
@@ -264,6 +269,23 @@ public final class HomeActivity extends Activity {
             }
             all.add(app);
         }
+        for (ShortcutInfo one : pins) {
+            App app = sApps.get(key(one));
+            if (app == null) {
+                app = new App();
+                app.name = one.getPackage();
+                app.pin = one;
+                app.label = one.getShortLabel().toString();
+                Drawable picture = apps.getShortcutIconDrawable(one, getResources().getDisplayMetrics().densityDpi);
+                try {
+                    app.icon = icon(this, picture != null ? picture : packages.getApplicationIcon(app.name), 54);
+                } catch (PackageManager.NameNotFoundException e) {
+                    continue;  // just removed
+                }
+                sApps.put(key(one), app);
+            }
+            all.add(app);
+        }
         Collator order = Collator.getInstance();
         all.sort((a, b) -> order.compare(a.label, b.label));
         mMain.post(() -> {
@@ -272,6 +294,10 @@ public final class HomeActivity extends Activity {
             mAll.addAll(all);
             filter();
         });
+    }
+
+    private static String key(ShortcutInfo one) {
+        return one.getPackage() + '\n' + one.getId() + '\n' + one.getShortLabel();
     }
 
     /** All icons get one shape: old ones that are not made for it stand on a white plate. */
@@ -316,6 +342,10 @@ public final class HomeActivity extends Activity {
     }
 
     private void open(App app) {
+        if (app.pin != null) {
+            open(app, getSystemService(LauncherApps.class), app.pin);
+            return;
+        }
         try {
             startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(app.screen)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -338,10 +368,15 @@ public final class HomeActivity extends Activity {
         dock.addView(tile, Ui.margin((LinearLayout.LayoutParams) tile.getLayoutParams(), this, 9, 0, 9, 0));
     }
 
-    /** What can be done with an app: a long press, or the other button of the mouse. */
     /** What a long press on an app shows.  Its shortcuts are in files, which are not read on the thread of the screen. */
     private void menu(App app) {
         LauncherApps apps = getSystemService(LauncherApps.class);
+        if (app.pin != null) {
+            Ui.dialog(this).setTitle(app.label).setItems(new CharSequence[] {getText(R.string.open), getText(R.string.unpin)}, (dialog, which) -> {
+                if (which == 0) open(app); else unpin(app, apps);
+            }).show();
+            return;
+        }
         new Thread(() -> {
             List<ShortcutInfo> found = new ArrayList<>(apps.getShortcuts(new LauncherApps.ShortcutQuery().setPackage(app.name).setActivity(app.screen)
                     .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST | LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC),
@@ -350,6 +385,21 @@ public final class HomeActivity extends Activity {
                 if (!isFinishing() && !isDestroyed()) menu(app, apps, found);
             });
         }, "shortcuts").start();
+    }
+
+    private void unpin(App app, LauncherApps apps) {
+        new Thread(() -> {
+            List<String> stay = new ArrayList<>();
+            for (ShortcutInfo one : apps.getShortcuts(new LauncherApps.ShortcutQuery().setPackage(app.name)
+                    .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED), Process.myUserHandle())) {
+                if (!one.getId().equals(app.pin.getId())) stay.add(one.getId());
+            }
+            apps.pinShortcuts(app.name, stay, Process.myUserHandle());
+            synchronized (this) {
+                sApps.remove(key(app.pin));  // its picture may be another one the next time
+            }
+            read();
+        }, "unpin").start();
     }
 
     private void menu(App app, LauncherApps apps, List<ShortcutInfo> shortcuts) {

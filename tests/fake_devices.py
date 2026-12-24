@@ -2,12 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """Plugs and lamps that are not there, for the test of engine.devices: one of each kind at the
 ports 8131 to 8134, and one at port 80 that is found by mDNS.  Prints what they hear.
-At port 8135 is a page for engine.browser that wants to know where it is, and adds it to its address."""
+At port 8135 is a page for engine.browser that wants to know where it is, and adds it to its address, and the
+site of a bank that there is not, with a name and a picture for the home screen."""
 import json
 import socket
 import struct
 import sys
 import threading
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
@@ -20,10 +22,12 @@ class Fake(BaseHTTPRequestHandler):
         pass
 
     def answer(self, value):
-        data = value.encode() if isinstance(value, str) else json.dumps(value).encode()
+        data = value if isinstance(value, bytes) else value.encode() if isinstance(value, str) else json.dumps(value).encode()
         self.send_response(200 if value is not None else 404)
         if isinstance(value, str):
             self.send_header("Content-Type", "text/html; charset=utf-8")
+        if isinstance(value, bytes):
+            self.send_header("Content-Type", "image/png")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -79,7 +83,20 @@ def wled(s, path, query, body):
         return {"on": s["on"], "bri": s.get("bri", 128)}
 
 
+def picture(size):
+    """A white ring on green."""
+    rows = b"".join(b"\0" + b"".join(b"\xff\xff\xff" if size * 0.2 < ((x - size / 2) ** 2 + (y - size / 2) ** 2) ** 0.5 < size * 0.33
+                                     else b"\x0b\x7a\x4b" for x in range(size)) for y in range(size))
+    parts = (b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)), (b"IDAT", zlib.compress(rows)), (b"IEND", b"")
+    return b"\x89PNG\r\n\x1a\n" + b"".join(struct.pack(">I", len(d)) + k + d + struct.pack(">I", zlib.crc32(k + d)) for k, d in parts)
+
+
 def place(s, path, query, body):
+    if path == "/bank":
+        return """<!DOCTYPE html><meta name="viewport" content="width=device-width"><title>כניסה לחשבון | בנק לדוגמה בע"מ</title>
+<meta property="og:site_name" content="בנק לדוגמה"><link rel="apple-touch-icon" href="/bank.png"><h1 dir="rtl">בנק לדוגמה</h1>"""
+    if path == "/bank.png":
+        return picture(180)
     return """<!DOCTYPE html><title>Where</title><script>
 navigator.geolocation.getCurrentPosition(
   p => location.hash = 'at=' + p.coords.latitude.toFixed(3) + ',' + p.coords.longitude.toFixed(3),

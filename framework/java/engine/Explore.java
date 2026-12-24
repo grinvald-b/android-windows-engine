@@ -299,7 +299,9 @@ final class Explore {
 
     private static int[] find(View v, String words, boolean button) {
         if (!v.isShown()) return null;
-        if (v instanceof TextView && (!button || v.isClickable()) && words.contentEquals(((TextView) v).getText())) {
+        boolean says = v instanceof TextView && (!button || v.isClickable()) && words.contentEquals(((TextView) v).getText())
+                || v.isClickable() && v.getContentDescription() != null && words.contentEquals(v.getContentDescription());  // (a picture)
+        if (says) {
             int[] at = new int[2];
             v.getLocationOnScreen(at);
             android.graphics.Rect seen = new android.graphics.Rect();

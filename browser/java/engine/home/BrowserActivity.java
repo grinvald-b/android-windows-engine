@@ -67,6 +67,7 @@ public final class BrowserActivity extends Activity {
         String url, title;  // url null: the start page
         int progress = 100;
         boolean desktop, failed;
+        android.graphics.Bitmap icon;  // of the site
     }
 
     private final List<Tab> mTabs = new ArrayList<>();
@@ -117,6 +118,13 @@ public final class BrowserActivity extends Activity {
         if (Intent.ACTION_WEB_SEARCH.equals(intent.getAction())) url = address(String.valueOf(intent.getStringExtra(SearchManager.QUERY)));
         if (url == null || !(url.startsWith("http://") || url.startsWith("https://"))) return false;
         closePanel();
+        if (intent.getBooleanExtra(Site.OPEN, false)) {  // from the home screen: like an app, it is still where it was
+            for (Tab tab : mTabs) {
+                if (tab.url == null || !Visits.host(tab.url).equals(Visits.host(url))) continue;
+                show(tab);
+                return true;
+            }
+        }
         show(add(url));
         return true;
     }
@@ -473,6 +481,7 @@ public final class BrowserActivity extends Activity {
         }
 
         @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+            if (mOf.url == null || !Visits.host(mOf.url).equals(Visits.host(url))) mOf.icon = null;
             mOf.url = url;
             mOf.progress = 5;
             if (mOf == mTab) bar();
@@ -519,6 +528,10 @@ public final class BrowserActivity extends Activity {
                 mProgress.setProgress(now);
                 if (now >= 100) bar();
             }
+        }
+
+        @Override public void onReceivedIcon(WebView view, android.graphics.Bitmap icon) {
+            mOf.icon = icon;
         }
 
         @Override public void onReceivedTitle(WebView view, String title) {
@@ -770,6 +783,9 @@ public final class BrowserActivity extends Activity {
             });
             desktop.setCheckable(true);
             desktop.setChecked(mTab.desktop);
+            if (mTab.web != null && url.startsWith("http")) {
+                item(menu, R.string.add_home, () -> Site.add(this, mTab.web, url, title(mTab), mTab.icon, COLORS[Math.floorMod(Visits.host(url).hashCode(), COLORS.length)]));
+            }
             item(menu, R.string.copy_link, () -> copy(url));
             item(menu, R.string.share, () -> share(url));
             item(menu, R.string.open_in_windows, () -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).putExtra("engine.windows", true)));
@@ -814,7 +830,7 @@ public final class BrowserActivity extends Activity {
     }
 
     /** One letter, in the middle. */
-    private static final class Letter extends android.graphics.drawable.Drawable {
+    static final class Letter extends android.graphics.drawable.Drawable {
         private final String mText;
         private final android.graphics.Paint mPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
 

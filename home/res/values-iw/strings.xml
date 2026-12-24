@@ -11,6 +11,7 @@
   <string name="install">התקנה</string>
   <string name="update">עדכון</string>
   <string name="remove">הסרה</string>
+  <string name="unpin">הסרה ממסך הבית</string>
   <string name="save_apk">שמירה כקובץ APK</string>
   <string name="details">פרטי האפליקציה</string>
   <string name="cancel">ביטול</string>
