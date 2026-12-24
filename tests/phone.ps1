@@ -148,6 +148,13 @@ try {
     (@($script:said[-1].Result -split "`n" -match '^(PASS|FAIL) ') + 'it said nothing')[0].Trim()
   }
   New-Who $env:ANDROID_RUN_WHO
+  # The site is on this computer, and Windows keeps boxes from its servers: both apps get leave, as in browser.ps1.
+  # (The bank has its box since the secret screen.  The browser gets one when it is opened.)
+  $script:app = Start-App '--window', 'engine.browser'; $mine += $script:app.Id
+  $a = Wait-For 30 { Find-Title 'דפדפן' }; [void](Close-Bank $a)
+  $boxes = @(Get-ChildItem "$env:LOCALAPPDATA\Packages\androidEngine.*" -ErrorAction Ignore | ForEach-Object Name)
+  Check 'the bank and the browser have boxes' ($boxes.Count -ge 2) "$($boxes.Count)"
+  foreach ($one in $boxes) { CheckNetIsolation.exe LoopbackExempt -a "-n=$one" | Out-Null; if ($LASTEXITCODE) { "CheckNetIsolation: $LASTEXITCODE" } }
   $a = Open-Bank 'a bank'
   $site = Wait-For 40 { Find-Title 'הזדהות לדוגמה' }
   Check 'the bank opens a site in the browser' ($null -ne $site)
