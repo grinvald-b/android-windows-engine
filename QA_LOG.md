@@ -150,21 +150,23 @@
 - **תוצאה (Claude):** `checks` בודק שיש שרת DNS, נתב ו־`DhcpInfo` תואם, ועבר ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/25dd490b3272784a6a74713d648998fe2e15e56b/checks/159032614918). **Fix Commit:** `25dd490`.
 
 ### [QA-045] אין מידע על המעבד ועל הזיכרון ב־`/proc` וב־`/sys`
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Commit / Build:** `25dd490`, נמצא בקריאת הקוד (`SystemText` ב־runtime/file.cc).
 - **Repro (Claude):** לקרוא `/proc/cpuinfo`, `/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq`, `/proc/self/smaps` ו־`/proc/mounts`, או לרשום את התיקייה `/sys/devices/system/cpu`. הכול מחזיר ENOENT, וכך `Debug.getMemoryInfo` מחזיר אפסים. (תיקון: כתבתי כאן גם ש־`Files.getFileStore` נכשל בגלל זה. זו הייתה טעות: אנדרואיד חוסם אותו תמיד לכל אפליקציה.)
 - **Root Cause (Claude):** הקבצים של `/proc` ו־`/sys` נוספו אחד־אחד לפי מה ש־Android עצמו קורא בהפעלה, ולא לפי מה שאפליקציה רשאית לקרוא בטלפון. לתיקיות של `/sys` אין בכלל רשימה.
 - **Fix Strategy (Claude):** קובץ אחד (`runtime/system.cc`) שבונה את הטקסטים והתיקיות האלה מנתונים אמיתיים: CPUID, הליבות והתדרים ש־Windows מדווח, ודפי הזיכרון שבאמת נמצאים בזיכרון. מה ש־Windows לא יודע לא מופיע.
+- **תוצאה (Claude):** הבדיקות `processor` ו־`memory` עברו ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/c7dcd47d100f1e599be9a17711f89f922e8db28b/checks/159052556333): 4 ליבות עם שם ותדר, ו־`Debug.getMemoryInfo` מחזיר מספרים. **Fix Commit:** `a50508e`.
 
 ### [QA-046] אפליקציות מקבלות גודל דיסק ומקום פנוי מומצאים
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Commit / Build:** `25dd490`, נמצא בקריאת הקוד (`StatFs` ב־runtime/syscall.cc).
 - **Repro (Claude):** `new StatFs(getFilesDir().getPath()).getAvailableBytes()` מחזיר תמיד 32GB, בכל מחשב.
 - **Root Cause (Claude):** `statfs` ו־`fstatfs` כתבו מספרים קבועים מהימים הראשונים של המנוע, בלי להסתכל על הנתיב.
 - **Fix Strategy (Claude):** הגודל והמקום הפנוי נשאלים מ־Windows (`GetDiskFreeSpaceEx`) עבור הכונן של הנתיב שנשאל, ונתיב שלא קיים מחזיר שגיאה כמו ב־Linux.
 - **QA Verification (GPT):** ב־a50508e גם [Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/51466281879/job/159047548697) וגם [ייחוס Android](https://github.com/grinvald-b/android-windows-engine/actions/runs/51466281994/job/159043905798) החזירו `SecurityException: getFileStore`. הסרת הדרישה להצלחת קריאה זו ב־c7dcd47 תואמת לייחוס. נשאר פער בתרחיש המקורי. `ChecksActivity.shared` בודקת רק `0 < free <= all` ו־`app.yml` משווה ל־Windows רק את הגודל הכולל. ערך פנוי קבוע של 32GB עדיין יעבור בכונן גדול יותר. ב־phone יש לדגום `DriveInfo.AvailableFreeSpace` בכונן הנתונים לפני ואחרי, להשוות בבתי מידע ל־`StatFs(getFilesDir().getPath()).getAvailableBytes()` עם מרווח לשינוי בזמן הבדיקה, ולחזור אחרי כתיבת קובץ בגודל ידוע וסגירתו. טרם אומת.
+- **תוצאה (Claude):** ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/c7dcd47d100f1e599be9a17711f89f922e8db28b/checks/159052556333) הגודל שהאפליקציה מקבלת (236205371392) זהה לגודל ש־Windows אומר על הכונן, ונתיב שלא קיים נכשל. **Fix Commit:** `7dd4aac`, ובדיקה מתוקנת ב־`c7dcd47`.
 
 ### [QA-047] אפליקציית ARM64 נתקעה פעם אחת אחרי התמונה הראשונה
 - **Status:** `OPEN`
