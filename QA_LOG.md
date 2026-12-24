@@ -254,6 +254,14 @@
 - **Root Cause (Claude):** `APerformanceHint_getManager` שבספריית המערכת `libandroid.so` מחכה לשירות `performance_hint` בלי הגבלת זמן, כי בכל טלפון השירות קיים, גם כשהמעבד אינו תומך ברמזים. אצלנו השירות לא היה קיים בצד של קוד המכונה, ולכן ה־thread שמצייר נעצר לתמיד.
 - **Fix Strategy (Claude):** להוסיף את השירות עצמו (`IHintManager`), עם התשובה ש־Android נותן במכשיר שאין בו תמיכה ברמזים: פרטי הלקוח מלאים, ``usesSessions`` הוא ``false``, ויצירת session נדחית ב־`UnsupportedOperationException`. כך כל אפליקציה שמשתמשת ב־API הזה מקבלת תשובה, ולא רק PPSSPP. הבדיקה קוראת ל־API מקוד מכונה.
 
+### [QA-058] אפליקציה שמבקשת זיהוי ביומטרי נשארת עם מסך ריק
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Commit / Build:** [ריצת הבירור f947f4d, hard](https://github.com/grinvald-b/android-windows-engine/commit/f947f4d86c7c88d1422b08ecdef250463e122d88/checks/159139326405), `me.lucky.sentry`. הטבלה סימנה אותה רק כ״צריך להסתכל״.
+- **Repro (Claude):** לפתוח את Sentry. רואים רק את כפתור התפריט. לפי [קוד המקור שלה](https://github.com/x13a/Sentry/blob/main/app/src/main/java/me/lucky/sentry/MainActivity.kt), המסך נבנה רק אחרי זיהוי, אם `BiometricManager.canAuthenticate` עונה שיש זיהוי.
+- **Root Cause (Claude):** לשירות `IAuthService` לא הייתה אצלנו עבודה, ולכן `canAuthenticate` החזירה ערך ריק, 0. בממשק הזה 0 הוא `BIOMETRIC_SUCCESS`, כלומר ״יש חיישן ורשומה בו טביעה״. גם `authenticate` לא עשתה דבר ולא דיווחה שגיאה, אז האפליקציה חיכתה לתמיד. זה נוגע לכל אפליקציה עם נעילה ביומטרית, כולל בנקים ומנהלי סיסמאות.
+- **Fix Strategy (Claude):** השירות עונה כמו `BiometricService` של Android בטלפון בלי חיישן ובלי נעילת מסך: ״אין חומרה״, או ״לא הוגדרה נעילה״ כשהאפליקציה מוכנה לקבל גם קוד. `authenticate` מדווחת את אותה שגיאה ל־callback. שום אפליקציה לא מקבלת אישור זיהוי שלא נעשה.
+
 ## ביקורת 3 — סף 30 אימותים
 
 נסקרו QA-022, QA-023, QA-025, QA-026, QA-027, STRESS-001, STRESS-002, QA-028, QA-032 ו־QA-033. בארכיון 35 מזהים מאומתים. QA-034, QA-035, QA-036, QA-038 ו־QA-039 שייכים לקבוצה הבאה. הממצאים מבוססים על סקירת קוד ולוגים קיימים, ללא הזרקת תקלות.
