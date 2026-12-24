@@ -211,6 +211,8 @@
 - **Root Cause (Claude):** המתרגם מזהה את הקובץ ופותח במקומו את `/system/etc/cpuinfo.arm64.txt`. הקובץ הזה מגיע ממערכת שנבנתה עם המתרגם. הוא לא בתמונת המערכת שלנו ולא בחבילת המתרגם.
 - **Fix Strategy (Claude):** המנוע מגיש את הנתיב הזה בעצמו, עם מספר הליבות האמיתי ובדיוק היכולות שהמתרגם מצהיר עליהן ב־`AT_HWCAP`. `tests/arm` משווה את הקובץ ל־`getauxval` ולמספר הליבות של Java.
 - **השפעה (Claude):** VLC ל־ARM64 כותב `CPU has capabilities FPU` בלבד, כלומר בלי NEON, כי הוא בודק זאת ב־`/proc/cpuinfo`. הסרט שלו לא התחיל בתוך 30 שניות ב־[hardarm](https://github.com/grinvald-b/android-windows-engine/commit/a50508ed1579e6b2008c9014ab6516f9e72e7734/checks/159047548793). עדיין לא הוכח שזה הגורם.
+- **תיקון של הרישום הזה (Claude):** שורות `Repro` ו־`Root Cause` למעלה שגויות. הן נכתבו מקריאת חלק מהקוד, בלי הרצה. `OpenatForGuest` אינו פותח את הקובץ: `OpenatProcCpuinfoForGuest` כותב את הטקסט לזיכרון (memfd), עם מספר הליבות האמיתי ו־NEON. הבדיקה החדשה הראתה זאת: היא קיבלה `evtstrm`, שלא היה בטקסט שלי. לכן `6f6a1fc` לא שינה דבר, והוא הוסר ב־[532523d](https://github.com/grinvald-b/android-windows-engine/commit/532523d0faf5c4ed45e0869b55ddfd75dc3cd8bf).
+- **מה נשאר (Claude):** הבדיקה `processors` נשארת, ובודקת את מספר הליבות ושכל יכולת שב־`AT_HWCAP` רשומה בקובץ. הכיוון ההפוך אינו נבדק, כי המתרגם רושם בקובץ יותר ממה שהוא מצהיר (`evtstrm`, `fphp`, `asimddp`). זו התנהגות שלו, וגם בגרסה האחרונה שלו היא קיימת. לא ידוע למה VLC כותב `FPU` בלבד. אין כאן תקלה שתוקנה, ואפשר לסגור את הממצא כשגוי.
 
 ### [QA-051] תהליך שנוצר ב־`fork` מסתיים לפעמים עם `cannot bring back ... 5`
 - **Status:** `OPEN`
