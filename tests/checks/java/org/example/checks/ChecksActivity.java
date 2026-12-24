@@ -2507,6 +2507,19 @@ public final class ChecksActivity extends Activity {
         must(keeper.getDynamicShortcuts().size() == 2, "it keeps what was removed");
         keeper.removeAllDynamicShortcuts();
         must(keeper.getDynamicShortcuts().isEmpty(), "it keeps all");
+        java.util.List<android.content.pm.ShortcutInfo> fixed = keeper.getManifestShortcuts();
+        must(fixed.size() == 1 && fixed.get(0).getId().equals("fixed") && "In the file".contentEquals(fixed.get(0).getShortLabel())
+                && fixed.get(0).isDeclaredInManifest() && !fixed.get(0).isDynamic(), "the shortcuts in the file are " + fixed);
+        // Only the home screen sees those of others.
+        android.content.pm.LauncherApps home = getSystemService(android.content.pm.LauncherApps.class);
+        must(!home.hasShortcutHostPermission(), "it says that this is the home screen");
+        try {
+            home.startShortcut(getPackageName(), "fixed", null, null, android.os.Process.myUserHandle());
+            throw new Exception("it opens shortcuts for everybody");
+        } catch (SecurityException e) {
+            // as it should be
+        }
+        must(keeper.addDynamicShortcuts(java.util.List.of(shortcut("given", "While it was open"))), "it takes none after that");  // (tests/home.txt)
     }
 
     private final java.util.concurrent.LinkedBlockingQueue<java.util.Locale> mLanguages = new java.util.concurrent.LinkedBlockingQueue<>();

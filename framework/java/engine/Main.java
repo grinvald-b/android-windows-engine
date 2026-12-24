@@ -169,7 +169,7 @@ public final class Main {
         Users users = new Users();
         Services.add("android.os.IUserManager", users);
         Services.add("android.content.IRestrictionsManager", users);
-        Services.add("android.content.pm.ILauncherApps", users);
+        Services.add("android.content.pm.ILauncherApps", new ShortcutList.Host());
         Services.add("android.content.pm.IShortcutService", new Shortcuts(packages));
         Services.add("android.app.ILocaleManager", new Languages());
         Services.add("android.app.IWallpaperManager", new Device.Wallpaper());
@@ -387,8 +387,13 @@ public final class Main {
                         press(x, y);
                         break;
                     case "long":
+                        int[] named = Character.isDigit(step[1].charAt(0)) ? null : Explore.find(step[1].replace('_', ' '));
+                        if (named == null && !Character.isDigit(step[1].charAt(0))) {
+                            OUT.println("FAIL long: nothing says " + step[1]);
+                            break;
+                        }
                         String[] spot = step[1].split(",");
-                        float left = Float.parseFloat(spot[0]), top = Float.parseFloat(spot[1]);
+                        float left = named != null ? named[0] : Float.parseFloat(spot[0]), top = named != null ? named[1] : Float.parseFloat(spot[1]);
                         Windows.touch(MotionEvent.ACTION_DOWN, left, top, SystemClock.uptimeMillis());
                         sHandler.postDelayed(
                                 () -> Windows.touch(MotionEvent.ACTION_UP, left, top, SystemClock.uptimeMillis()), 700);

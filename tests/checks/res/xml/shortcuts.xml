@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+  <shortcut android:shortcutId="off" android:enabled="false" android:shortcutShortLabel="@string/name">
+    <intent android:action="android.intent.action.VIEW" android:targetPackage="org.example.checks" android:targetClass="org.example.checks.AgainActivity" />
+  </shortcut>
+  <shortcut android:shortcutId="fixed" android:shortcutShortLabel="@string/fixed">
+    <intent android:action="android.intent.action.VIEW" android:targetPackage="org.example.checks" android:targetClass="org.example.checks.AgainActivity" />
+  </shortcut>
+</shortcuts>

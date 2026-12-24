@@ -257,7 +257,7 @@ jobs:
               # (The settings show the languages of an app, so that one has to be installed.)
               if (-not (Test-Path more)) { New-Item -ItemType Directory more | Out-Null }
               Copy-Item 'תיקייה שלי/root/data/checks.apk' more/org.example.checks.apk
-              'org.example.checks intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=files;end wait=1' | Out-File first.txt
+              'org.example.checks intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=files,what%20a%20phone%20says;end wait=20000' | Out-File first.txt
               ./tests/more.ps1 @run first.txt more pictures/home; $bad += $LASTEXITCODE
               ./tests/more.ps1 @run home.txt more pictures/home -Lines 120 -Together 1; $bad += $LASTEXITCODE
               ./tests/phone.ps1 @run pictures/person; $bad += $LASTEXITCODE

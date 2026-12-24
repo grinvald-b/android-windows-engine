@@ -16,14 +16,15 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * IShortcutService: the shortcuts that an app gives, as Android keeps them.  The home screen here does not show them, and
- * nothing can be pinned to it, which the answers say.  They stay until the app is closed.
+ * IShortcutService: the shortcuts that an app gives, as Android keeps them.  The home screen shows them when the icon of
+ * the app is pressed for long (ShortcutList.java).  Nothing can be pinned there, which the answers say.
  */
 @Kin.Shared
 final class Shortcuts {
     private static final int MOST = 15;  // for each activity
     private final Map<String, ShortcutInfo> mAll = new LinkedHashMap<>();
     private final Packages mPackages;
+    private boolean mRead;
 
     Shortcuts(Packages packages) {
         mPackages = packages;
@@ -42,6 +43,9 @@ final class Shortcuts {
 
     private void check(String app) {
         if (!mPackages.mApp.packageName.equals(app)) throw new SecurityException("Calling package name mismatch");
+        if (mRead) return;
+        mRead = true;
+        for (ShortcutInfo info : ShortcutList.kept(app)) mAll.put(info.getId(), info);  // from the last time that it was open
     }
 
     /** All or nothing, as on a phone: too many of one activity, and none is taken. */
@@ -84,6 +88,7 @@ final class Shortcuts {
         all.sort(Comparator.comparingInt(ShortcutInfo::getRank));  // (equal ones stay in the order in which they came)
         Map<ComponentName, Integer> next = new HashMap<>();
         for (ShortcutInfo info : all) info.setRank(next.merge(info.getActivity(), 1, Integer::sum) - 1);
+        ShortcutList.keep(mPackages.mApp.packageName, mAll.values());
     }
 
     synchronized boolean setDynamicShortcuts(String app, ParceledListSlice list, int user) {
@@ -139,6 +144,7 @@ final class Shortcuts {
     synchronized void removeAllDynamicShortcuts(String app, int user) {
         check(app);
         mAll.clear();
+        rank();
     }
 
     /** (On a phone only what is pinned stays after that, and says why it does not open.) */
@@ -152,6 +158,7 @@ final class Shortcuts {
         if ((which & ShortcutManager.FLAG_MATCH_DYNAMIC) != 0) {
             for (ShortcutInfo info : mAll.values()) result.add(info.clone(ShortcutInfo.CLONE_REMOVE_FOR_CREATOR));
         }
+        if ((which & ShortcutManager.FLAG_MATCH_MANIFEST) != 0) result.addAll(ShortcutList.fixed(app));
         return new ParceledListSlice(result);
     }
 

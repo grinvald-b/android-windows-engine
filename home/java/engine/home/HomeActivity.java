@@ -7,8 +7,10 @@ import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.LauncherApps;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.pm.ShortcutInfo;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -26,6 +28,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Process;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.text.format.DateFormat;
@@ -44,6 +47,7 @@ import android.widget.TextView;
 
 import java.text.Collator;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -336,16 +340,41 @@ public final class HomeActivity extends Activity {
     }
 
     /** What can be done with an app: a long press, or the other button of the mouse. */
+    /** What a long press on an app shows.  Its shortcuts are in files, which are not read on the thread of the screen. */
     private void menu(App app) {
-        CharSequence[] words = {getText(R.string.open), getText(R.string.details), getText(R.string.save_apk),
-                getText(R.string.remove)};
-        new AlertDialog.Builder(this).setTitle(app.label).setItems(words, (dialog, which) -> {
+        LauncherApps apps = getSystemService(LauncherApps.class);
+        new Thread(() -> {
+            List<ShortcutInfo> found = new ArrayList<>(apps.getShortcuts(new LauncherApps.ShortcutQuery().setPackage(app.name).setActivity(app.screen)
+                    .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST | LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC),
+                    Process.myUserHandle()));
+            mMain.post(() -> {
+                if (!isFinishing() && !isDestroyed()) menu(app, apps, found);
+            });
+        }, "shortcuts").start();
+    }
+
+    private void menu(App app, LauncherApps apps, List<ShortcutInfo> shortcuts) {
+        shortcuts.sort(Comparator.comparing(ShortcutInfo::isDynamic).thenComparingInt(ShortcutInfo::getRank));  // (first those of its file)
+        List<ShortcutInfo> own = shortcuts.subList(0, Math.min(shortcuts.size(), 4));  // as many as other home screens show
+        List<CharSequence> words = new ArrayList<>(List.of(getText(R.string.open)));
+        for (ShortcutInfo one : own) words.add(one.getShortLabel());
+        words.addAll(List.of(getText(R.string.details), getText(R.string.save_apk), getText(R.string.remove)));
+        new AlertDialog.Builder(this).setTitle(app.label).setItems(words.toArray(new CharSequence[0]), (dialog, which) -> {
             Uri uri = Uri.fromParts("package", app.name, null);
             if (which == 0) open(app);
-            if (which == 1) startActivity(new Intent(this, SettingsActivity.class).setData(uri));
-            if (which == 2) save(this, app.name);
-            if (which == 3) startActivity(new Intent(Intent.ACTION_DELETE, uri));
+            else if (which <= own.size()) open(app, apps, own.get(which - 1));
+            else if (which == own.size() + 1) startActivity(new Intent(this, SettingsActivity.class).setData(uri));
+            else if (which == own.size() + 2) save(this, app.name);
+            else startActivity(new Intent(Intent.ACTION_DELETE, uri));
         }).show();
+    }
+
+    private void open(App app, LauncherApps apps, ShortcutInfo one) {
+        try {
+            apps.startShortcut(one, null, null);
+        } catch (RuntimeException e) {
+            Ui.message(this, app.label + ": " + e.getMessage());
+        }
     }
 
     static void save(Activity a, String app) {

@@ -9,7 +9,7 @@ import android.os.UserHandle;
 
 import java.util.List;
 
-/** IUserManager, IRestrictionsManager and what ILauncherApps says of users: there is one user, who is at work. */
+/** IUserManager and IRestrictionsManager: there is one user, who is at work. */
 final class Users {
     private static final int ONE = 0;
 
@@ -88,10 +88,5 @@ final class Users {
 
     Bundle getApplicationRestrictionsForUser(String app, int user) {
         return new Bundle();
-    }
-
-    /** ILauncherApps */
-    List<UserHandle> getUserProfiles() {
-        return List.of(UserHandle.of(ONE));
     }
 }
