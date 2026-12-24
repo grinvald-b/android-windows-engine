@@ -246,6 +246,14 @@
 - **Root Cause (Claude):** `PatchCode` מחזיק את המנעול של `patch.cc` ומבקש זיכרון לקוד עזר, כלומר את המנעול של `memory.cc`. בכיוון ההפוך, `Remove` ו־`Map` מחזיקים את המנעול של `memory.cc` וקוראים ל־`ForgetPatches` ול־`NoteElf`, שמבקשים את המנעול של `patch.cc`. שני סדרים הפוכים של אותם שני מנעולים.
 - **Fix Strategy (Claude):** לרשימת ההוראות שהוחלפו ולרשימת קובצי ה־ELF יש מעכשיו מנעולים משלהן, שמוחזקים רק לרגע הגישה ואף פעם לא בזמן בקשה אחרת. כך אין יותר דרך מ־`memory.cc` אל המנעול שמוחזק בזמן בקשת זיכרון, ולא נוצר מעגל.
 
+### [QA-057] PPSSPP נשארת על מסך הלוגו
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Commit / Build:** [ריצת הבירור f947f4d, hard](https://github.com/grinvald-b/android-windows-engine/commit/f947f4d86c7c88d1422b08ecdef250463e122d88/checks/159139326405), `org.ppsspp.ppsspp`.
+- **Repro (Claude):** לפתוח את PPSSPP ולאשר את הגישה לקבצים. הלוגו נשאר. ביומן חוזרת כל שנייה השורה `Waited one second for performance_hint`. הטבלה סימנה את האפליקציה רק כ״צריך להסתכל״.
+- **Root Cause (Claude):** `APerformanceHint_getManager` שבספריית המערכת `libandroid.so` מחכה לשירות `performance_hint` בלי הגבלת זמן, כי בכל טלפון השירות קיים, גם כשהמעבד אינו תומך ברמזים. אצלנו השירות לא היה קיים בצד של קוד המכונה, ולכן ה־thread שמצייר נעצר לתמיד.
+- **Fix Strategy (Claude):** להוסיף את השירות עצמו (`IHintManager`), עם התשובה ש־Android נותן במכשיר שאין בו תמיכה ברמזים: פרטי הלקוח מלאים, ``usesSessions`` הוא ``false``, ויצירת session נדחית ב־`UnsupportedOperationException`. כך כל אפליקציה שמשתמשת ב־API הזה מקבלת תשובה, ולא רק PPSSPP. הבדיקה קוראת ל־API מקוד מכונה.
+
 ## ביקורת 3 — סף 30 אימותים
 
 נסקרו QA-022, QA-023, QA-025, QA-026, QA-027, STRESS-001, STRESS-002, QA-028, QA-032 ו־QA-033. בארכיון 35 מזהים מאומתים. QA-034, QA-035, QA-036, QA-038 ו־QA-039 שייכים לקבוצה הבאה. הממצאים מבוססים על סקירת קוד ולוגים קיימים, ללא הזרקת תקלות.
