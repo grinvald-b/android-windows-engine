@@ -164,6 +164,7 @@
 - **Repro (Claude):** `new StatFs(getFilesDir().getPath()).getAvailableBytes()` מחזיר תמיד 32GB, בכל מחשב.
 - **Root Cause (Claude):** `statfs` ו־`fstatfs` כתבו מספרים קבועים מהימים הראשונים של המנוע, בלי להסתכל על הנתיב.
 - **Fix Strategy (Claude):** הגודל והמקום הפנוי נשאלים מ־Windows (`GetDiskFreeSpaceEx`) עבור הכונן של הנתיב שנשאל, ונתיב שלא קיים מחזיר שגיאה כמו ב־Linux.
+- **QA Verification (GPT):** ב־a50508e גם [Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/51466281879/job/159047548697) וגם [ייחוס Android](https://github.com/grinvald-b/android-windows-engine/actions/runs/51466281994/job/159043905798) החזירו `SecurityException: getFileStore`. הסרת הדרישה להצלחת קריאה זו ב־c7dcd47 תואמת לייחוס. נשאר פער בתרחיש המקורי. `ChecksActivity.shared` בודקת רק `0 < free <= all` ו־`app.yml` משווה ל־Windows רק את הגודל הכולל. ערך פנוי קבוע של 32GB עדיין יעבור בכונן גדול יותר. ב־phone יש לדגום `DriveInfo.AvailableFreeSpace` בכונן הנתונים לפני ואחרי, להשוות בבתי מידע ל־`StatFs(getFilesDir().getPath()).getAvailableBytes()` עם מרווח לשינוי בזמן הבדיקה, ולחזור אחרי כתיבת קובץ בגודל ידוע וסגירתו. טרם אומת.
 
 ### [QA-047] אפליקציית ARM64 נתקעה פעם אחת אחרי התמונה הראשונה
 - **Status:** `OPEN`
