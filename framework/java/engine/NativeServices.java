@@ -223,9 +223,23 @@ final class NativeServices extends android.os.IServiceManager.Stub {
         private static int sCount;
 
         private final java.io.FileDescriptor mRead = new java.io.FileDescriptor(), mWrite = new java.io.FileDescriptor();
-        private final Runnable mTell = this::tell;
+        private final Runnable mTell = new Tell(this);
         private long mNext;       // the picture that somebody waits for, or 0
         private int mEach;        // 1: all of them, 2: every second one, 0: only what is asked for
+
+        /** What waits in the clock does not keep a connection that nobody has any more, or it would tick for ever. */
+        private static final class Tell implements Runnable {
+            private final java.lang.ref.WeakReference<Frames> mTo;
+
+            Tell(Frames to) {
+                mTo = new java.lang.ref.WeakReference<>(to);
+            }
+
+            @Override public void run() {
+                Frames to = mTo.get();
+                if (to != null) to.tell();
+            }
+        }
 
         Frames() {
             attachInterface(null, NAME);

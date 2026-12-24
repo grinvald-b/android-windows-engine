@@ -45,12 +45,17 @@ import android.opengl.GLES20;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.IBinder;
+import android.os.Parcel;
+import android.os.ParcelFileDescriptor;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
 import android.view.Surface;
 import android.view.TextureView;
 import android.view.ViewGroup;
@@ -305,6 +310,7 @@ public final class ChecksActivity extends Activity {
         check(only, "voice message", this::voice);
         check(only, "graphics", this::graphics);
         check(only, "old graphics", this::oldGraphics);
+        check(only, "clock of the frames", this::frameClock);
         check(only, "texture view", this::texture);
         check(only, "cinema", this::cinema);
         check(only, "surface size", this::surfaceSize);
@@ -2479,6 +2485,73 @@ public final class ChecksActivity extends Activity {
     private android.content.pm.ShortcutInfo shortcut(String name, String label) {
         return new android.content.pm.ShortcutInfo.Builder(this, name).setShortLabel(label)
                 .setIntent(new Intent(Intent.ACTION_VIEW, null, this, AgainActivity.class)).build();
+    }
+
+    private static Parcel say(IBinder to, String name, int code, Integer word) throws Exception {
+        Parcel in = Parcel.obtain(), out = Parcel.obtain();
+        in.writeInterfaceToken(name);
+        if (word != null) in.writeInt(word);
+        must(to.transact(code, in, out, 0), name + " does not know " + code);
+        in.recycle();
+        out.setDataPosition(0);
+        out.readException();
+        return out;
+    }
+
+    /** Reads what is there, for so long, or until something came.  How many frames were told. */
+    private static int readFrames(java.io.FileDescriptor from, long most, boolean first) throws Exception {
+        int count = 0;
+        byte[] event = new byte[224];
+        for (long end = SystemClock.uptimeMillis() + most; SystemClock.uptimeMillis() < end;) {
+            try {
+                Os.read(from, event, 0, event.length);
+                if (event[0] != 'n' || event[3] != 'v') continue;  // (what the test wrote itself)
+                count++;
+                if (first) return count;
+            } catch (ErrnoException e) {
+                if (e.errno != OsConstants.EAGAIN) throw e;
+                Thread.sleep(2);
+            }
+        }
+        return count;
+    }
+
+    /** Native code that asked for every frame gets them again after a time in which it read none and its queue was full. */
+    private String frameClock() throws Exception {
+        if (!"engine".equals(android.os.Build.BRAND)) return "only here, as what is asked is not for apps";
+        IBinder screen = (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "SurfaceFlingerAIDL");
+        Parcel made = say(screen, "android.gui.ISurfaceComposer", 2, null);
+        IBinder clock = made.readStrongBinder();
+        made.recycle();  // (it holds the connection too)
+        Parcel both = say(clock, "android.gui.IDisplayEventConnection", 1, null);
+        must(both.readInt() == 1, "no channel");
+        int later;
+        try (ParcelFileDescriptor read = both.readFileDescriptor(); ParcelFileDescriptor write = both.readFileDescriptor()) {
+            both.recycle();
+            must(readFrames(read.getFileDescriptor(), 300, false) == 0, "it tells what nobody asked for");
+            say(clock, "android.gui.IDisplayEventConnection", 2, 1);
+            must(readFrames(read.getFileDescriptor(), 2000, true) == 1, "no frame is told");
+            int full = 0;
+            try {
+                for (; full < 100_000; full++) Os.write(write.getFileDescriptor(), new byte[224], 0, 224);
+                throw new Exception("the queue has no end, so this proves nothing");
+            } catch (ErrnoException e) {
+                must(e.errno == OsConstants.EAGAIN, "the full queue says " + e);
+            }
+            Thread.sleep(300);  // many frames that find no place
+            readFrames(read.getFileDescriptor(), 100, false);
+            later = readFrames(read.getFileDescriptor(), 1000, false);
+            must(later >= 10, "after a full queue it told " + later + " frames in a second, and nobody asked again");
+        }
+        // Whoever has it no more: its clock ends too.
+        java.lang.ref.WeakReference<IBinder> gone = new java.lang.ref.WeakReference<>(clock);
+        clock = null;
+        for (int i = 0; i < 40 && gone.get() != null; i++) {
+            Runtime.getRuntime().gc();
+            Thread.sleep(50);
+        }
+        must(gone.get() == null, "a connection that nobody has goes on");
+        return later + " frames in a second after a full queue";
     }
 
     private void shortcuts() throws Exception {
