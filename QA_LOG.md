@@ -180,6 +180,14 @@
 - **Root Cause (Claude):** `setpriority` החזיר הצלחה בלי לשמור ובלי למסור ל־Windows, ו־`getpriority` החזיר מספר קבוע. לכן thread של קול ו־thread של עבודת רקע קיבלו מ־Windows אותה עדיפות.
 - **Fix Strategy (Claude):** הערך נשמר בכל thread, עובר בירושה ל־threads שהוא יוצר ונקרא ממנו. ב־Windows עדיפות גבוהה חוסמת לגמרי את הנמוכות ולא רק מקבלת חלק גדול יותר כמו ב־Linux, ולכן רק קול (16- ומטה) מועלה ורק רקע (10 ומעלה) מורד. מי שלא קיים מקבל ESRCH.
 
+### [QA-049] זמן עבודה של thread אחר ושימוש במשאבים מדווחים לא נכון
+- **Status:** `OPEN`
+- **Severity:** `LOW`
+- **Commit / Build:** `5ee305e`, נמצא בקריאת הקוד (`Nanoseconds` וקריאות 98, 100 ו־228 ב־runtime/syscall.cc).
+- **Repro (Claude):** `pthread_getcpuclockid` על thread אחר ואז `clock_gettime`: חוזר הזמן של ה־thread ששואל. `getrusage(RUSAGE_SELF)` מחזיר `ru_maxrss` 0, `getrusage(RUSAGE_CHILDREN)` מחזיר את הזמן של התהליך עצמו, `times()` נכשל ב־ENOSYS, ושעון שלא קיים מצליח.
+- **Root Cause (Claude):** שעון שלילי מקודד בתוכו את מספר ה־thread או התהליך, והמנוע התייחס לכל שעון שלילי כאל "אני". `getrusage` מילא רק שדה אחד מתוך המבנה.
+- **Fix Strategy (Claude):** מספר השעון מפוענח כמו ב־Linux והזמן נשאל מ־Windows עבור אותו thread, בנפרד לקוד ולמערכת. מי שלא קיים מקבל EINVAL. על ילדים מוחזר 0, כי המנוע לא סופר אותם. התוכנית `tests/work.c` מודפסת מול Linux אמיתי.
+
 ## ביקורת 3 — סף 30 אימותים
 
 נסקרו QA-022, QA-023, QA-025, QA-026, QA-027, STRESS-001, STRESS-002, QA-028, QA-032 ו־QA-033. בארכיון 35 מזהים מאומתים. QA-034, QA-035, QA-036, QA-038 ו־QA-039 שייכים לקבוצה הבאה. הממצאים מבוססים על סקירת קוד ולוגים קיימים, ללא הזרקת תקלות.
