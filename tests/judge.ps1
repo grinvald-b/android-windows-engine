@@ -6,7 +6,8 @@
 function Get-Doubt([string[]]$Pictures, [string]$Said) {
   $there = @($Pictures | Where-Object { Test-Path $_ })
   if ($there.Count -and -not @($there | Where-Object { -not [Pictures]::Empty($_) }).Count) { return 'EMPTY' }
-  if ($Said -match '(?m)^explored: (\d+) touches, \d+ things, (\d+) screens' -and [int]$Matches[1] -ge 40 -and [int]$Matches[2] -le 2) { return 'STILL' }
+  # (By the time that it had, not by the touches: how many those are depends on the pace of Explore.java.)
+  if ($Said -match '(?m)^explored: \d+ touches, \d+ things, (\d+) screens in (\d+) seconds' -and [int]$Matches[2] -ge 15 -and [int]$Matches[1] -le 2) { return 'STILL' }
 }
 # What a program said, once it ended.  PowerShell gives nothing when the reading failed (a text can be too long for
 # it), as if the program had been silent: then this says it, and no app passes with it.
@@ -16,6 +17,9 @@ function Get-Text($Reading) {
   "FAIL what it said could not be read: $(if ($Reading.Exception) { $Reading.Exception.InnerException.Message } else { $Reading.Status })"
 }
 $reads = "${function:Get-Text}"  # (a ForEach-Object -Parallel takes texts, not functions)
+# Whether a file has what it should.  (PowerShell reads an empty file as nothing at all, and nothing is neither
+# like a pattern nor unlike it.)
+function Test-Text([string]$Text, [string]$Pattern) { $Text -match $Pattern }
 # How one opening of an app went, the first as the second: all that has to be true is here.
 #   $Files: pictures that must be there; $Touched: those that were taken while it was touched
 function Get-Verdict($Run, [string[]]$Files, [string[]]$Touched, [bool]$Explores, [string]$Known) {

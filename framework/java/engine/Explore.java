@@ -54,6 +54,7 @@ final class Explore {
     private final Set<String> mTried = new HashSet<>();
     private final String mPictures;
     private final long mEnd;
+    private final int mSeconds;
     private final Runnable mDone;
     private int mCount, mPictureCount, mBack;
     static boolean sWorks;
@@ -66,6 +67,7 @@ final class Explore {
     }
 
     private Explore(int seconds, String pictures, Runnable done) {
+        mSeconds = seconds;
         mEnd = SystemClock.uptimeMillis() + seconds * 1000L;
         mPictures = pictures;
         mDone = done;
@@ -94,7 +96,7 @@ final class Explore {
 
     private void step() {
         if (SystemClock.uptimeMillis() > mEnd) {
-            Main.OUT.println("explored: " + mCount + " touches, " + mTouched.size() + " things, " + mScreens.size() + " screens");
+            Main.OUT.println("explored: " + mCount + " touches, " + mTouched.size() + " things, " + mScreens.size() + " screens in " + mSeconds + " seconds");
             Main.OUT.flush();
             sWorks = false;
             if (mTouched.isEmpty() && Main.sVerbose) Watch.tell("the app shows nothing to touch");

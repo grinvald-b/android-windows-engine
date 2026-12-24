@@ -89,6 +89,11 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
                      Seconds = $watch.Elapsed.TotalSeconds; Said = & $text $stdout; Log = & $text $stderr }
   }
   $one = & $open $options $steps $using:Limit
+  # (At once: a later test may remove the app with all that it wrote.)
+  $wrote = @($wrote | ForEach-Object {
+    $path, $what = $_ -split ':', 2
+    [pscustomobject]@{ Path = $path; What = $what; There = Test-Path "$Root$path"; Text = "$(if (Test-Path "$Root$path") { Get-Content "$Root$path" -Raw -Encoding utf8 })" }
+  })
   # An app that starts itself again after its first screens is seen in full only now.
   $two = if ($using:Twice) { & $open $later ($first + @("shot=/data/apps/$app-again.png", "explore=$(if ("$known" -match 'open.again') { 25 } else { 5 }):/data/apps/$app-again-x", 'quit')) 150 }
   [pscustomobject]@{ App = $app; Known = "$known"; Pairs = $pairs; LaterPairs = $laterPairs; Must = $must; Logged = $logged; Never = $never; Wrote = $wrote; Shots = $n; Explores = [bool]($steps -like 'explore=*'); Code = $one.Code; Seconds = $one.Seconds; Said = $one.Said; Log = $one.Log; Two = $two }
@@ -139,6 +144,10 @@ $itself += ([Pictures]::Kept($some[0], $some[1], $some[1], $null) -eq 100), ([Pi
 $itself += ([Pictures]::Kept($some[0], $some[2], $some[1], $null) -lt 60), ([Pictures]::Kept($some[0], $some[2], $some[1], @(0, 0, 28, 28)) -eq 100),
   ([Pictures]::Kept($some[0], $some[2], $some[0], @(0, 0, 28, 28)) -eq 0), ([Pictures]::Kept($some[0], $some[2], $some[1], @(0, 10, 28, 18)) -eq 0)
 Remove-Item $some
+# One that hardly changes, whatever the number of touches; too short to tell; one that changes.
+$itself += ((Get-Doubt @() 'explored: 32 touches, 4 things, 2 screens in 20 seconds') -eq 'STILL'), (-not (Get-Doubt @() 'explored: 9 touches, 4 things, 1 screens in 5 seconds')),
+  (-not (Get-Doubt @() 'explored: 50 touches, 40 things, 3 screens in 20 seconds'))
+$itself += (Test-Text 'fr' '^fr$'), (-not (Test-Text $null 'fr')), (Test-Text $null '^$')
 if ($itself -contains $false) { $bad++; "FAIL  the judgement itself: $itself" }
 $itself = Test-Together
 if (-not $itself) { $bad++; 'FAIL  the end of a program with all that it started' }
@@ -179,10 +188,9 @@ foreach ($r in $results | Sort-Object App) {
   $machine = if ($kind -eq 'arm64-v8a') { 'aarch64' } else { 'x86_64' }
   foreach ($one in $r.Must) { if ($r.Said -notmatch $one) { $v.Ok = $false; $v.Wrong += "IT DOES NOT SAY $one" } }
   foreach ($one in $r.Wrote) {
-    $path, $what = $one -split ':', 2; $what = $what.Replace('{machine}', $machine)
-    $text = if (Test-Path "$Root$path") { Get-Content "$Root$path" -Raw -Encoding utf8 } else { '(there is no such file)' }
-    $v.Wrong += "$path has " + ("$text".Trim() -replace '\s+', ' ')
-    if ($text -notmatch $what) { $v.Ok = $false; $v.Wrong += "WHICH IS NOT $what" }
+    $what = $one.What.Replace('{machine}', $machine)
+    $v.Wrong += if (-not $one.There) { "THERE IS NO $($one.Path)" } elseif ($one.Text.Trim()) { "$($one.Path) has " + ($one.Text.Trim() -replace '\s+', ' ') } else { "$($one.Path) is empty" }
+    if (-not $one.There) { $v.Ok = $false } elseif (-not (Test-Text $one.Text $what)) { $v.Ok = $false; $v.Wrong += "WHICH IS NOT $what" }
   }
   $shown = @(foreach ($one in $r.Logged) {
     $told = @($r.Log -split "`n" | Where-Object { $_ -match $one })
