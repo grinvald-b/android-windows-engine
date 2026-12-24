@@ -10,6 +10,7 @@
 # said=<pattern>: must be in what the step "texts" told, so on the screen.
 # logged=<pattern>: must be in the log; the lines that have it are shown.
 # unlogged=<pattern>: must not be in the log of either opening.
+# pick=<path in Android>: what the person chooses when the app asks for a file.
 # file=<path in Android>:<pattern>: the app must have written that file, with this in it.  (A terminal says what
 #   its programs gave to nobody but the eye; there they write it down too.)
 # -Twice: each app is opened a second time, with what it kept from the first.
@@ -58,8 +59,8 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $first = @($first | ForEach-Object { if ($_ -like 'type=*') { $_ -replace '%', ' ' } else { $_ } })  # ("%" is a space there)
   $m = 0
   $first = @($first | ForEach-Object { if ($_ -eq 'shot') { $m++; "shot=/data/apps/$app-x-again$m.png" } else { $_ } })
-  $options = @($steps | Where-Object { $_ -like 'intent=*' } | ForEach-Object { "--$_" })
-  $steps = @($steps | Where-Object { $_ -notlike 'intent=*' })
+  $options = @($steps | Where-Object { $_ -match '^(intent|pick)=' } | ForEach-Object { "--$_" })
+  $steps = @($steps | Where-Object { $_ -notmatch '^(intent|pick)=' })
   $n = 0
   $steps = @($steps | ForEach-Object { if ($_ -eq 'shot') { $n++; "shot=/data/apps/$app-$n.png" } elseif ($_ -like "explore=*") { "${_}:/data/apps/$app-x" } elseif ($_ -like 'type=*') { $_ -replace '%', ' ' } else { $_ } }) + 'quit'
   $Exe = $using:Exe; $boot = $using:boot; $image = $using:image; $text = [scriptblock]::Create($using:reads)

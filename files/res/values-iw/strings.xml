@@ -1,0 +1,36 @@
+<resources>
+  <string name="files">קבצים</string>
+  <string name="phone_files">הקבצים בטלפון</string>
+  <string name="free">פנויים %1$s מתוך %2$s</string>
+  <string name="from_windows">הבאה מ־Windows</string>
+  <string name="new_folder">תיקייה חדשה</string>
+  <string name="folder_name">שם התיקייה</string>
+  <string name="file_name">שם</string>
+  <string name="create">יצירה</string>
+  <string name="empty_folder">התיקייה ריקה.</string>
+  <string name="cannot_read">אי אפשר לפתוח את התיקייה הזאת.</string>
+  <string name="open_with">פתיחה באמצעות…</string>
+  <string name="share">שיתוף או שמירה ב־Windows</string>
+  <string name="rename">שינוי שם</string>
+  <string name="copy">העתקה</string>
+  <string name="move">העברה</string>
+  <string name="delete_sure">למחוק את \"%1$s\"? אי אפשר לשחזר אחר כך.</string>
+  <string name="paste">להניח כאן: %1$s</string>
+  <string name="name_there">כבר יש כאן משהו בשם הזה.</string>
+  <string name="name_bad">בשם אי אפשר להשתמש ב־/.</string>
+  <string name="inside">אי אפשר להכניס תיקייה לתוך עצמה.</string>
+  <string name="working">רגע…</string>
+  <string name="did_not_work">זה לא הצליח: %1$s</string>
+  <string name="sort">סדר</string>
+  <string name="by_name">לפי שם</string>
+  <string name="by_time">החדשים קודם</string>
+  <string name="by_size">הגדולים קודם</string>
+  <string name="things">%1$d פריטים</string>
+  <string name="menu_of">עוד על %1$s</string>
+  <string name="downloads">הורדות</string>
+  <string name="documents">מסמכים</string>
+  <string name="pictures">תמונות</string>
+  <string name="camera_roll">מצלמה</string>
+  <string name="music">מוזיקה</string>
+  <string name="movies">סרטים</string>
+</resources>

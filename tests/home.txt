@@ -6,6 +6,9 @@ engine.browser shot size=1000x700 shot
 org.example.checks shot wait=40000 shot
 engine.devices intent=intent:#Intent;component=engine.devices/engine.home.DevicesActivity;S.address=localhost:8131%20localhost:8132%20localhost:8133%20localhost:8134;end wait=4000 shot tap=58,177 tap=58,320 tap=58,455 tap=58,573 wait=2500 shot explore=20
 engine.devices:find wait=10000 shot size=1000x700 shot
+engine.files shot tap=82,32 wait=800 type=תיקיית%בדיקה wait=300 shot press=יצירה wait=1500 shot texts said=תיקיית.בדיקה press=תיקיית_בדיקה wait=1000 shot texts said=התיקייה.ריקה
+engine.files:bring pick=/data/sent/test/שלי(2).txt press=הבאה_מ־Windows wait=2000 shot texts said=שלי.2..txt file=/storage/emulated/0/שלי(2).txt:תוכן.מ
+engine.files:monkey explore=30 shot
 engine.home:monkey explore=35 shot
 engine.home:monkey-settings intent=intent:#Intent;component=engine.home/.SettingsActivity;end explore=35 shot
 engine.home:monkey-store intent=intent:#Intent;component=engine.home/.StoreActivity;end wait=5000 explore=35 shot

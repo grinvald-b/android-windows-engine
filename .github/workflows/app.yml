@@ -2,7 +2,7 @@ name: app
 on:
   push:
     branches-ignore: [table, arm64, reference]  # (they test the same commit in ways of their own)
-    paths: ['setup/**', 'framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/*.ps1', 'tests/*_apps.txt', 'tests/home.txt', 'tests/checks/**', 'tests/speed/**', 'tests/apart/**', 'tests/arm/**', 'home/**', 'browser/**', 'devices/**', 'compat/utf8.*', '.github/workflows/app.yml']
+    paths: ['setup/**', 'framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/*.ps1', 'tests/*_apps.txt', 'tests/home.txt', 'tests/checks/**', 'tests/speed/**', 'tests/apart/**', 'tests/arm/**', 'home/**', 'browser/**', 'devices/**', 'files/**', 'compat/utf8.*', '.github/workflows/app.yml']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -248,6 +248,8 @@ jobs:
             }
             'home' {
               $fake = Start-Process python -ArgumentList '-u', 'tests/fake_devices.py', 'fake.txt' -PassThru -NoNewWindow
+              New-Item -ItemType Directory -Force "$($run[1])/data/sent/test" | Out-Null
+              'תוכן מ־Windows' | Out-File "$($run[1])/data/sent/test/שלי(2).txt" -Encoding utf8
               Get-Content tests/home.txt | Where-Object { $_ -like 'engine.*' } | Out-File home.txt
               ./tests/more.ps1 @run home.txt more pictures/home -Lines 120 -Together 1; $bad += $LASTEXITCODE
               ./tests/phone.ps1 @run pictures/person; $bad += $LASTEXITCODE

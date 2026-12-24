@@ -76,7 +76,7 @@
 | `CMakeLists.txt` | Build definition, following Android's own `Android.bp` files |
 | `runtime/` | `android-run.exe`: loads Android's programs, answers their Linux system calls, and has the window |
 | `framework/` | `engine.jar` and `libengine.so`: the services of a phone's system, inside the app's process |
-| `home/`, `browser/`, `devices/` | The home screen with settings and store, the browser, and smart devices at home |
+| `home/`, `browser/`, `devices/`, `files/` | The home screen with settings and store, the browser, smart devices at home, and the files of the phone |
 | `store/` | Makes the catalog of the store |
 | `setup/` | The installer for Windows |
 | `compat/` | Windows layer for the tools compiled from AOSP |

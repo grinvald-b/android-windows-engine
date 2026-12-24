@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="engine.files" android:versionCode="1" android:versionName="1.0">
+  <uses-sdk android:minSdkVersion="35" android:targetSdkVersion="36" />
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+  <application android:label="@string/files" android:icon="@drawable/files_icon" android:supportsRtl="true"
+      android:theme="@style/App" android:enableOnBackInvokedCallback="false">
+    <activity android:name="engine.home.FilesActivity" android:exported="true" android:launchMode="singleTask"
+        android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboard|keyboardHidden">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+        <category android:name="android.intent.category.APP_FILES" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW_DOWNLOADS" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>
