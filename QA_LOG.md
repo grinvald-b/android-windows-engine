@@ -239,12 +239,13 @@
 - **QA Verification (GPT):** ב־[hardarm ב־bd4b6ff](https://github.com/grinvald-b/android-windows-engine/actions/runs/51493085126/job/159135641540) עם `arm64_first` ואישור תרגום, RetroArch עדיין קורס ב־2/2 פתיחות, exit 161 ו־signal 33. אחרי `a process of a fork may not replace at 9c517000` מופיע `couldn’t map "/system/lib64/libberberis_exec_region.so" segment 2: Out of memory`. ב־Termux שוב Bootstrap Error עם exit 134 וכל ארבעת הקבצים חסרים. [hard באותה גרסה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51493085126/job/159135641255) עבר בשתיהן. בהשוואה ל־1be2845 ב־runtime/memory.cc הוחלף Moves ב־MakesRoom אך רק כאשר `!stays`. יש לתעד ב־MayReplace את stays, סוג המיפוי הקודם ו־view כדי לזהות איזו בדיקה עדיין מסרבת. ראו STRESS-006 ו־STRESS-003.
 
 ### [QA-056] שני threads יכולים לנעול זה את זה בזמן טעינה ושחרור של קוד
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Commit / Build:** נמצא בקריאת הקוד ב־`bd4b6ff`, ולא מכשל שנראה.
 - **Repro (Claude):** thread אחד ממפה קוד עם הרבה קריאות מערכת, ו־thread שני ממפה ומשחרר קוד במקביל. נכתבת בדיקה כזאת.
 - **Root Cause (Claude):** `PatchCode` מחזיק את המנעול של `patch.cc` ומבקש זיכרון לקוד עזר, כלומר את המנעול של `memory.cc`. בכיוון ההפוך, `Remove` ו־`Map` מחזיקים את המנעול של `memory.cc` וקוראים ל־`ForgetPatches` ול־`NoteElf`, שמבקשים את המנעול של `patch.cc`. שני סדרים הפוכים של אותם שני מנעולים.
 - **Fix Strategy (Claude):** לרשימת ההוראות שהוחלפו ולרשימת קובצי ה־ELF יש מעכשיו מנעולים משלהן, שמוחזקים רק לרגע הגישה ואף פעם לא בזמן בקשה אחרת. כך אין יותר דרך מ־`memory.cc` אל המנעול שמוחזק בזמן בקשת זיכרון, ולא נוצר מעגל.
+- **Fix Commit (Claude):** `3d0d4ca`. בדיקה חדשה, `tests/code.c`: ארבעה threads טוענים ומשחררים קוד במקביל, 160 פעם. עם המנעולים הישנים היא [נתקעת ונכשלת אחרי 40 שניות](https://github.com/grinvald-b/android-windows-engine/commit/e9bf1bd4788838f92185df921f662f27ac10f6c8/checks/159143064471), כך שהמעגל הוא תקלה ממשית ולא רק אפשרות. עם התיקון היא [עוברת ב־0.4 שניות](https://github.com/grinvald-b/android-windows-engine/commit/a2ed885ed6b25892d119b5287952dc1cffe1771f/checks/159142798977).
 
 ### [QA-057] PPSSPP נשארת על מסך הלוגו
 - **Status:** `OPEN`
