@@ -1,0 +1,4 @@
+// "Sign in with Google" as apps have it, with the libraries of Google that they use.
+pluginManagement { repositories { google(); mavenCentral() } }
+dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+rootProject.name = 'signin'
