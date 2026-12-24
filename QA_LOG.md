@@ -414,12 +414,13 @@
 - **QA Verification (GPT):** בדיקת 5bafc12 שולחת 20,000 אותות לכל מסלול, futex ו־ppoll. ב־[0999874 ללא התיקון](https://github.com/grinvald-b/android-windows-engine/commit/0999874bb22b77bc7b99c0fb3580db2c0b5d8821/checks/159237522492) נרשם again FAIL 40.0 s. ב־938360e בדיקת האות הממתין נעשית תחת הנעילה גם לפני השינה הראשונה. ב־[f24fd8d](https://github.com/grinvald-b/android-windows-engine/actions/runs/51521402537/job/159237766178) again עבר תוך 4 שניות ועוד 6 מתוך 6. אין בכך הוכחה לסיבת קריסת XrayFA.
 
 ### [QA-072] טבלת התאימות פותחת כל אפליקציה לרגע כבר בשלב ההתקנה
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `MEDIUM`
 - **Repro (Claude):** בטבלה של `df1ad6a`, maripànaTokana מציגה כבר בתמונה הראשונה ״Location access was permanently denied״, ונספרו בה 0 שאלות.
 - **Root Cause (Claude):** שלב ההתקנה ב־`tests/table.ps1` מפעיל את האפליקציה וסוגר אותה מיד. בפתיחה הזאת היא מבקשת מיקום, לא מקבלת תשובה, ורושמת אצלה שכבר ביקשה. בפתיחה הבאה Android עונה, כמו בטלפון, שאין מה להסביר למשתמש, והאפליקציה מבינה מזה שסירבו לה לצמיתות. בנוסף, הפתיחה הראשונה באמת לא נבדקה בשום אפליקציה בטבלה.
 - **Fix Strategy (Claude):** שלב ההתקנה רק מתקין (`--install`), כמו מהחנות. הפתיחה שנבדקת היא הראשונה באמת, בתוך הבידוד. מנגנון ההרשאות של המנוע לא משתנה.
 - **הערה (Claude):** NetManager לא נשאלה מסיבה אחרת: היא כתובה ב־Flutter, הכפתור Allow שלה לא מופיע ברשימת הדברים שאפשר ללחוץ עליהם, והבדיקה לא לחצה עליו.
+- **Fix Commit (Claude):** `ff84a2d`. הטבלה מתקינה עם `--install`, שמסיים בלי לפתוח את האפליקציה, ולכן הפתיחה הנבדקת היא באמת הראשונה. הורצה על כל 300 האפליקציות ב־[`21b589d`](https://github.com/grinvald-b/android-windows-engine/commit/21b589d164666b356d29ce1cfae2338107d17ded/checks): כולן הותקנו.
 
 ### [QA-073] XrayFA קרסה פעם אחת בפתיחה הראשונה (SIGABRT של Go)
 - **Status:** `OPEN`
@@ -437,11 +438,13 @@
 - **QA Verification (GPT):** ב־21b589d מול 35dd351 ב־tests/judge.ps1 הסיווג STILL תלוי ב־15 שניות לפחות ועד שני מסכים, בלי סף לחיצות. [טבלת 300 האפליקציות](https://github.com/grinvald-b/android-windows-engine/actions/runs/51535088894/job/159280372907) מסווגת 199 כעוברות ו־86 לבדיקה נוספת. המספר 277 מבוטל. לא אומת ידנית הסיווג של כל אפליקציה.
 
 ### [QA-075] אפליקציות לא מקבלות ספריות מערכת משותפות
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Repro (Claude):** [PinDroid בטבלה של `35dd351`](https://github.com/grinvald-b/android-windows-engine/commit/35dd3515d6be29c9ee0d02926d3c25f7a228e6dc/checks/159249276301): `ClassNotFoundException: org.apache.http.auth.AuthScope`, בלחיצה על כניסה.
 - **Root Cause (Claude):** `ApplicationInfo.sharedLibraryInfos` אף פעם לא מתמלא. שרת החבילות של Android קורא את `etc/permissions`, פותר את `uses-library`, ומוסיף לאפליקציות ישנות ספריות שפעם היו חלק מהמערכת. אצלנו השלב הזה חסר לגמרי.
 - **Fix Strategy (Claude):** אותם כללים כמו `SystemConfig` ו־`PackageBackwardCompatibility`, מתוך אותם קבצים, לכל אפליקציה ולכל ספרייה. בלי תנאי על שם של אפליקציה.
+- **Fix Commit (Claude):** `d9bc6d7`. הבדיקה `shared libraries` עוברת ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/3be41c9fc2b52fd33a2069aa5ba9b46505cf42ec/checks) וגם באמולטור של Google: ספרייה עם שתי תלויות נטענת בטוען נפרד, ספרייה שלא ביקשו לא נראית. PinDroid עוברת עכשיו את הטבלה של `21b589d` בשתי הפתיחות.
+- **הבדל מכוון מ־Android:** אפליקציה שדורשת ספרייה שאין כאן מותקנת, והחוסר נרשם ביומן. Android מסרב להתקין אותה.
 
 ### [QA-076] שעון הפריימים מחזיק חיבור שאיש לא משתמש בו, במחשב איטי
 - **Status:** `VERIFIED`
