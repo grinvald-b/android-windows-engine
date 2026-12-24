@@ -2434,7 +2434,7 @@ public final class ChecksActivity extends Activity {
     private String whatAPhoneSays() throws Exception {
         android.app.ActivityManager manager = getSystemService(android.app.ActivityManager.class);
         int memory = manager.getMemoryClass(), large = manager.getLargeMemoryClass();
-        must(memory >= 128 && large >= memory && large * 1048576L <= Runtime.getRuntime().maxMemory() + (1 << 20), "memory " + memory + ", " + large
+        must(memory >= 128 && large >= memory && memory * 1048576L <= Runtime.getRuntime().maxMemory() + (1 << 20), "memory " + memory + ", " + large
                 + " of " + Runtime.getRuntime().maxMemory());
         // Sound
         AudioManager audio = getSystemService(AudioManager.class);

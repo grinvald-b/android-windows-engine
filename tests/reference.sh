@@ -35,4 +35,6 @@ adb shell locksettings set-pin 2580
 echo "######## with a code"; run 60 "who it is"
 adb shell locksettings clear --old 2580
 echo "######## all"; run 600
+# (what comes after "images", where the emulator's own drawing ends the app)
+echo "######## the rest"; run 240 "documents,camera,front camera,camera film,old camera,compiled numbers,newer manifest,own language"
 # (some of these are only about the engine: what matters is what differs without a reason)
