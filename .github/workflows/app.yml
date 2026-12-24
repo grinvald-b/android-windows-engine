@@ -276,6 +276,9 @@ jobs:
               'com.google.android.gms wait=1 shot', 'com.android.vending wait=1', 'org.example.checks intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=files;end wait=1' | Out-File first.txt
               ./tests/more.ps1 @run first.txt more pictures/google; $bad += $LASTEXITCODE
               ./tests/more.ps1 @run tests/google.txt more pictures/google -Lines 90 -Together 1; $bad += $LASTEXITCODE
+              # The store that shows Google Play without an account: as far as its shelves.
+              python tests/fetch_apps.py tests/aurora.txt aurora
+              ./tests/more.ps1 @run tests/aurora.txt aurora pictures/google -Lines 150; $bad += $LASTEXITCODE
             }
             'camera' {
               if (-not (Test-Path more)) { python tests/fetch_apps.py tests/camera_apps.txt more }
