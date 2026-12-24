@@ -3,12 +3,12 @@ name: table
 # opened again.  It goes to the branch "compat", which has only the newest one.
 on:
   push:
-    branches: [probe4]
+    branches: [probe6]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: probe4
+  group: probe6
   cancel-in-progress: true
 defaults:
   run:
@@ -55,7 +55,7 @@ jobs:
       - id: parts
         run: |
           apps=$(grep -c . picked.txt) || { echo "::error::there is no app to test"; exit 1; }
-          count=10; echo "$apps apps in $count parts"
+          count=4; echo "$apps apps in $count parts"
           echo "count=$count" >> "$GITHUB_OUTPUT"
           echo "parts=[$(seq -s, 1 $count)]" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
@@ -159,7 +159,7 @@ jobs:
             $told | Select-String '^com\.pearlnode |StackMap not found|thread \d+ \(.*signal' | ForEach-Object { "$_".Substring(0, [Math]::Min(300, "$_".Length)) }
             if ($told -match 'StackMap not found') {
               $bad++
-              $told | ForEach-Object { $_.Substring(0, [Math]::Min(300, $_.Length)) } | Select-Object -First 700
+              $told | ForEach-Object { $_.Substring(0, [Math]::Min(300, $_.Length)) } | Select-Object -First 1500
               $odex = Get-ChildItem -Recurse 'תיקייה שלי/root/data/app/com.pearlnode' -Filter base.odex | Select-Object -First 1
               if ($odex) {
                 Copy-Item $odex.FullName bad.odex
@@ -170,6 +170,12 @@ jobs:
               }
             }
           }
+          $odex = Get-ChildItem -Recurse 'תיקייה שלי/root/data/app/com.pearlnode' -Filter base.odex | Select-Object -First 1
+          if ($odex -and '${{ matrix.part }}' -eq '1') {
+            Copy-Item $odex.FullName whole.odex
+            "---- whole"
+            & $objdump -d --no-show-raw-insn --start-address=0x8be4c0 --stop-address=0x8d0800 whole.odex
+          }
           "$bad of 7 rounds were bad"
           exit $bad
       - uses: actions/upload-artifact@v7
@@ -178,3 +184,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: success() || failure()
         with: {name: 'pictures-${{ matrix.part }}', path: pictures, retention-days: 14}
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash tests/pearl.sh

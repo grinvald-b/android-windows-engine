@@ -119,6 +119,16 @@ void Stack(const Regs& r, int most) {
     Log("  stack+%x: %s%s", 8 * i, where.c_str(), Symbol(value).c_str());
     shown++;
   }
+  // Probe: all that is on the stack from the first frame of the app's own code.
+  int raw = 0;
+  for (int i = 0x1300 / 8; i < 2048 && raw < 420; i++) {
+    uint64_t value;
+    if (!ReadGuest(r.rsp + 8 * i, &value)) break;
+    const std::string where = Describe(value);
+    if (raw == 0 && where.find("base.odex(x)") == std::string::npos) continue;
+    raw++;
+    Log("  raw+%x: %llx %s%s", 8 * i, value, where == "?" ? "" : where.c_str(), where.find("(x)") == std::string::npos ? "" : Symbol(value).c_str());
+  }
 }
 
 // Where a program for ARM64 is.  Its translated code keeps the state of that processor in memory, and the place of it
