@@ -244,6 +244,7 @@
 - **Fix Strategy 2 (Claude):** כל שירות שיש לו ממשק אחד מדווח את שמו. זה חל על כל שירות שקוד native פונה אליו, לא רק על זה.
 - **סבב 2 (Claude), לא מספיק:** `fe26571`. שם הממשק מתקבל, אבל ב־[ריצת ההשוואה](https://github.com/grinvald-b/android-windows-engine/commit/fdf7331c18446f3e430f3a47ac4d25ab9cd15527/checks/159155330295) התהליך נעצר: `Binder thread started or Java binder used, but env null. Attach JVM?`.
 - **STATUS: NEEDS_ARCH_REVIEW (Claude):** שני התיקונים השלימו בכל פעם עוד תכונה אחת של אובייקט השירות: קודם שהוא קיים, ואז מה שמו. אותה גישה לא תמשיך. ההצעה היא שינוי במקום אחד שחל על כל השירותים, והוא רשום בנפרד כ־[QA-064]. הבדיקה ״performance hints״ תכריע גם כאן.
+- **תוצאה (Claude):** אחרי השינוי של QA-064 ״performance hints״ עוברת ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים). PPSSPP עצמה עוד לא נראתה אחרי מסך הלוגו.
 
 ### [QA-058] אפליקציה שמבקשת זיהוי ביומטרי נשארת עם מסך ריק
 - **Status:** `OPEN`
@@ -309,67 +310,77 @@
 - **שחזור (Claude):** 70 סבבים על 10 מכונות: 23 קריסות, רק מהפתיחה השנייה (קוד מהודר). באמולטור של Google, עם אותו קוד מהודר, 24 מתוך 24 סבבים בלי קריסה, ולכן התקלה במנוע. בכל הקריסות המסגרת היא של `i7.h0.e` והקוד שרץ הוא של `i7.e.e`, תמיד באחת משבע כתובות בין 0x8bfef9 ל־0x8c1dc9 ([נתונים](https://github.com/grinvald-b/android-windows-engine/commit/38ac2f23866f3a0356b6a668a19e58bfa471a9cb/checks)).
 - **Root Cause (Claude):** המהדר של Android שומר בסוף כל פונקציה את המספרים שלה ואת טבלאות הקפיצה של `switch`. המנוע, שמחליף הוראות הפונות ל־`gs`, קרא גם אותם כהוראות: ב־0x8cfd66 הבתים `65 c0 8f c2 65 40 7d eb` נראים כהוראה כזאת, וההחלפה דרסה מספר אחד ואת שני הבתים הנמוכים של הכניסה הראשונה בטבלה. המקרה הראשון ב־`switch` קופץ אז אל 0x8bfd6c ועוד מספר שתלוי בכתובת הטעינה, כלומר לאמצע פונקציה אחרת.
 - **Fix Strategy (Claude):** הקוד של פונקציה נגמר היכן שמתחילים הנתונים שלה, וההוראות עצמן מצביעות עליהם (פנייה יחסית קדימה בתוך אותה פונקציה). משם והלאה דבר לא מוחלף, בכל פונקציה מהודרת של כל אפליקציה ושל Android עצמו. בנוסף, `gs` שייך ב־Android ל־ART בלבד, ולכן בספריות אחרות בתים כאלה הם נתונים ולא יוחלפו.
+- **תוצאה ביניים (Claude):** `e92b896`. מתוך 42 סבבים בשש מכונות ([לדוגמה](https://github.com/grinvald-b/android-windows-engine/commit/331e5e2164f252a13d1acd866b3aa603b2364c89/checks/159166865097)) לא חזרה אף קריסת `StackMap`, לעומת 23 קריסות ב־70 סבבים לפני התיקון. סבב אחד ב־[חלק 5](https://github.com/grinvald-b/android-windows-engine/commit/331e5e2164f252a13d1acd866b3aa603b2364c89/checks/159166865428) נכשל בפתיחה השנייה ב־signal 6 בלי `StackMap`, והבדיקה לא שמרה את היומן שלו. הסיכום שלה, `0 of 7 rounds were bad`, היה לכן שגוי. הסטטוס נשאר `OPEN` עד ש־70 סבבים נוספים, עם יומן מלא לכל קריסה, יגידו אם זו תקלה אחרת.
+- **כיסוי (Claude):** הבדיקה החדשה ״compiled numbers״ עברה ב־d636fdb רק עם קוד שעוד לא הודר, ולכן אינה ראיה. ב־`8d4c163` נוספה הפעלה מלאה של כל הבדיקות עם קוד מהודר.
 
 ### [QA-067] אפליקציה שמטפלת בעצמה בשינוי גודל, שפה או מצב לילה לא שומעת עליו
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `CRITICAL`
 - **Repro (Claude):** במסך עם `configChanges` לשנות שפה (`LocaleManager.setApplicationLocales`), גודל חלון או מצב לילה. `onConfigurationChanged` לא נקראת. ב־[בדיקת own language](https://github.com/grinvald-b/android-windows-engine/commit/456bae909e28d280181f559ffe1403e75515ab03/checks/159164225389) נרשם `the screen hears of null` אחרי 10 שניות, בשתי ההפעלות.
 - **Root Cause (Claude):** Android ממספר כל תצורה, כדי שמסך שממתינה לו תצורה חדשה יותר ידלג על הישנה. המנוע שלח למסכים תצורה בלי מספר. בלי מספר Android מניח שהממתינה חדשה יותר, והממתינה היא אותה תצורה עצמה, ולכן כל הודעה נזרקה. מסך שלא מטפל בשינוי בעצמו נבנה מחדש בדרך אחרת, ולכן זה לא נראה.
 - **Fix Strategy (Claude):** כל תצורה שנשלחת למסך מקבלת מספר עולה, כמו בטלפון.
+- **Fix Commit (Claude):** `cdb7e32`. ״own language״ שומעת על השינוי תוך 25 אלפיות שנייה, במקום לא לשמוע כלל: [phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים).
 
 ### [QA-065] תשובות ריקות של שירותי מערכת מפילות או מטעות אפליקציות
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Repro (Claude):** השוואה של 1,609 תשובות של המנוע לתשובות של האמולטור של Google. קריאות רגילות של אפליקציה שנגמרות אצלנו ב־`NullPointerException` או `ArrayIndexOutOfBoundsException`: `WifiManager.getNetworkSuggestions`, `TelecomManager.getRegisteredPhoneAccounts`, `TelephonyManager.getCellLocation`, `PowerManager.getLocationPowerSaveMode` ו־`getThermalHeadroomThresholds`, `PackageManager.getBackgroundPermissionOptionLabel`, `Environment.getLegacyExternalStorageDirectory`. תשובות שלא קיימות באף טלפון: אפס משתמשים, אפס דרגות קליטה, אפס קיצורי דרך מותרים, טפט ברוחב 0, מצב מסך 0, רשימת שפות מערכת ריקה, מדיניות התראות null.
 - **Root Cause (Claude):** שיטה שהמנוע לא מימש עונה null או 0. לרוב השאלות זו תשובה נכונה (״אין״), אבל לחלק מהן Android מבטיח ערך, והקוד שלו או של האפליקציה משתמש בו בלי לבדוק. בנוסף, רשימות של שירותים שגרים במודול נפרד (Wi-Fi) הן מחלקה אחרת בעלת אותו שם, ולכן לא זוהו כרשימות.
 - **Fix Strategy (Claude):** רשימה ריקה תוחזר לכל מחלקת רשימה של Android, גם של מודול. לכל שאלה ש־Android מבטיח בה ערך יש תשובה אמיתית של הטלפון הזה: משתמש אחד, מידות המסך, השפה, חיסכון בסוללה, קיצורי דרך שנשמרים. הבדיקה ״what a phone says״ שואלת את כולן.
 - **תוצאה ביניים (Claude):** ב־456bae9 נכשלה רק `Environment`: משתני הסביבה החדשים היו בקוד, אבל הבדיקות רצו עם תיקיית Android שמורה מלפני השינוי, כי הקובץ `android.env` לא היה חלק ממפתח השמירה. המפתח תוקן בכל הריצות.
+- **Fix Commit (Claude):** `54bca9f`, `92a41fd` (מפתח השמירה של תיקיית Android בבדיקות). ״what a phone says״ עוברת ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים).
 
 ### [QA-066] בחירת שפה לאפליקציה בודדת הולכת לאיבוד
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Repro (Claude):** `LocaleManager.setApplicationLocales` (וגם `AppCompatDelegate.setApplicationLocales`, שקורא לה מ־Android 13) מסתיימת בלי שגיאה, השפה לא משתנה ו־`getApplicationLocales` ריקה.
 - **Root Cause (Claude):** בטלפון שירות השפות שומר את הבחירה, ומערכת החלונות מכניסה אותה לתצורה של האפליקציה. אצלנו התצורה נבנית רק משפת המערכת, ואין מי ששומר את הבחירה.
 - **Fix Strategy (Claude):** הבחירה נשמרת עם נתוני האפליקציה ונמחקת איתם. התצורה נבנית מהשפות של האפליקציה ואחריהן שפת המערכת, כמו ב־Android, וכשהבחירה משתנה המסכים מקבלים תצורה חדשה בדרך הרגילה.
+- **Fix Commit (Claude):** `456bae9`, `d636fdb`. ההפעלה הראשונה בוחרת צרפתית, והשנייה מוצאת אותה ומחזירה: [phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים). נוסף עמוד שפה לכל אפליקציה בהגדרות, והבדיקה שלו עוד רצה.
 
 ### [QA-064] חוט של קוד native שפונה לשירות מפיל את האפליקציה
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `CRITICAL`
 - **Repro (Claude):** ב־[בדיקת performance hints](https://github.com/grinvald-b/android-windows-engine/commit/fdf7331c18446f3e430f3a47ac4d25ab9cd15527/checks/159155330295) `pthread` רגיל, שלא נרשם ב־Java, קורא ל־`APerformanceHint_getManager`. התהליך נעצר עם SIGABRT. משחקים ומנועי משחק עובדים כך.
 - **Root Cause (Claude):** בטלפון השירותים נמצאים בתהליך אחר, ולכן כל חוט יכול לפנות אליהם. אצלנו הם אובייקטים של Java באותו תהליך, והקוד של Android דורש שהחוט הפונה יהיה רשום ב־Java. עד עכשיו טופל רק הצד ה־native של שירותים מרשימה קבועה, אחד אחד, ולא שירות שנוסף אחר כך או אובייקט ששירות החזיר.
 - **Fix Strategy (Claude):** המקום היחיד שבו הקוד של Android שואל איזה חוט פונה הוא טבלת הפונקציות של ה־JavaVM. שם, רק לשאלה שבאה מ־`libandroid_runtime`, חוט לא רשום נרשם עד שהוא מסתיים. זה מחליף את הטיפול בכל שירות לחוד. אפליקציה ששואלת בעצמה מקבלת את אותה תשובה כמו בטלפון.
 - **תוצאה ביניים (Claude):** ב־456bae9 הבדיקה ״performance hints״ עוברת ב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/456bae909e28d280181f559ffe1403e75515ab03/checks/159164225324), בשתי ההפעלות, ובהפעלה הראשונה של [phone](https://github.com/grinvald-b/android-windows-engine/commit/456bae909e28d280181f559ffe1403e75515ab03/checks/159164225389). הסטטוס יעודכן אחרי ריצה מלאה ירוקה.
+- **Fix Commit (Claude):** `9c80eea`. ״performance hints״ עוברת ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים). כל השירותים משתמשים באותה דרך.
 
 ### [QA-060] אין שירות מיקום
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Repro (Claude):** ב־[השוואת התשובות לאמולטור של גוגל](https://github.com/grinvald-b/android-windows-engine/commit/328612ec9550447375d4d8cd8468d33197c29689/checks/159148941382) `location.getAllProviders` מחזירה רשימה ריקה ו־`isLocationEnabled` תמיד false. אפליקציית מפה לא מוצאת את המשתמש גם אם אישר.
 - **Root Cause (Claude):** ל־`ILocationManager` לא הייתה עבודה במנוע, ולכן כל בקשה נענתה בערך ריק ולא נשלח אף מיקום.
 - **Fix Strategy (Claude):** שירות מלא שמקבל את המיקום מ־`Windows.Devices.Geolocation`. התהליך שמחוץ לבידוד שואל את Windows, ורק אם המשתמש אישר לאפליקציה וגם Windows מרשה. מיקום משוער ניתן למי שביקשה רק אותו. בלי אישור האפליקציה מקבלת את אותה חריגה כמו ב־Android.
 - **תוצאה ביניים (Claude):** ב־[בדיקת where it is](https://github.com/grinvald-b/android-windows-engine/commit/9aeef8926f1e8332e34b95e64eafa9eb2c41ac74/checks/159155318323) כל שאלה עד `requestLocationUpdates` עם `PendingIntent` עוברת, וזו נדחית ב־`pending intent must be targeted to a package`. הסיבה: LocationManager שואל את ActivityManager אם ה־`PendingIntent` מכוון, והשאלה לא נענתה, מה שמתפרש כ״לא״. התשובה נוספה לפי הכלל של Android.
 - **תוצאה ביניים (Claude):** ב־456bae9 כל שאלות המיקום עוברות, כולל `PendingIntent`. נכשלה רק השאלה האחרונה, על כתובות, כי הבדיקה ציפתה לשגיאה. לפי `LocationManagerService` של Android 17, טלפון בלי שירות כתובות מחזיר רשימה ריקה, וזה מה שהמנוע מחזיר. הבדיקה תוקנה ודורשת עכשיו `isPresent() == false` ורשימה ריקה.
+- **Fix Commit (Claude):** `abbe24d`, `7c250f6`. ״where it is״ עוברת ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים), וגם בתוך הבידוד ב־[apart](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873157). מקור המיקום בבדיקות הוא קובץ. מיקום אמיתי ממחשב עם `Windows.Devices.Geolocation` לא נבדק.
 
 ### [QA-061] לאפליקציות נאמר שיש להן 16MB זיכרון
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Repro (Claude):** ב־[אותה השוואה](https://github.com/grinvald-b/android-windows-engine/commit/328612ec9550447375d4d8cd8468d33197c29689/checks/159148941382) `getMemoryClass` ו־`getLargeMemoryClass` מחזירות 16. באמולטור של גוגל: 192 ו־576. אפליקציות קובעות לפי זה את גודל המטמון לתמונות ואת האיכות.
 - **Root Cause (Claude):** שני הערכים נקראים ממאפייני מערכת, `dalvik.vm.heapgrowthlimit` ו־`dalvik.vm.heapsize`, שבטלפון נקבעים לכל מכשיר. אצלנו הם לא נקבעו, ונשארה ברירת המחדל הישנה.
 - **Fix Strategy (Claude):** לקבוע אותם לפי מה שהאפליקציה באמת מקבלת: עד 512MB, ו־256MB כערך הרגיל.
+- **Fix Commit (Claude):** `c0f819f`. ״what a phone says״ מקבלת 256MB ו־512MB ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים).
 
 ### [QA-062] אין אף רמקול או מיקרופון ברשימת ההתקנים
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Repro (Claude):** ב־[אותה השוואה](https://github.com/grinvald-b/android-windows-engine/commit/328612ec9550447375d4d8cd8468d33197c29689/checks/159148941382) `getAvailableCommunicationDevices` ו־`getMicrophones` ריקות ו־`getCommunicationDevice` היא null. באמולטור של גוגל יש רמקול ומיקרופונים. גם `AudioManager.getDevices` ריקה. אפליקציות שיחה בוחרות מכאן את הרמקול.
 - **Root Cause (Claude):** `listAudioPorts` של שירות הקול מחזירה אפס פריטים, ולשאלות על התקן לשיחה אין עבודה ב־`IAudioService`.
 - **Fix Strategy (Claude):** השירות מדווח רמקול ומיקרופון במבנה שהקוד של Android מצפה לו, והתקן השיחה הוא אותו רמקול. Windows היא שקובעת לאיזה התקן אמיתי הקול יוצא.
 - **תוצאה ביניים (Claude):** הרמקול והמיקרופון נמצאים ברשימת ההתקנים, אבל ב־[בדיקת what a phone says](https://github.com/grinvald-b/android-windows-engine/commit/9aeef8926f1e8332e34b95e64eafa9eb2c41ac74/checks/159155318323) הרשימה הנפרדת `getMicrophones` ריקה. היא שאלה אחרת לשירות השמע (55), ונענית עכשיו מאותו התקן.
+- **Fix Commit (Claude):** `c25da76`. הרמקול והמיקרופון ברשימת ההתקנים וברשימת המיקרופונים, באותן ריצות: [phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים).
 
 ### [QA-063] רשימת החלונות של האפליקציה ריקה, ושאלות על שיתוף רשת ממתינות
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `MEDIUM`
 - **Repro (Claude):** ב־[אותה השוואה](https://github.com/grinvald-b/android-windows-engine/commit/328612ec9550447375d4d8cd8468d33197c29689/checks/159148941382) `getAppTasks` ריקה (באמולטור: אחד), ו־`getTetherableWifiRegexs` ודומותיה לא עונות תוך 3 שניות. אפליקציות סוגרות את עצמן עם `getAppTasks().get(0).finishAndRemoveTask()`.
 - **Root Cause (Claude):** שני ממשקים בלי עבודה במנוע. בשיתוף הרשת הקוד של Android מחכה למילה ראשונה מהשירות, והיא לא הגיעה.
 - **Fix Strategy (Claude):** רשימת החלונות נבנית מהמסכים הפתוחים באמת, וסגירה מתוכה סוגרת את כולם. שירות שיתוף הרשת מדווח מיד שהמכשיר לא משתף רשת.
+- **Fix Commit (Claude):** `24ee7ab`. נבדק ב־״what a phone says״ ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים).
 
 ### [QA-059] XRCB קורסת בפתיחה חוזרת ב־MusicModule.remove
 - **Status:** `OPEN`
