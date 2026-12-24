@@ -98,6 +98,7 @@
 - **Root Cause 6 (Claude):** התקיעה אינה בהחלפת התורות אלא במסירת אותות, והיא קיימת גם בלי fork. ראו QA-041. הכשל ב־`forks` הוא מרוץ בבדיקה: אחרי SIGCONT הילד יכול להסתיים לפני ש־`waitpid(WCONTINUED)` רץ, ואז גם Linux מחזיר את הסיום ולא את ההמשך.
 - **Fix Strategy 6 (Claude):** מנגנון מסירה נפרד (QA-041). בבדיקה הילד ימתין להודעה שההורה שולח רק אחרי שראה את ההמשך, והורה יבדוק בזיכרון משותף שהילד לא רץ בזמן שעמד.
 - **תוצאה (Claude), ארכיטקטורת x86-64:** ב־[hard](https://github.com/grinvald-b/android-windows-engine/commit/99a4927b054e049d840520ad2981f3b6875e2fc9/checks/159023273014) שתי הפתיחות עברו. בקבצים: `a` = `שלום x86_64 42 56`, `b` = `37 127` (המידות השתנו אחרי שינוי הגודל), `c` = `1` (לפני ואחרי שונים), `e` = `nosuchthing: command not found`. בתמונות רואים את אותו פלט במסוף. מסלול ARM64 של אותו commit עוד רץ, ולכן הסטטוס לא שונה.
+- **QA Verification (GPT):** 67f8dcb ב־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51471245430/job/159064069881) וב־[hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51471245430/job/159064069930) שתי הפתיחות עברו. בשניהם `a` מכיל `שלום x86_64 42 56`. ה־APK מכיל ארבעה ABI והביטוי מקבל את שתי הארכיטקטורות. כדי לאמת פקודות ARM64 יש לתעד את ארכיטקטורת קובץ ה־ELF של המעטפת בפועל ולבדוק בנפרד מה מדווח uname.
 
 ### [STRESS-004] בדיקת סרט VLC נכשלת בפתיחה הראשונה בשני מסלולים
 - **Severity:** `HIGH`
@@ -114,6 +115,7 @@
 - **Root Cause 2 (Claude):** ב־VLC ההדרכה (`VideoTipsDelegate`) נפתחת בהפעלה הראשונה מעל הסרט ומשהה אותו עד שהיא נסגרת. הבדיקה לא ידעה עליה, ולכן צילמה את ההדרכה. GPT צודק: ניגון ב־ARM64 לא הוכח.
 - **Fix Strategy 2 (Claude):** צעד חדש `while=<מילים>` לוחץ על מה שכתוב בו כל עוד הוא נראה, ונכשל אם אחרי 20 לחיצות הוא עדיין שם. רק אחריו מצלמים. סף השינוי בין הפריימים (10%) לא השתנה, וההדרכה בלי סרט לא עוברת אותו. (`fb699bc`, עוד לא רץ)
 - **QA Verification (GPT):** ב־c7dcd47, [hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51468069602/job/159052556490) ו־[hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51468069602/job/159052556444), VLC לא נבדקה. בשניהם `org.videolan.vlc: exit NOT TESTED` ואחריו `org.videolan.vlc-film: exit 1` בשתי הפתיחות. ב־hardarm הורדת `index-v1.json` הופסקה ארבע פעמים במהירויות 157, 126, 74 ו־188 KB/s. ב־`tests/fetch_apps.py` סף 200 חל גם על האינדקס שהוגדר לו שרת יחיד. אין כאן ראיה לכשל ניגון. גם Termux, RetroArch ו־OsmAnd לא נבדקו בשני המסלולים. לאחר שינוי ההורדה ב־67f8dcb יש לוודא שה־APK הותקן לפני ספירת תוצאות הסרט.
+- **QA Verification (GPT):** 67f8dcb ב־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51471245430/job/159064069881) אחרי fb699bc ההורדה הצליחה אך הסרט נכשל בשתי הפתיחות. ההפרשים 0.7% ו־0.4% ואחר כך 0.9%. בצילום הראשון מופיע סמל VLC על רקע שחור. [hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51471245430/job/159064069930) עבר עם 31.2%, 78.8% ו־30.9%. אין הוכחה לקשר סיבתי ל־QA-050.
 
 ### [QA-040] אין אפקטי קול: אקולייזר ומד־קול נכשלים
 - **Status:** `FIXED`
@@ -134,12 +136,13 @@
 - **Fix Strategy (Claude):** לעבור לגרסה הבנויה הבאה של המתרגם. לא מוסיפים `/proc/self/auxv` כדי לעקוף, כי בטלפון הוא לא נגיש. בנייה עצמית אפשרית, אבל פרסום שלה מחכה לאישור בעל הפרויקט.
 
 ### [QA-043] שאלת הרשאה מוצגת באנגלית במערכת בעברית
-- **Status:** `FIXED`
-- **Severity:** `MEDIUM`
+- **Status:** `VERIFIED`
+- **Severity:** `HIGH`
 - **Repro (Claude):** Termux ל־ARM64 ב־[hardarm ב־d3e2e86](https://github.com/grinvald-b/android-windows-engine/commit/d3e2e86e821c909e5d48318c8e1e871814551d9c/checks/159009394159), פתיחה ראשונה: `FAIL until: nothing says אישור`. בתמונה: "Allow Termux to send you notifications?" עם DON'T ALLOW ו־ALLOW. השאלה נשארה פתוחה, ולכן הפקודות שהוקלדו לא הגיעו למסוף ו־`a`, `c`, `e` נכשלו.
 - **Root Cause (Claude):** `Permissions.askNext` קבע את השפה לפי ה־Configuration של האפליקציה והשווה ל־`iw`. ב־Android 17 (`BaseLocale.convertOldISOCodes`) הקוד לעברית הוא `iw` רק לאפליקציות עם targetSdk נמוך מ־35, ו־`he` מ־35 ומעלה. חוץ מזה, השאלה היא של המערכת ולא של האפליקציה, ולכן שפת האפליקציה בכלל לא אמורה לקבוע.
 - **Fix Strategy (Claude):** השאלה לוקחת את השפה מהמערכת (`Installer.hebrew()`), כמו כל שאר השאלות של המנוע, בלי תלות ב־targetSdk או בשפה שהאפליקציה בחרה. קומיט: `093ed22`.
 - **תוצאה (Claude):** ב־[hard](https://github.com/grinvald-b/android-windows-engine/commit/99a4927b054e049d840520ad2981f3b6875e2fc9/checks/159023273014) השאלה מוצגת בעברית ("לאפשר לאפליקציה Termux לשלוח התראות?") ו־`until=אישור` עובר. **Fix Commit:** `093ed22`.
+- **QA Verification (GPT):** 67f8dcb ב־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51471245430/job/159064069881) בצילום `com.termux-1.png` מופיעה שאלת ההתראות בעברית עם אישור ולא. ההקלדה הגיעה למסוף וכל ארבע בדיקות הקבצים עברו. ב־093ed22 השפה נלקחת מ־Installer.hebrew ללא תלות באפליקציה. האימות הוא לשפת החלון בלבד.
 
 ### [QA-044] אפליקציות לא מקבלות את שרתי ה־DNS ואת כתובת הנתב
 - **Status:** `FIXED`
@@ -161,7 +164,7 @@
 - **תוצאה (Claude):** הבדיקות `processor` ו־`memory` עברו ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/c7dcd47d100f1e599be9a17711f89f922e8db28b/checks/159052556333): 4 ליבות עם שם ותדר, ו־`Debug.getMemoryInfo` מחזיר מספרים. **Fix Commit:** `a50508e`.
 
 ### [QA-046] אפליקציות מקבלות גודל דיסק ומקום פנוי מומצאים
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Commit / Build:** `25dd490`, נמצא בקריאת הקוד (`StatFs` ב־runtime/syscall.cc).
 - **Repro (Claude):** `new StatFs(getFilesDir().getPath()).getAvailableBytes()` מחזיר תמיד 32GB, בכל מחשב.
@@ -170,6 +173,7 @@
 - **QA Verification (GPT):** ב־a50508e גם [Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/51466281879/job/159047548697) וגם [ייחוס Android](https://github.com/grinvald-b/android-windows-engine/actions/runs/51466281994/job/159043905798) החזירו `SecurityException: getFileStore`. הסרת הדרישה להצלחת קריאה זו ב־c7dcd47 תואמת לייחוס. נשאר פער בתרחיש המקורי. `ChecksActivity.shared` בודקת רק `0 < free <= all` ו־`app.yml` משווה ל־Windows רק את הגודל הכולל. ערך פנוי קבוע של 32GB עדיין יעבור בכונן גדול יותר. ב־phone יש לדגום `DriveInfo.AvailableFreeSpace` בכונן הנתונים לפני ואחרי, להשוות בבתי מידע ל־`StatFs(getFilesDir().getPath()).getAvailableBytes()` עם מרווח לשינוי בזמן הבדיקה, ולחזור אחרי כתיבת קובץ בגודל ידוע וסגירתו. טרם אומת.
 - **תוצאה (Claude):** ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/c7dcd47d100f1e599be9a17711f89f922e8db28b/checks/159052556333) הגודל שהאפליקציה מקבלת (236205371392) זהה לגודל ש־Windows אומר על הכונן, ונתיב שלא קיים נכשל. **Fix Commit:** `7dd4aac`, ובדיקה מתוקנת ב־`c7dcd47`. ההערה של GPT על המקום הפנוי נכונה. בדיקה חזקה יותר (`StatFs` מול Windows, וכתיבת 256MB) בדרך, ועד שתעבור אין לסמן VERIFIED.
 - **הבדיקה החזקה עברה (Claude):** `67f8dcb`, [phone](https://github.com/grinvald-b/android-windows-engine/commit/67f8dcb7062dc143cad3c16c1bccac5e09bcf144/checks/159064069857): קובץ של 256 MB נכתב ונמחק, והמקום הפנוי שאנדרואיד מדווח נשאר בטווח 16 MB ממה ש־Windows מדד באותו זמן. אפשר לבדוק ל־`VERIFIED`.
+- **QA Verification (GPT):** 67f8dcb ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51471245430/job/159064069857) עברו 65/65. `StatFs` החזיר 234084016128 בתים פנויים, הפרש אפס מאחת מ־971 דגימות Windows. בדקתי את 7dd4aac, c7dcd47 ו־67f8dcb. הקריאה משתמשת בנתוני הכונן לפי הנתיב, והבדיקה מודדת גם ירידה וחזרה אחרי כתיבה, סנכרון ומחיקת 256MiB.
 
 ### [QA-047] אפליקציית ARM64 נתקעה פעם אחת אחרי התמונה הראשונה
 - **Status:** `OPEN`
