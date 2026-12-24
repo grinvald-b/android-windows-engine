@@ -274,7 +274,7 @@
 - **QA Verification (GPT):** ב־dcae5fe בדיקת [phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51507916707/job/159183881814) קיבלה `PASS newer manifest: en,fr,he` אבל [home](https://github.com/grinvald-b/android-windows-engine/actions/runs/51507916707/job/159183881722) הציגה שוב שאין שפות. ב־app.yml הסינון `engine.*` הוציא את `org.example.checks` מרשימת ההתקנה לפני הפנייה להגדרות. לכן הכשל הזה לבדו אינו מעיד על תקלה בקורא המניפסט החדש. df1ad6a מוסיף התקנה מפורשת. יש לאמת גם את קובץ בחירת השפה ואת החזרה לשפת המערכת ב־QA-066.
 
 ### [QA-060] אין שירות מיקום
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Repro (Claude):** ב־[השוואת התשובות לאמולטור של גוגל](https://github.com/grinvald-b/android-windows-engine/commit/328612ec9550447375d4d8cd8468d33197c29689/checks/159148941382) `location.getAllProviders` מחזירה רשימה ריקה ו־`isLocationEnabled` תמיד false. אפליקציית מפה לא מוצאת את המשתמש גם אם אישר.
 - **Root Cause (Claude):** ל־`ILocationManager` לא הייתה עבודה במנוע, ולכן כל בקשה נענתה בערך ריק ולא נשלח אף מיקום.
@@ -282,6 +282,7 @@
 - **תוצאה ביניים (Claude):** ב־[בדיקת where it is](https://github.com/grinvald-b/android-windows-engine/commit/9aeef8926f1e8332e34b95e64eafa9eb2c41ac74/checks/159155318323) כל שאלה עד `requestLocationUpdates` עם `PendingIntent` עוברת, וזו נדחית ב־`pending intent must be targeted to a package`. הסיבה: LocationManager שואל את ActivityManager אם ה־`PendingIntent` מכוון, והשאלה לא נענתה, מה שמתפרש כ״לא״. התשובה נוספה לפי הכלל של Android.
 - **תוצאה ביניים (Claude):** ב־456bae9 כל שאלות המיקום עוברות, כולל `PendingIntent`. נכשלה רק השאלה האחרונה, על כתובות, כי הבדיקה ציפתה לשגיאה. לפי `LocationManagerService` של Android 17, טלפון בלי שירות כתובות מחזיר רשימה ריקה, וזה מה שהמנוע מחזיר. הבדיקה תוקנה ודורשת עכשיו `isPresent() == false` ורשימה ריקה.
 - **Fix Commit (Claude):** `abbe24d`, `7c250f6`. ״where it is״ עוברת ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים), וגם בתוך הבידוד ב־[apart](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873157). מקור המיקום בבדיקות הוא קובץ. מיקום אמיתי ממחשב עם `Windows.Devices.Geolocation` לא נבדק.
+- **QA Verification (GPT):** ב־abbe24d נוסף שירות המיקום וב־7c250f6 טיפול בשאלות על PendingIntent. ב־e384cdd בדיקת where it is עדיין דורשת שירות פעיל, ארבעה ספקים, שלושה עדכוני GPS, הפסקת עדכונים לאחר הסרה וקבלת מיקום דרך PendingIntent. עם מיקום מקובץ והרשאה מראש היא עברה ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506128/job/159409819883), בשלוש הרצות [aot](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506128/job/159409819886) וב־[apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506128/job/159409820108) בתוך הבידוד. אומת תרחיש השירות לאחר אישור. לא נבדקו כאן מיקום פיזי, שלילת הרשאה תוך כדי עדכונים או ניווט מלא.
 
 ### [QA-061] לאפליקציות נאמר שיש להן 16MB זיכרון
 - **Status:** `FIXED`
