@@ -121,6 +121,24 @@ void Stack(const Regs& r, int most) {
   }
 }
 
+// Where a program for ARM64 is.  Its translated code keeps the state of that processor in memory, and the place of it
+// in rbp (CPUState of native_bridge_support: 31 registers, sp at 264, the address of the instruction at 784).
+// The registers there can be behind by a few instructions; the chain of frames is what the program itself wrote.
+void TranslatedStack(uint64_t rip, uint64_t state) {
+  uint64_t x[34], at;
+  if (Describe(rip).compare(0, 10, "memfd:exec") != 0 || !ReadGuest(state, &x) || !ReadGuest(state + 784, &at)) return;
+  if (Describe(at) == "?" || Describe(x[33]) == "?") return;
+  Log("  ARM64: %s%s", Describe(at).c_str(), Symbol(at).c_str());
+  Log("  called by %s%s", Describe(x[30]).c_str(), Symbol(x[30]).c_str());
+  uint64_t frame[2] = {x[29], 0};
+  for (int i = 0; i < 24; i++) {
+    const uint64_t here = frame[0];
+    if (here == 0 || here % 8 != 0 || !ReadGuest(here, &frame)) break;
+    Log("  frame %d: %s%s", i, Describe(frame[1]).c_str(), Symbol(frame[1]).c_str());
+    if (frame[0] <= here) break;  // (the stack grows down, so who called is above)
+  }
+}
+
 void Dump(Thread* t, int signal, uint64_t address) {
   const Regs& r = t->r;
   Log("thread %d (%s), signal %d, address %llx", t->tid, t->name, signal, address);
@@ -139,6 +157,7 @@ void Dump(Thread* t, int signal, uint64_t address) {
     const Thread::Call& c = t->calls[i % 40];
     Log("  call %lld(%llx, %llx, %llx, %llx) = %lld", c.number, c.words[0], c.words[1], c.words[2], c.words[3], c.result);
   }
+  TranslatedStack(r.rip, r.rbp);
   Stack(r, 40);
 }
 
@@ -568,7 +587,7 @@ void ShowThreads() {
     if (HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, t->host)) {
       // (Nothing between these two may need a lock that the thread has.)
       CONTEXT context = {};
-      context.ContextFlags = CONTEXT_CONTROL;
+      context.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
       const bool there = t->host != GetCurrentThreadId() && SuspendThread(h) != static_cast<DWORD>(-1);
       const bool known = there && GetThreadContext(h, &context);
       if (there) ResumeThread(h);
@@ -580,6 +599,7 @@ void ShowThreads() {
       if (known && IsGuest(context.Rip)) {  // it runs
         Log("  now at %s%s", Describe(context.Rip).c_str(), Symbol(context.Rip).c_str());
         now.rsp = context.Rsp;
+        TranslatedStack(context.Rip, context.Rbp);
       } else if (known) {
         HMODULE module = nullptr;
         wchar_t name[MAX_PATH] = L"";
