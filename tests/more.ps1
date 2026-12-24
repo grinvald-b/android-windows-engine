@@ -207,7 +207,7 @@ foreach ($r in $results | Sort-Object App) {
       else { $w.Ok = $false; $w.Wrong += "ITS PICTURES $one AND $two ARE MISSING" }
     }
     "######## $($r.App), the second time: exit $($r.Two.Code)  $('{0:n1}' -f $r.Two.Seconds) s  $(Get-Words $w)"
-    $r.Two.Said -split "`n" | Where-Object { $_ -match '^((explored|shows an error): |FAIL )' }
+    $r.Two.Said -split "`n" | Where-Object { $_ -match '^((explored|shows an error): |FAIL |the film plays )' }
     if (-not $w.Ok -and -not $w.Known) {
       if ($ok -or $known) { $bad++ }
       @($r.Two.Log -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^[VDI][/ ]|hiddenapi|not done|setting boot class path' } | ForEach-Object { $_.Substring(0, [Math]::Min(260, $_.Length)) }) | Select-Object -Last 90

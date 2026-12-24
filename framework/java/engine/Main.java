@@ -242,6 +242,30 @@ public final class Main {
         return sDrawn = true;
     }
 
+    private static int[] sPoints;
+
+    /** Every fourth point of the picture, both ways. */
+    private static int[] points() {
+        synchronized (Layers.class) {
+            final int wide = Windows.sPicture.getWidth() / 4, high = Windows.sPicture.getHeight() / 4;
+            final int[] all = new int[wide * high];
+            for (int i = 0; i < all.length; i++) all[i] = Windows.sPicture.getPixel(i % wide * 4, i / wide * 4);
+            return all;
+        }
+    }
+
+    /** How much of a picture has clearly another colour than before, from 0 to 1. */
+    private static double moved(int[] before, int[] now) {
+        if (before == null || before.length != now.length) return 0;
+        int other = 0;
+        for (int i = 0; i < now.length; i++) {
+            int most = 0;
+            for (int shift = 0; shift < 24; shift += 8) most = Math.max(most, Math.abs((before[i] >> shift & 255) - (now[i] >> shift & 255)));
+            if (most > 24) other++;
+        }
+        return other / (double) now.length;
+    }
+
     private static void press(float x, float y) {
         Windows.touch(MotionEvent.ACTION_DOWN, x, y, SystemClock.uptimeMillis());
         sHandler.postDelayed(() -> Windows.touch(MotionEvent.ACTION_UP, x, y, SystemClock.uptimeMillis()), 60);
@@ -286,6 +310,21 @@ public final class Main {
                 sStep++;
             }
             sHandler.postDelayed(Main::next, 700);
+            return;
+        }
+        if (sSteps[sStep].startsWith("film=")) {  // a film plays: all the time the picture is another one.  At most so many seconds
+            if (sWaits == 0) sWaits = SystemClock.uptimeMillis();
+            final long waited = SystemClock.uptimeMillis() - sWaits;
+            final int[] now = points();
+            final boolean plays = moved(sPoints, now) > 0.1, late = waited > Long.parseLong(sSteps[sStep].substring(5)) * 1000;
+            sPoints = now;
+            if (plays || late) {
+                if (plays) OUT.println("the film plays after " + waited + " ms"); else OUT.println("FAIL film: none plays after " + waited + " ms");
+                sPoints = null;
+                sWaits = 0;
+                sStep++;
+            }
+            sHandler.postDelayed(Main::next, 1000);
             return;
         }
         sQuiet = Screen.sFrames == sSeen && sSeen > 0 ? sQuiet + 1 : 0;
