@@ -35,3 +35,24 @@ function Get-Verdict($Run, [string[]]$Files, [string[]]$Touched, [bool]$Explores
   [pscustomobject]@{ Ok = $ok; Missing = $missing; Left = $left; Wrong = $wrong; Known = -not $ok -and $Known -and $Run.Log -match $Known; Pattern = $Known
     Error = $Run.Said -match '(?m)^shows an error: ' }
 }
+# The kind of processor that an app has to run with here ('' if it has no code for one), as Processor.java decides,
+# from the files that are installed.
+function Get-Kind([string]$Root, [string]$Name) {
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $place = "$Root/data/app/$Name"
+  if (-not (Test-Path "$place/current")) { return '' }
+  $kinds = foreach ($apk in Get-ChildItem "$place/$((Get-Content "$place/current" -Raw).Trim())" -Filter *.apk) {
+    $zip = [IO.Compression.ZipFile]::OpenRead($apk.FullName)
+    $zip.Entries | ForEach-Object { if ($_.FullName -match '^lib/([^/]+)/[^/]+\.so$') { $Matches[1] } }
+    $zip.Dispose()
+  }
+  if ('arm64-v8a' -in $kinds -and ('x86_64' -notin $kinds -or (Test-Path "$Root/data/system/arm64_first"))) { 'arm64-v8a' }
+  elseif ('x86_64' -in $kinds) { 'x86_64' } else { '' }
+}
+# The kinds of the app's own libraries that Android says it loaded.
+function Get-Loaded([string]$Name, [string]$Log) {
+  $own = [regex]::Escape($Name)
+  @([regex]::Matches($Log, "(?m)nativeloader: Load (/data/app(?:-lib)?/$own/\S+\.so) using .*: ok\s*$") | ForEach-Object {
+    if ($_.Groups[1].Value -match '/(arm64|arm64-v8a)/[^/]+$') { 'arm64-v8a' } else { 'x86_64' }
+  } | Select-Object -Unique)
+}

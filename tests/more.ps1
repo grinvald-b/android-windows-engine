@@ -13,6 +13,7 @@
 # pick=<path in Android>: what the person chooses when the app asks for a file.
 # file=<path in Android>:<pattern>: the app must have written that file, with this in it.  (A terminal says what
 #   its programs gave to nobody but the eye; there they write it down too.)
+#   {machine} in the pattern is what "uname -m" has to say: that of the code of this app.
 # written=<path in Android> (a step): goes on when that file has something in it, so when a command has ended.
 # -Twice: each app is opened a second time, with what it kept from the first.
 # again=--pick=/data/sent/a.pdf: an option for that second time (here, what is chosen when it asks for a file).
@@ -141,6 +142,16 @@ Remove-Item $some
 if ($itself -contains $false) { $bad++; "FAIL  the judgement itself: $itself" }
 $itself = Test-Together
 if (-not $itself) { $bad++; 'FAIL  the end of a program with all that it started' }
+# Which code an app loaded: translated, its own kind, that of another app, and what did not load.
+$some = "D/nativeloader: Load /data/app-lib/a.b/lib/arm64/libx.so using class loader ns clns-1 (caller=/data/app/a.b/my1/base.apk): ok`n"
+$itself = @(
+  ("$(Get-Loaded 'a.b' $some)" -eq 'arm64-v8a')
+  ("$(Get-Loaded 'a.b' ($some -replace 'lib/arm64/'))" -eq 'x86_64')
+  ("$(Get-Loaded 'a.b' ($some -replace 'app-lib/a.b/lib/arm64', 'app/a.b/my1/base.apk!/lib/arm64-v8a'))" -eq 'arm64-v8a')
+  (@(Get-Loaded 'a.b' ($some + ($some -replace 'lib/arm64/'))).Count -eq 2)
+  -not (Get-Loaded 'b' $some)
+  -not (Get-Loaded 'a.b' ($some -replace ': ok', ': dlopen failed')))
+if ($itself -contains $false) { $bad++; "FAIL  the judgement of the code that was loaded: $itself" }
 foreach ($r in $results | Sort-Object App) {
   if ($r.PSObject.Properties['Absent']) { "######## $($r.App): NOT TESTED, $($r.Said)"; continue }
   $files = @(for ($i = 1; $i -le $r.Shots; $i++) { "$Root/data/apps/$($r.App)-$i.png" })
@@ -156,9 +167,19 @@ foreach ($r in $results | Sort-Object App) {
     }
     Test-Pair $v $what "pictures $one and $two" $files[$one - 1] $files[$two - 1]
   } }
+  # Whether the code that ran is what this test is about.
+  $word = $r.App -replace "-.*"
+  $kind = if ($r.Code -eq 'NOT TESTED') { '' } else { Get-Kind $Root $word }
+  if ($kind) {
+    $loaded = @(Get-Loaded $word "$($r.Log)`n$(if ($r.Two) { $r.Two.Log })")
+    if (-not $loaded.Count) { $v.Wrong += "its $kind code NOT TESTED: it loaded none" }
+    elseif ("$loaded" -eq $kind) { $v.Wrong += "ran its $kind code" }
+    else { $v.Ok = $false; $v.Wrong += "IT RAN $loaded CODE, NOT $kind" }
+  }
+  $machine = if ($kind -eq 'arm64-v8a') { 'aarch64' } else { 'x86_64' }
   foreach ($one in $r.Must) { if ($r.Said -notmatch $one) { $v.Ok = $false; $v.Wrong += "IT DOES NOT SAY $one" } }
   foreach ($one in $r.Wrote) {
-    $path, $what = $one -split ':', 2
+    $path, $what = $one -split ':', 2; $what = $what.Replace('{machine}', $machine)
     $text = if (Test-Path "$Root$path") { Get-Content "$Root$path" -Raw -Encoding utf8 } else { '(there is no such file)' }
     $v.Wrong += "$path has " + ("$text".Trim() -replace '\s+', ' ')
     if ($text -notmatch $what) { $v.Ok = $false; $v.Wrong += "WHICH IS NOT $what" }
