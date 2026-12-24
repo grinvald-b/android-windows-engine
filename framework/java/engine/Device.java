@@ -17,6 +17,49 @@ final class Device {
         }
     }
 
+    /**
+     * IHintManager: an app can say how long the work for a picture takes, so that the processor becomes faster or
+     * slower in time.  Windows decides that by itself, so this answers as phones whose processor takes no hints.
+     * (There the service is never missing, and native code that asks for it waits until it is there.)
+     */
+    static final class Hints {
+        android.os.IHintManager.HintManagerClientData registerClient(android.os.IHintManager.IHintManagerClient client) {
+            return getClientData();
+        }
+
+        android.os.IHintManager.HintManagerClientData getClientData() {
+            android.hardware.power.SupportInfo none = new android.hardware.power.SupportInfo();
+            none.compositionData = new android.hardware.power.SupportInfo.CompositionDataSupportInfo();
+            none.headroom = new android.hardware.power.SupportInfo.HeadroomSupportInfo();
+            android.os.IHintManager.HintManagerClientData data = new android.os.IHintManager.HintManagerClientData();
+            data.supportInfo = none;
+            data.preferredRateNanos = -1;
+            data.maxGraphicsPipelineThreads = data.maxCpuHeadroomThreads = 5;
+            return data;
+        }
+
+        android.os.IHintManager.SessionCreationReturn createHintSessionWithConfig(android.os.IBinder token, int tag,
+                android.os.SessionCreationConfig wanted, android.hardware.power.SessionConfig config) {
+            throw new UnsupportedOperationException("PowerHintSessions are not supported!");
+        }
+
+        android.hardware.power.CpuHeadroomResult getCpuHeadroom(android.os.CpuHeadroomParamsInternal wanted) {
+            throw new UnsupportedOperationException();
+        }
+
+        long getCpuHeadroomMinIntervalMillis() {
+            throw new UnsupportedOperationException();
+        }
+
+        android.hardware.power.GpuHeadroomResult getGpuHeadroom(android.os.GpuHeadroomParamsInternal wanted) {
+            throw new UnsupportedOperationException();
+        }
+
+        long getGpuHeadroomMinIntervalMillis() {
+            throw new UnsupportedOperationException();
+        }
+    }
+
     /** IPowerManager: an app that runs has the screen. */
     static final class Power {
         boolean isInteractive() {

@@ -313,6 +313,7 @@ public final class ChecksActivity extends Activity {
         check(only, "web layers", this::webLayers);
         check(only, "web drawings", this::webDrawings);
         check(only, "images", this::images);
+        check(only, "performance hints", this::performanceHints);
         check(only, "android itself", this::androidItself);
         check(only, "camera", () -> camera(false));
         check(only, "front camera", () -> camera(true));
@@ -2376,7 +2377,6 @@ public final class ChecksActivity extends Activity {
         return info.versionName + ", " + packages.getApplicationLabel(app) + ", " + app.sourceDir;
     }
 
-    /** What pages draw themselves: in two dimensions, small and as large as a map, and with WebGL. */
     /** What libown.so (native/images.c) finds wrong, or null. */
     private static native String copyIntoImages(int version, int count);
 
@@ -2390,6 +2390,25 @@ public final class ChecksActivity extends Activity {
         return "1025 textures of one buffer, in OpenGL ES 2 and 3";
     }
 
+    /** What libown.so (native/hints.c) finds wrong, or null. */
+    private static native String askForHints();
+
+    /** Games tell how long their work takes.  Not every phone listens, but each one answers. */
+    private String performanceHints() {
+        System.loadLibrary("own");
+        String wrong = askForHints();
+        must(wrong == null, wrong);
+        android.os.PerformanceHintManager hints = getSystemService(android.os.PerformanceHintManager.class);
+        must(hints != null, "there is no manager");
+        android.os.PerformanceHintManager.Session session = hints.createHintSession(new int[] {android.os.Process.myTid()}, 16_666_666);
+        if (session != null) {
+            session.reportActualWorkDuration(10_000_000);
+            session.close();
+        }
+        return (session == null ? "no sessions" : "a session") + ", every " + hints.getPreferredUpdateRateNanos() + " ns";
+    }
+
+    /** What pages draw themselves: in two dimensions, small and as large as a map, and with WebGL. */
     private String webDrawings() throws Exception {
         Bridge bridge = new Bridge();
         WebView web = onScreen(() -> {

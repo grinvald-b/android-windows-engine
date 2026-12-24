@@ -151,6 +151,8 @@ public final class Main {
         Services.add("android.system.keystore2.IKeystoreService", new Keys(own));
         Services.add("android.app.IUriGrantsManager", new Documents.Grants(app.app.packageName));
         Services.add("android.os.IThermalService", new Device.Thermal());
+        Services.add("android.os.IHintManager", new Device.Hints());
+        NativeServices.put("performance_hint", Services.of(android.os.IHintManager.class).asBinder());
         Services.add("android.os.IPowerManager", new Device.Power());
         Services.add("android.os.IBatteryPropertiesRegistrar", new Battery());
         Services.add("com.android.internal.app.IBatteryStats", new Battery());
