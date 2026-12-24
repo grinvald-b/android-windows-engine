@@ -28,6 +28,13 @@ import java.util.concurrent.CountDownLatch;
 public final class Parts {
     static final CountDownLatch HEARD = new CountDownLatch(1), STARTED = new CountDownLatch(1);
 
+    /** Runs until it is stopped. */
+    public static final class Steady extends Service {
+        @Override public IBinder onBind(Intent intent) {
+            return null;
+        }
+    }
+
     public static final class Helper extends Service {
         final class Link extends Binder {
             int twice(int n) {

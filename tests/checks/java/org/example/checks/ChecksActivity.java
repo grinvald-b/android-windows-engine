@@ -822,7 +822,23 @@ public final class ChecksActivity extends Activity {
         must(result[0] == 42, "another answer");
         startService(new Intent(this, Parts.Helper.class));
         must(Parts.STARTED.await(10, TimeUnit.SECONDS), "not started");
+        must(!runs(Parts.Steady.class), "a service runs that nobody started");
+        startService(new Intent(this, Parts.Steady.class));
+        must(runs(Parts.Steady.class), "not among the services that run");
+        must(stopService(new Intent(this, Parts.Steady.class)), "not stopped");
+        must(!runs(Parts.Steady.class), "still among the services that run");
         return "ok";
+    }
+
+    /** As apps ask whether their own service works. */
+    private boolean runs(Class<?> service) {
+        for (android.app.ActivityManager.RunningServiceInfo one : getSystemService(android.app.ActivityManager.class).getRunningServices(100)) {
+            if (one.service.getClassName().equals(service.getName())) {
+                must(one.started && one.pid > 0 && one.uid == android.os.Process.myUid() && one.process != null, "facts of a service");
+                return true;
+            }
+        }
+        return false;
     }
 
     private String broadcast() throws Exception {

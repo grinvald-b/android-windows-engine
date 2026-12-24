@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package engine;
 
+import android.app.ActivityManager;
 import android.app.IApplicationThread;
 import android.app.IServiceConnection;
 import android.app.Notification;
@@ -17,6 +18,7 @@ import android.content.res.CompatibilityInfo;
 import android.os.Binder;
 import android.os.IBinder;
 import android.os.RemoteException;
+import android.os.SystemClock;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -48,6 +50,7 @@ final class Workers {
         boolean started, known;  // known: a notification tells the person of it
         int notice;
         int lastStart;
+        long since;       // when it was made
         final Map<Intent.FilterComparison, Bond> bonds = new HashMap<>();
     }
 
@@ -92,6 +95,7 @@ final class Workers {
 
     private static void create(Worker worker) throws RemoteException {
         worker.house = Kin.of(worker.info, worker.isolated);
+        worker.since = SystemClock.elapsedRealtime();
         Main.step("service " + worker.name.flattenToShortString());
         worker.house.tell(app -> app.scheduleCreateService(worker.token, worker.info,
                 CompatibilityInfo.DEFAULT_COMPATIBILITY_INFO, Activities.TOP));
@@ -287,6 +291,28 @@ final class Workers {
         if ((flags & 1) != 0 && worker.notice != 0) Notices.remove(null, worker.notice);  // STOP_FOREGROUND_REMOVE
         if ((flags & 3) != 0) worker.notice = 0;  // (or STOP_FOREGROUND_DETACH: it stays, on its own)
         Activities.idle();
+    }
+
+    /** An app sees only its own, as on a phone. */
+    synchronized List<ActivityManager.RunningServiceInfo> getServices(int most, int flags) {
+        List<ActivityManager.RunningServiceInfo> all = new ArrayList<>();
+        for (Worker w : mWorkers.values()) {
+            if (all.size() >= most) break;
+            if (!w.name.getPackageName().equals(mPackages.mApp.packageName)) continue;
+            ActivityManager.RunningServiceInfo info = new ActivityManager.RunningServiceInfo();
+            info.service = w.name;
+            info.pid = w.house.pid();
+            info.uid = w.house.user;
+            info.process = w.house == Kin.FIRST ? mPackages.mApp.processName : w.house.name;
+            info.foreground = w.known;
+            info.started = w.started;
+            info.activeSince = info.lastActivityTime = w.since;
+            for (Bond bond : w.bonds.values()) info.clientCount += bond.connections.size();
+            if (w.started) info.flags |= ActivityManager.RunningServiceInfo.FLAG_STARTED;
+            if (w.known) info.flags |= ActivityManager.RunningServiceInfo.FLAG_FOREGROUND;
+            all.add(info);
+        }
+        return all;
     }
 
     /** Does a service work that the person can see among the notifications? */
