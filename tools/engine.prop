@@ -21,6 +21,9 @@ ro.sf.lcd_density=160
 ro.crypto.state=encrypted
 ro.zygote=zygote64
 dalvik.vm.isa.x86_64.variant=x86_64
+# What an app hears about its memory: the second is what it really has (-Xmx in runtime/open.cc).
+dalvik.vm.heapgrowthlimit=256m
+dalvik.vm.heapsize=512m
 # Code for ARM64 is translated (framework/native/bridge.c).
 ro.dalvik.vm.native.bridge=libengine_bridge.so
 ro.dalvik.vm.isa.arm64=x86_64
