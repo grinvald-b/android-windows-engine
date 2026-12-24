@@ -16,9 +16,11 @@ namespace {
 // asks for while it holds that one has locks of its own, under which nothing else is asked for.
 SRWLOCK g_lock = SRWLOCK_INIT, g_sites_lock = SRWLOCK_INIT, g_elfs_lock = SRWLOCK_INIT;
 std::map<uint64_t, uint64_t> g_sites;  // instruction -> its replacement
+Patches g_kept;                         // the same, if it was asked for and nothing changed since
 void NoteSite(uint64_t instruction, uint64_t stub) {
   Lock lock(&g_sites_lock);
   g_sites[instruction] = stub;
+  g_kept = nullptr;
 }
 
 struct Chunk {
@@ -577,8 +579,25 @@ void ForgetPatches(uint64_t start, uint64_t end, bool gone) {
   for (auto it = g_sites.lower_bound(start); it != g_sites.end() && it->first < end;) {
     const uint8_t* p = reinterpret_cast<const uint8_t*>(it->first);
     const bool there = !gone && (p[0] == kShortTrap || (p[0] == kTrap[0] && (it->first + 1 == end || p[1] == kTrap[1])));
+    if (!there) g_kept = nullptr;
     it = there ? std::next(it) : g_sites.erase(it);
   }
+}
+
+Patches KeepPatches() {
+  Lock lock(&g_sites_lock);
+  if (g_kept == nullptr) g_kept = std::make_shared<const std::map<uint64_t, uint64_t>>(g_sites);
+  return g_kept;
+}
+
+void BringPatches(const Patches& before, const std::vector<std::pair<uint64_t, uint64_t>>& places) {
+  Lock lock(&g_sites_lock);
+  if (g_kept == before) return;
+  for (const auto& [start, end] : places) {
+    g_sites.erase(g_sites.lower_bound(start), g_sites.lower_bound(end));
+    g_sites.insert(before->lower_bound(start), before->lower_bound(end));
+  }
+  g_kept = g_sites == *before ? before : nullptr;
 }
 
 uint64_t FindStub(uint64_t address) {

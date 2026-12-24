@@ -441,7 +441,7 @@ int64_t Map(uint64_t hint, uint64_t size, int prot, int flags, File* file, uint6
   uint64_t at = 0;
   const bool view = file != nullptr && (flags & kMapShared) && file->Handle() && HasViews(file, prot);
   if (hint != 0 && ZoneOf(hint, hint + length)) {
-    const bool stays = !view && ((flags & kMapShared) || (prot & kProtExec));
+    const bool stays = !view && (flags & kMapShared);
     const bool free = fixed ? !stays || MayReplace(hint, hint + length, true) : TakenElsewhere(hint, hint + length) == 0;
     if (free && IsFree(hint, hint + length)) {
       NoteLost(hint, hint + length);  // (another one may have something there, and here it is new)
@@ -514,10 +514,11 @@ int64_t Map(uint64_t hint, uint64_t size, int prot, int flags, File* file, uint6
 //
 // Shared memory and code are not taken away: they stay where they are for all, and a process
 // that does not have them sees that something is there.  But when two processes want the same
-// place, a view of a file makes room, and is made again when its process has its turn: what is
-// in it is kept by the file.  (A program that keeps a range for its code before it forks gets
-// the same place in it afterwards in both.)  Other shared memory, and code that is a copy
-// of a file, cannot make room.
+// place, they make room, and come back when their process has its turn: code as other private
+// memory does, with the list of what was changed in it (patch.cc), and a view of a file is made
+// again, since the file keeps what is in it.  (A program that keeps a range for its code before
+// it forks gets the same place in it afterwards in both.)  Only shared memory without a file
+// of its own cannot make room.
 struct MemoryCopy {
   void* snapshot = nullptr;
   HANDLE clone = nullptr;  // that process
@@ -526,13 +527,14 @@ struct MemoryCopy {
   std::vector<bool> resident;  // which of its pages were in memory
   std::vector<Zone> changed;   // surely or perhaps, though a page may not look so
   std::vector<Zone> lost;      // another one took it away, or put something else there
+  Patches patches;
 };
 namespace {
 std::map<uint32_t, MemoryCopy*> g_copies;  // of those whose memory is away
 
 bool Private(const Mapping& m) { return !m.engine && m.view == 0 && !m.section && !(m.flags & kMapShared); }
 bool Moves(const Mapping& m) { return Private(m) && !(m.prot & kProtExec); }
-bool MakesRoom(const Mapping& m) { return Moves(m) || (m.section && !m.engine); }
+bool MakesRoom(const Mapping& m) { return Private(m) || (m.section && !m.engine); }
 
 // Whether all of start-end is there now as that part of its view.
 bool Intact(uint64_t start, uint64_t end, const Mapping& m) {
@@ -724,6 +726,7 @@ bool KeepMemory(uint32_t image) {
   }
   MemoryCopy* c = new MemoryCopy;
   c->map = g_map;
+  c->patches = KeepPatches();
   for (const auto& [start, m] : g_map) {
     if (!Private(m)) continue;
     ForEachPart(start, m.end, [&](uint64_t a, uint64_t b, bool committed) {
@@ -745,10 +748,7 @@ void BringMemory(uint32_t image) {
   if (found == g_copies.end()) Die("the memory of process %u is not there", image);
   MemoryCopy* c = found->second;
   g_copies.erase(found);
-  std::erase_if(c->map, [](const auto& one) {  // what is not there any more
-    const Mapping& m = one.second;
-    return m.foreign && (TakenElsewhere(one.first, m.end) == 0 || (m.section && !Intact(one.first, m.end, m)));
-  });
+  std::erase_if(c->map, [](const auto& one) { return one.second.foreign; });  // (they may be others by now)
   // What is there and does not belong to it.
   const auto strangers = [&](auto f) {
     for (const auto& [start, m] : g_map) {
@@ -825,6 +825,12 @@ void BringMemory(uint32_t image) {
       Had(*c, a, b, [](uint64_t from, uint64_t to, const Mapping& m) { return SetProt(from, to, m.prot), false; });
     }
   }
+  std::vector<std::pair<uint64_t, uint64_t>> own;
+  for (const auto& [start, m] : c->map) {
+    if (!Private(m)) continue;
+    if (!own.empty() && own.back().second == start) own.back().second = m.end; else own.push_back({start, m.end});
+  }
+  BringPatches(c->patches, own);
   // What may be done with it.
   for (const auto& [start, m] : c->map) {
     if (m.engine) continue;

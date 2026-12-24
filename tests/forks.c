@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -271,7 +272,8 @@ static void Many(void) {
 }
 
 // A program that makes code keeps a range of addresses for it.  After a fork both have the same range, and both
-// put a view of a file of their own at the same place in it.
+// put a view of a file of their own at the same place in it, or a copy as those of libraries are.  In each page is a
+// system call too, elsewhere for each value.
 static int Code(int value) {  // a file with "mov eax, value; ret" at the start of each of its 4 pages
   const int fd = memfd_create("code", 0);
   if (fd < 0 || ftruncate(fd, 4 * 4096)) exit(1);
@@ -279,6 +281,9 @@ static int Code(int value) {  // a file with "mov eax, value; ret" at the start 
   for (int i = 0; i < 4; i++) {
     const unsigned char code[] = {0xB8, (unsigned char)(value + i), 0, 0, 0, 0xC3};
     memcpy(to + i * 4096, code, sizeof code);
+    // mov eax, SYS_getpid; nop; syscall; ret; and a jump to that ret.
+    const unsigned char ask[] = {0xB8, 39, 0, 0, 0, 0x90, 0x0F, 0x05, 0xC3, 0xEB, 0xFD};
+    memcpy(to + i * 4096 + 64 + value / 10, ask, sizeof ask);
   }
   munmap(to, 4 * 4096);
   return fd;
@@ -286,7 +291,11 @@ static int Code(int value) {  // a file with "mov eax, value; ret" at the start 
 static int Put(char* at, int pages, int fd, int from) {
   return mmap(at, pages * 4096, PROT_READ | PROT_EXEC, MAP_SHARED | MAP_FIXED, fd, from * 4096) == at;
 }
+static int Copy(char* at, int pages, int fd, int from) {
+  return mmap(at, pages * 4096, PROT_READ | PROT_EXEC, MAP_PRIVATE | MAP_FIXED, fd, from * 4096) == at;
+}
 static int Run(char* at) { return ((int (*)(void))at)(); }
+static int Asks(char* at, int value) { return Run(at + 64 + value / 10) == (int)syscall(SYS_getpid); }
 static void TheSamePlace(void) {
   int to[2], from[2];
   if (pipe(to) || pipe(from)) exit(1);
@@ -295,6 +304,8 @@ static void TheSamePlace(void) {
   char* own = range + 8 * 4096;
   mprotect(own, 4 * 4096, PROT_READ | PROT_WRITE);
   memset(own, 5, 4 * 4096);
+  char *both = range + 12 * 4096, *later = range + 16 * 4096, *mixed = range + 20 * 4096;
+  Copy(both, 4, Code(10), 0);
   const pid_t pid = Fork();
   if (pid == 0) {
     close(to[1]), close(from[0]);
@@ -302,8 +313,13 @@ static void TheSamePlace(void) {
     int good = Put(range + 4 * 4096, 4, code, 0);  // where nothing was
     good &= Put(range + 4096, 1, code, 3);         // in the middle of a view that the parent has too
     good &= Put(own + 4096, 2, code, 1);           // where the parent has memory of its own
+    good &= Copy(both + 4096, 1, code, 3) && Copy(later, 4, code, 0);
+    good &= mprotect(mixed, 4 * 4096, PROT_READ | PROT_WRITE) == 0;  // where the parent has code
     for (int i; (i = Get(to[0])) >= 0;) {
       const int k = i % 4;
+      good &= Run(both + k * 4096) == (k == 1 ? 103 : 10 + k) && Asks(both + k * 4096, k == 1 ? 100 : 10);
+      good &= Run(later + k * 4096) == 100 + k && Asks(later + k * 4096, 100) && mixed[k * 4096 + 64] == (i ? i - 1 : 0);
+      memset(mixed, i, 4 * 4096);
       Send(from[1], good * (Run(range + (4 + k) * 4096) * 1000 + Run(range + k * 4096)) + own[0] + own[3 * 4096] + Run(own + 4096));
       memset(own, i, 4096);
       memset(own + 3 * 4096, i + 1, 4096);
@@ -313,7 +329,8 @@ static void TheSamePlace(void) {
   }
   close(to[0]), close(from[1]);
   int good = 0, mine = 0, first = 5, last = 5;
-  Put(range + 4 * 4096, 4, Code(50), 0);
+  const int code = Code(50);
+  Put(range + 4 * 4096, 4, code, 0), Copy(later, 4, code, 0), Copy(mixed, 4, code, 0);
   for (int i = 0; i < kRounds; i++) {
     const int k = i % 4;
     Send(to[1], i);
@@ -321,6 +338,9 @@ static void TheSamePlace(void) {
     first = i, last = i + 1;
     int kept = 1;
     for (int at = 0; at < 4 * 4096; at += 256) kept &= own[at] == 5;
+    kept &= Run(both + k * 4096) == 10 + k && Asks(both + k * 4096, 10);
+    kept &= Run(later + k * 4096) == 50 + k && Asks(later + k * 4096, 50) && Run(mixed + k * 4096) == 50 + k && Asks(mixed + k * 4096, 50);
+    if (i == 30) munmap(later, 4096), kept &= Copy(later, 1, code, 0);
     mine += kept && Run(range + (4 + k) * 4096) == 50 + k && Run(range + k * 4096) == 10 + k;
   }
   close(to[1]);
