@@ -22,7 +22,7 @@ int main(int, char** argv) {
     std::set<uint32_t> real, found, none;
     for (int i = 0; i < made; i++) {
       if (all[i].syscall) real.insert(all[i].syscall);
-      if (all[i].segment) real.insert(all[i].segment), segments++;
+      if (all[i].segment >= 0) real.insert(all[i].segment), segments++;
     }
     // (The second time all are changed already, and nothing more may be.)
     for (int page = 0, before = 0; page < kPages || !before; ) {

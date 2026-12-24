@@ -26,7 +26,12 @@ bool SetsRax(const Insn& in, const uint8_t* p) {
 bool SmallNumber(const uint8_t* p) { return p[1] < 2 && p[2] == 0 && p[3] == 0; }
 
 // Programs that make code keep what they need in it as 8 bytes, at multiples of 8: addresses and small numbers.
-bool IsAddress(const uint8_t* p) { return p[6] == 0 && p[7] == 0; }
+// (What begins as "mov rax, gs:[4 bytes]" does is that, though the end of its distance is 0 as well.)
+bool IsAddress(const uint8_t* p) {
+  const uint8_t* op = p + ((p[1] & 0xF0) == 0x40 ? 2 : 1);
+  const bool of_segment = (p[0] & 0xFE) == 0x64 && (op[1] & 0xC7) == 0x04 && op[2] == 0x25;
+  return p[6] == 0 && p[7] == 0 && !of_segment;
+}
 
 // If PatchCode changed a system call here: what follows that, where the code goes on.  Or null.
 const uint8_t* ChangedCall(const uint8_t* at, const uint8_t* end) {

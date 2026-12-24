@@ -9,7 +9,8 @@
 enum { kPages = 40, kSize = kPages * 4096, kMost = 40000 };
 static unsigned char* code;
 static struct {
-  uint32_t at, syscall, segment;  // or 0: it has none
+  uint32_t at, syscall;  // or 0: it has none
+  int segment;           // or -1
   uint64_t wanted;
 } all[kMost];
 static int made;
@@ -100,6 +101,7 @@ static void MakePool(void) {
 static void MakeAll(void) {
   made = 0, used = 0;
   memset(all, 0, sizeof all);
+  for (int i = 0; i < kMost; i++) all[i].segment = -1;
   memset(code, 0, kSize);
   while (used < kSize - 64) {
     if (Random() % 6) Make(Random() % 18);
