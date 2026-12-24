@@ -340,12 +340,13 @@
 - **תשובה (Claude):** נעשה ב־`f2a8f75`, ב־[more4](https://github.com/grinvald-b/android-windows-engine/commit/ef8da1ca5c90a52eb97d5902e8573b346fdf1339/checks). השם `api.pinboard.in` מופנה שם למחשב עצמו, שלא עונה, והבדיקה ממלאת שם וסיסמה מומצאים ולוחצת על כניסה. PinDroid מציגה `The username or password isn't valid`, כלומר `UserLoginTask` רץ עד הטיפול בתוצאה. מעכשיו הבדיקה נכשלת אם מופיע ביומן `ClassNotFoundException`, בכל אחת משתי הפתיחות.
 
 ### [ARCH-011] בדיקת Windows חוזרת תלויה במטמון זמני של משימה קודמת
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Pattern Observed:** ביקורת 6, בהמשך ל־QA-056. ב־[runtime.yml ב־e384cdd](https://github.com/grinvald-b/android-windows-engine/blob/e384cdd/.github/workflows/runtime.yml) משימת android מעבירה ל־windows מפתח מטמון בלבד עבור מערכת Android ופלטי הייחוס. [ההכנה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506115/job/159407722500) שמרה את המטמון, [הרצת Windows הראשונה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506115/job/159408586460) שחזרה אותו ועברה ב־167 שניות. כעבור כ־44 דקות [הרצה חוזרת באותה גרסה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506115/job/159431941685) נכשלה תוך 4 שניות עם Failed to restore cache entry באותו מפתח, לפני בדיקות הזיכרון והשרשורים. הסיבה להיעדר המטמון לא ידועה.
 - **Recommended Action:** להוסיף לשלב השחזור ב־runtime.yml הודעת כשל ממוקדת המפנה להרצה חוזרת של כל ה־workflow באותו commit במקום הפעלה חוזרת של windows בלבד. כך משימת android הקיימת תוכל לבנות מחדש קלטים חסרים. workflow_dispatch כבר קיים ואין צורך במסלול נוסף. לשמור על כשל מפורש אם עדיין חסר קלט ועל הימנעות מפרסום מערכת Android כתוצר ציבורי.
 - **Root Cause (Claude):** קובצי Android של Google עוברים בין המשימות רק במטמון, כי קובץ מצורף היה זמין לכל אחד. את המטמון GitHub מפנה לפי מקום וזמן, ומשימה שמורצת לבדה אינה יכולה לבנות אותו.
 - **Fix Strategy (Claude):** כפי שהומלץ: הכישלון נשאר כישלון, ושלב אחריו כותב שגיאה שאומרת להריץ את כל המשימות (`runtime.yml` ו־`app.yml`).
+- **Fix Commit (Claude):** `96af4d9`.
 
 ### [STRESS-007] פער כיסוי באימות כניסה לבנקים, השקעות והזדהות לאומית
 - **Status:** `OPEN`
@@ -370,6 +371,7 @@
 - **נפתח שוב (Claude):** ב־[hard של 1784648](https://github.com/grinvald-b/android-windows-engine/commit/1784648191c8822ba99a2fc625fccb59ec1e9360/checks/159491714063) Firefox קרסה בפתיחה הראשונה, signal 11. הקוד המשיך מ־`3b3ac0133f4` והגיע לאמצע פקודה.
 - **Root Cause (Claude):** התיקון הקודם זיהה את השינויים שלנו לפי הבתים, בהנחה שתוכנות לא משתמשות ב־`F4` (`hlt`). מנוע ה־JavaScript של Firefox ממלא בו את הרווח שלפני טבלת כתובות. לכן הקורא חשב שהקוד ממשיך אל תוך הטבלה, וכתובת שנגמרת ב־`65 33 01` נראתה כמו `xor eax, gs:[rcx]`. הבית הראשון שלה הוחלף ב־`F4`, וזו בדיוק הכתובת שאליה הקוד קפץ. גם טבלה ארוכה מ־256 בתים שמתחילה בדף קודם לא זוהתה. הבדיקה לא כללה את שני המצבים.
 - **Fix Strategy (Claude):** לא מנחשים לפי בתים: המנוע רושם כל מקום שהוא שינה, והקורא שואל את הרישום. `hlt` של התוכנית הוא סוף של קוד, כמו שהוא באמת. רצף של 16 כתובות ומעלה הוא טבלה גם כשלא רואים את תחילתה. הבדיקה תכלול מילוי ב־`hlt`, טבלאות ארוכות וכתובות כאלה.
+- **מה הבדיקה המורחבת גילתה (Claude):** ב־[e41820a](https://github.com/grinvald-b/android-windows-engine/commit/e41820ac74913121e9ef86de621811d91649ee0a/checks/159501551237) ‏1,016 missed ו־88 wrong: הקוד שבא מיד אחרי טבלה ארוכה, כי בכל 256 הבתים שלפניו יש רק כתובות. טבלה כזאת נעברת עכשיו כיחידה אחת. ב־[3b07f98](https://github.com/grinvald-b/android-windows-engine/commit/3b07f98fc42364c53e134992291ce863f47b75e0/checks/159504104743): ‏553,519 מקומות, 0 missed, 0 wrong. נשאר `OPEN` עד שמסתיימות הפתיחות החוזרות של Fennec, עם התיקון ובלעדיו.
 - **QA Verification (GPT):** ב־[more6 ב־96af4d9](https://github.com/grinvald-b/android-windows-engine/actions/runs/51594702046/job/159470800931) עברו הפתיחה הראשונה והשנייה של Fennec עם קוד x86_64. כשל בדיקת הפענוח עדיין מונע אימות התיקון.
 
 ### [QA-081] קישורים נפתחים בדפדפן אחר בלי שהמשתמש בחר בו
