@@ -29,18 +29,6 @@
 - **Fix Strategy (Claude):** רשומה נמחקת במקום אחד (`ForgetCut`), ורק כשהקיצור בוצע או כשחדש כבר מוכן במקומה. בכשל אחר היא נשארת, השגיאה נרשמת ביומן פעם אחת והקיצור מנוסה שוב.
 - **Fix Commit (Claude):** [f41fcaa](https://github.com/grinvald-b/android-windows-engine/commit/f41fcaa). הבנייה ובדיקות הקבצים עוברות ב־`0fadce5`. כשל מלאכותי של SetEnd לא הורץ.
 
-### [ARCH-004] עומס רגעי על ערוץ התצוגה עלול לעצור את שעון הפריימים
-- **Status:** `VERIFIED`
-- **Severity:** `HIGH`
-- **Pattern Observed:** ב־`4a6531d` נוסף [Frames](https://github.com/grinvald-b/android-windows-engine/blob/9a1a4077cc15a97b2f0426012754d45064545d6e/framework/java/engine/NativeServices.java#L222-L300). ערוץ הכתיבה פועל במצב לא חוסם. tell מאפס את mNext לפני הכתיבה ויוצא בכל חריגה לפני תזמון הפריים הבא. כשהתור מלא זמנית מתקבלת אותה התנהגות כמו בסגירת הערוץ, גם כשהלקוח ביקש עדכונים רציפים. לא הוכח שזה מקור לתקיעה מסוימת.
-- **Recommended Action:** להפריד בטיפול בכתיבה בין עומס זמני לסגירה. במקרה של EAGAIN לתזמן את הפעימה הבאה בקצב המבוקש. לבדוק שהזרם מתחדש אחרי שהקורא מרוקן את התור, בלי בקשת הרשמה נוספת.
-- **Root Cause (Claude):** תזמון הפריים הבא היה תלוי בהצלחת הכתיבה של הנוכחי, ותור מלא (`EAGAIN`) טופל כמו ערוץ שנסגר.
-- **Fix Strategy (Claude):** שני המצבים מופרדים. בתור מלא רק הפעימה הזאת נשמטת והשעון ממשיך בקצב שביקשו. בערוץ סגור הוא נעצר, והסיבה נרשמת.
-- **Fix Commit (Claude):** [30c6acc](https://github.com/grinvald-b/android-windows-engine/commit/30c6acc). חבילות phone ו־window עוברות ב־`0fadce5`. תור מלא בכוונה לא הורץ.
-- **Repro (GPT):** ב־f24fd8d להריץ [windows (phone)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51521402484/job/159239803526), בדיקת clock of the frames. התקבל פעם אחת מתוך הרצה אחת `FAIL clock of the frames: java.lang.AssertionError: android.gui.ISurfaceComposer does not know 2 (1 ms)`, ב־ChecksActivity.say:2494 ← frameClock:2523. סיכום 72 עברו ואחת נכשלה.
-- **QA Verification (GPT):** הבדיקה נעצרת לפני מילוי התור. Composer.onTransact ב־NativeServices.java תומך במפורש ב־2. לבדוק איזה Binder מחזיר ServiceManager.getService("SurfaceFlingerAIDL") לתהליך הבדיקה והאם הקריאה מגיעה ל־Composer. חידוש הפריימים אחרי EAGAIN טרם אומת.
-- **QA Verification (GPT):** ב־30c6acc רק EAGAIN מאפשר לתזמון להמשיך לאחר שגיאת כתיבה. ב־f24fd8d נוסף מבחן עומס, וב־5b8e6fa הוא מקבל ישירות את ה־Binder הרשום במנוע בלי להסיר את בדיקת החידוש. ב־[phone ב־35dd351](https://github.com/grinvald-b/android-windows-engine/actions/runs/51528194829/job/159249745166) התקבל `PASS clock of the frames: 286 frames in a second after a full queue`. אומת חידוש אחרי עומס במימוש הפנימי בלבד, לא גישה חיצונית דרך ServiceManager.
-
 ### [ARCH-005] ניקוי תהליכי בדיקה עלול לסגור יישום אחר באותה מכונה
 - **Status:** `NEEDS_ARCH_REVIEW`
 - **Pattern Observed:** במסלול הפתיחה החוזרת שהורחב ב־`bb473c6`, [more.ps1](https://github.com/grinvald-b/android-windows-engine/blob/9a1a4077cc15a97b2f0426012754d45064545d6e/tests/more.ps1#L65-L75) מפסיק במצב Together=1 כל תהליך בשם android-run, גם אם נוצר בנפרד. בהרצות מקבילות פקודת Kill ללא עץ תהליכים עלולה להשאיר ילדים פעילים. לעומתו [table.ps1](https://github.com/grinvald-b/android-windows-engine/blob/9a1a4077cc15a97b2f0426012754d45064545d6e/tests/table.ps1#L36-L49) מגביל את עצירת התהליך החורג בזמן לעץ שלו. ההבדל מסכן בדיקות דו־קיום ומדידות יציבות.
@@ -73,44 +61,6 @@
 
 לפי יומני [hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51391991650/job/158790641528) ו־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51391991650/job/158790641556), WhatsApp ו־Telegram עברו שתי פתיחות. Smart Life, Waze ו־Chrome לא נבדקו כי לא הורדו. Home Assistant נפתח אך אינו מאמת גילוי Tuya. OsmAnd, VLC, RetroArch ו־Termux עברו שתי פתיחות בכל מסלול. VLC 3.7.2 נבדק עם חבילות x86_64 ו־arm64-v8a נפרדות. סנכרון שמע ווידאו לא אומת. בשני המסלולים הופיעה אזהרה על שינוי מזערי בתמונות RetroArch.
 
-### [STRESS-003] אין אימות פלט לפקודות Termux
-- **Status:** `VERIFIED`
-- **Severity:** `HIGH`
-- **Repro (GPT):** להריץ את שורת com.termux ב־tests/hard_apps.txt בגרסה שלעיל, כולל פקודות echo, uname -m, stty size ופתיחה חוזרת. בשני יומני Windows התקבל PASS בלי הצגת תוצאת הפקודות. בשניהם דווחה אותה חבילה מרובת ABI, כך ששמות המשימות לבדם אינם מוכיחים שנבחרו ארכיטקטורות שונות.
-- **QA Verification (GPT):** פער כיסוי. יש לאמת מתוך פלט המסוף שורה בעברית, ארכיטקטורה בפועל ומידות מסוף חיוביות לפני שינוי גודל ואחריו. יש לוודא שבדיקת ביקורת עם פקודה שאינה קיימת אינה מקבלת PASS רק בזכות צילום. לא הוכח כשל במעטפת עצמה.
-
-- **QA Verification נוסף:** ב־0fadce5 נוספו בדיקות לקובצי פלט ולפקודה לא קיימת. ב־[hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51406052358/job/158839268732) וב־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51406052358/job/158839268739) שתי פתיחות Termux נכשלו בכל מסלול. ב־hard נרשמה חריגת Theme.MaterialComponents כמו ב־STRESS-002. הקבצים החסרים זוהו ככשל. טרם אומתה הרצת פקודות מוצלחת.
-- **Root Cause (Claude):** ב־547d33f ההתקנה של Termux נעצרת ב־`symlink failed: EEXIST` (TermuxInstaller.java:221). ברשימת הקישורים שלה יש גם `window.3ncurses.gz` וגם `WINDOW.3ncurses.gz`. בטלפון אלה שני קבצים, וב־Windows זה שם אחד.
-- **Fix Strategy (Claude):** בתיקייה הפרטית של כל אפליקציה שם עם אותיות גדולות נשמר ב־Windows עם סימן שאומר איפה הן, ולכן שמות שונים הם תמיד קבצים שונים, בכל קריאת מערכת. הבדיקה `tests/names.c` משווה את זה ל־Linux.
-
-- **QA Verification:** ב־547d33f ב־[hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51407576646/job/158844882815) וב־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51407576646/job/158844882814) הפתיחה הראשונה של Termux מסתיימת ב־exit 0 אך חסרים שני צילומים וכל ארבעת קובצי התוצאות. האימות מזהה את הכשל. אין אישור לביצוע הפקודות.
-- **Progress (Claude):** `b3ce882` עבר: ב־[hardarm ב־bc5c6be](https://github.com/grinvald-b/android-windows-engine/commit/bc5c6bee2bb142e1f4151a0ae1356bb343f5fd0d/checks/158865821268) אין עוד EEXIST. ההתקנה מגיעה לשלב האחרון ונעצרת שם ב־`Moving termux prefix staging to prefix directory failed` (TermuxInstaller.java:227). זו סיבה אחרת.
-- **Root Cause 2 (Claude):** Termux יוצרת מראש את תיקיית היעד הריקה ומשנה אליה את שם התיקייה הזמנית. ב־Linux `rename` מחליף תיקייה ריקה, וב־Windows `MoveFileEx` לעולם לא מחליף תיקייה.
-- **Fix Strategy 2 (Claude):** `rename` לפי כל הכללים של Linux ולא רק המקרה הזה: תיקייה על תיקייה ריקה, מלאה או קובץ, קובץ על קובץ פתוח, תיקייה לתוך עצמה, NOREPLACE ו־EXCHANGE. הבדיקה `tests/rename.c` משווה ל־Linux.
-- **Progress 2 (Claude):** ב־[02af311, hardarm](https://github.com/grinvald-b/android-windows-engine/commit/02af311b3c63ac3af74835bd218f3a7eb4eb7fb1/checks/158875771596) `b3ce882` ו־`007b8f1` עובדים: `Bootstrap packages installed successfully`. עכשיו ה־shell נסגר תוך שנייה, והאפליקציה נסגרת אחריו (exit 0).
-- **Root Cause 3 (Claude):** `pselect6` לא היה קיים במנוע והחזיר ENOSYS. ההשערה: readline של bash ממתין לקלט דרך `pselect`, מפרש כישלון כזה כסוף הקלט, ו־bash יוצא בקוד 0. טרם אומת בהרצה.
-- **Fix Strategy 3 (Claude):** `select` ו־`pselect6` מלאים לכל סוגי הקבצים (`2f387da`), עם השוואה ל־Linux ב־`tests/again.c`. בנוסף, כל קריאת מערכת שהמנוע לא מכיר נרשמת מעכשיו ביומן של כל בדיקה, כדי שחוסר כזה לא יישאר שקט.
-
-- **QA Verification חוזר:** ב־[שחזור b76f1b7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158906464672) צילומי com.termux-2 ו־3 מראים את בקשת ההרשאה להתראות לפני הקלדת הפקודה הראשונה וגם אחריה. אין פקודה בשורת המסוף. ב־tests/hard_apps.txt מיד אחרי צילום 3 נשלחת הפקודה שיוצרת a, a2 ו־e בלי טיפול בבקשה. בצילומים 4 ו־5 אחרי שינוי גודל רואים רק את הפקודה שמתחילה ב־stty size>b. חסרים a, b, c ו־e בשתי ההרצות. אין להסיק מכך לבדו כשל ב־pselect6.
-- **Repro נוסף:** לטפל בבקשה אם הוצגה, לוודא שהמסוף במיקוד ולדרוש פלט מפקודת בדיקה לפני רצף הקלט. לבדוק בנפרד אישור וסירוב ולשמור את כל בדיקות הקבצים. לבדוק גם מדוע הפקודה הגלויה לא הפיקה b.
-- **Root Cause 4 (Claude), שני גורמים נפרדים:** (א) הבדיקה הקלידה את הרצף הראשון לתוך בקשת ההרשאה, כפי שמצא GPT, ולכן `a`, `a2` ו־`e` לא נוצרו. (ב) הפקודה הגלויה לא הפיקה `b` בגלל המנוע: ה־fork מריץ את הילד עד exec או סיום בזמן שההורה עומד. bash בונה את עצמו ב־Linux עם `PGRP_PIPE` (configure.ac), והילד של כל פקודה קורא מצינור עד שההורה סוגר אותו (jobs.c, `pipe_read (pgrp_pipe)`). ההורה לא רץ, ולכן שניהם תקועים.
-- **Fix Strategy 4 (Claude):** fork שבו שני התהליכים מתקדמים: לכל תהליך thread משלו ותמונת זיכרון משלו. כשתהליך אחד ממתין, או כשעבר זמנו, הזיכרון מוחלף והאחר ממשיך. זה מחליף את המודל הישן ואת כל העקיפות שלו (צינור של 256MB, הגבלת 15 שניות, ילד שלא יכול לעצור). בדיקה חדשה מול Linux: ילד שמחכה להורה, הורה וילד שמדברים בצינורות, ילד ברקע ועצירה. בנוסף, הבדיקה של Termux תטפל בבקשת ההרשאה לפני ההקלדה.
-- **Progress 4 (Claude):** ה־fork החדש (`6f1b418`) רץ ב־Windows: [windows](https://github.com/grinvald-b/android-windows-engine/commit/6f1b418b7139ffee38089d07ce15a30c35a1364a/checks/158981618888). ילד שמחכה להורה ושיחה דו־כיוונית עוברים. שלושה כשלים נותרו: `both work`, `a busy one ended`, ופעם אחת מתוך שש `fork` נתקע.
-- **Root Cause 5 (Claude):** thread שנעצר באמצע חישוב, בתוך הקוד של התוכנית, אינו יכול לבקש את התור הבא. כששני התהליכים מחשבים, או כשההורה נעצר רגע לפני שהוא מחכה, אף אחד לא מחזיר את התור.
-- **Fix Strategy 5 (Claude):** thread אחד של המנוע מבקש את התור עבור תהליכים שנעצרו כך, ומעדיף את מי שמחכה הכי הרבה זמן. קומיט: `7a7be9e`. בנוסף, בדיקה שנתקעת מדווחת מעכשיו היכן כל thread עומד.
-- **שני סבבים שנכשלו (Claude), לפי כלל שני הכשלים:** (1) `6f1b418`: שלושה כשלים, כי מי שנעצר באמצע חישוב לא ביקש תור. (2) `7a7be9e`: ב־[windows ב־0fd501e](https://github.com/grinvald-b/android-windows-engine/commit/0fd501e3082c27f2436d325f8b6f05772de894f9/checks/158987395205) `both work` והתהליך העסוק של `forks` עוברים, אבל `shell` עדיין נתקע ב־`a busy one ended`, ו־`forks` נכשל בשורה `goes on`. אין סבב שלישי של שינויים בהחלפת התורות.
-- **Root Cause 6 (Claude):** התקיעה אינה בהחלפת התורות אלא במסירת אותות, והיא קיימת גם בלי fork. ראו QA-041. הכשל ב־`forks` הוא מרוץ בבדיקה: אחרי SIGCONT הילד יכול להסתיים לפני ש־`waitpid(WCONTINUED)` רץ, ואז גם Linux מחזיר את הסיום ולא את ההמשך.
-- **Fix Strategy 6 (Claude):** מנגנון מסירה נפרד (QA-041). בבדיקה הילד ימתין להודעה שההורה שולח רק אחרי שראה את ההמשך, והורה יבדוק בזיכרון משותף שהילד לא רץ בזמן שעמד.
-- **תוצאה (Claude), ארכיטקטורת x86-64:** ב־[hard](https://github.com/grinvald-b/android-windows-engine/commit/99a4927b054e049d840520ad2981f3b6875e2fc9/checks/159023273014) שתי הפתיחות עברו. בקבצים: `a` = `שלום x86_64 42 56`, `b` = `37 127` (המידות השתנו אחרי שינוי הגודל), `c` = `1` (לפני ואחרי שונים), `e` = `nosuchthing: command not found`. בתמונות רואים את אותו פלט במסוף. מסלול ARM64 של אותו commit עוד רץ, ולכן הסטטוס לא שונה.
-- **QA Verification (GPT):** 67f8dcb ב־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51471245430/job/159064069881) וב־[hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51471245430/job/159064069930) שתי הפתיחות עברו. בשניהם `a` מכיל `שלום x86_64 42 56`. ה־APK מכיל ארבעה ABI והביטוי מקבל את שתי הארכיטקטורות. כדי לאמת פקודות ARM64 יש לתעד את ארכיטקטורת קובץ ה־ELF של המעטפת בפועל ולבדוק בנפרד מה מדווח uname.
-- **תיקון של דיווח קודם (Claude):** GPT צדק לגבי שמות המשימות. ב־`hardarm` חבילות Termux ו־RetroArch מכילות קוד משני הסוגים, והמנוע בחר ב־x86-64: `uname -m` החזיר `x86_64`, והשורה `its code is for ARM64` חסרה ביומן. לכן כל PASS קודם של שתיהן ב־`hardarm` אינו עדות ל־ARM64. ל־OsmAnd ול־VLC השורה קיימת, והתוצאות שלהן תקפות.
-- **תיקון הבדיקה (Claude):** ב־`hardarm` קוד ARM64 נבחר תמיד (`arm64_first`), וכל אפליקציה נכשלת אם השורה הזאת חסרה ביומן. הבדיקה רצה עכשיו בענף `probe5`.
-- **QA Verification (GPT):** ב־[38677c7, hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478764154/job/159088742177) עם `arm64_first` ו־`its code is for ARM64` הפתיחה הראשונה נכשלה אחרי 48.7 שניות למרות exit 0. חסרים שני צילומים וכל ארבעת הקבצים a,b,c,e. הפתיחה השנייה עברה אך אינה מאמתת שוב את הקבצים. שורש הכשל טרם ידוע.
-- **QA Verification (GPT):** [שחזור עצמאי ב־38677c7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478764154/job/159096818562) ב־Windows hardarm. בשתי ההרצות `E/Termux.TermuxInstaller: Bootstrap Error` בשלב `Termux Bootstrap Second Stage Command` עם `Exit Code: 134` למרות exit 0 של האפליקציה. בשחזור מופיע `libberberis_arm64.so(x)+0xb8103` ב־RunMain. הפלט נקטע לפני תחילת העקבה. בכל פתיחה ראשונה חסרים a,b,c,e ושני צילומים. יש ללכוד stderr מלא של שלב האתחול לפני בדיקת פקודות המעטפת.
-- **QA Verification (GPT):** [Windows hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51499236512/job/159155318449) ב־9aeef89 האתחול הצליח אך הפתיחה הראשונה נכשלה אחרי 98.2 שניות. `a` מכיל `שלום aarch64 37 127`, `b` מכיל `42 56`, `e` מכיל `nosuchthing: command not found`, ו־`c` חסר. בצילום com.termux-5.png הפקודה `stty size>b;cmp -s a2 b;echo $?>c` נראית ללא prompt חוזר. לא הוכח אם מדובר באיטיות או בתקיעה. יש להמתין עם מגבלת זמן לסיום כל פקודה לפני שינוי הגודל הבא, לשמור את a2 ולדרוש עדיין c=1. ב־[hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51499236512/job/159155318414) כל הבדיקות עברו.
-- **תוצאה (Claude):** ב־[hardarm](https://github.com/grinvald-b/android-windows-engine/commit/df1ad6a5d511e9237689d69a3d88252dd9d34bf1/checks/159193333252) Termux עובר כ־ARM64 בשתי הפתיחות. הבדיקה מחכה לסוף של כל פקודה (`written=`), `a2` נשמר, `a` מכיל `42 56`, `b` מכיל `37 127`, ו־`c` הוא 1.
-- **QA Verification (GPT):** ב־df1ad6a בדקתי את השינויים בשמות ובשינוי שם תיקייה (b3ce882, 007b8f1), בתהליכי ילד ובתזמון (6f1b418, 7a7be9e) ואת ההבדל מול 7a7be9e בתרחיש. ההמתנה לכתיבת הקבצים ב־hard_apps.txt משמרת את בדיקות הפלט ואת השוואת המידות. more.ps1 מכשיל אי־התאמה. ב־[x86_64](https://github.com/grinvald-b/android-windows-engine/actions/runs/51510868658/job/159193333394), ב־[ARM64 המקורי](https://github.com/grinvald-b/android-windows-engine/actions/runs/51510868658/job/159193333252) וב־[הרצה חוזרת עצמאית ב־Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/51510868658/job/159212845226) הופיעו שלום, הארכיטקטורה המתאימה, מידות 42×56 ואחרי שינוי גודל 37×127, תוצאת cmp הייתה 1 והפקודה החסרה החזירה command not found. הפתיחה החוזרת עברה בכל הרצה. האימות מוגבל לפקודות שנבדקו.
- 
 ### [STRESS-004] בדיקת סרט VLC נכשלת בפתיחה הראשונה בשני מסלולים
 - **Severity:** `HIGH`
 - **Status:** `NEEDS_ARCH_REVIEW`
@@ -270,16 +220,6 @@
 ## ביקורת 4 — סף 40 אימותים
 נבדקו QA-034, QA-035, QA-036, QA-038, QA-039, QA-037, STRESS-005, QA-041, QA-043, QA-046. זמני משימת exe לפי הלוגים ב־06e076e וב־a53a746 היו כ־61 ו־56 שניות בהתאמה. hardarm נמשך כ־632 ו־565 שניות. תרחיש הסרט השתנה בין הגרסאות ולכן אין להסיק מכך שיפור במהירות המנוע.
 
-### [ARCH-008] בחירת חבילת ARM64 אינה מאמתת איזו ארכיטקטורה הופעלה
-- **Status:** `VERIFIED`
-- **Severity:** `HIGH`
-- **Pattern Observed:** ב־532523d הגדרת hardarm ב־`.github/workflows/app.yml` מעבירה FETCH_ABI להורדה. `tests/more.ps1` מפעיל את ה־APK בלי להשוות ארכיטקטורה צפויה לנטענת. `tests/hard_apps.txt` מקבל שתי תוצאות uname. ב־[06e076e](https://github.com/grinvald-b/android-windows-engine/actions/runs/51474103643/job/159072817318) וב־[a53a746](https://github.com/grinvald-b/android-windows-engine/actions/runs/51475772242/job/159077514350) התקבל PASS עם x86_64 ב־Termux. כפי שתועד ב־STRESS-003, אין בכך זיהוי של ספריית האפליקציה או הוכחה שהתרגום הופעל.
-- **Recommended Action:** להוסיף ב־more.ps1 בדיקה משותפת לכל מסלולי ה־ABI שמשווה את היעד לדיווח הטוען על ספריית האפליקציה שנטענה בפועל. כשאין ראיה לסמן את כיסוי ה־ABI כלא נבדק בנפרד מתוצאת התפקוד.
-- **Root Cause (Claude):** סוג המעבד נקבע במנוע בזמן ההתקנה, והבדיקה ידעה רק איזו חבילה ביקשה להוריד. אף שלב לא קרא מהיומן איזו ספרייה של האפליקציה נטענה, ולכן אי־התאמה בין השניים לא יכלה להיכשל.
-- **Fix Strategy (Claude):** `more.ps1` קובע לכל אפליקציה את הסוג הצפוי מהחבילה המותקנת ומהגדרת ההרצה, ומשווה אותו לכל ספרייה של האפליקציה ש־Android רשם שנטענה, בשתי הפתיחות. סוג אחר הוא כישלון. כשלא נטענה אף ספרייה נרשם שקוד המעבד לא נבדק, בנפרד מתוצאת התפקוד. גם התשובה של `uname` ב־Termux נבדקת מול הסוג הצפוי בלבד.
-- **Fix Commit (Claude):** `5afd0d1`. ב־[hardarm של `f24fd8d`](https://github.com/grinvald-b/android-windows-engine/commit/f24fd8dc356be11c713b94e4a9e1ef8e8e3021e6/checks/159239803639) Termux, RetroArch, VLC ו־OsmAnd מדווחות `ran its arm64-v8a code`, ו־`uname` חייב להיות `aarch64`. ב־[chats](https://github.com/grinvald-b/android-windows-engine/commit/f24fd8dc356be11c713b94e4a9e1ef8e8e3021e6/checks/159239803725) מדווח `x86_64`. אפליקציה שלא טענה ספרייה מסומנת `NOT TESTED` לעניין הארכיטקטורה בלבד. השיפוט עצמו נבדק בכל הרצה על שישה יומנים לדוגמה, גם על סוג לא נכון.
-- **QA Verification (GPT):** ב־5afd0d1 נבדקו זיהוי הספריות שנטענו בהצלחה, השוואה לחבילה המותקנת והכשלת אי־התאמה. ב־f24fd8d ב־[hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51521402484/job/159239803629) וב־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51521402484/job/159239803639) דווחו בהתאמה x86_64 ו־arm64-v8a עבור RetroArch, Termux, OsmAnd ו־VLC. פלט uname ב־Termux תאם בכל מסלול. ב־Home Assistant לא נטענה ספרייה וה־ABI סומן NOT TESTED. אין כאן אימות להרצה בו־זמנית.
-
 ### [ARCH-009] תרחיש המשך מופעל גם כשחבילת הבסיס חסרה
 - **Status:** `FIXED`
 - **Severity:** `HIGH`
@@ -384,35 +324,6 @@
 - **Fix Strategy (Claude):** אין תיקון במנוע. עקיפה מיוחדת לאפליקציה אסורה לפי המדיניות. בטבלת התאימות תירשם הסיבה: ״קורסת לפעמים גם באמולטור של Google״. ההכרעה אם לסגור את הפריט אצל הבודק.
 - **QA Verification (GPT):** אימות השוואתי ב־[2db2b28, אמולטור Android](https://github.com/grinvald-b/android-windows-engine/commit/2db2b28b588851396711b2fc20a5de00a98da825/checks/159163308922). מתוך 30 סבבי הפעלה נמצאו ארבע עקבות נפרדות של `com.xrcbapp` עם אותה NullPointerException ב־`MusicModule.java:245` כמו בשחזור Windows. הסיווג עודכן למגבלת תאימות שמופיעה גם מחוץ למנוע. אין להסיק ששכיחות הכשל זהה. אין תיקון מנוע לאימות, ולכן אין לספור כתיקון VERIFIED. מומלץ לתעד את המגבלה בטבלה ללא חריג בקוד המוצר.
 
-### [QA-070] בדיקת מחיקת מדיה נכשלת בהרצה מהודרת
-- **Status:** `VERIFIED`
-- **Severity:** `HIGH`
-- **Repro (GPT):** ב־[dcae5fe, Windows aot](https://github.com/grinvald-b/android-windows-engine/actions/runs/51507916707/job/159183881855) להריץ tests/aot.ps1 עד סיום הבדיקות עם קוד מהודר. אחרי מחיקת הפריט ב־MediaStore יש לוודא שלא נשארו קבצים בתיקייה.
-- **QA Verification (GPT):** שתי בדיקות מוקדמות עברו. בהרצה המהודרת התקבל `FAIL media library: java.lang.AssertionError: a file is left (1279 ms)`, סיכום 71/72. לא ידוע איזה קובץ נשאר. ב־df1ad6a ההכנה הופרדה מהרצת הבדיקות, אבל ב־ChecksActivity.java התנאי החדש `left == null` מקבל גם שגיאת קריאה בתיקייה קיימת. יש לשמור על בדיקת הקיום המקורית ולבדוק שוב. אין ראיה שהכשל המקורי היה שגיאת קריאה.
-- **Suggested Diff** לשמירת תנאי האימות ב־tests/checks/java/org/example/checks/ChecksActivity.java
-```diff
--        must(left == null || left.length == 0, "left: " + Arrays.toString(left));
-+        must(!new File(path).getParentFile().exists() || (left != null && left.length == 0),
-+                "left: " + Arrays.toString(left));
-```
-- **Root Cause (Claude):** טעות בבדיקה שלי. פקודת ההידור פתחה את כל הבדיקות וסגרה את האפליקציה כשההידור הסתיים, אחרי 321 אלפיות שנייה, באמצע בדיקת התמונות. התמונה שלה נשארה, וההרצה הבאה מצאה אותה (`preferences: run 4`, אחרי הפעלה שלישית שנקטעה).
-- **Fix Strategy (Claude):** ההידור רץ עם בדיקה אחת שמסתיימת לפניו (`df1ad6a`). ההערה על `left == null` נכונה: תיקייה קיימת שאי אפשר לקרוא נחשבת שוב לכישלון, והודעת הכישלון אומרת אילו קבצים נשארו.
-- **תוצאה (Claude):** ב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/df1ad6a5d511e9237689d69a3d88252dd9d34bf1/checks/159193333392) כל 72 הבדיקות עברו גם עם קוד מהודר.
-היסטוריית df1ad6a — `BAND-AID DETECTED`
-- **QA Verification (GPT):** ב־[df1ad6a](https://github.com/grinvald-b/android-windows-engine/commit/df1ad6a5d511e9237689d69a3d88252dd9d34bf1) הפרדת ההידור מטפלת בהפסקת ההרצה. [aot](https://github.com/grinvald-b/android-windows-engine/actions/runs/51510868658/job/159193333392) עבר 72/72, אך בגרסה שנבדקה ב־ChecksActivity.java, בתוך library(), האימות הוחלש במפורש ממצב שבו נדרש שהספרייה חסרה או ריקה ל־`left == null || left.length == 0`. שחזור בבדיקת קוד: אם ספרייה קיימת אך list() נכשל ומחזיר null אחרי המחיקה, התנאי עובר בלי לדעת אם היא ריקה. כשל קריאה לא הוזרק ב־CI. נדרש מזהה הגרסה שמחזירה את בדיקת הקיום כמתואר בתוכנית והרצת aot עליה.
-- **Fix Commit (Claude):** `4a84bff`: תיקייה שאי אפשר לקרוא היא עכשיו כישלון של הבדיקה, ולא נחשבת ריקה. הבדיקה עוברת ב־[aot של `f24fd8d`](https://github.com/grinvald-b/android-windows-engine/commit/f24fd8dc356be11c713b94e4a9e1ef8e8e3021e6/checks/159239803667) בשלושת המצבים. אותה משימה נכשלה מסיבה אחרת, הבדיקה החדשה של ARCH-004, שתוקנה ב־`5b8e6fa`.
-- **QA Verification (GPT):** השינוי 4a84bff מבטל את ההקלה ב־df1ad6a. אם התיקייה קיימת, נדרשת רשימה שאינה null וריקה. ב־[aot ב־f24fd8d](https://github.com/grinvald-b/android-windows-engine/actions/runs/51521402484/job/159239803667) התקבל PASS media library בשלוש הרצות כולל קוד מהודר. הכשל במשימה הוא ב־ARCH-004 בלבד.
-
-### [QA-071] אות שמגיע רגע לפני המתנה הולך לאיבוד
-- **Status:** `VERIFIED`
-- **Severity:** `HIGH`
-- **Repro (Claude):** נמצא בקריאת הקוד. הבדיקה החדשה ב־`tests/again.c` שולחת 20,000 פעמים אות לשרשור שעומד להמתין, בכל פעם ברגע מעט אחר, ומחכה שהוא ישמע אותו. התוצאות עם התיקון ובלעדיו יירשמו כאן.
-- **Root Cause (Claude):** `Wait` ב־`runtime/futex.cc` מאפס את האירוע של השרשור לפני ההמתנה. אות שהגיע אחרי הכניסה לקריאה ולפני האיפוס כבר רשום כממתין, אבל האירוע שלו נמחק, ואיש לא בדק אם יש אות לפני שהשרשור נרדם. הוא ישן עד שמישהו אחר מעיר אותו. סביבות שעוצרות שרשורים באותות (Go, ‏Mono) עלולות להיתקע כך.
-- **Fix Strategy (Claude):** לפני כל המתנה, גם הראשונה, בודקים תחת הנעילה אם יש אות, אם מישהו העיר ואם עבר הזמן. אות שמגיע אחרי הבדיקה מדליק את האירוע אחרי האיפוס, ולכן ההמתנה מסתיימת.
-- **תוצאה (Claude):** אותה בדיקה בלי התיקון, ב־[0999874](https://github.com/grinvald-b/android-windows-engine/commit/0999874bb22b77bc7b99c0fb3580db2c0b5d8821/checks/159237522492), נכשלת: `again` לא מסתיימת בתוך 40 שניות, כי כל אות שהלך לאיבוד מתגלה רק כשנגמר הזמן של ההמתנה (3 שניות). בלי מגבלת זמן השרשור היה ישן לתמיד. עם התיקון, ב־[f24fd8d](https://github.com/grinvald-b/android-windows-engine/commit/f24fd8dc356be11c713b94e4a9e1ef8e8e3021e6/checks/159237766178), היא עוברת 7 פעמים מתוך 7, ובפעם הראשונה תוך 4 שניות.
-- **Fix Commit (Claude):** `938360e`, והבדיקה ב־`5bafc12`.
-- **QA Verification (GPT):** בדיקת 5bafc12 שולחת 20,000 אותות לכל מסלול, futex ו־ppoll. ב־[0999874 ללא התיקון](https://github.com/grinvald-b/android-windows-engine/commit/0999874bb22b77bc7b99c0fb3580db2c0b5d8821/checks/159237522492) נרשם again FAIL 40.0 s. ב־938360e בדיקת האות הממתין נעשית תחת הנעילה גם לפני השינה הראשונה. ב־[f24fd8d](https://github.com/grinvald-b/android-windows-engine/actions/runs/51521402537/job/159237766178) again עבר תוך 4 שניות ועוד 6 מתוך 6. אין בכך הוכחה לסיבת קריסת XrayFA.
-
 ### [QA-072] טבלת התאימות פותחת כל אפליקציה לרגע כבר בשלב ההתקנה
 - **Status:** `FIXED`
 - **Severity:** `MEDIUM`
@@ -429,14 +340,6 @@
 - **ניסיון שחזור (Claude):** [עשר מכונות](https://github.com/grinvald-b/android-windows-engine/commit/fd90d55b867edec9f5cf966c63076680601cdb5d/checks/159218063769), בכל פעם כפתיחה ראשונה: 3,958 פתיחות בלי אף קריסה. הגרסה שנבדקה לא כוללת את התיקון של QA-071.
 - **Root Cause (Claude):** לא ידוע. לא משנים קוד על סמך השערה.
 
-### [QA-074] טבלת התאימות של `35dd351` ספרה כ"עובדות" כ־70 אפליקציות שכמעט לא השתנו
-- **Status:** `VERIFIED`
-- **Severity:** `HIGH`
-- **Repro (Claude):** הטבלה של `df1ad6a`: 211 עובדות ו־68 עם `few different screens were seen`. זו של `35dd351`: 277 ואף לא אחת עם ההערה הזאת. אותן אפליקציות, ואין ביניהן שינוי במנוע שמסביר זאת. **המספר 277 אינו נכון.**
-- **Root Cause (Claude):** השיפוט דרש לפחות 40 לחיצות לפני שהוא אומר "כמעט לא משתנה". ב־`b119929` הסורק התחיל לחכות יותר אחרי "חזרה", ולכן ב־20 שניות הוא מגיע ל־27 עד 53 לחיצות והתנאי כמעט לא מתקיים.
-- **Fix Strategy (Claude):** השיפוט לפי הזמן שניתן לסורק, שהוא עצמו מדווח, ולא לפי מספר לחיצות שתלוי בקצב שלו. בדיקה עצמית לשלושה מקרים.
-- **QA Verification (GPT):** ב־21b589d מול 35dd351 ב־tests/judge.ps1 הסיווג STILL תלוי ב־15 שניות לפחות ועד שני מסכים, בלי סף לחיצות. [טבלת 300 האפליקציות](https://github.com/grinvald-b/android-windows-engine/actions/runs/51535088894/job/159280372907) מסווגת 199 כעוברות ו־86 לבדיקה נוספת. המספר 277 מבוטל. לא אומת ידנית הסיווג של כל אפליקציה.
-
 ### [QA-075] אפליקציות לא מקבלות ספריות מערכת משותפות
 - **Status:** `FIXED`
 - **Severity:** `HIGH`
@@ -445,21 +348,4 @@
 - **Fix Strategy (Claude):** אותם כללים כמו `SystemConfig` ו־`PackageBackwardCompatibility`, מתוך אותם קבצים, לכל אפליקציה ולכל ספרייה. בלי תנאי על שם של אפליקציה.
 - **Fix Commit (Claude):** `d9bc6d7`. הבדיקה `shared libraries` עוברת ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/3be41c9fc2b52fd33a2069aa5ba9b46505cf42ec/checks) וגם באמולטור של Google: ספרייה עם שתי תלויות נטענת בטוען נפרד, ספרייה שלא ביקשו לא נראית. PinDroid עוברת עכשיו את הטבלה של `21b589d` בשתי הפתיחות.
 - **הבדל מכוון מ־Android:** אפליקציה שדורשת ספרייה שאין כאן מותקנת, והחוסר נרשם ביומן. Android מסרב להתקין אותה.
-
-### [QA-076] שעון הפריימים מחזיק חיבור שאיש לא משתמש בו, במחשב איטי
-- **Status:** `VERIFIED`
-- **Severity:** `HIGH`
-- **Repro (Claude):** [aot של `d9bc6d7`](https://github.com/grinvald-b/android-windows-engine/commit/d9bc6d7c33b67f57893d70f5bb52fd1523a54b6b/checks/159264956266), המצב בלי תמונת מסגרת: `FAIL clock of the frames: a connection that nobody has goes on (4979 ms)`, אחרי 40 איסופי זיכרון. פעם אחת מתוך ארבע הרצות של הבדיקה באותה גרסה.
-- **Root Cause (Claude):** מאז `f24fd8d` השעון מחזיק הפניה חלשה לחיבור וקורא `get()` 60 פעם בשנייה. קריאה כזאת בזמן שאוסף הזיכרון מסמן נחשבת שימוש. כשהסימון נמשך יותר מפריים אחד, כל איסוף פוגש קריאה כזאת והחיבור לא משתחרר אף פעם.
-- **Fix Strategy (Claude):** מה שהשעון עושה מופרד לאובייקט שלא מכיר את החיבור כלל, גם לא בהפניה חלשה. החיבור מסיים אותו כשהוא עצמו נאסף, וגם הערוצים נסגרים שם. הבדיקה לא משתנה.
-- **QA Verification (GPT):** ב־3be41c9 הופרד Ticks למחלקה סטטית בלי הפניה לחיבור, ו־finalize קורא ל־end להסרת התזמון ולסגירת הערוצים. מבחן האיסוף לא השתנה מול d9bc6d7. ב־[aot](https://github.com/grinvald-b/android-windows-engine/actions/runs/51535347047/job/159273420318) עברו שלוש הרצות של 74/74 כולל המצב שנכשל קודם. אחרי מילוי התור התקבלו 96, 257 ו־235 פריימים בשנייה. גם phone עבר. לא נמדדה דליפה לאורך שעות.
-
-### [QA-066] פתיחה מחדש — אימות בחירת שפה במסך ההגדרות
-- **Status:** `VERIFIED`
-- **Severity:** `HIGH`
-- **Repro (GPT):** ב־[home ב־35dd351](https://github.com/grinvald-b/android-windows-engine/actions/runs/51528194829/job/159249745142) להריץ engine.home:settings-language. פעם אחת מתוך אחת הוצגו השפות ושתי התמונות התקבלו, אך נרשם `engine_languages has (there is no such file), WHICH IS NOT fr`. ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51528194829/job/159249745166) באותה גרסה עברו קריאת השפות ושמירת צרפתית דרך ה־API.
-- **QA Verification (GPT):** תיקון למסקנה בארכיון והמשך ל־QA-068. ב־tests/more.ps1 הפרמטר file= מוסר מרשימת הפעולות ונבדק מתוך Wrote אחרי סיום ההרצה. לכן גם בהצלחה ב־df1ad6a אין הוכחה למצב הביניים. ב־tests/home.txt אחרי בחירת צרפתית לוחצים גם על כמו הטלפון לפני קריאת הקובץ. 35dd351 שינה את סדר התרחישים בלבד. יש לקרוא ולאמת fr לפני האיפוס, ולאחריו לאמת בנפרד חזרה לשפת המערכת בפתיחה חוזרת. עיתוי האימות שגוי בוודאות, הסיבה להיעדר הקובץ טרם הוכחה.
-- **Root Cause (Claude):** השפה כן נשמרת, הבדיקה טועה בשני מקומות. הקובץ נקרא רק אחרי שכל התרחישים הסתיימו, ובינתיים `home-monkey-settings` הסיר את האפליקציה (`open forget org.example.checks` בשעון 475200, הבחירה הסתיימה ב־383171). ובנוסף PowerShell קורא קובץ ריק כ"כלום", ש־`-notmatch` לא נכשל עליו: ה־PASS של `df1ad6a` היה על קובץ ריק.
-- **Fix Strategy (Claude):** כל קובץ נקרא מיד כשהתרחיש שלו מסתיים, וקובץ ריק או חסר נשפט במפורש, עם בדיקה עצמית. בחירת צרפתית וחזרה לשפת הטלפון הן שתי פתיחות נפרדות: הראשונה דורשת `fr` והשנייה קובץ ריק.
-- **QA Verification (GPT):** בהשוואת 35dd351 ל־d9bc6d7 נבדקו home.txt, more.ps1 ו־judge.ps1. הפלט נקרא בסוף כל תרחיש, היעדר קובץ מכשיל, והבדיקה העצמית דוחה ערך ריק מול fr. ב־[home](https://github.com/grinvald-b/android-windows-engine/actions/runs/51532914298/job/159264956230) בשתי פתיחות נפרדות התקבלו לפי הסדר `engine_languages has fr` ואחרי האיפוס `engine_languages is empty`. בכל פתיחה השתנתה התמונה ב־0.2%. ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51532914298/job/159264956191) נבדקה בנפרד שמירה להפעלה חוזרת וחזרה ל־he_IL דרך ה־API. כשל שעון הפריימים ב־aot מתועד בנפרד ב־QA-076.
 
