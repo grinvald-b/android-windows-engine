@@ -40,7 +40,7 @@ final class Person {
     }
 
     /** "yes 2" and the kind of the answer, or "no" and the number of the error. */
-    private static String ask(Activity a, int kinds, BiometricPrompt.CryptoObject object, long stopAfter) throws InterruptedException {
+    static String ask(Activity a, int kinds, BiometricPrompt.CryptoObject object, long stopAfter) throws InterruptedException {
         SynchronousQueue<String> said = new SynchronousQueue<>();
         BiometricPrompt.Builder b = new BiometricPrompt.Builder(a).setTitle("כניסה לחשבון").setAllowedAuthenticators(kinds);
         if ((kinds & CODE) == 0) b.setNegativeButton("ביטול", Runnable::run, (dialog, which) -> {});

@@ -19,7 +19,7 @@
   <queries>
     <package android:name="com.google.android.gms" />
   </queries>
-  <application android:label="Checks" android:localeConfig="@xml/languages" android:theme="@android:style/Theme.Material.Light">
+  <application android:label="Checks" android:localeConfig="@xml/languages" android:networkSecurityConfig="@xml/network" android:theme="@android:style/Theme.Material.Light">
     <uses-library android:name="android.test.runner" android:required="false" />
     <uses-library android:name="org.example.nowhere" android:required="false" />
     <activity android:name=".CoverActivity" />
@@ -32,6 +32,14 @@
       <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
     </activity>
     <activity android:name=".ChecksActivity$Back" android:exported="false" android:enableOnBackInvokedCallback="true" />
+    <activity android:name=".Bank$Back" android:exported="true" android:launchMode="singleTask">
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="org.example.checks.bank" />
+      </intent-filter>
+    </activity>
     <service android:name=".Parts$Helper" />
     <service android:name=".Parts$Steady" />
     <service android:name=".Far" android:process=":far" />

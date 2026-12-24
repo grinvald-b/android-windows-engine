@@ -504,7 +504,10 @@ public final class BrowserActivity extends Activity {
                 case "http": case "https": case "about": case "data": case "blob": case "javascript":
                     return false;
                 default:
-                    if (request.isForMainFrame() && request.hasGesture()) outside(view, request.getUrl().toString(), request.hasGesture() && !request.isRedirect());
+                    // (Without a touch too: whoever says yes on the telephone touches nothing here, and then the page calls the app.
+                    // The person is asked then.)
+                    if (!request.isForMainFrame() || mOf != mTab || mAsks) return true;
+                    if (request.hasGesture() || !String.valueOf(view.getUrl()).equals(mNoApps)) outside(view, request.getUrl().toString(), request.hasGesture());
                     return true;
             }
         }
@@ -735,6 +738,9 @@ public final class BrowserActivity extends Activity {
 
     // ---------------------------------------------------------------- links and files
     /** An address for another app. */
+    private boolean mAsks;  // whether another app may open: one question at a time
+    private String mNoApps;  // the page that got "no" for an answer, and may not ask again by itself
+
     private void outside(WebView from, String url, boolean touched) {
         Intent intent;
         try {
@@ -766,8 +772,9 @@ public final class BrowserActivity extends Activity {
             go.run();
             return;
         }
-        Ui.dialog(this).setMessage(R.string.open_app_ask).setPositiveButton(R.string.open, (d, w) -> go.run())
-                .setNegativeButton(R.string.cancel, null).show();
+        mAsks = true;
+        Ui.dialog(this).setOnDismissListener(d -> mAsks = false).setMessage(R.string.open_app_ask).setPositiveButton(R.string.open, (d, w) -> go.run())
+                .setNegativeButton(R.string.cancel, (d, w) -> mNoApps = from.getUrl()).show();
     }
 
     private void download(WebView web, String url, String agent, String disposition, String type) {

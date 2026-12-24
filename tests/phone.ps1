@@ -131,9 +131,49 @@ try {
   $light = Wait-For 15 { $d = Get-Dark $a; if ($d -lt 0.5) { "$d" } }; Save-Screen 'h9'
   Check 'and is seen again when it is no secret' ($null -ne $light) "now $(Get-Dark $a)"
   [void][W]::PostMessage($a, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); [void]$app.WaitForExit(15000)
+
+  # A person comes into a bank: the app opens a site in the browser, they say yes there, and are in the app again.
+  . "$PSScriptRoot/place.ps1"
+  $env:ANDROID_RUN_WHO = "$Out/who"
+  function Open-Bank([string]$Only) {
+    $script:app = Start-App '--window', "--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=$($Only -replace ' ', '%20');end", 'org.example.checks'; $script:mine += $script:app.Id
+    Wait-For 30 { Find-Title 'Checks' }
+  }
+  function Find-Title([string]$Title) {
+    Get-Process android-run -ErrorAction Ignore | Where-Object { $_.Id -notin $before } | ForEach-Object { Get-Window $_.Id } | Where-Object { [W]::Title($_) -match $Title } | Select-Object -First 1
+  }
+  function Close-Bank($Window) {
+    if ($Window) { [void][W]::PostMessage($Window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
+    if (-not $script:app.WaitForExit(20000)) { $script:app.Kill($true) }
+    (@($script:said[-1].Result -split "`n" -match '^(PASS|FAIL) ') + 'it said nothing')[0].Trim()
+  }
+  New-Who $env:ANDROID_RUN_WHO
+  $a = Open-Bank 'a bank'
+  $site = Wait-For 40 { Find-Title 'הזדהות לדוגמה' }
+  Check 'the bank opens a site in the browser' ($null -ne $site)
+  if ($site) {
+    [void][W]::SetForegroundWindow($site); $picture = Wait-Quiet $site; Save-Screen 'k1'
+    Click $site ([int]($picture.Width * 0.5)) ([int]($picture.Height * 0.65))
+    Check 'and is in front again after the yes there' ([bool](Wait-For 20 { [W]::GetForegroundWindow() -eq $a })) ([W]::Title([W]::GetForegroundWindow()))
+    Start-Sleep -Seconds 3; Save-Screen 'k2'
+  }
+  $end = Close-Bank $a; Check 'the person is in the bank' ($end -match '^PASS a bank: in: .*ישראלה') $end
+  $a = Open-Bank 'a bank again'; Start-Sleep -Seconds 4
+  $end = Close-Bank $a; Check 'and the next time the finger is enough' ($end -match '^PASS a bank again: in: .*ישראלה') $end
+  [IO.File]::WriteAllText($env:ANDROID_RUN_WHO, '0 8 6')
+  $a = Open-Bank 'a bank refused'; Start-Sleep -Seconds 4
+  $end = Close-Bank $a; Check 'who says no to Windows is not in' ($end -match '^PASS a bank refused') $end
+  if ($site) { [void][W]::PostMessage($site, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); [void](Wait-For 15 { -not (Find-Title 'הזדהות לדוגמה|דפדפן') }) }
+  $a = Open-Bank 'a bank without anybody'
+  $site = Wait-For 40 { Find-Title 'הזדהות לדוגמה' }
+  if ($site) { Start-Sleep -Seconds 1; [void][W]::PostMessage($site, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
+  Start-Sleep -Seconds 21; Save-Screen 'k3'
+  Check 'the bank stays when the browser is closed' ($site -and (Find-Title 'Checks'))
+  $end = Close-Bank $a; Check 'and nobody is in' ($end -match '^PASS a bank without anybody') $end
 } catch {
   $_; $script:failed++
 } finally {
+  $env:ANDROID_RUN_WHO = $null
   if ($null -eq $was) { Remove-ItemProperty $place Value } else { Set-ItemProperty $place Value $was }
   Get-Process android-run -ErrorAction Ignore | Where-Object { $_.Id -notin $before } | Stop-Process -Force
 }

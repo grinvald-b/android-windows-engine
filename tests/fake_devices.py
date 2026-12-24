@@ -5,6 +5,7 @@ ports 8131 to 8134, and one at port 80 that is found by mDNS.  Prints what they 
 At port 8135 is a page for engine.browser that wants to know where it is, and adds it to its address, and the
 site of a bank that there is not, with a name and a picture for the home screen."""
 import base64
+import html
 import json
 import socket
 import struct
@@ -12,7 +13,7 @@ import sys
 import threading
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 if len(sys.argv) > 1:
     sys.stdout = open(sys.argv[1], "w", encoding="utf-8", buffering=1)
@@ -23,7 +24,7 @@ class Fake(BaseHTTPRequestHandler):
         pass
 
     def answer(self, value):
-        data = value if isinstance(value, bytes) else value.encode() if isinstance(value, str) else json.dumps(value).encode()
+        data = value if isinstance(value, bytes) else value.encode() if isinstance(value, str) else json.dumps(value, ensure_ascii=False).encode()
         self.send_response(200 if value is not None else 404)
         if isinstance(value, str):
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -43,6 +44,12 @@ class Fake(BaseHTTPRequestHandler):
         if path == "/router" and self.headers.get("Authorization") != "Basic " + base64.b64encode(b"admin:1234").decode():
             self.send_response(401)
             self.send_header("WWW-Authenticate", 'Basic realm="router"')
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if path == "/gov/yes":  # the person is who they say: back to the app that asked
+            self.send_response(302)
+            self.send_header("Location", query["back"][0] + "?" + urlencode({"code": "4321", "state": query["state"][0]}))
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
@@ -104,6 +111,13 @@ def place(s, path, query, body):
 <meta property="og:site_name" content="בנק לדוגמה"><link rel="apple-touch-icon" href="/bank.png"><h1 dir="rtl">בנק לדוגמה</h1>"""
     if path == "/router":  # only for who knows the name and the password
         return "<!DOCTYPE html><title>Router</title><h1>the router is open</h1>"
+    if path == "/gov":  # who are you?  With "waits": the person says yes on the telephone, and the page only sees that
+        to = html.escape("/gov/yes?" + urlencode({k: query[k][0] for k in ("back", "state")}))
+        return f"""<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>הזדהות לדוגמה</title>
+<body dir="rtl"><h1>הזדהות לדוגמה</h1>""" + (f"""<script>setTimeout(() => location = "{to}".replace(/&amp;/g, "&"), 3000)</script>""" if "waits" in query else
+                                              f"""<a href="{to}" style="position:fixed;inset:30% 5% 5%;background:#0b7a4b;color:#fff;font-size:40px;text-align:center">אישור</a>""")
+    if path == "/gov/pass":
+        return {"name": "ישראלה ישראלי"} if query.get("code") == ["4321"] else None
     if path == "/print":  # as an account statement opens
         return """<!DOCTYPE html><meta charset="utf-8"><title>דף חשבון</title><body dir="rtl" onload="setTimeout(() => print(), 1500)">
 <h1>דף חשבון לדוגמה</h1><table border="1" width="100%">""" + "".join(f"<tr><td>{n}.12.2026<td>תנועה {n}<td>{n * 100}.00 ש\"ח" for n in range(1, 21)) + "</table>"
