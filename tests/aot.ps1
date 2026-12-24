@@ -66,7 +66,7 @@ foreach ($filter in @('speed-profile')) {  # ("speed", all of it, takes 325 MB a
     }
   }
   # And all of them once more with the code of the app compiled too, as from the second time on that an app is open.
-  $r = Run 150 ($start + '-Ximage:/data/boot/boot.art', 'engine.Main', '--verbose', '/data/checks.apk', 'compile', 'quit')
+  $r = Run 150 ($start + '-Ximage:/data/boot/boot.art', 'engine.Main', '--verbose', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=files;end', '/data/checks.apk', 'wait=60000', 'compile', 'quit')  # (all its checks would end in the middle of one)
   if ($r.Code -ne 0 -or $r.Said -notmatch 'engine: \d+ (compiled \S+base\.apk: \d+ ms, \d+ KB)') { $bad++; 'FAIL  the app with the checks is not compiled'; Show $r 'compile' 60 } else { $Matches[1] }
   $r = Run 150 ($start + '-Ximage:/data/boot/boot.art', 'engine.Main', '--verbose', '/data/checks.apk', 'wait=100000', 'quit')
   if ($r.Code -ne 0 -or $r.Said -match '(?m)^FAIL (?!microphone|voice message)' -or $r.Said -notmatch '(?m)^PASS compiled numbers: compiled') { $bad++; 'FAIL  the checks with compiled code' }

@@ -443,7 +443,8 @@ public final class SettingsActivity extends Activity {
             android.os.LocaleList all = new android.app.LocaleConfig(createPackageContext(mApp, 0)).getSupportedLocales();
             return all == null || all.isEmpty() ? null : all;
         } catch (PackageManager.NameNotFoundException e) {
-            return null;  // it was removed
+            finish();  // it was removed
+            return null;
         }
     }
 
