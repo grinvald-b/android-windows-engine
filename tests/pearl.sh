@@ -16,7 +16,7 @@ for _ in $(seq 120); do [ "$(adb shell getprop sys.boot_completed 2> /dev/null |
 adb shell 'getprop ro.build.fingerprint; wm size; wm density; dumpsys webviewupdate | grep -m1 "Current WebView"'
 echo com.pearlnode > mine.txt; PYTHONUTF8=1 FETCH_ABI=x86_64 python3 tests/fetch_apps.py mine.txt apps
 adb install -g apps/com.pearlnode.apk
-adb logcat -G 16M; bad=0
+adb logcat -G 16M; set +e
 for round in $(seq 24); do
   adb shell pm clear com.pearlnode > /dev/null
   adb shell cmd package compile -m speed -f com.pearlnode | tail -1
