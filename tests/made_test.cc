@@ -36,7 +36,7 @@ int main(int, char** argv) {
         found.insert(at);
         if (!expected.count(at) && wrong++ < 10) {
           printf("wrong at %x, in %d:", at, page);
-          for (const uint8_t* b = std::max(code, p - 24); b < p + 12; b++) printf(b == p ? " [%02x" : " %02x", *b);
+          for (const uint8_t* b = std::max<const uint8_t*>(code, p - 24); b < p + 12; b++) printf(b == p ? " [%02x" : " %02x", *b);
           printf("\n");
         }
       };
