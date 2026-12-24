@@ -213,15 +213,28 @@ final class Packages {
             result.addAll(more);
         }
         if (kind != ACTIVITY) return result;
+        List<ResolveInfo> others = new ArrayList<>();
         for (Installed app : only == null ? Installed.all() : java.util.Collections.singleton(get(only))) {
             if (app == null || app.app.packageName.equals(mPackage.packageName)
                     || Guests.has(app.app.packageName)) continue;
             List<ResolveInfo> more = new ArrayList<>();
             find(app, kind, wanted, name, type, flags, more);
-            result.addAll(more);
+            others.addAll(more);
         }
+        // Whoever names more of the address is better: an app for one site, before the browsers for all of them.  Of the
+        // browsers the one that the person chose.  (What an app says of its own priority counts only in itself.)
+        String browser = browser();
+        others.sort((a, b) -> a.match != b.match ? b.match - a.match
+                : Boolean.compare(browser.equals(b.activityInfo.packageName), browser.equals(a.activityInfo.packageName)));
+        result.addAll(others);
         if (result.isEmpty() && only == null && Pick.chooses(wanted.getAction())) result.add(windows());
         return result;
+    }
+
+    /** Where links open: our browser, until the person chooses another in the settings. */
+    private static String browser() {
+        String chosen = Store.get("global", "engine_links");
+        return chosen == null || chosen.equals("phone") || chosen.equals("windows") || Installed.get(chosen) == null ? "engine.browser" : chosen;
     }
 
     /** A file is chosen in a window of Windows, but apps look first whether something can do it. */

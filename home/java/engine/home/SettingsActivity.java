@@ -163,11 +163,15 @@ public final class SettingsActivity extends Activity {
     }
 
     private void choice(LinearLayout card, int words, boolean chosen, Runnable click) {
+        choice(card, getText(words), chosen, click);
+    }
+
+    private void choice(LinearLayout card, CharSequence words, boolean chosen, Runnable click) {
         RadioButton button = new RadioButton(this);
         button.setChecked(chosen);
         button.setClickable(false);
         button.setFocusable(false);
-        line(card, Ui.item(this, button, getText(words), null, null, v -> click.run()));
+        line(card, Ui.item(this, button, words, null, null, v -> click.run()));
     }
 
     // ---------------------------------------------------------------- the pages
@@ -212,8 +216,18 @@ public final class SettingsActivity extends Activity {
         }
         mBody.addView(Ui.heading(this, getText(R.string.links)));
         card = card();
-        boolean there = "windows".equals(Settings.Global.getString(getContentResolver(), "engine_links"));
-        choice(card, R.string.links_here, !there, () -> put("engine_links", "phone"));
+        String chosen = Settings.Global.getString(getContentResolver(), "engine_links");
+        Map<String, CharSequence> others = new TreeMap<>();  // the other browsers: who opens any address
+        for (android.content.pm.ResolveInfo one : getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_VIEW,
+                Uri.parse("http://www.example.com/")).addCategory(Intent.CATEGORY_BROWSABLE), PackageManager.MATCH_DEFAULT_ONLY)) {
+            String name = one.activityInfo.packageName;
+            if (!name.equals("engine.browser")) others.put(name, one.activityInfo.applicationInfo.loadLabel(getPackageManager()));
+        }
+        boolean there = "windows".equals(chosen), other = chosen != null && others.containsKey(chosen);
+        choice(card, R.string.links_here, !there && !other, () -> put("engine_links", "phone"));
+        for (Map.Entry<String, CharSequence> one : others.entrySet()) {
+            choice(card, one.getValue(), one.getKey().equals(chosen), () -> put("engine_links", one.getKey()));
+        }
         choice(card, R.string.links_windows, there, () -> put("engine_links", "windows"));
     }
 
