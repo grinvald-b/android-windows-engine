@@ -89,6 +89,51 @@ static void End(pthread_t t) {
   g_first = g_second = 0;
 }
 
+// A signal may come at any moment of a call that is about to wait, and must not get lost there.  Each time the
+// other thread sends one, a little later than the last time.  (That thread waits for nothing but this one.)
+enum { ROUNDS = 20000 };
+static volatile int g_turn, g_heard;
+static void OnTurn(int s) {
+  (void)s;
+  g_heard = 1;
+}
+static void* Turns(void* unused) {
+  for (int i = 1; i <= ROUNDS; i++) {
+    while (__atomic_load_n(&g_turn, __ATOMIC_SEQ_CST) < i) {}
+    if (g_turn > ROUNDS) break;
+    for (volatile int wait = i % 400 * 8; wait > 0; wait--) {}
+    pthread_kill(g_main, SIGUSR2);
+  }
+  return unused;
+}
+
+static void AtAnyMoment(const char* what, int kind) {
+  const struct timespec most = {3, 0};
+  sigset_t none, usr2;
+  sigemptyset(&none);
+  sigemptyset(&usr2);
+  sigaddset(&usr2, SIGUSR2);
+  Use(SIGUSR2, OnTurn, 0);
+  if (kind != 0) sigprocmask(SIG_BLOCK, &usr2, NULL);
+  g_turn = 0;
+  pthread_t t;
+  pthread_create(&t, NULL, Turns, NULL);
+  int lost = 0;
+  for (int i = 1; i <= ROUNDS && !lost; i++) {
+    g_heard = 0;
+    __atomic_store_n(&g_turn, i, __ATOMIC_SEQ_CST);
+    while (!g_heard && !lost) {
+      errno = 0;
+      if (kind == 0) lost = syscall(SYS_futex, &g_heard, FUTEX_WAIT_PRIVATE, 0, &most, NULL, 0) < 0 && errno == ETIMEDOUT;
+      else lost = ppoll(NULL, 0, &most, &none) == 0;
+    }
+  }
+  if (lost) __atomic_store_n(&g_turn, ROUNDS + 1, __ATOMIC_SEQ_CST);
+  pthread_join(t, NULL);
+  printf("%s, a signal at any moment: %s\n", what, lost ? "LOST" : "heard");
+  if (kind != 0) sigprocmask(SIG_UNBLOCK, &usr2, NULL);
+}
+
 int main(void) {
   g_main = pthread_self();
   if (pipe(g_pipe)) return 1;
@@ -190,5 +235,7 @@ int main(void) {
   printf("waitpid: the slow one: %d, status %d, a signal at least: %d\n", ended == slow, WEXITSTATUS(status), g_first > 0);
   waitpid(quick, &status, 0);
   printf("the quick one: %d\n", WEXITSTATUS(status));
+  AtAnyMoment("futex", 0);
+  AtAnyMoment("ppoll", 1);
   return 0;
 }
