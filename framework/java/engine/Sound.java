@@ -57,6 +57,83 @@ final class Sound {
         end(out, start);
     }
 
+    /** AudioPortExt */
+    private static void writeDevice(Parcel out, boolean in) {
+        out.writeInt(1);
+        out.writeInt(1);  // it is a device
+        int start = begin(out), device = begin(out), type = begin(out);
+        out.writeInt(in ? 9 : 140);  // AudioDeviceType.IN_MICROPHONE, OUT_SPEAKER
+        out.writeString("");
+        end(out, type);
+        out.writeInt(1);
+        out.writeInt(0);
+        out.writeString("");
+        end(out, device);
+        for (int i = 0; i < 5; i++) out.writeInt(0);  // flags, formats, two about capsules, where the speakers are
+        end(out, start);
+    }
+
+    /** AudioPortExtSys */
+    private static void writeModule(Parcel out) {
+        out.writeInt(1);
+        out.writeInt(1);
+        int start = begin(out);
+        out.writeInt(1);
+        end(out, start);
+    }
+
+    /** AudioPortFw: something that sound goes to or comes from. */
+    private static void writePort(Parcel out, int id, String name, boolean in) {
+        int port = begin(out), hal = begin(out);
+        out.writeInt(id);
+        out.writeString(name);
+        out.writeInt(1);  // one profile
+        int profile = begin(out);
+        out.writeString("");
+        writeFormat(out);
+        out.writeInt(2);
+        for (int mask : new int[] {1, 3}) {  // one channel, or two
+            out.writeInt(1);
+            out.writeInt(3);
+            out.writeInt(mask);
+        }
+        out.writeInt(2);
+        out.writeInt(44100);
+        out.writeInt(48000);
+        out.writeInt(0);
+        end(out, profile);
+        out.writeInt(1);
+        out.writeInt(in ? 0 : 1);  // flags for the way in, or for the way out
+        out.writeInt(0);
+        out.writeInt(0);
+        out.writeInt(0);
+        writeDevice(out, in);
+        end(out, hal);
+        int sys = begin(out), role = in ? 1 : 2;
+        out.writeInt(role);
+        out.writeInt(1);
+        out.writeInt(1);
+        int more = begin(out);
+        for (int i = 0; i < 3; i++) out.writeInt(0);
+        end(out, more);
+        out.writeInt(0);
+        int config = begin(out), inside = begin(out);
+        out.writeInt(id);
+        out.writeInt(id);
+        for (int i = 0; i < 5; i++) out.writeInt(0);  // rate, channels, format, gain, flags: not said
+        writeDevice(out, in);
+        end(out, inside);
+        int rest = begin(out);
+        out.writeInt(role);
+        out.writeInt(1);
+        writeModule(out);
+        end(out, rest);
+        end(out, config);
+        writeModule(out);
+        end(out, sys);
+        end(out, port);
+    }
+
     /** AudioConfigBase */
     private static void writeConfig(Parcel out, int rate, int kind, int mask, int format) {
         int start = begin(out);
@@ -461,6 +538,13 @@ final class Sound {
                     end(out, device);
                     return;
                 case 39: out.writeNoException(); out.writeInt(Native.soundActive() ? 1 : 0); return;
+                case 51:  // what there is to hear and to speak with
+                    out.writeNoException();
+                    out.writeInt(0);
+                    out.writeInt(2);
+                    writePort(out, 2, "Speaker", false);
+                    writePort(out, 3, "Built-In Mic", true);
+                    return;
                 case 87:
                     int stream = in.readInt();
                     int[] usages = {2, 13, 6, 1, 4, 5, 2, 13, 3, 1, 11};

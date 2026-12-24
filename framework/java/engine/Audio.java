@@ -139,6 +139,27 @@ final class Audio {
         mSpeaker = on;
     }
 
+    // A computer has one place for a talk: its loudspeaker, which is whatever Windows plays by.
+    private static final android.media.AudioDeviceAttributes SPEAKER =
+            new android.media.AudioDeviceAttributes(android.media.AudioSystem.DEVICE_OUT_SPEAKER, "");
+
+    List<android.media.AudioDeviceAttributes> getAvailableCommunicationDevices() {
+        return new ArrayList<>(List.of(SPEAKER));
+    }
+
+    android.media.AudioDeviceAttributes getCommunicationDevice() {
+        return SPEAKER;
+    }
+
+    /** null: the app does not care any more. */
+    boolean setCommunicationDevice(IBinder who, android.media.AudioDeviceAttributes device, android.content.AttributionSource source) {
+        return device == null || device.getInternalType() == SPEAKER.getInternalType();
+    }
+
+    int getAllowedCapturePolicy() {
+        return AudioAttributes.ALLOW_CAPTURE_BY_ALL;
+    }
+
     boolean isMusicActive(boolean elsewhere) {
         return !elsewhere && Native.soundActive();
     }
