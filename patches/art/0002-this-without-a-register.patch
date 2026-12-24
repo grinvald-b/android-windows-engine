@@ -1,0 +1,17 @@
+Refuse a method whose registers have no place for "this".
+The place was written to without a look, past the end of the vector.
+
+--- a/libdexfile/dex/dex_file-inl.h
++++ b/libdexfile/dex/dex_file-inl.h
+@@ -303,6 +303,11 @@
+ 
+   uint16_t arg_reg = registers_size - ins_size;
+   if (!is_static) {
++    if (arg_reg >= registers_size) {
++      LOG(ERROR) << "invalid stream - arg reg >= reg size (" << arg_reg
++                 << " >= " << registers_size << ") in " << location;
++      return false;
++    }
+     const char* descriptor = declaring_class_descriptor;
+     local_in_reg[arg_reg].name_ = "this";
+     local_in_reg[arg_reg].descriptor_ = descriptor;

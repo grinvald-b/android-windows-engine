@@ -29,3 +29,8 @@ wc -lc "$tmp/real.txt"; gzip -9c "$tmp/real.txt" > "$out/real.txt.gz"
 # The same damaged files every time, and new ones on each run.
 python3 "$here/make_broken.py" "$out/hello.dex" "$out/hello.apk" "$out/broken" 1 300
 python3 "$here/make_broken.py" "$out/hello.dex" "$out/hello.apk" "$out/broken" "${GITHUB_RUN_NUMBER:-2}" 300
+# Those that once ended it, in every run.
+for file in 9-127 13-262 14-117 17-012 17-065 22-273 27-254 51-137 53-084 54-284 57-047 58-016 58-064; do
+  python3 "$here/make_broken.py" "$out/hello.dex" "$out/hello.apk" "$tmp/broken" "${file%-*}" 300
+  cp "$tmp/broken/$file.dex" "$out/broken/"
+done
