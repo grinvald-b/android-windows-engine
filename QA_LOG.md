@@ -267,6 +267,8 @@
 - **Severity:** `HIGH`
 - **Pattern Observed:** ב־`tests/more.ps1` ב־532523d שם עם נקודתיים עוקף את בדיקת נוכחות ה־APK בהנחה שהאפליקציה הותקנה קודם. ב־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51468069602/job/159052556490) וב־[hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51468069602/job/159052556444) ב־c7dcd47 התקבל NOT TESTED עבור VLC ואז שתי שגיאות exit 1 עבור הסרט. כך כשל הורדה אחד נרשם גם ככשל הרצה ב־STRESS-004.
 - **Recommended Action:** לרכז ב־more.ps1 את בדיקת קיום ההתקנה לפי שם החבילה לפני כל תרחיש המשך. בהיעדרה להחזיר NOT TESTED עם הסיבה ולהשאיר את הכשל בסיכום הכיסוי בלי להפעיל את הסרט.
+- **Root Cause (Claude):** `more.ps1` מסיק משם עם נקודתיים שהאפליקציה כבר מותקנת, ולא בודק אם היא באמת מותקנת.
+- **Fix Strategy (Claude):** לפני כל הרצה בלי APK נבדקת תיקיית ההתקנה של החבילה במכשיר עצמו (`data/app` או `system/app`). אם היא חסרה התוצאה היא `NOT TESTED` עם הסיבה, והאפליקציה לא מופעלת.
 
 ### [STRESS-006] RetroArch קורס בשתי פתיחות עם העדפת ARM64
 - **Status:** `OPEN`
