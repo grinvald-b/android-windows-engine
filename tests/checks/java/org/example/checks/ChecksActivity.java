@@ -323,6 +323,7 @@ public final class ChecksActivity extends Activity {
         check(only, "front camera", () -> camera(true));
         check(only, "camera film", this::cameraFilm);
         check(only, "old camera", this::oldCamera);
+        check(only, "own language", this::ownLanguage);  // (the last one: it stays for the next run)
     }
 
     // ---------------------------------------------------------------- the phone's own
@@ -2461,6 +2462,7 @@ public final class ChecksActivity extends Activity {
         must(paper.getDesiredMinimumWidth() > 0 && paper.getDesiredMinimumHeight() > 0, "a picture for the background of no size");
         android.app.NotificationManager notices = getSystemService(android.app.NotificationManager.class);
         must(notices.getNotificationPolicy() != null && notices.getConsolidatedNotificationPolicy() != null, "null for what may be heard");
+        must(!getSystemService(android.app.LocaleManager.class).getSystemLocales().isEmpty(), "the phone has no language");
         int bucket = getSystemService(android.app.usage.UsageStatsManager.class).getAppStandbyBucket();
         must(bucket > 0 && bucket <= android.app.usage.UsageStatsManager.STANDBY_BUCKET_ACTIVE, "the open app sleeps: " + bucket);
         android.view.Display screen = getDisplay();
@@ -2503,6 +2505,32 @@ public final class ChecksActivity extends Activity {
         must(keeper.getDynamicShortcuts().isEmpty(), "it keeps all");
     }
 
+    private final java.util.concurrent.LinkedBlockingQueue<java.util.Locale> mLanguages = new java.util.concurrent.LinkedBlockingQueue<>();
+
+    @Override public void onConfigurationChanged(android.content.res.Configuration now) {
+        super.onConfigurationChanged(now);
+        mLanguages.add(now.getLocales().get(0));
+    }
+
+    /** One run chooses French for this app alone, and the next one finds it and gives it back. */
+    private String ownLanguage() throws Exception {
+        android.app.LocaleManager keeper = getSystemService(android.app.LocaleManager.class);
+        java.util.Locale french = java.util.Locale.forLanguageTag("fr-FR"), phone = keeper.getSystemLocales().get(0);
+        boolean kept = !keeper.getApplicationLocales().isEmpty();
+        must(java.util.Locale.getDefault().equals(kept ? french : phone), "it speaks " + java.util.Locale.getDefault() + (kept ? " after French was chosen" : ""));
+        java.util.Locale next = kept ? phone : french;
+        mLanguages.clear();
+        keeper.setApplicationLocales(kept ? android.os.LocaleList.getEmptyLocaleList() : new android.os.LocaleList(french));
+        java.util.Locale heard = mLanguages.poll(10, java.util.concurrent.TimeUnit.SECONDS);
+        must(next.equals(heard), "the screen hears of " + heard);
+        android.os.LocaleList all = getApplicationContext().getResources().getConfiguration().getLocales();
+        must(next.equals(all.get(0)) && all.size() == (kept ? 1 : 2) && phone.equals(all.get(all.size() - 1)), "the app has " + all);
+        must(next.equals(getResources().getConfiguration().getLocales().get(0)) && next.equals(java.util.Locale.getDefault()), "it speaks "
+                + java.util.Locale.getDefault());
+        must(keeper.getApplicationLocales().size() == (kept ? 0 : 1) && phone.equals(keeper.getSystemLocales().get(0)), "chosen: "
+                + keeper.getApplicationLocales() + ", the phone " + keeper.getSystemLocales());
+        return kept ? "French was kept, and now it is " + phone + " again" : phone + ", and now " + french;
+    }
 
     /** The tests say that this computer is at the Western Wall (tests/place.ps1). */
     private String whereItIs() throws Exception {

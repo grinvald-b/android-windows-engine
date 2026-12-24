@@ -235,7 +235,7 @@ jobs:
               # Now the film that it made of the camera is the camera, read as Windows reads a real one.
               Copy-Item "$($run[1])/data/user/0/org.example.checks/cache/camera.mp4" camera.mp4
               $env:ANDROID_RUN_CAMERA = "$PWD/camera.mp4"
-              ./tests/show.ps1 @run pictures/film 100 '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=camera,front%20camera,old%20camera;end' /data/checks.apk wait=40000; $bad += $LASTEXITCODE
+              ./tests/show.ps1 @run pictures/film 100 '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=camera,front%20camera,old%20camera,own%20language;end' /data/checks.apk wait=40000; $bad += $LASTEXITCODE
             }
             'window' {
               foreach ($size in (1920, 1080), (1024, 768)) {

@@ -22,7 +22,7 @@
   <application android:label="Checks" android:theme="@android:style/Theme.Material.Light">
     <activity android:name=".CoverActivity" />
     <activity android:name=".AgainActivity" />
-    <activity android:name=".ChecksActivity" android:exported="true">
+    <activity android:name=".ChecksActivity" android:exported="true" android:configChanges="locale|layoutDirection">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />

@@ -6,7 +6,6 @@ import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.hardware.display.DisplayManagerGlobal;
 import android.hardware.display.IDisplayManagerCallback;
-import android.os.LocaleList;
 import android.view.Display;
 import android.view.DisplayInfo;
 
@@ -65,7 +64,7 @@ final class Screen {
         c.screenLayout = Configuration.reduceScreenLayout(
                 Configuration.resetScreenLayout(c.screenLayout), Math.max(c.screenWidthDp, c.screenHeightDp),
                 Math.min(c.screenWidthDp, c.screenHeightDp));
-        c.setLocales(LocaleList.forLanguageTags(Main.sLocale));
+        c.setLocales(Languages.all());
         Rect bounds = new Rect(0, 0, sWidth, sHeight);
         c.windowConfiguration.setBounds(bounds);
         c.windowConfiguration.setAppBounds(bounds);
