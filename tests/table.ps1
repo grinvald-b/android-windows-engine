@@ -154,6 +154,9 @@ $rows = foreach ($r in $results | Sort-Object App) {
     $bad = if ($row.why -like 'the second time: *') { $r.Two } else { $r.One }
     Write-Host "######## $($r.App): $($row.why)"
     $told = @($bad.Log -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^[VDI][/ ]|hiddenapi|not done|setting boot class path' } | ForEach-Object { $_.Substring(0, [Math]::Min(240, $_.Length)) })
+    # The exception that ended it, with where it came from: a long log is cut before that.
+    $from = [Array]::FindIndex([string[]]$told, [Predicate[string]] { param($l) $l -match '^engine: the app stopped, thread ' })
+    if ($from -ge 0) { Write-Host (($told[$from..($from + 24)] -join "`n") + "`n...") }
     # Where native code stopped is told first, and its last calls and its stack after that.
     $at = [Array]::FindIndex([string[]]$told, [Predicate[string]] { param($l) $l -match '\] thread \d+ \(.*\), signal \d+' })
     if ($at -ge 0 -and $at -lt $told.Count - 40) { Write-Host (($told[([Math]::Max(0, $at - 8))..($at + 14)] -join "`n") + "`n...") }
