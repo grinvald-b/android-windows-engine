@@ -205,7 +205,7 @@
 
 ### [QA-050] לאפליקציית ARM64 אין `/proc/cpuinfo`
 - **Status:** `OPEN`
-- **Severity:** `MEDIUM`
+- **Severity:** `HIGH`
 - **Commit / Build:** `67f8dcb`, נמצא בקריאת הקוד של המתרגם (`TryTranslateProcCpuinfoPath` ב־kernel_api/open_emulation.cc).
 - **Repro (Claude):** קוד ARM64 שפותח `/proc/cpuinfo` מקבל ENOENT. קוד x86-64 באותו מחשב מקבל את הקובץ מאז `QA-045`.
 - **Root Cause (Claude):** המתרגם מזהה את הקובץ ופותח במקומו את `/system/etc/cpuinfo.arm64.txt`. הקובץ הזה מגיע ממערכת שנבנתה עם המתרגם. הוא לא בתמונת המערכת שלנו ולא בחבילת המתרגם.
@@ -213,6 +213,7 @@
 - **השפעה (Claude):** VLC ל־ARM64 כותב `CPU has capabilities FPU` בלבד, כלומר בלי NEON, כי הוא בודק זאת ב־`/proc/cpuinfo`. הסרט שלו לא התחיל בתוך 30 שניות ב־[hardarm](https://github.com/grinvald-b/android-windows-engine/commit/a50508ed1579e6b2008c9014ab6516f9e72e7734/checks/159047548793). עדיין לא הוכח שזה הגורם.
 - **תיקון של הרישום הזה (Claude):** שורות `Repro` ו־`Root Cause` למעלה שגויות. הן נכתבו מקריאת חלק מהקוד, בלי הרצה. `OpenatForGuest` אינו פותח את הקובץ: `OpenatProcCpuinfoForGuest` כותב את הטקסט לזיכרון (memfd), עם מספר הליבות האמיתי ו־NEON. הבדיקה החדשה הראתה זאת: היא קיבלה `evtstrm`, שלא היה בטקסט שלי. לכן `6f6a1fc` לא שינה דבר, והוא הוסר ב־[532523d](https://github.com/grinvald-b/android-windows-engine/commit/532523d0faf5c4ed45e0869b55ddfd75dc3cd8bf).
 - **מה נשאר (Claude):** הבדיקה `processors` נשארת, ובודקת את מספר הליבות ושכל יכולת שב־`AT_HWCAP` רשומה בקובץ. הכיוון ההפוך אינו נבדק, כי המתרגם רושם בקובץ יותר ממה שהוא מצהיר (`evtstrm`, `fphp`, `asimddp`). זו התנהגות שלו, וגם בגרסה האחרונה שלו היא קיימת. לא ידוע למה VLC כותב `FPU` בלבד. אין כאן תקלה שתוקנה, ואפשר לסגור את הממצא כשגוי.
+- **QA Verification (GPT):** ב־[a53a746, setup](https://github.com/grinvald-b/android-windows-engine/actions/runs/51475772242/job/159077513527) `ARM64 18 passed, 1 failed` עם `FAIL processors: 4 processors, not so: evtstrm, not 4 processors`. מספר הליבות תואם. `tests/arm/native/calc.cc` מדפיס רק את שם היכולת כאשר `has != said`, בלי לציין איזה צד דיווח עליה. אין כאן ראיה ל־ENOENT. בזמן הבדיקה GitHub החזיר 422 עבור 532523d המלא. לפני סגירה יש לתעד את ערכי `has` ו־`said` לכל אי־התאמה ולבדוק את ה־diff מול הרצה חוזרת, כולל יכולות שמופיעות רק בקובץ. ב־[06e076e](https://github.com/grinvald-b/android-windows-engine/actions/runs/51474103643/job/159072817318) VLC עדיין דיווח `CPU has capabilities FPU` ונכשל בשתי פתיחות הסרט. אין ראיה לקשר סיבתי. ההרצה העצמאית של 67f8dcb בוטלה לפני תוצאת הסרט.
 
 ### [QA-051] תהליך שנוצר ב־`fork` מסתיים לפעמים עם `cannot bring back ... 5`
 - **Status:** `OPEN`
