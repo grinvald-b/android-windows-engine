@@ -271,6 +271,7 @@ final class Windows {
 
     // ---------------------------------------------------------------- input
     private static Window sFocus;
+    private static boolean sSecret;  // one of them is not for pictures of the screen, and all are one window of Windows
     private static Window sTouched;
     private static long sDown;
 
@@ -278,6 +279,9 @@ final class Windows {
     private static void focus() {
         Window front = null;
         synchronized (sWindows) {
+            boolean secret = false;
+            for (Window w : sWindows) secret |= w.visible && (w.attrs.flags & WindowManager.LayoutParams.FLAG_SECURE) != 0;
+            if (secret != sSecret) Desktop.secret(sSecret = secret);
             if (sActive) for (Window w : sWindows) {
                 if (w.visible && (w.attrs.flags & WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) == 0) front = w;
             }

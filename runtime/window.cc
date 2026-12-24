@@ -20,7 +20,7 @@
 namespace {
 
 enum { kSize = 1, kTouch, kWheel, kKey, kText, kClose, kFocus, kOpen, kCopied, kNotice, kShown };  // Event::kind
-enum { kPicture = 1, kTitle, kIcon, kMinimize, kPost };                // Message::kind
+enum { kPicture = 1, kTitle, kIcon, kMinimize, kPost, kSecret };       // Message::kind
 enum { kDown, kUp, kMove, kCancel };                              // MotionEvent.ACTION_*
 
 struct Event {
@@ -124,6 +124,13 @@ class Window : public File {
         PostMessageW(window_, kHide, 0, 0);  // the app goes on without a window, next to the clock
       } else {
         ShowWindowAsync(window_, SW_MINIMIZE);
+      }
+    } else if (m.kind == kSecret) {  // what the app shows is only for the eye: pictures and films of the screen have black there
+      DWORD now = WDA_NONE;
+      if (!SetWindowDisplayAffinity(window_, m.width ? WDA_MONITOR : WDA_NONE) || !GetWindowDisplayAffinity(window_, &now)) {
+        Log("the window cannot be kept from pictures: %lu", GetLastError());
+      } else {
+        Log("pictures of the screen show %s", now == WDA_NONE ? "the window" : "black in place of the window");
       }
     } else {
       return -kEINVAL;

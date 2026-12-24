@@ -321,6 +321,7 @@ public final class ChecksActivity extends Activity {
         check(only, "images", this::images);
         if (only != null) check(only, "answers", () -> Answers.tell(this));  // (long, and for a person to compare)
         check(only, "who it is", () -> Person.check(this));
+        check(only, "for the eye only", this::forTheEye);
         check(only, "performance hints", this::performanceHints);
         check(only, "where it is", this::whereItIs);
         check(only, "what a phone says", this::whatAPhoneSays);
@@ -2727,6 +2728,22 @@ public final class ChecksActivity extends Activity {
         java.util.List<android.location.Address> addresses = new android.location.Geocoder(this).getFromLocation(31.7767, 35.2345, 1);
         must(addresses.isEmpty() && SystemClock.elapsedRealtime() - start < 5000, "addresses: " + addresses);
         return "after " + wait + " ms, " + first;
+    }
+
+    /** What banks do with their screens.  Only the other side of the window knows whether it helps (tests/home.txt reads that). */
+    private String forTheEye() throws Exception {
+        onScreen(() -> {
+            getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+            return null;
+        });
+        Thread.sleep(400);
+        onScreen(() -> {
+            must((getWindow().getAttributes().flags & android.view.WindowManager.LayoutParams.FLAG_SECURE) != 0, "the window forgot it");
+            getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+            return null;
+        });
+        Thread.sleep(400);
+        return "asked, and taken back";
     }
 
     /** What libown.so (native/hints.c) finds wrong, or null. */

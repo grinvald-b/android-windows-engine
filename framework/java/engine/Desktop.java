@@ -25,7 +25,7 @@ import java.nio.charset.StandardCharsets;
 final class Desktop {
     private static final int SIZE = 1, TOUCH = 2, WHEEL = 3, KEY = 4, TEXT = 5, CLOSE = 6, FOCUS = 7, OPEN = 8, COPIED = 9,
             NOTICE = 10, SHOWN = 11;
-    private static final int PICTURE = 1, TITLE = 2, ICON = 3, MINIMIZE = 4, POST = 5;
+    private static final int PICTURE = 1, TITLE = 2, ICON = 3, MINIMIZE = 4, POST = 5, SECRET = 6;
     private static final int HEADER = 16, EVENT = 32;
 
     private static FileDescriptor sWindow;
@@ -151,6 +151,11 @@ final class Desktop {
         String all = words == null || words.isBlank() || words.equals(sApp) ? sApp : words.strip() + " \u2013 " + sApp;
         byte[] title = all.getBytes(StandardCharsets.UTF_8);
         send(TITLE, 0, 0, title.length, out -> out.put(title));
+    }
+
+    /** Whether pictures of the screen may have what the window shows. */
+    static void secret(boolean yes) {
+        if (sWindow != null) send(SECRET, yes ? 1 : 0, 0, 0, null);
     }
 
     /** The app's name and picture, for the title and the task bar. */
