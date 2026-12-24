@@ -110,6 +110,13 @@ function Test-Pair($v, [string]$What, [string]$Names, [string]$One, [string]$Two
   $so = switch ($What) { 'differ' { $far -gt 10 } 'changes' { $far -gt 0.1 } 'same' { $far -le 10 } }
   if (-not $so) { $v.Ok = $false; $v.Wrong += 'WHICH IS WRONG' }
 }
+# Whether one opening ran the code that it should, by the log of that opening alone.
+function Test-Code($v, [string]$Kind, [string]$Name, [string]$Log) {
+  $loaded = @(Get-Loaded $Name $Log)
+  if (-not $loaded.Count) { $v.Wrong += "its $Kind code NOT TESTED: it loaded none" }
+  elseif ("$loaded" -eq $Kind) { $v.Wrong += "ran its $Kind code" }
+  else { $v.Ok = $false; $v.Wrong += "IT RAN $loaded CODE, NOT $Kind" }
+}
 function Get-Pictures([string]$Name) { @(Get-ChildItem "$Root/data/apps/$Name*.png" -ErrorAction Ignore | ForEach-Object FullName) }
 # The test itself: what says FAIL, or has no picture, passes in no opening.
 $right = [pscustomobject]@{ Code = 0; Said = "explored: 9 touches, 9 things, 9 screens"; Log = '' }
@@ -160,6 +167,14 @@ $itself = @(
   (@(Get-Loaded 'a.b' ($some + ($some -replace 'lib/arm64/'))).Count -eq 2)
   -not (Get-Loaded 'b' $some)
   -not (Get-Loaded 'a.b' ($some -replace ': ok', ': dlopen failed')))
+# Two openings of which only one loaded it, in both orders, and one that ran other code.
+foreach ($logs in @($some, ''), @('', $some)) {
+  $each = @(foreach ($log in $logs) { $v = [pscustomobject]@{ Ok = $true; Wrong = @() }; Test-Code $v 'arm64-v8a' 'a.b' $log; $v })
+  $itself += $each[0].Ok -and $each[1].Ok
+  foreach ($i in 0, 1) { $itself += $each[$i].Wrong[0] -match $(if ($logs[$i]) { '^ran its arm64' } else { 'NOT TESTED' }) }
+}
+$v = [pscustomobject]@{ Ok = $true; Wrong = @() }; Test-Code $v 'x86_64' 'a.b' $some
+$itself += -not $v.Ok -and $v.Wrong[0] -match '^IT RAN arm64-v8a CODE, NOT x86_64$'
 if ($itself -contains $false) { $bad++; "FAIL  the judgement of the code that was loaded: $itself" }
 foreach ($r in $results | Sort-Object App) {
   if ($r.PSObject.Properties['Absent']) { "######## $($r.App): NOT TESTED, $($r.Said)"; continue }
@@ -180,10 +195,7 @@ foreach ($r in $results | Sort-Object App) {
   $word = $r.App -replace "-.*"
   $kind = if ($r.Code -eq 'NOT TESTED') { '' } else { Get-Kind $Root $word }
   if ($kind) {
-    $loaded = @(Get-Loaded $word "$($r.Log)`n$(if ($r.Two) { $r.Two.Log })")
-    if (-not $loaded.Count) { $v.Wrong += "its $kind code NOT TESTED: it loaded none" }
-    elseif ("$loaded" -eq $kind) { $v.Wrong += "ran its $kind code" }
-    else { $v.Ok = $false; $v.Wrong += "IT RAN $loaded CODE, NOT $kind" }
+    Test-Code $v $kind $word $r.Log
   }
   $machine = if ($kind -eq 'arm64-v8a') { 'aarch64' } else { 'x86_64' }
   foreach ($one in $r.Must) { if ($r.Said -notmatch $one) { $v.Ok = $false; $v.Wrong += "IT DOES NOT SAY $one" } }
@@ -240,6 +252,7 @@ foreach ($r in $results | Sort-Object App) {
       if ((Test-Path $both[0]) -and (Test-Path $both[1])) { Test-Pair $w $what "its pictures $one and $two" $both[0] $both[1] }
       else { $w.Ok = $false; $w.Wrong += "ITS PICTURES $one AND $two ARE MISSING" }
     }
+    if ($kind) { Test-Code $w $kind $word $r.Two.Log }
     "######## $($r.App), the second time: exit $($r.Two.Code)  $('{0:n1}' -f $r.Two.Seconds) s  $(Get-Words $w)"
     $r.Two.Said -split "`n" | Where-Object { $_ -match '^((explored|shows an error): |FAIL |the film plays )' }
     if (-not $w.Ok -and -not $w.Known) {
