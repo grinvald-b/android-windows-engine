@@ -149,7 +149,8 @@ final class Explore {
                 Main.OUT.flush();
                 Main.step("explore: back");
                 key(KeyEvent.KEYCODE_BACK);
-                Main.handler().postDelayed(this::step, PAUSE);
+                // (An app that goes with this ends before anything else of it is touched.)
+                Main.handler().postDelayed(this::step, 3 * PAUSE);
             }
             return;
         }
