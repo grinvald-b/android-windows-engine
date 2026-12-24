@@ -16,6 +16,22 @@
         <action android:name="android.intent.action.VIEW_DOWNLOADS" />
         <category android:name="android.intent.category.DEFAULT" />
       </intent-filter>
+      <!-- "Show me this folder", as Android's own files app takes it, and the older way of other ones. -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <action android:name="android.provider.action.BROWSE" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:scheme="content" android:host="com.android.externalstorage.documents" />
+        <data android:mimeType="vnd.android.document/root" />
+        <data android:mimeType="vnd.android.document/directory" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:scheme="file" />
+        <data android:scheme="content" />
+        <data android:mimeType="resource/folder" />
+      </intent-filter>
     </activity>
   </application>
 </manifest>

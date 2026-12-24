@@ -155,7 +155,31 @@ public final class FilesActivity extends Activity {
 
     private void go(Intent intent) {
         boolean downloads = "android.intent.action.VIEW_DOWNLOADS".equals(intent.getAction());
-        show(downloads ? Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) : mFolder);
+        File named = downloads ? Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) : named(intent.getData());
+        show(named != null ? named : mFolder);
+    }
+
+    /** The folder that another app wants to be seen, in the ways of Android's own files app; null if there is no such folder. */
+    private static File named(Uri uri) {
+        if (uri == null) return null;
+        String path = null;
+        if ("file".equals(uri.getScheme())) {
+            path = uri.getPath();
+        } else if ("com.android.externalstorage.documents".equals(uri.getAuthority())) {
+            List<String> parts = uri.getPathSegments();  // root/primary, document/primary:Download, tree/primary:/document/primary:Download
+            String id = parts.size() < 2 || parts.size() % 2 != 0 ? "" : parts.get(parts.size() - 1);
+            path = id.equals("primary") && parts.get(0).equals("root") ? TOP.getPath()
+                    : id.startsWith("primary:") ? TOP.getPath() + "/" + id.substring("primary:".length()) : null;
+        }
+        if (path == null) return null;
+        try {
+            File folder = new File(path).getCanonicalFile(), top = TOP.getCanonicalFile();
+            if (!folder.isDirectory() || !folder.toPath().startsWith(top.toPath())) return null;
+            return new File(TOP, top.toPath().relativize(folder.toPath()).toString());
+        } catch (IOException e) {
+            android.util.Log.w("Files", "no folder at " + uri, e);
+            return null;
+        }
     }
 
     /** Another app may have put something there meanwhile. */
