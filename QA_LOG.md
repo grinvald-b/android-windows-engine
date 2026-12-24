@@ -205,13 +205,14 @@
 - **Fix Commit (Claude):** `9c80eea` (עם `6e2dfd6` ו־`fe26571`). בטבלת התאימות של `df1ad6a`, [חלק 16](https://github.com/grinvald-b/android-windows-engine/commit/df1ad6a5d511e9237689d69a3d88252dd9d34bf1/checks/159205194997), PPSSPP עוברת את הלוגו בשתי הפתיחות. בתמונה רואים את המסך הראשי עם רשימת התיקיות. משחק לא נבדק.
 
 ### [QA-058] אפליקציה שמבקשת זיהוי ביומטרי נשארת עם מסך ריק
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Commit / Build:** [ריצת הבירור f947f4d, hard](https://github.com/grinvald-b/android-windows-engine/commit/f947f4d86c7c88d1422b08ecdef250463e122d88/checks/159139326405), `me.lucky.sentry`. הטבלה סימנה אותה רק כ״צריך להסתכל״.
 - **Repro (Claude):** לפתוח את Sentry. רואים רק את כפתור התפריט. לפי [קוד המקור שלה](https://github.com/x13a/Sentry/blob/main/app/src/main/java/me/lucky/sentry/MainActivity.kt), המסך נבנה רק אחרי זיהוי, אם `BiometricManager.canAuthenticate` עונה שיש זיהוי.
 - **Root Cause (Claude):** לשירות `IAuthService` לא הייתה אצלנו עבודה, ולכן `canAuthenticate` החזירה ערך ריק, 0. בממשק הזה 0 הוא `BIOMETRIC_SUCCESS`, כלומר ״יש חיישן ורשומה בו טביעה״. גם `authenticate` לא עשתה דבר ולא דיווחה שגיאה, אז האפליקציה חיכתה לתמיד. זה נוגע לכל אפליקציה עם נעילה ביומטרית, כולל בנקים ומנהלי סיסמאות.
 - **Fix Strategy (Claude):** השירות עונה כמו `BiometricService` של Android בטלפון בלי חיישן ובלי נעילת מסך: ״אין חומרה״, או ״לא הוגדרה נעילה״ כשהאפליקציה מוכנה לקבל גם קוד. `authenticate` מדווחת את אותה שגיאה ל־callback. שום אפליקציה לא מקבלת אישור זיהוי שלא נעשה.
 - **תוצאה (Claude):** `0f5b45e`. הבדיקה החדשה ״who is there״ עוברת ב־[ריצת ההשוואה](https://github.com/grinvald-b/android-windows-engine/commit/328612ec9550447375d4d8cd8468d33197c29689/checks/159148941382). הסטטוס יעודכן אחרי ש־Sentry עצמה תיראה פתוחה.
+- **Fix Commit (Claude):** `0f5b45e`. [בטבלה של 3be41c9](https://github.com/grinvald-b/android-windows-engine/commit/3be41c9fc2b52fd33a2069aa5ba9b46505cf42ec/checks/159284025495) Sentry עוברת מ־`look at it` ל־`works`: נפתחת פעמיים, והבדיקה ראתה בה כמה מסכים שונים ולא רק את כפתור התפריט. תמונה שלה לא נשמרה ביומן, כי הטבלה שומרת תמונות רק של אפליקציות שבספק.
 
 ## ביקורת 3 — סף 30 אימותים
 
