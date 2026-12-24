@@ -323,6 +323,7 @@
 - **Repro (Claude):** השוואה של 1,609 תשובות של המנוע לתשובות של האמולטור של Google. קריאות רגילות של אפליקציה שנגמרות אצלנו ב־`NullPointerException` או `ArrayIndexOutOfBoundsException`: `WifiManager.getNetworkSuggestions`, `TelecomManager.getRegisteredPhoneAccounts`, `TelephonyManager.getCellLocation`, `PowerManager.getLocationPowerSaveMode` ו־`getThermalHeadroomThresholds`, `PackageManager.getBackgroundPermissionOptionLabel`, `Environment.getLegacyExternalStorageDirectory`. תשובות שלא קיימות באף טלפון: אפס משתמשים, אפס דרגות קליטה, אפס קיצורי דרך מותרים, טפט ברוחב 0, מצב מסך 0, רשימת שפות מערכת ריקה, מדיניות התראות null.
 - **Root Cause (Claude):** שיטה שהמנוע לא מימש עונה null או 0. לרוב השאלות זו תשובה נכונה (״אין״), אבל לחלק מהן Android מבטיח ערך, והקוד שלו או של האפליקציה משתמש בו בלי לבדוק. בנוסף, רשימות של שירותים שגרים במודול נפרד (Wi-Fi) הן מחלקה אחרת בעלת אותו שם, ולכן לא זוהו כרשימות.
 - **Fix Strategy (Claude):** רשימה ריקה תוחזר לכל מחלקת רשימה של Android, גם של מודול. לכל שאלה ש־Android מבטיח בה ערך יש תשובה אמיתית של הטלפון הזה: משתמש אחד, מידות המסך, השפה, חיסכון בסוללה, קיצורי דרך שנשמרים. הבדיקה ״what a phone says״ שואלת את כולן.
+- **תוצאה ביניים (Claude):** ב־456bae9 נכשלה רק `Environment`: משתני הסביבה החדשים היו בקוד, אבל הבדיקות רצו עם תיקיית Android שמורה מלפני השינוי, כי הקובץ `android.env` לא היה חלק ממפתח השמירה. המפתח תוקן בכל הריצות.
 
 ### [QA-066] בחירת שפה לאפליקציה בודדת הולכת לאיבוד
 - **Status:** `OPEN`
@@ -337,6 +338,7 @@
 - **Repro (Claude):** ב־[בדיקת performance hints](https://github.com/grinvald-b/android-windows-engine/commit/fdf7331c18446f3e430f3a47ac4d25ab9cd15527/checks/159155330295) `pthread` רגיל, שלא נרשם ב־Java, קורא ל־`APerformanceHint_getManager`. התהליך נעצר עם SIGABRT. משחקים ומנועי משחק עובדים כך.
 - **Root Cause (Claude):** בטלפון השירותים נמצאים בתהליך אחר, ולכן כל חוט יכול לפנות אליהם. אצלנו הם אובייקטים של Java באותו תהליך, והקוד של Android דורש שהחוט הפונה יהיה רשום ב־Java. עד עכשיו טופל רק הצד ה־native של שירותים מרשימה קבועה, אחד אחד, ולא שירות שנוסף אחר כך או אובייקט ששירות החזיר.
 - **Fix Strategy (Claude):** המקום היחיד שבו הקוד של Android שואל איזה חוט פונה הוא טבלת הפונקציות של ה־JavaVM. שם, רק לשאלה שבאה מ־`libandroid_runtime`, חוט לא רשום נרשם עד שהוא מסתיים. זה מחליף את הטיפול בכל שירות לחוד. אפליקציה ששואלת בעצמה מקבלת את אותה תשובה כמו בטלפון.
+- **תוצאה ביניים (Claude):** ב־456bae9 הבדיקה ״performance hints״ עוברת ב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/456bae909e28d280181f559ffe1403e75515ab03/checks/159164225324), בשתי ההפעלות, ובהפעלה הראשונה של [phone](https://github.com/grinvald-b/android-windows-engine/commit/456bae909e28d280181f559ffe1403e75515ab03/checks/159164225389). הסטטוס יעודכן אחרי ריצה מלאה ירוקה.
 
 ### [QA-060] אין שירות מיקום
 - **Status:** `OPEN`
@@ -345,6 +347,7 @@
 - **Root Cause (Claude):** ל־`ILocationManager` לא הייתה עבודה במנוע, ולכן כל בקשה נענתה בערך ריק ולא נשלח אף מיקום.
 - **Fix Strategy (Claude):** שירות מלא שמקבל את המיקום מ־`Windows.Devices.Geolocation`. התהליך שמחוץ לבידוד שואל את Windows, ורק אם המשתמש אישר לאפליקציה וגם Windows מרשה. מיקום משוער ניתן למי שביקשה רק אותו. בלי אישור האפליקציה מקבלת את אותה חריגה כמו ב־Android.
 - **תוצאה ביניים (Claude):** ב־[בדיקת where it is](https://github.com/grinvald-b/android-windows-engine/commit/9aeef8926f1e8332e34b95e64eafa9eb2c41ac74/checks/159155318323) כל שאלה עד `requestLocationUpdates` עם `PendingIntent` עוברת, וזו נדחית ב־`pending intent must be targeted to a package`. הסיבה: LocationManager שואל את ActivityManager אם ה־`PendingIntent` מכוון, והשאלה לא נענתה, מה שמתפרש כ״לא״. התשובה נוספה לפי הכלל של Android.
+- **תוצאה ביניים (Claude):** ב־456bae9 כל שאלות המיקום עוברות, כולל `PendingIntent`. נכשלה רק השאלה האחרונה, על כתובות, כי הבדיקה ציפתה לשגיאה. לפי `LocationManagerService` של Android 17, טלפון בלי שירות כתובות מחזיר רשימה ריקה, וזה מה שהמנוע מחזיר. הבדיקה תוקנה ודורשת עכשיו `isPresent() == false` ורשימה ריקה.
 
 ### [QA-061] לאפליקציות נאמר שיש להן 16MB זיכרון
 - **Status:** `OPEN`
@@ -374,4 +377,7 @@
 - **Repro (GPT):** ב־[f947f4d במסלול hard של probe3](https://github.com/grinvald-b/android-windows-engine/actions/runs/51493946974/job/159139326405) להתקין com.xrcbapp גרסה 1.7.9 ב־Windows 2025. להריץ `com.xrcbapp wait=20000 shot` דרך more.ps1 עם ‎-Twice ולשמור נתונים בין הפתיחות. צפוי צילום גם בפתיחה השנייה.
 - **QA Verification (GPT):** ב־1/1 סבבים הפתיחה הראשונה עברה תוך 29.3 שניות. השנייה נכשלה לאחר 4.3 שניות עם exit 1 וצילום חסר. `FATAL EXCEPTION: main` ואז `java.lang.NullPointerException: Attempt to invoke virtual method 'int java.lang.Integer.intValue()' on a null object reference` ב־`com.guichaguri.trackplayer.module.MusicModule.lambda$remove$3$MusicModule(MusicModule.java:245)`. מקור החריגה במחסנית האפליקציה. טרם נקבע אם הסיבה במנוע או באפליקציה.
 - **QA Verification (GPT):** [שחזור עצמאי ב־f947f4d](https://github.com/grinvald-b/android-windows-engine/actions/runs/51493946974/job/159149184194) נכשל כבר בפתיחה הראשונה אחרי 5.4 שניות וגם בשנייה אחרי 3.9 שניות. בשתיהן exit 1 ו־NullPointerException ב־MusicModule.java:245. יחד עם המקור 3/4 פתיחות נכשלו, מהן 2/2 חוזרות. יש לבדוק גם פתיחה נקייה.
+- **Root Cause (Claude):** תקלה באפליקציה ובספרייה שלה, לא במנוע. `App.tsx` מפעילה שתי טעינות של הרצועה במקביל, וכל אחת מוסיפה רצועה ומוחקת את הקודמת. ב־react-native-track-player 2.1.3 התור מתקצר מיד, אבל הנגן מעדכן את מקומו רק אחר כך. בין לבין `getCurrentTrackIndex()` מחזירה null, ו־`MusicModule.java:245` ממירה אותו ל־`int`. התוצאה תלויה רק בתזמון.
+- **הוכחה (Claude):** ב־[האמולטור של Google](https://github.com/grinvald-b/android-windows-engine/commit/2db2b28b588851396711b2fc20a5de00a98da825/checks/159163308922), 30 פתיחות בשלושה מצבי עומס: אותה חריגה באותה שורה (`MusicModule.lambda$remove$3, MusicModule.java:245`) ארבע פעמים, גם בלי עומס כלל.
+- **Fix Strategy (Claude):** אין תיקון במנוע. עקיפה מיוחדת לאפליקציה אסורה לפי המדיניות. בטבלת התאימות תירשם הסיבה: ״קורסת לפעמים גם באמולטור של Google״. ההכרעה אם לסגור את הפריט אצל הבודק.
 
