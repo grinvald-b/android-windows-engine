@@ -346,6 +346,7 @@
 - **Repro (Claude):** [PinDroid בטבלה של `35dd351`](https://github.com/grinvald-b/android-windows-engine/commit/35dd3515d6be29c9ee0d02926d3c25f7a228e6dc/checks/159249276301): `ClassNotFoundException: org.apache.http.auth.AuthScope`, בלחיצה על כניסה.
 - **Root Cause (Claude):** `ApplicationInfo.sharedLibraryInfos` אף פעם לא מתמלא. שרת החבילות של Android קורא את `etc/permissions`, פותר את `uses-library`, ומוסיף לאפליקציות ישנות ספריות שפעם היו חלק מהמערכת. אצלנו השלב הזה חסר לגמרי.
 - **Fix Strategy (Claude):** אותם כללים כמו `SystemConfig` ו־`PackageBackwardCompatibility`, מתוך אותם קבצים, לכל אפליקציה ולכל ספרייה. בלי תנאי על שם של אפליקציה.
-- **Fix Commit (Claude):** `d9bc6d7`. הבדיקה `shared libraries` עוברת ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/3be41c9fc2b52fd33a2069aa5ba9b46505cf42ec/checks) וגם באמולטור של Google: ספרייה עם שתי תלויות נטענת בטוען נפרד, ספרייה שלא ביקשו לא נראית. PinDroid עוברת עכשיו את הטבלה של `21b589d` בשתי הפתיחות.
+- **Fix Commit (Claude):** `d9bc6d7`. הבדיקה `shared libraries` עוברת ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/3be41c9fc2b52fd33a2069aa5ba9b46505cf42ec/checks): ספרייה עם שתי תלויות נטענת בטוען נפרד, ספרייה שלא ביקשו לא נראית. PinDroid לא קורסת יותר בטבלה של `21b589d`, בשתי הפתיחות. היא מסומנת שם `look at it` כי בלי חשבון יש לה רק מסך כניסה.
+- **תיקון (Claude):** כתבתי כאן קודם שהבדיקה עברה גם באמולטור של Google. זה לא נכון: הרשימה שם נקטעת לפניה. נוספה הרצה ישירה שלה, והתוצאה עוד לא ידועה.
 - **הבדל מכוון מ־Android:** אפליקציה שדורשת ספרייה שאין כאן מותקנת, והחוסר נרשם ביומן. Android מסרב להתקין אותה.
 
