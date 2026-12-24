@@ -353,10 +353,11 @@
 - **הבדל מכוון מ־Android:** אפליקציה שדורשת ספרייה שאין כאן מותקנת, והחוסר נרשם ביומן. Android מסרב להתקין אותה.
 
 ### [ARCH-010] בדיקת סוג המעבד מאחדת ראיות משתי פתיחות
-- **Status:** `NEEDS_ARCH_REVIEW`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Pattern Observed:** בביקורת החמישית, בהמשך ל־ARCH-008, נמצא שב־5afd0d1 ועד [258e1b2](https://github.com/grinvald-b/android-windows-engine/blob/258e1b22615315072e64007884dc994a06dc7e30/tests/more.ps1) הקריאה ל־Get-Loaded מחברת את r.Log ו־r.Two.Log. התוצאה מוצגת בשורת הפתיחה הראשונה. אם רק הפתיחה השנייה טענה ספרייה, השורה הראשונה עדיין תדווח שהקוד רץ. במקרה ההפוך אין סימון שחסר אימות בפתיחה השנייה. ב־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51535347047/job/159273420214) ל־Termux יש דיווח ABI אחד לשתי פתיחות. זה פער בייחוס הראיות, אין הוכחה שנבחר מעבד שגוי.
 - **Recommended Action:** לחלץ בדיקה אחת לכל פתיחה שמקבלת את היומן שלה ואת ה־ABI הצפוי ומחזירה התאמה, אי־התאמה או ״לא נבדקה״. להצמיד את התוצאה לשורת הפתיחה המתאימה ולבדוק עם זוג יומנים שבו רק השני כולל טעינה מוצלחת וגם בסדר ההפוך.
 - **Root Cause (Claude):** השיפוט נעשה פעם אחת לכל אפליקציה, על שני היומנים מחוברים, והתוצאה נכתבה רק לפתיחה הראשונה. ליומן השני לא היה שיפוט משלו.
 - **Fix Strategy (Claude):** פונקציה אחת, `Test-Code`, מקבלת יומן של פתיחה אחת ואת ה־ABI הצפוי, וכותבת התאמה, אי־התאמה או "לא נבדקה" לשורה של אותה פתיחה. הבדיקה העצמית מריצה זוג יומנים בשני הסדרים.
+- **QA Verification (GPT):** ב־e384cdd מול 92b6650 השתנה רק tests/more.ps1. Test-Code מקבלת כל יומן בנפרד, והבדיקה העצמית כוללת טעינה בפתיחה אחת בשני הסדרים ואי־התאמה. ב־[more2](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506128/job/159409819820) ב־Wikipedia נרשם ran its x86_64 code בראשונה ובשנייה NOT TESTED: it loaded none. ב־[chats](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506128/job/159409819986) שתי פתיחות WhatsApp ו־Telegram דיווחו כל אחת בנפרד על x86_64. אומתה הפרדת הדיווח. הרצת ARM64 בגרסה זו עדיין לא הסתיימה.
 
