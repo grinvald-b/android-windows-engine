@@ -101,6 +101,9 @@
   <string name="storage_open">אחסון ב־Windows</string>
   <string name="data">נתוני האפליקציה: %1$s</string>
   <string name="size">גודל האפליקציה: %1$s</string>
+  <string name="language">שפה</string>
+  <string name="language_phone">כמו הטלפון</string>
+  <string name="language_none">האפליקציה הזאת לא אומרת אילו שפות יש בה.</string>
   <string name="clear">מחיקת הנתונים</string>
   <string name="clear_ask">למחוק את כל הנתונים של %1$s? החשבונות, ההגדרות והקבצים שבה יימחקו.</string>
   <string name="delete">מחיקה</string>

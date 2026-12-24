@@ -101,6 +101,9 @@
   <string name="storage_open">Storage in Windows</string>
   <string name="data">Data of the app: %1$s</string>
   <string name="size">Size of the app: %1$s</string>
+  <string name="language">Language</string>
+  <string name="language_phone">As the phone</string>
+  <string name="language_none">This app does not say which languages it has.</string>
   <string name="clear">Delete its data</string>
   <string name="clear_ask">Delete all the data of %1$s? Accounts, settings and files in it will be gone.</string>
   <string name="delete">Delete</string>

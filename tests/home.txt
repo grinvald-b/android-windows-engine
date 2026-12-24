@@ -16,3 +16,4 @@ engine.browser:monkey explore=30 shot
 engine.home:official intent=intent:#Intent;component=engine.home/.StoreActivity;end wait=9000 press=מהאתר_הרשמי wait=2500 shot texts said=סיגנל press=סיגנל wait=4000 shot press=התקנה wait=60000 shot texts said=הסרה
 engine.home:settings-display intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=display;end shot swipe=200,600,200,200 wait=800 shot
 engine.home:settings-network intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=network;end shot
+engine.home:settings-language intent=intent:package:org.example.checks#Intent;action=android.settings.APP_LOCALE_SETTINGS;component=engine.home/.SettingsActivity;end shot texts said=כמו.הטלפון press=français wait=1500 shot file=/data/user_de/0/org.example.checks/engine_languages:fr press=כמו_הטלפון wait=1500 texts

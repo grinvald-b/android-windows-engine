@@ -55,6 +55,7 @@ public final class SettingsActivity extends Activity {
         actions("privacy", "PRIVACY_SETTINGS", "LOCATION_SOURCE_SETTINGS", "SECURITY_SETTINGS");
         actions("storage", "INTERNAL_STORAGE_SETTINGS", "MEMORY_CARD_SETTINGS");
         actions("time", "DATE_SETTINGS", "LOCALE_SETTINGS", "INPUT_METHOD_SETTINGS", "HARD_KEYBOARD_SETTINGS");
+        actions("language", "APP_LOCALE_SETTINGS");
         actions("about", "DEVICE_INFO_SETTINGS");
         actions("accounts", "SYNC_SETTINGS", "ADD_ACCOUNT_SETTINGS");
     }
@@ -77,8 +78,9 @@ public final class SettingsActivity extends Activity {
         mApp = uri != null && "package".equals(uri.getScheme()) ? uri.getSchemeSpecificPart() : null;
         if (mApp == null) mApp = intent.getStringExtra(Settings.EXTRA_APP_PACKAGE);  // (its notifications)
         String page = intent.getStringExtra(PAGE);
-        mPage = page != null ? page : mApp != null ? "app"
-                : ACTIONS.getOrDefault(String.valueOf(intent.getAction()), "main");
+        String asked = ACTIONS.get(String.valueOf(intent.getAction()));
+        if ("language".equals(asked) && mApp == null) asked = "apps";
+        mPage = page != null ? page : mApp != null && !"language".equals(asked) ? "app" : asked != null ? asked : "main";
         // (Another app asks to remove it.  The person decides in the question that comes.)
         if (state == null && mApp != null && intent.getBooleanExtra("engine.remove", false)) {
             startActivity(new Intent(Intent.ACTION_DELETE, Uri.fromParts("package", mApp, null)));
@@ -98,6 +100,7 @@ public final class SettingsActivity extends Activity {
             case "sound": sound(); break;
             case "apps": apps(); break;
             case "app": app(); break;
+            case "language": language(); break;
             case "privacy": privacy(); break;
             case "storage": storage(); break;
             case "time": time(); break;
@@ -410,6 +413,13 @@ public final class SettingsActivity extends Activity {
         }
         if (card.getChildCount() == 0) line(card, Ui.item(this, null, getText(R.string.not_asked), null, null, null));
 
+        if (languages() != null) {
+            android.os.LocaleList chosen = getSystemService(android.app.LocaleManager.class).getApplicationLocales(mApp);
+            line(card(), Ui.item(this, null, getText(R.string.language), chosen.isEmpty() ? getText(R.string.language_phone) : name(chosen.get(0)),
+                    null, v -> startActivity(new Intent(this, SettingsActivity.class).putExtra(PAGE, "language")
+                            .setData(Uri.fromParts("package", mApp, null)))));
+        }
+
         mBody.addView(Ui.heading(this, getText(R.string.storage)));
         LinearLayout data = card();
         TextView kept = Ui.text(this, "…", 15, getColor(R.color.text));
@@ -425,6 +435,46 @@ public final class SettingsActivity extends Activity {
             runOnUiThread(() -> kept.setText(getString(R.string.size, Ui.size(code)) + "\n"
                     + getString(R.string.data, Ui.size(used))));
         }, "measure").start();
+    }
+
+    /** The languages that the app says it has, or null. */
+    private android.os.LocaleList languages() {
+        try {
+            android.os.LocaleList all = new android.app.LocaleConfig(createPackageContext(mApp, 0)).getSupportedLocales();
+            return all == null || all.isEmpty() ? null : all;
+        } catch (PackageManager.NameNotFoundException e) {
+            return null;  // it was removed
+        }
+    }
+
+    private static String name(java.util.Locale language) {
+        return language.getDisplayName(language);
+    }
+
+    private void language() {
+        page(R.string.language);
+        android.os.LocaleList all = languages();
+        if (all == null) {
+            note(getText(R.string.language_none));
+            return;
+        }
+        android.os.LocaleList chosen = getSystemService(android.app.LocaleManager.class).getApplicationLocales(mApp);
+        LinearLayout card = card();
+        language(card, getText(R.string.language_phone), chosen.isEmpty(), android.os.LocaleList.getEmptyLocaleList());
+        Map<String, java.util.Locale> sorted = new TreeMap<>(Collator.getInstance());
+        for (int i = 0; i < all.size(); i++) sorted.put(name(all.get(i)), all.get(i));
+        sorted.forEach((name, one) -> language(card, name, !chosen.isEmpty() && one.equals(chosen.get(0)), new android.os.LocaleList(one)));
+    }
+
+    private void language(LinearLayout card, CharSequence name, boolean chosen, android.os.LocaleList languages) {
+        RadioButton button = new RadioButton(this);
+        button.setChecked(chosen);
+        button.setClickable(false);
+        button.setFocusable(false);
+        line(card, Ui.item(this, button, name, null, null, v -> {
+            Phone.languages(this, mApp, languages);
+            fill();
+        }));
     }
 
     private static long measure(File file) {

@@ -15,6 +15,12 @@ final class Phone {
                 new Class<?>[] {String.class, String.class, UserHandle.class}, app, permission, Process.myUserHandle());
     }
 
+    /** The languages that the person chose for this app alone; an empty list: those of the phone. */
+    static void languages(Context c, String app, android.os.LocaleList languages) {
+        call(android.app.LocaleManager.class, c.getSystemService(android.app.LocaleManager.class), "setApplicationLocales",
+                new Class<?>[] {String.class, android.os.LocaleList.class}, app, languages);
+    }
+
     /** Deletes all data of an app. */
     static void clear(Context c, String app) {
         try {

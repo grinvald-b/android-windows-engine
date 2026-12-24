@@ -22,12 +22,16 @@ final class Look {
         }
     }
 
-    private static float sBefore = night() + text();
+    private static String sBefore = now();
+
+    private static String now() {
+        return night() + " " + text() + " " + Languages.again().toLanguageTags();
+    }
 
     /** The settings may have changed while the window was behind others. */
     static void refresh() {
-        float now = night() + text();
-        if (now == sBefore) return;
+        String now = now();
+        if (now.equals(sBefore)) return;
         sBefore = now;
         Activities.configure();
     }

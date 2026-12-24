@@ -15,8 +15,20 @@ import java.util.Set;
 /** ILocaleManager: the language of the phone, and another one that an app may have for itself. */
 final class Languages {
     /** With the data of the app, so that it goes when they go. */
-    private static File file() {
-        return new File(Packages.sThis.mApp.deviceProtectedDataDir, "engine_languages");
+    private static File file(String app) {
+        android.content.pm.ApplicationInfo info = app.equals(Packages.sThis.mApp.packageName) ? Packages.sThis.mApp : Packages.sThis.getApplicationInfo(app, 0, 0);
+        if (info == null) throw new IllegalArgumentException("there is no app " + app);
+        return new File(info.deviceProtectedDataDir, "engine_languages");
+    }
+
+    private static LocaleList read(String app) {
+        try {
+            File file = file(app);
+            return LocaleList.forLanguageTags(file.exists() ? Files.readString(file.toPath()) : "");
+        } catch (IOException e) {
+            System.err.println("engine: the languages of " + app + " were not read: " + e);
+            return LocaleList.getEmptyLocaleList();
+        }
     }
 
     private static LocaleList sOwn;
@@ -24,13 +36,13 @@ final class Languages {
     static synchronized LocaleList own() {
         if (sOwn != null) return sOwn;
         if (Packages.sThis == null) return LocaleList.getEmptyLocaleList();  // (so early that no app is there yet)
-        String tags = "";
-        try {
-            if (file().exists()) tags = Files.readString(file().toPath());
-        } catch (IOException e) {
-            System.err.println("engine: the languages of the app were not read: " + e);
-        }
-        return sOwn = LocaleList.forLanguageTags(tags);
+        return sOwn = read(Packages.sThis.mApp.packageName);
+    }
+
+    /** The person may have chosen another one in the settings. */
+    static synchronized LocaleList again() {
+        sOwn = null;
+        return own();
     }
 
     static LocaleList system() {
@@ -44,26 +56,29 @@ final class Languages {
         return new LocaleList(all.toArray(new Locale[0]));
     }
 
-    private static void check(String app) {
-        if (!Packages.sThis.mApp.packageName.equals(app)) throw new SecurityException("the languages of " + app + " are its own");
+    /** Only the settings may ask and choose for others. */
+    private static boolean isOwn(String app) {
+        if (Packages.sThis.mApp.packageName.equals(app)) return true;
+        if ((Packages.sThis.mApp.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0) return false;
+        throw new SecurityException("the languages of " + app + " are its own");
     }
 
     void setApplicationLocales(String app, int user, LocaleList languages, boolean delegate) throws IOException {
-        check(app);
+        boolean own = isOwn(app);
         synchronized (Languages.class) {
-            if (languages.equals(own())) return;
-            File file = file(), part = new File(file.getPath() + "." + android.os.Process.myPid());
+            if (languages.equals(own ? own() : read(app))) return;
+            File file = file(app), part = new File(file.getPath() + "." + android.os.Process.myPid());
             file.getParentFile().mkdirs();
             Files.write(part.toPath(), languages.toLanguageTags().getBytes(StandardCharsets.UTF_8));
             if (!part.renameTo(file)) throw new IOException("cannot write " + file);
+            if (!own) return;  // (it hears of it when the person goes to its window)
             sOwn = languages;
         }
         Activities.configure();
     }
 
     LocaleList getApplicationLocales(String app, int user) {
-        check(app);
-        return own();
+        return isOwn(app) ? own() : read(app);
     }
 
     LocaleList getSystemLocales() {
