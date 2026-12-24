@@ -304,6 +304,20 @@
 - **Repro (GPT):** ב־[1be2845, table, Windows חלק 10](https://github.com/grinvald-b/android-windows-engine/actions/runs/51479325023/job/159089157692) להתקין את com.pearlnode גרסה 1.0 ל־x86-64 דרך tests/table.ps1. להפעיל את סבב האינטראקציה של 20 שניות ולפתוח שוב עם אותם נתונים. צפויה פתיחה שנייה ללא קריסה.
 - **QA Verification (GPT):** ב־1/1 סבבים שנבדקו הפתיחה הראשונה עברה ובשנייה נרשם `runtime.cc:769] StackMap not found for 21557eded97 in java.lang.Object i7.h0.e` ואז `F/libc: Fatal signal 6 (SIGABRT), code -1 (SI_QUEUE)` ו־`thread 4920 (com.pearlnode), signal 6, address 0`. משימת הטבלה עצמה ירוקה. הסיבה טרם נקבעה. נדרש שחזור ממוקד מחוץ למסלול פרסום הטבלה.
 
+### [QA-065] תשובות ריקות של שירותי מערכת מפילות או מטעות אפליקציות
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Repro (Claude):** השוואה של 1,609 תשובות של המנוע לתשובות של האמולטור של Google. קריאות רגילות של אפליקציה שנגמרות אצלנו ב־`NullPointerException` או `ArrayIndexOutOfBoundsException`: `WifiManager.getNetworkSuggestions`, `TelecomManager.getRegisteredPhoneAccounts`, `TelephonyManager.getCellLocation`, `PowerManager.getLocationPowerSaveMode` ו־`getThermalHeadroomThresholds`, `PackageManager.getBackgroundPermissionOptionLabel`, `Environment.getLegacyExternalStorageDirectory`. תשובות שלא קיימות באף טלפון: אפס משתמשים, אפס דרגות קליטה, אפס קיצורי דרך מותרים, טפט ברוחב 0, מצב מסך 0, רשימת שפות מערכת ריקה, מדיניות התראות null.
+- **Root Cause (Claude):** שיטה שהמנוע לא מימש עונה null או 0. לרוב השאלות זו תשובה נכונה (״אין״), אבל לחלק מהן Android מבטיח ערך, והקוד שלו או של האפליקציה משתמש בו בלי לבדוק. בנוסף, רשימות של שירותים שגרים במודול נפרד (Wi-Fi) הן מחלקה אחרת בעלת אותו שם, ולכן לא זוהו כרשימות.
+- **Fix Strategy (Claude):** רשימה ריקה תוחזר לכל מחלקת רשימה של Android, גם של מודול. לכל שאלה ש־Android מבטיח בה ערך יש תשובה אמיתית של הטלפון הזה: משתמש אחד, מידות המסך, השפה, חיסכון בסוללה, קיצורי דרך שנשמרים. הבדיקה ״what a phone says״ שואלת את כולן.
+
+### [QA-066] בחירת שפה לאפליקציה בודדת הולכת לאיבוד
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Repro (Claude):** `LocaleManager.setApplicationLocales` (וגם `AppCompatDelegate.setApplicationLocales`, שקורא לה מ־Android 13) מסתיימת בלי שגיאה, השפה לא משתנה ו־`getApplicationLocales` ריקה.
+- **Root Cause (Claude):** בטלפון שירות השפות שומר את הבחירה, ומערכת החלונות מכניסה אותה לתצורה של האפליקציה. אצלנו התצורה נבנית רק משפת המערכת, ואין מי ששומר את הבחירה.
+- **Fix Strategy (Claude):** הבחירה נשמרת עם נתוני האפליקציה ונמחקת איתם. התצורה נבנית מהשפות של האפליקציה ואחריהן שפת המערכת, כמו ב־Android, וכשהבחירה משתנה המסכים מקבלים תצורה חדשה בדרך הרגילה.
+
 ### [QA-064] חוט של קוד native שפונה לשירות מפיל את האפליקציה
 - **Status:** `OPEN`
 - **Severity:** `CRITICAL`
@@ -317,6 +331,7 @@
 - **Repro (Claude):** ב־[השוואת התשובות לאמולטור של גוגל](https://github.com/grinvald-b/android-windows-engine/commit/328612ec9550447375d4d8cd8468d33197c29689/checks/159148941382) `location.getAllProviders` מחזירה רשימה ריקה ו־`isLocationEnabled` תמיד false. אפליקציית מפה לא מוצאת את המשתמש גם אם אישר.
 - **Root Cause (Claude):** ל־`ILocationManager` לא הייתה עבודה במנוע, ולכן כל בקשה נענתה בערך ריק ולא נשלח אף מיקום.
 - **Fix Strategy (Claude):** שירות מלא שמקבל את המיקום מ־`Windows.Devices.Geolocation`. התהליך שמחוץ לבידוד שואל את Windows, ורק אם המשתמש אישר לאפליקציה וגם Windows מרשה. מיקום משוער ניתן למי שביקשה רק אותו. בלי אישור האפליקציה מקבלת את אותה חריגה כמו ב־Android.
+- **תוצאה ביניים (Claude):** ב־[בדיקת where it is](https://github.com/grinvald-b/android-windows-engine/commit/9aeef8926f1e8332e34b95e64eafa9eb2c41ac74/checks/159155318323) כל שאלה עד `requestLocationUpdates` עם `PendingIntent` עוברת, וזו נדחית ב־`pending intent must be targeted to a package`. הסיבה: LocationManager שואל את ActivityManager אם ה־`PendingIntent` מכוון, והשאלה לא נענתה, מה שמתפרש כ״לא״. התשובה נוספה לפי הכלל של Android.
 
 ### [QA-061] לאפליקציות נאמר שיש להן 16MB זיכרון
 - **Status:** `OPEN`
@@ -331,6 +346,7 @@
 - **Repro (Claude):** ב־[אותה השוואה](https://github.com/grinvald-b/android-windows-engine/commit/328612ec9550447375d4d8cd8468d33197c29689/checks/159148941382) `getAvailableCommunicationDevices` ו־`getMicrophones` ריקות ו־`getCommunicationDevice` היא null. באמולטור של גוגל יש רמקול ומיקרופונים. גם `AudioManager.getDevices` ריקה. אפליקציות שיחה בוחרות מכאן את הרמקול.
 - **Root Cause (Claude):** `listAudioPorts` של שירות הקול מחזירה אפס פריטים, ולשאלות על התקן לשיחה אין עבודה ב־`IAudioService`.
 - **Fix Strategy (Claude):** השירות מדווח רמקול ומיקרופון במבנה שהקוד של Android מצפה לו, והתקן השיחה הוא אותו רמקול. Windows היא שקובעת לאיזה התקן אמיתי הקול יוצא.
+- **תוצאה ביניים (Claude):** הרמקול והמיקרופון נמצאים ברשימת ההתקנים, אבל ב־[בדיקת what a phone says](https://github.com/grinvald-b/android-windows-engine/commit/9aeef8926f1e8332e34b95e64eafa9eb2c41ac74/checks/159155318323) הרשימה הנפרדת `getMicrophones` ריקה. היא שאלה אחרת לשירות השמע (55), ונענית עכשיו מאותו התקן.
 
 ### [QA-063] רשימת החלונות של האפליקציה ריקה, ושאלות על שיתוף רשת ממתינות
 - **Status:** `OPEN`
