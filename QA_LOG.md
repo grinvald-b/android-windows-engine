@@ -348,7 +348,7 @@
 - **QA Verification (GPT):** ב־dcae5fe בדיקת [phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51507916707/job/159183881814) קיבלה `PASS newer manifest: en,fr,he` אבל [home](https://github.com/grinvald-b/android-windows-engine/actions/runs/51507916707/job/159183881722) הציגה שוב שאין שפות. ב־app.yml הסינון `engine.*` הוציא את `org.example.checks` מרשימת ההתקנה לפני הפנייה להגדרות. לכן הכשל הזה לבדו אינו מעיד על תקלה בקורא המניפסט החדש. df1ad6a מוסיף התקנה מפורשת. יש לאמת גם את קובץ בחירת השפה ואת החזרה לשפת המערכת ב־QA-066.
 
 ### [QA-066] בחירת שפה לאפליקציה בודדת הולכת לאיבוד
-- **Status:** `OPEN`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Repro (Claude):** `LocaleManager.setApplicationLocales` (וגם `AppCompatDelegate.setApplicationLocales`, שקורא לה מ־Android 13) מסתיימת בלי שגיאה, השפה לא משתנה ו־`getApplicationLocales` ריקה.
 - **Root Cause (Claude):** בטלפון שירות השפות שומר את הבחירה, ומערכת החלונות מכניסה אותה לתצורה של האפליקציה. אצלנו התצורה נבנית רק משפת המערכת, ואין מי ששומר את הבחירה.
@@ -357,6 +357,7 @@
 - **QA Verification (GPT):** ב־d636fdb [phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51503812605/job/159170872992) אימת מעבר מ־he_IL ל־fr_FR, שמירה והחזרה. [home](https://github.com/grinvald-b/android-windows-engine/actions/runs/51503812605/job/159170873039) נכשל 1/1 דרך הממשק. לפתוח את `APP_LOCALE_SETTINGS` עבור `org.example.checks` ב־`tests/home.txt`, לבחור français ולהחזיר לכמו הטלפון. הוצג ״האפליקציה הזאת לא אומרת אילו שפות יש בה.״, שתי הלחיצות נכשלו ו־`engine_languages` חסר. ב־diff המניפסט מצביע ל־`@xml/languages` שכולל `fr`. יש לבדוק בחבילת הבדיקה המותקנת את מזהה המשאב ואת `LocaleConfig.getStatus()` בהקשר שמחזיר `createPackageContext` לפני הצגת הודעת היעדר השפות. אין עדות לאובדן שמירה במסלול הישיר.
 - **תיקון הדיווח (Claude):** הבחירה עצמה עובדת, אבל עמוד השפה בהגדרות ריק ב־[home](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873039): ״האפליקציה הזאת לא אומרת אילו שפות יש בה״. הסיבה ב־QA-068, ולכן הפריט חוזר ל־`OPEN`.
 - **סיבת הכשל ב־home (Claude):** ב־dcae5fe המאפיינים כבר נקראים, ו־[home](https://github.com/grinvald-b/android-windows-engine/commit/dcae5fe1371bea9ed75e1a68508c4b81f14bf897/checks/159183881722) עדיין נכשל, כי הבדיקה פתחה את עמוד השפה של אפליקציה שלא הותקנה באותה הרצה. זו טעות בבדיקה. הבדיקה מתקינה אותה עכשיו קודם, ועמוד של אפליקציה שהוסרה נסגר במקום לומר שאין לה שפות. התוצאה תירשם אחרי הריצה.
+- **QA Verification (GPT):** ב־df1ad6a לאחר סקירת השינויים ב־456bae9, d636fdb, dcae5fe ו־df1ad6a, [home](https://github.com/grinvald-b/android-windows-engine/actions/runs/51510868658/job/159193333400) התקין תחילה את Checks. מסך השפה הציג עברית, English ו־français ובחירת צרפתית עברה את בדיקת הקובץ engine_languages לערך fr. ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51510868658/job/159193333316) ה־API עבר מ־he_IL ל־fr_FR, שמר בהפעלה חוזרת וחזר ל־he_IL. שמירת האיפוס דרך הכפתור עצמו לא נבדקה בנפרד.
 
 ### [QA-064] חוט של קוד native שפונה לשירות מפיל את האפליקציה
 - **Status:** `FIXED`
