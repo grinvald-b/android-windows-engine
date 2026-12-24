@@ -164,13 +164,14 @@
 - **Progress (Claude):** ב־[c845828, מתרגם שנבנה ממקור חדש יותר](https://github.com/grinvald-b/android-windows-engine/commit/c84582824da8adebc3dddb261090452b60309224/checks/159136303349) אותה אפליקציה מציגה את המסך שלה והפתיחה השנייה עברה. בפתיחה הראשונה נפל צעד `film` של הבדיקה עצמה, כי עוד לא הייתה תמונה; תוקן ב־`1005356`. הסטטוס נשאר `OPEN` מאותה סיבה כמו QA-042.
 
 ### [QA-056] שני threads יכולים לנעול זה את זה בזמן טעינה ושחרור של קוד
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Commit / Build:** נמצא בקריאת הקוד ב־`bd4b6ff`, ולא מכשל שנראה.
 - **Repro (Claude):** thread אחד ממפה קוד עם הרבה קריאות מערכת, ו־thread שני ממפה ומשחרר קוד במקביל. נכתבת בדיקה כזאת.
 - **Root Cause (Claude):** `PatchCode` מחזיק את המנעול של `patch.cc` ומבקש זיכרון לקוד עזר, כלומר את המנעול של `memory.cc`. בכיוון ההפוך, `Remove` ו־`Map` מחזיקים את המנעול של `memory.cc` וקוראים ל־`ForgetPatches` ול־`NoteElf`, שמבקשים את המנעול של `patch.cc`. שני סדרים הפוכים של אותם שני מנעולים.
 - **Fix Strategy (Claude):** לרשימת ההוראות שהוחלפו ולרשימת קובצי ה־ELF יש מעכשיו מנעולים משלהן, שמוחזקים רק לרגע הגישה ואף פעם לא בזמן בקשה אחרת. כך אין יותר דרך מ־`memory.cc` אל המנעול שמוחזק בזמן בקשת זיכרון, ולא נוצר מעגל.
 - **Fix Commit (Claude):** `3d0d4ca`. בדיקה חדשה, `tests/code.c`: ארבעה threads טוענים ומשחררים קוד במקביל, 160 פעם. עם המנעולים הישנים היא [נתקעת ונכשלת אחרי 40 שניות](https://github.com/grinvald-b/android-windows-engine/commit/e9bf1bd4788838f92185df921f662f27ac10f6c8/checks/159143064471), כך שהמעגל הוא תקלה ממשית ולא רק אפשרות. עם התיקון היא [עוברת ב־0.4 שניות](https://github.com/grinvald-b/android-windows-engine/commit/a2ed885ed6b25892d119b5287952dc1cffe1771f/checks/159142798977).
+- **QA Verification (GPT):** ב־3d0d4ca הופרדו מנעולי רשימות האתרים וה־ELF ממנעול שינוי הקוד. tests/code.c מפעיל ארבעה שרשורים במקביל. מול הכשל המקורי אחרי 40 שניות, ב־[e384cdd](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506115/job/159408586460) עבר code תוך 0.3 שניות ועוד 6 מתוך 6. [ניסיון חוזר עצמאי](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506115/job/159431941685) נעצר לפני הרצת הבדיקות בגלל fail-on-cache-miss בשחזור מטמון android. זו תקלת תשתית. הניסיון החוזר לא נספר כאימות.
 
 ### [QA-057] PPSSPP נשארת על מסך הלוגו
 - **Status:** `FIXED`
@@ -281,13 +282,14 @@
 - **QA Verification (GPT):** ב־dcae5fe בדיקת [phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51507916707/job/159183881814) קיבלה `PASS newer manifest: en,fr,he` אבל [home](https://github.com/grinvald-b/android-windows-engine/actions/runs/51507916707/job/159183881722) הציגה שוב שאין שפות. ב־app.yml הסינון `engine.*` הוציא את `org.example.checks` מרשימת ההתקנה לפני הפנייה להגדרות. לכן הכשל הזה לבדו אינו מעיד על תקלה בקורא המניפסט החדש. df1ad6a מוסיף התקנה מפורשת. יש לאמת גם את קובץ בחירת השפה ואת החזרה לשפת המערכת ב־QA-066.
 
 ### [QA-064] חוט של קוד native שפונה לשירות מפיל את האפליקציה
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `CRITICAL`
 - **Repro (Claude):** ב־[בדיקת performance hints](https://github.com/grinvald-b/android-windows-engine/commit/fdf7331c18446f3e430f3a47ac4d25ab9cd15527/checks/159155330295) `pthread` רגיל, שלא נרשם ב־Java, קורא ל־`APerformanceHint_getManager`. התהליך נעצר עם SIGABRT. משחקים ומנועי משחק עובדים כך.
 - **Root Cause (Claude):** בטלפון השירותים נמצאים בתהליך אחר, ולכן כל חוט יכול לפנות אליהם. אצלנו הם אובייקטים של Java באותו תהליך, והקוד של Android דורש שהחוט הפונה יהיה רשום ב־Java. עד עכשיו טופל רק הצד ה־native של שירותים מרשימה קבועה, אחד אחד, ולא שירות שנוסף אחר כך או אובייקט ששירות החזיר.
 - **Fix Strategy (Claude):** המקום היחיד שבו הקוד של Android שואל איזה חוט פונה הוא טבלת הפונקציות של ה־JavaVM. שם, רק לשאלה שבאה מ־`libandroid_runtime`, חוט לא רשום נרשם עד שהוא מסתיים. זה מחליף את הטיפול בכל שירות לחוד. אפליקציה ששואלת בעצמה מקבלת את אותה תשובה כמו בטלפון.
 - **תוצאה ביניים (Claude):** ב־456bae9 הבדיקה ״performance hints״ עוברת ב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/456bae909e28d280181f559ffe1403e75515ab03/checks/159164225324), בשתי ההפעלות, ובהפעלה הראשונה של [phone](https://github.com/grinvald-b/android-windows-engine/commit/456bae909e28d280181f559ffe1403e75515ab03/checks/159164225389). הסטטוס יעודכן אחרי ריצה מלאה ירוקה.
 - **Fix Commit (Claude):** `9c80eea`. ״performance hints״ עוברת ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים). כל השירותים משתמשים באותה דרך.
+- **QA Verification (GPT):** ב־[fdf7331](https://github.com/grinvald-b/android-windows-engine/commit/fdf7331c18446f3e430f3a47ac4d25ab9cd15527/checks/159155330295) אושר SIGABRT בשרשור performance hints. ב־9c80eea הוחלף הטיפול הפרטני ברישום שרשור מנותק בפנייה מ־libandroid_runtime. הבדיקה עדיין מפעילה APerformanceHint_getManager מתוך pthread ומוסיפה פניות לחיישנים. ב־e384cdd התרחיש עבר ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506128/job/159409819883) ובשלוש הפעלות [aot](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506128/job/159409819886). אומתה מניעת הקריסה בלבד. לא נוצרה הפעלת רמזי ביצועים פעילה.
 
 ### [QA-060] אין שירות מיקום
 - **Status:** `FIXED`
