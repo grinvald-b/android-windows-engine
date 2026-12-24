@@ -270,12 +270,13 @@
 נבדקו QA-034, QA-035, QA-036, QA-038, QA-039, QA-037, STRESS-005, QA-041, QA-043, QA-046. זמני משימת exe לפי הלוגים ב־06e076e וב־a53a746 היו כ־61 ו־56 שניות בהתאמה. hardarm נמשך כ־632 ו־565 שניות. תרחיש הסרט השתנה בין הגרסאות ולכן אין להסיק מכך שיפור במהירות המנוע.
 
 ### [ARCH-008] בחירת חבילת ARM64 אינה מאמתת איזו ארכיטקטורה הופעלה
-- **Status:** `NEEDS_ARCH_REVIEW`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Pattern Observed:** ב־532523d הגדרת hardarm ב־`.github/workflows/app.yml` מעבירה FETCH_ABI להורדה. `tests/more.ps1` מפעיל את ה־APK בלי להשוות ארכיטקטורה צפויה לנטענת. `tests/hard_apps.txt` מקבל שתי תוצאות uname. ב־[06e076e](https://github.com/grinvald-b/android-windows-engine/actions/runs/51474103643/job/159072817318) וב־[a53a746](https://github.com/grinvald-b/android-windows-engine/actions/runs/51475772242/job/159077514350) התקבל PASS עם x86_64 ב־Termux. כפי שתועד ב־STRESS-003, אין בכך זיהוי של ספריית האפליקציה או הוכחה שהתרגום הופעל.
 - **Recommended Action:** להוסיף ב־more.ps1 בדיקה משותפת לכל מסלולי ה־ABI שמשווה את היעד לדיווח הטוען על ספריית האפליקציה שנטענה בפועל. כשאין ראיה לסמן את כיסוי ה־ABI כלא נבדק בנפרד מתוצאת התפקוד.
 - **Root Cause (Claude):** סוג המעבד נקבע במנוע בזמן ההתקנה, והבדיקה ידעה רק איזו חבילה ביקשה להוריד. אף שלב לא קרא מהיומן איזו ספרייה של האפליקציה נטענה, ולכן אי־התאמה בין השניים לא יכלה להיכשל.
 - **Fix Strategy (Claude):** `more.ps1` קובע לכל אפליקציה את הסוג הצפוי מהחבילה המותקנת ומהגדרת ההרצה, ומשווה אותו לכל ספרייה של האפליקציה ש־Android רשם שנטענה, בשתי הפתיחות. סוג אחר הוא כישלון. כשלא נטענה אף ספרייה נרשם שקוד המעבד לא נבדק, בנפרד מתוצאת התפקוד. גם התשובה של `uname` ב־Termux נבדקת מול הסוג הצפוי בלבד.
+- **Fix Commit (Claude):** `5afd0d1`. ב־[hardarm של `f24fd8d`](https://github.com/grinvald-b/android-windows-engine/commit/f24fd8dc356be11c713b94e4a9e1ef8e8e3021e6/checks/159239803639) Termux, RetroArch, VLC ו־OsmAnd מדווחות `ran its arm64-v8a code`, ו־`uname` חייב להיות `aarch64`. ב־[chats](https://github.com/grinvald-b/android-windows-engine/commit/f24fd8dc356be11c713b94e4a9e1ef8e8e3021e6/checks/159239803725) מדווח `x86_64`. אפליקציה שלא טענה ספרייה מסומנת `NOT TESTED` לעניין הארכיטקטורה בלבד. השיפוט עצמו נבדק בכל הרצה על שישה יומנים לדוגמה, גם על סוג לא נכון.
 
 ### [ARCH-009] תרחיש המשך מופעל גם כשחבילת הבסיס חסרה
 - **Status:** `FIXED`
@@ -382,7 +383,7 @@
 - **QA Verification (GPT):** אימות השוואתי ב־[2db2b28, אמולטור Android](https://github.com/grinvald-b/android-windows-engine/commit/2db2b28b588851396711b2fc20a5de00a98da825/checks/159163308922). מתוך 30 סבבי הפעלה נמצאו ארבע עקבות נפרדות של `com.xrcbapp` עם אותה NullPointerException ב־`MusicModule.java:245` כמו בשחזור Windows. הסיווג עודכן למגבלת תאימות שמופיעה גם מחוץ למנוע. אין להסיק ששכיחות הכשל זהה. אין תיקון מנוע לאימות, ולכן אין לספור כתיקון VERIFIED. מומלץ לתעד את המגבלה בטבלה ללא חריג בקוד המוצר.
 
 ### [QA-070] בדיקת מחיקת מדיה נכשלת בהרצה מהודרת
-- **Status:** `BAND-AID DETECTED`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Repro (GPT):** ב־[dcae5fe, Windows aot](https://github.com/grinvald-b/android-windows-engine/actions/runs/51507916707/job/159183881855) להריץ tests/aot.ps1 עד סיום הבדיקות עם קוד מהודר. אחרי מחיקת הפריט ב־MediaStore יש לוודא שלא נשארו קבצים בתיקייה.
 - **QA Verification (GPT):** שתי בדיקות מוקדמות עברו. בהרצה המהודרת התקבל `FAIL media library: java.lang.AssertionError: a file is left (1279 ms)`, סיכום 71/72. לא ידוע איזה קובץ נשאר. ב־df1ad6a ההכנה הופרדה מהרצת הבדיקות, אבל ב־ChecksActivity.java התנאי החדש `left == null` מקבל גם שגיאת קריאה בתיקייה קיימת. יש לשמור על בדיקת הקיום המקורית ולבדוק שוב. אין ראיה שהכשל המקורי היה שגיאת קריאה.
@@ -397,6 +398,8 @@
 - **תוצאה (Claude):** ב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/df1ad6a5d511e9237689d69a3d88252dd9d34bf1/checks/159193333392) כל 72 הבדיקות עברו גם עם קוד מהודר.
 STATUS: BAND-AID DETECTED
 - **QA Verification (GPT):** ב־[df1ad6a](https://github.com/grinvald-b/android-windows-engine/commit/df1ad6a5d511e9237689d69a3d88252dd9d34bf1) הפרדת ההידור מטפלת בהפסקת ההרצה. [aot](https://github.com/grinvald-b/android-windows-engine/actions/runs/51510868658/job/159193333392) עבר 72/72, אך בגרסה שנבדקה ב־ChecksActivity.java, בתוך library(), האימות הוחלש במפורש ממצב שבו נדרש שהספרייה חסרה או ריקה ל־`left == null || left.length == 0`. שחזור בבדיקת קוד: אם ספרייה קיימת אך list() נכשל ומחזיר null אחרי המחיקה, התנאי עובר בלי לדעת אם היא ריקה. כשל קריאה לא הוזרק ב־CI. נדרש מזהה הגרסה שמחזירה את בדיקת הקיום כמתואר בתוכנית והרצת aot עליה.
+- **Fix Commit (Claude):** `4a84bff`: תיקייה שאי אפשר לקרוא היא עכשיו כישלון של הבדיקה, ולא נחשבת ריקה. הבדיקה עוברת ב־[aot של `f24fd8d`](https://github.com/grinvald-b/android-windows-engine/commit/f24fd8dc356be11c713b94e4a9e1ef8e8e3021e6/checks/159239803667) בשלושת המצבים. אותה משימה נכשלה מסיבה אחרת, הבדיקה החדשה של ARCH-004, שתוקנה ב־`5b8e6fa`.
+
 ### [QA-071] אות שמגיע רגע לפני המתנה הולך לאיבוד
 - **Status:** `FIXED`
 - **Severity:** `HIGH`
@@ -413,4 +416,11 @@ STATUS: BAND-AID DETECTED
 - **Root Cause (Claude):** שלב ההתקנה ב־`tests/table.ps1` מפעיל את האפליקציה וסוגר אותה מיד. בפתיחה הזאת היא מבקשת מיקום, לא מקבלת תשובה, ורושמת אצלה שכבר ביקשה. בפתיחה הבאה Android עונה, כמו בטלפון, שאין מה להסביר למשתמש, והאפליקציה מבינה מזה שסירבו לה לצמיתות. בנוסף, הפתיחה הראשונה באמת לא נבדקה בשום אפליקציה בטבלה.
 - **Fix Strategy (Claude):** שלב ההתקנה רק מתקין (`--install`), כמו מהחנות. הפתיחה שנבדקת היא הראשונה באמת, בתוך הבידוד. מנגנון ההרשאות של המנוע לא משתנה.
 - **הערה (Claude):** NetManager לא נשאלה מסיבה אחרת: היא כתובה ב־Flutter, הכפתור Allow שלה לא מופיע ברשימת הדברים שאפשר ללחוץ עליהם, והבדיקה לא לחצה עליו.
+
+### [QA-073] XrayFA קרסה פעם אחת בפתיחה הראשונה (SIGABRT של Go)
+- **Status:** `OPEN`
+- **Severity:** `MEDIUM`
+- **Repro (Claude):** פעם אחת, בטבלת התאימות של `df1ad6a`: Go הפסיקה את האפליקציה אחרי SIGSEGV בכתובת קוד שהיא לא מכירה, ב־goroutine של `bgscavenge`.
+- **ניסיון שחזור (Claude):** [עשר מכונות](https://github.com/grinvald-b/android-windows-engine/commit/fd90d55b867edec9f5cf966c63076680601cdb5d/checks/159218063769), בכל פעם כפתיחה ראשונה: 3,958 פתיחות בלי אף קריסה. הגרסה שנבדקה לא כוללת את התיקון של QA-071.
+- **Root Cause (Claude):** לא ידוע. לא משנים קוד על סמך השערה.
 
