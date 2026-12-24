@@ -50,7 +50,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: bash tests/same_start.sh
-      - run: echo com.pearlnode > picked.txt; cp picked.txt all.txt
+      - run: printf "com.pearlnode\ndubrowgn.wattz\n" > picked.txt; cp picked.txt all.txt
       # As many parts as there is work for: at most 20, and none without an app.
       - id: parts
         run: |
@@ -151,7 +151,7 @@ jobs:
           ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 4
           ./tests/table.ps1 @run mine.txt apps "report-${{ matrix.part }}.jsonl" "pictures/1" > told.txt 6>&1
           Get-Content told.txt -Encoding utf8 | Where-Object { $_ -match "^com\.pearlnode " }
-          ./tests/stuck.ps1 @run com.pearlnode 45; exit $LASTEXITCODE
+          ./tests/stuck.ps1 @run com.pearlnode 40 $(if (${{ matrix.part }} % 2) { "dubrowgn.wattz" }); $bad = $LASTEXITCODE; if (Test-Path beside.txt) { "==== beside"; Get-Content beside.txt | Select-Object -Last 3 }; exit $bad
       - uses: actions/upload-artifact@v7
         if: success() || failure()
         with: {name: 'report-${{ matrix.part }}', path: '*.jsonl', retention-days: 14}
