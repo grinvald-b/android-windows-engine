@@ -43,7 +43,7 @@ public final class Main {
 
     public static void main(String[] words) throws Throwable {
         int at = 0;
-        boolean window = false;
+        boolean window = false, install = false;
         for (; at < words.length && words[at].startsWith("--"); at++) {
             String[] option = words[at].substring(2).split("=", 2);
             switch (option[0]) {
@@ -56,6 +56,7 @@ public final class Main {
                     break;
                 case "pick": Pick.sAnswer = option[1]; break;
                 case "process": Kin.sName = option[1]; break;
+                case "install": install = true; break;  // and nothing more: the app has not run yet
                 case "user": sUser = Integer.parseInt(option[1]); break;
                 case "locale": sLocale = option[1]; break;
                 case "size":
@@ -108,6 +109,10 @@ public final class Main {
         becomeApp();
         Installer installer = new Installer();
         Installed app = installer.find(words[at++]);
+        if (install) {
+            step("installed " + app.app.packageName);
+            Runtime.getRuntime().halt(0);
+        }
         if (window && !named && !Shell.own(app.app.packageName, sIntent)) Runtime.getRuntime().halt(0);
         if (!window && first) Shell.name(app.app.packageName);
         Packages packages = new Packages(app);

@@ -55,7 +55,8 @@ $results = $names | ForEach-Object -ThrottleLimit $Together -Parallel {
   $kinds = @($zip.Entries | ForEach-Object { if ($_.FullName -match '^lib/([^/]+)/') { $Matches[1] } } | Select-Object -Unique)
   $zip.Dispose()
   $code = if (-not $kinds.Count) { '' } elseif ('x86_64' -in $kinds) { 'x86-64' } elseif ('arm64-v8a' -in $kinds) { 'ARM64' } else { $kinds -join ' ' }
-  $install = & $open @("/data/apps/$app.apk", 'quit') 120
+  # (It is only installed, as from the store: apps remember what happened when they were open for the first time.)
+  $install = & $open @('--install', "/data/apps/$app.apk") 120
   $there = Test-Path "$Root/data/app/$app/current"
   $one = $two = $null
   # Another app of the test may have opened this one, to share something with it.  An app is open once, so the
