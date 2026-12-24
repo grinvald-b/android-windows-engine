@@ -62,7 +62,7 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $steps = @($steps | Where-Object { $_ -notlike 'intent=*' })
   $n = 0
   $steps = @($steps | ForEach-Object { if ($_ -eq 'shot') { $n++; "shot=/data/apps/$app-$n.png" } elseif ($_ -like "explore=*") { "${_}:/data/apps/$app-x" } elseif ($_ -like 'type=*') { $_ -replace '%', ' ' } else { $_ } }) + 'quit'
-  $Exe = $using:Exe; $boot = $using:boot; $image = $using:image
+  $Exe = $using:Exe; $boot = $using:boot; $image = $using:image; $text = [scriptblock]::Create($using:reads)
   $open = { param($options, $steps, $most)
   $info = [Diagnostics.ProcessStartInfo]::new($Exe)
   @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot",
@@ -80,7 +80,7 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $code = if ($ended) { $process.ExitCode }
   $all.End(); $process.WaitForExit(); $all.Dispose()  # (also what it opened beside itself)
   [pscustomobject]@{ Code = if ($ended) { $code } else { "too long, $memory MB" }
-                     Seconds = $watch.Elapsed.TotalSeconds; Said = $stdout.Result; Log = $stderr.Result }
+                     Seconds = $watch.Elapsed.TotalSeconds; Said = & $text $stdout; Log = & $text $stderr }
   }
   $one = & $open $options $steps $using:Limit
   # An app that starts itself again after its first screens is seen in full only now.
@@ -102,9 +102,12 @@ function Test-Pair($v, [string]$What, [string]$Names, [string]$One, [string]$Two
 function Get-Pictures([string]$Name) { @(Get-ChildItem "$Root/data/apps/$Name*.png" -ErrorAction Ignore | ForEach-Object FullName) }
 # The test itself: what says FAIL, or has no picture, passes in no opening.
 $right = [pscustomobject]@{ Code = 0; Said = "explored: 9 touches, 9 things, 9 screens"; Log = '' }
+$unread = [Threading.Tasks.TaskCompletionSource[string]]::new(); $unread.SetException([OutOfMemoryException]::new('too long'))
+$unread = & ([scriptblock]::Create($reads)) $unread.Task
 $itself = @((Get-Verdict $right @() @() $true '').Ok, -not (Get-Verdict $right @("$Root/none.png") @() $true '').Ok,
   -not (Get-Verdict ([pscustomobject]@{ Code = 0; Said = "FAIL x`n$($right.Said)"; Log = '' }) @() @() $true '').Ok,
   -not (Get-Verdict ([pscustomobject]@{ Code = 0; Said = $right.Said; Log = 'the app shows nothing to touch' }) @() @() $true '').Ok,
+  ($unread -match 'too long$' -and -not (Get-Verdict ([pscustomobject]@{ Code = 0; Said = $right.Said; Log = $unread }) @() @() $true '').Ok),
   -not (Get-Verdict ([pscustomobject]@{ Code = 137; Said = $right.Said; Log = 'the app ended itself' }) @() @() $true '').Ok)
 # An app that ended itself: used until then; too early, untouched, and after something else.
 $end = "engine: 1 explore: place1`nengine: 2 explore: back`nthe app ended itself"; $far = 'explored so far: 9 touches, 9 things, 2 screens, nothing new here; back'

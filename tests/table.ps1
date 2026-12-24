@@ -22,7 +22,7 @@ $names = @(Get-Content $List -Encoding utf8 | Where-Object { $_.Trim() } | ForEa
 # In a closer look at a few apps ART tells of every native library, and what its JNI_OnLoad answers.
 $wordy = @(if (Test-Path "$PSScriptRoot/table_only.txt") { '-verbose:jni' })
 $results = $names | ForEach-Object -ThrottleLimit $Together -Parallel {
-  $app = $_; $Root = $using:Root; $Exe = $using:Exe; $boot = $using:boot; $image = $using:image; $wordy = $using:wordy
+  $app = $_; $Root = $using:Root; $Exe = $using:Exe; $boot = $using:boot; $image = $using:image; $wordy = $using:wordy; $text = [scriptblock]::Create($using:reads)
   if (-not (Test-Path "$using:Apks/$app.apk")) { return [pscustomobject]@{ App = $app; There = $false } }
   $open = { param([string[]]$words, [int]$most)
     $info = [Diagnostics.ProcessStartInfo]::new($Exe)
@@ -48,7 +48,7 @@ $results = $names | ForEach-Object -ThrottleLimit $Together -Parallel {
     $ended = $process.HasExited
     if (-not $ended) { $process.Kill($true); $process.WaitForExit() }
     [pscustomobject]@{ Code = if ($ended) { $process.ExitCode } else { "too long" }; Asked = $asked; Files = $files; Crash = $crash; Box = $box
-                       Seconds = $watch.Elapsed.TotalSeconds; Said = $stdout.Result; Log = $stderr.Result }
+                       Seconds = $watch.Elapsed.TotalSeconds; Said = & $text $stdout; Log = & $text $stderr }
   }
   Copy-Item "$using:Apks/$app.apk" "$Root/data/apps/"
   $zip = [IO.Compression.ZipFile]::OpenRead("$using:Apks/$app.apk")
