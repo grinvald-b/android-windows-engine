@@ -3,12 +3,12 @@ name: table
 # opened again.  It goes to the branch "compat", which has only the newest one.
 on:
   push:
-    branches: [probe2]
+    branches: [probe7]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: probe2
+  group: probe7
   cancel-in-progress: true
 defaults:
   run:
