@@ -30,5 +30,9 @@ run() {  # <seconds> [names]
   adb logcat -d -s System.out | grep -q "CHECKS " || echo "UNFINISHED: what comes after the last of these was not checked"
 }
 echo "######## pages"; run 180 "web page,web layers,web drawings,android itself,shared libraries"
+echo "######## without a lock"; run 120 "who it is,for the eye only,performance hints,where it is,what a phone says"
+adb shell locksettings set-pin 2580
+echo "######## with a code"; run 60 "who it is"
+adb shell locksettings clear --old 2580
 echo "######## all"; run 600
 # (some of these are only about the engine: what matters is what differs without a reason)
