@@ -566,11 +566,11 @@ void PatchFile(uint8_t* data, uint64_t size, const std::string& name, uint64_t o
 }
 
 // Traps that are not there any more: the program wrote something else.
-void ForgetPatches(uint64_t start, uint64_t end) {
+void ForgetPatches(uint64_t start, uint64_t end, bool gone) {
   Lock lock(&g_lock);
   for (auto it = g_sites.lower_bound(start); it != g_sites.end() && it->first < end;) {
     const uint8_t* p = reinterpret_cast<const uint8_t*>(it->first);
-    const bool there = p[0] == kShortTrap || (p[0] == kTrap[0] && (it->first + 1 == end || p[1] == kTrap[1]));
+    const bool there = !gone && (p[0] == kShortTrap || (p[0] == kTrap[0] && (it->first + 1 == end || p[1] == kTrap[1])));
     it = there ? std::next(it) : g_sites.erase(it);
   }
 }

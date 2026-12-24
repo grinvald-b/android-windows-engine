@@ -231,7 +231,7 @@ extern bool g_uses_gs;  // the program has given a thread a base for gs
 // has its names and its code in one part; its section list tells them apart.
 void PatchFile(uint8_t* data, uint64_t size, const std::string& name, uint64_t offset);
 void NoteElf(File* file, uint64_t offset);  // an ELF file starts here
-void ForgetPatches(uint64_t start, uint64_t end);
+void ForgetPatches(uint64_t start, uint64_t end, bool gone = false);  // gone: nothing of the code is there
 // The replacement for an instruction that was too short for a jump, or 0.
 uint64_t FindStub(uint64_t address);
 // If the instruction at `rip` is a changed stack probe, the address that the

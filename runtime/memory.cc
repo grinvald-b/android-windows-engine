@@ -252,11 +252,28 @@ void Unplace(uint64_t view, uint64_t start, uint64_t end) {
   }
 }
 
+// Makes one placeholder of a free range, for a view.
+void MakeRoom(uint64_t at, uint64_t length) {
+  int parts = 0;
+  ForEachPart(at, at + length, [&](uint64_t a, uint64_t b, bool) {
+    if (!VirtualFree(Pointer(a), b - a, MEM_RELEASE | kPreserve)) Die("cannot make room at %llx: %lu", a, GetLastError());
+    parts++;
+  });
+  if (parts > 1 && !VirtualFree(Pointer(at), length, MEM_RELEASE | kCoalesce)) {
+    Die("cannot join %llx, %llu bytes: %lu", at, length, GetLastError());
+  }
+}
+
+// Whether Place can do it at all, if the file is as long as that.
+bool HasViews(File* file, int prot) {
+  return g_map3 != nullptr && g_unmap2 != nullptr && (!(prot & kProtExec) || file->path.compare(0, 7, "/memfd:") == 0);
+}
+
 // A shared mapping of a file at a certain place, or one with code in it: a program that
 // makes code writes it at one address and runs it at another.  The range is free.
 bool Place(uint64_t at, uint64_t length, int prot, File* file, Mapping* m) {
   const bool memory = file->path.compare(0, 7, "/memfd:") == 0;
-  if (g_map3 == nullptr || g_unmap2 == nullptr || ((prot & kProtExec) && !memory)) return false;
+  if (!HasViews(file, prot)) return false;
   m->view_writable = (file->flags & 3) != 0 && !(file->seals & 24);
   LARGE_INTEGER size;
   if (!GetFileSizeEx(file->Handle(), &size) || PageUp(size.QuadPart) < m->offset + length) return false;
@@ -270,14 +287,7 @@ bool Place(uint64_t at, uint64_t length, int prot, File* file, Mapping* m) {
   }
   if (section == nullptr) return false;
   m->section = std::shared_ptr<void>(section, CloseHandle);
-  int parts = 0;
-  ForEachPart(at, at + length, [&](uint64_t a, uint64_t b, bool) {
-    if (!VirtualFree(Pointer(a), b - a, MEM_RELEASE | kPreserve)) Die("cannot make room at %llx: %lu", a, GetLastError());
-    parts++;
-  });
-  if (parts > 1 && !VirtualFree(Pointer(at), length, MEM_RELEASE | kCoalesce)) {
-    Die("cannot join %llx, %llu bytes: %lu", at, length, GetLastError());
-  }
+  MakeRoom(at, length);
   if (!PlaceView(at, at + length, *m)) {
     Log("cannot place %s at %llx: %lu", file->path.c_str(), at, GetLastError());
     Restore(at, at + length);
@@ -332,7 +342,7 @@ void Remove(uint64_t start, uint64_t end) {
       }
     }
   }
-  if (code) ForgetPatches(start, end);
+  if (code) ForgetPatches(start, end, true);
 }
 
 bool Allows(int prot, int access) {
@@ -429,8 +439,9 @@ int64_t Map(uint64_t hint, uint64_t size, int prot, int flags, File* file, uint6
   }
   Lock lock(&g_lock);
   uint64_t at = 0;
+  const bool view = file != nullptr && (flags & kMapShared) && file->Handle() && HasViews(file, prot);
   if (hint != 0 && ZoneOf(hint, hint + length)) {
-    const bool stays = (flags & kMapShared) || (prot & kProtExec);
+    const bool stays = !view && ((flags & kMapShared) || (prot & kProtExec));
     const bool free = fixed ? !stays || MayReplace(hint, hint + length, true) : TakenElsewhere(hint, hint + length) == 0;
     if (free && IsFree(hint, hint + length)) {
       NoteLost(hint, hint + length);  // (another one may have something there, and here it is new)
@@ -461,6 +472,8 @@ int64_t Map(uint64_t hint, uint64_t size, int prot, int flags, File* file, uint6
   Mapping m{at + length, prot, flags, file ? file->path : "", offset, file != nullptr, false};
   if (file != nullptr && (flags & kMapShared) && file->Handle() && Place(at, length, prot, file, &m)) {
     if (g_verbose) Log("%s is shared at %llx, %llu bytes", file->path.c_str(), at, length);
+  } else if (view && !MayReplace(at, at + length, true)) {
+    return -kENOMEM;  // (a copy could not make room for the others again)
   } else if (file != nullptr) {
     // A copy, even for the shared mappings that MapShared did not take.
     if ((flags & kMapShared) && (prot & kProtWrite)) Log("shared mapping of %s", file->path.c_str());
@@ -500,7 +513,11 @@ int64_t Map(uint64_t hint, uint64_t size, int prot, int flags, File* file, uint6
 // since then is read there again.
 //
 // Shared memory and code are not taken away: they stay where they are for all, and a process
-// that does not have them sees that something is there.
+// that does not have them sees that something is there.  But when two processes want the same
+// place, a view of a file makes room, and is made again when its process has its turn: what is
+// in it is kept by the file.  (A program that keeps a range for its code before it forks gets
+// the same place in it afterwards in both.)  Other shared memory, and code that is a copy
+// of a file, cannot make room.
 struct MemoryCopy {
   void* snapshot = nullptr;
   HANDLE clone = nullptr;  // that process
@@ -515,6 +532,17 @@ std::map<uint32_t, MemoryCopy*> g_copies;  // of those whose memory is away
 
 bool Private(const Mapping& m) { return !m.engine && m.view == 0 && !m.section && !(m.flags & kMapShared); }
 bool Moves(const Mapping& m) { return Private(m) && !(m.prot & kProtExec); }
+bool MakesRoom(const Mapping& m) { return Moves(m) || (m.section && !m.engine); }
+
+// Whether all of start-end is there now as that part of its view.
+bool Intact(uint64_t start, uint64_t end, const Mapping& m) {
+  while (start < end) {
+    const auto it = Find(start);
+    if (it == g_map.end() || it->second.section != m.section || it->second.view != m.view) return false;
+    start = it->second.end;
+  }
+  return true;
+}
 
 // What Windows says of each page: bit 0 that it is in memory, bit 15 that another process
 // has it too.  A page that was written since the snapshot is not shared any more.
@@ -596,13 +624,13 @@ uint64_t TakenElsewhere(uint64_t start, uint64_t end) {
   return 0;
 }
 
-// Before one puts something in the place of memory that another one has too.  Shared memory
-// and code cannot be brought back, so there it may not; nor may such things come where
-// another one has memory of its own (stays).
+// Before one puts something in the place of memory that another one has too.  What makes no
+// room cannot be brought back, so there it may not; nor may such things come where another
+// one has something (stays).
 bool MayReplace(uint64_t start, uint64_t end, bool stays) {
   for (const auto& [image, c] : g_copies) {
     if (Had(*c, start, end, [&](uint64_t at, uint64_t, const Mapping& m) {
-          if (!stays && Moves(m)) return false;
+          if (!stays && MakesRoom(m)) return false;
           Log("a process of a fork may not replace %s at %llx", m.name.c_str(), at);
           return true;
         })) {
@@ -718,31 +746,59 @@ void BringMemory(uint32_t image) {
   MemoryCopy* c = found->second;
   g_copies.erase(found);
   std::erase_if(c->map, [](const auto& one) {  // what is not there any more
-    return one.second.foreign && TakenElsewhere(one.first, one.second.end) == 0;
+    const Mapping& m = one.second;
+    return m.foreign && (TakenElsewhere(one.first, m.end) == 0 || (m.section && !Intact(one.first, m.end, m)));
   });
   // What is there and does not belong to it.
+  const auto strangers = [&](auto f) {
+    for (const auto& [start, m] : g_map) {
+      if (m.engine && !m.foreign) continue;
+      const uint64_t from = start;
+      const Mapping& of = m;
+      ForEachGap(c->map, start, m.end, [&](uint64_t a, uint64_t b) { f(a, b, from, of); });
+    }
+  };
   std::vector<Zone> away = c->lost;
-  std::vector<std::pair<uint64_t, Mapping>> stays;
-  for (const auto& [start, m] : g_map) {
-    if (m.engine && !m.foreign) continue;
-    const Mapping& of = m;
-    ForEachGap(c->map, start, m.end, [&](uint64_t a, uint64_t b) {
-      if (Moves(of) || TakenElsewhere(a, b) == 0) {
-        away.push_back({a, b});
-        return;
-      }
-      Mapping other;
-      other.end = b;
-      other.prot = of.prot;
-      other.flags = of.flags;
-      other.name = "[another process]";
-      other.offset = 0;
-      other.file = false;
-      other.engine = other.foreign = other.committed = true;
-      stays.push_back({a, other});
-    });
-  }
+  strangers([&](uint64_t a, uint64_t b, uint64_t, const Mapping& of) {
+    if (Moves(of) || TakenElsewhere(a, b) == 0) away.push_back({a, b});
+  });
   for (const Zone& z : away) Remove(z.start, z.end);
+  std::vector<std::pair<uint64_t, Mapping>> stays;
+  strangers([&](uint64_t a, uint64_t b, uint64_t from, const Mapping& of) {
+    Mapping other = of;  // (also which view it is a part of, for the time when nobody has it any more)
+    other.end = b;
+    other.offset += a - from;
+    other.name = "[another process]";
+    other.file = other.stack = false;
+    other.engine = other.foreign = other.committed = true;
+    stays.push_back({a, other});
+  });
+
+  // Its views that made room for another one, wholly or in part.
+  for (auto it = c->map.begin(); it != c->map.end();) {
+    if (!it->second.section || it->second.engine) {
+      ++it;
+      continue;
+    }
+    const uint64_t start = it->first;
+    const Mapping whole = it->second;
+    uint64_t end = start;
+    auto last = it;
+    for (; last != c->map.end() && last->first == end && last->second.section == whole.section && last->second.view == whole.view; ++last) {
+      end = last->second.end;
+    }
+    if (!Intact(start, end, whole)) {
+      Remove(start, end);  // (the parts that are there)
+      for (auto part = it; part != last; ++part) {
+        const uint64_t a = part->first, b = part->second.end;
+        MakeRoom(a, b - a);
+        if (!PlaceView(a, b, part->second)) Die("cannot place a view at %llx after a fork: %lu", a, GetLastError());
+        part->second.view = a;
+        SetProt(a, b, part->second.prot);
+      }
+    }
+    it = last;
+  }
 
   constexpr uint64_t kAtOnce = 64 * kPage;
   std::vector<uint8_t> before(kAtOnce);
@@ -789,8 +845,8 @@ int64_t Unmap(uint64_t address, uint64_t size) {
   if ((address & (kPage - 1)) || size == 0) return -kEINVAL;
   Lock lock(&g_lock);
   for (const auto& [image, c] : g_copies) {
-    // (Another process has it still.  What moves is brought back to that one when its turn comes.)
-    if (Had(*c, address, address + PageUp(size), [](uint64_t, uint64_t, const Mapping& m) { return !Moves(m); })) return 0;
+    // (Another process has it still.  What makes room is brought back to that one when its turn comes.)
+    if (Had(*c, address, address + PageUp(size), [](uint64_t, uint64_t, const Mapping& m) { return !MakesRoom(m); })) return 0;
   }
   if (!ZoneOf(address, address + PageUp(size)) && Find(address) == g_map.end()) return 0;
   Remove(address, address + PageUp(size));
@@ -928,7 +984,7 @@ int64_t Remap(uint64_t old, uint64_t old_size, uint64_t new_size, int flags, uin
       for (it = g_map.lower_bound(to); it != g_map.end() && it->first < to + new_size; it = g_map.erase(it)) {
         code |= (it->second.prot & kProtExec) != 0;
       }
-      if (code) ForgetPatches(to, to + new_size);
+      if (code) ForgetPatches(to, to + new_size, true);
       SetProt(to, to + new_size, kProtRead | kProtWrite);
     }
   }

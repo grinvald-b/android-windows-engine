@@ -3,6 +3,7 @@
 //
 // Processes that fork made and that live on beside their parent, without another program:
 // each has its own memory, files, signals and locks, and waits for the others.
+#define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>
 #include <pthread.h>
@@ -269,6 +270,64 @@ static void Many(void) {
   close(from[0]), close(from[1]);
 }
 
+// A program that makes code keeps a range of addresses for it.  After a fork both have the same range, and both
+// put a view of a file of their own at the same place in it.
+static int Code(int value) {  // a file with "mov eax, value; ret" at the start of each of its 4 pages
+  const int fd = memfd_create("code", 0);
+  if (fd < 0 || ftruncate(fd, 4 * 4096)) exit(1);
+  unsigned char* to = mmap(NULL, 4 * 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+  for (int i = 0; i < 4; i++) {
+    const unsigned char code[] = {0xB8, (unsigned char)(value + i), 0, 0, 0, 0xC3};
+    memcpy(to + i * 4096, code, sizeof code);
+  }
+  munmap(to, 4 * 4096);
+  return fd;
+}
+static int Put(char* at, int pages, int fd, int from) {
+  return mmap(at, pages * 4096, PROT_READ | PROT_EXEC, MAP_SHARED | MAP_FIXED, fd, from * 4096) == at;
+}
+static int Run(char* at) { return ((int (*)(void))at)(); }
+static void TheSamePlace(void) {
+  int to[2], from[2];
+  if (pipe(to) || pipe(from)) exit(1);
+  char* range = mmap(NULL, 32 * 4096, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  Put(range, 4, Code(10), 0);  // both have it
+  char* own = range + 8 * 4096;
+  mprotect(own, 4 * 4096, PROT_READ | PROT_WRITE);
+  memset(own, 5, 4 * 4096);
+  const pid_t pid = Fork();
+  if (pid == 0) {
+    close(to[1]), close(from[0]);
+    const int code = Code(100);
+    int good = Put(range + 4 * 4096, 4, code, 0);  // where nothing was
+    good &= Put(range + 4096, 1, code, 3);         // in the middle of a view that the parent has too
+    good &= Put(own + 4096, 2, code, 1);           // where the parent has memory of its own
+    for (int i; (i = Get(to[0])) >= 0;) {
+      const int k = i % 4;
+      Send(from[1], good * (Run(range + (4 + k) * 4096) * 1000 + Run(range + k * 4096)) + own[0] + own[3 * 4096] + Run(own + 4096));
+      memset(own, i, 4096);
+      memset(own + 3 * 4096, i + 1, 4096);
+      if (i == 20) munmap(range + 4 * 4096, 4096), good &= Put(range + 4 * 4096, 1, code, 0);
+    }
+    _exit(good ? 3 : 4);
+  }
+  close(to[0]), close(from[1]);
+  int good = 0, mine = 0, first = 5, last = 5;
+  Put(range + 4 * 4096, 4, Code(50), 0);
+  for (int i = 0; i < kRounds; i++) {
+    const int k = i % 4;
+    Send(to[1], i);
+    good += Get(from[0]) == (100 + k) * 1000 + (k == 1 ? 103 : 10 + k) + first + last + 101;
+    first = i, last = i + 1;
+    int kept = 1;
+    for (int at = 0; at < 4 * 4096; at += 256) kept &= own[at] == 5;
+    mine += kept && Run(range + (4 + k) * 4096) == 50 + k && Run(range + k * 4096) == 10 + k;
+  }
+  close(to[1]);
+  printf("code at the same place: %d and %d of %d, the child %x\n", good, mine, kRounds, End(pid));
+  close(from[0]);
+}
+
 int main(void) {
   heap = malloc(kSize);
   shared = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
@@ -281,5 +340,6 @@ int main(void) {
   ThreadsAndLocks();
   SignalsAndFolder();
   Many();
+  TheSamePlace();
   return 0;
 }
