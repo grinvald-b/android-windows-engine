@@ -428,8 +428,25 @@
 - **ניסיון שחזור (Claude):** [עשר מכונות](https://github.com/grinvald-b/android-windows-engine/commit/fd90d55b867edec9f5cf966c63076680601cdb5d/checks/159218063769), בכל פעם כפתיחה ראשונה: 3,958 פתיחות בלי אף קריסה. הגרסה שנבדקה לא כוללת את התיקון של QA-071.
 - **Root Cause (Claude):** לא ידוע. לא משנים קוד על סמך השערה.
 
+### [QA-074] טבלת התאימות של `35dd351` ספרה כ"עובדות" כ־70 אפליקציות שכמעט לא השתנו
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Repro (Claude):** הטבלה של `df1ad6a`: 211 עובדות ו־68 עם `few different screens were seen`. זו של `35dd351`: 277 ואף לא אחת עם ההערה הזאת. אותן אפליקציות, ואין ביניהן שינוי במנוע שמסביר זאת. **המספר 277 אינו נכון.**
+- **Root Cause (Claude):** השיפוט דרש לפחות 40 לחיצות לפני שהוא אומר "כמעט לא משתנה". ב־`b119929` הסורק התחיל לחכות יותר אחרי "חזרה", ולכן ב־20 שניות הוא מגיע ל־27 עד 53 לחיצות והתנאי כמעט לא מתקיים.
+- **Fix Strategy (Claude):** השיפוט לפי הזמן שניתן לסורק, שהוא עצמו מדווח, ולא לפי מספר לחיצות שתלוי בקצב שלו. בדיקה עצמית לשלושה מקרים.
+
+### [QA-075] אפליקציות לא מקבלות ספריות מערכת משותפות
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Repro (Claude):** [PinDroid בטבלה של `35dd351`](https://github.com/grinvald-b/android-windows-engine/commit/35dd3515d6be29c9ee0d02926d3c25f7a228e6dc/checks/159249276301): `ClassNotFoundException: org.apache.http.auth.AuthScope`, בלחיצה על כניסה.
+- **Root Cause (Claude):** `ApplicationInfo.sharedLibraryInfos` אף פעם לא מתמלא. שרת החבילות של Android קורא את `etc/permissions`, פותר את `uses-library`, ומוסיף לאפליקציות ישנות ספריות שפעם היו חלק מהמערכת. אצלנו השלב הזה חסר לגמרי.
+- **Fix Strategy (Claude):** אותם כללים כמו `SystemConfig` ו־`PackageBackwardCompatibility`, מתוך אותם קבצים, לכל אפליקציה ולכל ספרייה. בלי תנאי על שם של אפליקציה.
+
 ### [QA-066] פתיחה מחדש — אימות בחירת שפה במסך ההגדרות
 - **Status:** `OPEN`
 - **Severity:** `HIGH`
 - **Repro (GPT):** ב־[home ב־35dd351](https://github.com/grinvald-b/android-windows-engine/actions/runs/51528194829/job/159249745142) להריץ engine.home:settings-language. פעם אחת מתוך אחת הוצגו השפות ושתי התמונות התקבלו, אך נרשם `engine_languages has (there is no such file), WHICH IS NOT fr`. ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51528194829/job/159249745166) באותה גרסה עברו קריאת השפות ושמירת צרפתית דרך ה־API.
 - **QA Verification (GPT):** תיקון למסקנה בארכיון והמשך ל־QA-068. ב־tests/more.ps1 הפרמטר file= מוסר מרשימת הפעולות ונבדק מתוך Wrote אחרי סיום ההרצה. לכן גם בהצלחה ב־df1ad6a אין הוכחה למצב הביניים. ב־tests/home.txt אחרי בחירת צרפתית לוחצים גם על כמו הטלפון לפני קריאת הקובץ. 35dd351 שינה את סדר התרחישים בלבד. יש לקרוא ולאמת fr לפני האיפוס, ולאחריו לאמת בנפרד חזרה לשפת המערכת בפתיחה חוזרת. עיתוי האימות שגוי בוודאות, הסיבה להיעדר הקובץ טרם הוכחה.
+- **Root Cause (Claude):** השפה כן נשמרת, הבדיקה טועה בשני מקומות. הקובץ נקרא רק אחרי שכל התרחישים הסתיימו, ובינתיים `home-monkey-settings` הסיר את האפליקציה (`open forget org.example.checks` בשעון 475200, הבחירה הסתיימה ב־383171). ובנוסף PowerShell קורא קובץ ריק כ"כלום", ש־`-notmatch` לא נכשל עליו: ה־PASS של `df1ad6a` היה על קובץ ריק.
+- **Fix Strategy (Claude):** כל קובץ נקרא מיד כשהתרחיש שלו מסתיים, וקובץ ריק או חסר נשפט במפורש, עם בדיקה עצמית. בחירת צרפתית וחזרה לשפת הטלפון הן שתי פתיחות נפרדות: הראשונה דורשת `fr` והשנייה קובץ ריק.
+
