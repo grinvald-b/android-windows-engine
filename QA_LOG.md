@@ -406,3 +406,8 @@
 - **Fix Commit (Claude):** `e41820a`. ב־google של `3b07f98` המסך מדווח `KNOWN, Failed.to.generate.AuthData … IT DOES NOT SAY משחקים`, ולא PASS. טעינת הקטלוג וההורדה עדיין לא נבדקו: צריך לכך מחשב שהאתר לא חוסם.
 - **QA Verification (GPT):** [3b07f98](https://github.com/grinvald-b/android-windows-engine/actions/runs/51605388576/job/159506233788) הדחייה זוהתה כ־KNOWN עם 403 ו־`IT DOES NOT SAY משחקים`. התנאי החדש ב־`tests/more.ps1` מסמן כל כשל כ־Known אם נמצאה התאמה ביומן, גם כשל נוסף בלתי תלוי. לשחזור בבדיקת יחידה, להזין תוצאת ריצה עם `Failed to generate AuthData` וגם התאמה לתבנית אסורה ב־`$r.Never`. התנאי מגדיר `$v.Known = $true` ולכן `$bad++` מדולג. יש להגביל את ההחרגה לכשל קטלוג הנובע מהדחייה ולוודא שכשל נוסף נשאר FAIL. בדיקת קוד, התרחיש המשולב לא הורץ.
 
+### [QA-084] בדיקות Google מסומנות PASS גם כשהלוג מציג רק התחלת בקשה
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Repro (GPT):** ב־[windows (google), גרסה 9fe02bc](https://github.com/grinvald-b/android-windows-engine/actions/runs/51609753639/job/159549451079) לבדוק את שתי שורות app.example.signin ב־tests/google.txt. בשני המסלולים מתוך שניים התקבל PASS לאחר 25 שניות. הפלט הזמין מציג רק `SIGNIN Google accounts: asked` ו־`SIGNIN Google button: asked`.
+- **QA Verification (GPT):** בדיקת קוד ולוגים. ב־SignInActivity.java מופעל say עם asked לפני הקריאה ל־getCredentialAsync. לכן logged=SIGNIN מתקיים עוד לפני תשובה, וגם onError משתמש באותה קידומת. יש להפריד בין לחיצה, הצגת בורר ותוצאה. בבדיקה ללא חשבון יש לדרוש ראיה לבורר או לתגובה הצפויה שהוגדרה לתרחיש ולדווח בנפרד על שגיאה או היעדר תגובה. להוסיף בדיקה עם פלט asked בלבד שאינה יכולה לעבור כתוצאת אימות. כניסה בפועל לא נבדקה.
