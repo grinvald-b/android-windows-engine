@@ -25,6 +25,12 @@
   <string name="open_in_windows">Open in the browser of Windows</string>
   <string name="open_new_tab">Open in a new tab</string>
   <string name="save_picture">Save picture</string>
+  <string name="print">Print…</string>
+  <string name="user_name">User name</string>
+  <string name="password">Password</string>
+  <string name="sign_in">Sign in</string>
+  <string name="sign_in_to">%s asks for a name and a password.</string>
+  <string name="sign_in_open">%s asks for a name and a password. The connection is not encrypted, so others on this network could read them.</string>
   <string name="clear_history">Clear history and site data</string>
   <string name="clear_history_ask">This removes the list of visited pages and signs you out of all sites.</string>
   <string name="download_ask">Save the file “%1$s” in Downloads?</string>

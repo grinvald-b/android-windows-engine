@@ -7,13 +7,13 @@ endif()
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-add_executable(android-run binder.cc box.cc camera.cc enter.S family.cc file.cc futex.cc lock.cc log.cc made.cc main.cc memory.cc net.cc patch.cc place.cc process.cc roots.cc
+add_executable(android-run binder.cc box.cc camera.cc enter.S family.cc file.cc futex.cc lock.cc log.cc made.cc main.cc memory.cc net.cc patch.cc place.cc print.cc process.cc roots.cc
                shell.cc gl.cc signal.cc sound.cc speech.cc syscall.cc system.cc thread.cc timer.cc tty.cc who.cc window.cc wire.cc x86.cc ../compat/utf8.rc)
 target_compile_definitions(android-run PRIVATE UNICODE _UNICODE _WIN32_WINNT=0x0A00)
 target_compile_options(android-run PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra -Wno-format
     -Wno-missing-field-initializers -g -fno-exceptions -mfsgsbase -mfxsr -mno-avx>)
 target_link_options(android-run PRIVATE -static)
-target_link_libraries(android-run PRIVATE advapi32 cfgmgr32 crypt32 dwmapi gdi32 iphlpapi mfuuid ole32 runtimeobject shell32 synchronization uuid user32 ws2_32)
+target_link_libraries(android-run PRIVATE advapi32 cfgmgr32 comdlg32 crypt32 dwmapi gdi32 iphlpapi mfuuid ole32 runtimeobject shell32 synchronization uuid user32 ws2_32)
 
 # What a person opens; it starts android-run without a console.
 # (icon.ico comes from setup/make_icon.py.)

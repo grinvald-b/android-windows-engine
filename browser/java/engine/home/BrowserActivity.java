@@ -460,6 +460,34 @@ public final class BrowserActivity extends Activity {
         web.setDownloadListener((url, agent, disposition, type, length) -> download(web, url, agent, disposition, type));
         web.setFindListener((at, count, done) -> mFindCount.setText(count == 0 ? "0" : (at + 1) + "/" + count));
         web.setOnLongClickListener(v -> hold(web));
+        web.addJavascriptInterface(new Printer(tab), "enginePrinter");
+    }
+
+    /** window.print() of a page does nothing in a WebView, so the page gets this one. */
+    private static final String PRINTS = "if(window.enginePrinter)window.print=function(){enginePrinter.print()}";
+
+    private final class Printer {
+        private final Tab mOf;
+
+        Printer(Tab tab) {
+            mOf = tab;
+        }
+
+        @android.webkit.JavascriptInterface public void print() {
+            runOnUiThread(() -> {
+                if (mOf == mTab && hasWindowFocus()) BrowserActivity.this.print();
+            });
+        }
+    }
+
+    private android.print.PrintJob mPrints;
+
+    private void print() {
+        if (mTab.web == null) return;
+        if (mPrints != null && !mPrints.isCompleted() && !mPrints.isFailed() && !mPrints.isCancelled()) return;  // one at a time
+        String name = title(mTab).isEmpty() ? getString(R.string.new_tab) : title(mTab);
+        mPrints = getSystemService(android.print.PrintManager.class).print(name, mTab.web.createPrintDocumentAdapter(name),
+                new android.print.PrintAttributes.Builder().setMinMargins(new android.print.PrintAttributes.Margins(400, 400, 400, 400)).build());
     }
 
     private final class Client extends WebViewClient {
@@ -484,7 +512,29 @@ public final class BrowserActivity extends Activity {
             if (mOf.url == null || !Visits.host(mOf.url).equals(Visits.host(url))) mOf.icon = null;
             mOf.url = url;
             mOf.progress = 5;
+            view.evaluateJavascript(PRINTS, null);
             if (mOf == mTab) bar();
+        }
+
+        /** A router, or a site that wants a name before it shows anything. */
+        @Override public void onReceivedHttpAuthRequest(WebView view, android.webkit.HttpAuthHandler handler, String host, String realm) {
+            if (mOf != mTab || isFinishing()) {
+                handler.cancel();
+                return;
+            }
+            android.widget.LinearLayout all = Ui.column(BrowserActivity.this);
+            Ui.pad(all, 22, 8, 22, 0);
+            android.widget.EditText name = new android.widget.EditText(BrowserActivity.this), secret = new android.widget.EditText(BrowserActivity.this);
+            name.setHint(R.string.user_name);
+            name.setSingleLine();
+            secret.setHint(R.string.password);
+            secret.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            all.addView(name);
+            all.addView(secret);
+            boolean safe = String.valueOf(view.getUrl()).startsWith("https:");
+            Ui.dialog(BrowserActivity.this).setMessage(getString(safe ? R.string.sign_in_to : R.string.sign_in_open, "\u2068" + host + "\u2069")).setView(all)
+                    .setPositiveButton(R.string.sign_in, (d, w) -> handler.proceed(name.getText().toString(), secret.getText().toString()))
+                    .setNegativeButton(android.R.string.cancel, (d, w) -> handler.cancel()).setOnCancelListener(d -> handler.cancel()).show();
         }
 
         @Override public void doUpdateVisitedHistory(WebView view, String url, boolean again) {
@@ -495,6 +545,7 @@ public final class BrowserActivity extends Activity {
 
         @Override public void onPageFinished(WebView view, String url) {
             mOf.progress = 100;
+            view.evaluateJavascript(PRINTS, null);
             if (mOf == mTab) bar();
         }
 
@@ -788,6 +839,7 @@ public final class BrowserActivity extends Activity {
             }
             item(menu, R.string.copy_link, () -> copy(url));
             item(menu, R.string.share, () -> share(url));
+            item(menu, R.string.print, this::print);
             item(menu, R.string.open_in_windows, () -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).putExtra("engine.windows", true)));
         }
         item(menu, R.string.clear_history, this::clear);

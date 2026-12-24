@@ -371,6 +371,7 @@ final class Activities {
         if (Who.open(intent, (code, data) -> Main.post(() -> giveResult(caller, who, request, code, data)))) {
             return ActivityManager.START_SUCCESS;
         }
+        if (Print.open(intent)) return ActivityManager.START_SUCCESS;
         Intent voices = Speech.open(intent);
         if (voices != null) {
             giveResult(caller, who, request, android.speech.tts.TextToSpeech.Engine.CHECK_VOICE_DATA_PASS, voices);

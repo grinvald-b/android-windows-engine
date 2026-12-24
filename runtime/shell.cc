@@ -19,6 +19,8 @@
 //   place                    reading then gives where this computer is (place.cc); EACCES: the person or Windows
 //                            does not allow it, EAGAIN: it is not known yet, ENODEV: Windows cannot say
 //   located                  whether Windows tells it to programs: "1" or "0"
+//   printer <title> <across>  the person chooses a printer; reading then gives its paper (print.cc).  ECANCELED: none
+//   page <file> <width> <height>  prints a picture, and "printed <good>" ends the document
 //   boxed                    whether this process is in a box (box.cc)
 //   allow <group> <language> <label>  in a box: the process outside asks the person whether the app may
 //                            use the camera and so on, and writes the answer down
@@ -500,6 +502,15 @@ class Shell : public File {
     if (request[0] == "who" || request[0] == "verify" || request[0] == "verified" || request[0] == "unverify") {
       if (Boxed()) AllowSetForegroundWindow(ASFW_ANY);
       result = Boxed() ? AskOutside(request, &answer_) : Verify(request, &answer_);
+    }
+    if (request[0] == "printer" || request[0] == "page" || request[0] == "printed") {
+      if (Boxed()) AllowSetForegroundWindow(ASFW_ANY);
+      if (Boxed()) {
+        Waits waits;
+        result = AskOutside(request, &answer_);
+      } else {
+        result = PrintAsks(g_app, request, &answer_);
+      }
     }
     if (request[0] == "battery") {
       SYSTEM_POWER_STATUS s = {};
@@ -1021,6 +1032,7 @@ int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer)
   }
   if (what == "dark") return WindowsIsDark();
   if (what == "who" || what == "verify" || what == "verified" || what == "unverify") return Verify(words, answer);
+  if (what == "printer" || what == "page" || what == "printed") return PrintAsks(g_app, words, answer);
   if (what == "place" && words.size() == 1) return WherePlace(answer);
   if (what == "located" && words.size() == 1) {
     *answer = PlaceIsOn() ? "1" : "0";

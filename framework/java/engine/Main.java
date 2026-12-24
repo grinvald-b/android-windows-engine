@@ -161,6 +161,7 @@ public final class Main {
         Services.add("android.hardware.biometrics.IAuthService", new Who());
         for (String asks : new String[] {"android.service.gatekeeper.IGateKeeperService", "android.app.trust.ITrustManager",
                 "com.android.internal.widget.ILockSettings", "android.view.IWindowManager"}) Services.add(asks, new Who.Lock());
+        Services.add("android.print.IPrintManager", new Print());
         Services.add("android.os.IHintManager", new Device.Hints());
         Services.add("android.location.ILocationManager", new Places());
         NativeServices.put("performance_hint", Services.of(android.os.IHintManager.class).asBinder());

@@ -322,6 +322,9 @@ public final class ChecksActivity extends Activity {
         if (only != null) check(only, "answers", () -> Answers.tell(this));  // (long, and for a person to compare)
         check(only, "who it is", () -> Person.check(this));
         check(only, "for the eye only", this::forTheEye);
+        check(only, "documents", () -> Paper.documents(this));
+        if (only != null) check(only, "printing", () -> Paper.print(this));  // (needs the printer of tests/print.ps1)
+        if (only != null) check(only, "what was printed", () -> Paper.show(this));
         check(only, "performance hints", this::performanceHints);
         check(only, "where it is", this::whereItIs);
         check(only, "what a phone says", this::whatAPhoneSays);

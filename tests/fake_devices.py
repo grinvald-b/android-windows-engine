@@ -4,6 +4,7 @@
 ports 8131 to 8134, and one at port 80 that is found by mDNS.  Prints what they hear.
 At port 8135 is a page for engine.browser that wants to know where it is, and adds it to its address, and the
 site of a bank that there is not, with a name and a picture for the home screen."""
+import base64
 import json
 import socket
 import struct
@@ -39,6 +40,12 @@ class Fake(BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
         print(self.headers["Host"], self.path, body, flush=True)
         path, query = urlsplit(self.path).path, parse_qs(urlsplit(self.path).query)
+        if path == "/router" and self.headers.get("Authorization") != "Basic " + base64.b64encode(b"admin:1234").decode():
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Basic realm="router"')
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         self.answer(self.server.kind(self.server.state, path, query, body))
 
 
@@ -95,6 +102,11 @@ def place(s, path, query, body):
     if path == "/bank":
         return """<!DOCTYPE html><meta name="viewport" content="width=device-width"><title>כניסה לחשבון | בנק לדוגמה בע"מ</title>
 <meta property="og:site_name" content="בנק לדוגמה"><link rel="apple-touch-icon" href="/bank.png"><h1 dir="rtl">בנק לדוגמה</h1>"""
+    if path == "/router":  # only for who knows the name and the password
+        return "<!DOCTYPE html><title>Router</title><h1>the router is open</h1>"
+    if path == "/print":  # as an account statement opens
+        return """<!DOCTYPE html><meta charset="utf-8"><title>דף חשבון</title><body dir="rtl" onload="setTimeout(() => print(), 1500)">
+<h1>דף חשבון לדוגמה</h1><table border="1" width="100%">""" + "".join(f"<tr><td>{n}.12.2026<td>תנועה {n}<td>{n * 100}.00 ש\"ח" for n in range(1, 21)) + "</table>"
     if path == "/bank.png":
         return picture(180)
     return """<!DOCTYPE html><title>Where</title><script>

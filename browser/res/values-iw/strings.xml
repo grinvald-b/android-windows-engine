@@ -25,6 +25,12 @@
   <string name="open_in_windows">פתיחה בדפדפן של Windows</string>
   <string name="open_new_tab">פתיחה בכרטיסייה חדשה</string>
   <string name="save_picture">שמירת התמונה</string>
+  <string name="print">הדפסה…</string>
+  <string name="user_name">שם משתמש</string>
+  <string name="password">סיסמה</string>
+  <string name="sign_in">כניסה</string>
+  <string name="sign_in_to">%s מבקש שם וסיסמה.</string>
+  <string name="sign_in_open">%s מבקש שם וסיסמה. החיבור לא מוצפן, ואחרים ברשת יכולים לקרוא אותם.</string>
   <string name="clear_history">ניקוי ההיסטוריה ונתוני האתרים</string>
   <string name="clear_history_ask">רשימת הדפים שביקרת בהם תימחק, ותהיה יציאה מהחשבון בכל האתרים.</string>
   <string name="download_ask">לשמור את הקובץ “%1$s” בתיקיית ההורדות?</string>
