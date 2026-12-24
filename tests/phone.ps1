@@ -164,12 +164,15 @@ try {
   $a = Open-Bank 'a bank refused'; Start-Sleep -Seconds 4
   $end = Close-Bank $a; Check 'who says no to Windows is not in' ($end -match '^PASS a bank refused') $end
   if ($site) { [void][W]::PostMessage($site, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); [void](Wait-For 15 { -not (Find-Title 'הזדהות לדוגמה|דפדפן') }) }
-  $a = Open-Bank 'a bank without anybody'
+  $a = Open-Bank 'a bank without anybody'; $opened = [Diagnostics.Stopwatch]::StartNew()
   $site = Wait-For 40 { Find-Title 'הזדהות לדוגמה' }
   if ($site) { Start-Sleep -Seconds 1; [void][W]::PostMessage($site, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
-  Start-Sleep -Seconds 21; Save-Screen 'k3'
-  Check 'the bank stays when the browser is closed' ($site -and (Find-Title 'Checks'))
-  $end = Close-Bank $a; Check 'and nobody is in' ($end -match '^PASS a bank without anybody') $end
+  $closed = $site -and (Wait-For 15 { -not (Find-Title 'הזדהות לדוגמה|דפדפן') })
+  Check 'the bank stays when the browser is closed' ($closed -and (Find-Title 'Checks')) "the site $(if ($site) { 'opened' } else { 'did not open' })"
+  Start-Sleep -Seconds ([Math]::Max(1, 53 - $opened.Elapsed.TotalSeconds)); Save-Screen 'k3'  # (so long the bank waits)
+  $end = Close-Bank $a; Check 'and nobody is in' ($closed -and $end -match '^PASS a bank without anybody') $end
+  $a = Open-Bank 'a bank again'; Start-Sleep -Seconds 4
+  $end = Close-Bank $a; Check 'nor after opening it again' ($end -match '^FAIL a bank again: .*forgot who it is') $end
 } catch {
   $_; $script:failed++
 } finally {

@@ -89,10 +89,13 @@ final class Bank {
         return said;
     }
 
-    /** The person closes the browser, and nobody comes back. */
+    /** The person leaves the bank, and then closes the browser: nobody comes back.  (It may take 40 seconds to open.) */
     static String nobody(Activity a) throws Exception {
-        Uri back = site(a, "nobody", 20);
+        SharedPreferences kept = a.getSharedPreferences("bank", 0);
+        kept.edit().remove("pass").commit();
+        Uri back = site(a, "nobody", 50);
         must(back == null, "nobody said yes, and the app heard " + back);
+        must(!kept.contains("pass"), "somebody is in");
         return "nobody came in";
     }
 
