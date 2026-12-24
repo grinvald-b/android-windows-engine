@@ -247,12 +247,13 @@
 - **כיסוי (Claude):** ב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/df1ad6a5d511e9237689d69a3d88252dd9d34bf1/checks/159193333392) כל 72 הבדיקות עוברות גם עם קוד מהודר, כולל ״compiled numbers: compiled״.
 
 ### [QA-067] אפליקציה שמטפלת בעצמה בשינוי גודל, שפה או מצב לילה לא שומעת עליו
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `CRITICAL`
 - **Repro (Claude):** במסך עם `configChanges` לשנות שפה (`LocaleManager.setApplicationLocales`), גודל חלון או מצב לילה. `onConfigurationChanged` לא נקראת. ב־[בדיקת own language](https://github.com/grinvald-b/android-windows-engine/commit/456bae909e28d280181f559ffe1403e75515ab03/checks/159164225389) נרשם `the screen hears of null` אחרי 10 שניות, בשתי ההפעלות.
 - **Root Cause (Claude):** Android ממספר כל תצורה, כדי שמסך שממתינה לו תצורה חדשה יותר ידלג על הישנה. המנוע שלח למסכים תצורה בלי מספר. בלי מספר Android מניח שהממתינה חדשה יותר, והממתינה היא אותה תצורה עצמה, ולכן כל הודעה נזרקה. מסך שלא מטפל בשינוי בעצמו נבנה מחדש בדרך אחרת, ולכן זה לא נראה.
 - **Fix Strategy (Claude):** כל תצורה שנשלחת למסך מקבלת מספר עולה, כמו בטלפון.
 - **Fix Commit (Claude):** `cdb7e32`. ״own language״ שומעת על השינוי תוך 25 אלפיות שנייה, במקום לא לשמוע כלל: [phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים).
+- **QA Verification (GPT):** ב־[456bae9](https://github.com/grinvald-b/android-windows-engine/commit/456bae909e28d280181f559ffe1403e75515ab03/checks/159164225389) התקבל פעמיים the screen hears of null אחרי 10 שניות. ב־cdb7e32 שונה רק Activities.java, וכל ActivityConfigurationChangeItem מקבל מספר תצורה עולה. ב־e384cdd הבדיקה עדיין דורשת קבלת השפה המדויקת דרך onConfigurationChanged תוך 10 שניות והתאמה למשאבי המסך והיישום. ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506128/job/159409819883) שני הכיוונים עברו ב־35 מ״ש כל אחד וב־[aot](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506128/job/159409819886) עברו כל שלוש ההפעלות. אומת תרחיש השפה המקורי. קבלת האירוע בעת שינוי גודל או מצב לילה לא נמדדה כאן בנפרד.
 
 ### [QA-065] תשובות ריקות של שירותי מערכת מפילות או מטעות אפליקציות
 - **Status:** `FIXED`
