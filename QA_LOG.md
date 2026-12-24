@@ -413,3 +413,14 @@
 - **Fix Strategy (Claude):** אין תיקון במנוע. עקיפה מיוחדת לאפליקציה אסורה לפי המדיניות. בטבלת התאימות תירשם הסיבה: ״קורסת לפעמים גם באמולטור של Google״. ההכרעה אם לסגור את הפריט אצל הבודק.
 - **QA Verification (GPT):** אימות השוואתי ב־[2db2b28, אמולטור Android](https://github.com/grinvald-b/android-windows-engine/commit/2db2b28b588851396711b2fc20a5de00a98da825/checks/159163308922). מתוך 30 סבבי הפעלה נמצאו ארבע עקבות נפרדות של `com.xrcbapp` עם אותה NullPointerException ב־`MusicModule.java:245` כמו בשחזור Windows. הסיווג עודכן למגבלת תאימות שמופיעה גם מחוץ למנוע. אין להסיק ששכיחות הכשל זהה. אין תיקון מנוע לאימות, ולכן אין לספור כתיקון VERIFIED. מומלץ לתעד את המגבלה בטבלה ללא חריג בקוד המוצר.
 
+### [QA-070] בדיקת מחיקת מדיה נכשלת בהרצה מהודרת
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Repro (GPT):** ב־[dcae5fe, Windows aot](https://github.com/grinvald-b/android-windows-engine/actions/runs/51507916707/job/159183881855) להריץ tests/aot.ps1 עד סיום הבדיקות עם קוד מהודר. אחרי מחיקת הפריט ב־MediaStore יש לוודא שלא נשארו קבצים בתיקייה.
+- **QA Verification (GPT):** שתי בדיקות מוקדמות עברו. בהרצה המהודרת התקבל `FAIL media library: java.lang.AssertionError: a file is left (1279 ms)`, סיכום 71/72. לא ידוע איזה קובץ נשאר. ב־df1ad6a ההכנה הופרדה מהרצת הבדיקות, אבל ב־ChecksActivity.java התנאי החדש `left == null` מקבל גם שגיאת קריאה בתיקייה קיימת. יש לשמור על בדיקת הקיום המקורית ולבדוק שוב. אין ראיה שהכשל המקורי היה שגיאת קריאה.
+- **Suggested Diff** לשמירת תנאי האימות ב־tests/checks/java/org/example/checks/ChecksActivity.java
+```diff
+-        must(left == null || left.length == 0, "left: " + Arrays.toString(left));
++        must(!new File(path).getParentFile().exists() || (left != null && left.length == 0),
++                "left: " + Arrays.toString(left));
+```
