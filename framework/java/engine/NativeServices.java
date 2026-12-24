@@ -218,76 +218,11 @@ final class NativeServices extends android.os.IServiceManager.Stub {
     private static final class Frames extends Binder {
         private static final String NAME = "android.gui.IDisplayEventConnection";
         private static final long FRAME = 1_000_000_000 / 60;
-        private static final int SIZE = 224, VSYNC = 'v' << 24 | 's' << 16 | 'y' << 8 | 'n';
-        private static android.os.Handler sClock;
-        private static int sCount;
 
-        private final java.io.FileDescriptor mRead = new java.io.FileDescriptor(), mWrite = new java.io.FileDescriptor();
-        private final Runnable mTell = new Tell(this);
-        private long mNext;       // the picture that somebody waits for, or 0
-        private int mEach;        // 1: all of them, 2: every second one, 0: only what is asked for
-
-        /** What waits in the clock does not keep a connection that nobody has any more, or it would tick for ever. */
-        private static final class Tell implements Runnable {
-            private final java.lang.ref.WeakReference<Frames> mTo;
-
-            Tell(Frames to) {
-                mTo = new java.lang.ref.WeakReference<>(to);
-            }
-
-            @Override public void run() {
-                Frames to = mTo.get();
-                if (to != null) to.tell();
-            }
-        }
+        private final Ticks mTicks = new Ticks();
 
         Frames() {
             attachInterface(null, NAME);
-            try {
-                android.system.Os.socketpair(android.system.OsConstants.AF_UNIX, android.system.OsConstants.SOCK_SEQPACKET, 0, mRead, mWrite);
-                android.system.Os.fcntlInt(mRead, android.system.OsConstants.F_SETFL, android.system.OsConstants.O_NONBLOCK);
-                android.system.Os.fcntlInt(mWrite, android.system.OsConstants.F_SETFL, android.system.OsConstants.O_NONBLOCK);
-            } catch (Exception e) {
-                System.err.println("engine: " + e);
-            }
-        }
-
-        private static synchronized android.os.Handler clock() {
-            if (sClock == null) {
-                android.os.HandlerThread thread = new android.os.HandlerThread("frames", android.os.Process.THREAD_PRIORITY_DISPLAY);
-                thread.start();
-                sClock = new android.os.Handler(thread.getLooper());
-            }
-            return sClock;
-        }
-
-        private synchronized void ask(int frames) {
-            if (mNext != 0) return;
-            mNext = (System.nanoTime() / FRAME + frames) * FRAME;
-            clock().postAtTime(mTell, mNext / 1_000_000);
-        }
-
-        private synchronized void tell() {
-            long at = mNext;
-            mNext = 0;
-            int count;
-            synchronized (Frames.class) {
-                count = ++sCount;
-            }
-            java.nio.ByteBuffer event = java.nio.ByteBuffer.allocate(SIZE).order(java.nio.ByteOrder.nativeOrder());
-            event.putInt(0, VSYNC).putLong(16, at).putInt(24, count);
-            event.putLong(32, FRAME).putInt(44, 1).putLong(56, count).putLong(64, at + FRAME).putLong(72, at + 2 * FRAME);
-            try {
-                android.system.Os.write(mWrite, event);
-            } catch (Exception e) {
-                // Whoever has not read many of them wants the later ones all the same; this one is left out, as on a phone.
-                boolean full = e instanceof android.system.ErrnoException error && error.errno == android.system.OsConstants.EAGAIN;
-                if (!full) {
-                    System.err.println("engine: nobody hears of the frames any more: " + e);
-                    return;
-                }
-            }
-            if (mEach > 0) ask(mEach);
         }
 
         @Override protected boolean onTransact(int code, android.os.Parcel in, android.os.Parcel out, int flags) {
@@ -303,17 +238,14 @@ final class NativeServices extends android.os.IServiceManager.Stub {
             switch (code) {
                 case 1:  // stealReceiveChannel: a BitTube
                     out.writeInt(1);
-                    out.writeFileDescriptor(mRead);
-                    out.writeFileDescriptor(mWrite);
+                    out.writeFileDescriptor(mTicks.mRead);
+                    out.writeFileDescriptor(mTicks.mWrite);
                     break;
                 case 2:  // setVsyncRate
-                    synchronized (this) {
-                        mEach = Math.max(0, in.readInt());
-                    }
-                    if (mEach > 0) ask(1);
+                    mTicks.each(Math.max(0, in.readInt()));
                     break;
                 case 3:  // requestNextVsync
-                    ask(1);
+                    mTicks.ask(1);
                     break;
                 case 4:  // getLatestVsyncEventData
                     long now = System.nanoTime() / FRAME * FRAME;
@@ -321,7 +253,7 @@ final class NativeServices extends android.os.IServiceManager.Stub {
                     out.writeLong(FRAME);
                     out.writeInt(0);
                     out.writeInt(1);
-                    out.writeLong(sCount);
+                    out.writeLong(Ticks.sCount);
                     out.writeLong(now + FRAME);
                     out.writeLong(now + 2 * FRAME);
                     break;
@@ -333,11 +265,86 @@ final class NativeServices extends android.os.IServiceManager.Stub {
         }
 
         @Override protected void finalize() {
-            try {
-                android.system.Os.close(mRead);
-                android.system.Os.close(mWrite);
-            } catch (Exception e) {
-                // (they were not made)
+            mTicks.end();
+        }
+
+        /**
+         * What the clock does for one connection.  It does not know the connection, not even weakly: to look at
+         * something 60 times a second while the garbage collector marks what is in use is to use it, so on a slow
+         * computer a connection that nobody has any more would never go away.
+         */
+        private static final class Ticks implements Runnable {
+            private static final int SIZE = 224, VSYNC = 'v' << 24 | 's' << 16 | 'y' << 8 | 'n';
+            private static android.os.Handler sClock;
+            static volatile int sCount;
+
+            final java.io.FileDescriptor mRead = new java.io.FileDescriptor(), mWrite = new java.io.FileDescriptor();
+            private long mNext;       // the picture that somebody waits for, or 0
+            private int mEach;        // 1: all of them, 2: every second one, 0: only what is asked for
+            private boolean mEnded;
+
+            Ticks() {
+                try {
+                    android.system.Os.socketpair(android.system.OsConstants.AF_UNIX, android.system.OsConstants.SOCK_SEQPACKET, 0, mRead, mWrite);
+                    android.system.Os.fcntlInt(mRead, android.system.OsConstants.F_SETFL, android.system.OsConstants.O_NONBLOCK);
+                    android.system.Os.fcntlInt(mWrite, android.system.OsConstants.F_SETFL, android.system.OsConstants.O_NONBLOCK);
+                } catch (Exception e) {
+                    System.err.println("engine: " + e);
+                }
+            }
+
+            private static synchronized android.os.Handler clock() {
+                if (sClock == null) {
+                    android.os.HandlerThread thread = new android.os.HandlerThread("frames", android.os.Process.THREAD_PRIORITY_DISPLAY);
+                    thread.start();
+                    sClock = new android.os.Handler(thread.getLooper());
+                }
+                return sClock;
+            }
+
+            synchronized void each(int frames) {
+                mEach = frames;
+                if (frames > 0) ask(1);
+            }
+
+            synchronized void ask(int frames) {
+                if (mNext != 0 || mEnded) return;
+                mNext = (System.nanoTime() / FRAME + frames) * FRAME;
+                clock().postAtTime(this, mNext / 1_000_000);
+            }
+
+            /** (In the thread of the clock, which is the only one that counts.) */
+            @Override public synchronized void run() {
+                if (mEnded) return;
+                long at = mNext;
+                mNext = 0;
+                int count = ++sCount;
+                java.nio.ByteBuffer event = java.nio.ByteBuffer.allocate(SIZE).order(java.nio.ByteOrder.nativeOrder());
+                event.putInt(0, VSYNC).putLong(16, at).putInt(24, count);
+                event.putLong(32, FRAME).putInt(44, 1).putLong(56, count).putLong(64, at + FRAME).putLong(72, at + 2 * FRAME);
+                try {
+                    android.system.Os.write(mWrite, event);
+                } catch (Exception e) {
+                    // Whoever has not read many of them wants the later ones all the same; this one is left out, as on a phone.
+                    boolean full = e instanceof android.system.ErrnoException error && error.errno == android.system.OsConstants.EAGAIN;
+                    if (!full) {
+                        System.err.println("engine: nobody hears of the frames any more: " + e);
+                        return;
+                    }
+                }
+                if (mEach > 0) ask(mEach);
+            }
+
+            /** (Not while a frame is told: the number of the file could be that of another one by then.) */
+            synchronized void end() {
+                mEnded = true;
+                clock().removeCallbacks(this);
+                try {
+                    android.system.Os.close(mRead);
+                    android.system.Os.close(mWrite);
+                } catch (Exception e) {
+                    System.err.println("engine: the end of a connection to the frames: " + e);
+                }
             }
         }
     }
