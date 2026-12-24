@@ -182,7 +182,8 @@ JNI(jdouble, work)(JNIEnv*, jclass, jint rounds) {
   return sum;
 }
 
-// What /proc/cpuinfo says of each processor, and whether that is what the system tells the program when it starts.
+// How many processors /proc/cpuinfo tells of, and whether it has every ability that the system tells the program of
+// when it starts.  (The translator writes the file itself, and more into it than it tells the program: evtstrm, fphp...)
 JNI(jstring, processors)(JNIEnv* env, jclass) {
   std::ifstream file("/proc/cpuinfo");
   int count = 0;
@@ -194,7 +195,7 @@ JNI(jstring, processors)(JNIEnv* env, jclass) {
     static const char* const kNames[] = {"fp", "asimd", "evtstrm", "aes", "pmull", "sha1", "sha2", "crc32", "atomics"};
     for (int i = 0; i < 9; i++) {
       const bool has = getauxval(AT_HWCAP) >> i & 1, said = (line + " ").find(std::string(" ") + kNames[i] + " ") != std::string::npos;
-      if (has != said) wrong += std::string(", not so: ") + kNames[i];
+      if (has && !said) wrong += std::string(", not so: ") + kNames[i];
     }
 #endif
   }

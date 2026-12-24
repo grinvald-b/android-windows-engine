@@ -1378,7 +1378,7 @@ int64_t OpenPath(int dir, const std::string& name, int flags, int, FileRef* out)
   if (f == nullptr) {
     std::string text;
     std::vector<DirEntry> entries;
-    if (Computed(path)) {
+    if (path.compare(0, 6, "/proc/") == 0 || path.compare(0, 5, "/sys/") == 0) {
       if (SystemText(path, &text)) {
         f = std::make_shared<MemoryFile>(text, kReg | 0444);
       } else if (ListOwn(path, &entries)) {
@@ -1479,7 +1479,7 @@ static int64_t StatResolved(int dir, const std::string& name, const std::string&
   if (path == "/proc/self" || path == "/proc/self/fd" || path == "/proc/self/task") {
     return StatSpecial(kDirMode | 0555, out);
   }
-  if (Computed(path)) {
+  if (path.compare(0, 6, "/proc/") == 0 || path.compare(0, 5, "/sys/") == 0) {
     std::vector<DirEntry> entries;
     if (ListOwn(path, &entries)) return StatSpecial(kDirMode | 0555, out);
     return SystemText(path, &text) ? StatSpecial(kReg | 0444, out) : -kENOENT;
