@@ -198,6 +198,23 @@ final class Broadcasts {
                 (sender.flags & PendingIntent.FLAG_IMMUTABLE) != 0, sender.kind);
     }
 
+    private synchronized Sender sender(IIntentSender side) {
+        return side == null ? null : mSenders.get(side.asBinder());
+    }
+
+    /** (Android's words: it is false only if an intent names both an app and a class of it.) */
+    boolean isIntentSenderTargetedToPackage(IIntentSender side) {
+        Sender sender = sender(side);
+        if (sender == null || sender.intents == null) return false;
+        for (Intent intent : sender.intents) if (intent.getPackage() != null && intent.getComponent() != null) return false;
+        return true;
+    }
+
+    boolean isIntentSenderAnActivity(IIntentSender side) {
+        Sender sender = sender(side);
+        return sender != null && sender.kind == ActivityManager.INTENT_SENDER_ACTIVITY;
+    }
+
     /** What a PendingIntent of kind activity opens. */
     synchronized Intent intent(IIntentSender side) {
         Sender sender = mSenders.get(side.asBinder());
