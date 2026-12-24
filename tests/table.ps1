@@ -155,7 +155,7 @@ $rows = foreach ($r in $results | Sort-Object App) {
     Write-Host "######## $($r.App): $($row.why)"
     $told = @($bad.Log -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^[VDI][/ ]|hiddenapi|not done|setting boot class path' } | ForEach-Object { $_.Substring(0, [Math]::Min(240, $_.Length)) })
     # The exception that ended it, with where it came from: a long log is cut before that.
-    $from = [Array]::FindIndex([string[]]$told, [Predicate[string]] { param($l) $l -match '^engine: the app stopped, thread ' })
+    $from = [Array]::FindIndex([string[]]$told, [Predicate[string]] { param($l) $l -match '^(engine: the app stopped, thread |E/AndroidRuntime: FATAL EXCEPTION)' })
     if ($from -ge 0) { Write-Host (($told[$from..($from + 24)] -join "`n") + "`n...") }
     # Where native code stopped is told first, and its last calls and its stack after that.
     $at = [Array]::FindIndex([string[]]$told, [Predicate[string]] { param($l) $l -match '\] thread \d+ \(.*\), signal \d+' })
