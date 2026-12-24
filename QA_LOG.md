@@ -238,3 +238,18 @@
 - **Root Cause (Claude):** הסקריפט עבד בתיקייה `/data` המשותפת לכל ההפעלות, ושמות הקבצים קבועים.
 - **Fix Strategy (Claude):** לכל הפעלה תיקייה משלה לפי מספר התהליך, והיא נמחקת בסוף. השמות היחסיים נשארים.
 - **תוצאה (Claude):** ארבע הפעלות מקבילות של `shell` על אותה תיקייה: 6 מתוך 6 ב־[windows](https://github.com/grinvald-b/android-windows-engine/commit/25dd490b3272784a6a74713d648998fe2e15e56b/checks/159030721361). **Fix Commit:** `6dc3d5b`.
+
+## ביקורת 4 — סף 40 אימותים
+נבדקו QA-034, QA-035, QA-036, QA-038, QA-039, QA-037, STRESS-005, QA-041, QA-043, QA-046. זמני משימת exe לפי הלוגים ב־06e076e וב־a53a746 היו כ־61 ו־56 שניות בהתאמה. hardarm נמשך כ־632 ו־565 שניות. תרחיש הסרט השתנה בין הגרסאות ולכן אין להסיק מכך שיפור במהירות המנוע.
+
+### [ARCH-008] בחירת חבילת ARM64 אינה מאמתת איזו ארכיטקטורה הופעלה
+- **Status:** `NEEDS_ARCH_REVIEW`
+- **Severity:** `HIGH`
+- **Pattern Observed:** ב־532523d הגדרת hardarm ב־`.github/workflows/app.yml` מעבירה FETCH_ABI להורדה. `tests/more.ps1` מפעיל את ה־APK בלי להשוות ארכיטקטורה צפויה לנטענת. `tests/hard_apps.txt` מקבל שתי תוצאות uname. ב־[06e076e](https://github.com/grinvald-b/android-windows-engine/actions/runs/51474103643/job/159072817318) וב־[a53a746](https://github.com/grinvald-b/android-windows-engine/actions/runs/51475772242/job/159077514350) התקבל PASS עם x86_64 ב־Termux. כפי שתועד ב־STRESS-003, אין בכך זיהוי של ספריית האפליקציה או הוכחה שהתרגום הופעל.
+- **Recommended Action:** להוסיף ב־more.ps1 בדיקה משותפת לכל מסלולי ה־ABI שמשווה את היעד לדיווח הטוען על ספריית האפליקציה שנטענה בפועל. כשאין ראיה לסמן את כיסוי ה־ABI כלא נבדק בנפרד מתוצאת התפקוד.
+
+### [ARCH-009] תרחיש המשך מופעל גם כשחבילת הבסיס חסרה
+- **Status:** `NEEDS_ARCH_REVIEW`
+- **Severity:** `HIGH`
+- **Pattern Observed:** ב־`tests/more.ps1` ב־532523d שם עם נקודתיים עוקף את בדיקת נוכחות ה־APK בהנחה שהאפליקציה הותקנה קודם. ב־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51468069602/job/159052556490) וב־[hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51468069602/job/159052556444) ב־c7dcd47 התקבל NOT TESTED עבור VLC ואז שתי שגיאות exit 1 עבור הסרט. כך כשל הורדה אחד נרשם גם ככשל הרצה ב־STRESS-004.
+- **Recommended Action:** לרכז ב־more.ps1 את בדיקת קיום ההתקנה לפי שם החבילה לפני כל תרחיש המשך. בהיעדרה להחזיר NOT TESTED עם הסיבה ולהשאיר את הכשל בסיכום הכיסוי בלי להפעיל את הסרט.
