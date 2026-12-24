@@ -216,6 +216,7 @@ bool ReadString(uint64_t address, std::string* out);
 
 // ---------------------------------------------------------------- system.cc
 // What a file of /proc or /sys about the processor and the memory says; what is in such a folder.
+bool Computed(const std::string& path);  // there is no file for it on the disk: SystemText and ListOwn have it, or nobody
 bool HardwareText(const std::string& path, std::string* out);
 bool HardwareFolder(const std::string& path, std::vector<std::string>* folders, std::vector<std::string>* files);
 

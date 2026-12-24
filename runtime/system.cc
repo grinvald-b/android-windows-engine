@@ -257,7 +257,24 @@ std::string MemorySizes(bool together) {
 
 }  // namespace
 
+// What programs for ARM64 read instead of /proc/cpuinfo: the translator opens this file for them.  The abilities are
+// those that it tells them in AT_HWCAP (tests/arm compares the two), and as many processors as there are.
+constexpr char kArmCpuInfo[] = "/system/etc/cpuinfo.arm64.txt";
+
+bool Computed(const std::string& path) {
+  return path.compare(0, 6, "/proc/") == 0 || path.compare(0, 5, "/sys/") == 0 || path == kArmCpuInfo;
+}
+
 bool HardwareText(const std::string& path, std::string* out) {
+  if (path == kArmCpuInfo) {
+    out->clear();
+    for (int i = 0; i < AskWindows().count; i++) {
+      *out += "processor\t: " + std::to_string(i) +
+              "\nBogoMIPS\t: 48.00\nFeatures\t: fp asimd aes pmull sha1 sha2 crc32 atomics\nCPU implementer\t: 0x41\n"
+              "CPU architecture: 8\nCPU variant\t: 0x6\nCPU part\t: 0x802\nCPU revision\t: 13\n\n";
+    }
+    return true;
+  }
   if (path == "/proc/cpuinfo") {
     *out = CpuInfo();
     return true;

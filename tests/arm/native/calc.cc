@@ -16,10 +16,12 @@ constexpr char kKind[] = "x86-64 code, ";
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/auxv.h>
 #include <sys/utsname.h>
 #include <unistd.h>
 
 #include <atomic>
+#include <fstream>
 #include <string>
 
 #include "base.h"
@@ -178,4 +180,23 @@ JNI(jdouble, work)(JNIEnv*, jclass, jint rounds) {
     sum += table[(x >> 10) & 1023] * 1e-6;
   }
   return sum;
+}
+
+// What /proc/cpuinfo says of each processor, and whether that is what the system tells the program when it starts.
+JNI(jstring, processors)(JNIEnv* env, jclass) {
+  std::ifstream file("/proc/cpuinfo");
+  int count = 0;
+  std::string wrong;
+  for (std::string line; std::getline(file, line);) {
+    if (line.compare(0, 9, "processor") == 0) count++;
+#ifdef __aarch64__
+    if (line.compare(0, 8, "Features") != 0 || count != 1) continue;
+    static const char* const kNames[] = {"fp", "asimd", "evtstrm", "aes", "pmull", "sha1", "sha2", "crc32", "atomics"};
+    for (int i = 0; i < 9; i++) {
+      const bool has = getauxval(AT_HWCAP) >> i & 1, said = (line + " ").find(std::string(" ") + kNames[i] + " ") != std::string::npos;
+      if (has != said) wrong += std::string(", not so: ") + kNames[i];
+    }
+#endif
+  }
+  return env->NewStringUTF((std::to_string(count) + " processors" + wrong).c_str());
 }

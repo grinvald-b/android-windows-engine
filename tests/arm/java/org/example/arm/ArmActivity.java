@@ -33,6 +33,7 @@ public class ArmActivity extends Activity {
     static native String file(String path);
     static native double work(int rounds);
     static native long registered(long a, long b);
+    static native String processors();
 
     static int square(int x) {
         return x * x;
@@ -61,6 +62,7 @@ public class ArmActivity extends Activity {
         boolean arm = getApplicationInfo().nativeLibraryDir.endsWith("arm64");
         check("machine", arm ? "ARM64 code, aarch64" : "x86-64 code, x86_64", ArmActivity::machine);
         check("os.arch", arm ? "aarch64" : "x86_64", () -> System.getProperty("os.arch"));
+        check("processors", Runtime.getRuntime().availableProcessors() + " processors", ArmActivity::processors);
         check("primes below 1000000", 78498L, () -> primes(1_000_000));
         check("C++ exception", 77, () -> caught(77));
         check("many arguments", 1 + 4.0 + 9 + 16 + 25 + 36 + 7 + 64 + 81 + 100 + 121 + 144 + 169 + 196 + 225 + 256 + 289 + 324 + 361,
