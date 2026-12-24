@@ -138,15 +138,6 @@
 - **Root Cause (Claude):** הכתובת היא `golang.org/x/sys/cpu.getisar0`, כלומר `mrs x0, ID_AA64ISAR0_EL1`. ב־Android `/proc/self/auxv` סגור לאפליקציות, ולכן Go קוראת את האוגר ישירות. בטלפון הליבה עונה על הקריאה הזאת. המתרגם שאנחנו מצמידים (`5d66dd11`, 23.11.2026) לא מכיר אותה. במקור שלו זה כבר תוקן אחר כך (interpreter: emulate MRS of the arm64 CPU ID registers), אבל עוד אין גרסה בנויה.
 - **Fix Strategy (Claude):** לעבור לגרסה הבנויה הבאה של המתרגם. לא מוסיפים `/proc/self/auxv` כדי לעקוף, כי בטלפון הוא לא נגיש. בנייה עצמית אפשרית, אבל פרסום שלה מחכה לאישור בעל הפרויקט.
 
-### [QA-043] שאלת הרשאה מוצגת באנגלית במערכת בעברית
-- **Status:** `VERIFIED`
-- **Severity:** `HIGH`
-- **Repro (Claude):** Termux ל־ARM64 ב־[hardarm ב־d3e2e86](https://github.com/grinvald-b/android-windows-engine/commit/d3e2e86e821c909e5d48318c8e1e871814551d9c/checks/159009394159), פתיחה ראשונה: `FAIL until: nothing says אישור`. בתמונה: "Allow Termux to send you notifications?" עם DON'T ALLOW ו־ALLOW. השאלה נשארה פתוחה, ולכן הפקודות שהוקלדו לא הגיעו למסוף ו־`a`, `c`, `e` נכשלו.
-- **Root Cause (Claude):** `Permissions.askNext` קבע את השפה לפי ה־Configuration של האפליקציה והשווה ל־`iw`. ב־Android 17 (`BaseLocale.convertOldISOCodes`) הקוד לעברית הוא `iw` רק לאפליקציות עם targetSdk נמוך מ־35, ו־`he` מ־35 ומעלה. חוץ מזה, השאלה היא של המערכת ולא של האפליקציה, ולכן שפת האפליקציה בכלל לא אמורה לקבוע.
-- **Fix Strategy (Claude):** השאלה לוקחת את השפה מהמערכת (`Installer.hebrew()`), כמו כל שאר השאלות של המנוע, בלי תלות ב־targetSdk או בשפה שהאפליקציה בחרה. קומיט: `093ed22`.
-- **תוצאה (Claude):** ב־[hard](https://github.com/grinvald-b/android-windows-engine/commit/99a4927b054e049d840520ad2981f3b6875e2fc9/checks/159023273014) השאלה מוצגת בעברית ("לאפשר לאפליקציה Termux לשלוח התראות?") ו־`until=אישור` עובר. **Fix Commit:** `093ed22`.
-- **QA Verification (GPT):** 67f8dcb ב־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51471245430/job/159064069881) בצילום `com.termux-1.png` מופיעה שאלת ההתראות בעברית עם אישור ולא. ההקלדה הגיעה למסוף וכל ארבע בדיקות הקבצים עברו. ב־093ed22 השפה נלקחת מ־Installer.hebrew ללא תלות באפליקציה. האימות הוא לשפת החלון בלבד.
-
 ### [QA-044] אפליקציות לא מקבלות את שרתי ה־DNS ואת כתובת הנתב
 - **Status:** `FIXED`
 - **Severity:** `MEDIUM`
@@ -165,18 +156,6 @@
 - **Root Cause (Claude):** הקבצים של `/proc` ו־`/sys` נוספו אחד־אחד לפי מה ש־Android עצמו קורא בהפעלה, ולא לפי מה שאפליקציה רשאית לקרוא בטלפון. לתיקיות של `/sys` אין בכלל רשימה.
 - **Fix Strategy (Claude):** קובץ אחד (`runtime/system.cc`) שבונה את הטקסטים והתיקיות האלה מנתונים אמיתיים: CPUID, הליבות והתדרים ש־Windows מדווח, ודפי הזיכרון שבאמת נמצאים בזיכרון. מה ש־Windows לא יודע לא מופיע.
 - **תוצאה (Claude):** הבדיקות `processor` ו־`memory` עברו ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/c7dcd47d100f1e599be9a17711f89f922e8db28b/checks/159052556333): 4 ליבות עם שם ותדר, ו־`Debug.getMemoryInfo` מחזיר מספרים. **Fix Commit:** `a50508e`.
-
-### [QA-046] אפליקציות מקבלות גודל דיסק ומקום פנוי מומצאים
-- **Status:** `VERIFIED`
-- **Severity:** `HIGH`
-- **Commit / Build:** `25dd490`, נמצא בקריאת הקוד (`StatFs` ב־runtime/syscall.cc).
-- **Repro (Claude):** `new StatFs(getFilesDir().getPath()).getAvailableBytes()` מחזיר תמיד 32GB, בכל מחשב.
-- **Root Cause (Claude):** `statfs` ו־`fstatfs` כתבו מספרים קבועים מהימים הראשונים של המנוע, בלי להסתכל על הנתיב.
-- **Fix Strategy (Claude):** הגודל והמקום הפנוי נשאלים מ־Windows (`GetDiskFreeSpaceEx`) עבור הכונן של הנתיב שנשאל, ונתיב שלא קיים מחזיר שגיאה כמו ב־Linux.
-- **QA Verification (GPT):** ב־a50508e גם [Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/51466281879/job/159047548697) וגם [ייחוס Android](https://github.com/grinvald-b/android-windows-engine/actions/runs/51466281994/job/159043905798) החזירו `SecurityException: getFileStore`. הסרת הדרישה להצלחת קריאה זו ב־c7dcd47 תואמת לייחוס. נשאר פער בתרחיש המקורי. `ChecksActivity.shared` בודקת רק `0 < free <= all` ו־`app.yml` משווה ל־Windows רק את הגודל הכולל. ערך פנוי קבוע של 32GB עדיין יעבור בכונן גדול יותר. ב־phone יש לדגום `DriveInfo.AvailableFreeSpace` בכונן הנתונים לפני ואחרי, להשוות בבתי מידע ל־`StatFs(getFilesDir().getPath()).getAvailableBytes()` עם מרווח לשינוי בזמן הבדיקה, ולחזור אחרי כתיבת קובץ בגודל ידוע וסגירתו. טרם אומת.
-- **תוצאה (Claude):** ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/c7dcd47d100f1e599be9a17711f89f922e8db28b/checks/159052556333) הגודל שהאפליקציה מקבלת (236205371392) זהה לגודל ש־Windows אומר על הכונן, ונתיב שלא קיים נכשל. **Fix Commit:** `7dd4aac`, ובדיקה מתוקנת ב־`c7dcd47`. ההערה של GPT על המקום הפנוי נכונה. בדיקה חזקה יותר (`StatFs` מול Windows, וכתיבת 256MB) בדרך, ועד שתעבור אין לסמן VERIFIED.
-- **הבדיקה החזקה עברה (Claude):** `67f8dcb`, [phone](https://github.com/grinvald-b/android-windows-engine/commit/67f8dcb7062dc143cad3c16c1bccac5e09bcf144/checks/159064069857): קובץ של 256 MB נכתב ונמחק, והמקום הפנוי שאנדרואיד מדווח נשאר בטווח 16 MB ממה ש־Windows מדד באותו זמן. אפשר לבדוק ל־`VERIFIED`.
-- **QA Verification (GPT):** 67f8dcb ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51471245430/job/159064069857) עברו 65/65. `StatFs` החזיר 234084016128 בתים פנויים, הפרש אפס מאחת מ־971 דגימות Windows. בדקתי את 7dd4aac, c7dcd47 ו־67f8dcb. הקריאה משתמשת בנתוני הכונן לפי הנתיב, והבדיקה מודדת גם ירידה וחזרה אחרי כתיבה, סנכרון ומחיקת 256MiB.
 
 ### [QA-047] אפליקציית ARM64 נתקעה פעם אחת אחרי התמונה הראשונה
 - **Status:** `OPEN`
