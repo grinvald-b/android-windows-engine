@@ -37,7 +37,7 @@ try {
   Check 'closing takes the window away' (Wait-For { -not [W]::IsWindowVisible($w) } 3)
   Start-Sleep -Seconds 6
   Check 'and the music goes on' (-not $process.HasExited)
-  Check 'and its notification stays' ([W]::Tray($w, 1)) ([W]::Tray($w, 1))
+  Check 'and its notification stays' ([bool][W]::Tray($w, 1)) ([W]::Tray($w, 1))
   # (What Windows sends to the window when a person presses the picture next to the clock: NIN_SELECT.)
   [void][W]::PostMessage($w, 0x8003, [IntPtr]::Zero, [IntPtr]0x10400)
   Check 'pressing it brings the window back' (Wait-For { [W]::IsWindowVisible($w) } 5)
