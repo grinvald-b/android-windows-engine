@@ -124,8 +124,7 @@ try {
     $n / 400
   }
   $app = Start-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=a%20secret%20screen;end', 'org.example.checks'; $mine += $app.Id
-  $a = Wait-For 30 { Get-Window $app.Id }
-  if (-not $a) { $a = Wait-For 5 { Get-Others | ForEach-Object { Get-Window $_.Id } | Select-Object -First 1 } }
+  $a = Wait-For 30 { @($app) + (Get-Others) | ForEach-Object { Get-Window $_.Id } | Select-Object -First 1 }  # (an app is two processes: box.cc)
   [void][W]::SetForegroundWindow($a)
   $dark = Wait-For 15 { $d = Get-Dark $a; if ($d -gt 0.98) { $d } }; Save-Screen 'h8'
   Check 'a secret screen is black in pictures' ($null -ne $dark) "now $(Get-Dark $a)"

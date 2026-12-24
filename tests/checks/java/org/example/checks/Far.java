@@ -243,7 +243,7 @@ public class Far extends Service {
                     context.getMainExecutor(), links[i]), "not found");
             Object name = news.poll(60, TimeUnit.SECONDS);
             must(name != null, "not bound");
-            must(name.equals(Alone.class.getName() + ":number" + i), "the name: " + name);
+            must(name.equals(Alone.class.getName()), "the name: " + name);  // (without that of the instance)
             alone[i] = (IBinder) news.poll(20, TimeUnit.SECONDS);
             Parcel out = ask(alone[i], WHO, null);
             pids[i] = out.readInt();

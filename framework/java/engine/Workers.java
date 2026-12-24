@@ -45,6 +45,12 @@ final class Workers {
         ServiceInfo info;
         ComponentName name;  // with the name of the instance, if it has one
         String isolated;     // for an isolated service: its class and instance
+
+        /** What the app hears: its service, whichever instance this is (ActiveServices of Android). */
+        ComponentName told() {
+            return new ComponentName(info.packageName, info.name);
+        }
+
         Kin.House house;  // its process
         boolean stays;    // it wants to start again if its process ends
         boolean started, known;  // known: a notification tells the person of it
@@ -191,7 +197,7 @@ final class Workers {
         if (worker == null) return null;
         worker.started = true;
         start(worker, new Intent(intent));
-        return worker.name;
+        return worker.told();
     }
 
     synchronized int stopService(IApplicationThread caller, Intent intent, String type, int user)
@@ -230,7 +236,7 @@ final class Workers {
         bond.connections.add(new Link(connection, Kin.of(caller)));
         if (first || bond.wantsAgain) bind(worker, bond, !first);
         bond.wantsAgain = false;
-        if (bond.published && bond.service != null) connection.connected(worker.name, bond.service, null, false);
+        if (bond.published && bond.service != null) connection.connected(worker.told(), bond.service, null, false);
         return 1;
     }
 
@@ -242,7 +248,7 @@ final class Workers {
             bond.published = true;
             bond.service = service;
             Main.step("service " + worker.name.flattenToShortString() + (service == null ? " lets nobody bind it" : " is there for " + bond.connections.size()));
-            for (Link link : bond.connections) link.connection.connected(worker.name, service, null, false);
+            for (Link link : bond.connections) link.connection.connected(worker.told(), service, null, false);
         }
     }
 
@@ -300,7 +306,7 @@ final class Workers {
             if (all.size() >= most) break;
             if (!w.name.getPackageName().equals(mPackages.mApp.packageName)) continue;
             ActivityManager.RunningServiceInfo info = new ActivityManager.RunningServiceInfo();
-            info.service = w.name;
+            info.service = w.told();
             info.pid = w.house.pid();
             info.uid = w.house.user;
             info.process = w.house == Kin.FIRST ? mPackages.mApp.processName : w.house.name;

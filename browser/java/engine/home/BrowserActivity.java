@@ -532,9 +532,11 @@ public final class BrowserActivity extends Activity {
             all.addView(name);
             all.addView(secret);
             boolean safe = String.valueOf(view.getUrl()).startsWith("https:");
-            Ui.dialog(BrowserActivity.this).setMessage(getString(safe ? R.string.sign_in_to : R.string.sign_in_open, "\u2068" + host + "\u2069")).setView(all)
+            android.app.AlertDialog dialog = Ui.dialog(BrowserActivity.this).setMessage(getString(safe ? R.string.sign_in_to : R.string.sign_in_open, "\u2068" + host + "\u2069")).setView(all)
                     .setPositiveButton(R.string.sign_in, (d, w) -> handler.proceed(name.getText().toString(), secret.getText().toString()))
                     .setNegativeButton(android.R.string.cancel, (d, w) -> handler.cancel()).setOnCancelListener(d -> handler.cancel()).show();
+            name.requestFocus();  // (after a touch Android gives it to nobody: what is typed first would go nowhere)
+            secret.setOnEditorActionListener((v, action, key) -> dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick());
         }
 
         @Override public void doUpdateVisitedHistory(WebView view, String url, boolean again) {
