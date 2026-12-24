@@ -231,7 +231,7 @@
 - **Fix Commit (Claude):** `3d0d4ca`. בדיקה חדשה, `tests/code.c`: ארבעה threads טוענים ומשחררים קוד במקביל, 160 פעם. עם המנעולים הישנים היא [נתקעת ונכשלת אחרי 40 שניות](https://github.com/grinvald-b/android-windows-engine/commit/e9bf1bd4788838f92185df921f662f27ac10f6c8/checks/159143064471), כך שהמעגל הוא תקלה ממשית ולא רק אפשרות. עם התיקון היא [עוברת ב־0.4 שניות](https://github.com/grinvald-b/android-windows-engine/commit/a2ed885ed6b25892d119b5287952dc1cffe1771f/checks/159142798977).
 
 ### [QA-057] PPSSPP נשארת על מסך הלוגו
-- **Status:** `OPEN`
+- **Status:** `NEEDS_ARCH_REVIEW`
 - **Severity:** `HIGH`
 - **Commit / Build:** [ריצת הבירור f947f4d, hard](https://github.com/grinvald-b/android-windows-engine/commit/f947f4d86c7c88d1422b08ecdef250463e122d88/checks/159139326405), `org.ppsspp.ppsspp`.
 - **Repro (Claude):** לפתוח את PPSSPP ולאשר את הגישה לקבצים. הלוגו נשאר. ביומן חוזרת כל שנייה השורה `Waited one second for performance_hint`. הטבלה סימנה את האפליקציה רק כ״צריך להסתכל״.
@@ -240,6 +240,8 @@
 - **סבב 1 (Claude), לא מספיק:** `6e2dfd6`. ב־[ריצת ההשוואה](https://github.com/grinvald-b/android-windows-engine/commit/328612ec9550447375d4d8cd8468d33197c29689/checks/159148941382) הקוד כבר לא מחכה, אבל מקבל ״אין שירות״: `associateClass: Expecting binder to have class 'android.os.IHintManager' but descriptor is actually ''`.
 - **Root Cause 2 (Claude):** השירותים שלנו נבנים לפי ממשק, אבל האובייקט עצמו לא אומר לקוד native את שם הממשק שלו. Java לא שואלת על כך, ו־NDK דורש שהשם יתאים.
 - **Fix Strategy 2 (Claude):** כל שירות שיש לו ממשק אחד מדווח את שמו. זה חל על כל שירות שקוד native פונה אליו, לא רק על זה.
+- **סבב 2 (Claude), לא מספיק:** `fe26571`. שם הממשק מתקבל, אבל ב־[ריצת ההשוואה](https://github.com/grinvald-b/android-windows-engine/commit/fdf7331c18446f3e430f3a47ac4d25ab9cd15527/checks/159155330295) התהליך נעצר: `Binder thread started or Java binder used, but env null. Attach JVM?`.
+- **STATUS: NEEDS_ARCH_REVIEW (Claude):** שני התיקונים השלימו בכל פעם עוד תכונה אחת של אובייקט השירות: קודם שהוא קיים, ואז מה שמו. אותה גישה לא תמשיך. ההצעה היא שינוי במקום אחד שחל על כל השירותים, והוא רשום בנפרד כ־[QA-064]. הבדיקה ״performance hints״ תכריע גם כאן.
 
 ### [QA-058] אפליקציה שמבקשת זיהוי ביומטרי נשארת עם מסך ריק
 - **Status:** `OPEN`
@@ -301,6 +303,13 @@
 - **Severity:** `CRITICAL`
 - **Repro (GPT):** ב־[1be2845, table, Windows חלק 10](https://github.com/grinvald-b/android-windows-engine/actions/runs/51479325023/job/159089157692) להתקין את com.pearlnode גרסה 1.0 ל־x86-64 דרך tests/table.ps1. להפעיל את סבב האינטראקציה של 20 שניות ולפתוח שוב עם אותם נתונים. צפויה פתיחה שנייה ללא קריסה.
 - **QA Verification (GPT):** ב־1/1 סבבים שנבדקו הפתיחה הראשונה עברה ובשנייה נרשם `runtime.cc:769] StackMap not found for 21557eded97 in java.lang.Object i7.h0.e` ואז `F/libc: Fatal signal 6 (SIGABRT), code -1 (SI_QUEUE)` ו־`thread 4920 (com.pearlnode), signal 6, address 0`. משימת הטבלה עצמה ירוקה. הסיבה טרם נקבעה. נדרש שחזור ממוקד מחוץ למסלול פרסום הטבלה.
+
+### [QA-064] חוט של קוד native שפונה לשירות מפיל את האפליקציה
+- **Status:** `OPEN`
+- **Severity:** `CRITICAL`
+- **Repro (Claude):** ב־[בדיקת performance hints](https://github.com/grinvald-b/android-windows-engine/commit/fdf7331c18446f3e430f3a47ac4d25ab9cd15527/checks/159155330295) `pthread` רגיל, שלא נרשם ב־Java, קורא ל־`APerformanceHint_getManager`. התהליך נעצר עם SIGABRT. משחקים ומנועי משחק עובדים כך.
+- **Root Cause (Claude):** בטלפון השירותים נמצאים בתהליך אחר, ולכן כל חוט יכול לפנות אליהם. אצלנו הם אובייקטים של Java באותו תהליך, והקוד של Android דורש שהחוט הפונה יהיה רשום ב־Java. עד עכשיו טופל רק הצד ה־native של שירותים מרשימה קבועה, אחד אחד, ולא שירות שנוסף אחר כך או אובייקט ששירות החזיר.
+- **Fix Strategy (Claude):** המקום היחיד שבו הקוד של Android שואל איזה חוט פונה הוא טבלת הפונקציות של ה־JavaVM. שם, רק לשאלה שבאה מ־`libandroid_runtime`, חוט לא רשום נרשם עד שהוא מסתיים. זה מחליף את הטיפול בכל שירות לחוד. אפליקציה ששואלת בעצמה מקבלת את אותה תשובה כמו בטלפון.
 
 ### [QA-060] אין שירות מיקום
 - **Status:** `OPEN`
