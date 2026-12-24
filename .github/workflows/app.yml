@@ -101,7 +101,7 @@ jobs:
           cp root/system/lib64/{libengine,libengine_bridge,mapper.engine}.so overlay/system/lib64/
           cp root/vendor/lib64/egl/libGLES_engine.so overlay/vendor/lib64/egl/
           cp root/data/hello.apk overlay/data/
-          mkdir -p overlay/system/app && cp -r root/system/app/engine.{home,browser,devices} overlay/system/app/
+          mkdir -p overlay/system/app && cp -r root/system/app/engine.{home,browser,devices,files} overlay/system/app/
           bash tests/app/build.sh overlay/data/checks.apk tests/checks
           bash tests/app/build.sh overlay/data/speed.apk tests/speed
           bash tests/app/build.sh overlay/data/apart.apk tests/apart
