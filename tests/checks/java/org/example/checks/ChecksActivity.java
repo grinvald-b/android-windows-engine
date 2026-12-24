@@ -2595,14 +2595,11 @@ public final class ChecksActivity extends Activity {
         must(told.poll(2500, java.util.concurrent.TimeUnit.MILLISECONDS) == null, "more than one intent");
         unregisterReceiver(receiver);
         manager.removeUpdates(silent);
-        // As on a phone without a service for addresses: an error, and at once.
+        // As on a phone without a service for addresses: it says that there is none, no address, and at once.
         start = SystemClock.elapsedRealtime();
-        try {
-            Object addresses = new android.location.Geocoder(this).getFromLocation(31.7767, 35.2345, 1);
-            throw new Exception("addresses: " + addresses);
-        } catch (java.io.IOException e) {
-            must(SystemClock.elapsedRealtime() - start < 5000, "it says late that there are no addresses");
-        }
+        must(!android.location.Geocoder.isPresent(), "there is a service for addresses");
+        java.util.List<android.location.Address> addresses = new android.location.Geocoder(this).getFromLocation(31.7767, 35.2345, 1);
+        must(addresses.isEmpty() && SystemClock.elapsedRealtime() - start < 5000, "addresses: " + addresses);
         return "after " + wait + " ms, " + first;
     }
 
