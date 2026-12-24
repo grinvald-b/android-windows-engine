@@ -442,6 +442,13 @@
 - **Root Cause (Claude):** `ApplicationInfo.sharedLibraryInfos` אף פעם לא מתמלא. שרת החבילות של Android קורא את `etc/permissions`, פותר את `uses-library`, ומוסיף לאפליקציות ישנות ספריות שפעם היו חלק מהמערכת. אצלנו השלב הזה חסר לגמרי.
 - **Fix Strategy (Claude):** אותם כללים כמו `SystemConfig` ו־`PackageBackwardCompatibility`, מתוך אותם קבצים, לכל אפליקציה ולכל ספרייה. בלי תנאי על שם של אפליקציה.
 
+### [QA-076] שעון הפריימים מחזיק חיבור שאיש לא משתמש בו, במחשב איטי
+- **Status:** `OPEN`
+- **Severity:** `MEDIUM`
+- **Repro (Claude):** [aot של `d9bc6d7`](https://github.com/grinvald-b/android-windows-engine/commit/d9bc6d7c33b67f57893d70f5bb52fd1523a54b6b/checks/159264956266), המצב בלי תמונת מסגרת: `FAIL clock of the frames: a connection that nobody has goes on (4979 ms)`, אחרי 40 איסופי זיכרון. פעם אחת מתוך ארבע הרצות של הבדיקה באותה גרסה.
+- **Root Cause (Claude):** מאז `f24fd8d` השעון מחזיק הפניה חלשה לחיבור וקורא `get()` 60 פעם בשנייה. קריאה כזאת בזמן שאוסף הזיכרון מסמן נחשבת שימוש. כשהסימון נמשך יותר מפריים אחד, כל איסוף פוגש קריאה כזאת והחיבור לא משתחרר אף פעם.
+- **Fix Strategy (Claude):** מה שהשעון עושה מופרד לאובייקט שלא מכיר את החיבור כלל, גם לא בהפניה חלשה. החיבור מסיים אותו כשהוא עצמו נאסף, וגם הערוצים נסגרים שם. הבדיקה לא משתנה.
+
 ### [QA-066] פתיחה מחדש — אימות בחירת שפה במסך ההגדרות
 - **Status:** `OPEN`
 - **Severity:** `HIGH`
