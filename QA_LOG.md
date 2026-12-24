@@ -218,7 +218,7 @@
 - **Fix Commit (Claude):** `3d0d4ca`. בדיקה חדשה, `tests/code.c`: ארבעה threads טוענים ומשחררים קוד במקביל, 160 פעם. עם המנעולים הישנים היא [נתקעת ונכשלת אחרי 40 שניות](https://github.com/grinvald-b/android-windows-engine/commit/e9bf1bd4788838f92185df921f662f27ac10f6c8/checks/159143064471), כך שהמעגל הוא תקלה ממשית ולא רק אפשרות. עם התיקון היא [עוברת ב־0.4 שניות](https://github.com/grinvald-b/android-windows-engine/commit/a2ed885ed6b25892d119b5287952dc1cffe1771f/checks/159142798977).
 
 ### [QA-057] PPSSPP נשארת על מסך הלוגו
-- **Status:** `NEEDS_ARCH_REVIEW`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Commit / Build:** [ריצת הבירור f947f4d, hard](https://github.com/grinvald-b/android-windows-engine/commit/f947f4d86c7c88d1422b08ecdef250463e122d88/checks/159139326405), `org.ppsspp.ppsspp`.
 - **Repro (Claude):** לפתוח את PPSSPP ולאשר את הגישה לקבצים. הלוגו נשאר. ביומן חוזרת כל שנייה השורה `Waited one second for performance_hint`. הטבלה סימנה את האפליקציה רק כ״צריך להסתכל״.
@@ -230,6 +230,7 @@
 - **סבב 2 (Claude), לא מספיק:** `fe26571`. שם הממשק מתקבל, אבל ב־[ריצת ההשוואה](https://github.com/grinvald-b/android-windows-engine/commit/fdf7331c18446f3e430f3a47ac4d25ab9cd15527/checks/159155330295) התהליך נעצר: `Binder thread started or Java binder used, but env null. Attach JVM?`.
 - **STATUS: NEEDS_ARCH_REVIEW (Claude):** שני התיקונים השלימו בכל פעם עוד תכונה אחת של אובייקט השירות: קודם שהוא קיים, ואז מה שמו. אותה גישה לא תמשיך. ההצעה היא שינוי במקום אחד שחל על כל השירותים, והוא רשום בנפרד כ־[QA-064]. הבדיקה ״performance hints״ תכריע גם כאן.
 - **תוצאה (Claude):** אחרי השינוי של QA-064 ״performance hints״ עוברת ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים). PPSSPP עצמה עוד לא נראתה אחרי מסך הלוגו.
+- **Fix Commit (Claude):** `9c80eea` (עם `6e2dfd6` ו־`fe26571`). בטבלת התאימות של `df1ad6a`, [חלק 16](https://github.com/grinvald-b/android-windows-engine/commit/df1ad6a5d511e9237689d69a3d88252dd9d34bf1/checks/159205194997), PPSSPP עוברת את הלוגו בשתי הפתיחות. בתמונה רואים את המסך הראשי עם רשימת התיקיות. משחק לא נבדק.
 
 ### [QA-058] אפליקציה שמבקשת זיהוי ביומטרי נשארת עם מסך ריק
 - **Status:** `OPEN`
@@ -316,6 +317,7 @@
 - **Severity:** `HIGH`
 - **Repro (Claude):** ב־[חלק 5](https://github.com/grinvald-b/android-windows-engine/commit/95b91cc40936b349373ca77a8d2b9e58f4ca86b7/checks/159176683072), סבב 1, הפתיחה השנייה: אחרי `open com.pearlnode.MainActivity` אין תמונה ראשונה, ואז `SuspendThreadByPeer timed out: main: state&flags: 0xb` ו־signal 6. פעמיים ב־112 סבבים.
 - **מה ידוע (Claude):** ART חיכה יותר מעשר שניות, השרשור הראשי היה במצב ריצה ולא הגיע לנקודת עצירה. מיד אחר כך הוא כן הגיע, כי הוא זה שהפיל את התהליך. הסיבה עוד לא ידועה. רצה עכשיו בדיקה עם אלפי פתיחות, שמראה איפה כל שרשור עומד אחרי שש שניות.
+- **תוצאה ביניים (Claude):** ב־[עשר מכונות, 40 דקות בכל אחת](https://github.com/grinvald-b/android-windows-engine/commit/2625368c9996df950a0588d98817a8dca721535b/checks/159191901861), 7,901 פתיחות של הקוד המהודר בלי אף כישלון. האיטית ביותר נמשכה 5.6 שניות. הפריט נשאר פתוח, כי שם האפליקציה רצה בלי בידוד ובלי אפליקציה נוספת לצידה. עכשיו רצה אותה בדיקה עם שניהם.
 
 ### [QA-068] מאפיינים מאז Android 12 בקובץ של אפליקציה הולכים לאיבוד
 - **Status:** `FIXED`
@@ -388,3 +390,10 @@
 - **תוצאה (Claude):** ב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/df1ad6a5d511e9237689d69a3d88252dd9d34bf1/checks/159193333392) כל 72 הבדיקות עברו גם עם קוד מהודר.
 STATUS: BAND-AID DETECTED
 - **QA Verification (GPT):** ב־[df1ad6a](https://github.com/grinvald-b/android-windows-engine/commit/df1ad6a5d511e9237689d69a3d88252dd9d34bf1) הפרדת ההידור מטפלת בהפסקת ההרצה. [aot](https://github.com/grinvald-b/android-windows-engine/actions/runs/51510868658/job/159193333392) עבר 72/72, אך בגרסה שנבדקה ב־ChecksActivity.java, בתוך library(), האימות הוחלש במפורש ממצב שבו נדרש שהספרייה חסרה או ריקה ל־`left == null || left.length == 0`. שחזור בבדיקת קוד: אם ספרייה קיימת אך list() נכשל ומחזיר null אחרי המחיקה, התנאי עובר בלי לדעת אם היא ריקה. כשל קריאה לא הוזרק ב־CI. נדרש מזהה הגרסה שמחזירה את בדיקת הקיום כמתואר בתוכנית והרצת aot עליה.
+### [QA-071] אות שמגיע רגע לפני המתנה הולך לאיבוד
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Repro (Claude):** נמצא בקריאת הקוד. הבדיקה החדשה ב־`tests/again.c` שולחת 20,000 פעמים אות לשרשור שעומד להמתין, בכל פעם ברגע מעט אחר, ומחכה שהוא ישמע אותו. התוצאות עם התיקון ובלעדיו יירשמו כאן.
+- **Root Cause (Claude):** `Wait` ב־`runtime/futex.cc` מאפס את האירוע של השרשור לפני ההמתנה. אות שהגיע אחרי הכניסה לקריאה ולפני האיפוס כבר רשום כממתין, אבל האירוע שלו נמחק, ואיש לא בדק אם יש אות לפני שהשרשור נרדם. הוא ישן עד שמישהו אחר מעיר אותו. סביבות שעוצרות שרשורים באותות (Go, ‏Mono) עלולות להיתקע כך.
+- **Fix Strategy (Claude):** לפני כל המתנה, גם הראשונה, בודקים תחת הנעילה אם יש אות, אם מישהו העיר ואם עבר הזמן. אות שמגיע אחרי הבדיקה מדליק את האירוע אחרי האיפוס, ולכן ההמתנה מסתיימת.
+
