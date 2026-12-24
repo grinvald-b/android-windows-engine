@@ -264,3 +264,14 @@
 - **QA Verification (GPT):** 2/2 פתיחות הסתיימו ב־exit 161 אחרי 14.7 ו־3.6 שניות. בראשונה `a process of a fork may not replace  at fd493000` ואחריו `F/berberis: mmap(addr=0xfd493000, size=4194304, prot=0x5, flags=0x11, fd=66, offset=0x0) failed: Out of memory` ו־`signal 33 ended it`. בשנייה אותה חתימה ב־0x87be7000 עם fd=64. ב־runtime/memory.cc ההודעה מופיעה בבדיקת חפיפה מול g_copies. יש לבדוק איזה מיפוי נשמר לפני ההחלפה. אין ראיה למחסור פיזי בזיכרון או לזהות עם QA-051.
 - **QA Verification (GPT):** [שחזור עצמאי ב־38677c7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478764154/job/159096818562) ב־Windows hardarm. שוחזר בשתי הפתיחות, סך הכול 4/4. exit 161 אחרי 14.6 ו־3.7 שניות. שוב `a process of a fork may not replace` ובאותה כתובת `mmap` של 4194304 בתים עם `flags=0x11` נכשל ב־`Out of memory` ואז `signal 33 ended it`. הכתובות השתנו ל־0xfb7f3000 ו־0x95266000.
 
+### [QA-053] בדיקת ההתראה נעצרת לפני שחזור חלון הנגן
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Repro (GPT):** ב־[be08a57, Windows 2025, install](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478465883/job/159087492115) להריץ tests/background.ps1, לסגור את חלון הנגן ולהמתין שש שניות. יש לבדוק שהסמל נשאר, שלחיצה מחזירה את החלון ושהסמל נעלם בסיום.
+- **QA Verification (GPT):** 1/1. הופעת הסמל עברה. בשורה 40 התקבל `Cannot process argument transformation on parameter 'Good'` בהמרת System.String ל־System.Boolean והמשימה הסתיימה בקוד 1. ב־tests/windows.ps1 הפונקציה Tray מחזירה מחרוזת ריקה בכשל או מלבן כטקסט בהצלחה. Check דורשת bool. הקריאה עדיין קיימת ב־1be2845. זהו כשל בבדיקה. החזרת החלון וניקוי הסמל לא נבדקו בהפעלה זו.
+- **Suggested Diff** ב־tests/background.ps1
+```diff
+-  Check 'and its notification stays' ([W]::Tray($w, 1)) ([W]::Tray($w, 1))
++  $trayRect = [W]::Tray($w, 1)
++  Check 'and its notification stays' (-not [string]::IsNullOrEmpty($trayRect)) $trayRect
+```
