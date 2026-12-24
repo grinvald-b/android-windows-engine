@@ -631,16 +631,23 @@ void NoteChanged(uint64_t start, uint64_t end) {
 void ReadBefore(const MemoryCopy& c, uint64_t at, uint8_t* to, uint64_t size) {
   SIZE_T n;
   if (ReadProcessMemory(c.clone, Pointer(at), to, size, &n) && n == size) return;
-  DWORD before;
-  if (VirtualProtectEx(c.clone, Pointer(at), size, PAGE_READONLY, &before) &&
-      ReadProcessMemory(c.clone, Pointer(at), to, size, &n) && n == size) {
-    return;
-  }
+  const DWORD first = GetLastError();
+  DWORD before = 0;
+  const bool changed = VirtualProtectEx(c.clone, Pointer(at), size, PAGE_READONLY, &before);
+  if (changed && ReadProcessMemory(c.clone, Pointer(at), to, size, &n) && n == size) return;
+  const DWORD second = GetLastError();
   if (size > kPage) {  // (they differ, or belong to several parts)
     for (uint64_t i = 0; i < size; i += kPage) ReadBefore(c, at + i, to + i, kPage);
     return;
   }
-  Die("cannot bring back %llx after a fork: %lu", at, GetLastError());
+  MEMORY_BASIC_INFORMATION there = {};
+  const bool known = VirtualQueryEx(c.clone, Pointer(at), &there, sizeof there) != 0;
+  const DWORD third = known ? 0 : GetLastError();
+  DWORD code = 0;
+  const bool asked = GetExitCodeProcess(c.clone, &code);
+  Die("cannot bring back %llx after a fork: read %lu, then %s %lu; the copy (process %lu) %s %lx; state %lx, protection %lx, type %lx, %lu", at,
+      first, changed ? "read" : "protect", second, GetProcessId(c.clone), !asked ? "is not known" : code == STILL_ACTIVE ? "is there" : "ended with", code,
+      there.State, there.Protect, there.Type, third);
 }
 
 std::vector<uint64_t> ChangedPages(const MemoryCopy& c) {
