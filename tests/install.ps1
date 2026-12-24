@@ -42,6 +42,15 @@ foreach ($case in @('other', 'another author'), @('unsigned', ''), @('changed', 
 $code = Wait-App (Start-App $name, 'quit')
 Check 'after all that the app opens by its name' ($code -eq 0) "exit $code"
 
+# A person removes it in the settings: "Cancel" leaves all, and "Remove" leaves nothing.
+$page = '--locale=en', "--intent=intent:$name#Intent;scheme=package;component=engine.home/.SettingsActivity;end", 'engine.home', 'until=Remove', 'press=Remove', 'until=Cancel'
+$code = Wait-App (Start-App ($page + 'press=Cancel', 'wait=1500', 'quit'))
+Check 'who presses "Cancel" keeps the app' ($code -eq 0 -and (Get-Current) -eq $two -and (Test-Path "$kept/note.txt")) "exit $code"
+$code = Wait-App (Start-App ($page + 'press=Remove', 'wait=4000', 'quit'))
+$left = @("$home1", "$Root/data/user/0/$name", "$Root/data/user_de/0/$name", "$Root/data/app-lib/$name" | Where-Object { Test-Path $_ })
+Check 'who presses "Remove" removes it and what it kept' ($code -eq 0 -and -not $left) "exit $code $left"
+if (-not (Test-Path $home1)) { New-Item -ItemType Directory $home1 | Out-Null }  # (the next ones begin by removing it)
+
 Copy-Item "$Root/data/installs/1.apk" "$Root/data/installs/אפליקציה & (1) %20.apk"
 Remove-Item -Recurse -Force $home1
 $code = Wait-App (Start-App '/data/installs/אפליקציה & (1) %20.apk', 'quit')
