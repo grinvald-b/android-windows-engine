@@ -49,26 +49,22 @@ int64_t Wait(Thread* t, uint64_t address, uint64_t key, uint32_t value, uint32_t
   }
   for (;;) {
     DWORD wait = INFINITE;
-    if (deadline != UINT64_MAX) {
-      const uint64_t now = Nanoseconds(1);
-      wait = now >= deadline ? 0
-                             : static_cast<DWORD>(std::min<uint64_t>(
-                                   (deadline - now + 999999) / 1000000, 1000000));
-    }
-    DWORD result;
     {
-      Waits waits;
-      result = WaitForSingleObject(t->event, wait);
+      // Before each time it waits, the first too: a signal that came before the event was reset is told only here.
+      Lock lock(&g_lock);
+      if (w.woken) return 0;
+      const bool signal = (__atomic_load_n(&t->pending, __ATOMIC_SEQ_CST) & ~t->signal_mask) != 0;
+      const uint64_t now = deadline == UINT64_MAX ? 0 : Nanoseconds(1);
+      if (signal || now >= deadline) {
+        auto it = g_waiters.find(w.address);
+        it->second.remove(&w);
+        if (it->second.empty()) g_waiters.erase(it);
+        return signal ? -kEINTR : -kETIMEDOUT;
+      }
+      if (deadline != UINT64_MAX) wait = static_cast<DWORD>(std::min<uint64_t>((deadline - now + 999999) / 1000000, 1000000));
     }
-    Lock lock(&g_lock);
-    if (w.woken) return 0;
-    const bool signal = (t->pending & ~t->signal_mask) != 0;
-    const bool late = result == WAIT_TIMEOUT && deadline != UINT64_MAX && Nanoseconds(1) >= deadline;
-    if (!signal && !late) continue;
-    auto it = g_waiters.find(w.address);
-    it->second.remove(&w);
-    if (it->second.empty()) g_waiters.erase(it);
-    return signal ? -kEINTR : -kETIMEDOUT;
+    Waits waits;
+    WaitForSingleObject(t->event, wait);
   }
 }
 
