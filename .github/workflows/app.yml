@@ -276,6 +276,8 @@ jobs:
               ./tests/more.ps1 @run home.txt more pictures/home -Lines 120 -Together 1; $bad += $LASTEXITCODE
               $env:ANDROID_RUN_PLACE = $null
               ./tests/phone.ps1 @run pictures/person; $bad += $LASTEXITCODE
+              # (Last: random touches also remove apps and change the settings.)
+              ./tests/more.ps1 @run tests/monkeys.txt more pictures/home -Lines 120 -Together 1; $bad += $LASTEXITCODE
               $fake.Kill(); '==== what the devices heard'; Get-Content fake.txt | Select-Object -Unique
               foreach ($order in 'relay/0\?turn=', 'Switch.Set', 'Power', 'mdns') {
                 $heard = [bool](Select-String $order fake.txt -Quiet); if (-not $heard) { $bad++ }

@@ -15,13 +15,8 @@ engine.files:bring pick=/data/sent/test/שלי(2).txt press=הבאה_מ־Windows
 engine.files:folder intent=intent://com.android.externalstorage.documents/document/primary%3ADownload#Intent;action=android.intent.action.VIEW;scheme=content;type=vnd.android.document/directory;component=engine.files/engine.home.FilesActivity;end wait=2000 shot texts said=(?m)^texts.at.\d+:.(?!.*הקבצים.בטלפון).*הורדות
 engine.home:settings-language intent=intent:package:org.example.checks#Intent;action=android.settings.APP_LOCALE_SETTINGS;component=engine.home/.SettingsActivity;end shot texts said=כמו.הטלפון press=français wait=1500 shot changes=1,2 file=/data/user_de/0/org.example.checks/engine_languages:^fr$
 engine.home:settings-language-back intent=intent:package:org.example.checks#Intent;action=android.settings.APP_LOCALE_SETTINGS;component=engine.home/.SettingsActivity;end shot press=כמו_הטלפון wait=1500 shot changes=1,2 file=/data/user_de/0/org.example.checks/engine_languages:^$
-engine.files:monkey explore=30 shot
-engine.home:monkey explore=35 shot
-engine.home:monkey-settings intent=intent:#Intent;component=engine.home/.SettingsActivity;end explore=35 shot
-engine.home:monkey-store intent=intent:#Intent;component=engine.home/.StoreActivity;end wait=5000 explore=35 shot
 engine.browser:waits intent=intent://localhost:8135/gov?waits=1&state=5&back=org.example.checks.bank%3A%2F%2Fback#Intent;action=android.intent.action.VIEW;scheme=http;component=engine.browser/engine.home.BrowserActivity;end wait=9000 shot texts said=הדף.מבקש.לפתוח.אפליקציה.אחרת press=ביטול wait=500 shot
 engine.browser:router intent=intent://localhost:8135/router#Intent;action=android.intent.action.VIEW;scheme=http;component=engine.browser/engine.home.BrowserActivity;end wait=4000 shot type=admin key=61 type=1234 wait=500 shot press=כניסה wait=3000 web wait=1500 shot logged=8135/router.*complete.*5.elements
-engine.browser:monkey explore=30 shot
 engine.home:official intent=intent:#Intent;component=engine.home/.StoreActivity;end wait=9000 press=מהאתר_הרשמי wait=2500 shot texts said=סיגנל press=סיגנל wait=4000 shot press=התקנה wait=60000 shot texts said=הסרה
 engine.home:settings-display intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=display;end shot swipe=200,600,200,200 wait=800 shot
 engine.home:settings-privacy intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=privacy;end shot texts said=Windows.Hello.*לא.מוגדר swipe=200,600,200,200 wait=800 shot
