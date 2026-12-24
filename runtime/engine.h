@@ -74,6 +74,7 @@ struct alignas(64) Thread {
   uint64_t clear_tid;     // zeroed, with a futex wake, when the thread ends
   uint64_t signal_mask;
   uint32_t acts_as;       // 1 + the effective user of this thread, or 0: g_user
+  int nice;               // -20 (before all others) to 19
   uint64_t pending;       // signals waiting for delivery
   uint8_t pending_info[64][128];
   uint64_t alt_stack, alt_size;
@@ -107,6 +108,7 @@ uint64_t WideParts();  // signal.cc: for Thread::wide_parts
 Thread* FindThread(int tid);
 std::vector<int> ThreadIds();    // of all processes that live here
 std::vector<int> ThreadsHere();  // of the one that asks
+int64_t Priority(Thread* t, int which, int who, const int* wanted);  // getpriority, or setpriority if "wanted" is there
 int64_t Clone(Thread* t, uint64_t flags, uint64_t stack, uint64_t parent_tid, uint64_t child_tid,
               uint64_t tls);
 [[noreturn]] void ExitThisThread(Thread* t, int code = 0);

@@ -25,6 +25,7 @@ Thread* Twin(const Thread* t) {
   n->fs_base = t->fs_base;
   n->signal_mask = t->signal_mask;
   n->acts_as = t->acts_as;
+  n->nice = t->nice;
   n->child = t->child;
   n->image = t->image;
   memcpy(n->name, t->name, sizeof n->name);
@@ -41,11 +42,21 @@ DWORD WINAPI Run(void* argument) {
   EnterGuest(t);
 }
 
+// In Linux a thread with a better number gets more of the time; in Windows it gets all of it, until it waits.
+// So only sound (-16 and less: its threads work for moments) goes before the others, and only work in the
+// background (10 and more) after them.
+bool GivePriority(HANDLE thread, int nice) {
+  return SetThreadPriority(thread, nice <= -16   ? THREAD_PRIORITY_HIGHEST
+                                   : nice >= 10 ? THREAD_PRIORITY_BELOW_NORMAL
+                                                : THREAD_PRIORITY_NORMAL);
+}
+
 HANDLE Host(Thread* n) {  // its thread of Windows, which does not run yet
   DWORD tid;
   const HANDLE handle = CreateThread(nullptr, 8 << 20, Run, n,  // (the driver of a graphics card needs much)
                                      CREATE_SUSPENDED | STACK_SIZE_PARAM_IS_A_RESERVATION, &tid);
   if (handle != nullptr) n->host = tid;
+  if (handle != nullptr && n->nice != 0) GivePriority(handle, n->nice);
   return handle;
 }
 
@@ -417,6 +428,38 @@ std::vector<int> ThreadsHere() {
     if (t->image == image) out.push_back(tid);
   }
   return out;
+}
+
+int64_t Priority(Thread* t, int which, int who, const int* wanted) {
+  if (which < 0 || which > 2) return -kEINVAL;
+  Lock lock(&g_lock);
+  std::vector<Thread*> of;
+  if (which == 0) {  // PRIO_PROCESS, which means one thread
+    const auto it = g_threads.find(who);
+    if (who == 0 || who == t->tid || (Plays(t) && who == ProcessOf(t))) {
+      of.push_back(t);
+    } else if (it != g_threads.end()) {
+      of.push_back(it->second);
+    }
+  } else if (who == 0 || who == (which == 1 ? GroupOf(ProcessOf(t)) : static_cast<int64_t>(g_user))) {
+    for (const auto& [tid, one] : g_threads) {  // (of the group or the user: only those of this process)
+      if (one->image == t->image) of.push_back(one);
+    }
+  }
+  if (of.empty()) return -kESRCH;
+  int best = 19;
+  for (Thread* one : of) {
+    if (wanted != nullptr) {
+      const int nice = std::clamp(*wanted, -20, 19);
+      const HANDLE h = OpenThread(THREAD_SET_LIMITED_INFORMATION, FALSE, one->host);
+      const bool given = h != nullptr && GivePriority(h, nice);
+      if (h != nullptr) CloseHandle(h);
+      if (!given) return -kESRCH;  // it has ended
+      one->nice = nice;
+    }
+    best = std::min(best, one->nice);
+  }
+  return wanted != nullptr ? 0 : 20 - best;
 }
 
 int64_t Clone(Thread* t, uint64_t flags, uint64_t stack, uint64_t parent_tid, uint64_t child_tid,

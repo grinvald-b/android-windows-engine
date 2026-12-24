@@ -626,8 +626,12 @@ int64_t Dispatch(Thread* t) {
       FileRef f = GetFile(fd);
       return f ? DiskOf(f->path, b) : -kEBADF;
     }
-    case 140: return 20;  // priority 0
-    case 141: case 142: case 144: return 0;
+    case 140: return Priority(t, fd, static_cast<int>(b), nullptr);
+    case 141: {
+      const int nice = static_cast<int>(c);
+      return Priority(t, fd, static_cast<int>(b), &nice);
+    }
+    case 142: case 144: return 0;
     case 143: {
       const int zero = 0;
       return WriteGuest(b, zero) ? 0 : -kEFAULT;

@@ -263,6 +263,7 @@ public final class ChecksActivity extends Activity {
         check(only, "choreographer", this::frames);
         check(only, "processor", this::processor);
         check(only, "threads", this::threads);
+        check(only, "priority of threads", this::priorities);
         check(only, "memory", this::memory);
         check(only, "made anew", this::madeAnew);
         check(only, "not here", this::notHere);
@@ -590,6 +591,39 @@ public final class ChecksActivity extends Activity {
         for (String line : Files.readAllLines(new File("/proc/self/smaps_rollup").toPath())) if (line.startsWith("Rss:")) sum = line;
         must(sum != null && pages.contains("libc.so") && pages.contains("VmFlags: rd ex"), "smaps");
         return count + " x " + name + ", " + speed + " kHz, " + sum;
+    }
+
+    private String priorities() throws Exception {
+        int mine = android.os.Process.getThreadPriority(android.os.Process.myTid());
+        int[] said = new int[4];
+        java.util.concurrent.CountDownLatch set = new java.util.concurrent.CountDownLatch(1), read = new java.util.concurrent.CountDownLatch(1);
+        Thread one = new Thread(() -> {
+            said[0] = android.os.Process.myTid();
+            android.os.Process.setThreadPriority(5);
+            said[1] = android.os.Process.getThreadPriority(said[0]);
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+            said[2] = android.os.Process.getThreadPriority(said[0]);
+            set.countDown();
+            try {
+                read.await();
+            } catch (InterruptedException e) {
+                said[3] = 1;
+            }
+        });
+        one.start();
+        set.await();
+        int seen = android.os.Process.getThreadPriority(said[0]);
+        read.countDown();
+        one.join();
+        must(said[1] == 5 && said[2] == 10 && seen == 10 && said[3] == 0, java.util.Arrays.toString(said) + ", from outside " + seen);
+        must(android.os.Process.getThreadPriority(android.os.Process.myTid()) == mine, "the priority of another thread changed too");
+        try {
+            android.os.Process.setThreadPriority(0x3FFFFFF0, 5);
+            must(false, "a thread that does not exist has a priority");
+        } catch (IllegalArgumentException e) {
+            // so it is
+        }
+        return "mine " + mine + ", 5, 10";
     }
 
     // ---------------------------------------------------------------- load
