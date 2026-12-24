@@ -107,6 +107,8 @@ $rows = foreach ($r in $results | Sort-Object App) {
     $row.why = Get-Why $r.Install
   } elseif ($r.One.Log -match 'the app has no screen of its own') {
     $row.screen = $false; $row.why = 'a service, a tile or a keyboard for other apps'
+  } elseif ($r.One.Code -eq 0 -and $r.One.Log -notmatch 'the first picture came' -and $r.One.Log -match '(?m)^engine: \d+ open app (\S+) .*\n(?:.*\n)*?engine: \d+ finish ') {
+    $row.screen = $false; $row.why = "it only opens another app: $($Matches[1])"  # (and it did: that is all of it)
   } else {
     $at = "$Root/data/sent/table/$($r.App)"
     $touched = @(Get-ChildItem "$at-x*.png" -ErrorAction Ignore | ForEach-Object FullName)
