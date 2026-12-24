@@ -289,7 +289,7 @@ final class ShortcutList {
                     File file = picture(app, id, full);
                     if (file.isFile()) return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
                 }
-            } catch (IOException e) {
+            } catch (Exception e) {  // (gone in this moment)
                 System.err.println("engine: the picture of a shortcut of " + app + ": " + e);
             }
             return null;

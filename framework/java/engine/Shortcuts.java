@@ -245,7 +245,7 @@ final class Shortcuts {
         if (after == null) return;
         try {
             after.sendIntent(ActivityThread.currentApplication(), 0, null, null, null);
-        } catch (IntentSender.SendIntentException e) {
+        } catch (Exception e) {
             System.err.println("engine: nobody waits for the shortcut: " + e);
         }
     }
