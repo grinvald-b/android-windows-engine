@@ -14,20 +14,29 @@ timeout 600 adb wait-for-device
 for _ in $(seq 120); do [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && break; sleep 5; done
 [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || { tail -20 emulator.log; echo "it did not start"; exit 1; }
 adb shell 'getprop ro.build.fingerprint; wm size; wm density; dumpsys webviewupdate | grep -m1 "Current WebView"'
-echo com.xrcbapp > mine.txt; PYTHONUTF8=1 FETCH_ABI=x86_64 python3 tests/fetch_apps.py mine.txt apps
-adb install -g apps/com.xrcbapp.apk
-adb logcat -G 16M; set +e
-# The app loads its stream from more than one place at once.  A slow phone gives those calls time to meet.
-for load in 0 6 12; do
-  for one in $(seq "$load"); do adb shell 'while true; do :; done' > /dev/null 2>&1 & done
-  sleep 2
-  for round in $(seq 10); do
-    [ $((round % 2)) = 1 ] && adb shell pm clear com.xrcbapp > /dev/null
+tr ' ' '\n' > mine.txt <<< "com.astrostrike.game com.aurora.store com.duetto xyz.zedler.patrick.grocy org.unifiedpush.distributor.nextpush com.poupa.vinylmusicplayer site.warpnet.warpdroid io.github.digitalvalut.logos com.documentsui.shortcut app.crossword.yourealwaysbe.forkyzscanner rak.pixellwp io.github.sak.read.it.later"
+PYTHONUTF8=1 FETCH_ABI=x86_64,arm64-v8a python3 tests/fetch_apps.py mine.txt apps
+adb logcat -G 16M; adb shell settings put system screen_off_timeout 1800000; set +e
+picture() { adb exec-out screencap -p > one.png; echo "PNG $1 $(base64 -w0 one.png)"; }
+for app in $(cat mine.txt); do
+  echo "######## $app"
+  if [ ! -f "apps/$app.apk" ]; then echo "NOT TESTED: not downloaded"; continue; fi
+  said=$(adb install -g "apps/$app.apk" 2>&1 | tail -1); echo "install: $said"
+  case "$said" in Success*) ;; *) echo "NOT TESTED: not installed"; continue ;; esac
+  main=$(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "$app" | tail -1 | tr -d '\r')
+  for round in 1 2 3; do
     adb logcat -c
-    adb shell am start -n "$(adb shell cmd package resolve-activity --brief com.xrcbapp | tail -1 | tr -d '\r')" > /dev/null 2>&1; sleep 15
-    echo "load $load, round $round: process $(adb shell pidof com.xrcbapp || true)"
-    adb logcat -d | grep -A7 "FATAL EXCEPTION" | cut -c1-220 | head -9
-    adb shell am force-stop com.xrcbapp
+    adb shell am start -W -n "$main" 2>&1 | grep -E "Error|Status|Activity:"; sleep 15
+    picture "$app-$round-a.png"
+    # (The same presses each time, only in this app; it goes on after a crash, which the log tells.)
+    adb shell monkey -p "$app" -s "$round" --pct-touch 85 --pct-nav 15 --throttle 250 --ignore-crashes --ignore-timeouts 120 > monkey.log 2>&1
+    grep -E "CRASH|ANR|aborted" monkey.log | head -3
+    sleep 2; picture "$app-$round-b.png"
+    echo "round $round: process $(adb shell pidof "$app" | tr -d '\r'), in front $(adb shell dumpsys activity activities | grep -m1 -E "topResumedActivity" | grep -oE "[a-zA-Z0-9_.]+/[a-zA-Z0-9_.\$]+")"
+    adb logcat -d | grep -A9 -E "FATAL EXCEPTION|Fatal signal" | cut -c1-260 | head -24
+    adb logcat -d | grep -E "am_proc_died|has died|Killing [0-9]+:$app" | cut -c1-200 | head -3
+    adb shell am force-stop "$app"
   done
+  adb uninstall "$app" > /dev/null
 done
 exit 0
