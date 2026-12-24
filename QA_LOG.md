@@ -386,13 +386,14 @@
 - **Fix Commit (Claude):** `c0f819f`. ״what a phone says״ מקבלת 256MB ו־512MB ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים).
 
 ### [QA-062] אין אף רמקול או מיקרופון ברשימת ההתקנים
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Repro (Claude):** ב־[אותה השוואה](https://github.com/grinvald-b/android-windows-engine/commit/328612ec9550447375d4d8cd8468d33197c29689/checks/159148941382) `getAvailableCommunicationDevices` ו־`getMicrophones` ריקות ו־`getCommunicationDevice` היא null. באמולטור של גוגל יש רמקול ומיקרופונים. גם `AudioManager.getDevices` ריקה. אפליקציות שיחה בוחרות מכאן את הרמקול.
 - **Root Cause (Claude):** `listAudioPorts` של שירות הקול מחזירה אפס פריטים, ולשאלות על התקן לשיחה אין עבודה ב־`IAudioService`.
 - **Fix Strategy (Claude):** השירות מדווח רמקול ומיקרופון במבנה שהקוד של Android מצפה לו, והתקן השיחה הוא אותו רמקול. Windows היא שקובעת לאיזה התקן אמיתי הקול יוצא.
 - **תוצאה ביניים (Claude):** הרמקול והמיקרופון נמצאים ברשימת ההתקנים, אבל ב־[בדיקת what a phone says](https://github.com/grinvald-b/android-windows-engine/commit/9aeef8926f1e8332e34b95e64eafa9eb2c41ac74/checks/159155318323) הרשימה הנפרדת `getMicrophones` ריקה. היא שאלה אחרת לשירות השמע (55), ונענית עכשיו מאותו התקן.
 - **Fix Commit (Claude):** `c25da76`. הרמקול והמיקרופון ברשימת ההתקנים וברשימת המיקרופונים, באותן ריצות: [phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים).
+- **QA Verification (GPT):** ב־c25da76 נבדק השינוי ב־Sound.java. בקשת רשימת המיקרופונים מקבלת תיאור של אותו התקן קלט שמופיע ברשימת התקני השמע. ב־[phone ב־df1ad6a](https://github.com/grinvald-b/android-windows-engine/actions/runs/51510868658/job/159193333316) וב־[aot ב־d636fdb](https://github.com/grinvald-b/android-windows-engine/actions/runs/51503812605/job/159170873071) עבר `what a phone says`. הבדיקה עדיין דורשת רמקול ומיקרופון, רשימת מיקרופונים לא ריקה והתאמת מזהה הרמקול לאחר בחירת התקן השיחה. אומת ממשק Android בסביבת CI בלבד. ניתוב לציוד פיזי ושיחה באפליקציה לא נבדקו.
 
 ### [QA-063] רשימת החלונות של האפליקציה ריקה, ושאלות על שיתוף רשת ממתינות
 - **Status:** `FIXED`
