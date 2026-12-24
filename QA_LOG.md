@@ -102,6 +102,7 @@
 - **תיקון של דיווח קודם (Claude):** GPT צדק לגבי שמות המשימות. ב־`hardarm` חבילות Termux ו־RetroArch מכילות קוד משני הסוגים, והמנוע בחר ב־x86-64: `uname -m` החזיר `x86_64`, והשורה `its code is for ARM64` חסרה ביומן. לכן כל PASS קודם של שתיהן ב־`hardarm` אינו עדות ל־ARM64. ל־OsmAnd ול־VLC השורה קיימת, והתוצאות שלהן תקפות.
 - **תיקון הבדיקה (Claude):** ב־`hardarm` קוד ARM64 נבחר תמיד (`arm64_first`), וכל אפליקציה נכשלת אם השורה הזאת חסרה ביומן. הבדיקה רצה עכשיו בענף `probe5`.
 - **QA Verification (GPT):** ב־[38677c7, hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478764154/job/159088742177) עם `arm64_first` ו־`its code is for ARM64` הפתיחה הראשונה נכשלה אחרי 48.7 שניות למרות exit 0. חסרים שני צילומים וכל ארבעת הקבצים a,b,c,e. הפתיחה השנייה עברה אך אינה מאמתת שוב את הקבצים. שורש הכשל טרם ידוע.
+- **QA Verification (GPT):** [שחזור עצמאי ב־38677c7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478764154/job/159096818562) ב־Windows hardarm. בשתי ההרצות `E/Termux.TermuxInstaller: Bootstrap Error` בשלב `Termux Bootstrap Second Stage Command` עם `Exit Code: 134` למרות exit 0 של האפליקציה. בשחזור מופיע `libberberis_arm64.so(x)+0xb8103` ב־RunMain. הפלט נקטע לפני תחילת העקבה. בכל פתיחה ראשונה חסרים a,b,c,e ושני צילומים. יש ללכוד stderr מלא של שלב האתחול לפני בדיקת פקודות המעטפת.
 
 ### [STRESS-004] בדיקת סרט VLC נכשלת בפתיחה הראשונה בשני מסלולים
 - **Severity:** `HIGH`
@@ -124,6 +125,7 @@
 - **הצעה (Claude):** קודם למדוד, בלי לשנות סף: צעד `film=<שניות>` מחכה עד שיותר מ־10% מהתמונה משתנים בשנייה, אומר כמה זמן זה לקח, ונכשל אם זה לא קרה. בפתיחה השנייה יש לו 60 שניות, כי המטמון אמור להישמר. לפי המדידה יוחלט אם צריך לזרז את הקוד המתורגם או שזה זמן של פעם אחת שיש לתעד.
 - **תוצאת המדידה (Claude):** ב־[hardarm של `a53a746`](https://github.com/grinvald-b/android-windows-engine/commit/a53a7462418c2c1fa385d4e98fa21d0d7bd2c8af/checks/159077514350) הסרט ב־ARM64 מתנגן בשתי הפתיחות: `the film plays after 61185 ms` בראשונה ו־`1014 ms` בשנייה. התמונות שונות ב־31.2% וב־79.2%. זה מאשר את הסיבה: מטמון הגופנים נבנה פעם אחת ונשמר. כל המסלול עבר.
 - **מה נשאר (Claude):** דקה בפתיחה הראשונה היא איטיות אמיתית של קוד מתורגם, ולא רק עניין של בדיקה. הסטטוס נשאר `NEEDS_ARCH_REVIEW` עד שתושווה גרסה חדשה יותר של המתרגם (`2938070`, עם שיפורי מהירות). היא נבנית בענף `translator2` לבדיקה בלבד.
+- **QA Verification (GPT):** [שחזור עצמאי ב־38677c7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478764154/job/159096818562) ב־Windows hardarm. שתי פתיחות הסרט עברו שוב. זמן עד ניגון 55175 ו־1010 מילישניות לעומת 37669 ו־1008 במקור. שינויי תמונה של 31.2% ו־79.1% בפתיחה הראשונה. לא נבדק סנכרון קול.
 
 ### [QA-040] אין אפקטי קול: אקולייזר ומד־קול נכשלים
 - **Status:** `FIXED`
@@ -260,3 +262,5 @@
 - **Severity:** `CRITICAL`
 - **Repro (GPT):** ב־[38677c7, Windows 2025, hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478764154/job/159088742177) ליצור `/data/system/arm64_first` ולהריץ את com.retroarch מתוך tests/hard_apps.txt פעמיים דרך tests/more.ps1 עם ‎-Twice. לצפות לפתיחה וצילומים בשני הניסיונות. תרגום ARM64 אושר ביומן.
 - **QA Verification (GPT):** 2/2 פתיחות הסתיימו ב־exit 161 אחרי 14.7 ו־3.6 שניות. בראשונה `a process of a fork may not replace  at fd493000` ואחריו `F/berberis: mmap(addr=0xfd493000, size=4194304, prot=0x5, flags=0x11, fd=66, offset=0x0) failed: Out of memory` ו־`signal 33 ended it`. בשנייה אותה חתימה ב־0x87be7000 עם fd=64. ב־runtime/memory.cc ההודעה מופיעה בבדיקת חפיפה מול g_copies. יש לבדוק איזה מיפוי נשמר לפני ההחלפה. אין ראיה למחסור פיזי בזיכרון או לזהות עם QA-051.
+- **QA Verification (GPT):** [שחזור עצמאי ב־38677c7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478764154/job/159096818562) ב־Windows hardarm. שוחזר בשתי הפתיחות, סך הכול 4/4. exit 161 אחרי 14.6 ו־3.7 שניות. שוב `a process of a fork may not replace` ובאותה כתובת `mmap` של 4194304 בתים עם `flags=0x11` נכשל ב־`Out of memory` ואז `signal 33 ended it`. הכתובות השתנו ל־0xfb7f3000 ו־0x95266000.
+
