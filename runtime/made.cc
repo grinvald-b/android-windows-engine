@@ -34,6 +34,16 @@ bool IsAddress(const uint8_t* p) {
   return p[6] == 0 && p[7] == 0 && !of_thread;
 }
 
+// Whether the 8 bytes at "word" are one of so many addresses in a row that this is no code, wherever the row begins.
+bool InRow(const uint8_t* readable, const uint8_t* word, const uint8_t* end) {
+  constexpr int kMany = 16;
+  int many = 0;
+  for (const uint8_t* at = word; many < kMany && at >= readable && end - at >= 8 && IsAddress(at); at -= 8) many++;
+  if (many == 0) return false;
+  for (const uint8_t* at = word + 8; many < kMany && end - at >= 8 && IsAddress(at); at += 8) many++;
+  return many == kMany;
+}
+
 // If PatchCode changed something here: what follows that, where the code goes on.  Or null.
 const uint8_t* Changed(const uint8_t* at, const uint8_t* end) {
   if (at[0] == kShortTrap && end - at >= 2 && WasChanged(at)) {  // only this byte of it is another
@@ -56,10 +66,8 @@ const uint8_t* Changed(const uint8_t* at, const uint8_t* end) {
 
 // Whether p is in one of some addresses that stand behind a function.
 static bool InList(const uint8_t* readable, const uint8_t* p, const uint8_t* end) {
-  constexpr int kMany = 16;  // so many of them one after the other are no code, also if their beginning is too far to be seen
-  int many = 0;
+  if (InRow(readable, p - (reinterpret_cast<uint64_t>(p) & 7), end)) return true;
   for (const uint8_t* word = p - (reinterpret_cast<uint64_t>(p) & 7); word >= readable && end - word >= 8 && IsAddress(word); word -= 8) {
-    if (++many == kMany) return true;
     const Way list = WayTo(readable, word, end);
     if (list.good && list.ended) return true;
   }
@@ -80,14 +88,20 @@ Way WayTo(const uint8_t* readable, const uint8_t* p, const uint8_t* end) {
   Place all[kAround + 1];
   const uint8_t* first = p - std::min<ptrdiff_t>(p - readable, kAround);
   int pass = 0;
+  bool row = false;
   for (const uint8_t* at = first; at < p; at++) {
+    const uint8_t* word = at - (reinterpret_cast<uint64_t>(at) & 7);
+    if (at == first || at == word) row = InRow(readable, word, end);
     Place& here = all[at - first];
     if (at + kNear <= p) here.ways++;
     if (at == readable && p - readable < kAround) here.ways += kAround / 4;  // nothing is before: so an instruction, most likely
     if (here.ways == 0) continue;
     Place next = here;
     const uint8_t* to = at + 8;
-    if (!here.ended || (reinterpret_cast<uint64_t>(at) & 7) != 0 || end - at < 8 || !IsAddress(at)) {  // (or numbers behind a function)
+    if (row) {  // on to the next one, and code begins after the last
+      to = word + 8;
+      next.ended = true, next.rax = nullptr;
+    } else if (!here.ended || at != word || end - at < 8 || !IsAddress(at)) {  // (or numbers behind a function)
       Insn in;
       if (!Decode(at, end - at, &in)) continue;
       to = at + in.length;
