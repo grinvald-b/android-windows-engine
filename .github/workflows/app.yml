@@ -216,10 +216,19 @@ jobs:
             'stress' { ./tests/stress.ps1 @run; $bad += $LASTEXITCODE }
             'aot' { ./tests/aot.ps1 @run pictures/aot; $bad += $LASTEXITCODE }
             'phone' {
+              # The disk of the app is the one that Windows has, and so is what is free on it: Windows is asked all
+              # the time, and one of its answers must be near (16 MB) to what the app was told.
+              $drive = [IO.Path]::GetPathRoot((Resolve-Path $run[1]).Path)
+              $asks = Start-Job { while ($true) { [IO.DriveInfo]::new($using:drive).AvailableFreeSpace; Start-Sleep -Milliseconds 100 } }
               $said = ./tests/show.ps1 @run pictures/checks 200 /data/checks.apk wait=100000 shot; $bad += $LASTEXITCODE; $said
-              # The disk of the app is the one that Windows has.
-              $disk = [IO.DriveInfo]::new([IO.Path]::GetPathRoot((Resolve-Path $run[1]).Path)).TotalSize; $disk -= $disk % 4096
-              if ("$said" -notmatch " a disk of $disk bytes") { $bad++; "FAIL  the disk has $disk bytes" }
+              $free = @(Receive-Job $asks); Remove-Job $asks -Force
+              $disk = [IO.DriveInfo]::new($drive).TotalSize; $disk -= $disk % 4096
+              if ("$said" -notmatch " a disk of $disk bytes, (\d+) free for apps") { $bad++; "FAIL  the disk has $disk bytes" }
+              else {
+                $told = [long]$Matches[1]; $far = ($free | ForEach-Object { [Math]::Abs($_ - $told) } | Measure-Object -Minimum).Minimum
+                $near = $null -ne $far -and $far -lt 16MB; if (-not $near) { $bad++ }
+                "$(if ($near) { 'PASS' } else { 'FAIL' })  the app was told of $told free bytes, and Windows of $far more or less ($($free.Count) times asked)"
+              }
               # Now the film that it made of the camera is the camera, read as Windows reads a real one.
               Copy-Item "$($run[1])/data/user/0/org.example.checks/cache/camera.mp4" camera.mp4
               $env:ANDROID_RUN_CAMERA = "$PWD/camera.mp4"

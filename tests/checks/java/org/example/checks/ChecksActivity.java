@@ -556,6 +556,10 @@ public final class ChecksActivity extends Activity {
         return "ok";
     }
 
+    private static long freeFor(File folder) {
+        return new android.os.StatFs(folder.getPath()).getAvailableBytes();
+    }
+
     private String shared() throws Exception {
         File own = getExternalFilesDir(null);
         must(own != null && (own.isDirectory() || own.mkdirs()), "no folder: " + own);
@@ -564,7 +568,21 @@ public final class ChecksActivity extends Activity {
         must(all > 0 && free > 0 && free <= all, free + " bytes free of " + all);
         must(getFilesDir().getTotalSpace() == all, "another disk inside: " + getFilesDir().getTotalSpace());
         must(!new File("/data/no such folder").exists() && new File("/data/no such folder").getTotalSpace() == 0, "a disk of nothing");
-        return Environment.getExternalStorageState() + " " + own + " a disk of " + all + " bytes, " + (free >> 30) + " GB free";
+        // What is free gets less by what is written, and is so again without it.  (Others write too: a quarter may be theirs.)
+        File large = new File(getFilesDir(), "large");
+        long size = 256L << 20, before = freeFor(getFilesDir());
+        byte[] piece = new byte[1 << 20];
+        new java.util.Random(1).nextBytes(piece);
+        try (FileOutputStream out = new FileOutputStream(large)) {
+            for (long n = 0; n < size; n += piece.length) out.write(piece);
+            out.getFD().sync();
+        }
+        long with = freeFor(getFilesDir());
+        must(large.delete(), "the file stays");
+        long after = freeFor(getFilesDir());
+        must(Math.abs(before - with - size) < size / 4 && Math.abs(after - with - size) < size / 4,
+                size + " bytes were written: " + before + " free before, " + with + " with them, " + after + " without");
+        return Environment.getExternalStorageState() + " " + own + " a disk of " + all + " bytes, " + after + " free for apps";
     }
 
     /** What games look at to choose how much to draw. */
