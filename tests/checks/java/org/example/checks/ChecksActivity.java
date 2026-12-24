@@ -324,6 +324,7 @@ public final class ChecksActivity extends Activity {
         check(only, "camera film", this::cameraFilm);
         check(only, "old camera", this::oldCamera);
         check(only, "compiled numbers", this::compiledNumbers);
+        check(only, "newer manifest", this::newerManifest);
         check(only, "own language", this::ownLanguage);  // (the last one: it stays for the next run)
     }
 
@@ -2514,6 +2515,21 @@ public final class ChecksActivity extends Activity {
     }
 
     /** One run chooses French for this app alone, and the next one finds it and gives it back. */
+    /** Only for what its line in the manifest says. */
+    public static final class Back extends Activity { }
+
+    /** What manifests can say since Android 12 only. */
+    private String newerManifest() throws Exception {
+        android.os.LocaleList all = new android.app.LocaleConfig(this).getSupportedLocales();
+        must(all != null && all.size() == 3 && all.indexOf(java.util.Locale.FRENCH) >= 0, "its languages: " + all);
+        java.lang.reflect.Method back = android.content.pm.ActivityInfo.class.getMethod("isOnBackInvokedCallbackEnabled");
+        for (Class<?> one : new Class<?>[] {Back.class, ChecksActivity.class}) {
+            Object info = getPackageManager().getActivityInfo(new android.content.ComponentName(this, one), 0);
+            must((boolean) back.invoke(info) == (one == Back.class), one + " goes back in the " + (one == Back.class ? "old" : "new") + " way");
+        }
+        return all.toLanguageTags();
+    }
+
     private String ownLanguage() throws Exception {
         android.app.LocaleManager keeper = getSystemService(android.app.LocaleManager.class);
         java.util.Locale french = java.util.Locale.forLanguageTag("fr-FR"), phone = keeper.getSystemLocales().get(0);

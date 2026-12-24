@@ -2,10 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 package engine;
 
+import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.ComponentInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageParser;
+import android.content.pm.ProviderInfo;
+import android.content.pm.ServiceInfo;
 import android.content.pm.Signature;
 import android.content.pm.SigningDetails;
 import android.content.pm.parsing.result.ParseInput;
@@ -13,6 +17,10 @@ import android.content.pm.parsing.result.ParseResult;
 import android.content.pm.parsing.result.ParseTypeImpl;
 import android.os.Parcel;
 import android.util.apk.ApkSignatureVerifier;
+
+import com.android.internal.pm.parsing.PackageInfoCommonUtils;
+import com.android.internal.pm.parsing.PackageParser2;
+import com.android.internal.pm.parsing.pkg.ParsedPackage;
 
 import java.io.File;
 import java.io.IOException;
@@ -23,6 +31,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * One app that is installed.  /data/app/<name>/current has the name of the folder
@@ -151,9 +160,12 @@ final class Installed {
         return result.values();
     }
 
+    /** Another number when read() finds more than it did, so that what was kept is read again. */
+    private static final int READER = 2;
+
     /** Changes when the files of the app change. */
     private static String stamp(File place) {
-        long sum = place.getPath().hashCode();
+        long sum = place.getPath().hashCode() + READER;
         File[] files = place.listFiles();
         for (File file : files == null ? new File[0] : files) {
             if (file.getName().equals("oat")) continue;  // it comes later (Faster)
@@ -200,9 +212,77 @@ final class Installed {
     /** Reads an APK, or a folder of one with its splits. */
     static PackageParser.Package read(File place, boolean check) throws Exception {
         PackageParser.Package result = new PackageParser().parsePackage(place, 0);
+        complete(result, place);
         sign(result, result.baseCodePath, check);
         if (result.splitCodePaths != null) for (String split : result.splitCodePaths) sign(result, split, check);
         return result;
+    }
+
+    /**
+     * PackageParser stays as it was in Android 11.  What a manifest may say since then is told by the reader that
+     * Android itself uses, and an app that this one refuses is refused here too.
+     */
+    private static void complete(PackageParser.Package app, File place) throws Exception {
+        PackageParser2 reader = new PackageParser2(null, null, null, new PackageParser2.Callback() {
+            @Override public boolean hasFeature(String name) {
+                return Packages.features().stream().anyMatch(one -> name.equals(one.name));
+            }
+
+            @Override public Set getHiddenApiWhitelistedApps() {
+                return Set.of();
+            }
+
+            @Override public Set getInstallConstraintsAllowlist() {
+                return Set.of();
+            }
+
+            @Override public boolean isChangeEnabled(long change, ApplicationInfo of) {
+                return false;  // as PackageManager.getPackageArchiveInfo has it
+            }
+        });
+        PackageInfo found;
+        try {
+            ParsedPackage all = reader.parsePackage(place, 0, false);
+            all.hideAsFinal();
+            found = PackageInfoCommonUtils.generate(all, PackageManager.GET_ACTIVITIES | PackageManager.GET_RECEIVERS
+                    | PackageManager.GET_SERVICES | PackageManager.GET_PROVIDERS | PackageManager.MATCH_DIRECT_BOOT_AWARE
+                    | PackageManager.MATCH_DIRECT_BOOT_UNAWARE, 0);
+        } finally {
+            reader.close();
+        }
+        ApplicationInfo own = app.applicationInfo, from = found.applicationInfo;
+        own.privateFlags |= from.privateFlags;
+        own.privateFlagsExt |= from.privateFlagsExt;
+        own.setLocaleConfigRes(from.getLocaleConfigRes());
+        own.dataExtractionRulesRes = from.dataExtractionRulesRes;
+        own.crossProfile = from.crossProfile;
+        own.allowCrossUidActivitySwitchFromBelow = from.allowCrossUidActivitySwitchFromBelow;
+        own.setKnownActivityEmbeddingCerts(from.getKnownActivityEmbeddingCerts());
+        Map<String, ComponentInfo> parts = new HashMap<>();
+        for (ComponentInfo[] some : new ComponentInfo[][] {found.activities, found.receivers, found.services, found.providers}) {
+            if (some != null) for (ComponentInfo one : some) parts.put(one.name, one);
+        }
+        List<ComponentInfo> known = new ArrayList<>();
+        for (PackageParser.Activity a : (List<PackageParser.Activity>) app.activities) known.add(a.info);
+        for (PackageParser.Activity a : (List<PackageParser.Activity>) app.receivers) known.add(a.info);
+        for (PackageParser.Service a : (List<PackageParser.Service>) app.services) known.add(a.info);
+        for (PackageParser.Provider a : (List<PackageParser.Provider>) app.providers) known.add(a.info);
+        for (ComponentInfo part : known) {
+            ComponentInfo newer = parts.get(part.name);
+            if (newer == null) continue;  // (this reader leaves it out)
+            part.attributionTags = newer.attributionTags;
+            if (part instanceof ActivityInfo && newer instanceof ActivityInfo) {
+                ActivityInfo to = (ActivityInfo) part, of = (ActivityInfo) newer;
+                to.privateFlags |= of.privateFlags;
+                to.requiredDisplayCategory = of.requiredDisplayCategory;
+                to.requireContentUriPermissionFromCaller = of.requireContentUriPermissionFromCaller;
+                to.setKnownActivityEmbeddingCerts(of.getKnownActivityEmbeddingCerts());
+            } else if (part instanceof ServiceInfo && newer instanceof ServiceInfo) {
+                ((ServiceInfo) part).flags |= ((ServiceInfo) newer).flags;
+            } else if (part instanceof ProviderInfo && newer instanceof ProviderInfo) {
+                ((ProviderInfo) part).flags |= ((ProviderInfo) newer).flags;
+            }
+        }
     }
 
     /**

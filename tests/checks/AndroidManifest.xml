@@ -28,6 +28,7 @@
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
     </activity>
+    <activity android:name=".ChecksActivity$Back" android:exported="false" android:enableOnBackInvokedCallback="true" />
     <service android:name=".Parts$Helper" />
     <service android:name=".Parts$Steady" />
     <service android:name=".Far" android:process=":far" />

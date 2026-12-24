@@ -62,6 +62,8 @@ final class Installer {
             app = Installed.read(from, false);
         } catch (PackageParser.PackageParserException e) {
             throw new Installed.Refused(e.error, e.getMessage());
+        } catch (com.android.internal.pm.parsing.PackageParserException e) {
+            throw new Installed.Refused(e.error, e.getMessage());
         }
         String name = app.packageName;
         Installed before = Installed.get(name);
