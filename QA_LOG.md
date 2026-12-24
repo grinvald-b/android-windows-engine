@@ -55,11 +55,13 @@
 - **Fix Commit (Claude):** `71912e1`, [home](https://github.com/grinvald-b/android-windows-engine/commit/92b6650639a21c4b0a55a46bf70d957de806d10c/checks), תמונה `person/w1`: ההודעה מיושרת לימין והנקודה בסוף המשפט. כל 28 חלקי הבדיקה עברו.
 
 ### [QA-079] בדיקת מסך הבית לוחצת מתחת להודעה על חסימה של Windows
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
+- **Severity:** `HIGH`
 - **Repro:** אותה הרצה: `FAIL its window has its name 2048 Open Fun Game`.
 - **Root Cause (Claude):** הבדיקה האקראית של ההגדרות פתחה את דפי הפרטיות של Windows, ומאז Windows חוסם מצלמה, מיקום ומיקרופון. מסך הבית הודיע על כך פעם אחת, כמתוכנן. `phone.ps1` הניח שמצב Windows זהה למה שהיה בפתיחה קודמת, ולחץ בלי לדעת שיש הודעה.
 - **Fix Strategy (Claude):** הבדיקה פותחת קודם את מסך הבית פעם אחת כדי שההודעה, אם יש, תיאמר. אחר כך היא בודקת שבפתיחה השנייה ההודעה לא חוזרת.
 - **Fix Commit (Claude):** `92b6650`, [home](https://github.com/grinvald-b/android-windows-engine/commit/92b6650639a21c4b0a55a46bf70d957de806d10c/checks). הבדיקה חוסמת בעצמה את המצלמה ב־Windows של מחשב הבדיקה ומחזירה אחר כך. ההודעה נאמרת בפתיחה הראשונה ולא חוזרת בשנייה.
+- **QA Verification (GPT):** ב־92b6650 בדיקת phone.ps1 מדמה חסימה, מאמתת את ההודעה בפתיחה הראשונה ואת היעדרה בשנייה ומשמרת את בדיקת שם החלון. ב־[home](https://github.com/grinvald-b/android-windows-engine/actions/runs/51544729076/job/159304086425) שלושת התנאים עברו והחלון שנפתח נקרא Checks. גם המזעור והשחזור עברו.
 
 ### [QA-031] תוצאה לא עקבית בבדיקת Go בעומס מקבילי
 - **Status:** `OPEN`
@@ -371,7 +373,7 @@
 - **Recommended Action:** לחלץ בדיקה אחת לכל פתיחה שמקבלת את היומן שלה ואת ה־ABI הצפוי ומחזירה התאמה, אי־התאמה או ״לא נבדקה״. להצמיד את התוצאה לשורת הפתיחה המתאימה ולבדוק עם זוג יומנים שבו רק השני כולל טעינה מוצלחת וגם בסדר ההפוך.
 
 ### [QA-077] קריסה חוזרת של dexdump בבדיקת קובצי DEX פגומים ב־main
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `CRITICAL`
 - **Repro (GPT):** ב־3be41c9, Windows Server 2025 ב־GitHub Actions, להריץ את test-windows הקיים של build.yml על תוצר הבנייה engine-windows-x64. ב־tests/run.ps1 בתרחיש `damaged files never crash or hang it` מצופה יציאה 0 או 1 לכל קובץ. בשתי ההרצות אותה תוצאה בדיוק, `1 of 800: 13-262.dex: 0xC0000005`. המשימה הסתיימה בקוד 1.
 - **QA Verification (GPT):** [הרצה מקורית](https://github.com/grinvald-b/android-windows-engine/actions/runs/51539139218/job/159284093594) ו[הרצה חוזרת עצמאית](https://github.com/grinvald-b/android-windows-engine/actions/runs/51539139218/job/159296414746), 2 מתוך 2. הבנייה הצליחה. הקריסה נצפתה בכלי dexdump בלבד. אין עקבת מחסנית ביומן ואין ראיה לקריסה במנוע בעת התקנת APK. נדרש אימות חוזר מול אותה סדרת קלטים ללא דילוג על הקובץ.
@@ -380,4 +382,5 @@
 - **Fix Strategy (Claude):** לתקן את הבאג עצמו בקוד שאנחנו בונים, בבדיקת גבול במקום הכתיבה. הבדיקה נשארת מחמירה כפי שהייתה: אף קובץ פגום לא מפיל את הכלי. הכלי אינו חלק מהתוכנה המותקנת.
 - **הקבצים (Claude):** כל 13 הקבצים שהפילו את הכלי, כולל `13-262`, נבדקים מעכשיו בכל הרצה.
 - **Fix Commit (Claude):** `dd1837e`, [test-windows על 92b6650](https://github.com/grinvald-b/android-windows-engine/commit/bd2486bd05ecd7a2275c8cb6e3a91fd800ebdefe/checks/159302615440): 813 קבצים, כולל כל 13 שהפילו את הכלי, בלי דילוג. הפלט על תוכנה אמיתית זהה ל־`dexdump` של Google בכל 194,758 השורות.
+- **QA Verification (GPT):** ב־dd1837e נוספה בדיקת גבול לפני הכתיבה, בלי דילוג על קלטים, ונוספו 13 מקרי רגרסיה כולל 13-262. ב־bd2486b מול 92b6650 ב־build.yml הוחלף רק ענף ההפעלה. [ההרצה המקורית](https://github.com/grinvald-b/android-windows-engine/actions/runs/51544748167/job/159302615440) ו[הרצה חוזרת עצמאית](https://github.com/grinvald-b/android-windows-engine/actions/runs/51544748167/job/159406995765) עברו שתיהן עם 813 קבצים ו־194,758 שורות תואמות בתוכנית התקינה. אומת ב־probe בלבד. main עדיין ב־3be41c9 ללא התיקון.
 
