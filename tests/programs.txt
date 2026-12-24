@@ -14,6 +14,7 @@ rename	/data/rename
 again	/data/again
 ping	/data/ping
 users	/data/users
+work	/data/work
 binder	/data/binder
 shell	/system/bin/sh /data/fork.sh
 go	/data/gocheck

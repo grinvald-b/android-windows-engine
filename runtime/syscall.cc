@@ -11,7 +11,70 @@
 
 #include "engine.h"
 
+#include <psapi.h>
+
 extern "C" BOOLEAN NTAPI SystemFunction036(PVOID, ULONG);  // RtlGenRandom
+
+namespace {
+struct Worked {
+  uint64_t in_program = 0, in_system = 0;  // in 100 ns
+};
+
+// How long a thread of ours (0: this one) worked, or the whole program.
+bool WorkOf(bool thread, int tid, Worked* out) {
+  FILETIME began, ended, kernel, user;
+  bool known = false;
+  if (!thread) {
+    known = GetProcessTimes(GetCurrentProcess(), &began, &ended, &kernel, &user);
+  } else if (tid == 0) {
+    known = GetThreadTimes(GetCurrentThread(), &began, &ended, &kernel, &user);
+  } else if (const Thread* of = FindThread(tid)) {
+    if (const HANDLE h = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, of->host)) {
+      known = GetThreadTimes(h, &began, &ended, &kernel, &user);
+      CloseHandle(h);
+    }
+  }
+  if (!known) return false;
+  out->in_program = static_cast<uint64_t>(user.dwHighDateTime) << 32 | user.dwLowDateTime;
+  out->in_system = static_cast<uint64_t>(kernel.dwHighDateTime) << 32 | kernel.dwLowDateTime;
+  return true;
+}
+
+// Linux writes in the number of a clock whose work it tells: ~who << 3, 4 if that is one thread, and the kind.
+bool WorkClock(int clock, Worked* out) {
+  if (clock == 2 || clock == 3) return WorkOf(clock == 3, 0, out);
+  const int who = ~(clock >> 3);
+  if (clock >= 0 || (clock & 3) == 3) return false;
+  if (clock & 4) return WorkOf(true, who, out);
+  return (who == 0 || who == ProcessOf(CurrentThread())) && WorkOf(false, 0, out);
+}
+
+// The resources that a program (0), its ended children (-1) or this thread (1) used.
+int64_t Resources(int who, uint64_t to) {
+  if (who < -1 || who > 1) return -kEINVAL;
+  uint64_t out[18] = {};
+  Worked work;
+  if (who >= 0 && !WorkOf(who == 1, 0, &work)) return -kEINVAL;  // (of children nobody keeps count here)
+  out[0] = work.in_program / 10000000;
+  out[1] = work.in_program % 10000000 / 10;
+  out[2] = work.in_system / 10000000;
+  out[3] = work.in_system % 10000000 / 10;
+  PROCESS_MEMORY_COUNTERS memory = {};
+  if (who >= 0 && K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof memory)) {
+    out[4] = memory.PeakWorkingSetSize / 1024;
+    if (who == 0) out[8] = memory.PageFaultCount;
+  }
+  return WriteGuest(to, out) ? 0 : -kEFAULT;
+}
+
+int64_t Ticks(uint64_t to) {  // of 10 ms
+  Worked work;
+  WorkOf(false, 0, &work);
+  const uint64_t out[4] = {work.in_program / 100000, work.in_system / 100000, 0, 0};
+  if (to != 0 && !WriteGuest(to, out)) return -kEFAULT;
+  return static_cast<int64_t>(Nanoseconds(1) / 10000000);
+}
+}  // namespace
 
 uint64_t Nanoseconds(int clock) {
   if (clock == 0 || clock == 5 || clock == 11) {  // REALTIME, _COARSE, TAI
@@ -21,16 +84,9 @@ uint64_t Nanoseconds(int clock) {
     return (v - 116444736000000000ull) * 100;
   }
   if (clock == 2 || clock == 3 || clock < 0) {  // CPU time of the process, of a thread
-    FILETIME a, b, kernel, user;
-    if (clock == 2) {
-      GetProcessTimes(GetCurrentProcess(), &a, &b, &kernel, &user);
-    } else {
-      GetThreadTimes(GetCurrentThread(), &a, &b, &kernel, &user);
-    }
-    auto value = [](const FILETIME& t) {
-      return static_cast<uint64_t>(t.dwHighDateTime) << 32 | t.dwLowDateTime;
-    };
-    return (value(kernel) + value(user)) * 100;
+    Worked work;
+    WorkClock(clock, &work);
+    return (work.in_program + work.in_system) * 100;
   }
   static const uint64_t frequency = [] {
     LARGE_INTEGER f;
@@ -570,13 +626,8 @@ int64_t Dispatch(Thread* t) {
     case 97: return RLimit(fd, b);
     case 160: return 0;
     case 302: return RLimit(static_cast<int>(b), d);
-    case 98: {
-      uint64_t usage[18] = {};
-      const uint64_t cpu = Nanoseconds(a == 1 ? 3 : 2);
-      usage[0] = cpu / 1000000000;
-      usage[1] = cpu % 1000000000 / 1000;
-      return WriteGuest(b, usage) ? 0 : -kEFAULT;
-    }
+    case 98: return Resources(fd, b);
+    case 100: return Ticks(a);
     case 99: return SysInfo(a);
     case 102: return g_user;
     case 107: return ActsAs(t);
@@ -672,6 +723,8 @@ int64_t Dispatch(Thread* t) {
       return s.size >= c + d ? 0 : Resize(file.get(), c + d);
     }
     case 228: {
+      Worked work;
+      if (fd == 10 || fd > 11 || (fd < 0 && !WorkClock(fd, &work))) return -kEINVAL;
       const uint64_t now = Nanoseconds(fd), ts[2] = {now / 1000000000, now % 1000000000};
       return WriteGuest(b, ts) ? 0 : -kEFAULT;
     }
