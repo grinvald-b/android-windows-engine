@@ -2519,7 +2519,9 @@ public final class ChecksActivity extends Activity {
     /** Native code that asked for every frame gets them again after a time in which it read none and its queue was full. */
     private String frameClock() throws Exception {
         if (!"engine".equals(android.os.Build.BRAND)) return "only here, as what is asked is not for apps";
-        IBinder screen = (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "SurfaceFlingerAIDL");
+        java.lang.reflect.Field all = Class.forName("engine.NativeServices").getDeclaredField("sAll");  // (Java code does not get those)
+        all.setAccessible(true);
+        IBinder screen = (IBinder) ((java.util.Map<?, ?>) all.get(null)).get("SurfaceFlingerAIDL");
         Parcel made = say(screen, "android.gui.ISurfaceComposer", 2, null);
         IBinder clock = made.readStrongBinder();
         made.recycle();  // (it holds the connection too)
