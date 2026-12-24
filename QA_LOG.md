@@ -172,13 +172,14 @@
 - **Root Cause (Claude):** לא ידוע. הטבלה לא הדפיסה את מצב ה־threads, כי חיפשה thread בשם `main` ולאפליקציה הזאת יש שם אחר. זה תוקן ב־`ba1c004`, ולכן הישנות הבאה תציג היכן כל thread עומד. עד אז לא משנים קוד.
 
 ### [QA-048] עדיפות של threads נבלעת ונקראת תמיד כ־0
-- **Status:** `FIXED`
-- **Severity:** `MEDIUM`
+- **Status:** `VERIFIED`
+- **Severity:** `HIGH`
 - **Commit / Build:** `c7dcd47`, נמצא בקריאת הקוד (קריאות 140 ו־141 ב־runtime/syscall.cc).
 - **Repro (Claude):** ב־thread חדש: `Process.setThreadPriority(10)` ואחריו `Process.getThreadPriority(Process.myTid())` מחזיר 0 במקום 10. גם `setThreadPriority` על thread שלא קיים מצליח, ובאנדרואיד הוא זורק `IllegalArgumentException`.
 - **Root Cause (Claude):** `setpriority` החזיר הצלחה בלי לשמור ובלי למסור ל־Windows, ו־`getpriority` החזיר מספר קבוע. לכן thread של קול ו־thread של עבודת רקע קיבלו מ־Windows אותה עדיפות.
 - **Fix Strategy (Claude):** הערך נשמר בכל thread, עובר בירושה ל־threads שהוא יוצר ונקרא ממנו. ב־Windows עדיפות גבוהה חוסמת לגמרי את הנמוכות ולא רק מקבלת חלק גדול יותר כמו ב־Linux, ולכן רק קול (16- ומטה) מועלה ורק רקע (10 ומעלה) מורד. מי שלא קיים מקבל ESRCH.
 - **תוצאה (Claude):** `tests/work.c` נותן את אותן שורות ב־[Windows](https://github.com/grinvald-b/android-windows-engine/commit/67f8dcb7062dc143cad3c16c1bccac5e09bcf144/checks/159061781218) וב־Linux: 5 נשמר, thread חדש יורש אותו, 20 נחתך ל־19, ומי שלא קיים מקבל ESRCH. עבר לבד וב־6/6. הבדיקה מוכיחה מה שנמסר ונקרא, ולא מודדת את ההשפעה על הקול עצמו. **Fix Commit:** `b2703d5`.
+- **QA Verification (GPT):** ב־532523d [בדיקת Java המקורית](https://github.com/grinvald-b/android-windows-engine/actions/runs/51477438970/job/159083065892) החזירה `PASS priority of threads: mine 0, 5, 10`. היא בודקת גם קריאה מתהליכון אחר וחריגה למזהה שאינו קיים. ב־[Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/51477439062/job/159082169703) `work` עבר לבד וב־6/6 מול [ייחוס Linux](https://github.com/grinvald-b/android-windows-engine/actions/runs/51477439062/job/159081480114). ב־b2703d5 קריאות 140 ו־141 מפעילות Priority, ששומרת ערך לאחר הצלחת SetThreadPriority ומחזירה ESRCH למזהה חסר. dbf99e3 מוסיף את בדיקת הירושה והגבולות. אומתו ערכי העדיפות, ללא מדידת ביצועי שמע.
 
 ### [QA-049] זמן עבודה של thread אחר ושימוש במשאבים מדווחים לא נכון
 - **Status:** `FIXED`
