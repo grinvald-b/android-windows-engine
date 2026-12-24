@@ -461,8 +461,9 @@ public final class ChecksActivity extends Activity {
         must(android.provider.MediaStore.createDeleteRequest(all, Arrays.asList(one)) != null, "no way to ask");
         must(android.provider.MediaStore.getVersion(this) != null, "no version");
         must(all.delete(one, null, null) == 1, "not deleted");
-        String[] left = new File(path).getParentFile().list();
-        must(left == null || left.length == 0, "left: " + Arrays.toString(left));
+        File folder = new File(path).getParentFile();
+        String[] left = folder.exists() ? folder.list() : new String[0];
+        must(left != null && left.length == 0, "left: " + Arrays.toString(left));
         all.unregisterContentObserver(observer);
         for (android.net.Uri uri : new android.net.Uri[] {android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
                 android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, android.provider.MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI,
