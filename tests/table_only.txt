@@ -1,0 +1,5 @@
+com.pearlnode
+dubrowgn.wattz
+me.lucky.sentry
+org.ppsspp.ppsspp
+xyz.zedler.patrick.grocy
