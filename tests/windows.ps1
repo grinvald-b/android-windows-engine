@@ -40,6 +40,10 @@ public static class W {
   static int Parent(int process) { IntPtr h = OpenProcess(0x1000, false, process); if (h == IntPtr.Zero) return 0; About a; int e = NtQueryInformationProcess(h, 0, out a, Marshal.SizeOf(typeof(About)), IntPtr.Zero); CloseHandle(h); return e == 0 ? (int)a.Parent : 0; }
   // The window of an app that was started: in a box it belongs to a child of that process.
   public static IntPtr Started(string c, int process) { return Own(c, process, true); }
+  // The picture of that window next to the clock, as Windows itself tells: where it is, or nothing.
+  [StructLayout(LayoutKind.Sequential)] struct Icon { public int Size; public IntPtr Window; public int Id; public Guid Guid; }
+  [DllImport("shell32")] static extern int Shell_NotifyIconGetRect(ref Icon i, out Rect r);
+  public static string Tray(IntPtr w, int id) { var i = new Icon { Size = Marshal.SizeOf(typeof(Icon)), Window = w, Id = id }; Rect r; int e = Shell_NotifyIconGetRect(ref i, out r); return e < 0 ? "" : r.ToString(); }
   public static int Owner(IntPtr w) { int p; GetWindowThreadProcessId(w, out p); return p; }
   public static IntPtr Own(string c, int process) { return Own(c, process, false); }
   static IntPtr Own(string c, int process, bool started) { IntPtr w = IntPtr.Zero; while ((w = FindWindowEx(IntPtr.Zero, w, c, null)) != IntPtr.Zero) { int p; GetWindowThreadProcessId(w, out p); if (IsWindowVisible(w) && (p == process || started && Parent(p) == process)) return w; if (c[0] == '#' && IsWindowVisible(w)) PostMessage(w, 0x10, IntPtr.Zero, IntPtr.Zero); } return w; }

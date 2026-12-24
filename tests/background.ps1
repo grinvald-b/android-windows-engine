@@ -23,17 +23,26 @@ function Wait-For([scriptblock]$What, [double]$Seconds) {
   while ($watch.Elapsed.TotalSeconds -lt $Seconds) { if (& $What) { return $true }; Start-Sleep -Milliseconds 50 }
   $false
 }
+New-Item -ItemType Directory -Force "$Root/data/system/permissions" | Out-Null
+'notifications=true' | Out-File "$Root/data/system/permissions/org.example.checks" -Encoding ascii
 $app = Start-App '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=background;end', '/data/checks.apk'
 $process = $app.Process; $script:w = [IntPtr]::Zero
 try {
   [void](Wait-For { $script:w = [W]::FindWindow('AndroidEngineWindow', $null); $script:w -ne [IntPtr]::Zero } 15)
   Check 'the app opens' (Wait-For { [W]::Title($w) -eq 'Checks' } 25) ([W]::Title($w))
+  Check 'its notification is next to the clock' (Wait-For { $script:at = [W]::Tray($w, 1); $script:at } 10) $at
   Start-Sleep -Seconds 3
   $since = [Diagnostics.Stopwatch]::StartNew()
   [void][W]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
   Check 'closing takes the window away' (Wait-For { -not [W]::IsWindowVisible($w) } 3)
   Start-Sleep -Seconds 6
   Check 'and the music goes on' (-not $process.HasExited)
+  Check 'and its notification stays' ([W]::Tray($w, 1)) ([W]::Tray($w, 1))
+  # (What Windows sends to the window when a person presses the picture next to the clock: NIN_SELECT.)
+  [void][W]::PostMessage($w, 0x8003, [IntPtr]::Zero, [IntPtr]0x10400)
+  Check 'pressing it brings the window back' (Wait-For { [W]::IsWindowVisible($w) } 5)
+  [void][W]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+  Check 'and it can be closed again' (Wait-For { -not [W]::IsWindowVisible($w) } 3)
   $again = Start-App 'org.example.checks'
   Check 'opening the app again brings the window back' (Wait-For { [W]::IsWindowVisible($w) } 10)
   Check 'and there is only one app' ($again.Process.WaitForExit(10000) -and -not $process.HasExited)
@@ -42,6 +51,7 @@ try {
   Check 'closed once more' (Wait-For { -not [W]::IsWindowVisible($w) } 3)
   $ended = $process.WaitForExit(45000)
   Check 'the app ends when the music has ended' ($ended -and $process.ExitCode -eq 0) ('{0:n1} s, exit code {1}' -f $since.Elapsed.TotalSeconds, $(if ($ended) { $process.ExitCode }))
+  Check 'and nothing of it stays next to the clock' (-not [W]::Tray($w, 1))
 } finally {
   if (-not $process.HasExited) { $process.Kill() }
   '--- log'
