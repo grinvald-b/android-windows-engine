@@ -83,11 +83,16 @@ jobs:
       - uses: actions/download-artifact@v8
         with: {name: exe}
       - uses: actions/cache/restore@v6
+        id: android
         with:
           path: android
           key: ${{ needs.android.outputs.key }}
           enableCrossOsArchive: true
           fail-on-cache-miss: true
+      - name: It is not there any more
+        if: failure() && steps.android.outcome == 'failure'
+        shell: bash
+        run: echo "::error::The Android of an earlier job has left the cache of GitHub. Run all jobs again (Re-run all jobs), so that it is made anew; this job alone cannot."
       # A folder name with Hebrew letters and a space, as people have.
       - name: Unpack
         run: |
