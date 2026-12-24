@@ -13,6 +13,7 @@
 # pick=<path in Android>: what the person chooses when the app asks for a file.
 # file=<path in Android>:<pattern>: the app must have written that file, with this in it.  (A terminal says what
 #   its programs gave to nobody but the eye; there they write it down too.)
+# written=<path in Android> (a step): goes on when that file has something in it, so when a command has ended.
 # -Twice: each app is opened a second time, with what it kept from the first.
 # again=--pick=/data/sent/a.pdf: an option for that second time (here, what is chosen when it asks for a file).
 #   Without "--" it is a step before its picture (again=wait=45000); its own pictures are <app>-x-again<n>.png,
