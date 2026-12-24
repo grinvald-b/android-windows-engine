@@ -52,6 +52,7 @@ foreach ($filter in @('speed-profile')) {  # ("speed", all of it, takes 325 MB a
   if ($Make) { continue }
   $files = Get-ChildItem "$Root/data/boot/x86_64"
   "$($files.Count) files, $([int](($files | Measure-Object Length -Sum).Sum / 1MB)) MB"; $files | Sort-Object Length -Descending | Select-Object -First 6 | ForEach-Object { "  $($_.Name) $($_.Length)" }
+  $start = '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', '-Xmx512m'
   foreach ($image in '/none', '/data/boot/boot.art') {
     foreach ($app in '/data/hello.apk', 'engine.home', '/data/checks.apk') {
       $name = "$filter-$(($image -split '/')[-1])-$(($app -split '/')[-1])"
@@ -64,5 +65,11 @@ foreach ($filter in @('speed-profile')) {  # ("speed", all of it, takes 325 MB a
       if (Test-Path "$Root/data/shown/$name.png") { "PNG $Out/$name.png " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$Root/data/shown/$name.png")) } else { $bad++; 'no picture' }
     }
   }
+  # And all of them once more with the code of the app compiled too, as from the second time on that an app is open.
+  $r = Run 150 ($start + '-Ximage:/data/boot/boot.art', 'engine.Main', '--verbose', '/data/checks.apk', 'compile', 'quit')
+  if ($r.Code -ne 0 -or $r.Said -notmatch 'engine: \d+ (compiled \S+base\.apk: \d+ ms, \d+ KB)') { $bad++; 'FAIL  the app with the checks is not compiled'; Show $r 'compile' 60 } else { $Matches[1] }
+  $r = Run 150 ($start + '-Ximage:/data/boot/boot.art', 'engine.Main', '--verbose', '/data/checks.apk', 'wait=100000', 'quit')
+  if ($r.Code -ne 0 -or $r.Said -match '(?m)^FAIL (?!microphone|voice message)' -or $r.Said -notmatch '(?m)^PASS compiled numbers: compiled') { $bad++; 'FAIL  the checks with compiled code' }
+  "######## ${filter}-boot.art-checks.apk, compiled: exit $($r.Code)  $($r.Seconds) s  $($r.Memory) MB"; $r.Said -split "`n" | Where-Object { $_ -match '^(PASS|FAIL|CHECKS) |^F/|stopped|image' }
 }
 exit $bad
