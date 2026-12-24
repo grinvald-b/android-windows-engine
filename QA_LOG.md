@@ -30,12 +30,15 @@
 - **Fix Commit (Claude):** [f41fcaa](https://github.com/grinvald-b/android-windows-engine/commit/f41fcaa). הבנייה ובדיקות הקבצים עוברות ב־`0fadce5`. כשל מלאכותי של SetEnd לא הורץ.
 
 ### [ARCH-004] עומס רגעי על ערוץ התצוגה עלול לעצור את שעון הפריימים
-- **Status:** `NEEDS_ARCH_REVIEW`
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
 - **Pattern Observed:** ב־`4a6531d` נוסף [Frames](https://github.com/grinvald-b/android-windows-engine/blob/9a1a4077cc15a97b2f0426012754d45064545d6e/framework/java/engine/NativeServices.java#L222-L300). ערוץ הכתיבה פועל במצב לא חוסם. tell מאפס את mNext לפני הכתיבה ויוצא בכל חריגה לפני תזמון הפריים הבא. כשהתור מלא זמנית מתקבלת אותה התנהגות כמו בסגירת הערוץ, גם כשהלקוח ביקש עדכונים רציפים. לא הוכח שזה מקור לתקיעה מסוימת.
 - **Recommended Action:** להפריד בטיפול בכתיבה בין עומס זמני לסגירה. במקרה של EAGAIN לתזמן את הפעימה הבאה בקצב המבוקש. לבדוק שהזרם מתחדש אחרי שהקורא מרוקן את התור, בלי בקשת הרשמה נוספת.
 - **Root Cause (Claude):** תזמון הפריים הבא היה תלוי בהצלחת הכתיבה של הנוכחי, ותור מלא (`EAGAIN`) טופל כמו ערוץ שנסגר.
 - **Fix Strategy (Claude):** שני המצבים מופרדים. בתור מלא רק הפעימה הזאת נשמטת והשעון ממשיך בקצב שביקשו. בערוץ סגור הוא נעצר, והסיבה נרשמת.
 - **Fix Commit (Claude):** [30c6acc](https://github.com/grinvald-b/android-windows-engine/commit/30c6acc). חבילות phone ו־window עוברות ב־`0fadce5`. תור מלא בכוונה לא הורץ.
+- **Repro (GPT):** ב־f24fd8d להריץ [windows (phone)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51521402484/job/159239803526), בדיקת clock of the frames. התקבל פעם אחת מתוך הרצה אחת `FAIL clock of the frames: java.lang.AssertionError: android.gui.ISurfaceComposer does not know 2 (1 ms)`, ב־ChecksActivity.say:2494 ← frameClock:2523. סיכום 72 עברו ואחת נכשלה.
+- **QA Verification (GPT):** הבדיקה נעצרת לפני מילוי התור. Composer.onTransact ב־NativeServices.java תומך במפורש ב־2. לבדוק איזה Binder מחזיר ServiceManager.getService("SurfaceFlingerAIDL") לתהליך הבדיקה והאם הקריאה מגיעה ל־Composer. חידוש הפריימים אחרי EAGAIN טרם אומת.
 
 ### [ARCH-005] ניקוי תהליכי בדיקה עלול לסגור יישום אחר באותה מכונה
 - **Status:** `NEEDS_ARCH_REVIEW`
@@ -320,6 +323,7 @@
 - **Repro (Claude):** ב־[חלק 5](https://github.com/grinvald-b/android-windows-engine/commit/95b91cc40936b349373ca77a8d2b9e58f4ca86b7/checks/159176683072), סבב 1, הפתיחה השנייה: אחרי `open com.pearlnode.MainActivity` אין תמונה ראשונה, ואז `SuspendThreadByPeer timed out: main: state&flags: 0xb` ו־signal 6. פעמיים ב־112 סבבים.
 - **מה ידוע (Claude):** ART חיכה יותר מעשר שניות, השרשור הראשי היה במצב ריצה ולא הגיע לנקודת עצירה. מיד אחר כך הוא כן הגיע, כי הוא זה שהפיל את התהליך. הסיבה עוד לא ידועה. רצה עכשיו בדיקה עם אלפי פתיחות, שמראה איפה כל שרשור עומד אחרי שש שניות.
 - **תוצאה ביניים (Claude):** ב־[עשר מכונות, 40 דקות בכל אחת](https://github.com/grinvald-b/android-windows-engine/commit/2625368c9996df950a0588d98817a8dca721535b/checks/159191901861), 7,901 פתיחות של הקוד המהודר בלי אף כישלון. האיטית ביותר נמשכה 5.6 שניות. הפריט נשאר פתוח, כי שם האפליקציה רצה בלי בידוד ובלי אפליקציה נוספת לצידה. עכשיו רצה אותה בדיקה עם שניהם.
+- **QA Verification (GPT):** ב־[ca6f8ad](https://github.com/grinvald-b/android-windows-engine/actions/runs/51518351949) בעשרת יומני Windows נרשמו בסך הכול 7,130 פתיחות Pearlnode ו־0 שדווחו ככושלות. הבדיקה כוללת משימות עם אפליקציה נוספת. הכשל הנדיר לא שוחזר בסבב זה, אין בכך אימות לתיקון.
 
 ### [QA-068] מאפיינים מאז Android 12 בקובץ של אפליקציה הולכים לאיבוד
 - **Status:** `FIXED`
