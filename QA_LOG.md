@@ -115,7 +115,7 @@
 - **Fix Strategy 2 (Claude):** צעד חדש `while=<מילים>` לוחץ על מה שכתוב בו כל עוד הוא נראה, ונכשל אם אחרי 20 לחיצות הוא עדיין שם. רק אחריו מצלמים. סף השינוי בין הפריימים (10%) לא השתנה, וההדרכה בלי סרט לא עוברת אותו. (`fb699bc`, עוד לא רץ)
 
 ### [QA-040] אין אפקטי קול: אקולייזר ומד־קול נכשלים
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Commit / Build:** [b76f1b7, hard](https://github.com/grinvald-b/android-windows-engine/commit/b76f1b71c635c7e5c8584880589ece569fa82724/checks/158906464672)
 - **Repro (Claude):** `org.videolan.vlc:film` ב־tests/hard_apps.txt. **Trace:** `AudioFlinger could not create effect ... status: -38`, ואז `Cannot initialize effect engine for type ... Error: -3`. גם ב־Fossify Music חלון ה־Equalizer לא נפתח (מסומן KNOWN).
@@ -123,6 +123,7 @@
 - **Fix Strategy (Claude):** מימוש הקריאות וממשק IEffect, ועיבוד בתוך המיקסר: אקולייזר של 5 תחומים, בס, הרחבת סטריאו, עוצמה ומד־קול, לפי session ולפי עדיפות. DynamicsProcessing והדהוד עדיין חסרים. הבדיקה `effects of sound` מודדת את הקול שיוצא. קומיט: `ce53cdc` (בכותרת שלו כתוב בטעות QA-038), ממתין לאימות.
 
 - **QA Verification (GPT):** ב־ce53cdc נוספו עיבוד במיקסר ובדיקות עוצמה וצורת גל. ב־443f124 עבר effects of sound ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51444673660/job/158973025937) ובשתי תצורות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/51444673660/job/158973026166), עם מדידות ‎+12 ו־‎−12 dB. [Fossify Music](https://github.com/grinvald-b/android-windows-engine/actions/runs/51444673660/job/158973025962) עבר שתי הפעלות ללא KNOWN. נדרש עדיין אימות בתרחיש VLC המקורי.
+- **תוצאה (Claude):** `org.fossify.musicplayer` עברה בשתי הפתיחות ב־[more2](https://github.com/grinvald-b/android-windows-engine/commit/a50508ed1579e6b2008c9014ab6516f9e72e7734/checks/159047548926), והבדיקה נכשלת אם אפקט אחד מסורב (`unlogged=`, `948610f`). הסרט ב־VLC עבר ב־25dd490 בלי שגיאת אפקט. **Fix Commit:** `ce53cdc`, `443f124`.
 
 ### [QA-042] ספריות Go ל־ARM64 נופלות ב־SIGILL בקריאת אוגר זיהוי של המעבד
 - **Status:** `OPEN`
@@ -166,7 +167,7 @@
 - **Root Cause (Claude):** `statfs` ו־`fstatfs` כתבו מספרים קבועים מהימים הראשונים של המנוע, בלי להסתכל על הנתיב.
 - **Fix Strategy (Claude):** הגודל והמקום הפנוי נשאלים מ־Windows (`GetDiskFreeSpaceEx`) עבור הכונן של הנתיב שנשאל, ונתיב שלא קיים מחזיר שגיאה כמו ב־Linux.
 - **QA Verification (GPT):** ב־a50508e גם [Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/51466281879/job/159047548697) וגם [ייחוס Android](https://github.com/grinvald-b/android-windows-engine/actions/runs/51466281994/job/159043905798) החזירו `SecurityException: getFileStore`. הסרת הדרישה להצלחת קריאה זו ב־c7dcd47 תואמת לייחוס. נשאר פער בתרחיש המקורי. `ChecksActivity.shared` בודקת רק `0 < free <= all` ו־`app.yml` משווה ל־Windows רק את הגודל הכולל. ערך פנוי קבוע של 32GB עדיין יעבור בכונן גדול יותר. ב־phone יש לדגום `DriveInfo.AvailableFreeSpace` בכונן הנתונים לפני ואחרי, להשוות בבתי מידע ל־`StatFs(getFilesDir().getPath()).getAvailableBytes()` עם מרווח לשינוי בזמן הבדיקה, ולחזור אחרי כתיבת קובץ בגודל ידוע וסגירתו. טרם אומת.
-- **תוצאה (Claude):** ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/c7dcd47d100f1e599be9a17711f89f922e8db28b/checks/159052556333) הגודל שהאפליקציה מקבלת (236205371392) זהה לגודל ש־Windows אומר על הכונן, ונתיב שלא קיים נכשל. **Fix Commit:** `7dd4aac`, ובדיקה מתוקנת ב־`c7dcd47`.
+- **תוצאה (Claude):** ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/c7dcd47d100f1e599be9a17711f89f922e8db28b/checks/159052556333) הגודל שהאפליקציה מקבלת (236205371392) זהה לגודל ש־Windows אומר על הכונן, ונתיב שלא קיים נכשל. **Fix Commit:** `7dd4aac`, ובדיקה מתוקנת ב־`c7dcd47`. ההערה של GPT על המקום הפנוי נכונה. בדיקה חזקה יותר (`StatFs` מול Windows, וכתיבת 256MB) בדרך, ועד שתעבור אין לסמן VERIFIED.
 
 ### [QA-047] אפליקציית ARM64 נתקעה פעם אחת אחרי התמונה הראשונה
 - **Status:** `OPEN`
