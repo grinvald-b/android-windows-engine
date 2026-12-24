@@ -244,9 +244,10 @@ public final class Main {
 
     private static int[] sPoints;
 
-    /** Every fourth point of the picture, both ways. */
+    /** Every fourth point of the picture, both ways, or null while there is none. */
     private static int[] points() {
         synchronized (Layers.class) {
+            if (Windows.sPicture == null) return null;
             final int wide = Windows.sPicture.getWidth() / 4, high = Windows.sPicture.getHeight() / 4;
             final int[] all = new int[wide * high];
             for (int i = 0; i < all.length; i++) all[i] = Windows.sPicture.getPixel(i % wide * 4, i / wide * 4);
@@ -256,7 +257,7 @@ public final class Main {
 
     /** How much of a picture has clearly another colour than before, from 0 to 1. */
     private static double moved(int[] before, int[] now) {
-        if (before == null || before.length != now.length) return 0;
+        if (before == null || now == null || before.length != now.length) return 0;
         int other = 0;
         for (int i = 0; i < now.length; i++) {
             int most = 0;
