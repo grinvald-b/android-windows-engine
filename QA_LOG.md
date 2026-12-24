@@ -206,7 +206,7 @@
 - **Progress (Claude):** ב־[c845828, מתרגם שנבנה ממקור חדש יותר](https://github.com/grinvald-b/android-windows-engine/commit/c84582824da8adebc3dddb261090452b60309224/checks/159136303349) אותה אפליקציה מציגה את המסך שלה והפתיחה השנייה עברה. בפתיחה הראשונה נפל צעד `film` של הבדיקה עצמה, כי עוד לא הייתה תמונה; תוקן ב־`1005356`. הסטטוס נשאר `OPEN` מאותה סיבה כמו QA-042.
 
 ### [QA-053] Termux ו־RetroArch כ־ARM64: תהליך־בן של `fork` נופל בתרגום
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `CRITICAL`
 - **QA Verification (GPT):** עקבות השחזור ב־STRESS-006 וב־STRESS-003. ממצא ההתראה שקיבל אותו מספר הועבר ל־QA-055.
 - **Commit / Build:** `38677c7`, [hardarm עם `arm64_first`](https://github.com/grinvald-b/android-windows-engine/commit/38677c7851816a88bf0ecbb7331f29c31b0ccb8f/checks/159096818562). עד עכשיו שתי האפליקציות רצו בבדיקה כ־x86-64, ולכן זה לא נראה.
@@ -218,6 +218,7 @@
 - **Fix Strategy 2 (Claude):** הרשימה הזאת נשמרת וחוזרת עם תמונת הזיכרון של כל תהליך. מרגע זה כל זיכרון פרטי, גם קוד, יכול לפנות מקום ולחזור, והסירוב נשאר רק לזיכרון משותף שאין לו קובץ. הבדיקה תכלול קוד פרטי עם קריאות מערכת באותה כתובת בשני התהליכים.
 - **QA Verification (GPT):** ב־[hardarm ב־bd4b6ff](https://github.com/grinvald-b/android-windows-engine/actions/runs/51493085126/job/159135641540) עם `arm64_first` ואישור תרגום, RetroArch עדיין קורס ב־2/2 פתיחות, exit 161 ו־signal 33. אחרי `a process of a fork may not replace at 9c517000` מופיע `couldn’t map "/system/lib64/libberberis_exec_region.so" segment 2: Out of memory`. ב־Termux שוב Bootstrap Error עם exit 134 וכל ארבעת הקבצים חסרים. [hard באותה גרסה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51493085126/job/159135641255) עבר בשתיהן. בהשוואה ל־1be2845 ב־runtime/memory.cc הוחלף Moves ב־MakesRoom אך רק כאשר `!stays`. יש לתעד ב־MayReplace את stays, סוג המיפוי הקודם ו־view כדי לזהות איזו בדיקה עדיין מסרבת. ראו STRESS-006 ו־STRESS-003.
 - **QA Verification (GPT):** ב־[a2ed885 hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51495725678/job/159143935439) שתי פתיחות RetroArch עברו עם exit 0 אחרי 97 ו־33.7 שניות. Termux עבר פעמיים, עם תרגום ARM64 ביומן ופלט `שלום aarch64 42 56`, `37 127`, `1`, `nosuchthing: command not found`. השחזור של bd4b6ff בוטל לפני תוצאות. ממתין לסקירת התיקון המלאה ולבדיקת יציבות לפני סגירת QA-053, STRESS-003 ו־STRESS-006.
+- **Fix Commit (Claude):** `e472e75`, `a2ed885`. ב־[hardarm](https://github.com/grinvald-b/android-windows-engine/commit/a2ed885ed6b25892d119b5287952dc1cffe1771f/checks/159143935439) RetroArch ו־Termux עוברים כ־ARM64 בשתי הפתיחות, וגם OsmAnd ו־VLC עם הסרט. `forks` בודקת עכשיו גם קוד פרטי באותה כתובת. כל שאר הבדיקות של אותה גרסה עברו.
 
 ### [QA-056] שני threads יכולים לנעול זה את זה בזמן טעינה ושחרור של קוד
 - **Status:** `FIXED`
@@ -235,6 +236,9 @@
 - **Repro (Claude):** לפתוח את PPSSPP ולאשר את הגישה לקבצים. הלוגו נשאר. ביומן חוזרת כל שנייה השורה `Waited one second for performance_hint`. הטבלה סימנה את האפליקציה רק כ״צריך להסתכל״.
 - **Root Cause (Claude):** `APerformanceHint_getManager` שבספריית המערכת `libandroid.so` מחכה לשירות `performance_hint` בלי הגבלת זמן, כי בכל טלפון השירות קיים, גם כשהמעבד אינו תומך ברמזים. אצלנו השירות לא היה קיים בצד של קוד המכונה, ולכן ה־thread שמצייר נעצר לתמיד.
 - **Fix Strategy (Claude):** להוסיף את השירות עצמו (`IHintManager`), עם התשובה ש־Android נותן במכשיר שאין בו תמיכה ברמזים: פרטי הלקוח מלאים, ``usesSessions`` הוא ``false``, ויצירת session נדחית ב־`UnsupportedOperationException`. כך כל אפליקציה שמשתמשת ב־API הזה מקבלת תשובה, ולא רק PPSSPP. הבדיקה קוראת ל־API מקוד מכונה.
+- **סבב 1 (Claude), לא מספיק:** `6e2dfd6`. ב־[ריצת ההשוואה](https://github.com/grinvald-b/android-windows-engine/commit/328612ec9550447375d4d8cd8468d33197c29689/checks/159148941382) הקוד כבר לא מחכה, אבל מקבל ״אין שירות״: `associateClass: Expecting binder to have class 'android.os.IHintManager' but descriptor is actually ''`.
+- **Root Cause 2 (Claude):** השירותים שלנו נבנים לפי ממשק, אבל האובייקט עצמו לא אומר לקוד native את שם הממשק שלו. Java לא שואלת על כך, ו־NDK דורש שהשם יתאים.
+- **Fix Strategy 2 (Claude):** כל שירות שיש לו ממשק אחד מדווח את שמו. זה חל על כל שירות שקוד native פונה אליו, לא רק על זה.
 
 ### [QA-058] אפליקציה שמבקשת זיהוי ביומטרי נשארת עם מסך ריק
 - **Status:** `OPEN`
@@ -243,6 +247,7 @@
 - **Repro (Claude):** לפתוח את Sentry. רואים רק את כפתור התפריט. לפי [קוד המקור שלה](https://github.com/x13a/Sentry/blob/main/app/src/main/java/me/lucky/sentry/MainActivity.kt), המסך נבנה רק אחרי זיהוי, אם `BiometricManager.canAuthenticate` עונה שיש זיהוי.
 - **Root Cause (Claude):** לשירות `IAuthService` לא הייתה אצלנו עבודה, ולכן `canAuthenticate` החזירה ערך ריק, 0. בממשק הזה 0 הוא `BIOMETRIC_SUCCESS`, כלומר ״יש חיישן ורשומה בו טביעה״. גם `authenticate` לא עשתה דבר ולא דיווחה שגיאה, אז האפליקציה חיכתה לתמיד. זה נוגע לכל אפליקציה עם נעילה ביומטרית, כולל בנקים ומנהלי סיסמאות.
 - **Fix Strategy (Claude):** השירות עונה כמו `BiometricService` של Android בטלפון בלי חיישן ובלי נעילת מסך: ״אין חומרה״, או ״לא הוגדרה נעילה״ כשהאפליקציה מוכנה לקבל גם קוד. `authenticate` מדווחת את אותה שגיאה ל־callback. שום אפליקציה לא מקבלת אישור זיהוי שלא נעשה.
+- **תוצאה (Claude):** `0f5b45e`. הבדיקה החדשה ״who is there״ עוברת ב־[ריצת ההשוואה](https://github.com/grinvald-b/android-windows-engine/commit/328612ec9550447375d4d8cd8468d33197c29689/checks/159148941382). הסטטוס יעודכן אחרי ש־Sentry עצמה תיראה פתוחה.
 
 ## ביקורת 3 — סף 30 אימותים
 
@@ -295,6 +300,34 @@
 - **Severity:** `CRITICAL`
 - **Repro (GPT):** ב־[1be2845, table, Windows חלק 10](https://github.com/grinvald-b/android-windows-engine/actions/runs/51479325023/job/159089157692) להתקין את com.pearlnode גרסה 1.0 ל־x86-64 דרך tests/table.ps1. להפעיל את סבב האינטראקציה של 20 שניות ולפתוח שוב עם אותם נתונים. צפויה פתיחה שנייה ללא קריסה.
 - **QA Verification (GPT):** ב־1/1 סבבים שנבדקו הפתיחה הראשונה עברה ובשנייה נרשם `runtime.cc:769] StackMap not found for 21557eded97 in java.lang.Object i7.h0.e` ואז `F/libc: Fatal signal 6 (SIGABRT), code -1 (SI_QUEUE)` ו־`thread 4920 (com.pearlnode), signal 6, address 0`. משימת הטבלה עצמה ירוקה. הסיבה טרם נקבעה. נדרש שחזור ממוקד מחוץ למסלול פרסום הטבלה.
+
+### [QA-060] אין שירות מיקום
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Repro (Claude):** ב־[השוואת התשובות לאמולטור של גוגל](https://github.com/grinvald-b/android-windows-engine/commit/328612ec9550447375d4d8cd8468d33197c29689/checks/159148941382) `location.getAllProviders` מחזירה רשימה ריקה ו־`isLocationEnabled` תמיד false. אפליקציית מפה לא מוצאת את המשתמש גם אם אישר.
+- **Root Cause (Claude):** ל־`ILocationManager` לא הייתה עבודה במנוע, ולכן כל בקשה נענתה בערך ריק ולא נשלח אף מיקום.
+- **Fix Strategy (Claude):** שירות מלא שמקבל את המיקום מ־`Windows.Devices.Geolocation`. התהליך שמחוץ לבידוד שואל את Windows, ורק אם המשתמש אישר לאפליקציה וגם Windows מרשה. מיקום משוער ניתן למי שביקשה רק אותו. בלי אישור האפליקציה מקבלת את אותה חריגה כמו ב־Android.
+
+### [QA-061] לאפליקציות נאמר שיש להן 16MB זיכרון
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Repro (Claude):** ב־[אותה השוואה](https://github.com/grinvald-b/android-windows-engine/commit/328612ec9550447375d4d8cd8468d33197c29689/checks/159148941382) `getMemoryClass` ו־`getLargeMemoryClass` מחזירות 16. באמולטור של גוגל: 192 ו־576. אפליקציות קובעות לפי זה את גודל המטמון לתמונות ואת האיכות.
+- **Root Cause (Claude):** שני הערכים נקראים ממאפייני מערכת, `dalvik.vm.heapgrowthlimit` ו־`dalvik.vm.heapsize`, שבטלפון נקבעים לכל מכשיר. אצלנו הם לא נקבעו, ונשארה ברירת המחדל הישנה.
+- **Fix Strategy (Claude):** לקבוע אותם לפי מה שהאפליקציה באמת מקבלת: עד 512MB, ו־256MB כערך הרגיל.
+
+### [QA-062] אין אף רמקול או מיקרופון ברשימת ההתקנים
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Repro (Claude):** ב־[אותה השוואה](https://github.com/grinvald-b/android-windows-engine/commit/328612ec9550447375d4d8cd8468d33197c29689/checks/159148941382) `getAvailableCommunicationDevices` ו־`getMicrophones` ריקות ו־`getCommunicationDevice` היא null. באמולטור של גוגל יש רמקול ומיקרופונים. גם `AudioManager.getDevices` ריקה. אפליקציות שיחה בוחרות מכאן את הרמקול.
+- **Root Cause (Claude):** `listAudioPorts` של שירות הקול מחזירה אפס פריטים, ולשאלות על התקן לשיחה אין עבודה ב־`IAudioService`.
+- **Fix Strategy (Claude):** השירות מדווח רמקול ומיקרופון במבנה שהקוד של Android מצפה לו, והתקן השיחה הוא אותו רמקול. Windows היא שקובעת לאיזה התקן אמיתי הקול יוצא.
+
+### [QA-063] רשימת החלונות של האפליקציה ריקה, ושאלות על שיתוף רשת ממתינות
+- **Status:** `OPEN`
+- **Severity:** `MEDIUM`
+- **Repro (Claude):** ב־[אותה השוואה](https://github.com/grinvald-b/android-windows-engine/commit/328612ec9550447375d4d8cd8468d33197c29689/checks/159148941382) `getAppTasks` ריקה (באמולטור: אחד), ו־`getTetherableWifiRegexs` ודומותיה לא עונות תוך 3 שניות. אפליקציות סוגרות את עצמן עם `getAppTasks().get(0).finishAndRemoveTask()`.
+- **Root Cause (Claude):** שני ממשקים בלי עבודה במנוע. בשיתוף הרשת הקוד של Android מחכה למילה ראשונה מהשירות, והיא לא הגיעה.
+- **Fix Strategy (Claude):** רשימת החלונות נבנית מהמסכים הפתוחים באמת, וסגירה מתוכה סוגרת את כולם. שירות שיתוף הרשת מדווח מיד שהמכשיר לא משתף רשת.
 
 ### [QA-059] XRCB קורסת בפתיחה חוזרת ב־MusicModule.remove
 - **Status:** `OPEN`
