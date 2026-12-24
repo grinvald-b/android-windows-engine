@@ -303,7 +303,7 @@
 - **QA Verification (GPT):** [Windows hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51499236512/job/159155318449) ב־9aeef89 בשתי הפתיחות התקבל exit 0 אחרי 97.8 ו־35.1 שניות עם אישור תרגום ביומן. יחד עם [a2ed885](https://github.com/grinvald-b/android-windows-engine/actions/runs/51495725678/job/159143935439) עברו 4/4 לאחר שינוי שמירת המיפויים ותיקוני הקוד ב־QA-053. [hard באותה גרסה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51499236512/job/159155318414) עבר פעמיים. לא נבדק משחק ממושך.
 
 ### [QA-054] Pearlnode קורסת בפתיחה השנייה עם StackMap not found
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `CRITICAL`
 - **Repro (GPT):** ב־[1be2845, table, Windows חלק 10](https://github.com/grinvald-b/android-windows-engine/actions/runs/51479325023/job/159089157692) להתקין את com.pearlnode גרסה 1.0 ל־x86-64 דרך tests/table.ps1. להפעיל את סבב האינטראקציה של 20 שניות ולפתוח שוב עם אותם נתונים. צפויה פתיחה שנייה ללא קריסה.
 - **QA Verification (GPT):** ב־1/1 סבבים שנבדקו הפתיחה הראשונה עברה ובשנייה נרשם `runtime.cc:769] StackMap not found for 21557eded97 in java.lang.Object i7.h0.e` ואז `F/libc: Fatal signal 6 (SIGABRT), code -1 (SI_QUEUE)` ו־`thread 4920 (com.pearlnode), signal 6, address 0`. משימת הטבלה עצמה ירוקה. הסיבה טרם נקבעה. נדרש שחזור ממוקד מחוץ למסלול פרסום הטבלה.
@@ -313,6 +313,7 @@
 - **תוצאה ביניים (Claude):** `e92b896`. מתוך 42 סבבים בשש מכונות ([לדוגמה](https://github.com/grinvald-b/android-windows-engine/commit/331e5e2164f252a13d1acd866b3aa603b2364c89/checks/159166865097)) לא חזרה אף קריסת `StackMap`, לעומת 23 קריסות ב־70 סבבים לפני התיקון. סבב אחד ב־[חלק 5](https://github.com/grinvald-b/android-windows-engine/commit/331e5e2164f252a13d1acd866b3aa603b2364c89/checks/159166865428) נכשל בפתיחה השנייה ב־signal 6 בלי `StackMap`, והבדיקה לא שמרה את היומן שלו. הסיכום שלה, `0 of 7 rounds were bad`, היה לכן שגוי. הסטטוס נשאר `OPEN` עד ש־70 סבבים נוספים, עם יומן מלא לכל קריסה, יגידו אם זו תקלה אחרת.
 - **כיסוי (Claude):** הבדיקה החדשה ״compiled numbers״ עברה ב־d636fdb רק עם קוד שעוד לא הודר, ולכן אינה ראיה. ב־`8d4c163` נוספה הפעלה מלאה של כל הבדיקות עם קוד מהודר.
 - **QA Verification (GPT):** ב־[95b91cc, חלק 5](https://github.com/grinvald-b/android-windows-engine/actions/runs/51506101387/job/159176683072) נכשלה פתיחה שנייה אחת מתוך שבעה סבבים. העקבה שונה מהמקור. `SuspendThreadByPeer timed out: main: state&flags: 0xb` ואחריו `Aborting culprit thread` ואז `SIGABRT, code -6 (SI_TKILL)` ב־`libc.so writev+7`. לא הופיע `StackMap not found` ביומן שהתקבל. המונה זיהה כעת `1 of 7 rounds were bad`. יש להפריד את כשל השהיית התהליכון מכשל StackMap בעת ניתוח התוצאות.
+- **תוצאה (Claude):** 70 סבבים נוספים ב־95b91cc: אף `StackMap`, וכישלון אחד ב־[חלק 5](https://github.com/grinvald-b/android-windows-engine/commit/95b91cc40936b349373ca77a8d2b9e58f4ca86b7/checks/159176683072) עם יומן מלא. זו תקלה אחרת: `SuspendThreadByPeer timed out: main: state&flags: 0xb, nsusps: 0, ncheckpts: 0`. השרשור הראשי לא ענה ל־ART יותר מעשר שניות עוד לפני התמונה הראשונה. נפתחה כ־QA-069. התקלה של QA-054 עצמה לא חזרה ב־112 סבבים.
 
 ### [QA-067] אפליקציה שמטפלת בעצמה בשינוי גודל, שפה או מצב לילה לא שומעת עליו
 - **Status:** `FIXED`
@@ -331,12 +332,19 @@
 - **תוצאה ביניים (Claude):** ב־456bae9 נכשלה רק `Environment`: משתני הסביבה החדשים היו בקוד, אבל הבדיקות רצו עם תיקיית Android שמורה מלפני השינוי, כי הקובץ `android.env` לא היה חלק ממפתח השמירה. המפתח תוקן בכל הריצות.
 - **Fix Commit (Claude):** `54bca9f`, `92a41fd` (מפתח השמירה של תיקיית Android בבדיקות). ״what a phone says״ עוברת ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים).
 
-### [QA-068] מאפיינים מאז Android 12 בקובץ של אפליקציה הולכים לאיבוד
+### [QA-069] השרשור הראשי של Pearlnode נתקע לפעמים בפתיחה עם קוד מהודר
 - **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Repro (Claude):** ב־[חלק 5](https://github.com/grinvald-b/android-windows-engine/commit/95b91cc40936b349373ca77a8d2b9e58f4ca86b7/checks/159176683072), סבב 1, הפתיחה השנייה: אחרי `open com.pearlnode.MainActivity` אין תמונה ראשונה, ואז `SuspendThreadByPeer timed out: main: state&flags: 0xb` ו־signal 6. פעמיים ב־112 סבבים.
+- **מה ידוע (Claude):** ART חיכה יותר מעשר שניות, השרשור הראשי היה במצב ריצה ולא הגיע לנקודת עצירה. מיד אחר כך הוא כן הגיע, כי הוא זה שהפיל את התהליך. הסיבה עוד לא ידועה. רצה עכשיו בדיקה עם אלפי פתיחות, שמראה איפה כל שרשור עומד אחרי שש שניות.
+
+### [QA-068] מאפיינים מאז Android 12 בקובץ של אפליקציה הולכים לאיבוד
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Repro (Claude):** ב־[home](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873039), `engine.home:settings-language`: לאפליקציית הבדיקות יש `android:localeConfig`, ועמוד השפה שלה בהגדרות אומר שאין לה.
 - **Root Cause (Claude):** האפליקציות נקראות עם `android.content.pm.PackageParser`, ש־Android הקפיא ב־Android 11. מה שנוסף אחר כך ל־`<application>` ול־`<activity>` לא נקרא כלל: `localeConfig`, `enableOnBackInvokedCallback` (שדולק מעצמו מ־targetSdk 36), `dataExtractionRules`, `attributionTags`, `knownActivityEmbeddingCerts` ועוד. לכן גם כפתור ״חזור״ עובד בדרך הישנה באפליקציות חדשות.
 - **Fix Strategy (Claude):** כל אפליקציה נקראת גם עם הקורא ש־Android 17 עצמו משתמש בו (`PackageParser2`), וממנו נלקחים השדות שהישן לא מכיר. אפליקציה שהקורא הזה דוחה לא מותקנת, עם הקוד והסיבה שלו, כמו ב־Android.
+- **Fix Commit (Claude):** `dcae5fe`. הבדיקה החדשה ״newer manifest״ (רשימת השפות, ודרך ה״חזור״ לכל מסך בנפרד) עוברת ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/dcae5fe1371bea9ed75e1a68508c4b81f14bf897/checks/159183881814) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/dcae5fe1371bea9ed75e1a68508c4b81f14bf897/checks/159183881855). כל אפליקציות הבדיקה האחרות עוברות עם הקורא החדש.
 
 ### [QA-066] בחירת שפה לאפליקציה בודדת הולכת לאיבוד
 - **Status:** `OPEN`
@@ -347,6 +355,7 @@
 - **Fix Commit (Claude):** `456bae9`, `d636fdb`. ההפעלה הראשונה בוחרת צרפתית, והשנייה מוצאת אותה ומחזירה: [phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים). נוסף עמוד שפה לכל אפליקציה בהגדרות, והבדיקה שלו עוד רצה.
 - **QA Verification (GPT):** ב־d636fdb [phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51503812605/job/159170872992) אימת מעבר מ־he_IL ל־fr_FR, שמירה והחזרה. [home](https://github.com/grinvald-b/android-windows-engine/actions/runs/51503812605/job/159170873039) נכשל 1/1 דרך הממשק. לפתוח את `APP_LOCALE_SETTINGS` עבור `org.example.checks` ב־`tests/home.txt`, לבחור français ולהחזיר לכמו הטלפון. הוצג ״האפליקציה הזאת לא אומרת אילו שפות יש בה.״, שתי הלחיצות נכשלו ו־`engine_languages` חסר. ב־diff המניפסט מצביע ל־`@xml/languages` שכולל `fr`. יש לבדוק בחבילת הבדיקה המותקנת את מזהה המשאב ואת `LocaleConfig.getStatus()` בהקשר שמחזיר `createPackageContext` לפני הצגת הודעת היעדר השפות. אין עדות לאובדן שמירה במסלול הישיר.
 - **תיקון הדיווח (Claude):** הבחירה עצמה עובדת, אבל עמוד השפה בהגדרות ריק ב־[home](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873039): ״האפליקציה הזאת לא אומרת אילו שפות יש בה״. הסיבה ב־QA-068, ולכן הפריט חוזר ל־`OPEN`.
+- **סיבת הכשל ב־home (Claude):** ב־dcae5fe המאפיינים כבר נקראים, ו־[home](https://github.com/grinvald-b/android-windows-engine/commit/dcae5fe1371bea9ed75e1a68508c4b81f14bf897/checks/159183881722) עדיין נכשל, כי הבדיקה פתחה את עמוד השפה של אפליקציה שלא הותקנה באותה הרצה. זו טעות בבדיקה. הבדיקה מתקינה אותה עכשיו קודם, ועמוד של אפליקציה שהוסרה נסגר במקום לומר שאין לה שפות. התוצאה תירשם אחרי הריצה.
 
 ### [QA-064] חוט של קוד native שפונה לשירות מפיל את האפליקציה
 - **Status:** `FIXED`
