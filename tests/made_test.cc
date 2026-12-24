@@ -42,8 +42,7 @@ int main(int, char** argv) {
       };
       ForEachSyscall(readable, from, last, end, [&](uint8_t* p, uint8_t* mov) {
         is(p);
-        if (last - p < 2) *p = 0xF4;
-        else p[0] = 0x0F, p[1] = 0x0B;
+        *p = kShortTrap;
         if (mov) {
           const uint32_t distance = static_cast<uint32_t>(Random() & 0x7FFFFFF);
           *mov = 0xE9;
@@ -53,15 +52,13 @@ int main(int, char** argv) {
       });
       ForEachSegment(readable, from, last, end, [&](uint8_t* p, const Insn& in) {
         is(p);
-        if (last - p >= in.length && in.length >= 5) {
+        if (last - p >= in.length && in.length >= 6) {
           const uint32_t distance = static_cast<uint32_t>(Random() & 0x7FFFFFF);
-          for (int i = 0; i < in.length - 5; i++) p[i] = i == in.length - 6 ? 0x90 : 0x66;
+          memset(p, kLongJump, in.length - 5);
           p[in.length - 5] = 0xE9;
           memcpy(p + in.length - 4, &distance, 4);
-        } else if (last - p < 2) {
-          *p = 0xF4;
         } else {
-          p[0] = 0x0F, p[1] = 0x0B;
+          *p = kShortTrap;
         }
       });
       page += pages;

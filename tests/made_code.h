@@ -27,12 +27,19 @@ static void Put(const void* bytes, int n) {
 }
 // An address, as most numbers in such code are, with 0F 05 at some place, or with 65 8B or 65 48
 // 8B, as an instruction that uses gs begins.
-static uint64_t Number(void) {
+static uint64_t AnyNumber(void) {
   uint64_t n = Random() & 0x7FFFFFFFFFF8ull;
   const int at = Random() % 5 * 8, kind = Random() % 4;
   if (kind == 0) return (n & ~(0xFFFFull << at)) | 0x8B65ull << at;
   if (kind == 1 && at < 32) return (n & ~(0xFFFFFFull << at)) | 0x8B4865ull << at;
   return (n & ~(0xFFFFull << at)) | 0x050Full << at;
+}
+// (Not one whose bytes are all of "mov register, gs:[small distance]": nobody could tell it from that.)
+static uint64_t Number(void) {
+  for (;;) {
+    const uint64_t n = AnyNumber(), after = n >> ((n >> 8 & 0xF0) == 0x40 ? 16 : 8);
+    if ((n & 0xFF) != 0x65 || (after >> 8 & 0xC7) != 4 || (after >> 16 & 0xFF) != 0x25 || (after >> 24 & 0xFFFFFFFF) >= 4096) return n;
+  }
 }
 
 static uint32_t Part(void) {
@@ -51,6 +58,9 @@ static void Make(int kind) {
     if (kind == 16) {  // mov rax, gs:[0]; ret
       all[made++].segment = used;
       Put("\x65\x48\x8B\x04\x25\x00\x00\x00\x00\xC3", 10);
+    } else if (kind == 18) {  // xor edx, edx; mov rax, gs:[rdx + 0]; ret
+      all[made++].segment = used + 2;
+      Put("\x31\xD2\x65\x48\x8B\x42\x00\xC3", 8);
     } else {  // xor edx, edx; mov rax, gs:[rdx]; ret
       all[made++].segment = used + 2;
       Put("\x31\xD2\x65\x48\x8B\x02\xC3", 7);
@@ -104,7 +114,7 @@ static void MakeAll(void) {
   for (int i = 0; i < kMost; i++) all[i].segment = -1;
   memset(code, 0, kSize);
   while (used < kSize - 64) {
-    if (Random() % 6) Make(Random() % 18);
+    if (Random() % 6) Make(Random() % 19);
     else MakePool();
   }
 }

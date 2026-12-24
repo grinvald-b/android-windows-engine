@@ -23,7 +23,9 @@ struct Way {
   bool ended;          // what is just before p does not go on there
   const uint8_t* rax;  // on it: where rax was set, since the last place that the code does not go on after; or null
 };
-constexpr uint8_t kShortTrap = 0xF4;  // hlt: in the place of 0F, where 05 is in the next page
+// What PatchCode writes, so that who reads the code later knows that it goes on after that: programs use neither.
+constexpr uint8_t kShortTrap = 0xF4;  // hlt: in the place of the first byte, and the others stay
+constexpr uint8_t kLongJump = 0x2E;   // before a jump that takes the place of a longer instruction; it means nothing there
 
 constexpr int kAround = 256;  // how far before p it looks, if it can
 Way WayTo(const uint8_t* readable, const uint8_t* p, const uint8_t* end);

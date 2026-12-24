@@ -26,20 +26,30 @@ bool SetsRax(const Insn& in, const uint8_t* p) {
 bool SmallNumber(const uint8_t* p) { return p[1] < 2 && p[2] == 0 && p[3] == 0; }
 
 // Programs that make code keep what they need in it as 8 bytes, at multiples of 8: addresses and small numbers.
-// (What begins as "mov rax, gs:[4 bytes]" does is that, though the end of its distance is 0 as well.)
+// (But "mov rax, gs:[0]" is that instruction, though the end of its distance is 0 as well.  Such distances
+// are small: what programs keep there for each thread is not much.)
 bool IsAddress(const uint8_t* p) {
   const uint8_t* op = p + ((p[1] & 0xF0) == 0x40 ? 2 : 1);
-  const bool of_segment = (p[0] & 0xFE) == 0x64 && (op[1] & 0xC7) == 0x04 && op[2] == 0x25;
-  return p[6] == 0 && p[7] == 0 && !of_segment;
+  const bool of_thread = (p[0] & 0xFE) == 0x64 && (op[1] & 0xC7) == 0x04 && op[2] == 0x25 && op[3] % 4 == 0 && op[4] < 0x10;
+  return p[6] == 0 && p[7] == 0 && !of_thread;
 }
 
-// If PatchCode changed a system call here: what follows that, where the code goes on.  Or null.
-const uint8_t* ChangedCall(const uint8_t* at, const uint8_t* end) {
-  if (at[0] == kShortTrap && at[1] == 0x05) return at + 2;
+// If PatchCode changed something here: what follows that, where the code goes on.  Or null.
+const uint8_t* Changed(const uint8_t* at, const uint8_t* end) {
+  if (at[0] == kShortTrap && end - at >= 2) {  // only this byte of it is another
+    Insn rest;
+    if (at[1] == 0x05) return at + 2;
+    return Decode(at + 1, end - at - 1, &rest) ? at + 1 + rest.length : nullptr;
+  }
+  if (at[0] == kLongJump) {
+    const uint8_t* jump = at;
+    while (jump < end && jump < at + 15 && *jump == kLongJump) jump++;
+    return end - jump >= 5 && (*jump == 0xE9 || *jump == 0xE8) ? jump + 5 : nullptr;
+  }
   if (at[0] != 0xE9 || end - at < 7) return nullptr;
-  const uint8_t* trap = at + 5;
+  const uint8_t* trap = at + 5;  // (it had the number of a system call, which follows)
   while (trap < at + 7 && *trap == 0x90) trap++;
-  return end - trap >= 2 && trap[0] == 0x0F && trap[1] == 0x0B ? trap + 2 : nullptr;
+  return end - trap >= 2 && trap[0] == kShortTrap && trap[1] == 0x05 ? trap + 2 : nullptr;
 }
 
 }  // namespace
@@ -81,7 +91,7 @@ Way WayTo(const uint8_t* readable, const uint8_t* p, const uint8_t* end) {
       if (EndsFlow(in, at)) next.ended = true, next.rax = nullptr;
       else if (!IsFiller(in)) next.ended = false;
       if (SetsRax(in, at)) next.rax = at;
-      if (const uint8_t* after = ChangedCall(at, end)) {
+      if (const uint8_t* after = Changed(at, end)) {
         to = after;
         next.ended = false;
       }

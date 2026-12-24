@@ -111,6 +111,7 @@ struct Site {
   uint64_t start, end;  // where the instruction is
   bool syscall;
   uint64_t covered = 0;  // the end of the last one that the jump covers; 0: it cannot be done
+  bool ended = false;    // the last of them does not go on there
   std::vector<Insn> moved;
 };
 
@@ -138,6 +139,7 @@ bool CanMove(const Insn& in, const uint8_t* p) {
   if (in.segment != 0 || in.length == 0) return false;
   if (in.map == 1) return in.opcode != 0x05 && in.opcode != 0x0B;
   if (in.map != 0) return true;
+  if (in.opcode == kShortTrap) return false;
   if (in.opcode == 0xE8 || (in.opcode >= 0xE0 && in.opcode <= 0xE3)) return false;  // (calls push where they are)
   if (in.opcode == 0xC7 && in.modrm_at != 0 && p[in.modrm_at] == 0xF8) return false;  // xbegin
   return !(in.opcode == 0xFF && (p[in.modrm_at] >> 3 & 7) >= 2 && (p[in.modrm_at] >> 3 & 7) <= 3);
@@ -161,6 +163,7 @@ void Cover(Site* site, uint64_t end) {
     at += in.length;
   }
   site->covered = at;
+  site->ended = ended;
 }
 
 // The instructions of the site after the first one, and a jump to what follows.  Or null.
@@ -358,9 +361,10 @@ void PatchCode(uint8_t* code, uint64_t size, CodeOf of, const uint8_t* readable,
     const uint64_t address = reinterpret_cast<uint64_t>(p), after = address + 2;
     // Reached by a jump, or without a number before it: through a trap.
     NoteSite(address, reinterpret_cast<uint64_t>(SyscallStub(after, false, 0)));
-    const bool whole = last - p >= 2;
-    if (whole) memcpy(p, kTrap, 2);
-    else *p = kShortTrap;  // the rest of it is in the next page, which may not be written
+    const bool whole = last - p >= 2;  // or the rest of it is in the next page, which may not be written
+    if (whole && !readable) memcpy(p, kTrap, 2);
+    else *p = kShortTrap;
+    traps.push_back({address, 2});
     syscalls++;
     if (mov != nullptr) {
       uint32_t number;
@@ -384,20 +388,21 @@ void PatchCode(uint8_t* code, uint64_t size, CodeOf of, const uint8_t* readable,
     uint8_t* stub = SegmentStub(p, in, after, in.segment == 0x65 ? kSlotGsBase : kSlotFsBase);
     if (stub == nullptr) {
       if (in.segment == 0x65) failed++;
-    } else if (whole && in.length >= 5 && InReach(reinterpret_cast<uint64_t>(stub), address)) {
+    } else if (whole && in.length >= (readable ? 6 : 5) && InReach(  // (6: see kLongJump)
+                                        reinterpret_cast<uint64_t>(stub), address)) {
       // At the end of the instruction, so that a call returns to the place
       // that the program expects.
       const uint8_t reg = p[in.modrm_at] >> 3 & 7;
       const bool call = in.map == 0 && in.opcode == 0xFF && reg == 2;
       const int pad = in.length - 5;
       Jump(p + pad, call ? 0xE8 : 0xE9, stub);
-      for (int i = 0; i < pad; i++) p[i] = i == pad - 1 ? 0x90 : 0x66;
+      memset(p, kLongJump, pad);
       segments++;
     } else if (const uint8_t* op = p + in.modrm_at; in.map == 0 && in.opcode == 0xFF && (*op >> 3 & 7) == 2) {
       failed++;  // (a call would need its return address)
     } else {
       NoteSite(address, reinterpret_cast<uint64_t>(stub));
-      if (last - p >= 2) memcpy(p, kTrap, 2);
+      if (last - p >= 2 && !readable) memcpy(p, kTrap, 2);
       else *p = kShortTrap;
       traps.push_back({address, in.length});
       segments++;
@@ -478,8 +483,18 @@ void PatchCode(uint8_t* code, uint64_t size, CodeOf of, const uint8_t* readable,
         left++;
         continue;
       }
-      Jump(p, 0xE9, stub);
-      memset(p + 5, 0xCC, site.covered - site.start - 5);
+      const size_t rest = site.covered - site.start - 5;
+      if (readable && !site.ended && (rest == 0 || rest > 10)) {  // nothing would say that the code goes on there
+        left++;
+        continue;
+      }
+      if (site.ended || rest > 10) {  // (an instruction has 15 bytes at most)
+        Jump(p, 0xE9, stub);
+        memset(p + 5, 0xCC, rest);
+      } else {
+        memset(p, kLongJump, rest);
+        Jump(p + rest, 0xE9, stub);
+      }
       segments += !site.syscall;
     }
   }
