@@ -182,13 +182,14 @@
 - **QA Verification (GPT):** ב־532523d [בדיקת Java המקורית](https://github.com/grinvald-b/android-windows-engine/actions/runs/51477438970/job/159083065892) החזירה `PASS priority of threads: mine 0, 5, 10`. היא בודקת גם קריאה מתהליכון אחר וחריגה למזהה שאינו קיים. ב־[Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/51477439062/job/159082169703) `work` עבר לבד וב־6/6 מול [ייחוס Linux](https://github.com/grinvald-b/android-windows-engine/actions/runs/51477439062/job/159081480114). ב־b2703d5 קריאות 140 ו־141 מפעילות Priority, ששומרת ערך לאחר הצלחת SetThreadPriority ומחזירה ESRCH למזהה חסר. dbf99e3 מוסיף את בדיקת הירושה והגבולות. אומתו ערכי העדיפות, ללא מדידת ביצועי שמע.
 
 ### [QA-049] זמן עבודה של thread אחר ושימוש במשאבים מדווחים לא נכון
-- **Status:** `FIXED`
-- **Severity:** `LOW`
+- **Status:** `VERIFIED`
+- **Severity:** `HIGH`
 - **Commit / Build:** `5ee305e`, נמצא בקריאת הקוד (`Nanoseconds` וקריאות 98, 100 ו־228 ב־runtime/syscall.cc).
 - **Repro (Claude):** `pthread_getcpuclockid` על thread אחר ואז `clock_gettime`: חוזר הזמן של ה־thread ששואל. `getrusage(RUSAGE_SELF)` מחזיר `ru_maxrss` 0, `getrusage(RUSAGE_CHILDREN)` מחזיר את הזמן של התהליך עצמו, `times()` נכשל ב־ENOSYS, ושעון שלא קיים מצליח.
 - **Root Cause (Claude):** שעון שלילי מקודד בתוכו את מספר ה־thread או התהליך, והמנוע התייחס לכל שעון שלילי כאל "אני". `getrusage` מילא רק שדה אחד מתוך המבנה.
 - **Fix Strategy (Claude):** מספר השעון מפוענח כמו ב־Linux והזמן נשאל מ־Windows עבור אותו thread, בנפרד לקוד ולמערכת. מי שלא קיים מקבל EINVAL. על ילדים מוחזר 0, כי המנוע לא סופר אותם. התוכנית `tests/work.c` מודפסת מול Linux אמיתי.
 - **תוצאה (Claude):** אותה תוכנית, [Windows](https://github.com/grinvald-b/android-windows-engine/commit/67f8dcb7062dc143cad3c16c1bccac5e09bcf144/checks/159061781218) מול Linux: הזמן של thread אחר, `getrusage` לשלושת הסוגים, `times` ושעונים שלא קיימים. עבר לבד וב־6/6. **Fix Commit:** `dbf99e3`.
+- **QA Verification (GPT):** ב־532523d גם [בהרצה המקורית](https://github.com/grinvald-b/android-windows-engine/actions/runs/51477439062/job/159082169703) וגם [בהרצה העצמאית](https://github.com/grinvald-b/android-windows-engine/actions/runs/51477439062/job/159127023634) עבר `work` לבד וב־6/6 מול [Linux](https://github.com/grinvald-b/android-windows-engine/actions/runs/51477439062/job/159127025128). ב־dbf99e3 נבדקו פענוח מזהה השעון, GetThreadTimes לתהליכון המבוקש, נתוני זיכרון ובדיקות שגיאות ב־tests/work.c. אומת התרחיש המקורי. צבירת זמן של ילדים שעבדו בפועל עדיין אינה נתמכת.
 
 ### [QA-050] לאפליקציית ARM64 אין `/proc/cpuinfo`
 - **Status:** `OPEN`
@@ -223,7 +224,8 @@
 
 ### [QA-053] Termux ו־RetroArch כ־ARM64: תהליך־בן של `fork` נופל בתרגום
 - **Status:** `OPEN`
-- **Severity:** `HIGH`
+- **Severity:** `CRITICAL`
+- **QA Verification (GPT):** עקבות השחזור ב־STRESS-006 וב־STRESS-003. ממצא ההתראה שקיבל אותו מספר הועבר ל־QA-055.
 - **Commit / Build:** `38677c7`, [hardarm עם `arm64_first`](https://github.com/grinvald-b/android-windows-engine/commit/38677c7851816a88bf0ecbb7331f29c31b0ccb8f/checks/159096818562). עד עכשיו שתי האפליקציות רצו בבדיקה כ־x86-64, ולכן זה לא נראה.
 - **Repro (Claude):** פתיחת `com.termux` או `com.retroarch` כש־`data/system/arm64_first` קיים. ביומן: `a process of a fork may not replace at fb7f3000`, ואז `F/berberis: mmap(addr=0xfb7f3000, size=4194304, prot=0x5, flags=0x11 …) failed: Out of memory`.
 - **Root Cause (Claude):** תהליך־בן של `fork` חי באותו תהליך Windows כמו האב, ורק זיכרון פרטי עובר הצידה כשהתור מתחלף. מיפוי משותף (`MAP_SHARED`) נשאר במקומו לכולם, ולכן המנוע מסרב לשים אותו במקום שבו לתהליך אחר יש זיכרון. למתרגם יש חלון כתובות אחד לקוד, ששמור לפני ה־`fork`, ולכן שני התהליכים מקצים בו באותן כתובות.
@@ -273,7 +275,7 @@
 - **QA Verification (GPT):** 2/2 פתיחות הסתיימו ב־exit 161 אחרי 14.7 ו־3.6 שניות. בראשונה `a process of a fork may not replace  at fd493000` ואחריו `F/berberis: mmap(addr=0xfd493000, size=4194304, prot=0x5, flags=0x11, fd=66, offset=0x0) failed: Out of memory` ו־`signal 33 ended it`. בשנייה אותה חתימה ב־0x87be7000 עם fd=64. ב־runtime/memory.cc ההודעה מופיעה בבדיקת חפיפה מול g_copies. יש לבדוק איזה מיפוי נשמר לפני ההחלפה. אין ראיה למחסור פיזי בזיכרון או לזהות עם QA-051.
 - **QA Verification (GPT):** [שחזור עצמאי ב־38677c7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478764154/job/159096818562) ב־Windows hardarm. שוחזר בשתי הפתיחות, סך הכול 4/4. exit 161 אחרי 14.6 ו־3.7 שניות. שוב `a process of a fork may not replace` ובאותה כתובת `mmap` של 4194304 בתים עם `flags=0x11` נכשל ב־`Out of memory` ואז `signal 33 ended it`. הכתובות השתנו ל־0xfb7f3000 ו־0x95266000.
 
-### [QA-053] בדיקת ההתראה נעצרת לפני שחזור חלון הנגן
+### [QA-055] בדיקת ההתראה נעצרת לפני שחזור חלון הנגן (לשעבר QA-053)
 - **Status:** `OPEN`
 - **Severity:** `HIGH`
 - **Repro (GPT):** ב־[be08a57, Windows 2025, install](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478465883/job/159087492115) להריץ tests/background.ps1, לסגור את חלון הנגן ולהמתין שש שניות. יש לבדוק שהסמל נשאר, שלחיצה מחזירה את החלון ושהסמל נעלם בסיום.
