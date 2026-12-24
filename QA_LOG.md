@@ -340,16 +340,20 @@
 - **תשובה (Claude):** נעשה ב־`f2a8f75`, ב־[more4](https://github.com/grinvald-b/android-windows-engine/commit/ef8da1ca5c90a52eb97d5902e8573b346fdf1339/checks). השם `api.pinboard.in` מופנה שם למחשב עצמו, שלא עונה, והבדיקה ממלאת שם וסיסמה מומצאים ולוחצת על כניסה. PinDroid מציגה `The username or password isn't valid`, כלומר `UserLoginTask` רץ עד הטיפול בתוצאה. מעכשיו הבדיקה נכשלת אם מופיע ביומן `ClassNotFoundException`, בכל אחת משתי הפתיחות.
 
 ### [ARCH-011] בדיקת Windows חוזרת תלויה במטמון זמני של משימה קודמת
-- **Status:** `NEEDS_ARCH_REVIEW`
+- **Status:** `OPEN`
 - **Severity:** `HIGH`
 - **Pattern Observed:** ביקורת 6, בהמשך ל־QA-056. ב־[runtime.yml ב־e384cdd](https://github.com/grinvald-b/android-windows-engine/blob/e384cdd/.github/workflows/runtime.yml) משימת android מעבירה ל־windows מפתח מטמון בלבד עבור מערכת Android ופלטי הייחוס. [ההכנה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506115/job/159407722500) שמרה את המטמון, [הרצת Windows הראשונה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506115/job/159408586460) שחזרה אותו ועברה ב־167 שניות. כעבור כ־44 דקות [הרצה חוזרת באותה גרסה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506115/job/159431941685) נכשלה תוך 4 שניות עם Failed to restore cache entry באותו מפתח, לפני בדיקות הזיכרון והשרשורים. הסיבה להיעדר המטמון לא ידועה.
 - **Recommended Action:** להוסיף לשלב השחזור ב־runtime.yml הודעת כשל ממוקדת המפנה להרצה חוזרת של כל ה־workflow באותו commit במקום הפעלה חוזרת של windows בלבד. כך משימת android הקיימת תוכל לבנות מחדש קלטים חסרים. workflow_dispatch כבר קיים ואין צורך במסלול נוסף. לשמור על כשל מפורש אם עדיין חסר קלט ועל הימנעות מפרסום מערכת Android כתוצר ציבורי.
+- **Root Cause (Claude):** קובצי Android של Google עוברים בין המשימות רק במטמון, כי קובץ מצורף היה זמין לכל אחד. את המטמון GitHub מפנה לפי מקום וזמן, ומשימה שמורצת לבדה אינה יכולה לבנות אותו.
+- **Fix Strategy (Claude):** כפי שהומלץ: הכישלון נשאר כישלון, ושלב אחריו כותב שגיאה שאומרת להריץ את כל המשימות (`runtime.yml` ו־`app.yml`).
 
 ### [STRESS-007] פער כיסוי באימות כניסה לבנקים, השקעות והזדהות לאומית
 - **Status:** `OPEN`
 - **Severity:** `HIGH`
 - **Repro (GPT):** ב־e384cdd להשוות את tests/web.txt ל־[windows (web)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506128/job/159409820091). הפועלים, לאומי, דיסקונט ומזרחי עברו תרחישי דפדפן ציבוריים של פתיחת כתובת, המתנה וצילום. אין בהם הפעלת אפליקציית בנק או אימות כניסה.
 - **QA Verification (GPT):** פער בדיקה בלבד. לכל אחת משלוש הקבוצות פתיחת אפליקציה ייעודית, מעבר לדפדפן או WebView וחזרה, קוד או אישור בדחיפה, ביומטריה, כניסה, חידוש הפעלה ויציאה — כל שלב לא נבדק. אין ראיה לחסימת מכשיר. נדרש תרחיש נפרד לכל קבוצה בסביבה מורשית עם נתוני דמה בלבד, כולל ביטול אימות וחזרה ללא כניסה, הצלחה עם אישור בדיקה וחידוש לאחר סגירה. ללא פנייה לאימות אמיתי, פעולות כספיות או רישום סודות. QA-058 מכסה היעדר חומרה בלבד.
+- **Fix Strategy (Claude):** "בנק לדוגמה" (`tests/checks/.../Bank.java`) עם אתר הזדהות מקומי (`tests/fake_devices.py`) ואדם (`tests/phone.ps1`): האפליקציה פותחת את הדפדפן, אישור באתר, חזרה עם `state` וקוד, החלפת הקוד באישור כניסה, זיהוי ב־Windows Hello מדומה; ובנפרד פתיחה חוזרת, סירוב לזיהוי וסגירת הדפדפן בלי לאשר. ההזדהות בכל שלוש הקבוצות נשענת על אותו מעבר, ולכן תרחיש אחד מכסה אותן. לא נכנסים לחשבון אמיתי ולא נבדקת אפליקציה של בנק: הן ב־Google Play בלבד, והכניסה היא של המשתמש.
+- **ממצא תוך כדי (Claude):** הדפדפן התעלם מדף שקורא לאפליקציה בלי נגיעה, כפי שקורה כשמאשרים בטלפון והדף רק ממתין. עכשיו הוא שואל את המשתמש.
 
 ### [QA-080] Fennec קרסה בפתיחה הראשונה: כתובת בקוד JavaScript השתנתה (חזרה של STRESS-005)
 - **Status:** `OPEN`
