@@ -14,7 +14,7 @@ timeout 600 adb wait-for-device
 for _ in $(seq 120); do [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && break; sleep 5; done
 [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || { tail -20 emulator.log; echo "it did not start"; exit 1; }
 adb shell 'getprop ro.build.fingerprint; wm size; wm density; dumpsys webviewupdate | grep -m1 "Current WebView"'
-tr ' ' '\n' > mine.txt <<< "com.astrostrike.game com.aurora.store com.duetto xyz.zedler.patrick.grocy org.unifiedpush.distributor.nextpush com.poupa.vinylmusicplayer site.warpnet.warpdroid io.github.digitalvalut.logos com.documentsui.shortcut app.crossword.yourealwaysbe.forkyzscanner rak.pixellwp io.github.sak.read.it.later"
+tr ' ' '\n' > mine.txt <<< "app.crossword.yourealwaysbe.forkyzscanner com.android.xrayfa com.pdb82.flashlighttiramisu orinasa.njarasoa.maripanatokana"
 PYTHONUTF8=1 FETCH_ABI=x86_64,arm64-v8a python3 tests/fetch_apps.py mine.txt apps
 adb logcat -G 16M; adb shell settings put system screen_off_timeout 1800000; set +e
 picture() { adb exec-out screencap -p > one.png; echo "PNG $1 $(base64 -w0 one.png)"; }
