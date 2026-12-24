@@ -3,12 +3,12 @@ name: table
 # opened again.  It goes to the branch "compat", which has only the newest one.
 on:
   push:
-    branches: [probe3]
+    branches: [probe4]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: probe3
+  group: probe4
   cancel-in-progress: true
 defaults:
   run:
@@ -50,7 +50,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: bash tests/same_start.sh
-      - run: echo io.github.sak.read.it.later > picked.txt; cp picked.txt all.txt
+      - run: printf "orinasa.njarasoa.maripanatokana\npw.dotto.netmanager.foss\n" > picked.txt; cp picked.txt all.txt
       # As many parts as there is work for: at most 20, and none without an app.
       - id: parts
         run: |
@@ -149,9 +149,12 @@ jobs:
         run: |
           $run = 'תיקייה שלי/android-run.exe', 'תיקייה שלי/root'
           ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 4
-          Copy-Item apps/io.github.sak.read.it.later.apk "$($run[1])/data/"
-          & $run[0] $run[1] /apex/com.android.art/bin/dalvikvm64 "-Xbootclasspath:$((Get-Content "$($run[1])/system/etc/boot_class_path.txt" -Raw).Trim()):/system/framework/engine.jar" -Xusejit:false -XX:NativeBridge=libengine_bridge.so -Xforce-nb-testing -Xmx512m engine.Main --verbose /data/io.github.sak.read.it.later.apk quit 2>&1 | Select-Object -Last 5
-          ./tests/loud.ps1 @run io.github.sak.read.it.later 60; exit 0
+          foreach ($app in "orinasa.njarasoa.maripanatokana", "pw.dotto.netmanager.foss") {
+            Copy-Item "apps/$app.apk" "$($run[1])/data/"
+            & $run[0] $run[1] /apex/com.android.art/bin/dalvikvm64 "-Xbootclasspath:$((Get-Content "$($run[1])/system/etc/boot_class_path.txt" -Raw).Trim()):/system/framework/engine.jar" -Xusejit:false -XX:NativeBridge=libengine_bridge.so -Xforce-nb-testing -Xmx512m engine.Main --verbose "/data/$app.apk" quit 2>&1 | Select-Object -Last 3
+            ./tests/loud.ps1 @run $app 60 "wait=6000", "press=Allow", "wait=6000", "shot=/data/later.png", "quit"
+          }
+          exit 0
       - uses: actions/upload-artifact@v7
         if: success() || failure()
         with: {name: 'report-${{ matrix.part }}', path: '*.jsonl', retention-days: 14}
