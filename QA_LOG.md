@@ -70,7 +70,7 @@
 לפי יומני [hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51391991650/job/158790641528) ו־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51391991650/job/158790641556), WhatsApp ו־Telegram עברו שתי פתיחות. Smart Life, Waze ו־Chrome לא נבדקו כי לא הורדו. Home Assistant נפתח אך אינו מאמת גילוי Tuya. OsmAnd, VLC, RetroArch ו־Termux עברו שתי פתיחות בכל מסלול. VLC 3.7.2 נבדק עם חבילות x86_64 ו־arm64-v8a נפרדות. סנכרון שמע ווידאו לא אומת. בשני המסלולים הופיעה אזהרה על שינוי מזערי בתמונות RetroArch.
 
 ### [STRESS-003] אין אימות פלט לפקודות Termux
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Repro (GPT):** להריץ את שורת com.termux ב־tests/hard_apps.txt בגרסה שלעיל, כולל פקודות echo, uname -m, stty size ופתיחה חוזרת. בשני יומני Windows התקבל PASS בלי הצגת תוצאת הפקודות. בשניהם דווחה אותה חבילה מרובת ABI, כך ששמות המשימות לבדם אינם מוכיחים שנבחרו ארכיטקטורות שונות.
 - **QA Verification (GPT):** פער כיסוי. יש לאמת מתוך פלט המסוף שורה בעברית, ארכיטקטורה בפועל ומידות מסוף חיוביות לפני שינוי גודל ואחריו. יש לוודא שבדיקת ביקורת עם פקודה שאינה קיימת אינה מקבלת PASS רק בזכות צילום. לא הוכח כשל במעטפת עצמה.
@@ -105,7 +105,8 @@
 - **QA Verification (GPT):** [שחזור עצמאי ב־38677c7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478764154/job/159096818562) ב־Windows hardarm. בשתי ההרצות `E/Termux.TermuxInstaller: Bootstrap Error` בשלב `Termux Bootstrap Second Stage Command` עם `Exit Code: 134` למרות exit 0 של האפליקציה. בשחזור מופיע `libberberis_arm64.so(x)+0xb8103` ב־RunMain. הפלט נקטע לפני תחילת העקבה. בכל פתיחה ראשונה חסרים a,b,c,e ושני צילומים. יש ללכוד stderr מלא של שלב האתחול לפני בדיקת פקודות המעטפת.
 - **QA Verification (GPT):** [Windows hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51499236512/job/159155318449) ב־9aeef89 האתחול הצליח אך הפתיחה הראשונה נכשלה אחרי 98.2 שניות. `a` מכיל `שלום aarch64 37 127`, `b` מכיל `42 56`, `e` מכיל `nosuchthing: command not found`, ו־`c` חסר. בצילום com.termux-5.png הפקודה `stty size>b;cmp -s a2 b;echo $?>c` נראית ללא prompt חוזר. לא הוכח אם מדובר באיטיות או בתקיעה. יש להמתין עם מגבלת זמן לסיום כל פקודה לפני שינוי הגודל הבא, לשמור את a2 ולדרוש עדיין c=1. ב־[hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51499236512/job/159155318414) כל הבדיקות עברו.
 - **תוצאה (Claude):** ב־[hardarm](https://github.com/grinvald-b/android-windows-engine/commit/df1ad6a5d511e9237689d69a3d88252dd9d34bf1/checks/159193333252) Termux עובר כ־ARM64 בשתי הפתיחות. הבדיקה מחכה לסוף של כל פקודה (`written=`), `a2` נשמר, `a` מכיל `42 56`, `b` מכיל `37 127`, ו־`c` הוא 1.
-
+- **QA Verification (GPT):** ב־df1ad6a בדקתי את השינויים בשמות ובשינוי שם תיקייה (b3ce882, 007b8f1), בתהליכי ילד ובתזמון (6f1b418, 7a7be9e) ואת ההבדל מול 7a7be9e בתרחיש. ההמתנה לכתיבת הקבצים ב־hard_apps.txt משמרת את בדיקות הפלט ואת השוואת המידות. more.ps1 מכשיל אי־התאמה. ב־[x86_64](https://github.com/grinvald-b/android-windows-engine/actions/runs/51510868658/job/159193333394), ב־[ARM64 המקורי](https://github.com/grinvald-b/android-windows-engine/actions/runs/51510868658/job/159193333252) וב־[הרצה חוזרת עצמאית ב־Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/51510868658/job/159212845226) הופיעו שלום, הארכיטקטורה המתאימה, מידות 42×56 ואחרי שינוי גודל 37×127, תוצאת cmp הייתה 1 והפקודה החסרה החזירה command not found. הפתיחה החוזרת עברה בכל הרצה. האימות מוגבל לפקודות שנבדקו.
+ 
 ### [STRESS-004] בדיקת סרט VLC נכשלת בפתיחה הראשונה בשני מסלולים
 - **Severity:** `HIGH`
 - **Status:** `NEEDS_ARCH_REVIEW`
