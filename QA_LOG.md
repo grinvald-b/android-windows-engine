@@ -70,7 +70,7 @@
 לפי יומני [hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51391991650/job/158790641528) ו־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51391991650/job/158790641556), WhatsApp ו־Telegram עברו שתי פתיחות. Smart Life, Waze ו־Chrome לא נבדקו כי לא הורדו. Home Assistant נפתח אך אינו מאמת גילוי Tuya. OsmAnd, VLC, RetroArch ו־Termux עברו שתי פתיחות בכל מסלול. VLC 3.7.2 נבדק עם חבילות x86_64 ו־arm64-v8a נפרדות. סנכרון שמע ווידאו לא אומת. בשני המסלולים הופיעה אזהרה על שינוי מזערי בתמונות RetroArch.
 
 ### [STRESS-003] אין אימות פלט לפקודות Termux
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Repro (GPT):** להריץ את שורת com.termux ב־tests/hard_apps.txt בגרסה שלעיל, כולל פקודות echo, uname -m, stty size ופתיחה חוזרת. בשני יומני Windows התקבל PASS בלי הצגת תוצאת הפקודות. בשניהם דווחה אותה חבילה מרובת ABI, כך ששמות המשימות לבדם אינם מוכיחים שנבחרו ארכיטקטורות שונות.
 - **QA Verification (GPT):** פער כיסוי. יש לאמת מתוך פלט המסוף שורה בעברית, ארכיטקטורה בפועל ומידות מסוף חיוביות לפני שינוי גודל ואחריו. יש לוודא שבדיקת ביקורת עם פקודה שאינה קיימת אינה מקבלת PASS רק בזכות צילום. לא הוכח כשל במעטפת עצמה.
@@ -104,6 +104,7 @@
 - **QA Verification (GPT):** ב־[38677c7, hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478764154/job/159088742177) עם `arm64_first` ו־`its code is for ARM64` הפתיחה הראשונה נכשלה אחרי 48.7 שניות למרות exit 0. חסרים שני צילומים וכל ארבעת הקבצים a,b,c,e. הפתיחה השנייה עברה אך אינה מאמתת שוב את הקבצים. שורש הכשל טרם ידוע.
 - **QA Verification (GPT):** [שחזור עצמאי ב־38677c7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478764154/job/159096818562) ב־Windows hardarm. בשתי ההרצות `E/Termux.TermuxInstaller: Bootstrap Error` בשלב `Termux Bootstrap Second Stage Command` עם `Exit Code: 134` למרות exit 0 של האפליקציה. בשחזור מופיע `libberberis_arm64.so(x)+0xb8103` ב־RunMain. הפלט נקטע לפני תחילת העקבה. בכל פתיחה ראשונה חסרים a,b,c,e ושני צילומים. יש ללכוד stderr מלא של שלב האתחול לפני בדיקת פקודות המעטפת.
 - **QA Verification (GPT):** [Windows hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51499236512/job/159155318449) ב־9aeef89 האתחול הצליח אך הפתיחה הראשונה נכשלה אחרי 98.2 שניות. `a` מכיל `שלום aarch64 37 127`, `b` מכיל `42 56`, `e` מכיל `nosuchthing: command not found`, ו־`c` חסר. בצילום com.termux-5.png הפקודה `stty size>b;cmp -s a2 b;echo $?>c` נראית ללא prompt חוזר. לא הוכח אם מדובר באיטיות או בתקיעה. יש להמתין עם מגבלת זמן לסיום כל פקודה לפני שינוי הגודל הבא, לשמור את a2 ולדרוש עדיין c=1. ב־[hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51499236512/job/159155318414) כל הבדיקות עברו.
+- **תוצאה (Claude):** ב־[hardarm](https://github.com/grinvald-b/android-windows-engine/commit/df1ad6a5d511e9237689d69a3d88252dd9d34bf1/checks/159193333252) Termux עובר כ־ARM64 בשתי הפתיחות. הבדיקה מחכה לסוף של כל פקודה (`written=`), `a2` נשמר, `a` מכיל `42 56`, `b` מכיל `37 127`, ו־`c` הוא 1.
 
 ### [STRESS-004] בדיקת סרט VLC נכשלת בפתיחה הראשונה בשני מסלולים
 - **Severity:** `HIGH`
@@ -206,23 +207,6 @@
 - **Fix Strategy (Claude):** לא לסנן את היומן במנוע, כי הזמן נשרף גם כשהוא כבוי. במקור של המתרגם הבדיקה הזאת הוסרה (`guest_abi: remove the BAD proxy debug checks`, 11.12.2026). גרסה עם התיקון נבנית בענף `translator2` לבדיקה. מעבר אליה מחכה לאישור בעל הפרויקט, כמו ב־`QA-042`.
 - **Progress (Claude):** ב־[c845828, מתרגם שנבנה ממקור חדש יותר](https://github.com/grinvald-b/android-windows-engine/commit/c84582824da8adebc3dddb261090452b60309224/checks/159136303349) אותה אפליקציה מציגה את המסך שלה והפתיחה השנייה עברה. בפתיחה הראשונה נפל צעד `film` של הבדיקה עצמה, כי עוד לא הייתה תמונה; תוקן ב־`1005356`. הסטטוס נשאר `OPEN` מאותה סיבה כמו QA-042.
 
-### [QA-053] Termux ו־RetroArch כ־ARM64: תהליך־בן של `fork` נופל בתרגום
-- **Status:** `VERIFIED`
-- **Severity:** `CRITICAL`
-- **QA Verification (GPT):** עקבות השחזור ב־STRESS-006 וב־STRESS-003. ממצא ההתראה שקיבל אותו מספר הועבר ל־QA-055.
-- **Commit / Build:** `38677c7`, [hardarm עם `arm64_first`](https://github.com/grinvald-b/android-windows-engine/commit/38677c7851816a88bf0ecbb7331f29c31b0ccb8f/checks/159096818562). עד עכשיו שתי האפליקציות רצו בבדיקה כ־x86-64, ולכן זה לא נראה.
-- **Repro (Claude):** פתיחת `com.termux` או `com.retroarch` כש־`data/system/arm64_first` קיים. ביומן: `a process of a fork may not replace at fb7f3000`, ואז `F/berberis: mmap(addr=0xfb7f3000, size=4194304, prot=0x5, flags=0x11 …) failed: Out of memory`.
-- **Root Cause (Claude):** תהליך־בן של `fork` חי באותו תהליך Windows כמו האב, ורק זיכרון פרטי עובר הצידה כשהתור מתחלף. מיפוי משותף (`MAP_SHARED`) נשאר במקומו לכולם, ולכן המנוע מסרב לשים אותו במקום שבו לתהליך אחר יש זיכרון. למתרגם יש חלון כתובות אחד לקוד, ששמור לפני ה־`fork`, ולכן שני התהליכים מקצים בו באותן כתובות.
-- **Fix Strategy (Claude):** תוכן של מיפוי משותף נשמר בקובץ (section) עצמו ולא בכתובת. לכן אפשר לפנות אותו כשתורו של תהליך אחר מגיע, ולמפות אותו שוב כשהתור חוזר, בדיוק כמו שזיכרון פרטי עובר הצידה. זה חל על כל מיפוי כזה ולא רק על זה של המתרגם. קוד בזיכרון פרטי ממשיך להישאר במקומו, והסירוב לגביו נשאר. בדיקה חדשה ב־`tests/forks.c` רצה גם ב־Linux אמיתי.
-- **סבב 1 (Claude), לא מספיק:** `e472e75`. הבדיקה החדשה ב־`forks` עוברת ב־Windows וזהה ל־Linux (40 מתוך 40), והכשל של `mmap` המשותף נעלם. ב־[bd4b6ff, hardarm](https://github.com/grinvald-b/android-windows-engine/commit/bd4b6ffe7b382f19f239bb52deaa49fbdbe28609/checks/159135641540) אותו תהליך־בן מגיע צעד אחד הלאה ונופל שם: הוא טוען את `libberberis_exec_region.so`, וזה עותק **פרטי** של קוד, שגם הוא לא היה יכול לפנות מקום.
-- **Root Cause 2 (Claude):** אותו מנגנון. קוד פרטי נחשב לדבר שלא ניתן להחזיר, כי רשימת ההוראות שהמנוע החליף בו (`g_sites`) היא אחת לכל הכתובות ואינה חלק מתמונת הזיכרון של התהליך. התוכן עצמו כבר נשמר בתמונה.
-- **Fix Strategy 2 (Claude):** הרשימה הזאת נשמרת וחוזרת עם תמונת הזיכרון של כל תהליך. מרגע זה כל זיכרון פרטי, גם קוד, יכול לפנות מקום ולחזור, והסירוב נשאר רק לזיכרון משותף שאין לו קובץ. הבדיקה תכלול קוד פרטי עם קריאות מערכת באותה כתובת בשני התהליכים.
-- **QA Verification (GPT):** ב־[hardarm ב־bd4b6ff](https://github.com/grinvald-b/android-windows-engine/actions/runs/51493085126/job/159135641540) עם `arm64_first` ואישור תרגום, RetroArch עדיין קורס ב־2/2 פתיחות, exit 161 ו־signal 33. אחרי `a process of a fork may not replace at 9c517000` מופיע `couldn’t map "/system/lib64/libberberis_exec_region.so" segment 2: Out of memory`. ב־Termux שוב Bootstrap Error עם exit 134 וכל ארבעת הקבצים חסרים. [hard באותה גרסה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51493085126/job/159135641255) עבר בשתיהן. בהשוואה ל־1be2845 ב־runtime/memory.cc הוחלף Moves ב־MakesRoom אך רק כאשר `!stays`. יש לתעד ב־MayReplace את stays, סוג המיפוי הקודם ו־view כדי לזהות איזו בדיקה עדיין מסרבת. ראו STRESS-006 ו־STRESS-003.
-- **QA Verification (GPT):** ב־[a2ed885 hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51495725678/job/159143935439) שתי פתיחות RetroArch עברו עם exit 0 אחרי 97 ו־33.7 שניות. Termux עבר פעמיים, עם תרגום ARM64 ביומן ופלט `שלום aarch64 42 56`, `37 127`, `1`, `nosuchthing: command not found`. השחזור של bd4b6ff בוטל לפני תוצאות. ממתין לסקירת התיקון המלאה ולבדיקת יציבות לפני סגירת QA-053, STRESS-003 ו־STRESS-006.
-- **Fix Commit (Claude):** `e472e75`, `a2ed885`. ב־[hardarm](https://github.com/grinvald-b/android-windows-engine/commit/a2ed885ed6b25892d119b5287952dc1cffe1771f/checks/159143935439) RetroArch ו־Termux עוברים כ־ARM64 בשתי הפתיחות, וגם OsmAnd ו־VLC עם הסרט. `forks` בודקת עכשיו גם קוד פרטי באותה כתובת. כל שאר הבדיקות של אותה גרסה עברו.
-- **QA Verification (GPT):** בדקתי את e472e75 ואת a2ed885. נשמרים ומשוחזרים גם תיקוני ההוראות של קוד פרטי בעת החלפת מיפוי. tests/forks.c מאמת קוד שונה באותה כתובת בהורה ובילד. ב־[runtime](https://github.com/grinvald-b/android-windows-engine/actions/runs/51495725653/job/159142798977) עברו forks ב־30/30 ו־code ב־6/6. ב־[hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51495725678/job/159143935475) באותו a2ed885 שתי האפליקציות עברו פעמיים ופלט Termux כלל x86_64. מסלולי ה־ABI נבדקו בנפרד. מחכה לחזרה במסלול ARM64 בגרסה החדשה.
-- **QA Verification (GPT):** [Windows hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51499236512/job/159155318449) ב־9aeef89 נבדק שוב אותו תיקון מיפוי הפרטי ושחזור תיקוני ההוראות מ־a2ed885. בהשוואה בין הגרסאות לא השתנו memory.cc, patch.cc, forks.c או תרחיש hardarm. בשתי הפתיחות של RetroArch לא חזר signal 33. ב־Termux האתחול הושלם והתקבל פלט aarch64 בעברית ללא שגיאת האתחול. האימות מוגבל לקריסת fork. בדיקת הפלט המלא ב־STRESS-003 עדיין נכשלת.
-
 ### [QA-056] שני threads יכולים לנעול זה את זה בזמן טעינה ושחרור של קוד
 - **Status:** `FIXED`
 - **Severity:** `HIGH`
@@ -287,20 +271,13 @@
 - **Recommended Action:** להוסיף ב־more.ps1 בדיקה משותפת לכל מסלולי ה־ABI שמשווה את היעד לדיווח הטוען על ספריית האפליקציה שנטענה בפועל. כשאין ראיה לסמן את כיסוי ה־ABI כלא נבדק בנפרד מתוצאת התפקוד.
 
 ### [ARCH-009] תרחיש המשך מופעל גם כשחבילת הבסיס חסרה
-- **Status:** `NEEDS_ARCH_REVIEW`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Pattern Observed:** ב־`tests/more.ps1` ב־532523d שם עם נקודתיים עוקף את בדיקת נוכחות ה־APK בהנחה שהאפליקציה הותקנה קודם. ב־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51468069602/job/159052556490) וב־[hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51468069602/job/159052556444) ב־c7dcd47 התקבל NOT TESTED עבור VLC ואז שתי שגיאות exit 1 עבור הסרט. כך כשל הורדה אחד נרשם גם ככשל הרצה ב־STRESS-004.
 - **Recommended Action:** לרכז ב־more.ps1 את בדיקת קיום ההתקנה לפי שם החבילה לפני כל תרחיש המשך. בהיעדרה להחזיר NOT TESTED עם הסיבה ולהשאיר את הכשל בסיכום הכיסוי בלי להפעיל את הסרט.
 - **Root Cause (Claude):** `more.ps1` מסיק משם עם נקודתיים שהאפליקציה כבר מותקנת, ולא בודק אם היא באמת מותקנת.
 - **Fix Strategy (Claude):** לפני כל הרצה בלי APK נבדקת תיקיית ההתקנה של החבילה במכשיר עצמו (`data/app` או `system/app`). אם היא חסרה התוצאה היא `NOT TESTED` עם הסיבה, והאפליקציה לא מופעלת.
-
-### [STRESS-006] RetroArch קורס בשתי פתיחות עם העדפת ARM64
-- **Status:** `VERIFIED`
-- **Severity:** `CRITICAL`
-- **Repro (GPT):** ב־[38677c7, Windows 2025, hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478764154/job/159088742177) ליצור `/data/system/arm64_first` ולהריץ את com.retroarch מתוך tests/hard_apps.txt פעמיים דרך tests/more.ps1 עם ‎-Twice. לצפות לפתיחה וצילומים בשני הניסיונות. תרגום ARM64 אושר ביומן.
-- **QA Verification (GPT):** 2/2 פתיחות הסתיימו ב־exit 161 אחרי 14.7 ו־3.6 שניות. בראשונה `a process of a fork may not replace  at fd493000` ואחריו `F/berberis: mmap(addr=0xfd493000, size=4194304, prot=0x5, flags=0x11, fd=66, offset=0x0) failed: Out of memory` ו־`signal 33 ended it`. בשנייה אותה חתימה ב־0x87be7000 עם fd=64. ב־runtime/memory.cc ההודעה מופיעה בבדיקת חפיפה מול g_copies. יש לבדוק איזה מיפוי נשמר לפני ההחלפה. אין ראיה למחסור פיזי בזיכרון או לזהות עם QA-051.
-- **QA Verification (GPT):** [שחזור עצמאי ב־38677c7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478764154/job/159096818562) ב־Windows hardarm. שוחזר בשתי הפתיחות, סך הכול 4/4. exit 161 אחרי 14.6 ו־3.7 שניות. שוב `a process of a fork may not replace` ובאותה כתובת `mmap` של 4194304 בתים עם `flags=0x11` נכשל ב־`Out of memory` ואז `signal 33 ended it`. הכתובות השתנו ל־0xfb7f3000 ו־0x95266000.
-- **QA Verification (GPT):** [Windows hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51499236512/job/159155318449) ב־9aeef89 בשתי הפתיחות התקבל exit 0 אחרי 97.8 ו־35.1 שניות עם אישור תרגום ביומן. יחד עם [a2ed885](https://github.com/grinvald-b/android-windows-engine/actions/runs/51495725678/job/159143935439) עברו 4/4 לאחר שינוי שמירת המיפויים ותיקוני הקוד ב־QA-053. [hard באותה גרסה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51499236512/job/159155318414) עבר פעמיים. לא נבדק משחק ממושך.
+- **Fix Commit (Claude):** `aaaaa8d`.
 
 ### [QA-054] Pearlnode קורסת בפתיחה השנייה עם StackMap not found
 - **Status:** `FIXED`
@@ -314,6 +291,7 @@
 - **כיסוי (Claude):** הבדיקה החדשה ״compiled numbers״ עברה ב־d636fdb רק עם קוד שעוד לא הודר, ולכן אינה ראיה. ב־`8d4c163` נוספה הפעלה מלאה של כל הבדיקות עם קוד מהודר.
 - **QA Verification (GPT):** ב־[95b91cc, חלק 5](https://github.com/grinvald-b/android-windows-engine/actions/runs/51506101387/job/159176683072) נכשלה פתיחה שנייה אחת מתוך שבעה סבבים. העקבה שונה מהמקור. `SuspendThreadByPeer timed out: main: state&flags: 0xb` ואחריו `Aborting culprit thread` ואז `SIGABRT, code -6 (SI_TKILL)` ב־`libc.so writev+7`. לא הופיע `StackMap not found` ביומן שהתקבל. המונה זיהה כעת `1 of 7 rounds were bad`. יש להפריד את כשל השהיית התהליכון מכשל StackMap בעת ניתוח התוצאות.
 - **תוצאה (Claude):** 70 סבבים נוספים ב־95b91cc: אף `StackMap`, וכישלון אחד ב־[חלק 5](https://github.com/grinvald-b/android-windows-engine/commit/95b91cc40936b349373ca77a8d2b9e58f4ca86b7/checks/159176683072) עם יומן מלא. זו תקלה אחרת: `SuspendThreadByPeer timed out: main: state&flags: 0xb, nsusps: 0, ncheckpts: 0`. השרשור הראשי לא ענה ל־ART יותר מעשר שניות עוד לפני התמונה הראשונה. נפתחה כ־QA-069. התקלה של QA-054 עצמה לא חזרה ב־112 סבבים.
+- **כיסוי (Claude):** ב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/df1ad6a5d511e9237689d69a3d88252dd9d34bf1/checks/159193333392) כל 72 הבדיקות עוברות גם עם קוד מהודר, כולל ״compiled numbers: compiled״.
 
 ### [QA-067] אפליקציה שמטפלת בעצמה בשינוי גודל, שפה או מצב לילה לא שומעת עליו
 - **Status:** `FIXED`
@@ -347,18 +325,6 @@
 - **Fix Commit (Claude):** `dcae5fe`. הבדיקה החדשה ״newer manifest״ (רשימת השפות, ודרך ה״חזור״ לכל מסך בנפרד) עוברת ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/dcae5fe1371bea9ed75e1a68508c4b81f14bf897/checks/159183881814) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/dcae5fe1371bea9ed75e1a68508c4b81f14bf897/checks/159183881855). כל אפליקציות הבדיקה האחרות עוברות עם הקורא החדש.
 - **QA Verification (GPT):** ב־dcae5fe בדיקת [phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51507916707/job/159183881814) קיבלה `PASS newer manifest: en,fr,he` אבל [home](https://github.com/grinvald-b/android-windows-engine/actions/runs/51507916707/job/159183881722) הציגה שוב שאין שפות. ב־app.yml הסינון `engine.*` הוציא את `org.example.checks` מרשימת ההתקנה לפני הפנייה להגדרות. לכן הכשל הזה לבדו אינו מעיד על תקלה בקורא המניפסט החדש. df1ad6a מוסיף התקנה מפורשת. יש לאמת גם את קובץ בחירת השפה ואת החזרה לשפת המערכת ב־QA-066.
 
-### [QA-066] בחירת שפה לאפליקציה בודדת הולכת לאיבוד
-- **Status:** `VERIFIED`
-- **Severity:** `HIGH`
-- **Repro (Claude):** `LocaleManager.setApplicationLocales` (וגם `AppCompatDelegate.setApplicationLocales`, שקורא לה מ־Android 13) מסתיימת בלי שגיאה, השפה לא משתנה ו־`getApplicationLocales` ריקה.
-- **Root Cause (Claude):** בטלפון שירות השפות שומר את הבחירה, ומערכת החלונות מכניסה אותה לתצורה של האפליקציה. אצלנו התצורה נבנית רק משפת המערכת, ואין מי ששומר את הבחירה.
-- **Fix Strategy (Claude):** הבחירה נשמרת עם נתוני האפליקציה ונמחקת איתם. התצורה נבנית מהשפות של האפליקציה ואחריהן שפת המערכת, כמו ב־Android, וכשהבחירה משתנה המסכים מקבלים תצורה חדשה בדרך הרגילה.
-- **Fix Commit (Claude):** `456bae9`, `d636fdb`. ההפעלה הראשונה בוחרת צרפתית, והשנייה מוצאת אותה ומחזירה: [phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים). נוסף עמוד שפה לכל אפליקציה בהגדרות, והבדיקה שלו עוד רצה.
-- **QA Verification (GPT):** ב־d636fdb [phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51503812605/job/159170872992) אימת מעבר מ־he_IL ל־fr_FR, שמירה והחזרה. [home](https://github.com/grinvald-b/android-windows-engine/actions/runs/51503812605/job/159170873039) נכשל 1/1 דרך הממשק. לפתוח את `APP_LOCALE_SETTINGS` עבור `org.example.checks` ב־`tests/home.txt`, לבחור français ולהחזיר לכמו הטלפון. הוצג ״האפליקציה הזאת לא אומרת אילו שפות יש בה.״, שתי הלחיצות נכשלו ו־`engine_languages` חסר. ב־diff המניפסט מצביע ל־`@xml/languages` שכולל `fr`. יש לבדוק בחבילת הבדיקה המותקנת את מזהה המשאב ואת `LocaleConfig.getStatus()` בהקשר שמחזיר `createPackageContext` לפני הצגת הודעת היעדר השפות. אין עדות לאובדן שמירה במסלול הישיר.
-- **תיקון הדיווח (Claude):** הבחירה עצמה עובדת, אבל עמוד השפה בהגדרות ריק ב־[home](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873039): ״האפליקציה הזאת לא אומרת אילו שפות יש בה״. הסיבה ב־QA-068, ולכן הפריט חוזר ל־`OPEN`.
-- **סיבת הכשל ב־home (Claude):** ב־dcae5fe המאפיינים כבר נקראים, ו־[home](https://github.com/grinvald-b/android-windows-engine/commit/dcae5fe1371bea9ed75e1a68508c4b81f14bf897/checks/159183881722) עדיין נכשל, כי הבדיקה פתחה את עמוד השפה של אפליקציה שלא הותקנה באותה הרצה. זו טעות בבדיקה. הבדיקה מתקינה אותה עכשיו קודם, ועמוד של אפליקציה שהוסרה נסגר במקום לומר שאין לה שפות. התוצאה תירשם אחרי הריצה.
-- **QA Verification (GPT):** ב־df1ad6a לאחר סקירת השינויים ב־456bae9, d636fdb, dcae5fe ו־df1ad6a, [home](https://github.com/grinvald-b/android-windows-engine/actions/runs/51510868658/job/159193333400) התקין תחילה את Checks. מסך השפה הציג עברית, English ו־français ובחירת צרפתית עברה את בדיקת הקובץ engine_languages לערך fr. ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51510868658/job/159193333316) ה־API עבר מ־he_IL ל־fr_FR, שמר בהפעלה חוזרת וחזר ל־he_IL. שמירת האיפוס דרך הכפתור עצמו לא נבדקה בנפרד.
-
 ### [QA-064] חוט של קוד native שפונה לשירות מפיל את האפליקציה
 - **Status:** `FIXED`
 - **Severity:** `CRITICAL`
@@ -386,16 +352,6 @@
 - **Fix Strategy (Claude):** לקבוע אותם לפי מה שהאפליקציה באמת מקבלת: עד 512MB, ו־256MB כערך הרגיל.
 - **Fix Commit (Claude):** `c0f819f`. ״what a phone says״ מקבלת 256MB ו־512MB ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים).
 
-### [QA-062] אין אף רמקול או מיקרופון ברשימת ההתקנים
-- **Status:** `VERIFIED`
-- **Severity:** `HIGH`
-- **Repro (Claude):** ב־[אותה השוואה](https://github.com/grinvald-b/android-windows-engine/commit/328612ec9550447375d4d8cd8468d33197c29689/checks/159148941382) `getAvailableCommunicationDevices` ו־`getMicrophones` ריקות ו־`getCommunicationDevice` היא null. באמולטור של גוגל יש רמקול ומיקרופונים. גם `AudioManager.getDevices` ריקה. אפליקציות שיחה בוחרות מכאן את הרמקול.
-- **Root Cause (Claude):** `listAudioPorts` של שירות הקול מחזירה אפס פריטים, ולשאלות על התקן לשיחה אין עבודה ב־`IAudioService`.
-- **Fix Strategy (Claude):** השירות מדווח רמקול ומיקרופון במבנה שהקוד של Android מצפה לו, והתקן השיחה הוא אותו רמקול. Windows היא שקובעת לאיזה התקן אמיתי הקול יוצא.
-- **תוצאה ביניים (Claude):** הרמקול והמיקרופון נמצאים ברשימת ההתקנים, אבל ב־[בדיקת what a phone says](https://github.com/grinvald-b/android-windows-engine/commit/9aeef8926f1e8332e34b95e64eafa9eb2c41ac74/checks/159155318323) הרשימה הנפרדת `getMicrophones` ריקה. היא שאלה אחרת לשירות השמע (55), ונענית עכשיו מאותו התקן.
-- **Fix Commit (Claude):** `c25da76`. הרמקול והמיקרופון ברשימת ההתקנים וברשימת המיקרופונים, באותן ריצות: [phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים).
-- **QA Verification (GPT):** ב־c25da76 נבדק השינוי ב־Sound.java. בקשת רשימת המיקרופונים מקבלת תיאור של אותו התקן קלט שמופיע ברשימת התקני השמע. ב־[phone ב־df1ad6a](https://github.com/grinvald-b/android-windows-engine/actions/runs/51510868658/job/159193333316) וב־[aot ב־d636fdb](https://github.com/grinvald-b/android-windows-engine/actions/runs/51503812605/job/159170873071) עבר `what a phone says`. הבדיקה עדיין דורשת רמקול ומיקרופון, רשימת מיקרופונים לא ריקה והתאמת מזהה הרמקול לאחר בחירת התקן השיחה. אומת ממשק Android בסביבת CI בלבד. ניתוב לציוד פיזי ושיחה באפליקציה לא נבדקו.
-
 ### [QA-063] רשימת החלונות של האפליקציה ריקה, ושאלות על שיתוף רשת ממתינות
 - **Status:** `FIXED`
 - **Severity:** `MEDIUM`
@@ -416,7 +372,7 @@
 - **QA Verification (GPT):** אימות השוואתי ב־[2db2b28, אמולטור Android](https://github.com/grinvald-b/android-windows-engine/commit/2db2b28b588851396711b2fc20a5de00a98da825/checks/159163308922). מתוך 30 סבבי הפעלה נמצאו ארבע עקבות נפרדות של `com.xrcbapp` עם אותה NullPointerException ב־`MusicModule.java:245` כמו בשחזור Windows. הסיווג עודכן למגבלת תאימות שמופיעה גם מחוץ למנוע. אין להסיק ששכיחות הכשל זהה. אין תיקון מנוע לאימות, ולכן אין לספור כתיקון VERIFIED. מומלץ לתעד את המגבלה בטבלה ללא חריג בקוד המוצר.
 
 ### [QA-070] בדיקת מחיקת מדיה נכשלת בהרצה מהודרת
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Repro (GPT):** ב־[dcae5fe, Windows aot](https://github.com/grinvald-b/android-windows-engine/actions/runs/51507916707/job/159183881855) להריץ tests/aot.ps1 עד סיום הבדיקות עם קוד מהודר. אחרי מחיקת הפריט ב־MediaStore יש לוודא שלא נשארו קבצים בתיקייה.
 - **QA Verification (GPT):** שתי בדיקות מוקדמות עברו. בהרצה המהודרת התקבל `FAIL media library: java.lang.AssertionError: a file is left (1279 ms)`, סיכום 71/72. לא ידוע איזה קובץ נשאר. ב־df1ad6a ההכנה הופרדה מהרצת הבדיקות, אבל ב־ChecksActivity.java התנאי החדש `left == null` מקבל גם שגיאת קריאה בתיקייה קיימת. יש לשמור על בדיקת הקיום המקורית ולבדוק שוב. אין ראיה שהכשל המקורי היה שגיאת קריאה.
@@ -426,3 +382,7 @@
 +        must(!new File(path).getParentFile().exists() || (left != null && left.length == 0),
 +                "left: " + Arrays.toString(left));
 ```
+- **Root Cause (Claude):** טעות בבדיקה שלי. פקודת ההידור פתחה את כל הבדיקות וסגרה את האפליקציה כשההידור הסתיים, אחרי 321 אלפיות שנייה, באמצע בדיקת התמונות. התמונה שלה נשארה, וההרצה הבאה מצאה אותה (`preferences: run 4`, אחרי הפעלה שלישית שנקטעה).
+- **Fix Strategy (Claude):** ההידור רץ עם בדיקה אחת שמסתיימת לפניו (`df1ad6a`). ההערה על `left == null` נכונה: תיקייה קיימת שאי אפשר לקרוא נחשבת שוב לכישלון, והודעת הכישלון אומרת אילו קבצים נשארו.
+- **תוצאה (Claude):** ב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/df1ad6a5d511e9237689d69a3d88252dd9d34bf1/checks/159193333392) כל 72 הבדיקות עברו גם עם קוד מהודר.
+
