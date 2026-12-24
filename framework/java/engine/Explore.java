@@ -39,6 +39,9 @@ final class Explore {
             + "|\\bexit\\b|\\bquit\\b|יציאה מהאפליקציה|\\bpay\\b|\\border\\b|donat|subscri|\\bcall\\b|delete (my )?account|מסכי|הסכמ|לאשר את התנאים|קני|רכיש|תשלום"
             + "|לשלם|הזמנה|תרומ|לתרום|מינוי|חייג|להתקשר|מחיקת חשבון).*", Pattern.DOTALL);
 
+    /** Where such buttons are now: a touch of some place in a view must not meet them either. */
+    private static final List<Rect> sNever = new ArrayList<>();
+
     private static final class Target {
         String name;
         float x, y;
@@ -103,6 +106,7 @@ final class Explore {
         Activity front = Activities.front();
         String screen = front == null ? "" : front.getClass().getSimpleName();
         List<Target> all = new ArrayList<>();
+        sNever.clear();
         if (top != null) collect(top, screen + "/", all, 0);
         if (top != null) errors(top, top);
         if (top != null && all.isEmpty()) {  // it draws everything itself, and finds out itself what was touched
@@ -245,7 +249,11 @@ final class Explore {
     private static void add(List<Target> all, String name, CharSequence words, Rect place, boolean text) {
         Rect screen = new Rect(0, 0, Screen.sWidth, Screen.sHeight);
         if (!screen.intersect(place) || screen.width() < 4 || screen.height() < 4) return;
-        if (words != null && NEVER.matcher(words).matches()) return;
+        if (words != null && NEVER.matcher(words).matches()) {
+            sNever.add(screen);
+            return;
+        }
+        if (words == null && sNever.stream().anyMatch(one -> Rect.intersects(one, screen))) return;  // (a place, not a button)
         Target t = new Target();
         String shown = words == null ? "" : words.toString().replace('\n', ' ');
         t.name = name + (shown.isEmpty() ? "" : " \"" + shown.substring(0, Math.min(30, shown.length())) + "\"");
@@ -382,7 +390,8 @@ final class Explore {
         for (int i = 0; i < node.getChildCount() && depth < 4; i++) {
             AccessibilityNodeInfo child = nodes.createAccessibilityNodeInfo((int) (node.getChildId(i) >> 32));
             if (child == null) continue;
-            if (child.getText() != null) all.append(child.getText()).append(' ');
+            if (child.getContentDescription() != null) all.append(child.getContentDescription()).append(' ');
+            else if (child.getText() != null) all.append(child.getText()).append(' ');
             all.append(inside(nodes, child, depth + 1));
         }
         return all.toString();
