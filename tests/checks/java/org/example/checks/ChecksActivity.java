@@ -313,6 +313,7 @@ public final class ChecksActivity extends Activity {
         check(only, "web layers", this::webLayers);
         check(only, "web drawings", this::webDrawings);
         check(only, "images", this::images);
+        if (only != null) check(only, "answers", () -> Answers.tell(this));  // (long, and for a person to compare)
         check(only, "who is there", this::whoIsThere);
         check(only, "performance hints", this::performanceHints);
         check(only, "android itself", this::androidItself);
