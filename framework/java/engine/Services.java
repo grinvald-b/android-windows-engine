@@ -104,6 +104,11 @@ final class Services {
             }
         }
 
+        /** Native code asks for it, and takes only the interface that it knows. */
+        @Override public synchronized String getInterfaceDescriptor() {
+            return mSides.size() == 1 ? mSides.keySet().iterator().next().getName() : super.getInterfaceDescriptor();
+        }
+
         /** Another process of the app calls. */
         @Override protected boolean onTransact(int code, Parcel in, Parcel out, int flags) {
             if (code > LAST_CALL_TRANSACTION) return super.onTransact(code, in, out, flags);
