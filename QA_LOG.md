@@ -369,7 +369,7 @@
 - **Recommended Action:** לחלץ בדיקה אחת לכל פתיחה שמקבלת את היומן שלה ואת ה־ABI הצפוי ומחזירה התאמה, אי־התאמה או ״לא נבדקה״. להצמיד את התוצאה לשורת הפתיחה המתאימה ולבדוק עם זוג יומנים שבו רק השני כולל טעינה מוצלחת וגם בסדר ההפוך.
 
 ### [QA-077] קריסה חוזרת של dexdump בבדיקת קובצי DEX פגומים ב־main
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `CRITICAL`
 - **Repro (GPT):** ב־3be41c9, Windows Server 2025 ב־GitHub Actions, להריץ את test-windows הקיים של build.yml על תוצר הבנייה engine-windows-x64. ב־tests/run.ps1 בתרחיש `damaged files never crash or hang it` מצופה יציאה 0 או 1 לכל קובץ. בשתי ההרצות אותה תוצאה בדיוק, `1 of 800: 13-262.dex: 0xC0000005`. המשימה הסתיימה בקוד 1.
 - **QA Verification (GPT):** [הרצה מקורית](https://github.com/grinvald-b/android-windows-engine/actions/runs/51539139218/job/159284093594) ו[הרצה חוזרת עצמאית](https://github.com/grinvald-b/android-windows-engine/actions/runs/51539139218/job/159296414746), 2 מתוך 2. הבנייה הצליחה. הקריסה נצפתה בכלי dexdump בלבד. אין עקבת מחסנית ביומן ואין ראיה לקריסה במנוע בעת התקנת APK. נדרש אימות חוזר מול אותה סדרת קלטים ללא דילוג על הקובץ.
@@ -377,4 +377,5 @@
 - **Root Cause (Claude):** באג בקוד המקור של Google, לא בהסבה ל־Windows. `DexFile::DecodeDebugLocalInfo` (`libdexfile/dex/dex_file-inl.h`) כותב את `this` אל `local_in_reg[registers_size - ins_size]` בלי לבדוק גבול. כש־`ins_size` הוא 0 הכתיבה היא אחרי סוף הווקטור. ב־24,000 קבצים ה־`dexdump` של Google בלינוקס קורס בעצמו ב־11, ותשע הקריסות מסוג `0xC0000005` אצלנו הן באותם תשעה קבצים ובאותה כתובת. בשאר נפגעת ערימת הזיכרון, ולכן מי שמגלה זאת משתנה בין הרצות.
 - **Fix Strategy (Claude):** לתקן את הבאג עצמו בקוד שאנחנו בונים, בבדיקת גבול במקום הכתיבה. הבדיקה נשארת מחמירה כפי שהייתה: אף קובץ פגום לא מפיל את הכלי. הכלי אינו חלק מהתוכנה המותקנת.
 - **הקבצים (Claude):** כל 13 הקבצים שהפילו את הכלי, כולל `13-262`, נבדקים מעכשיו בכל הרצה.
+- **Fix Commit (Claude):** `dd1837e`, [test-windows על 92b6650](https://github.com/grinvald-b/android-windows-engine/commit/bd2486bd05ecd7a2275c8cb6e3a91fd800ebdefe/checks/159302615440): 813 קבצים, כולל כל 13 שהפילו את הכלי, בלי דילוג. הפלט על תוכנה אמיתית זהה ל־`dexdump` של Google בכל 194,758 השורות.
 
