@@ -187,6 +187,7 @@
 - **Fix Strategy (Claude):** השירות עונה כמו `BiometricService` של Android בטלפון בלי חיישן ובלי נעילת מסך: ״אין חומרה״, או ״לא הוגדרה נעילה״ כשהאפליקציה מוכנה לקבל גם קוד. `authenticate` מדווחת את אותה שגיאה ל־callback. שום אפליקציה לא מקבלת אישור זיהוי שלא נעשה.
 - **תוצאה (Claude):** `0f5b45e`. הבדיקה החדשה ״who is there״ עוברת ב־[ריצת ההשוואה](https://github.com/grinvald-b/android-windows-engine/commit/328612ec9550447375d4d8cd8468d33197c29689/checks/159148941382). הסטטוס יעודכן אחרי ש־Sentry עצמה תיראה פתוחה.
 - **Fix Commit (Claude):** `0f5b45e`. [בטבלה של 3be41c9](https://github.com/grinvald-b/android-windows-engine/commit/3be41c9fc2b52fd33a2069aa5ba9b46505cf42ec/checks/159284025495) Sentry עוברת מ־`look at it` ל־`works`: נפתחת פעמיים, והבדיקה ראתה בה כמה מסכים שונים ולא רק את כפתור התפריט. תמונה שלה לא נשמרה ביומן, כי הטבלה שומרת תמונות רק של אפליקציות שבספק.
+- **QA Verification (GPT):** ב־0f5b45e נבדקו דיווחי אין חומרה ואין נעילת מכשיר והחזרת שגיאה ל־callback. ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506128/job/159409819883) ובשלוש הפעלות aot ב־e384cdd התקבל 12, עם קוד 11 ושגיאה 12. ב־[3be41c9](https://github.com/grinvald-b/android-windows-engine/actions/runs/51539139845/job/159284025495) Sentry 1.1.2 עברה שתי פתיחות ושימוש אוטומטי. חסר צילום או אימות תוכן המסך המקורי, ולכן נשאר FIXED. אין כאן זיהוי ביומטרי מוצלח.
 
 ## ביקורת 3 — סף 30 אימותים
 
@@ -342,3 +343,9 @@
 - **Severity:** `HIGH`
 - **Pattern Observed:** ביקורת 6, בהמשך ל־QA-056. ב־[runtime.yml ב־e384cdd](https://github.com/grinvald-b/android-windows-engine/blob/e384cdd/.github/workflows/runtime.yml) משימת android מעבירה ל־windows מפתח מטמון בלבד עבור מערכת Android ופלטי הייחוס. [ההכנה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506115/job/159407722500) שמרה את המטמון, [הרצת Windows הראשונה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506115/job/159408586460) שחזרה אותו ועברה ב־167 שניות. כעבור כ־44 דקות [הרצה חוזרת באותה גרסה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506115/job/159431941685) נכשלה תוך 4 שניות עם Failed to restore cache entry באותו מפתח, לפני בדיקות הזיכרון והשרשורים. הסיבה להיעדר המטמון לא ידועה.
 - **Recommended Action:** להוסיף לשלב השחזור ב־runtime.yml הודעת כשל ממוקדת המפנה להרצה חוזרת של כל ה־workflow באותו commit במקום הפעלה חוזרת של windows בלבד. כך משימת android הקיימת תוכל לבנות מחדש קלטים חסרים. workflow_dispatch כבר קיים ואין צורך במסלול נוסף. לשמור על כשל מפורש אם עדיין חסר קלט ועל הימנעות מפרסום מערכת Android כתוצר ציבורי.
+
+### [STRESS-007] פער כיסוי באימות כניסה לבנקים, השקעות והזדהות לאומית
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Repro (GPT):** ב־e384cdd להשוות את tests/web.txt ל־[windows (web)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506128/job/159409820091). הפועלים, לאומי, דיסקונט ומזרחי עברו תרחישי דפדפן ציבוריים של פתיחת כתובת, המתנה וצילום. אין בהם הפעלת אפליקציית בנק או אימות כניסה.
+- **QA Verification (GPT):** פער בדיקה בלבד. לכל אחת משלוש הקבוצות פתיחת אפליקציה ייעודית, מעבר לדפדפן או WebView וחזרה, קוד או אישור בדחיפה, ביומטריה, כניסה, חידוש הפעלה ויציאה — כל שלב לא נבדק. אין ראיה לחסימת מכשיר. נדרש תרחיש נפרד לכל קבוצה בסביבה מורשית עם נתוני דמה בלבד, כולל ביטול אימות וחזרה ללא כניסה, הצלחה עם אישור בדיקה וחידוש לאחר סגירה. ללא פנייה לאימות אמיתי, פעולות כספיות או רישום סודות. QA-058 מכסה היעדר חומרה בלבד.
