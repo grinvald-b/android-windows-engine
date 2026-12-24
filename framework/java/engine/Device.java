@@ -26,6 +26,19 @@ final class Device {
         boolean unregisterThermalStatusListener(IThermalStatusListener listener) {
             return true;
         }
+
+        /** Windows does not say how warm it is, and this is how a phone without that says it. */
+        float getThermalHeadroom(int seconds) {
+            return Float.NaN;
+        }
+
+        /** By status, from "none" to "shutdown".  1 is where it becomes severe, by definition. */
+        float[] getThermalHeadroomThresholds() {
+            float[] result = new float[android.os.PowerManager.THERMAL_STATUS_SHUTDOWN + 1];
+            java.util.Arrays.fill(result, Float.NaN);
+            result[android.os.PowerManager.THERMAL_STATUS_SEVERE] = 1;
+            return result;
+        }
     }
 
     /**
@@ -106,6 +119,11 @@ final class Device {
             return Battery.saves();
         }
 
+        /** Windows saves power without taking anything from the apps, so for each kind of work nothing changes. */
+        android.os.PowerSaveState getPowerSaveState(int work) {
+            return new android.os.PowerSaveState.Builder().setGlobalBatterySaverEnabled(Battery.saves()).build();
+        }
+
         boolean isDisplayInteractive(int display) {
             return true;
         }
@@ -138,9 +156,32 @@ final class Device {
      * ITelephony of a phone without a SIM card and out of reach of any network.  (Most of its
      * methods may say null then, and that is what a method says that is not here.)
      */
+    /** IWallpaperManager: none can be set, but one would be as large as the screen. */
+    static final class Wallpaper {
+        int getWidthHint(int display) {
+            return Screen.sWidth;
+        }
+
+        int getHeightHint(int display) {
+            return Screen.sHeight;
+        }
+    }
+
+    /** IUsageStatsManager: no app is put to sleep. */
+    static final class Usage {
+        int getAppStandbyBucket(String app, String caller, int user) {
+            return android.app.usage.UsageStatsManager.STANDBY_BUCKET_ACTIVE;
+        }
+    }
+
     static final class Radio {
         String getNetworkCountryIsoForPhone(int slot) {
             return "";  // "or empty string if not available", never null
+        }
+
+        /** No cell: TelephonyManager makes null of it. */
+        android.telephony.CellIdentity getCellLocation(String app, String tag) {
+            return new android.telephony.CellIdentityGsm();
         }
     }
 

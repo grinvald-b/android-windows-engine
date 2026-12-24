@@ -158,6 +158,25 @@ final class Notices {
         return new ParceledListSlice(all);
     }
 
+    /** What may be heard while "do not disturb" is on.  It never is here, and these are what a new phone has. */
+    private static android.app.NotificationManager.Policy policy() {
+        return new android.app.NotificationManager.Policy(android.app.NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS
+                | android.app.NotificationManager.Policy.PRIORITY_CATEGORY_MEDIA
+                | android.app.NotificationManager.Policy.PRIORITY_CATEGORY_MESSAGES
+                | android.app.NotificationManager.Policy.PRIORITY_CATEGORY_CALLS
+                | android.app.NotificationManager.Policy.PRIORITY_CATEGORY_REPEAT_CALLERS,
+                android.app.NotificationManager.Policy.PRIORITY_SENDERS_STARRED,
+                android.app.NotificationManager.Policy.PRIORITY_SENDERS_STARRED);
+    }
+
+    android.app.NotificationManager.Policy getNotificationPolicy(String name) {
+        return policy();
+    }
+
+    android.app.NotificationManager.Policy getConsolidatedNotificationPolicy() {
+        return policy();
+    }
+
     boolean areNotificationsEnabled(String name) {
         return Permissions.check("android.permission.POST_NOTIFICATIONS") == 0;
     }

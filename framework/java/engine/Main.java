@@ -166,7 +166,13 @@ public final class Main {
         Services.add("android.content.IClipboard", new Clipboard());
         Services.add("android.content.IContentService", new Content());
         Services.add("android.hardware.input.IInputManager", new Inputs());
-        Services.add("android.os.IUserManager", new Users());
+        Users users = new Users();
+        Services.add("android.os.IUserManager", users);
+        Services.add("android.content.IRestrictionsManager", users);
+        Services.add("android.content.pm.ILauncherApps", users);
+        Services.add("android.content.pm.IShortcutService", new Shortcuts(packages));
+        Services.add("android.app.IWallpaperManager", new Device.Wallpaper());
+        Services.add("android.app.usage.IUsageStatsManager", new Device.Usage());
         Services.add("android.view.IWindowManager", new Windows.Manager());
         Services.add("android.view.IWindowSession", new Windows.Session());
         Services.add("android.hardware.display.IDisplayManager", new Screen());
@@ -190,7 +196,7 @@ public final class Main {
     private static void becomeApp() throws android.system.ErrnoException {
         if (android.system.Os.getuid() != 0) throw new IllegalStateException("started as user " + android.system.Os.getuid());
         // (For a box, the process outside has made them, and for a service the first process.)
-        if (!Shell.boxed() && Kin.sName == null) for (String name : new String[] {"/data", "/data/app", "/data/app-lib", "/data/app-staging", "/data/user",
+        if (!Shell.boxed() && Kin.sName == null) for (String name : new String[] {"/data", "/data/cache", "/data/app", "/data/app-lib", "/data/app-staging", "/data/user",
                 "/data/user/0", "/data/user_de", "/data/user_de/0", "/data/system", "/data/system/package_cache",
                 "/data/system/permissions", Accounts.FOLDER, Keys.FOLDER, "/storage", "/storage/emulated", "/storage/emulated/0"}) {
             new java.io.File(name).mkdirs();
@@ -294,6 +300,20 @@ public final class Main {
                 sWaits = 0;
             }
             sHandler.postDelayed(Main::next, 250);
+            return;
+        }
+        if (sSteps[sStep].startsWith("written=")) {  // this file has something in it: what a terminal was told to do is done
+            if (sWaits == 0) sWaits = SystemClock.uptimeMillis();
+            String path = sSteps[sStep].substring(8);
+            long waited = SystemClock.uptimeMillis() - sWaits;
+            boolean there = new java.io.File(path).length() > 0;
+            if (there || waited > LONGEST_START) {
+                if (!there) OUT.println("FAIL written: nothing wrote " + path);
+                step("written " + path + ": " + there + " after " + waited + " ms");
+                sStep++;
+                sWaits = 0;
+            }
+            sHandler.postDelayed(Main::next, 100);
             return;
         }
         if (sSteps[sStep].startsWith("while=")) {  // presses these words, until nothing says them any more: a guide of many pages

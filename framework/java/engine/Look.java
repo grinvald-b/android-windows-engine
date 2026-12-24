@@ -32,10 +32,18 @@ final class Look {
         Activities.configure();
     }
 
-    int getNightMode() {
-        String chosen = Store.get("secure", "ui_night_mode");
-        return "2".equals(chosen) ? UiModeManager.MODE_NIGHT_YES : "1".equals(chosen) ? UiModeManager.MODE_NIGHT_NO
-                : UiModeManager.MODE_NIGHT_AUTO;
+    /** (On a phone "auto" means by the sun.  Here it is as Windows is, so the answer is what there is now.) */
+    int getNightMode(int display) {
+        return night() == Configuration.UI_MODE_NIGHT_YES ? UiModeManager.MODE_NIGHT_YES : UiModeManager.MODE_NIGHT_NO;
+    }
+
+    /** The hours of the night if somebody chose none, in millionths of a second. */
+    long getCustomNightModeStart() {
+        return 22 * 3600 * 1000000L;
+    }
+
+    long getCustomNightModeEnd() {
+        return 6 * 3600 * 1000000L;
     }
 
     void setNightMode(int mode) {
@@ -48,11 +56,11 @@ final class Look {
         Activities.configure();
     }
 
-    int getCurrentModeType() {
+    int getCurrentModeType(int display) {
         return Configuration.UI_MODE_TYPE_NORMAL;
     }
 
-    float getContrast() {
+    float getContrast(int user) {
         return 0;
     }
 }

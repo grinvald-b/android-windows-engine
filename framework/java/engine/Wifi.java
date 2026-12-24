@@ -62,6 +62,13 @@ final class Wifi {
         return 0;
     }
 
+    /** From 0 to 4, with the limits that Android has unless a maker chose others. */
+    int calculateSignalLevel(int rssi) {
+        int level = 0;
+        for (int limit : new int[] {-88, -77, -66, -55}) if (rssi >= limit) level++;
+        return level;
+    }
+
     boolean is24GHzBandSupported() {
         return true;
     }

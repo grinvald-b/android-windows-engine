@@ -32,7 +32,8 @@ import java.util.Set;
 final class Services {
     /** Services that are better missing: code that asks for them can do without. */
     private static final Set<String> sMissing = Set.of("content_capture", "autofill", "graphicsstats",
-            "game", "credential", "search_ui", "app_prediction", "ambient_context");
+            "game", "credential", "search_ui", "app_prediction", "ambient_context",
+            "content_suggestions");
     private static final Map<String, List<Object>> sWork = new HashMap<>();
     private static final Map<String, IBinder> sBinders = new HashMap<>();
     private static final Map<Class<?>, Object> sInterfaces = new HashMap<>();
@@ -234,6 +235,16 @@ final class Services {
         }
     }
 
+    /** Android's class for a long list.  Its modules, as the one for Wi-Fi, have copies of it under other names. */
+    private static Object noList(Class<?> type) {
+        if (type == ParceledListSlice.class) return new ParceledListSlice(Collections.emptyList());
+        try {
+            return type.getConstructor(List.class).newInstance(Collections.emptyList());
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private static Object empty(Class<?> type) {
         if (type == void.class) return null;
         if (type.isPrimitive()) return Array.get(Array.newInstance(type, 1), 0);
@@ -241,7 +252,7 @@ final class Services {
         if (type == List.class) return new ArrayList<>();
         if (type == Map.class) return new HashMap<>();
         if (type == android.os.LocaleList.class) return android.os.LocaleList.getEmptyLocaleList();
-        if (type == ParceledListSlice.class) return new ParceledListSlice(Collections.emptyList());
+        if (type.getSimpleName().equals("ParceledListSlice")) return noList(type);
         if (IInterface.class.isAssignableFrom(type)) return of(type);
         return null;
     }

@@ -410,6 +410,11 @@ final class Packages {
         return app == null ? -1 : app.app.targetSdkVersion;
     }
 
+    /** The app that shows and changes what others may do. */
+    String getPermissionControllerPackageName() {
+        return "engine.home";
+    }
+
     String getInstallerPackageName(String name) {
         return null;
     }

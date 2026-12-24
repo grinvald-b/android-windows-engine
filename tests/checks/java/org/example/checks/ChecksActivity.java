@@ -2394,7 +2394,6 @@ public final class ChecksActivity extends Activity {
         return "1025 textures of one buffer, in OpenGL ES 2 and 3";
     }
 
-    /** Nobody has registered a finger, so no app may think that somebody showed one, nor wait for it. */
     /** Answers that apps build on, and that no phone leaves empty. */
     private String whatAPhoneSays() throws Exception {
         android.app.ActivityManager manager = getSystemService(android.app.ActivityManager.class);
@@ -2429,8 +2428,81 @@ public final class ChecksActivity extends Activity {
         ConnectivityManager net = getSystemService(ConnectivityManager.class);
         Object wifi = ConnectivityManager.class.getMethod("getTetherableWifiRegexs").invoke(net);
         must(wifi != null && SystemClock.elapsedRealtime() - start < 2000, "the network it could give: " + (SystemClock.elapsedRealtime() - start) + " ms");
+        whatServicesSay();
+        shortcuts();
         return memory + " MB, " + large + " MB, " + devices;
     }
+
+    private void whatServicesSay() throws Exception {
+        android.os.UserManager users = getSystemService(android.os.UserManager.class);
+        must(users.getUserProfiles().equals(java.util.List.of(android.os.Process.myUserHandle())), "the users are " + users.getUserProfiles());
+        must(getSystemService(android.content.pm.LauncherApps.class).getProfiles().size() == 1, "no user has apps");
+        must(users.isAdminUser() && !users.isManagedProfile(), "the user of the phone is not its own");
+        must(users.getUserRestrictions() != null && users.getApplicationRestrictions(getPackageName()) != null
+                && getSystemService(android.content.RestrictionsManager.class).getApplicationRestrictions() != null, "null for what is forbidden");
+        android.net.wifi.WifiManager wifi = getSystemService(android.net.wifi.WifiManager.class);
+        must(wifi.getMaxSignalLevel() >= 1 && wifi.calculateSignalLevel(-120) == 0 && wifi.calculateSignalLevel(-30) == wifi.getMaxSignalLevel(),
+                "the levels of Wi-Fi: " + wifi.getMaxSignalLevel());
+        must(wifi.getNetworkSuggestions().isEmpty(), "networks that nobody suggested");
+        android.os.PowerManager power = getSystemService(android.os.PowerManager.class);
+        must(power.getLocationPowerSaveMode() == android.os.PowerManager.LOCATION_MODE_NO_CHANGE, "saving power takes the place away");
+        Float severe = power.getThermalHeadroomThresholds().get(android.os.PowerManager.THERMAL_STATUS_SEVERE);
+        must(severe == null || severe == 1, "too warm at " + severe);
+        android.telephony.TelephonyManager phone = getSystemService(android.telephony.TelephonyManager.class);
+        phone.getCellLocation();  // (null, or a place: it only may not throw)
+        Object telecom = getSystemService(android.content.Context.TELECOM_SERVICE);
+        must(telecom.getClass().getMethod("getRegisteredPhoneAccounts").invoke(telecom) != null, "null for the accounts to call with");
+        must(getPackageManager().getBackgroundPermissionOptionLabel() != null, "null for the words of a permission");
+        android.app.UiModeManager looks = getSystemService(android.app.UiModeManager.class);
+        must(looks.getCurrentModeType() == android.content.res.Configuration.UI_MODE_TYPE_NORMAL, "it is of kind " + looks.getCurrentModeType());
+        must(looks.getCustomNightModeStart().isAfter(looks.getCustomNightModeEnd()), "the night is from " + looks.getCustomNightModeStart()
+                + " to " + looks.getCustomNightModeEnd());
+        android.app.WallpaperManager paper = android.app.WallpaperManager.getInstance(this);
+        must(paper.getDesiredMinimumWidth() > 0 && paper.getDesiredMinimumHeight() > 0, "a picture for the background of no size");
+        android.app.NotificationManager notices = getSystemService(android.app.NotificationManager.class);
+        must(notices.getNotificationPolicy() != null && notices.getConsolidatedNotificationPolicy() != null, "null for what may be heard");
+        int bucket = getSystemService(android.app.usage.UsageStatsManager.class).getAppStandbyBucket();
+        must(bucket > 0 && bucket <= android.app.usage.UsageStatsManager.STANDBY_BUCKET_ACTIVE, "the open app sleeps: " + bucket);
+        android.view.Display screen = getDisplay();
+        must(screen.getHdrCapabilities() != null && screen.getShape() != null
+                && (Float) android.view.Display.class.getMethod("getHighestHdrSdrRatio").invoke(screen) >= 1, "the screen says nothing of itself");
+        must("/sdcard".equals(System.getenv("EXTERNAL_STORAGE")) && android.os.Environment.getDownloadCacheDirectory().isDirectory(),
+                "folders: " + System.getenv("EXTERNAL_STORAGE") + ", " + android.os.Environment.getDownloadCacheDirectory());
+    }
+
+    private android.content.pm.ShortcutInfo shortcut(String name, String label) {
+        return new android.content.pm.ShortcutInfo.Builder(this, name).setShortLabel(label)
+                .setIntent(new Intent(Intent.ACTION_VIEW, null, this, AgainActivity.class)).build();
+    }
+
+    private void shortcuts() throws Exception {
+        android.content.pm.ShortcutManager keeper = getSystemService(android.content.pm.ShortcutManager.class);
+        int most = keeper.getMaxShortcutCountPerActivity();
+        must(most >= 4 && keeper.getIconMaxWidth() >= 48 && !keeper.isRateLimitingActive(), most + " shortcuts of " + keeper.getIconMaxWidth());
+        keeper.isRequestPinShortcutSupported();
+        must(keeper.setDynamicShortcuts(java.util.List.of(shortcut("one", "One"), shortcut("two", "Two"))), "it takes no shortcuts");
+        must(keeper.updateShortcuts(java.util.List.of(shortcut("two", "Second"), shortcut("none", "None"))), "it changes no shortcuts");
+        keeper.pushDynamicShortcut(shortcut("three", "Three"));
+        java.util.TreeMap<String, String> there = new java.util.TreeMap<>();
+        for (android.content.pm.ShortcutInfo one : keeper.getDynamicShortcuts()) {
+            there.put(one.getId(), one.getShortLabel() + " " + (one.getActivity() == null ? "of nobody" : one.getActivity().getShortClassName()));
+        }
+        must(there.equals(new java.util.TreeMap<>(java.util.Map.of("one", "One .ChecksActivity", "two", "Second .ChecksActivity", "three",
+                "Three .ChecksActivity"))), "the shortcuts are " + there);
+        java.util.List<android.content.pm.ShortcutInfo> many = new java.util.ArrayList<>();
+        for (int i = 0; i <= most; i++) many.add(shortcut("many" + i, "Many"));
+        try {
+            keeper.setDynamicShortcuts(many);
+            throw new Exception("it takes " + many.size() + " shortcuts");
+        } catch (IllegalArgumentException e) {
+            must(keeper.getDynamicShortcuts().size() == 3, "it refused them, and kept " + keeper.getDynamicShortcuts().size());
+        }
+        keeper.removeDynamicShortcuts(java.util.List.of("two"));
+        must(keeper.getDynamicShortcuts().size() == 2, "it keeps what was removed");
+        keeper.removeAllDynamicShortcuts();
+        must(keeper.getDynamicShortcuts().isEmpty(), "it keeps all");
+    }
+
 
     /** The tests say that this computer is at the Western Wall (tests/place.ps1). */
     private String whereItIs() throws Exception {
@@ -2505,6 +2577,7 @@ public final class ChecksActivity extends Activity {
         return "after " + wait + " ms, " + first;
     }
 
+    /** Nobody has registered a finger, so no app may think that somebody showed one, nor wait for it. */
     private String whoIsThere() throws Exception {
         android.hardware.biometrics.BiometricManager manager = getSystemService(android.hardware.biometrics.BiometricManager.class);
         int finger = manager.canAuthenticate(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG);

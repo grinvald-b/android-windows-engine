@@ -223,7 +223,8 @@ public final class SettingsActivity extends Activity {
     private void display() {
         page(R.string.display);
         UiModeManager modes = getSystemService(UiModeManager.class);
-        int now = modes.getNightMode();
+        // (The service tells what there is now; "as Windows is" is known only here.)
+        int now = Settings.Secure.getInt(getContentResolver(), "ui_night_mode", UiModeManager.MODE_NIGHT_AUTO);
         mBody.addView(Ui.heading(this, getText(R.string.theme)));
         LinearLayout card = card();
         choice(card, R.string.theme_auto, now == UiModeManager.MODE_NIGHT_AUTO,

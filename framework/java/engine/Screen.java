@@ -113,6 +113,10 @@ final class Screen {
         return id == Display.DEFAULT_DISPLAY ? getDisplayInfo(id).supportedModes[0] : null;
     }
 
+    float getHighestHdrSdrRatio(int id) {
+        return 1;
+    }
+
     int[] getUserDisabledHdrTypes() {
         return new int[0];
     }
@@ -145,6 +149,9 @@ final class Screen {
         info.frameRateCategoryRate = new android.view.FrameRateCategoryRate(60, 90);
         info.frameRateVelocityMapping = new java.util.ArrayList<>();
         info.state = info.committedState = Display.STATE_ON;
+        info.hdrCapabilities = new Display.HdrCapabilities(new int[0], 500, 500, 0);  // (what Android says without HDR)
+        info.hdrSdrRatio = 1;
+        info.displayShape = android.view.DisplayShape.createDefaultDisplayShape(sWidth, sHeight, false);
         return info;
     }
 }
