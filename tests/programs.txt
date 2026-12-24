@@ -15,6 +15,7 @@ again	/data/again
 ping	/data/ping
 users	/data/users
 work	/data/work
+code	/data/code
 binder	/data/binder
 shell	/system/bin/sh /data/fork.sh
 go	/data/gocheck

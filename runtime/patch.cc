@@ -12,8 +12,14 @@
 
 namespace {
 
-SRWLOCK g_lock = SRWLOCK_INIT;
+// Who changes code asks for memory meanwhile, so g_lock is held when memory.cc takes its own lock.  What memory.cc
+// asks for while it holds that one has locks of its own, under which nothing else is asked for.
+SRWLOCK g_lock = SRWLOCK_INIT, g_sites_lock = SRWLOCK_INIT, g_elfs_lock = SRWLOCK_INIT;
 std::map<uint64_t, uint64_t> g_sites;  // instruction -> its replacement
+void NoteSite(uint64_t instruction, uint64_t stub) {
+  Lock lock(&g_sites_lock);
+  g_sites[instruction] = stub;
+}
 
 struct Chunk {
   uint8_t* data;
@@ -348,7 +354,7 @@ void PatchCode(uint8_t* code, uint64_t size, bool fs, const uint8_t* readable, c
   const auto syscall = [&](uint8_t* p, uint8_t* mov) {  // mov: that of the number, just before it, or null
     const uint64_t address = reinterpret_cast<uint64_t>(p), after = address + 2;
     // Reached by a jump, or without a number before it: through a trap.
-    g_sites[address] = reinterpret_cast<uint64_t>(SyscallStub(after, false, 0));
+    NoteSite(address, reinterpret_cast<uint64_t>(SyscallStub(after, false, 0)));
     const bool whole = last - p >= 2;
     if (whole) memcpy(p, kTrap, 2);
     else *p = kShortTrap;  // the rest of it is in the next page, which may not be written
@@ -402,7 +408,7 @@ void PatchCode(uint8_t* code, uint64_t size, bool fs, const uint8_t* readable, c
       } else if (const uint8_t* op = p + in.modrm_at; in.map == 0 && in.opcode == 0xFF && (*op >> 3 & 7) == 2) {
         failed++;  // (a call would need its return address)
       } else {
-        g_sites[address] = reinterpret_cast<uint64_t>(stub);
+        NoteSite(address, reinterpret_cast<uint64_t>(stub));
         memcpy(p, kTrap, 2);
         traps.push_back({address, in.length});
         segments++;
@@ -536,7 +542,7 @@ void NoteElf(File* file, uint64_t offset) {
       if (Compiled(file->path)) Methods(file, offset, table, &elf);
     }
   }
-  Lock lock(&g_lock);
+  Lock lock(&g_elfs_lock);
   g_elfs[file->path][offset] = std::move(elf);
 }
 
@@ -544,7 +550,7 @@ void PatchFile(uint8_t* data, uint64_t size, const std::string& name, uint64_t o
   std::vector<std::pair<uint64_t, uint64_t>> code;
   bool go = false;
   {
-    Lock lock(&g_lock);
+    Lock lock(&g_elfs_lock);
     auto it = g_elfs.find(name);
     if (it != g_elfs.end()) {
       auto elf = it->second.upper_bound(offset);
@@ -567,7 +573,7 @@ void PatchFile(uint8_t* data, uint64_t size, const std::string& name, uint64_t o
 
 // Traps that are not there any more: the program wrote something else.
 void ForgetPatches(uint64_t start, uint64_t end, bool gone) {
-  Lock lock(&g_lock);
+  Lock lock(&g_sites_lock);
   for (auto it = g_sites.lower_bound(start); it != g_sites.end() && it->first < end;) {
     const uint8_t* p = reinterpret_cast<const uint8_t*>(it->first);
     const bool there = !gone && (p[0] == kShortTrap || (p[0] == kTrap[0] && (it->first + 1 == end || p[1] == kTrap[1])));
@@ -576,7 +582,7 @@ void ForgetPatches(uint64_t start, uint64_t end, bool gone) {
 }
 
 uint64_t FindStub(uint64_t address) {
-  Lock lock(&g_lock);
+  Lock lock(&g_sites_lock);
   auto it = g_sites.find(address);
   return it == g_sites.end() ? 0 : it->second;
 }
