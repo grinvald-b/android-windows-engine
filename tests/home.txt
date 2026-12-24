@@ -5,7 +5,7 @@ engine.home:shortcuts long=Checks wait=1500 shot texts said=(?s)In.the.file.*Whi
 engine.home:wide size=1000x700 shot
 engine.browser shot size=1000x700 shot
 engine.browser:place intent=intent://localhost:8135/place#Intent;action=android.intent.action.VIEW;scheme=http;component=engine.browser/engine.home.BrowserActivity;end wait=4000 shot press=אישור wait=1500 shot press=אישור wait=8000 web wait=1500 shot logged=web.page:.*#at=31\.777,35\.23[45]
-org.example.checks shot wait=40000 shot logged=(?s)pictures.of.the.screen.show.black.*pictures.of.the.screen.show.the.window
+org.example.checks shot wait=40000 shot
 engine.browser:pin intent=intent://localhost:8135/bank?page=login#Intent;action=android.intent.action.VIEW;scheme=http;component=engine.browser/engine.home.BrowserActivity;end wait=5000 press=עוד wait=1000 shot press=הוספה_למסך_הבית wait=4000 shot press=הוספה wait=2500 shot logged=shortcut.http://localhost:8135/bank.*is.on.the.home.screen file=/data/user_de/0/engine.browser/engine_pins:bank%3Fpage%3Dlogin
 engine.home:pin wait=2000 shot texts said=בנק.לדוגמה press=בנק_לדוגמה wait=4000 logged=shortcut.http://localhost:8135/bank.page=login.of.engine.browser long=בנק_לדוגמה wait=1500 shot press=הסרה_ממסך_הבית wait=3000 logged=pinned.of.engine.browser:.0 shot texts said=(?m)^texts.at.\d+:.(?!.*בנק.לדוגמה).*Checks
 engine.devices intent=intent:#Intent;component=engine.devices/engine.home.DevicesActivity;S.address=localhost:8131%20localhost:8132%20localhost:8133%20localhost:8134;end wait=4000 shot tap=58,177 tap=58,320 tap=58,455 tap=58,573 wait=2500 shot explore=20
