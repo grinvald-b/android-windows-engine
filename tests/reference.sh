@@ -27,7 +27,8 @@ run() {  # <seconds> [names]
   adb shell "am start -n org.example.checks/.ChecksActivity ${2:+--es only '$2'}" > /dev/null
   for _ in $(seq $(($1 / 3))); do sleep 3; adb logcat -d -s System.out | grep -q "CHECKS " && break; done
   adb logcat -d -s System.out:I AndroidRuntime:E chromium:E | sed 's/^.*\(System.out\|AndroidRuntime\|chromium\): //' | cut -c1-600
+  adb logcat -d -s System.out | grep -q "CHECKS " || echo "UNFINISHED: what comes after the last of these was not checked"
 }
-echo "######## pages"; run 180 "web page,web layers,web drawings,android itself"
+echo "######## pages"; run 180 "web page,web layers,web drawings,android itself,shared libraries"
 echo "######## all"; run 600
 # (some of these are only about the engine: what matters is what differs without a reason)
