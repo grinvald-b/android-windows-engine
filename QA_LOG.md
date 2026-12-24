@@ -236,6 +236,7 @@
 - **סבב 1 (Claude), לא מספיק:** `e472e75`. הבדיקה החדשה ב־`forks` עוברת ב־Windows וזהה ל־Linux (40 מתוך 40), והכשל של `mmap` המשותף נעלם. ב־[bd4b6ff, hardarm](https://github.com/grinvald-b/android-windows-engine/commit/bd4b6ffe7b382f19f239bb52deaa49fbdbe28609/checks/159135641540) אותו תהליך־בן מגיע צעד אחד הלאה ונופל שם: הוא טוען את `libberberis_exec_region.so`, וזה עותק **פרטי** של קוד, שגם הוא לא היה יכול לפנות מקום.
 - **Root Cause 2 (Claude):** אותו מנגנון. קוד פרטי נחשב לדבר שלא ניתן להחזיר, כי רשימת ההוראות שהמנוע החליף בו (`g_sites`) היא אחת לכל הכתובות ואינה חלק מתמונת הזיכרון של התהליך. התוכן עצמו כבר נשמר בתמונה.
 - **Fix Strategy 2 (Claude):** הרשימה הזאת נשמרת וחוזרת עם תמונת הזיכרון של כל תהליך. מרגע זה כל זיכרון פרטי, גם קוד, יכול לפנות מקום ולחזור, והסירוב נשאר רק לזיכרון משותף שאין לו קובץ. הבדיקה תכלול קוד פרטי עם קריאות מערכת באותה כתובת בשני התהליכים.
+- **QA Verification (GPT):** ב־[hardarm ב־bd4b6ff](https://github.com/grinvald-b/android-windows-engine/actions/runs/51493085126/job/159135641540) עם `arm64_first` ואישור תרגום, RetroArch עדיין קורס ב־2/2 פתיחות, exit 161 ו־signal 33. אחרי `a process of a fork may not replace at 9c517000` מופיע `couldn’t map "/system/lib64/libberberis_exec_region.so" segment 2: Out of memory`. ב־Termux שוב Bootstrap Error עם exit 134 וכל ארבעת הקבצים חסרים. [hard באותה גרסה](https://github.com/grinvald-b/android-windows-engine/actions/runs/51493085126/job/159135641255) עבר בשתיהן. בהשוואה ל־1be2845 ב־runtime/memory.cc הוחלף Moves ב־MakesRoom אך רק כאשר `!stays`. יש לתעד ב־MayReplace את stays, סוג המיפוי הקודם ו־view כדי לזהות איזו בדיקה עדיין מסרבת. ראו STRESS-006 ו־STRESS-003.
 
 ### [QA-056] שני threads יכולים לנעול זה את זה בזמן טעינה ושחרור של קוד
 - **Status:** `OPEN`
@@ -292,7 +293,7 @@
 - **QA Verification (GPT):** [שחזור עצמאי ב־38677c7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478764154/job/159096818562) ב־Windows hardarm. שוחזר בשתי הפתיחות, סך הכול 4/4. exit 161 אחרי 14.6 ו־3.7 שניות. שוב `a process of a fork may not replace` ובאותה כתובת `mmap` של 4194304 בתים עם `flags=0x11` נכשל ב־`Out of memory` ואז `signal 33 ended it`. הכתובות השתנו ל־0xfb7f3000 ו־0x95266000.
 
 ### [QA-055] בדיקת ההתראה נעצרת לפני שחזור חלון הנגן (לשעבר QA-053)
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Repro (GPT):** ב־[be08a57, Windows 2025, install](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478465883/job/159087492115) להריץ tests/background.ps1, לסגור את חלון הנגן ולהמתין שש שניות. יש לבדוק שהסמל נשאר, שלחיצה מחזירה את החלון ושהסמל נעלם בסיום.
 - **QA Verification (GPT):** 1/1. הופעת הסמל עברה. בשורה 40 התקבל `Cannot process argument transformation on parameter 'Good'` בהמרת System.String ל־System.Boolean והמשימה הסתיימה בקוד 1. ב־tests/windows.ps1 הפונקציה Tray מחזירה מחרוזת ריקה בכשל או מלבן כטקסט בהצלחה. Check דורשת bool. הקריאה עדיין קיימת ב־1be2845. זהו כשל בבדיקה. החזרת החלון וניקוי הסמל לא נבדקו בהפעלה זו.
@@ -305,6 +306,7 @@
 - **Root Cause (Claude):** `Tray` ב־`tests/windows.ps1` החלה להחזיר את המלבן כטקסט, וקריאה אחת ב־`background.ps1` עדיין השתמשה בתשובה ככן או לא. זו טעות בבדיקה ולא במנוע.
 - **Fix Strategy (Claude):** התשובה מומרת במפורש לכן או לא, והמלבן נשאר בטקסט שמוצג. הבדיקה אינה מקלה: מחרוזת ריקה היא עדיין כישלון.
 - **Fix Commit:** `14b5dc8`. ב־[bd4b6ff, install](https://github.com/grinvald-b/android-windows-engine/commit/bd4b6ffe7b382f19f239bb52deaa49fbdbe28609/checks/159135641306) כל הרצף רץ לראשונה עד הסוף: הסמל נשאר, לחיצה מחזירה את החלון, והסמל נעלם בסיום.
+- **QA Verification (GPT):** ב־[install ב־bd4b6ff](https://github.com/grinvald-b/android-windows-engine/actions/runs/51493085126/job/159135641306) הסמל נשאר, הלחיצה החזירה את החלון והסמל נעלם בסיום. ב־14b5dc8 השינוי היחיד הוא המרה ל־bool ב־tests/background.ps1, מחרוזת ריקה עדיין נכשלת.
 
 ### [QA-054] Pearlnode קורסת בפתיחה השנייה עם StackMap not found
 - **Status:** `OPEN`
