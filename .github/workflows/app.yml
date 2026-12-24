@@ -282,7 +282,10 @@ jobs:
               $list = 'tests/hard_apps.txt'
               if ($env:WHAT -eq 'hardarm') {
                 $env:FETCH_ABI = 'arm64-v8a'
-                Get-Content $list -Encoding utf8 | Where-Object { $_ -match '^(net.osmand|org.videolan|com.retroarch|com.termux)' } | Out-File hard.txt -Encoding utf8; $list = 'hard.txt'
+                Get-Content $list -Encoding utf8 | Where-Object { $_ -match '^(net.osmand|org.videolan|com.retroarch|com.termux)' } |
+                  ForEach-Object { "$_ logged=its.code.is.for.ARM64" } | Out-File hard.txt -Encoding utf8; $list = 'hard.txt'
+                # (Some of them have code for both in one file.)
+                New-Item -ItemType Directory -Force "$($run[1])/data/system" | Out-Null; New-Item -ItemType File -Force "$($run[1])/data/system/arm64_first" | Out-Null
               } elseif (-not (Test-Path more)) { python tests/fetch_official.py more hard }
               if (-not (Test-Path more/com.termux.apk)) { python tests/fetch_apps.py $list more }
               ./tests/more.ps1 @run $list more pictures/hard -Together 1 -Limit 300 -Lines 90 -Twice; $bad += $LASTEXITCODE
