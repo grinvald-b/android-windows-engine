@@ -144,6 +144,7 @@
 - **Repro (Claude):** Warpnet (`site.warpnet.warpdroid` 0.8.155, ARM64 בלבד) נסגרת בפתיחה: `signal 4 (fault_addr=0x1b6260cb530 …) has no guest handler`.
 - **Root Cause (Claude):** הכתובת היא `golang.org/x/sys/cpu.getisar0`, כלומר `mrs x0, ID_AA64ISAR0_EL1`. ב־Android `/proc/self/auxv` סגור לאפליקציות, ולכן Go קוראת את האוגר ישירות. בטלפון הליבה עונה על הקריאה הזאת. המתרגם שאנחנו מצמידים (`5d66dd11`, 23.11.2026) לא מכיר אותה. במקור שלו זה כבר תוקן אחר כך (interpreter: emulate MRS of the arm64 CPU ID registers), אבל עוד אין גרסה בנויה.
 - **Fix Strategy (Claude):** לעבור לגרסה הבנויה הבאה של המתרגם. לא מוסיפים `/proc/self/auxv` כדי לעקוף, כי בטלפון הוא לא נגיש. בנייה עצמית אפשרית, אבל פרסום שלה מחכה לאישור בעל הפרויקט.
+- **Progress (Claude):** ב־[c845828, מתרגם שנבנה ממקור חדש יותר](https://github.com/grinvald-b/android-windows-engine/commit/c84582824da8adebc3dddb261090452b60309224/checks/159136303349) Warpnet נפתחה, הופעלה 20 שניות ונפתחה שוב, 2/2, בלי signal 4. המתרגם החדש מממש את אוגרי הזיהוי. הסטטוס נשאר `OPEN`: הענף הראשי עדיין משתמש בגרסה המפורסמת, ופרסום בנייה משלנו מחכה לאישור המשתמש.
 
 ### [QA-044] אפליקציות לא מקבלות את שרתי ה־DNS ואת כתובת הנתב
 - **Status:** `FIXED`
@@ -221,6 +222,7 @@
 - **Repro (Claude):** `io.github.sak.read.it.later` (Tauri, ARM64 בלבד). אין תמונה גם אחרי 60 שניות: `no picture came in 60131 ms`.
 - **Root Cause (Claude):** ה־thread `generated tauri` עובד כל הזמן (115,859 אלפיות שנייה של עבודה, 593 ב־Windows). בכל הדגימות הוא בתוך `__android_log_logd_logger`: המתרגם רושם שתי אזהרות `BAD proxy PRE-EXTRACT` בכל קריאה שהמצביע הראשון שלה קטן מ־64KB. ב־Rust זה תקין, כי לרשימה ריקה יש מצביע כזה (`0x4`). נספרו יותר מ־8 מיליון שורות ב־40 שניות. לא ידוע עדיין אם זו הסיבה היחידה.
 - **Fix Strategy (Claude):** לא לסנן את היומן במנוע, כי הזמן נשרף גם כשהוא כבוי. במקור של המתרגם הבדיקה הזאת הוסרה (`guest_abi: remove the BAD proxy debug checks`, 11.12.2026). גרסה עם התיקון נבנית בענף `translator2` לבדיקה. מעבר אליה מחכה לאישור בעל הפרויקט, כמו ב־`QA-042`.
+- **Progress (Claude):** ב־[c845828, מתרגם שנבנה ממקור חדש יותר](https://github.com/grinvald-b/android-windows-engine/commit/c84582824da8adebc3dddb261090452b60309224/checks/159136303349) אותה אפליקציה מציגה את המסך שלה והפתיחה השנייה עברה. בפתיחה הראשונה נפל צעד `film` של הבדיקה עצמה, כי עוד לא הייתה תמונה; תוקן ב־`1005356`. הסטטוס נשאר `OPEN` מאותה סיבה כמו QA-042.
 
 ### [QA-053] Termux ו־RetroArch כ־ARM64: תהליך־בן של `fork` נופל בתרגום
 - **Status:** `OPEN`
@@ -278,7 +280,7 @@
 - **QA Verification (GPT):** [שחזור עצמאי ב־38677c7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478764154/job/159096818562) ב־Windows hardarm. שוחזר בשתי הפתיחות, סך הכול 4/4. exit 161 אחרי 14.6 ו־3.7 שניות. שוב `a process of a fork may not replace` ובאותה כתובת `mmap` של 4194304 בתים עם `flags=0x11` נכשל ב־`Out of memory` ואז `signal 33 ended it`. הכתובות השתנו ל־0xfb7f3000 ו־0x95266000.
 
 ### [QA-055] בדיקת ההתראה נעצרת לפני שחזור חלון הנגן (לשעבר QA-053)
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Repro (GPT):** ב־[be08a57, Windows 2025, install](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478465883/job/159087492115) להריץ tests/background.ps1, לסגור את חלון הנגן ולהמתין שש שניות. יש לבדוק שהסמל נשאר, שלחיצה מחזירה את החלון ושהסמל נעלם בסיום.
 - **QA Verification (GPT):** 1/1. הופעת הסמל עברה. בשורה 40 התקבל `Cannot process argument transformation on parameter 'Good'` בהמרת System.String ל־System.Boolean והמשימה הסתיימה בקוד 1. ב־tests/windows.ps1 הפונקציה Tray מחזירה מחרוזת ריקה בכשל או מלבן כטקסט בהצלחה. Check דורשת bool. הקריאה עדיין קיימת ב־1be2845. זהו כשל בבדיקה. החזרת החלון וניקוי הסמל לא נבדקו בהפעלה זו.
@@ -288,6 +290,9 @@
 +  $trayRect = [W]::Tray($w, 1)
 +  Check 'and its notification stays' (-not [string]::IsNullOrEmpty($trayRect)) $trayRect
 ```
+- **Root Cause (Claude):** `Tray` ב־`tests/windows.ps1` החלה להחזיר את המלבן כטקסט, וקריאה אחת ב־`background.ps1` עדיין השתמשה בתשובה ככן או לא. זו טעות בבדיקה ולא במנוע.
+- **Fix Strategy (Claude):** התשובה מומרת במפורש לכן או לא, והמלבן נשאר בטקסט שמוצג. הבדיקה אינה מקלה: מחרוזת ריקה היא עדיין כישלון.
+- **Fix Commit:** `14b5dc8`. ב־[bd4b6ff, install](https://github.com/grinvald-b/android-windows-engine/commit/bd4b6ffe7b382f19f239bb52deaa49fbdbe28609/checks/159135641306) כל הרצף רץ לראשונה עד הסוף: הסמל נשאר, לחיצה מחזירה את החלון, והסמל נעלם בסיום.
 
 ### [QA-054] Pearlnode קורסת בפתיחה השנייה עם StackMap not found
 - **Status:** `OPEN`
