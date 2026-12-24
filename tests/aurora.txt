@@ -1,2 +1,2 @@
 com.aurora.store wait=7000 shot tap=298,684 wait=5000 known=open.again.com.aurora.store
-com.aurora.store:anonymous wait=7000 shot tap=298,684 wait=5000 shot tap=199,537 wait=25000 shot wait=15000 shot differ=2,4
+com.aurora.store:anonymous wait=7000 shot tap=298,684 wait=5000 shot tap=199,537 wait=25000 shot wait=15000 shot differ=2,4 known=Failed.to.generate.AuthData

@@ -194,6 +194,14 @@ jobs:
         with:
           path: more
           key: windows-${{ matrix.what }}-${{ hashFiles(matrix.what == 'camera' && 'tests/camera_apps.txt' || startsWith(matrix.what, 'hard') && 'tests/hard_apps.txt' || 'tests/more_apps.txt', 'tests/fetch_*.py') }}
+      - uses: gradle/actions/setup-gradle@v5
+        if: matrix.what == 'google'
+        with: {gradle-version: '8.13'}
+      - name: An app with the libraries of Google
+        if: matrix.what == 'google'
+        run: |
+          JAVA_HOME="$JAVA_HOME_17_X64" gradle -p tests/signin --console=plain -q assembleDebug
+          cp tests/signin/build/outputs/apk/debug/signin-debug.apk signin.apk; ls -l signin.apk
       - name: Test
         shell: pwsh
         env:
@@ -277,6 +285,7 @@ jobs:
             'google' {
               if (-not (Test-Path more)) { python tests/fetch_official.py more google }
               Copy-Item 'תיקייה שלי/root/data/checks.apk' more/org.example.checks.apk
+              Copy-Item signin.apk more/org.example.signin.apk
               # (The first ones install them.  The second has no screen of its own.)
               'com.google.android.gms wait=1 shot', 'com.android.vending wait=1', 'org.example.checks intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=files;end wait=1' | Out-File first.txt
               ./tests/more.ps1 @run first.txt more pictures/google; $bad += $LASTEXITCODE
@@ -284,6 +293,8 @@ jobs:
               # The store that shows Google Play without an account: as far as its shelves.
               # (After its first screens it starts itself again, so the first line only installs it.)
               Get-Content tests/aurora.txt -First 1 | Out-File one.txt -Encoding ascii; python tests/fetch_apps.py one.txt aurora
+              # (Who gives it an account of nobody says no to machines of data centers.  What it says to this one, without our app:)
+              "the site of the accounts says to this machine: $(curl.exe -s -m 20 -o NUL -w '%{http_code}' -A com.aurora.store https://auroraoss.com/api/auth)"
               foreach ($line in Get-Content tests/aurora.txt) {
                 $line | Out-File one.txt
                 ./tests/more.ps1 @run one.txt aurora pictures/google -Lines 150; $bad += $LASTEXITCODE
