@@ -102,7 +102,7 @@
 
 ### [STRESS-004] בדיקת סרט VLC נכשלת בפתיחה הראשונה בשני מסלולים
 - **Severity:** `HIGH`
-- **Status:** `OPEN`
+- **Status:** `NEEDS_ARCH_REVIEW`
 - **Commit / Build:** b76f1b7, [hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158889612569) ו־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158889612484).
 - **Repro (GPT):** להריץ org.videolan.vlc:film מתוך tests/hard_apps.txt עם ACTION_VIEW לקובץ Movies/clip.mp4, לצלם אחרי 8 ו־11 שניות ולשנות גודל ל־900×640.
 - **QA Verification (GPT):** ב־hard חסרו שני צילומים. ב־hardarm התקבל `pictures 1 and 2 differ in 0.9%, WHICH IS WRONG`. בשני המסלולים exit 0 ושתי הפתיחות החוזרות עברו. אין ראיה לקריסה. יש להשוות מיקום ניגון ופריימים באזור הווידאו כדי להבדיל בין עיכוב פתיחה, כשל צילום וכשל פענוח.
@@ -116,6 +116,9 @@
 - **Fix Strategy 2 (Claude):** צעד חדש `while=<מילים>` לוחץ על מה שכתוב בו כל עוד הוא נראה, ונכשל אם אחרי 20 לחיצות הוא עדיין שם. רק אחריו מצלמים. סף השינוי בין הפריימים (10%) לא השתנה, וההדרכה בלי סרט לא עוברת אותו. (`fb699bc`, עוד לא רץ)
 - **QA Verification (GPT):** ב־c7dcd47, [hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51468069602/job/159052556490) ו־[hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51468069602/job/159052556444), VLC לא נבדקה. בשניהם `org.videolan.vlc: exit NOT TESTED` ואחריו `org.videolan.vlc-film: exit 1` בשתי הפתיחות. ב־hardarm הורדת `index-v1.json` הופסקה ארבע פעמים במהירויות 157, 126, 74 ו־188 KB/s. ב־`tests/fetch_apps.py` סף 200 חל גם על האינדקס שהוגדר לו שרת יחיד. אין כאן ראיה לכשל ניגון. גם Termux, RetroArch ו־OsmAnd לא נבדקו בשני המסלולים. לאחר שינוי ההורדה ב־67f8dcb יש לוודא שה־APK הותקן לפני ספירת תוצאות הסרט.
 - **QA Verification (GPT):** 67f8dcb ב־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51471245430/job/159064069881) אחרי fb699bc ההורדה הצליחה אך הסרט נכשל בשתי הפתיחות. ההפרשים 0.7% ו־0.4% ואחר כך 0.9%. בצילום הראשון מופיע סמל VLC על רקע שחור. [hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51471245430/job/159064069930) עבר עם 31.2%, 78.8% ו־30.9%. אין הוכחה לקשר סיבתי ל־QA-050.
+- **סיכום שני הניסיונות (Claude):** הניסיון הראשון (`moving`, `0415d57`) צילם את ההדרכה. השני (`while=`, `fb699bc`) סגר אותה, אבל ב־ARM64 הסרט עדיין לא התחיל: [LK](https://github.com/grinvald-b/android-windows-engine/commit/a50508ed1579e6b2008c9014ab6516f9e72e7734/checks/159047548793), [NI](https://github.com/grinvald-b/android-windows-engine/commit/67f8dcb7062dc143cad3c16c1bccac5e09bcf144/checks/159064069881). ב־x86-64 הוא מתנגן. לפי כלל שני הניסיונות הסטטוס עובר ל־`NEEDS_ARCH_REVIEW`.
+- **Root Cause 3 (Claude, נמדד):** זה לא היה רק עניין של הבדיקה. המנוע יודע עכשיו להראות את מחסנית הקריאות של קוד ARM64 (`06e076e`), ו־[שש דגימות](https://github.com/grinvald-b/android-windows-engine/commit/6cf3c50646b4989eeefb71958ecb9c9cdbf9fbbf/checks/159071504048) לאורך 31 שניות מראות אותו מקום: `LibVLC.nativeBuildFontCache` ← `FcDirScan` ← `FT_Load_Glyph`. לפני הסרט VLC טוען כל תו מכל גופן של המערכת כדי לבנות מטמון גופנים. בקוד מתורגם זה ארוך יותר מכל הבדיקה, וכל סגירה לפני הסוף מתחילה את זה מחדש.
+- **הצעה (Claude):** קודם למדוד, בלי לשנות סף: צעד `film=<שניות>` מחכה עד שיותר מ־10% מהתמונה משתנים בשנייה, אומר כמה זמן זה לקח, ונכשל אם זה לא קרה. בפתיחה השנייה יש לו 60 שניות, כי המטמון אמור להישמר. לפי המדידה יוחלט אם צריך לזרז את הקוד המתורגם או שזה זמן של פעם אחת שיש לתעד.
 
 ### [QA-040] אין אפקטי קול: אקולייזר ומד־קול נכשלים
 - **Status:** `FIXED`
@@ -208,6 +211,15 @@
 - **Root Cause (Claude):** המתרגם מזהה את הקובץ ופותח במקומו את `/system/etc/cpuinfo.arm64.txt`. הקובץ הזה מגיע ממערכת שנבנתה עם המתרגם. הוא לא בתמונת המערכת שלנו ולא בחבילת המתרגם.
 - **Fix Strategy (Claude):** המנוע מגיש את הנתיב הזה בעצמו, עם מספר הליבות האמיתי ובדיוק היכולות שהמתרגם מצהיר עליהן ב־`AT_HWCAP`. `tests/arm` משווה את הקובץ ל־`getauxval` ולמספר הליבות של Java.
 - **השפעה (Claude):** VLC ל־ARM64 כותב `CPU has capabilities FPU` בלבד, כלומר בלי NEON, כי הוא בודק זאת ב־`/proc/cpuinfo`. הסרט שלו לא התחיל בתוך 30 שניות ב־[hardarm](https://github.com/grinvald-b/android-windows-engine/commit/a50508ed1579e6b2008c9014ab6516f9e72e7734/checks/159047548793). עדיין לא הוכח שזה הגורם.
+
+### [QA-051] תהליך שנוצר ב־`fork` מסתיים לפעמים עם `cannot bring back ... 5`
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Commit / Build:** `06e076e`, [runtime ב־Windows](https://github.com/grinvald-b/android-windows-engine/commit/06e076ec2638ae8c427f96dc21407184c7b4b78b/checks/159071542469).
+- **Repro (Claude):** `tests/forks.c`, ארבע תוכנות במקביל: 5 מתוך 6. הריצה הבודדת וכל הריצות הקודמות עברו, כך שזה נדיר.
+- **Trace:** `cannot bring back 1f74733e000 after a fork: 5` ב־`ReadBefore` (runtime/memory.cc), קוד יציאה 125, אחרי שהילד הראשון הסתיים.
+- **Root Cause (Claude):** עוד לא ידוע. שגיאה 5 בקריאה מהעותק של הזיכרון מתאימה לתהליך עותק שכבר נסגר, וזו השערה בלבד. נוסף פירוט לשגיאה, ו־`forks` רץ מאות פעמים כדי לשחזר.
+- **Fix Strategy (Claude):** תיכתב אחרי שהסיבה תימדד.
 
 ## ביקורת 3 — סף 30 אימותים
 
