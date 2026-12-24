@@ -14,11 +14,15 @@
 
 #include "made_code.h"
 
+static std::set<const uint8_t*> changed;
+bool WasChanged(const uint8_t* p) { return changed.count(p) != 0; }
+
 int main(int, char** argv) {
   code = static_cast<unsigned char*>(mmap(nullptr, kSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
   long functions = 0, calls = 0, segments = 0, missed = 0, wrong = 0;
   for (int round = 0; round < atoi(argv[1]); round++) {
     MakeAll();
+    changed.clear();
     std::set<uint32_t> real, found, none;
     for (int i = 0; i < made; i++) {
       if (all[i].syscall) real.insert(all[i].syscall);
@@ -42,6 +46,7 @@ int main(int, char** argv) {
       };
       ForEachSyscall(readable, from, last, end, [&](uint8_t* p, uint8_t* mov) {
         is(p);
+        changed.insert(p);
         *p = kShortTrap;
         if (mov) {
           const uint32_t distance = static_cast<uint32_t>(Random() & 0x7FFFFFF);
@@ -52,6 +57,7 @@ int main(int, char** argv) {
       });
       ForEachSegment(readable, from, last, end, [&](uint8_t* p, const Insn& in) {
         is(p);
+        changed.insert(p);
         if (last - p >= in.length && in.length >= 6) {
           const uint32_t distance = static_cast<uint32_t>(Random() & 0x7FFFFFF);
           memset(p, kLongJump, in.length - 5);

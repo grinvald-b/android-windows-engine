@@ -36,12 +36,12 @@ bool IsAddress(const uint8_t* p) {
 
 // If PatchCode changed something here: what follows that, where the code goes on.  Or null.
 const uint8_t* Changed(const uint8_t* at, const uint8_t* end) {
-  if (at[0] == kShortTrap && end - at >= 2) {  // only this byte of it is another
+  if (at[0] == kShortTrap && end - at >= 2 && WasChanged(at)) {  // only this byte of it is another
     Insn rest;
     if (at[1] == 0x05) return at + 2;
     return Decode(at + 1, end - at - 1, &rest) ? at + 1 + rest.length : nullptr;
   }
-  if (at[0] == kLongJump) {
+  if (at[0] == kLongJump && WasChanged(at)) {
     const uint8_t* jump = at;
     while (jump < end && jump < at + 15 && *jump == kLongJump) jump++;
     return end - jump >= 5 && (*jump == 0xE9 || *jump == 0xE8) ? jump + 5 : nullptr;
@@ -49,14 +49,17 @@ const uint8_t* Changed(const uint8_t* at, const uint8_t* end) {
   if (at[0] != 0xE9 || end - at < 7) return nullptr;
   const uint8_t* trap = at + 5;  // (it had the number of a system call, which follows)
   while (trap < at + 7 && *trap == 0x90) trap++;
-  return end - trap >= 2 && trap[0] == kShortTrap && trap[1] == 0x05 ? trap + 2 : nullptr;
+  return end - trap >= 2 && trap[0] == kShortTrap && trap[1] == 0x05 && WasChanged(trap) ? trap + 2 : nullptr;
 }
 
 }  // namespace
 
 // Whether p is in one of some addresses that stand behind a function.
 static bool InList(const uint8_t* readable, const uint8_t* p, const uint8_t* end) {
+  constexpr int kMany = 16;  // so many of them one after the other are no code, also if their beginning is too far to be seen
+  int many = 0;
   for (const uint8_t* word = p - (reinterpret_cast<uint64_t>(p) & 7); word >= readable && end - word >= 8 && IsAddress(word); word -= 8) {
+    if (++many == kMany) return true;
     const Way list = WayTo(readable, word, end);
     if (list.good && list.ended) return true;
   }

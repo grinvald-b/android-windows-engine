@@ -397,6 +397,7 @@ void PatchCode(uint8_t* code, uint64_t size, CodeOf of, const uint8_t* readable,
       const int pad = in.length - 5;
       Jump(p + pad, call ? 0xE8 : 0xE9, stub);
       memset(p, kLongJump, pad);
+      if (readable) NoteSite(address, reinterpret_cast<uint64_t>(stub));  // (for WasChanged)
       segments++;
     } else if (const uint8_t* op = p + in.modrm_at; in.map == 0 && in.opcode == 0xFF && (*op >> 3 & 7) == 2) {
       failed++;  // (a call would need its return address)
@@ -615,7 +616,7 @@ void ForgetPatches(uint64_t start, uint64_t end, bool gone) {
   Lock lock(&g_sites_lock);
   for (auto it = g_sites.lower_bound(start); it != g_sites.end() && it->first < end;) {
     const uint8_t* p = reinterpret_cast<const uint8_t*>(it->first);
-    const bool there = !gone && (p[0] == kShortTrap || (p[0] == kTrap[0] && (it->first + 1 == end || p[1] == kTrap[1])));
+    const bool there = !gone && (p[0] == kShortTrap || p[0] == kLongJump || (p[0] == kTrap[0] && (it->first + 1 == end || p[1] == kTrap[1])));
     if (!there) g_kept = nullptr;
     it = there ? std::next(it) : g_sites.erase(it);
   }
@@ -636,6 +637,8 @@ void BringPatches(const Patches& before, const std::vector<std::pair<uint64_t, u
   }
   g_kept = g_sites == *before ? before : nullptr;
 }
+
+bool WasChanged(const uint8_t* p) { return FindStub(reinterpret_cast<uint64_t>(p)) != 0; }
 
 uint64_t FindStub(uint64_t address) {
   Lock lock(&g_sites_lock);

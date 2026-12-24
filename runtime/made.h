@@ -23,9 +23,11 @@ struct Way {
   bool ended;          // what is just before p does not go on there
   const uint8_t* rax;  // on it: where rax was set, since the last place that the code does not go on after; or null
 };
-// What PatchCode writes, so that who reads the code later knows that it goes on after that: programs use neither.
+// What PatchCode writes.  Programs may have the same bytes (Firefox fills with hlt what is before a table), so who reads
+// the code later asks whether it was us.
 constexpr uint8_t kShortTrap = 0xF4;  // hlt: in the place of the first byte, and the others stay
 constexpr uint8_t kLongJump = 0x2E;   // before a jump that takes the place of a longer instruction; it means nothing there
+bool WasChanged(const uint8_t* p);    // whether PatchCode wrote one of them here  (patch.cc; tests/made_test.cc has its own)
 
 constexpr int kAround = 256;  // how far before p it looks, if it can
 Way WayTo(const uint8_t* readable, const uint8_t* p, const uint8_t* end);

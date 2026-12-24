@@ -29,9 +29,10 @@ static void Put(const void* bytes, int n) {
 // 8B, as an instruction that uses gs begins.
 static uint64_t AnyNumber(void) {
   uint64_t n = Random() & 0x7FFFFFFFFFF8ull;
-  const int at = Random() % 5 * 8, kind = Random() % 4;
+  const int at = Random() % 5 * 8, kind = Random() % 5;
   if (kind == 0) return (n & ~(0xFFFFull << at)) | 0x8B65ull << at;
   if (kind == 1 && at < 32) return (n & ~(0xFFFFFFull << at)) | 0x8B4865ull << at;
+  if (kind == 2) return (n & ~(0xFFFFull << at)) | 0x3365ull << at;  // xor reg, gs:[...], of 3 bytes and more
   return (n & ~(0xFFFFull << at)) | 0x050Full << at;
 }
 // (Not one whose bytes are all of "mov register, gs:[small distance]": nobody could tell it from that.)
@@ -93,13 +94,15 @@ static void Make(int kind) {
     Put("\xB8\x26\x00\x00\x00\x83\xC0\x01\x49\x89\xCA\x0F\x05\x90\xC3", 15);
   }
 }
-// mov rax, [rip + distance]; ret; and one of some numbers after it, at multiples of 8 as such programs do
+// mov rax, [rip + distance]; ret; and one of some numbers after it, at multiples of 8 as such programs do.  Some are as
+// long as the table where the interpreter of a browser looks for its next step, and before it can be hlt or int3.
 static void MakePool(void) {
-  const int count = 1 + Random() % 3, mine = Random() % count;
+  const int count = 1 + Random() % (Random() % 32 == 0 && used < kSize - 4096 ? 300 : 3), mine = Random() % count;
   const uint32_t pad = -(used + 8) & 7, distance = 1 + pad + 8 * mine;
   all[made].at = used;
   all[made].syscall = 0;
-  Put("\x48\x8B\x05", 3), Put(&distance, 4), Put("\xC3\xCC\xCC\xCC\xCC\xCC\xCC\xCC", 1 + pad);
+  Put("\x48\x8B\x05", 3), Put(&distance, 4);
+  Put(Random() % 2 ? "\xC3\xCC\xCC\xCC\xCC\xCC\xCC\xCC" : "\xC3\xF4\xF4\xF4\xF4\xF4\xF4\xF4", 1 + pad);
   for (int i = 0; i < count; i++) {
     const uint64_t number = Number();
     if (i == mine) all[made].wanted = number;
