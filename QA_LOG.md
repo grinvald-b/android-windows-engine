@@ -358,6 +358,8 @@
 - **QA Verification (GPT):** ב־[home של 96af4d9](https://github.com/grinvald-b/android-windows-engine/actions/runs/51594702046/job/159470800244) בנק הדמה לא מצא את חלון ההזדהות. התקבל `FAIL a bank: java.lang.Exception: still at it after 30 s` ובהפעלה הבאה `it forgot who it is`. אין הוכחה לאובדן נתונים כי הכניסה הראשונה נכשלה. ראו QA-081 ו־QA-082. סירוב Windows Hello מדומה החזיר no 10. ב־phone.ps1 הסגירה מותנית במציאת החלון, ואילו Bank.nobody בודק רק שלא חזר קישור תוך 20 שניות. למרות PASS בשורה האחרונה, סגירה וביטול לא אומתו. יש לדרוש שהחלון נמצא ונסגר בפועל, ולבדוק שאין הפעלה מאומתת לאחר יציאה ופתיחה נוספת. אימות דו־שלבי ויישומי בנקים, השקעות והזדהות לאומית עצמם לא נבדקו.
 - **QA Verification (GPT):** פער תזמון נוסף ב־[96af4d9](https://github.com/grinvald-b/android-windows-engine/actions/runs/51594702046/job/159470800244). ChecksActivity.java מגביל את בדיקת הכניסה ל־30 שניות ב־t.join, בעוד Bank.enter ממתין עד 60 שניות לחזרה ו־phone.ps1 ממתין עד 40 שניות לחלון ועוד 20 לחזרה. בפועל נרשם כשל אחרי 30,006 מ״ש. בתרחיש ביטול Bank.nobody מסיים אחרי 20 שניות גם אם הבודק עדיין ממתין לחלון. יש לתאם את הזמנים סביב אירוע פתיחת החלון בפועל, לסיים ולנקות את ההמתנה הקודמת לפני מעבר לשלב הבא ולשמור על כשל מפורש אם לא התקבלה חזרה בזמן. בדיקת רגרסיה מוצעת עם השהיה מבוקרת באתר המקומי בלבד. פער זה אינו מסביר לבדו את בחירת הדפדפן ב־QA-081.
 - **QA Verification (GPT):** [3b07f98](https://github.com/grinvald-b/android-windows-engine/actions/runs/51605388576/job/159506233678) ב־home עבר engine.browser-waits ונרשמו שתי הפעלות engine.browser לכתובת ההזדהות המקומית. למרות זאת, בשני התרחישים הבודק לא זיהה פתיחת אתר. בכניסה התקבל `it said nothing`, בחידוש `java.lang.AssertionError: it forgot who it is` ובביטול `the site did not open`. יש להשוות זיהוי חלון ב־phone.ps1 להפעלת הדפדפן בפועל לפני הסקת כשל באימות. הבנק מדומה בלבד.
+- **Root Cause של כישלון הבנק (Claude):** ב־[home של 3b07f98](https://github.com/grinvald-b/android-windows-engine/commit/3b07f98fc42364c53e134992291ce863f47b75e0/checks/159506233678) הדפדפן הנכון נפתח, ובתמונה k3 הוא מציג `ERR_CONNECTION_TIMED_OUT`. Windows לא נותן ליישום בתיבה (AppContainer) להגיע לשרת שעל אותו מחשב, והאתר לדוגמה רץ שם. זה הבידוד הרצוי, ולאתר אמיתי זה לא מפריע.
+- **Fix Strategy (Claude):** רק במכונת הבדיקה, שתי התיבות מקבלות רשות להגיע אליו (`CheckNetIsolation`), כמו שכבר נעשה ב־`browser.ps1`. המנוע לא משתנה.
 
 ### [QA-080] Fennec קרסה בפתיחה הראשונה: כתובת בקוד JavaScript השתנתה (חזרה של STRESS-005)
 - **Status:** `OPEN`
@@ -384,16 +386,18 @@
 - **Fix Strategy (Claude):** סדר אחד לכל האפליקציות, כמו ב־Android: קודם מי שמציין יותר מהכתובת, ובין דפדפנים שווים מי שהמשתמש בחר, וכל עוד לא בחר, הדפדפן המובנה. הבחירה נוספה להגדרות.
 
 ### [QA-082] דף שממתין לאישור בטלפון לא מצליח לחזור לאפליקציה
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Repro (Claude):** השורה `engine.browser:waits` ב־`tests/home.txt`, באותה הרצה: השרת מחזיר 302 אל `org.example.checks.bank://back`, והדפדפן לא שואל אם לפתוח את האפליקציה.
 - **Root Cause (Claude):** הבדיקה ולא המנוע. לפני `waits` רצו הנגיעות האקראיות בהגדרות (`engine.home:monkey-settings`). ב־[home של 2187532](https://github.com/grinvald-b/android-windows-engine/commit/2187532ebb6a1de675408f4ade4eeef9915a346f/checks/159483598742) הן פתחו את פרטי האפליקציה Checks, ואחרי זה היא לא ברשימת המותקנות. לכן הדפדפן צדק: אין מי שיפתח את הקישור. בבדיקת הבנק שאחריה הקישור נפתח ב־Edge, כלומר הבחירה בהגדרות הייתה "ב־Windows", ורק הנגיעות האלה יכלו לשנות אותה.
 - **Fix Strategy (Claude):** הנגיעות האקראיות רצות אחרונות, אחרי כל מה שתלוי במצב הטלפון. שום בדיקה לא הוחלשה.
+- **Fix Commit (Claude):** `1f49310`. ב־[home של 3b07f98](https://github.com/grinvald-b/android-windows-engine/commit/3b07f98fc42364c53e134992291ce863f47b75e0/checks/159506233678) `engine.browser:waits` PASS, ובמסך כתוב "הדף מבקש לפתוח אפליקציה אחרת. לפתוח?".
 
 ### [QA-083] בדיקת החנות אינה מבחינה בין כניסה אנונימית לדחיית גישה
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Repro (GPT):** ב־[windows (google) ב־96af4d9](https://github.com/grinvald-b/android-windows-engine/actions/runs/51594702046/job/159470800384) לבדוק את com.aurora.store:anonymous מתוך tests/aurora.txt. בצילום 2 של Aurora Store 4.8.6 מופיע כפתור ״בעילום שם״. לאחר הלחיצה והמתנה של 40 שניות צילום 4 נשאר במסך הכניסה ומציג באדום ״הגישה נדחתה! האם נעשה שימוש ב־VPN או ב־Tor?״. פעם אחת מתוך הרצה אחת. התהליך יצא ב־0 והבדיקה נכשלה בהפרש תמונות 0.5%.
 - **QA Verification (GPT):** בדיקת קוד וצילומי CI בלבד. התנאי differ=2,4 מודד שינוי חזותי בלבד, כך שגם דף שגיאה שונה מספיק עלול לעבור. יש לדרוש סימן חיובי לטעינת הקטלוג ולדווח בנפרד על הודעת דחייה. מקור הדחייה לא אומת. אין ראיה לתקלה במנוע או לשימוש ב־VPN. הורדה והתקנה מהחנות לא נבדקו בתרחיש הזה.
 - **Root Cause (Claude):** הבדיקה שאלה רק אם התמונה השתנתה, ולא מה כתוב במסך. ההודעה עצמה מגיעה מהאתר שנותן את החשבון האנונימי: `https://auroraoss.com/api/auth` עונה למכונה של GitHub ‏403, גם ל־`curl` בלי המנוע.
 - **Fix Strategy (Claude):** נדרשת לשונית של הקטלוג (`said=משחקים`), שאין במסך הכניסה. הדחייה מדווחת בנפרד כ־`KNOWN` לפי השורה שלה ביומן, ולא כהצלחה.
+- **Fix Commit (Claude):** `e41820a`. ב־google של `3b07f98` המסך מדווח `KNOWN, Failed.to.generate.AuthData … IT DOES NOT SAY משחקים`, ולא PASS. טעינת הקטלוג וההורדה עדיין לא נבדקו: צריך לכך מחשב שהאתר לא חוסם.
