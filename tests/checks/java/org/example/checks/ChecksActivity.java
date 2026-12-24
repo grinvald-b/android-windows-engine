@@ -313,6 +313,7 @@ public final class ChecksActivity extends Activity {
         check(only, "web layers", this::webLayers);
         check(only, "web drawings", this::webDrawings);
         check(only, "images", this::images);
+        check(only, "who is there", this::whoIsThere);
         check(only, "performance hints", this::performanceHints);
         check(only, "android itself", this::androidItself);
         check(only, "camera", () -> camera(false));
@@ -2388,6 +2389,32 @@ public final class ChecksActivity extends Activity {
             must(wrong == null, "OpenGL ES " + version + ": " + wrong);
         }
         return "1025 textures of one buffer, in OpenGL ES 2 and 3";
+    }
+
+    /** Nobody has registered a finger, so no app may think that somebody showed one, nor wait for it. */
+    private String whoIsThere() throws Exception {
+        android.hardware.biometrics.BiometricManager manager = getSystemService(android.hardware.biometrics.BiometricManager.class);
+        int finger = manager.canAuthenticate(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG);
+        int orCode = manager.canAuthenticate(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG
+                | android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL);
+        must(finger != 0 && orCode != 0, "it says that it can: " + finger + ", " + orCode);
+        java.util.concurrent.CompletableFuture<String> answer = new java.util.concurrent.CompletableFuture<>();
+        onScreen(() -> {
+            new android.hardware.biometrics.BiometricPrompt.Builder(this).setTitle("who").setNegativeButton("no", getMainExecutor(), (d, w) -> {}).build()
+                    .authenticate(new android.os.CancellationSignal(), getMainExecutor(), new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                        @Override public void onAuthenticationError(int code, CharSequence words) {
+                            answer.complete("error " + code);
+                        }
+
+                        @Override public void onAuthenticationSucceeded(android.hardware.biometrics.BiometricPrompt.AuthenticationResult result) {
+                            answer.complete("somebody");
+                        }
+                    });
+            return null;
+        });
+        String said = answer.get(10, java.util.concurrent.TimeUnit.SECONDS);
+        must(said.startsWith("error "), said);
+        return finger + ", with a code " + orCode + ", " + said;
     }
 
     /** What libown.so (native/hints.c) finds wrong, or null. */
