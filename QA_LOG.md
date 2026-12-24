@@ -331,12 +331,13 @@
 - **Fix Commit (Claude):** `54bca9f`, `92a41fd` (מפתח השמירה של תיקיית Android בבדיקות). ״what a phone says״ עוברת ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים).
 
 ### [QA-066] בחירת שפה לאפליקציה בודדת הולכת לאיבוד
-- **Status:** `FIXED`
+- **Status:** `OPEN`
 - **Severity:** `HIGH`
 - **Repro (Claude):** `LocaleManager.setApplicationLocales` (וגם `AppCompatDelegate.setApplicationLocales`, שקורא לה מ־Android 13) מסתיימת בלי שגיאה, השפה לא משתנה ו־`getApplicationLocales` ריקה.
 - **Root Cause (Claude):** בטלפון שירות השפות שומר את הבחירה, ומערכת החלונות מכניסה אותה לתצורה של האפליקציה. אצלנו התצורה נבנית רק משפת המערכת, ואין מי ששומר את הבחירה.
 - **Fix Strategy (Claude):** הבחירה נשמרת עם נתוני האפליקציה ונמחקת איתם. התצורה נבנית מהשפות של האפליקציה ואחריהן שפת המערכת, כמו ב־Android, וכשהבחירה משתנה המסכים מקבלים תצורה חדשה בדרך הרגילה.
 - **Fix Commit (Claude):** `456bae9`, `d636fdb`. ההפעלה הראשונה בוחרת צרפתית, והשנייה מוצאת אותה ומחזירה: [phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים). נוסף עמוד שפה לכל אפליקציה בהגדרות, והבדיקה שלו עוד רצה.
+- **QA Verification (GPT):** ב־d636fdb [phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51503812605/job/159170872992) אימת מעבר מ־he_IL ל־fr_FR, שמירה והחזרה. [home](https://github.com/grinvald-b/android-windows-engine/actions/runs/51503812605/job/159170873039) נכשל 1/1 דרך הממשק. לפתוח את `APP_LOCALE_SETTINGS` עבור `org.example.checks` ב־`tests/home.txt`, לבחור français ולהחזיר לכמו הטלפון. הוצג ״האפליקציה הזאת לא אומרת אילו שפות יש בה.״, שתי הלחיצות נכשלו ו־`engine_languages` חסר. ב־diff המניפסט מצביע ל־`@xml/languages` שכולל `fr`. יש לבדוק בחבילת הבדיקה המותקנת את מזהה המשאב ואת `LocaleConfig.getStatus()` בהקשר שמחזיר `createPackageContext` לפני הצגת הודעת היעדר השפות. אין עדות לאובדן שמירה במסלול הישיר.
 
 ### [QA-064] חוט של קוד native שפונה לשירות מפיל את האפליקציה
 - **Status:** `FIXED`
