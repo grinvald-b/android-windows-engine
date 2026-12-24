@@ -79,6 +79,42 @@ static const struct JNIInvokeInterface kRuntime = {.DestroyJavaVM = RuntimeDestr
     .DetachCurrentThread = RuntimeDetach, .GetEnv = EnvHere, .AttachCurrentThreadAsDaemon = RuntimeDaemon};
 static const struct JNIInvokeInterface* g_runtime = &kRuntime;
 
+// On a phone the services are in another process, and so any thread may call them.  Here they are objects of Java in
+// this one, and Android's code asks the JavaVM for the JNIEnv of whoever calls: a thread that Java does not know yet
+// becomes one of its threads then.  An app that asks is told the truth, as it attaches and detaches by the answer.
+static uintptr_t g_android, g_android_end;  // libandroid_runtime.so
+static jint (*g_get_env)(JavaVM*, void**, jint);
+
+static int AndroidPart(struct dl_phdr_info* info, size_t size, void* ignored) {
+  const char* name = info->dlpi_name ? strrchr(info->dlpi_name, '/') : 0;
+  if (!name || strcmp(name, "/libandroid_runtime.so")) return 0;
+  g_android = info->dlpi_addr;
+  for (int i = 0; i < info->dlpi_phnum; i++) {
+    const ElfW(Phdr)* part = &info->dlpi_phdr[i];
+    const uintptr_t end = info->dlpi_addr + part->p_vaddr + part->p_memsz;
+    if (part->p_type == PT_LOAD && end > g_android_end) g_android_end = end;
+  }
+  return 1;
+}
+
+static jint GetEnvOf(JavaVM* vm, void** env, jint version) {
+  const uintptr_t who = (uintptr_t)__builtin_return_address(0);
+  const jint result = g_get_env(vm, env, version);
+  return result == JNI_EDETACHED && who >= g_android && who < g_android_end ? EnvHere(vm, env, version) : result;
+}
+
+static void KnowJava(JNIEnv* env) {
+  static struct JNIInvokeInterface table;
+  if (g_vm) return;
+  (*env)->GetJavaVM(env, &g_vm);
+  dlopen("libandroid_runtime.so", RTLD_NOW | RTLD_GLOBAL);
+  if (!dl_iterate_phdr(AndroidPart, 0)) LOGE("no libandroid_runtime.so: services are only for threads of Java");
+  table = **g_vm;
+  g_get_env = table.GetEnv;
+  table.GetEnv = GetEnvOf;
+  *g_vm = &table;
+}
+
 #define HOOK_IN(where, kind, result, name, method, signature, parameters, ...)            \
   static result name parameters {                                                         \
     static jmethodID id;                                                                  \
@@ -548,27 +584,16 @@ JNIEXPORT void JNICALL Java_engine_Native_replace(JNIEnv* env, jclass c, jclass 
 // ---------------------------------------------------------------- services for native code
 // engine.NativeServices takes the place of the service manager.  Android's own
 // C++ code has functions for that; a sp<> is one pointer.
-// The native side of a Java service, for ever.  It must know its JavaVM, which it asks for a JNIEnv:
-// the answer is then good for every thread, also for those that only native code uses.
+// The native side of a Java service, for ever.
 static void Keep(JNIEnv* env, jobject binder, void** native) {
-  static const struct JNIInvokeInterface table = {.GetEnv = EnvHere};
-  static const struct JNIInvokeInterface* mine = &table;
   static void (*toNative)(void**, JNIEnv*, jobject);
   if (!toNative) toNative = dlsym(dlopen("libandroid_runtime.so", RTLD_NOW), "_ZN7android20ibinderForJavaObjectEP7_JNIEnvP8_jobject");
-  if (!toNative) return;
-  toNative(native, env, binder);
-  void** fields = *native;
-  for (int i = 1; fields && i < 12; i++) {
-    if (fields[i] != g_vm) continue;
-    fields[i] = &mine;
-    return;
-  }
-  LOGE("a service only for threads of Java");
+  if (toNative) toNative(native, env, binder);
 }
 
 JNIEXPORT void JNICALL Java_engine_Native_keep(JNIEnv* env, jclass c, jobject binder) {
   void* native = 0;
-  if (!g_vm) (*env)->GetJavaVM(env, &g_vm);
+  KnowJava(env);
   Keep(env, binder, &native);
 }
 
@@ -585,7 +610,7 @@ JNIEXPORT jboolean JNICALL Java_engine_Native_first(JNIEnv* env, jclass c, jobje
     return JNI_FALSE;
   }
   void *native = 0, *state = 0;  // both are kept for ever
-  if (!g_vm) (*env)->GetJavaVM(env, &g_vm);
+  KnowJava(env);
   Keep(env, binder, &native);
   process(&state);
   object(thread(), &native);
@@ -616,7 +641,7 @@ JNIEXPORT void JNICALL Java_engine_Native_serve(JNIEnv* env, jclass c) {
 // Like keep, but only until letGo; after that it lives as long as native code has it.
 JNIEXPORT jlong JNICALL Java_engine_Native_hold(JNIEnv* env, jclass c, jobject binder) {
   void* native = 0;
-  if (!g_vm) (*env)->GetJavaVM(env, &g_vm);
+  KnowJava(env);
   Keep(env, binder, &native);
   return (jlong)native;
 }
@@ -714,7 +739,7 @@ JNIEXPORT jobject JNICALL Java_engine_Native_extractors(JNIEnv* env, jclass c) {
 }
 
 JNIEXPORT void JNICALL Java_engine_Native_serviceManager(JNIEnv* env, jclass c, jobject binder) {
-  if (!g_vm) (*env)->GetJavaVM(env, &g_vm);
+  KnowJava(env);
   void* library = dlopen("libbinder.so", RTLD_NOW);
   void (*asInterface)(void**, void* const*) =
       dlsym(library, "_ZN7android2os15IServiceManager11asInterfaceERKNS_2spINS_7IBinderEEE");
@@ -792,7 +817,7 @@ static int MakeJavaThread(ThreadWork work, void* data, const char* name, int32_t
 JNIEXPORT jint JNICALL Java_engine_Native_start(JNIEnv* env, jclass c) {
   g_hooks = (*env)->NewGlobalRef(env, (*env)->FindClass(env, "engine/Hooks"));
   g_layers = (*env)->NewGlobalRef(env, (*env)->FindClass(env, "engine/Layers"));
-  (*env)->GetJavaVM(env, &g_vm);
+  KnowJava(env);
   void* runtime = dlopen("libandroid_runtime.so", RTLD_NOW | RTLD_GLOBAL);
   if (!runtime) {
     LOGE("%s", dlerror());
