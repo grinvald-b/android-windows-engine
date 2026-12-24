@@ -16,7 +16,9 @@ foreach ($place in $places) {
 $boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
 $image = if (Test-Path "$Root/data/boot/x86_64/boot.art") { '/data/boot/boot.art' } else { '/none' }
 $info = [Diagnostics.ProcessStartInfo]::new($Exe)
-@($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false', "-Ximage:$image",
+# (The Android folder by a name that says where it is only from here: the box starts elsewhere.)
+$info.WorkingDirectory = Split-Path $Root
+@((Split-Path $Root -Leaf), '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false', "-Ximage:$image",
   '-Xmx512m', 'engine.Main', '--verbose', '--software', '/data/apps/org.example.apart.apk', 'wait=45000', 'quit') | ForEach-Object { $info.ArgumentList.Add($_) }
 $info.RedirectStandardOutput = $info.RedirectStandardError = $true
 $info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
