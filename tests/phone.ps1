@@ -13,15 +13,16 @@ $Exe = Resolve-Path $Exe; $Root = Resolve-Path $Root
 New-Item -ItemType Directory -Force $Out | Out-Null; $Out = Resolve-Path $Out
 $boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
 $image = if (Test-Path "$Root/data/boot/x86_64/boot.art") { '/data/boot/boot.art' } else { '/none' }  # (aot.ps1 -Make)
-$script:logs = @()
+$script:logs = @(); $script:said = @()
 function Start-App([string[]]$Words) {
   $info = [Diagnostics.ProcessStartInfo]::new($Exe)
   @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot",
     '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', "-Ximage:$image", '-Xmx512m', 'engine.Main', '--verbose') + $Words | ForEach-Object { $info.ArgumentList.Add($_) }
-  $info.RedirectStandardError = $true; $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
+  $info.RedirectStandardError = $info.RedirectStandardOutput = $true
+  $info.StandardErrorEncoding = $info.StandardOutputEncoding = [Text.UTF8Encoding]::new($false)
   $info.Environment['ANDROID_RUN_LOG'] = '1'
   $p = [Diagnostics.Process]::Start($info)
-  $script:logs += $p.StandardError.ReadToEndAsync()
+  $script:logs += $p.StandardError.ReadToEndAsync(); $script:said += $p.StandardOutput.ReadToEndAsync()
   $p
 }
 function Send([string]$Keys) { [Windows.Forms.SendKeys]::SendWait($Keys); Start-Sleep -Milliseconds 150 }
@@ -41,8 +42,30 @@ function Save-Screen([string]$Name) {
   $screen = [Drawing.Bitmap]::new([W]::Work().R, [W]::Work().B)
   [Drawing.Graphics]::FromImage($screen).CopyFromScreen(0, 0, 0, 0, $screen.Size); Save $screen $Name
 }
+# What Windows allows, and what the phone says of it.  This also leaves nothing new to be said: an earlier test may
+# have opened the pages of Windows, which can change what it allows.
+function Open-Home([string]$Picture) {
+  $p = Start-App '--window', 'engine.home', 'wait=6000', 'texts', 'quit'
+  $w = Wait-For 20 { Get-Window $p.Id }
+  if ($w) { Save (Wait-Quiet $w) $Picture }
+  [void]$p.WaitForExit(40000)
+  if (-not $p.HasExited) { $p.Kill() }
+  [string]$script:said[-1].Result
+}
 $mine = @()
+$place = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam'
+$told = 'לא מאפשר עכשיו לאפליקציות.*מצלמה|does not allow apps to use.*camera'
+if (-not (Test-Path $place)) { New-Item -Force $place | Out-Null }
+$was = (Get-ItemProperty $place).Value
 try {
+  $about = "$Root/data/user/0/engine.home/shared_prefs/home.xml"
+  if (Test-Path $about) {
+    [IO.File]::WriteAllText($about, ([IO.File]::ReadAllText($about) -replace '<string name="blocked">[^<]*</string>'))
+  }
+  Set-ItemProperty $place Value Deny
+  $one = Open-Home 'w1'; $two = Open-Home 'w2'
+  Check 'the home screen says what Windows blocks' ($one -match $told) (($one -split "`n" -match 'texts at')[0])
+  Check 'and says it once' ($two -match 'texts at' -and $two -notmatch $told)
   $first = Start-App '--software', '/data/checks.apk', 'quit'
   [void]$first.WaitForExit(40000)
   Check 'an app is installed' ($first.HasExited -and $first.ExitCode -eq 0)
@@ -95,6 +118,7 @@ try {
 } catch {
   $_; $script:failed++
 } finally {
+  if ($null -eq $was) { Remove-ItemProperty $place Value } else { Set-ItemProperty $place Value $was }
   Get-Process android-run -ErrorAction Ignore | Where-Object { $_.Id -notin $before } | Stop-Process -Force
 }
 if ($failed) {
