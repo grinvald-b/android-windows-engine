@@ -182,6 +182,15 @@ try {
   $window = if ($inside) { [W]::Own('AndroidEngineWindow', [int]$inside.ProcessId) } else { [IntPtr]::Zero }
   if ($window -ne [IntPtr]::Zero) { [void][W]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
   Check 'closing it ends both processes' ($b.Process.WaitForExit(20000) -and -not ($inside -and (Get-Process -Id $inside.ProcessId -ErrorAction Ignore)))
+  # Its notification is shown by the process outside, and goes when the app does.
+  'notifications=true' | Out-File $answers
+  $b = Open-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=background;end', 'org.example.checks'
+  foreach ($i in 1..150) { $window = [W]::Started('AndroidEngineWindow', $b.Process.Id); if ($window -ne [IntPtr]::Zero -or $b.Process.HasExited) { break }; Start-Sleep -Milliseconds 200 }
+  foreach ($i in 1..150) { $at = [W]::Tray($window, 1); if ($at -or $b.Process.HasExited) { break }; Start-Sleep -Milliseconds 200 }
+  Check 'its notification is next to the clock' ($at -and [Box]::Take([W]::Owner($window))) $at
+  [void][W]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+  Check 'the app ends when its music has ended' ($b.Process.WaitForExit(60000) -and $b.Process.ExitCode -eq 0) "exit code $(if ($b.Process.HasExited) { $b.Process.ExitCode })"
+  Check 'and nothing of it stays next to the clock' (-not [W]::Tray($window, 1))
   # When Windows gives no box (here a folder for it is missing), the person decides, and "no" is no.
   Rename-Item "$Root/data/system/keys" 'keys.away'
   try {
