@@ -84,31 +84,6 @@ final class Device {
         }
     }
 
-    /**
-     * IAuthService: whether the person is who they should be.  This phone has no reader for that and no lock of its
-     * own, and it says so.  (An answer of 0 would mean that there is one, and the app would wait for it.)
-     */
-    static final class Who {
-        /** A code would do too, but none was set; or else there is nothing that reads. */
-        private static boolean code(int wanted) {
-            return (wanted & android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL) != 0;
-        }
-
-        int canAuthenticate(String app, int user, int wanted, int display) {
-            return code(wanted) ? android.hardware.biometrics.BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED
-                    : android.hardware.biometrics.BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE;
-        }
-
-        long authenticate(android.os.IBinder token, long session, int user, android.hardware.biometrics.IBiometricServiceReceiver receiver,
-                String app, android.hardware.biometrics.PromptInfo wanted) throws android.os.RemoteException {
-            boolean code = code(wanted.getAuthenticators()) || wanted.isDeviceCredentialAllowed();
-            receiver.onError(code ? 1 : 0,  // TYPE_CREDENTIAL, TYPE_NONE
-                    code ? android.hardware.biometrics.BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL
-                            : android.hardware.biometrics.BiometricPrompt.BIOMETRIC_ERROR_HW_NOT_PRESENT, 0);
-            return session;
-        }
-    }
-
     /** IPowerManager: an app that runs has the screen. */
     static final class Power {
         boolean isInteractive() {

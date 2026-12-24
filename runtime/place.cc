@@ -13,13 +13,9 @@
 //
 // ANDROID_RUN_PLACE names a file with such a line that takes the place of Windows, for tests, which
 // may change it at any time; or "off" is in it, as if Windows did not allow it.
-#include "engine.h"
+#include "ask_windows.h"
 
-#include <inspectable.h>
-#include <asyncinfo.h>
-#include <roapi.h>
 #include <windows.devices.geolocation.h>
-#include <winstring.h>
 
 #include <math.h>
 #include <stdio.h>
@@ -32,59 +28,16 @@ namespace geo = ABI::Windows::Devices::Geolocation;
 
 constexpr IID kLocator = {0xa9c3bf62, 0x4524, 0x4989, {0x8a, 0xa9, 0xde, 0x01, 0x9d, 0x2e, 0x55, 0x1f}};
 constexpr IID kLocators = {0x9a8e7571, 0x2df5, 0x4591, {0x9f, 0x87, 0xeb, 0x5f, 0xd8, 0x94, 0xe9, 0xb7}};
-constexpr IID kAsync = {0x00000036, 0, 0, {0xc0, 0, 0, 0, 0, 0, 0, 0x46}};
+constexpr wchar_t kGeolocator[] = L"Windows.Devices.Geolocation.Geolocator";
 
 // What the headers do not have.  (Asking is what makes Windows ask the person, where it does that.)
-struct Access : IInspectable {
-  virtual HRESULT STDMETHODCALLTYPE put_Completed(void* handler) = 0;
-  virtual HRESULT STDMETHODCALLTYPE get_Completed(void** handler) = 0;
-  virtual HRESULT STDMETHODCALLTYPE GetResults(int32_t* status) = 0;  // 0: not said, 1: allowed, 2: denied
-};
+using Access = NumberLater;  // 0: not said, 1: allowed, 2: denied
 struct Locators : IInspectable {
   virtual HRESULT STDMETHODCALLTYPE RequestAccessAsync(Access** operation) = 0;
 };
 
-// Lets go of it at the end.
-template <typename T>
-struct Held {
-  T* one = nullptr;
-  Held() = default;
-  Held(const Held&) = delete;
-  ~Held() {
-    if (one) one->Release();
-  }
-  T* operator->() const { return one; }
-};
-
-// Until Windows is done with it.
-HRESULT Finish(IUnknown* operation, DWORD most) {
-  Held<IAsyncInfo> info;
-  HRESULT hr = operation->QueryInterface(kAsync, reinterpret_cast<void**>(&info.one));
-  if (FAILED(hr)) return hr;
-  AsyncStatus status = static_cast<AsyncStatus>(0);  // started
-  for (const ULONGLONG start = GetTickCount64(); SUCCEEDED(hr = info->get_Status(&status)) && static_cast<int>(status) == 0; Sleep(50)) {
-    if (GetTickCount64() - start > most) {
-      info->Cancel();
-      return HRESULT_FROM_WIN32(WAIT_TIMEOUT);
-    }
-  }
-  if (FAILED(hr) || static_cast<int>(status) == 1) return hr;  // done
-  HRESULT why = E_FAIL;
-  info->get_ErrorCode(&why);
-  return FAILED(why) ? why : E_ABORT;
-}
-
-struct Name {
-  HSTRING text = nullptr;
-  HSTRING_HEADER room;
-  Name() {
-    static constexpr wchar_t kName[] = L"Windows.Devices.Geolocation.Geolocator";
-    WindowsCreateStringReference(kName, ARRAYSIZE(kName) - 1, &room, &text);
-  }
-};
-
 HRESULT Begin(geo::IGeolocator** locator) {
-  const Name name;
+  const Name name(kGeolocator);
   Held<Locators> all;
   HRESULT hr = RoGetActivationFactory(name.text, kLocators, reinterpret_cast<void**>(&all.one));
   if (FAILED(hr)) return hr;

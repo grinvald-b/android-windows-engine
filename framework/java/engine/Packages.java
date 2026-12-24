@@ -45,7 +45,7 @@ final class Packages {
             PackageManager.FEATURE_FAKETOUCH, PackageManager.FEATURE_SCREEN_PORTRAIT,
             PackageManager.FEATURE_SCREEN_LANDSCAPE, PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT,
             PackageManager.FEATURE_WEBVIEW, PackageManager.FEATURE_WIFI, PackageManager.FEATURE_AUDIO_OUTPUT,
-            PackageManager.FEATURE_MICROPHONE);
+            PackageManager.FEATURE_MICROPHONE, PackageManager.FEATURE_SECURE_LOCK_SCREEN);
     final PackageParser.Package mPackage;
     private final Installed mMain;
     static Packages sThis;
@@ -112,6 +112,7 @@ final class Packages {
         List<String> names = new ArrayList<>(sFeatures);
         names.addAll(Cameras.features());
         names.addAll(Places.FEATURES);
+        names.addAll(Who.features());
         for (String name : names) {
             FeatureInfo feature = new FeatureInfo();
             feature.name = name;
@@ -479,7 +480,8 @@ final class Packages {
     }
 
     boolean hasSystemFeature(String name, int version) {
-        return sFeatures.contains(name)
-                || name.startsWith(PackageManager.FEATURE_CAMERA) && Cameras.features().contains(name);
+        if (sFeatures.contains(name)) return true;
+        for (FeatureInfo feature : features()) if (name.equals(feature.name)) return true;
+        return false;
     }
 }

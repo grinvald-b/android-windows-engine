@@ -160,10 +160,10 @@ try {
   Copy-Item "$Root/data/hello.apk" "$Root/storage/emulated/0/Download/hello.apk"
   $h = Open-App '--window', '--locale=en', 'engine.home', 'until=Cancel', "shot=/data/system/install.png", 'press=Install', 'until=The_app_is_installed.'
   foreach ($i in 1..300) { if ([W]::Own('AndroidEngineWindow', $h.Process.Id) -ne [IntPtr]::Zero -or $h.Process.HasExited) { break }; Start-Sleep -Milliseconds 200 }
-  $b = Open-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=settings,install;end', 'org.example.checks'
+  $b = Open-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=settings,who%20it%20is,install;end', 'org.example.checks'
   foreach ($i in 1..700) { if (@($b.Said) -match '^CHECKS ' -or $b.Process.HasExited) { break }; Start-Sleep -Milliseconds 200 }
   @($b.Said) -match '^(PASS|FAIL)'; @($h.Said) -match '^FAIL'
-  Check 'it changes the volume and installs an app' ("$(@($b.Said) -match '^CHECKS ')" -match '^CHECKS 2 passed, 0 failed')
+  Check 'it changes the volume and installs an app' ("$(@($b.Said) -match '^CHECKS ')" -match '^CHECKS 3 passed, 0 failed')
   Check 'that app is there' (Test-Path "$Root/data/app/org.example.hello/current")
   if (Test-Path "$Root/data/system/install.png") { Copy-Item "$Root/data/system/install.png" "$Out/install.png" }
   $window = [W]::Started('AndroidEngineWindow', $b.Process.Id)
@@ -172,14 +172,15 @@ try {
   $h.Process.Kill($true)
   if ($failed) { foreach ($one in $h, $b) { '==== log of the installation'; if (-not $one.Process.HasExited) { $one.Process.Kill($true) }; $one.Log.Result -split "`n" | Where-Object { $_ -notmatch '^[VDI]/|not done' } | Select-Object -Last 60 } }
   'camera=true', 'microphone=true', 'location=true' | Out-File $answers
-  $b = Open-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=camera,front%20camera,camera%20film,old%20camera,where%20it%20is;end', 'org.example.checks'
+  $env:ANDROID_RUN_WHO = "$env:USERPROFILE\who"; New-Who $env:ANDROID_RUN_WHO
+  $b = Open-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=camera,front%20camera,camera%20film,old%20camera,where%20it%20is,who%20it%20is;end', 'org.example.checks'
   foreach ($i in 1..600) { if (@($b.Said) -match '^CHECKS ' -or $b.Process.HasExited) { break }; Start-Sleep -Milliseconds 200 }
   $inside = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($b.Process.Id) AND Name='android-run.exe'" | Select-Object -First 1
   Check 'the app with the camera is in an AppContainer' ($inside -and [Box]::Take([int]$inside.ProcessId)) "process $($inside.ProcessId)"
   if ($inside) { $e = [Box]::File($film, $read); Check 'the camera itself is closed to it' ($e -eq 5) "error $e" }
   @($b.Said) -match '^(PASS|FAIL)'
   $end = "$(@($b.Said) -match '^CHECKS ')"
-  Check 'it photographs and knows where it is' ($end -match '^CHECKS 5 passed, 0 failed') $end
+  Check 'it photographs and knows where it is' ($end -match '^CHECKS 6 passed, 0 failed') $end
   $window = if ($inside) { [W]::Own('AndroidEngineWindow', [int]$inside.ProcessId) } else { [IntPtr]::Zero }
   if ($window -ne [IntPtr]::Zero) { [void][W]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
   Check 'closing it ends both processes' ($b.Process.WaitForExit(20000) -and -not ($inside -and (Get-Process -Id $inside.ProcessId -ErrorAction Ignore)))

@@ -7,3 +7,13 @@ engine.browser:mizrahi intent=intent://www.mizrahi-tefahot.co.il/#Intent;scheme=
 engine.browser:discount intent=intent://www.discountbank.co.il/#Intent;scheme=https;action=android.intent.action.VIEW;end wait=20000 shot
 engine.browser:wikipedia intent=intent://he.m.wikipedia.org/#Intent;scheme=https;action=android.intent.action.VIEW;end wait=10000 shot explore=20
 engine.browser:maps intent=intent://www.openstreetmap.org/#Intent;scheme=https;action=android.intent.action.VIEW;end wait=15000 shot
+engine.browser:gov-identity intent=intent://login.gov.il/#Intent;scheme=https;action=android.intent.action.VIEW;end wait=20000 shot
+engine.browser:gov-personal intent=intent://my.gov.il/#Intent;scheme=https;action=android.intent.action.VIEW;end wait=20000 shot
+engine.browser:hapoalim-login intent=intent://login.bankhapoalim.co.il/ng-portals/auth/he/#Intent;scheme=https;action=android.intent.action.VIEW;end wait=20000 shot
+engine.browser:leumi-login intent=intent://hb2.bankleumi.co.il/#Intent;scheme=https;action=android.intent.action.VIEW;end wait=20000 shot
+engine.browser:discount-login intent=intent://start.telebank.co.il/login/#Intent;scheme=https;action=android.intent.action.VIEW;end wait=20000 shot
+engine.browser:mizrahi-login intent=intent://www.mizrahi-tefahot.co.il/login/index.html#Intent;scheme=https;action=android.intent.action.VIEW;end wait=20000 shot
+engine.browser:fibi intent=intent://www.fibi.co.il/#Intent;scheme=https;action=android.intent.action.VIEW;end wait=20000 shot
+engine.browser:meitav intent=intent://www.meitav.co.il/#Intent;scheme=https;action=android.intent.action.VIEW;end wait=20000 shot
+engine.browser:ibi intent=intent://www.ibi.co.il/#Intent;scheme=https;action=android.intent.action.VIEW;end wait=20000 shot
+engine.browser:tase intent=intent://www.tase.co.il/he#Intent;scheme=https;action=android.intent.action.VIEW;end wait=20000 shot

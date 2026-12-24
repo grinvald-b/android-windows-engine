@@ -15,6 +15,7 @@ import android.system.keystore2.KeyDescriptor;
 import android.system.keystore2.KeyEntryResponse;
 import android.system.keystore2.KeyMetadata;
 import android.system.keystore2.KeyParameters;
+import android.system.keystore2.OperationChallenge;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -72,7 +73,7 @@ import javax.crypto.spec.SecretKeySpec;
 final class Keys {
     static final String FOLDER = "/data/system/keys/";
     private static final String LIBRARY = "AndroidOpenSSL";
-    private static final int KEY_NOT_FOUND = 7, PERMISSION_DENIED = 6;  // ResponseCode
+    private static final int KEY_NOT_FOUND = 7, PERMISSION_DENIED = 6, PERMANENTLY_INVALIDATED = 17;  // ResponseCode
     private static final int APP = 0, KEY_ID = 4;  // Domain
     private static final int STRONGBOX = 2;  // SecurityLevel
 
@@ -563,6 +564,49 @@ final class Keys {
         };
     }
 
+    /** Work that begins only once the person showed who they are, for this very use of the key. */
+    private static Operation afterThePerson(Operation work, long use, int kinds) {
+        return new Operation() {
+            private void demand() {
+                if (!Who.allowed(use, kinds)) throw error(KeymasterDefs.KM_ERROR_KEY_USER_NOT_AUTHENTICATED, "the person was not asked");
+            }
+
+            @Override void add(byte[] more) throws GeneralSecurityException {
+                demand();
+                work.add(more);
+            }
+
+            @Override byte[] more(byte[] input) throws GeneralSecurityException {
+                demand();
+                return work.more(input);
+            }
+
+            @Override byte[] end(byte[] signature) throws GeneralSecurityException {
+                demand();
+                Who.used(use);
+                return work.end(signature);
+            }
+
+            @Override void abort() {
+                Who.used(use);
+                work.abort();
+            }
+        };
+    }
+
+    /** What the key demands of the person before it is used.  The number is that of this use, or 0 if nothing is left to show. */
+    private static long demanded(KeyParameter[] key, int kinds) {
+        List<Object> ids = all(key, KeymasterDefs.KM_TAG_USER_SECURE_ID);
+        if (ids.isEmpty()) return 0;
+        boolean known = Who.lockId() != 0 && ids.contains(Who.lockId());
+        for (long id : Who.bodyIds()) known |= ids.contains(id);
+        if (!known) throw error(PERMANENTLY_INVALIDATED, "the lock that it was made for is gone");
+        long seconds = ((Number) one(key, KeymasterDefs.KM_TAG_AUTH_TIMEOUT, 0)).longValue();
+        if (seconds == 0) return new SecureRandom().nextLong() | 1;
+        if (!Who.lately(kinds, seconds)) throw error(KeymasterDefs.KM_ERROR_KEY_USER_NOT_AUTHENTICATED, "the person was not asked lately");
+        return 0;
+    }
+
     private static CreateOperationResponse operation(Entry e, KeyParameter[] wanted) throws GeneralSecurityException {
         KeyParameter[] key = parameters(e);
         int purpose = number(wanted, KeymasterDefs.KM_TAG_PURPOSE, -1);
@@ -578,6 +622,8 @@ final class Keys {
                 : KeymasterDefs.KM_TAG_USAGE_EXPIRE_DATETIME, Long.MAX_VALUE)).longValue() < now) {
             throw error(KeymasterDefs.KM_ERROR_KEY_EXPIRED, "too late");
         }
+        int kinds = number(key, KeymasterDefs.KM_TAG_USER_AUTH_TYPE, Who.CODE | Who.BODY);
+        long use = demanded(key, kinds);
         int algorithm = number(key, KeymasterDefs.KM_TAG_ALGORITHM, -1);
         List<KeyParameter> tell = new ArrayList<>();
         Operation work;
@@ -609,7 +655,11 @@ final class Keys {
             }
         }
         CreateOperationResponse r = new CreateOperationResponse();
-        r.iOperation = Services.make(IKeystoreOperation.class, work);
+        r.iOperation = Services.make(IKeystoreOperation.class, use == 0 ? work : afterThePerson(work, use, kinds));
+        if (use != 0) {
+            r.operationChallenge = new OperationChallenge();
+            r.operationChallenge.challenge = use;
+        }
         r.parameters = new KeyParameters();
         r.parameters.keyParameter = tell.toArray(new KeyParameter[0]);
         return r;

@@ -23,6 +23,7 @@ New-Item -ItemType Directory -Force "$Root/data/system" | Out-Null
 $heard = "$Root/data/system/sound.raw"; [IO.File]::WriteAllBytes($heard, [byte[]]::new(0))
 New-Item -ItemType Directory -Force "$Root/data/system/permissions" | Out-Null
 . "$PSScriptRoot/place.ps1"; New-Place "$Root/data/system/place"; $info.Environment['ANDROID_RUN_PLACE'] = "$Root/data/system/place"
+New-Who "$Root/data/system/who"; $info.Environment['ANDROID_RUN_WHO'] = "$Root/data/system/who"
 'microphone=true', 'notifications=true', 'camera=true', 'location=true' | Out-File "$Root/data/system/permissions/org.example.checks"
 $voice = [IO.MemoryStream]::new(); foreach ($i in 0..15999) { $voice.Write([BitConverter]::GetBytes([float](0.3 * [Math]::Sin($i * [Math]::PI / 8))), 0, 4) }
 [IO.File]::WriteAllBytes("$Root/data/system/microphone.raw", $voice.ToArray())

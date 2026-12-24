@@ -320,7 +320,7 @@ public final class ChecksActivity extends Activity {
         check(only, "web drawings", this::webDrawings);
         check(only, "images", this::images);
         if (only != null) check(only, "answers", () -> Answers.tell(this));  // (long, and for a person to compare)
-        check(only, "who is there", this::whoIsThere);
+        check(only, "who it is", () -> Person.check(this));
         check(only, "performance hints", this::performanceHints);
         check(only, "where it is", this::whereItIs);
         check(only, "what a phone says", this::whatAPhoneSays);
@@ -740,7 +740,8 @@ public final class ChecksActivity extends Activity {
     private java.util.concurrent.CompletableFuture<Integer> mGiven;
 
     @Override protected void onActivityResult(int request, int code, Intent data) {
-        if (request == 77) mGiven.complete(code); else super.onActivityResult(request, code, data);
+        if (request == Person.REQUEST) Person.answered(code);
+        else if (request == 77) mGiven.complete(code); else super.onActivityResult(request, code, data);
     }
 
     private String pictures() {
@@ -2726,32 +2727,6 @@ public final class ChecksActivity extends Activity {
         java.util.List<android.location.Address> addresses = new android.location.Geocoder(this).getFromLocation(31.7767, 35.2345, 1);
         must(addresses.isEmpty() && SystemClock.elapsedRealtime() - start < 5000, "addresses: " + addresses);
         return "after " + wait + " ms, " + first;
-    }
-
-    /** Nobody has registered a finger, so no app may think that somebody showed one, nor wait for it. */
-    private String whoIsThere() throws Exception {
-        android.hardware.biometrics.BiometricManager manager = getSystemService(android.hardware.biometrics.BiometricManager.class);
-        int finger = manager.canAuthenticate(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG);
-        int orCode = manager.canAuthenticate(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG
-                | android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL);
-        must(finger != 0 && orCode != 0, "it says that it can: " + finger + ", " + orCode);
-        java.util.concurrent.CompletableFuture<String> answer = new java.util.concurrent.CompletableFuture<>();
-        onScreen(() -> {
-            new android.hardware.biometrics.BiometricPrompt.Builder(this).setTitle("who").setNegativeButton("no", getMainExecutor(), (d, w) -> {}).build()
-                    .authenticate(new android.os.CancellationSignal(), getMainExecutor(), new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
-                        @Override public void onAuthenticationError(int code, CharSequence words) {
-                            answer.complete("error " + code);
-                        }
-
-                        @Override public void onAuthenticationSucceeded(android.hardware.biometrics.BiometricPrompt.AuthenticationResult result) {
-                            answer.complete("somebody");
-                        }
-                    });
-            return null;
-        });
-        String said = answer.get(10, java.util.concurrent.TimeUnit.SECONDS);
-        must(said.startsWith("error "), said);
-        return finger + ", with a code " + orCode + ", " + said;
     }
 
     /** What libown.so (native/hints.c) finds wrong, or null. */

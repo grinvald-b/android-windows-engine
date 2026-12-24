@@ -489,6 +489,12 @@ std::string WindowsAllows();                       // lines such as "camera=1"
 // place.cc: where this computer is, as a line of words; EAGAIN while Windows looks for it.
 int64_t WherePlace(std::string* answer);
 bool PlaceIsOn();  // whether Windows tells it to programs
+// who.cc: Windows Hello.
+std::string WhoKnows();  // UserConsentVerifierAvailability, and the parts of the body that Windows knows of the person
+int64_t WhoAsk(const std::string& app, const std::string& title);  // shows its window; EBUSY: it is open already
+std::string WhoSaid();   // UserConsentVerificationResult, or "-" while the person is asked
+void WhoStop();
+HWND ShellShown();                                // the window of the app, also of one in a box
 void ShellWindow(HWND window);                    // the window of this process
 bool ShellAsked(const COPYDATASTRUCT* data);     // another process sent an intent
 void ShellEnds();                                 // before the process ends

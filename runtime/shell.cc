@@ -421,6 +421,17 @@ int64_t Outside(const std::vector<std::string>& request) {
   return -kEINVAL;
 }
 
+// Whether the person is who they should be (who.cc).
+int64_t Verify(const std::vector<std::string>& words, std::string* answer) {
+  *answer = "ok";  // (Whoever asks reads something in any case.)
+  if (words[0] == "verify" && words.size() == 2) return WhoAsk(g_app, words[1]);
+  if (words.size() != 1) return -kEINVAL;
+  if (words[0] == "who") *answer = WhoKnows();
+  if (words[0] == "verified") *answer = WhoSaid();
+  if (words[0] == "unverify") WhoStop();
+  return 0;
+}
+
 std::vector<std::string> g_crash;
 
 class Shell : public File {
@@ -485,6 +496,10 @@ class Shell : public File {
     if (request[0] == "located" && request.size() == 1) {
       result = Boxed() ? AskOutside(request, &answer_) : 0;
       if (!Boxed()) answer_ = PlaceIsOn() ? "1" : "0";
+    }
+    if (request[0] == "who" || request[0] == "verify" || request[0] == "verified" || request[0] == "unverify") {
+      if (Boxed()) AllowSetForegroundWindow(ASFW_ANY);
+      result = Boxed() ? AskOutside(request, &answer_) : Verify(request, &answer_);
     }
     if (request[0] == "battery") {
       SYSTEM_POWER_STATUS s = {};
@@ -678,6 +693,11 @@ void ShellWindow(HWND window) {
   Lock lock(&g_lock);
   g_window = window;
   if (g_place) InterlockedExchange64(g_place, reinterpret_cast<LONG64>(window));
+}
+
+HWND ShellShown() {
+  Lock lock(&g_lock);
+  return g_window;
 }
 
 bool ShellAsked(const COPYDATASTRUCT* data) {
@@ -1000,6 +1020,7 @@ int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer)
     return 0;
   }
   if (what == "dark") return WindowsIsDark();
+  if (what == "who" || what == "verify" || what == "verified" || what == "unverify") return Verify(words, answer);
   if (what == "place" && words.size() == 1) return WherePlace(answer);
   if (what == "located" && words.size() == 1) {
     *answer = PlaceIsOn() ? "1" : "0";
