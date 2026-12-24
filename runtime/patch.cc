@@ -374,7 +374,37 @@ void PatchCode(uint8_t* code, uint64_t size, CodeOf of, const uint8_t* readable,
     }
     if (whole) sites.push_back({address, after, true});
   };
+  const auto segment = [&](uint8_t* p, const Insn& in) {
+    const uint64_t address = reinterpret_cast<uint64_t>(p), after = address + in.length;
+    const bool whole = last - p >= in.length;  // or the rest of it is in the next page, which may not be written
+    if (whole && in.segment == 0x64 && in.length < 5) {
+      sites.push_back({address, after, false});
+      return;
+    }
+    uint8_t* stub = SegmentStub(p, in, after, in.segment == 0x65 ? kSlotGsBase : kSlotFsBase);
+    if (stub == nullptr) {
+      if (in.segment == 0x65) failed++;
+    } else if (whole && in.length >= 5 && InReach(reinterpret_cast<uint64_t>(stub), address)) {
+      // At the end of the instruction, so that a call returns to the place
+      // that the program expects.
+      const uint8_t reg = p[in.modrm_at] >> 3 & 7;
+      const bool call = in.map == 0 && in.opcode == 0xFF && reg == 2;
+      const int pad = in.length - 5;
+      Jump(p + pad, call ? 0xE8 : 0xE9, stub);
+      for (int i = 0; i < pad; i++) p[i] = i == pad - 1 ? 0x90 : 0x66;
+      segments++;
+    } else if (const uint8_t* op = p + in.modrm_at; in.map == 0 && in.opcode == 0xFF && (*op >> 3 & 7) == 2) {
+      failed++;  // (a call would need its return address)
+    } else {
+      NoteSite(address, reinterpret_cast<uint64_t>(stub));
+      if (last - p >= 2) memcpy(p, kTrap, 2);
+      else *p = kShortTrap;
+      traps.push_back({address, in.length});
+      segments++;
+    }
+  };
   if (readable) ForEachSyscall(readable, code, last, end, syscall);
+  if (readable && g_uses_gs && of.gs) ForEachSegment(readable, code, last, end, segment);
   // (The reader is past an instruction before that is changed.)
   CodeReader reader(code, size, reinterpret_cast<uint64_t>(code));
   while (reader.at < size && reader.Next()) {
@@ -390,8 +420,7 @@ void PatchCode(uint8_t* code, uint64_t size, CodeOf of, const uint8_t* readable,
       const uint64_t to = reader.at + in.length + static_cast<int64_t>(distance);
       if (distance >= 0 && to < size) size = to;
     }
-    if (in.segment == 0x65 && !of.gs) continue;
-    if (readable && in.segment == 0x65 && !(g_uses_gs && WayTo(readable, p, end).good)) continue;
+    if (in.segment == 0x65 && (readable || !of.gs)) continue;
     if (in.map == 1 && !in.vex && in.opcode == 0x05 && in.length == 2) {
       if (!readable) syscall(p, previous_mov == address ? code + before_mov : nullptr);
     } else if (in.map == 0 && in.opcode == 0x85 && in.disp_size == 4 && in.segment == 0 &&
@@ -400,31 +429,7 @@ void PatchCode(uint8_t* code, uint64_t size, CodeOf of, const uint8_t* readable,
       probes++;
     } else if (((in.segment == 0x65) || (fs && in.segment == 0x64)) &&
                in.modrm_at != 0 && (in.map != 0 || in.opcode != 0x8D)) {
-      if (in.segment == 0x64 && in.length < 5) {
-        sites.push_back({address, after, false});
-        continue;
-      }
-      uint8_t* stub = SegmentStub(p, in, after, in.segment == 0x65 ? kSlotGsBase : kSlotFsBase);
-      if (stub == nullptr) {
-        if (in.segment == 0x64) continue;
-        failed++;
-      } else if (in.length >= 5 && InReach(reinterpret_cast<uint64_t>(stub), address)) {
-        // At the end of the instruction, so that a call returns to the place
-        // that the program expects.
-        const uint8_t reg = p[in.modrm_at] >> 3 & 7;
-        const bool call = in.map == 0 && in.opcode == 0xFF && reg == 2;
-        const int pad = in.length - 5;
-        Jump(p + pad, call ? 0xE8 : 0xE9, stub);
-        for (int i = 0; i < pad; i++) p[i] = i == pad - 1 ? 0x90 : 0x66;
-        segments++;
-      } else if (const uint8_t* op = p + in.modrm_at; in.map == 0 && in.opcode == 0xFF && (*op >> 3 & 7) == 2) {
-        failed++;  // (a call would need its return address)
-      } else {
-        NoteSite(address, reinterpret_cast<uint64_t>(stub));
-        memcpy(p, kTrap, 2);
-        traps.push_back({address, in.length});
-        segments++;
-      }
+      segment(p, in);
     }
     // mov eax, number; or mov rax, number
     if (in.map == 0 && !in.vex && ((in.length == 5 && in.opcode == 0xB8) ||
@@ -434,6 +439,7 @@ void PatchCode(uint8_t* code, uint64_t size, CodeOf of, const uint8_t* readable,
     }
   }
   unsigned left = 0;
+  std::sort(traps.begin(), traps.end());
   if (!sites.empty()) {
     const uint64_t begin = reinterpret_cast<uint64_t>(code), end = begin + size;
     for (Site& site : sites) Cover(&site, end);

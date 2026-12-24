@@ -16,12 +16,13 @@
 
 int main(int, char** argv) {
   code = static_cast<unsigned char*>(mmap(nullptr, kSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
-  long functions = 0, calls = 0, missed = 0, wrong = 0;
+  long functions = 0, calls = 0, segments = 0, missed = 0, wrong = 0;
   for (int round = 0; round < atoi(argv[1]); round++) {
     MakeAll();
     std::set<uint32_t> real, found, none;
     for (int i = 0; i < made; i++) {
       if (all[i].syscall) real.insert(all[i].syscall);
+      if (all[i].segment) real.insert(all[i].segment), segments++;
     }
     // (The second time all are changed already, and nothing more may be.)
     for (int page = 0, before = 0; page < kPages || !before; ) {
@@ -29,7 +30,8 @@ int main(int, char** argv) {
       const std::set<uint32_t>& expected = before ? none : real;
       const int pages = std::min<int>(kPages - page, 1 + Random() % 2);
       uint8_t *from = code + page * 4096, *last = from + pages * 4096;
-      ForEachSyscall(page ? from - kAround : from, from, last, page + pages < kPages ? last + 16 : last, [&](uint8_t* p, uint8_t* mov) {
+      const uint8_t *readable = page ? from - kAround : from, *end = page + pages < kPages ? last + 16 : last;
+      const auto is = [&](const uint8_t* p) {
         const uint32_t at = static_cast<uint32_t>(p - code);
         found.insert(at);
         if (!expected.count(at) && wrong++ < 10) {
@@ -37,6 +39,9 @@ int main(int, char** argv) {
           for (const uint8_t* b = std::max(code, p - 24); b < p + 12; b++) printf(b == p ? " [%02x" : " %02x", *b);
           printf("\n");
         }
+      };
+      ForEachSyscall(readable, from, last, end, [&](uint8_t* p, uint8_t* mov) {
+        is(p);
         if (last - p < 2) *p = 0xF4;
         else p[0] = 0x0F, p[1] = 0x0B;
         if (mov) {
@@ -44,6 +49,19 @@ int main(int, char** argv) {
           *mov = 0xE9;
           memcpy(mov + 1, &distance, 4);
           memset(mov + 5, 0x90, p - mov - 5);
+        }
+      });
+      ForEachSegment(readable, from, last, end, [&](uint8_t* p, const Insn& in) {
+        is(p);
+        if (last - p >= in.length && in.length >= 5) {
+          const uint32_t distance = static_cast<uint32_t>(Random() & 0x7FFFFFF);
+          for (int i = 0; i < in.length - 5; i++) p[i] = i == in.length - 6 ? 0x90 : 0x66;
+          p[in.length - 5] = 0xE9;
+          memcpy(p + in.length - 4, &distance, 4);
+        } else if (last - p < 2) {
+          *p = 0xF4;
+        } else {
+          p[0] = 0x0F, p[1] = 0x0B;
         }
       });
       page += pages;
@@ -57,6 +75,6 @@ int main(int, char** argv) {
     functions += made;
     calls += static_cast<long>(real.size());
   }
-  printf("made code: %ld functions with %ld system calls: %ld missed, %ld wrong\n", functions, calls, missed, wrong);
+  printf("made code: %ld functions with %ld system calls and uses of gs (%ld): %ld missed, %ld wrong\n", functions, calls, segments, missed, wrong);
   return missed || wrong;
 }

@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 #include "made_code.h"
@@ -15,6 +16,7 @@
 int main(void) {
   code = mmap(NULL, kSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
   MakeAll();
+  if (syscall(SYS_arch_prctl, 0x1001 /* ARCH_SET_GS */, of_gs)) return 1;
   int wrong = 0;
   for (int round = 0; round < 2; round++) {
     // A page, or two: each time only what was changed.

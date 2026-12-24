@@ -31,6 +31,20 @@ Way WayTo(const uint8_t* readable, const uint8_t* p, const uint8_t* end);
 // Whether 0F 05 at p is a system call.  "Direct": mov eax, number is just before it.
 bool IsSyscall(const uint8_t* readable, const uint8_t* p, const uint8_t* end, bool* direct);
 
+// Whether an instruction that uses gs begins at p.
+bool IsSegment(const uint8_t* readable, const uint8_t* p, const uint8_t* end, Insn* in);
+
+// Calls f(p, in) for each of those that begins in code-last; the end of one may be behind that.
+template <typename F>
+void ForEachSegment(const uint8_t* readable, uint8_t* code, uint8_t* last, const uint8_t* end, F f) {
+  for (uint8_t* p = code; p < last && (p = static_cast<uint8_t*>(memchr(p, 0x65, last - p))) != nullptr; p++) {
+    Insn in;
+    if (IsSegment(readable, p, end, &in)) f(p, in);
+    // (Or there is another prefix before that one.)
+    else if (p > code && (p[-1] == 0x66 || p[-1] == 0xF0 || p[-1] == 0xF2 || p[-1] == 0xF3) && IsSegment(readable, p - 1, end, &in)) f(p - 1, in);
+  }
+}
+
 // Calls f(p, mov) for each system call that begins in code-last, where mov is that of its number just before it, or
 // null.  f may change both.  What is around it can be read, from "readable" to "end".
 template <typename F>

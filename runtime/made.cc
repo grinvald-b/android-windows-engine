@@ -39,6 +39,15 @@ const uint8_t* ChangedCall(const uint8_t* at, const uint8_t* end) {
 
 }  // namespace
 
+// Whether p is in one of some addresses that stand behind a function.
+static bool InList(const uint8_t* readable, const uint8_t* p, const uint8_t* end) {
+  for (const uint8_t* word = p - (reinterpret_cast<uint64_t>(p) & 7); word >= readable && end - word >= 8 && IsAddress(word); word -= 8) {
+    const Way list = WayTo(readable, word, end);
+    if (list.good && list.ended) return true;
+  }
+  return false;
+}
+
 bool IsFiller(const Insn& in) {
   return !in.vex && ((in.map == 0 && (in.opcode == 0x90 || in.opcode == 0xCC)) || (in.map == 1 && in.opcode == 0x1F));
 }
@@ -99,10 +108,16 @@ bool IsSyscall(const uint8_t* readable, const uint8_t* p, const uint8_t* end, bo
   *direct = small && ((p[-5] == 0xB8 && !other) || (there(7) && p[-7] == 0x48 && p[-6] == 0xC7 && p[-5] == 0xC0));
   const Way way = WayTo(readable, p, end);
   if (!*direct && (!way.good || (way.rax == nullptr && !(end - p > 2 && p[2] == 0xC3)))) return false;
-  // Or is it a part of an address, among others behind a function?
-  for (const uint8_t* word = p - (reinterpret_cast<uint64_t>(p) & 7); word >= readable && end - word >= 8 && IsAddress(word); word -= 8) {
-    const Way list = WayTo(readable, word, end);
-    if (list.good && list.ended) return false;
+  return !InList(readable, p, end);
+}
+
+bool IsSegment(const uint8_t* readable, const uint8_t* p, const uint8_t* end, Insn* in) {
+  if (!Decode(p, end - p, in) || in->segment != 0x65 || in->modrm_at == 0 || (in->map == 0 && in->opcode == 0x8D)) return false;
+  for (int n = 2; n <= 9 && p - readable >= n; n++) {  // mov register, 8 bytes: do they have it?
+    const uint8_t* s = p - n;
+    if ((s[0] & 0xFE) != 0x48 || (s[1] & 0xF8) != 0xB8 || end - s < 10) continue;
+    const int above = s[8] | s[9] << 8;
+    if (above == 0 || above >= 0xFFF0) return false;  // an address, or what JavaScript has in the place of one
   }
-  return true;
+  return WayTo(readable, p, end).good && !InList(readable, p, end);
 }

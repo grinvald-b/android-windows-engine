@@ -9,7 +9,7 @@
 enum { kPages = 40, kSize = kPages * 4096, kMost = 40000 };
 static unsigned char* code;
 static struct {
-  uint32_t at, syscall;  // or 0: it has none
+  uint32_t at, syscall, segment;  // or 0: it has none
   uint64_t wanted;
 } all[kMost];
 static int made;
@@ -24,20 +24,38 @@ static void Put(const void* bytes, int n) {
   memcpy(code + used, bytes, n);
   used += n;
 }
-// An address, as most numbers in such code are, with 0F 05 at some place.
+// An address, as most numbers in such code are, with 0F 05 at some place, or with 65 8B or 65 48
+// 8B, as an instruction that uses gs begins.
 static uint64_t Number(void) {
   uint64_t n = Random() & 0x7FFFFFFFFFF8ull;
-  const int at = Random() % 5 * 8;
+  const int at = Random() % 5 * 8, kind = Random() % 4;
+  if (kind == 0) return (n & ~(0xFFFFull << at)) | 0x8B65ull << at;
+  if (kind == 1 && at < 32) return (n & ~(0xFFFFFFull << at)) | 0x8B4865ull << at;
   return (n & ~(0xFFFFull << at)) | 0x050Full << at;
 }
 
 static uint32_t Part(void) {
   const uint32_t n = Random() & 0x3FFFFFFF;
   const int at = Random() % 3 * 8;
-  return (n & ~(0xFFFFu << at)) | 0x050Fu << at;
+  return (n & ~(0xFFFFu << at)) | (Random() % 3 ? 0x050Fu : 0x8B65u) << at;
 }
 
+static uint64_t of_gs[2] = {0x1122334455667788, 0x99};  // where gs points
+
 static void Make(int kind) {
+  if (kind >= 16) {
+    all[made].at = used;
+    all[made].syscall = 0;
+    all[made].wanted = of_gs[0];
+    if (kind == 16) {  // mov rax, gs:[0]; ret
+      all[made++].segment = used;
+      Put("\x65\x48\x8B\x04\x25\x00\x00\x00\x00\xC3", 10);
+    } else {  // xor edx, edx; mov rax, gs:[rdx]; ret
+      all[made++].segment = used + 2;
+      Put("\x31\xD2\x65\x48\x8B\x02\xC3", 7);
+    }
+    return;
+  }
   if (kind >= 13) {
     // mov eax, 4 bytes; ret.  Or lea rax, [rip + 4 bytes]; ret
     const uint32_t part = Part();
@@ -81,9 +99,10 @@ static void MakePool(void) {
 
 static void MakeAll(void) {
   made = 0, used = 0;
+  memset(all, 0, sizeof all);
   memset(code, 0, kSize);
   while (used < kSize - 64) {
-    if (Random() % 6) Make(Random() % 16);
+    if (Random() % 6) Make(Random() % 18);
     else MakePool();
   }
 }
