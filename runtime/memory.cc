@@ -915,7 +915,7 @@ int64_t Protect(uint64_t address, uint64_t size, int prot) {
       if (part.name.empty()) {
         const bool before = Usable(part.start - kAround, kAround, kProtRead), after = Usable(part.end, 16, kProtRead);
         const uint8_t* last = data + (part.end - part.start);
-        PatchCode(data, part.end - part.start, false, before ? data - kAround : data, after ? last + 16 : last);
+        PatchCode(data, part.end - part.start, {}, before ? data - kAround : data, after ? last + 16 : last);
       } else {
         PatchFile(data, part.end - part.start, part.name, part.offset);
       }

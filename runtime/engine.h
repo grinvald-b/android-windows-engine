@@ -221,11 +221,15 @@ bool HardwareFolder(const std::string& path, std::vector<std::string>* folders, 
 
 // ---------------------------------------------------------------- patch.cc
 // Rewrites the instructions of [code, code + size), which is still writable.
-// fs: also those that use fs, which work without it, though more slowly.
+struct CodeOf {
+  bool fs = false;      // also those that use fs, which work without it, though more slowly
+  bool gs = true;       // those that use gs
+  bool method = false;  // it is one method that Android's compiler made, with its numbers after the code
+};
 // readable: for code that the program made itself, of which nobody says where instructions
 // begin and what are numbers: from where on it can be read.
 // (Of code that the program made: from where to where it can be read around it.)
-void PatchCode(uint8_t* code, uint64_t size, bool fs = false, const uint8_t* readable = nullptr, const uint8_t* end = nullptr);
+void PatchCode(uint8_t* code, uint64_t size, CodeOf of = {}, const uint8_t* readable = nullptr, const uint8_t* end = nullptr);
 extern bool g_uses_gs;  // the program has given a thread a base for gs
 // The same for a part of a file that starts at `offset` there.  A small library
 // has its names and its code in one part; its section list tells them apart.

@@ -323,6 +323,7 @@ public final class ChecksActivity extends Activity {
         check(only, "front camera", () -> camera(true));
         check(only, "camera film", this::cameraFilm);
         check(only, "old camera", this::oldCamera);
+        check(only, "compiled numbers", this::compiledNumbers);
         check(only, "own language", this::ownLanguage);  // (the last one: it stays for the next run)
     }
 
@@ -2647,6 +2648,46 @@ public final class ChecksActivity extends Activity {
             session.close();
         }
         return (session == null ? "no sessions" : "a session") + ", every " + hints.getPreferredUpdateRateNanos() + " ns";
+    }
+
+    // Bytes that look like instructions with gs, which the engine replaces: mov rax, gs:[rax + number].
+    // The last one has only the first half of such an instruction, so the table of the switch would be the rest.
+    private static volatile long[] sBytes = {0x3F909008408B4865L, 0x3F909010408B4865L, 0x3F909018408B4865L, 0x3F909020408B4865L, 0x808B486500000000L};
+
+    /** Compiled code keeps its numbers and the tables of its switches next to it: they have to stay as they are. */
+    private String compiledNumbers() throws Exception {
+        long[] bytes = sBytes;
+        double[] numbers = new double[5];
+        for (int i = 0; i < 5; i++) numbers[i] = Double.longBitsToDouble(bytes[i]);
+        for (int turn = 0; turn < 3; turn++) {
+            for (int which = 0; which < 8; which++) {
+                double with = 3.5 + turn;
+                double expected = with * numbers[which & 3] + which * 100 + with * numbers[4] * 0x1p1010;
+                double is = numbersOfCode(which, with);
+                must(is == expected, "case " + which + ": " + Double.toHexString(is) + " instead of " + Double.toHexString(expected));
+            }
+        }
+        boolean compiled = false;
+        try (java.io.BufferedReader maps = new java.io.BufferedReader(new java.io.FileReader("/proc/self/maps"))) {
+            for (String line; (line = maps.readLine()) != null; ) compiled |= line.contains("base.odex") && line.contains("r-x");
+        }
+        return compiled ? "compiled" : "not compiled yet";
+    }
+
+    private static double numbersOfCode(int which, double with) {
+        double sum;
+        switch (which) {
+            case 0: sum = with * 0x1.09008408B4865p-6; break;
+            case 1: sum = with * 0x1.09010408B4865p-6 + 100; break;
+            case 2: sum = with * 0x1.09018408B4865p-6 + 200; break;
+            case 3: sum = with * 0x1.09020408B4865p-6 + 300; break;
+            case 4: sum = with * 0x1.09008408B4865p-6 + 400; break;
+            case 5: sum = with * 0x1.09010408B4865p-6 + 500; break;
+            case 6: sum = with * 0x1.09018408B4865p-6 + 600; break;
+            case 7: sum = with * 0x1.09020408B4865p-6 + 700; break;
+            default: return which;
+        }
+        return sum + with * -0x1.B4865p-1015 * 0x1p1010;
     }
 
     /** What pages draw themselves: in two dimensions, small and as large as a map, and with WebGL. */

@@ -346,8 +346,9 @@ void Jump(uint8_t* at, uint8_t opcode, const uint8_t* target) {
 
 }  // namespace
 
-void PatchCode(uint8_t* code, uint64_t size, bool fs, const uint8_t* readable, const uint8_t* end) {
+void PatchCode(uint8_t* code, uint64_t size, CodeOf of, const uint8_t* readable, const uint8_t* end) {
   uint8_t* last = code + size;
+  const bool fs = of.fs;
   Lock lock(&g_lock);
   unsigned syscalls = 0, segments = 0, probes = 0, failed = 0;
   uint64_t previous_mov = 0, before_mov = 0;
@@ -376,11 +377,20 @@ void PatchCode(uint8_t* code, uint64_t size, bool fs, const uint8_t* readable, c
   if (readable) ForEachSyscall(readable, code, last, end, syscall);
   // (The reader is past an instruction before that is changed.)
   CodeReader reader(code, size, reinterpret_cast<uint64_t>(code));
-  while (reader.Next()) {
+  while (reader.at < size && reader.Next()) {
+    if (reader.at >= size) break;
     if (!reader.ok) continue;
     const Insn& in = reader.insn;
     uint8_t* p = code + reader.at;
     const uint64_t address = reinterpret_cast<uint64_t>(p), after = address + in.length;
+    if (of.method && in.modrm_at != 0 && (p[in.modrm_at] & 0xC7) == 0x05) {
+      // Its numbers and the tables of its switches come after its code, which finds them by their distance.
+      int32_t distance;
+      memcpy(&distance, p + in.disp_at, 4);
+      const uint64_t to = reader.at + in.length + static_cast<int64_t>(distance);
+      if (distance >= 0 && to < size) size = to;
+    }
+    if (in.segment == 0x65 && !of.gs) continue;
     if (readable && in.segment == 0x65 && !(g_uses_gs && WayTo(readable, p, end).good)) continue;
     if (in.map == 1 && !in.vex && in.opcode == 0x05 && in.length == 2) {
       if (!readable) syscall(p, previous_mov == address ? code + before_mov : nullptr);
@@ -477,7 +487,7 @@ void PatchCode(uint8_t* code, uint64_t size, bool fs, const uint8_t* readable, c
 // (an APK can have several).  Places are counted from the start of the file.
 struct Elf {
   std::vector<std::pair<uint64_t, uint64_t>> code;
-  bool go = false;
+  bool go = false, methods = false;  // methods: each of them is one method of Android's compiler
 };
 static std::map<std::string, std::map<uint64_t, Elf>> g_elfs;
 
@@ -509,6 +519,7 @@ static void Methods(File* file, uint64_t offset, const std::vector<uint64_t>& se
   all.erase(std::unique(all.begin(), all.end()), all.end());
   if (g_verbose) Log("%s: %zu methods", file->path.c_str(), all.size());
   elf->code = std::move(all);
+  elf->methods = true;
 }
 
 // Whether there is code of Go in it: its linker names the table of all functions so.
@@ -550,7 +561,7 @@ void NoteElf(File* file, uint64_t offset) {
 
 void PatchFile(uint8_t* data, uint64_t size, const std::string& name, uint64_t offset) {
   std::vector<std::pair<uint64_t, uint64_t>> code;
-  bool go = false;
+  bool go = false, methods = false;
   {
     Lock lock(&g_elfs_lock);
     auto it = g_elfs.find(name);
@@ -559,6 +570,7 @@ void PatchFile(uint8_t* data, uint64_t size, const std::string& name, uint64_t o
       if (elf != it->second.begin()) {
         code = std::prev(elf)->second.code;
         go = std::prev(elf)->second.go;
+        methods = std::prev(elf)->second.methods;
       }
     }
   }
@@ -566,10 +578,14 @@ void PatchFile(uint8_t* data, uint64_t size, const std::string& name, uint64_t o
   // Code of Go must not fault at all: see Site.
   const bool fs = go || ((name.rfind("/system/", 0) == 0 || name.rfind("/apex/", 0) == 0) &&
                          name.find("/libcrypto.so") == std::string::npos);
-  if (code.empty()) return PatchCode(data, size, fs);  // no list
+  // Only ART and the code of its compiler use gs, where each thread has its own data.  In other files
+  // such an instruction is a table of numbers between the code, as old libraries for encryption have.
+  const bool gs = Compiled(name) || name.rfind("/apex/com.android.art/", 0) == 0;
+  const CodeOf of{fs, gs, methods};
+  if (code.empty()) return PatchCode(data, size, of);  // no list
   for (const auto& [start, end] : code) {
     const uint64_t from = std::max(start, offset), to = std::min(end, offset + size);
-    if (from < to) PatchCode(data + (from - offset), to - from, fs);
+    if (from < to) PatchCode(data + (from - offset), to - from, of);
   }
 }
 
