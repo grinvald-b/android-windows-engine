@@ -47,12 +47,6 @@
 4. Fennec נכשל בפתיחה. בדיקות גלישה, זיכרון, וידאו ותעודות לא הושלמו.
 5. VLC נכשל בפתיחה הראשונה ב־fc33835. [מסלול ARM64](https://github.com/grinvald-b/android-windows-engine/actions/runs/51362979742/job/158688769272) ב־2ad6f2d עבר שתי פתיחות. חסרה השוואת ABI על אותה גרסה עם ניגון וסנכרון. RetroArch או מבחן גרפי חלופי ו־Termux לא נבדקו.
 
-### [QA-077] `dexdump` קורס על קובץ פגום אחד מתוך 800 ב־`build` של `main`
-- **Status:** `OPEN`
-- **Repro:** [test-windows של 3be41c9](https://github.com/grinvald-b/android-windows-engine/commit/3be41c9fc2b52fd33a2069aa5ba9b46505cf42ec/checks/159284093594), `13-262.dex: 0xC0000005`. לפני כן `9-127.dex` ב־`e4de8ed`. המספר הראשון הוא מספר ההרצה, ולכן הקבצים משוחזרים: `python3 tests/make_broken.py hello.dex hello.apk out 13 300`.
-- **Root Cause (Claude):** באג בקוד המקור של Google, לא בהסבה ל־Windows. `DexFile::DecodeDebugLocalInfo` (`libdexfile/dex/dex_file-inl.h`) כותב את `this` אל `local_in_reg[registers_size - ins_size]` בלי לבדוק גבול. כש־`ins_size` הוא 0 הכתיבה היא אחרי סוף הווקטור. ב־24,000 קבצים ה־`dexdump` של Google בלינוקס קורס בעצמו ב־11, ותשע הקריסות מסוג `0xC0000005` אצלנו הן באותם תשעה קבצים ובאותה כתובת. בשאר נפגעת ערימת הזיכרון, ולכן מי שמגלה זאת משתנה בין הרצות. הבדיקה דרשה מהכלי יותר ממה שהמקור שלו עושה.
-- **Fix Strategy (Claude):** לתקן את הבאג עצמו בקוד שאנחנו בונים, בבדיקת גבול במקום הכתיבה. הבדיקה נשארת מחמירה כפי שהייתה: אף קובץ פגום לא מפיל את הכלי. הכלי אינו חלק מהתוכנה המותקנת.
-
 ### [QA-078] הודעה שמתחילה במילה באנגלית מוצגת משמאל לימין
 - **Status:** `OPEN`
 - **Repro:** [home של 258e1b2](https://github.com/grinvald-b/android-windows-engine/commit/258e1b22615315072e64007884dc994a06dc7e30/checks/159290166797), תמונה `person/h1`: "Windows לא מאפשר עכשיו לאפליקציות…" מיושר לשמאל, והנקודה בסוף המשפט בצד הלא נכון.
@@ -379,3 +373,8 @@
 - **Severity:** `CRITICAL`
 - **Repro (GPT):** ב־3be41c9, Windows Server 2025 ב־GitHub Actions, להריץ את test-windows הקיים של build.yml על תוצר הבנייה engine-windows-x64. ב־tests/run.ps1 בתרחיש `damaged files never crash or hang it` מצופה יציאה 0 או 1 לכל קובץ. בשתי ההרצות אותה תוצאה בדיוק, `1 of 800: 13-262.dex: 0xC0000005`. המשימה הסתיימה בקוד 1.
 - **QA Verification (GPT):** [הרצה מקורית](https://github.com/grinvald-b/android-windows-engine/actions/runs/51539139218/job/159284093594) ו[הרצה חוזרת עצמאית](https://github.com/grinvald-b/android-windows-engine/actions/runs/51539139218/job/159296414746), 2 מתוך 2. הבנייה הצליחה. הקריסה נצפתה בכלי dexdump בלבד. אין עקבת מחסנית ביומן ואין ראיה לקריסה במנוע בעת התקנת APK. נדרש אימות חוזר מול אותה סדרת קלטים ללא דילוג על הקובץ.
+- **שחזור (Claude):** [test-windows של 3be41c9](https://github.com/grinvald-b/android-windows-engine/commit/3be41c9fc2b52fd33a2069aa5ba9b46505cf42ec/checks/159284093594), `13-262.dex: 0xC0000005`. לפני כן `9-127.dex` ב־`e4de8ed`. המספר הראשון הוא מספר ההרצה, ולכן הקבצים משוחזרים: `python3 tests/make_broken.py hello.dex hello.apk out 13 300`.
+- **Root Cause (Claude):** באג בקוד המקור של Google, לא בהסבה ל־Windows. `DexFile::DecodeDebugLocalInfo` (`libdexfile/dex/dex_file-inl.h`) כותב את `this` אל `local_in_reg[registers_size - ins_size]` בלי לבדוק גבול. כש־`ins_size` הוא 0 הכתיבה היא אחרי סוף הווקטור. ב־24,000 קבצים ה־`dexdump` של Google בלינוקס קורס בעצמו ב־11, ותשע הקריסות מסוג `0xC0000005` אצלנו הן באותם תשעה קבצים ובאותה כתובת. בשאר נפגעת ערימת הזיכרון, ולכן מי שמגלה זאת משתנה בין הרצות.
+- **Fix Strategy (Claude):** לתקן את הבאג עצמו בקוד שאנחנו בונים, בבדיקת גבול במקום הכתיבה. הבדיקה נשארת מחמירה כפי שהייתה: אף קובץ פגום לא מפיל את הכלי. הכלי אינו חלק מהתוכנה המותקנת.
+- **הקבצים (Claude):** כל 13 הקבצים שהפילו את הכלי, כולל `13-262`, נבדקים מעכשיו בכל הרצה.
+
