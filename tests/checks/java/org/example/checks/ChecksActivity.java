@@ -317,6 +317,7 @@ public final class ChecksActivity extends Activity {
         check(only, "who is there", this::whoIsThere);
         check(only, "performance hints", this::performanceHints);
         check(only, "where it is", this::whereItIs);
+        check(only, "what a phone says", this::whatAPhoneSays);
         check(only, "android itself", this::androidItself);
         check(only, "camera", () -> camera(false));
         check(only, "front camera", () -> camera(true));
@@ -2394,6 +2395,43 @@ public final class ChecksActivity extends Activity {
     }
 
     /** Nobody has registered a finger, so no app may think that somebody showed one, nor wait for it. */
+    /** Answers that apps build on, and that no phone leaves empty. */
+    private String whatAPhoneSays() throws Exception {
+        android.app.ActivityManager manager = getSystemService(android.app.ActivityManager.class);
+        int memory = manager.getMemoryClass(), large = manager.getLargeMemoryClass();
+        must(memory >= 128 && large >= memory && large * 1048576L <= Runtime.getRuntime().maxMemory() + (1 << 20), "memory " + memory + ", " + large
+                + " of " + Runtime.getRuntime().maxMemory());
+        // Sound
+        AudioManager audio = getSystemService(AudioManager.class);
+        String devices = "";
+        android.media.AudioDeviceInfo speaker = null, microphone = null;
+        for (android.media.AudioDeviceInfo one : audio.getDevices(AudioManager.GET_DEVICES_ALL)) {
+            devices += one.getType() + (one.isSink() ? " out" : " in") + " " + java.util.Arrays.toString(one.getSampleRates()) + "; ";
+            if (one.getType() == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER && one.isSink()) speaker = one;
+            if (one.getType() == android.media.AudioDeviceInfo.TYPE_BUILTIN_MIC && one.isSource()) microphone = one;
+        }
+        must(speaker != null && microphone != null, "devices for sound: " + devices);
+        must(speaker.getChannelCounts().length > 0 && speaker.getEncodings().length > 0, "the speaker takes nothing");
+        must(!audio.getMicrophones().isEmpty(), "no microphones");
+        java.util.List<android.media.AudioDeviceInfo> talk = audio.getAvailableCommunicationDevices();
+        must(talk.size() == 1 && talk.get(0).getId() == speaker.getId(), "to talk by: " + talk.size());
+        must(audio.setCommunicationDevice(speaker) && audio.getCommunicationDevice() != null
+                && audio.getCommunicationDevice().getId() == speaker.getId(), "the speaker is not taken for a talk");
+        audio.clearCommunicationDevice();
+        // The task of this screen
+        java.util.List<android.app.ActivityManager.AppTask> tasks = manager.getAppTasks();
+        must(tasks.size() == 1, tasks.size() + " tasks");
+        android.app.ActivityManager.RecentTaskInfo task = tasks.get(0).getTaskInfo();
+        must(getComponentName().equals(task.topActivity) && getComponentName().equals(task.baseActivity) && task.numActivities == 1
+                && task.taskId == getTaskId() && task.isRunning, "the task is " + task);
+        // What would wait for a service that is not there
+        long start = SystemClock.elapsedRealtime();
+        ConnectivityManager net = getSystemService(ConnectivityManager.class);
+        Object wifi = ConnectivityManager.class.getMethod("getTetherableWifiRegexs").invoke(net);
+        must(wifi != null && SystemClock.elapsedRealtime() - start < 2000, "the network it could give: " + (SystemClock.elapsedRealtime() - start) + " ms");
+        return memory + " MB, " + large + " MB, " + devices;
+    }
+
     /** The tests say that this computer is at the Western Wall (tests/place.ps1). */
     private String whereItIs() throws Exception {
         android.location.LocationManager manager = getSystemService(android.location.LocationManager.class);

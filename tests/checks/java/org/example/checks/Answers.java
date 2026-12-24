@@ -30,7 +30,13 @@ final class Answers {
             if (field.getName().endsWith("_SERVICE") && field.getType() == String.class) names.put((String) field.get(null), field.getName());
         }
         for (String name : names.keySet()) {
-            Object service = context.getSystemService(name);
+            Object service;
+            try {
+                service = context.getSystemService(name);
+            } catch (RuntimeException e) {
+                all.say(name, "throws " + e.getClass().getName());
+                continue;
+            }
             if (service == null) all.say(name, "there is none"); else all.ask(name, service, service.getClass());
         }
         all.ask("packages", context.getPackageManager(), android.content.pm.PackageManager.class);
