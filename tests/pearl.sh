@@ -14,17 +14,20 @@ timeout 600 adb wait-for-device
 for _ in $(seq 120); do [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && break; sleep 5; done
 [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || { tail -20 emulator.log; echo "it did not start"; exit 1; }
 adb shell 'getprop ro.build.fingerprint; wm size; wm density; dumpsys webviewupdate | grep -m1 "Current WebView"'
-echo com.pearlnode > mine.txt; PYTHONUTF8=1 FETCH_ABI=x86_64 python3 tests/fetch_apps.py mine.txt apps
-adb install -g apps/com.pearlnode.apk
+echo com.xrcbapp > mine.txt; PYTHONUTF8=1 FETCH_ABI=x86_64 python3 tests/fetch_apps.py mine.txt apps
+adb install -g apps/com.xrcbapp.apk
 adb logcat -G 16M; set +e
-for round in $(seq 24); do
-  adb shell pm clear com.pearlnode > /dev/null
-  adb shell cmd package compile -m speed -f com.pearlnode | tail -1
-  adb shell monkey -p com.pearlnode -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1 || true; sleep 5
-  adb shell monkey -p com.pearlnode --throttle 150 --pct-touch 85 --pct-appswitch 0 --pct-syskeys 0 --pct-nav 5 --pct-majornav 10 -s "$round" 100 2>&1 | grep -i "crash\|aborted" | head -3 || true
-  adb shell am force-stop com.pearlnode; adb logcat -c
-  adb shell monkey -p com.pearlnode -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1 || true; sleep 14
-  echo "round $round: process $(adb shell pidof com.pearlnode || true)"
-  adb logcat -d | grep "StackMap not found\|FATAL EXCEPTION\|Fatal signal\|Abort message" | cut -c1-260 | head -6 || true
+# The app loads its stream from more than one place at once.  A slow phone gives those calls time to meet.
+for load in 0 6 12; do
+  for one in $(seq "$load"); do adb shell 'while true; do :; done' > /dev/null 2>&1 & done
+  sleep 2
+  for round in $(seq 10); do
+    [ $((round % 2)) = 1 ] && adb shell pm clear com.xrcbapp > /dev/null
+    adb logcat -c
+    adb shell am start -n "$(adb shell cmd package resolve-activity --brief com.xrcbapp | tail -1 | tr -d '\r')" > /dev/null 2>&1; sleep 15
+    echo "load $load, round $round: process $(adb shell pidof com.xrcbapp || true)"
+    adb logcat -d | grep -A7 "FATAL EXCEPTION" | cut -c1-220 | head -9
+    adb shell am force-stop com.xrcbapp
+  done
 done
-adb shell dumpsys package com.pearlnode | grep -A6 "Dexopt state" || adb shell dumpsys package dexopt | grep -A4 pearlnode || true
+exit 0
