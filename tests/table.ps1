@@ -64,7 +64,7 @@ $results = $names | ForEach-Object -ThrottleLimit $Together -Parallel {
     for ($i = 0; $i -lt 3; $i++) {
       $run = & $open $words $most
       if ($run.Code -ne 0 -or $run.Log -match "(?m)^engine: \d+ package " -or $run.Log -notmatch '(?m)^engine: \d+ native framework') { return $run }
-      Get-CimInstance Win32_Process -Filter "Name='android-run.exe'" | Where-Object { $_.CommandLine -match "engine\.Main .*--window .*\b$([regex]::Escape($app))\x22?\s*$" } |
+      Get-CimInstance Win32_Process -Filter "Name='android-run.exe'" | Where-Object { $_.CommandLine -match "engine\.Main\b.*--window\b.*\b$([regex]::Escape($app))\x22?\s*$" } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction Ignore }
       Start-Sleep 1
     }
