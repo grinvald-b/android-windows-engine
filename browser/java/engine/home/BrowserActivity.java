@@ -764,6 +764,7 @@ public final class BrowserActivity extends Activity {
             }
         };
         if (getPackageManager().resolveActivity(intent, 0) == null) {  // nothing to ask about
+            android.util.Log.w("browser", "a page calls an app that is not here: " + intent.getScheme());
             if (instead != null && instead.startsWith("http")) from.loadUrl(instead);
             else if (touched) say(getText(R.string.no_app_for));
             return;

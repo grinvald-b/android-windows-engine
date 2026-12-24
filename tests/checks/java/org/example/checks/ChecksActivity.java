@@ -125,6 +125,17 @@ public final class ChecksActivity extends Activity {
             mList.postDelayed(() -> { throw new IllegalStateException("as asked"); }, 1500);
             return;
         }
+        if (only != null && only.startsWith("a bank")) {  // (tests/phone.ps1 is the person, for whom the screen has to go on)
+            new Thread(() -> {
+                try {
+                    say("PASS " + only + ": " + Bank.check(this, only), Color.BLACK);
+                } catch (Throwable e) {
+                    e.printStackTrace();
+                    say("FAIL " + only + ": " + e, Color.RED);
+                }
+            }).start();
+            return;
+        }
         if ("ask".equals(only)) {  // (tests/google.txt: another hand touches the answer)
             mAsked = SystemClock.uptimeMillis();
             requestPermissions(new String[] {"android.permission.READ_CALENDAR", "android.permission.POST_NOTIFICATIONS"}, 7);
@@ -323,10 +334,6 @@ public final class ChecksActivity extends Activity {
         check(only, "who it is", () -> Person.check(this));
         check(only, "for the eye only", this::forTheEye);
         if (only != null) check(only, "a secret screen", this::secretScreen);  // (tests/phone.ps1 takes pictures of it)
-        if (only != null) check(only, "a bank", () -> Bank.enter(this));  // (these four need the person of tests/phone.ps1)
-        if (only != null) check(only, "a bank again", () -> Bank.again(this));
-        if (only != null) check(only, "a bank refused", () -> Bank.refused(this));
-        if (only != null) check(only, "a bank without anybody", () -> Bank.nobody(this));
         check(only, "documents", () -> Paper.documents(this));
         if (only != null) check(only, "printing", () -> Paper.print(this));  // (needs the printer of tests/print.ps1)
         if (only != null) check(only, "what was printed", () -> Paper.show(this));

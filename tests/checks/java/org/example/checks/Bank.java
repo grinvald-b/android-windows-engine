@@ -47,6 +47,16 @@ final class Bank {
         return sBack.poll(seconds, TimeUnit.SECONDS);
     }
 
+    static String check(Activity a, String what) throws Exception {
+        switch (what) {
+            case "a bank": return enter(a);
+            case "a bank again": return again(a);
+            case "a bank refused": return refused(a);
+            case "a bank without anybody": return nobody(a);
+            default: throw new IllegalArgumentException(what);
+        }
+    }
+
     static String enter(Activity a) throws Exception {
         String state = UUID.randomUUID().toString();
         Uri back = site(a, state, 60);
