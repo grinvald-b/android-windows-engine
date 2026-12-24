@@ -363,3 +363,16 @@
 - **Fix Strategy (Claude):** אותה בדיקה לשני הסוגים (`IsSegment` ב־`runtime/made.cc`): כל מקום נבדק לעצמו, ולא אם הוא בתוך `mov` של 8 בתים, במאגר כתובות או באמצע הוראה. גם הוראת `gs` שנחתכת בסוף דף מטופלת. `tests/made_code.h` מייצר עכשיו כתובות עם `65 8b` ו־`65 48 8b` והוראות `gs` אמיתיות, ו־`made.c` קובע בסיס ל־`gs`; זה היה חסר, ולכן הבדיקה הקודמת לא מצאה את התקלה.
 - **QA Verification (GPT):** ב־[more6 של 5044bae](https://github.com/grinvald-b/android-windows-engine/actions/runs/51589758351/job/159454209045) Fennec יצאה עם 139 בפתיחה הראשונה. ב־[runtime של 96af4d9](https://github.com/grinvald-b/android-windows-engine/actions/runs/51594701775/job/159468403622) לאחר השינוי ב־made.cc ובהרחבת מבחן made, שלב android נכשל עם `made code: 3625062 functions with 670581 system calls and uses of gs (335518): 49020 missed, 19 wrong`. משימת Windows התלויה בו דולגה. אלה תוצאות בדיקת הפענוח, לא מספר קריסות בדפדפן. יש לאמת מחדש את מבחן הפענוח ואת שתי הפתיחות בנפרד.
 
+### [QA-081] קישורים נפתחים בדפדפן אחר בלי שהמשתמש בחר בו
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Repro (Claude):** ב־[home של 96af4d9](https://github.com/grinvald-b/android-windows-engine/commit/96af4d956d355cd6d0ab6a9825dea3fa9363f666/checks/159470800244): DuckDuckGo מותקן, ו"בנק לדוגמה" פותח `http://localhost:8135/gov`. נפתח DuckDuckGo ולא הדפדפן של הטלפון.
+- **Root Cause (Claude):** `Packages.find` מסדר את ההתאמות רק בתוך כל אפליקציה. בין אפליקציות נשאר סדר האלף־בית של השמות, והראשונה זוכה. לכן גם אפליקציה של אתר מסוים יכולה להפסיד לדפדפן כללי.
+- **Fix Strategy (Claude):** סדר אחד לכל האפליקציות, כמו ב־Android: קודם מי שמציין יותר מהכתובת, ובין דפדפנים שווים מי שהמשתמש בחר, וכל עוד לא בחר, הדפדפן המובנה. הבחירה נוספה להגדרות.
+
+### [QA-082] דף שממתין לאישור בטלפון לא מצליח לחזור לאפליקציה
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Repro (Claude):** השורה `engine.browser:waits` ב־`tests/home.txt`, באותה הרצה: השרת מחזיר 302 אל `org.example.checks.bank://back`, והדפדפן לא שואל אם לפתוח את האפליקציה.
+- **Root Cause (Claude):** עוד לא ידוע. הדפדפן ויתר בשקט, בלי שורה ביומן; נוספה שורה כזו, והסיבה תיכתב כאן לפני תיקון.
+
