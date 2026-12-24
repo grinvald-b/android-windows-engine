@@ -104,8 +104,9 @@ $boot = (Get-Content "$folder/root/system/etc/boot_class_path.txt" -Raw).Trim() 
 Copy-Item $Arm "$folder/root/data/arm.apk"
 $said = & "$folder/android-run.exe" "$folder/root" /apex/com.android.art/bin/dalvikvm64 "-Xbootclasspath:$boot" "-Xbootclasspath-locations:$boot" '-Xusejit:false' `
   '-XX:NativeBridge=libengine_bridge.so' '-Xforce-nb-testing' '-Ximage:/data/boot/boot.art' '-Xmx512m' engine.Main --software /data/arm.apk wait=12000 quit 2>&1 | Out-String
-Check 'an app for ARM64 runs' ($said -match '(?m)^ARM64 (\d+) passed, 0 failed') "$($Matches[0])"
-if ($said -notmatch '(?m)^ARM64 \d+ passed, 0 failed') { $said }
+$right = [regex]::Match($said, '(?m)^ARM64 \d+ passed, 0 failed')
+Check 'an app for ARM64 runs' $right.Success $right.Value
+if (-not $right.Success) { $said }
 Remove-Item "$folder/root/data/arm.apk"
 
 # Again over it: what apps keep stays.
