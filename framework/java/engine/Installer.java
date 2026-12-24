@@ -66,6 +66,8 @@ final class Installer {
             throw new Installed.Refused(e.error, e.getMessage());
         }
         String name = app.packageName;
+        // (The phone that an app is made for may have what this one has not.  It can still work without it.)
+        for (String missing : SharedCode.missing(app)) System.err.println("engine: " + name + " asks for a library that is not here: " + missing);
         Installed before = Installed.get(name);
         if (before != null) {
             if (before.system) throw new Installed.Refused(PackageManager.INSTALL_FAILED_DUPLICATE_PACKAGE,

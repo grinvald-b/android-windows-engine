@@ -324,6 +324,7 @@ public final class ChecksActivity extends Activity {
         check(only, "performance hints", this::performanceHints);
         check(only, "where it is", this::whereItIs);
         check(only, "what a phone says", this::whatAPhoneSays);
+        check(only, "shared libraries", this::sharedLibraries);
         check(only, "android itself", this::androidItself);
         check(only, "camera", () -> camera(false));
         check(only, "front camera", () -> camera(true));
@@ -2406,6 +2407,24 @@ public final class ChecksActivity extends Activity {
     }
 
     /** Answers that apps build on, and that no phone leaves empty. */
+    /** Asked for in the manifest: one with two others that it needs, and one that is nowhere. */
+    private String sharedLibraries() throws Exception {
+        java.util.List<String> there = java.util.Arrays.asList(getPackageManager().getSystemSharedLibraryNames());
+        must(there.contains("android.test.runner") && there.contains("org.apache.http.legacy") && !there.contains("org.example.nowhere"), "there are " + there);
+        // (Its own base class is in the second library, and the third is for both.)
+        Class<?> runner = Class.forName("android.test.InstrumentationTestRunner");
+        must(android.app.Instrumentation.class.isAssignableFrom(runner), "it is a " + runner.getSuperclass());
+        ClassLoader of = runner.getClassLoader();
+        must(of != Object.class.getClassLoader() && of != getClassLoader(), "it is in " + of);
+        Class.forName("android.test.mock.MockContext");
+        Class.forName("android.test.AndroidTestCase");
+        try {
+            throw new AssertionError("nobody asked for " + Class.forName("org.apache.http.client.methods.HttpGet"));
+        } catch (ClassNotFoundException right) {
+            return there.size() + " are there, and " + of;
+        }
+    }
+
     private String whatAPhoneSays() throws Exception {
         android.app.ActivityManager manager = getSystemService(android.app.ActivityManager.class);
         int memory = manager.getMemoryClass(), large = manager.getLargeMemoryClass();

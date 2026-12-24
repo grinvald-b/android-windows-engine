@@ -73,6 +73,7 @@ final class Installed {
             app.dataDir = app.credentialProtectedDataDir = app.deviceProtectedDataDir = "/data/system";
         }
         if (app.processName == null) app.processName = name;
+        if (!name.equals(PHONE)) SharedCode.give(pkg, app);
         // Apps from before this permission was: the phone itself asks for them (Notices).
         String notices = "android.permission.POST_NOTIFICATIONS";
         if (app.targetSdkVersion < 33 && !pkg.requestedPermissions.contains(notices)) pkg.requestedPermissions.add(notices);

@@ -337,6 +337,18 @@ final class Packages {
         return Speech.NAME.equals(name) ? Speech.found().serviceInfo : (ServiceInfo) part(SERVICE, name, flags);
     }
 
+    String[] getSystemSharedLibraryNames() {
+        return SharedCode.names().keySet().toArray(new String[0]);
+    }
+
+    java.util.Map getSystemSharedLibraryNamesAndPaths() {
+        return SharedCode.names();
+    }
+
+    ParceledListSlice getSharedLibraries(String app, long flags, int user) {
+        return new ParceledListSlice(SharedCode.infos());
+    }
+
     ProviderInfo getProviderInfo(ComponentName name, long flags, int user) {
         return (ProviderInfo) part(PROVIDER, name, flags);
     }

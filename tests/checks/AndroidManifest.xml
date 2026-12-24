@@ -20,6 +20,8 @@
     <package android:name="com.google.android.gms" />
   </queries>
   <application android:label="Checks" android:localeConfig="@xml/languages" android:theme="@android:style/Theme.Material.Light">
+    <uses-library android:name="android.test.runner" android:required="false" />
+    <uses-library android:name="org.example.nowhere" android:required="false" />
     <activity android:name=".CoverActivity" />
     <activity android:name=".AgainActivity" />
     <activity android:name=".ChecksActivity" android:exported="true" android:configChanges="locale|layoutDirection">
