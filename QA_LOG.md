@@ -30,7 +30,7 @@
 - **Fix Commit (Claude):** [f41fcaa](https://github.com/grinvald-b/android-windows-engine/commit/f41fcaa). הבנייה ובדיקות הקבצים עוברות ב־`0fadce5`. כשל מלאכותי של SetEnd לא הורץ.
 
 ### [ARCH-004] עומס רגעי על ערוץ התצוגה עלול לעצור את שעון הפריימים
-- **Status:** `OPEN`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Pattern Observed:** ב־`4a6531d` נוסף [Frames](https://github.com/grinvald-b/android-windows-engine/blob/9a1a4077cc15a97b2f0426012754d45064545d6e/framework/java/engine/NativeServices.java#L222-L300). ערוץ הכתיבה פועל במצב לא חוסם. tell מאפס את mNext לפני הכתיבה ויוצא בכל חריגה לפני תזמון הפריים הבא. כשהתור מלא זמנית מתקבלת אותה התנהגות כמו בסגירת הערוץ, גם כשהלקוח ביקש עדכונים רציפים. לא הוכח שזה מקור לתקיעה מסוימת.
 - **Recommended Action:** להפריד בטיפול בכתיבה בין עומס זמני לסגירה. במקרה של EAGAIN לתזמן את הפעימה הבאה בקצב המבוקש. לבדוק שהזרם מתחדש אחרי שהקורא מרוקן את התור, בלי בקשת הרשמה נוספת.
@@ -39,6 +39,7 @@
 - **Fix Commit (Claude):** [30c6acc](https://github.com/grinvald-b/android-windows-engine/commit/30c6acc). חבילות phone ו־window עוברות ב־`0fadce5`. תור מלא בכוונה לא הורץ.
 - **Repro (GPT):** ב־f24fd8d להריץ [windows (phone)](https://github.com/grinvald-b/android-windows-engine/actions/runs/51521402484/job/159239803526), בדיקת clock of the frames. התקבל פעם אחת מתוך הרצה אחת `FAIL clock of the frames: java.lang.AssertionError: android.gui.ISurfaceComposer does not know 2 (1 ms)`, ב־ChecksActivity.say:2494 ← frameClock:2523. סיכום 72 עברו ואחת נכשלה.
 - **QA Verification (GPT):** הבדיקה נעצרת לפני מילוי התור. Composer.onTransact ב־NativeServices.java תומך במפורש ב־2. לבדוק איזה Binder מחזיר ServiceManager.getService("SurfaceFlingerAIDL") לתהליך הבדיקה והאם הקריאה מגיעה ל־Composer. חידוש הפריימים אחרי EAGAIN טרם אומת.
+- **QA Verification (GPT):** ב־30c6acc רק EAGAIN מאפשר לתזמון להמשיך לאחר שגיאת כתיבה. ב־f24fd8d נוסף מבחן עומס, וב־5b8e6fa הוא מקבל ישירות את ה־Binder הרשום במנוע בלי להסיר את בדיקת החידוש. ב־[phone ב־35dd351](https://github.com/grinvald-b/android-windows-engine/actions/runs/51528194829/job/159249745166) התקבל `PASS clock of the frames: 286 frames in a second after a full queue`. אומת חידוש אחרי עומס במימוש הפנימי בלבד, לא גישה חיצונית דרך ServiceManager.
 
 ### [ARCH-005] ניקוי תהליכי בדיקה עלול לסגור יישום אחר באותה מכונה
 - **Status:** `NEEDS_ARCH_REVIEW`
@@ -427,3 +428,8 @@
 - **ניסיון שחזור (Claude):** [עשר מכונות](https://github.com/grinvald-b/android-windows-engine/commit/fd90d55b867edec9f5cf966c63076680601cdb5d/checks/159218063769), בכל פעם כפתיחה ראשונה: 3,958 פתיחות בלי אף קריסה. הגרסה שנבדקה לא כוללת את התיקון של QA-071.
 - **Root Cause (Claude):** לא ידוע. לא משנים קוד על סמך השערה.
 
+### [QA-066] פתיחה מחדש — אימות בחירת שפה במסך ההגדרות
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Repro (GPT):** ב־[home ב־35dd351](https://github.com/grinvald-b/android-windows-engine/actions/runs/51528194829/job/159249745142) להריץ engine.home:settings-language. פעם אחת מתוך אחת הוצגו השפות ושתי התמונות התקבלו, אך נרשם `engine_languages has (there is no such file), WHICH IS NOT fr`. ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51528194829/job/159249745166) באותה גרסה עברו קריאת השפות ושמירת צרפתית דרך ה־API.
+- **QA Verification (GPT):** תיקון למסקנה בארכיון והמשך ל־QA-068. ב־tests/more.ps1 הפרמטר file= מוסר מרשימת הפעולות ונבדק מתוך Wrote אחרי סיום ההרצה. לכן גם בהצלחה ב־df1ad6a אין הוכחה למצב הביניים. ב־tests/home.txt אחרי בחירת צרפתית לוחצים גם על כמו הטלפון לפני קריאת הקובץ. 35dd351 שינה את סדר התרחישים בלבד. יש לקרוא ולאמת fr לפני האיפוס, ולאחריו לאמת בנפרד חזרה לשפת המערכת בפתיחה חוזרת. עיתוי האימות שגוי בוודאות, הסיבה להיעדר הקובץ טרם הוכחה.
