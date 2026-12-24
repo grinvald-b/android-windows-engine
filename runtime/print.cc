@@ -10,6 +10,7 @@
 #include "engine.h"
 
 #include <commdlg.h>
+#include <objbase.h>
 #include <winspool.h>
 
 #include <algorithm>
