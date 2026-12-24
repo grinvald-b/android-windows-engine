@@ -151,6 +151,8 @@ public final class Main {
         Services.add("android.system.keystore2.IKeystoreService", new Keys(own));
         Services.add("android.app.IUriGrantsManager", new Documents.Grants(app.app.packageName));
         Services.add("android.os.IThermalService", new Device.Thermal());
+        Services.add("android.view.accessibility.IAccessibilityManager", new Device.Marks());
+        Services.add("android.net.ITetheringConnector", new Connection.Tether());
         Services.add("android.hardware.biometrics.IAuthService", new Device.Who());
         Services.add("android.os.IHintManager", new Device.Hints());
         NativeServices.put("performance_hint", Services.of(android.os.IHintManager.class).asBinder());

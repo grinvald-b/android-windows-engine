@@ -741,6 +741,44 @@ final class Activities {
         return root && (mRecords.isEmpty() || mRecords.get(0).token != token) ? -1 : 1;
     }
 
+    /** The app has one task, and that is its window. */
+    List<IBinder> getAppTasks(String name) {
+        List<IBinder> result = new ArrayList<>();
+        if (!mRecords.isEmpty()) result.add(Services.make(android.app.IAppTask.class, new Task()).asBinder());
+        return result;
+    }
+
+    android.graphics.Point getAppTaskThumbnailSize() {
+        return new android.graphics.Point(192, 192);
+    }
+
+    private final class Task {
+        ActivityManager.RecentTaskInfo getTaskInfo() {
+            ActivityManager.RecentTaskInfo info = new ActivityManager.RecentTaskInfo();
+            info.id = info.taskId = info.persistentId = 1;
+            info.isRunning = info.isVisible = top() != null && !top().stopped;
+            info.numActivities = mRecords.size();
+            if (mRecords.isEmpty()) return info;
+            Record first = mRecords.get(0), last = top() != null ? top() : mRecords.get(mRecords.size() - 1);
+            info.baseIntent = new Intent(first.intent);
+            info.baseActivity = new ComponentName(first.info.packageName, first.info.name);
+            info.topActivity = new ComponentName(last.info.packageName, last.info.name);
+            info.topActivityInfo = last.info;
+            return info;
+        }
+
+        void finishAndRemoveTask() {
+            Main.post(() -> {
+                Record top = top();
+                if (top != null) finishActivity(top.token, Activity.RESULT_CANCELED, null, Activity.FINISH_TASK_WITH_ACTIVITY);
+            });
+        }
+
+        int startActivity(IBinder thread, String name, String tag, Intent intent, String type, Bundle options) {
+            return start(top(), intent, type, null, null, -1);
+        }
+    }
+
     boolean isTopOfTask(IBinder token) {
         return top() != null && top().token == token;
     }

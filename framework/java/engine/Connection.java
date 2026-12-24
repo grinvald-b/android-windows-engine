@@ -35,6 +35,58 @@ final class Connection {
     private static final int AVAILABLE = 2, LOST = 4, UNAVAILABLE = 5;
     private static final long PAUSE = 3000;
 
+    /**
+     * ITetheringConnector: this phone does not give its network to other devices.  It must say so, as the questions
+     * about it wait for the first word of this service.
+     */
+    static final class Tether {
+        void registerTetheringEventCallback(android.net.ITetheringEventCallback callback, String app) throws android.os.RemoteException {
+            android.net.TetheringCallbackStartedParcel first = new android.net.TetheringCallbackStartedParcel();
+            first.config = new android.net.TetheringConfigurationParcel();
+            first.config.tetherableUsbRegexs = first.config.tetherableWifiRegexs = first.config.tetherableBluetoothRegexs
+                    = first.config.legacyDhcpRanges = first.config.provisioningApp = new String[0];
+            first.states = new android.net.TetherStatesParcel();
+            first.states.availableList = first.states.tetheredList = first.states.localOnlyList = first.states.erroredIfaceList
+                    = new android.net.TetheringInterface[0];
+            first.states.lastErrorList = new int[0];
+            first.tetheredClients = new ArrayList<>();
+            callback.onCallbackStarted(first);
+        }
+
+        private static void no(android.net.IIntResultListener listener) throws android.os.RemoteException {
+            listener.onResult(android.net.TetheringManager.TETHER_ERROR_UNSUPPORTED);
+        }
+
+        void isTetheringSupported(String app, String tag, android.net.IIntResultListener listener) throws android.os.RemoteException {
+            no(listener);
+        }
+
+        void startTethering(android.net.TetheringRequestParcel request, String app, String tag,
+                android.net.IIntResultListener listener) throws android.os.RemoteException {
+            no(listener);
+        }
+
+        void stopTethering(int type, String app, String tag, android.net.IIntResultListener listener) throws android.os.RemoteException {
+            no(listener);
+        }
+
+        void tether(String name, String app, String tag, android.net.IIntResultListener listener) throws android.os.RemoteException {
+            no(listener);
+        }
+
+        void untether(String name, String app, String tag, android.net.IIntResultListener listener) throws android.os.RemoteException {
+            no(listener);
+        }
+
+        void setUsbTethering(boolean on, String app, String tag, android.net.IIntResultListener listener) throws android.os.RemoteException {
+            no(listener);
+        }
+
+        void stopAllTethering(String app, String tag, android.net.IIntResultListener listener) throws android.os.RemoteException {
+            no(listener);
+        }
+    }
+
     private static Connection sThis;
     private final Network mNetwork = new Network(100);
     private final Map<NetworkRequest, Messenger> mListeners = new LinkedHashMap<>();

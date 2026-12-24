@@ -6,6 +6,17 @@ import android.os.IThermalStatusListener;
 
 /** Facts about the device itself. */
 final class Device {
+    /** IAccessibilityManager: how a reader of the screen marks things, as every phone answers. */
+    static final class Marks {
+        int getFocusColor() {
+            return 0xBF39B500;
+        }
+
+        int getFocusStrokeWidth() {
+            return Math.round(4 * android.content.res.Resources.getSystem().getDisplayMetrics().density);
+        }
+    }
+
     /** IThermalService: Windows looks after the heat. */
     static final class Thermal {
         boolean registerThermalStatusListener(IThermalStatusListener listener) {
