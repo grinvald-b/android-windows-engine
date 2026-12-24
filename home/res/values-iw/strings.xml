@@ -75,6 +75,11 @@
   <string name="bluetooth">Bluetooth ומכשירים ב־Windows</string>
   <string name="app_list">אפליקציות</string>
   <string name="app_count">%1$d מותקנות</string>
+  <string name="hello">זיהוי</string>
+  <string name="hello_name">Windows Hello</string>
+  <string name="hello_note">טביעת אצבע, פנים או קוד, לאפליקציות ששואלות אם זה באמת אתם, כמו בנקים</string>
+  <string name="hello_set">מוגדר</string>
+  <string name="hello_not_set">לא מוגדר</string>
   <string name="privacy">הרשאות</string>
   <string name="privacy_note">במה אפליקציות יכולות להשתמש, ומה Windows מאפשר</string>
   <string name="windows_allows">מה Windows מאפשר</string>

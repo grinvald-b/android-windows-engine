@@ -565,6 +565,12 @@ public final class SettingsActivity extends Activity {
                     v -> openWindows(this, windowsPage(group))));
         }
         note(getText(R.string.windows_allows_note));
+        boolean set = getSystemService(android.app.KeyguardManager.class).isDeviceSecure();
+        TextView hello = Ui.text(this, getText(set ? R.string.hello_set : R.string.hello_not_set), 14, getColor(set ? R.color.good : R.color.soft));
+        hello.setTypeface(Ui.MEDIUM);
+        mBody.addView(Ui.heading(this, getText(R.string.hello)));
+        line(card(), Ui.item(this, Ui.tile(this, R.drawable.lock, 0xFF2F74E8, 38), getText(R.string.hello_name), getText(R.string.hello_note), hello,
+                v -> openWindows(this, "signinoptions")));
         mBody.addView(Ui.heading(this, getText(R.string.app_list)));
         apps(card());
     }

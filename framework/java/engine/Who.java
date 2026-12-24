@@ -3,15 +3,18 @@
 package engine;
 
 import android.app.Activity;
+import android.app.admin.DevicePolicyManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.hardware.biometrics.BiometricManager;
 import android.hardware.biometrics.BiometricPrompt;
 import android.hardware.biometrics.IBiometricServiceReceiver;
 import android.hardware.biometrics.PromptInfo;
+import android.net.Uri;
 import android.os.IBinder;
 import android.os.RemoteException;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.system.ErrnoException;
 import android.system.OsConstants;
 
@@ -19,6 +22,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * IAuthService: whether the person is who they should be.  Windows Hello finds that out, in its own window
@@ -45,6 +49,10 @@ final class Who {
         long id;
         volatile boolean stopped;
     }
+
+    /** Where an app sends the person to teach the phone a finger, or to choose a code. */
+    private static final Set<String> SETS = Set.of(Settings.ACTION_BIOMETRIC_ENROLL, Settings.ACTION_FINGERPRINT_ENROLL,
+            DevicePolicyManager.ACTION_SET_NEW_PASSWORD);
 
     private static Question sOpen;
     private static long sIds;
@@ -216,6 +224,11 @@ final class Who {
 
     /** KeyguardManager.createConfirmDeviceCredentialIntent(): the older way to ask.  False: it is another intent. */
     static boolean open(Intent intent, Pick.Result result) {
+        if (SETS.contains(String.valueOf(intent.getAction()))) {
+            Shell.web(Uri.parse("ms-settings:signinoptions"));
+            result.give(Activity.RESULT_CANCELED, null);  // (as when the person only went back; the app looks again by itself)
+            return true;
+        }
         if (!"android.app.action.CONFIRM_DEVICE_CREDENTIAL".equals(intent.getAction())) return false;
         if (!locked()) {
             result.give(Activity.RESULT_CANCELED, null);

@@ -75,6 +75,11 @@
   <string name="bluetooth">Bluetooth and devices in Windows</string>
   <string name="app_list">Apps</string>
   <string name="app_count">%1$d installed</string>
+  <string name="hello">Is it you?</string>
+  <string name="hello_name">Windows Hello</string>
+  <string name="hello_note">A finger, the face or a PIN, for apps that ask who it is, such as banks</string>
+  <string name="hello_set">Set</string>
+  <string name="hello_not_set">Not set</string>
   <string name="privacy">Permissions</string>
   <string name="privacy_note">What apps may use, and what Windows allows</string>
   <string name="windows_allows">What Windows allows</string>
