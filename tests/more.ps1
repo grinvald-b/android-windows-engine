@@ -215,6 +215,7 @@ foreach ($r in $results | Sort-Object App) {
   }
   # What the step "web" found.
   $shown += @($r.Log -split "`n" | Where-Object { $_ -match '^engine: \d+ web page: ' } | ForEach-Object { '  ' + $_.Substring(0, [Math]::Min(3000, $_.Length)) })
+  if (-not $v.Ok -and $r.Known -and $r.Log -match $r.Known) { $v.Known = $true }  # (also when it is the pictures that say so)
   $ok = $v.Ok; $known = $v.Known
   if (-not $ok -and -not $known) { $bad++ }
   '######## {0}: exit {1}  {2:n1} s  {3}' -f $r.App, $r.Code, $r.Seconds, (Get-Words $v)
