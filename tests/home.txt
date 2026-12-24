@@ -19,7 +19,7 @@ engine.files:monkey explore=30 shot
 engine.home:monkey explore=35 shot
 engine.home:monkey-settings intent=intent:#Intent;component=engine.home/.SettingsActivity;end explore=35 shot
 engine.home:monkey-store intent=intent:#Intent;component=engine.home/.StoreActivity;end wait=5000 explore=35 shot
-engine.browser:router intent=intent://localhost:8135/router#Intent;action=android.intent.action.VIEW;scheme=http;component=engine.browser/engine.home.BrowserActivity;end wait=4000 shot type=admin key=61 type=1234 wait=500 shot press=כניסה wait=3000 web wait=1500 shot logged=the.router.is.open
+engine.browser:router intent=intent://localhost:8135/router#Intent;action=android.intent.action.VIEW;scheme=http;component=engine.browser/engine.home.BrowserActivity;end wait=4000 shot type=admin key=61 type=1234 wait=500 shot press=כניסה wait=3000 web wait=1500 shot logged=8135/router.*complete.*5.elements
 engine.browser:monkey explore=30 shot
 engine.home:official intent=intent:#Intent;component=engine.home/.StoreActivity;end wait=9000 press=מהאתר_הרשמי wait=2500 shot texts said=סיגנל press=סיגנל wait=4000 shot press=התקנה wait=60000 shot texts said=הסרה
 engine.home:settings-display intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=display;end shot swipe=200,600,200,200 wait=800 shot

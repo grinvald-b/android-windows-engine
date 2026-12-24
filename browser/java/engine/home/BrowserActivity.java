@@ -454,7 +454,8 @@ public final class BrowserActivity extends Activity {
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         s.setUserAgentString(agent(tab.desktop));
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
-        web.setBackgroundColor(getColor(R.color.bg));
+        // (Its background stays white: a page that says nothing of colors is written for that, with black letters,
+        // and one that knows the dark has its own.)
         web.setWebViewClient(new Client(tab));
         web.setWebChromeClient(new Chrome(tab));
         web.setDownloadListener((url, agent, disposition, type, length) -> download(web, url, agent, disposition, type));

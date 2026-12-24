@@ -277,8 +277,12 @@ jobs:
               ./tests/more.ps1 @run first.txt more pictures/google; $bad += $LASTEXITCODE
               ./tests/more.ps1 @run tests/google.txt more pictures/google -Lines 90 -Together 1; $bad += $LASTEXITCODE
               # The store that shows Google Play without an account: as far as its shelves.
-              python tests/fetch_apps.py tests/aurora.txt aurora
-              ./tests/more.ps1 @run tests/aurora.txt aurora pictures/google -Lines 150; $bad += $LASTEXITCODE
+              # (After its first screens it starts itself again, so the first line only installs it.)
+              Get-Content tests/aurora.txt -First 1 | Out-File one.txt -Encoding ascii; python tests/fetch_apps.py one.txt aurora
+              foreach ($line in Get-Content tests/aurora.txt) {
+                $line | Out-File one.txt
+                ./tests/more.ps1 @run one.txt aurora pictures/google -Lines 150; $bad += $LASTEXITCODE
+              }
             }
             'camera' {
               if (-not (Test-Path more)) { python tests/fetch_apps.py tests/camera_apps.txt more }
