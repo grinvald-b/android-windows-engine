@@ -111,6 +111,7 @@ final class Packages {
         List<FeatureInfo> result = new ArrayList<>();
         List<String> names = new ArrayList<>(sFeatures);
         names.addAll(Cameras.features());
+        names.addAll(Places.FEATURES);
         for (String name : names) {
             FeatureInfo feature = new FeatureInfo();
             feature.name = name;

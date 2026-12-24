@@ -16,6 +16,9 @@
 //   process <options>        one more process of this app, for its services; reading then gives its number
 //   battery                  reading then gives four numbers: percent (-1: there is none), whether it is plugged
 //                            in, whether it charges, and whether Windows saves power
+//   place                    reading then gives where this computer is (place.cc); EACCES: the person or Windows
+//                            does not allow it, EAGAIN: it is not known yet, ENODEV: Windows cannot say
+//   located                  whether Windows tells it to programs: "1" or "0"
 //   boxed                    whether this process is in a box (box.cc)
 //   allow <group> <language> <label>  in a box: the process outside asks the person whether the app may
 //                            use the camera and so on, and writes the answer down
@@ -478,6 +481,11 @@ class Shell : public File {
       result = 0;
     }
     if (request[0] == "address") result = OwnAddress(&answer_) ? 0 : -kENETUNREACH;
+    if (request[0] == "place" && request.size() == 1) result = Boxed() ? AskOutside(request, &answer_) : WherePlace(&answer_);
+    if (request[0] == "located" && request.size() == 1) {
+      result = Boxed() ? AskOutside(request, &answer_) : 0;
+      if (!Boxed()) answer_ = PlaceIsOn() ? "1" : "0";
+    }
     if (request[0] == "battery") {
       SYSTEM_POWER_STATUS s = {};
       if (!GetSystemPowerStatus(&s)) return -kEIO;
@@ -921,16 +929,25 @@ void ShellTellsBlocked(const std::string& what) {
     AskOutside({"blocked", what});
     return;
   }
-  const bool camera = what == "webcam";
-  if ((!camera && what != "microphone") || allowed(camera ? L"webcam" : L"microphone")) return;
-  static std::atomic<bool> told[2];
-  if (told[camera].exchange(true)) return;  // once is enough, and apps try again and again
+  struct Kind {
+    const char* name;
+    const wchar_t *key, *hebrew, *english, *page;
+  };
+  static constexpr Kind kKinds[] = {
+      {"webcam", L"webcam", L"המצלמה כבויה בהגדרות Windows", L"The camera is off in Windows' settings", L"ms-settings:privacy-webcam"},
+      {"microphone", L"microphone", L"המיקרופון כבוי בהגדרות Windows", L"The microphone is off in Windows' settings", L"ms-settings:privacy-microphone"},
+      {"location", L"location", L"המיקום כבוי בהגדרות Windows", L"Location is off in Windows' settings", L"ms-settings:privacy-location"},
+  };
+  const Kind* kind = std::find_if(std::begin(kKinds), std::end(kKinds), [&](const Kind& k) { return what == k.name; });
+  if (kind == std::end(kKinds) || allowed(kind->key)) return;
+  static std::atomic<bool> told[std::size(kKinds)];
+  if (told[kind - kKinds].exchange(true)) return;  // once is enough, and apps try again and again
   HANDLE thread = CreateThread(nullptr, 1 << 20, [](void* arg) -> DWORD {
-    const bool webcam = arg != nullptr, hebrew = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_HEBREW;
+    const Kind* k = static_cast<const Kind*>(arg);
+    const bool hebrew = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_HEBREW;
     CrashNote q;
     q.title = hebrew ? L"הרשאה" : L"Permission";
-    q.words = hebrew ? (webcam ? L"המצלמה כבויה בהגדרות Windows" : L"המיקרופון כבוי בהגדרות Windows")
-                     : (webcam ? L"The camera is off in Windows' settings" : L"The microphone is off in Windows' settings");
+    q.words = hebrew ? k->hebrew : k->english;
     q.words += hebrew ? L"\n\nכדי שאפליקציות יוכלו להשתמש בזה, צריך להפעיל שם את הגישה לאפליקציות של שולחן העבודה."
                       : L"\n\nApps can use it once desktop apps have access there.";
     q.yes = hebrew ? L"פתיחת ההגדרות" : L"Open settings";
@@ -941,9 +958,9 @@ void ShellTellsBlocked(const std::string& what) {
       q.owner = g_window;
     }
     Ask(&q);
-    if (q.answer == IDYES) ShellExecuteW(nullptr, nullptr, webcam ? L"ms-settings:privacy-webcam" : L"ms-settings:privacy-microphone", nullptr, nullptr, SW_SHOWNORMAL);
+    if (q.answer == IDYES) ShellExecuteW(nullptr, nullptr, k->page, nullptr, nullptr, SW_SHOWNORMAL);
     return 0;
-  }, camera ? &g_window : nullptr, 0, nullptr);
+  }, const_cast<Kind*>(kind), 0, nullptr);
   if (thread) CloseHandle(thread);
 }
 
@@ -983,6 +1000,11 @@ int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer)
     return 0;
   }
   if (what == "dark") return WindowsIsDark();
+  if (what == "place" && words.size() == 1) return WherePlace(answer);
+  if (what == "located" && words.size() == 1) {
+    *answer = PlaceIsOn() ? "1" : "0";
+    return 0;
+  }
   if (what == "pick" && words.size() == 4) {
     std::string paths;
     const int64_t result = PickFiles(words, &paths);

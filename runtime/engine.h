@@ -475,13 +475,16 @@ std::wstring TemporaryFolder();  // with a backslash at its end
 // shell.cc
 void ShellServes(const std::string& app);         // outside: whom this process helps
 bool ShellAsksWithoutBox(const std::string& app);  // whether the person opens it although Windows makes no box for it
-void ShellTellsBlocked(const std::string& what);   // "webcam" or "microphone": Windows' own switch keeps it from all programs
+void ShellTellsBlocked(const std::string& what);   // "webcam", "microphone" or "location": Windows' own switch keeps it from all programs
 int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer);
 bool WindowsIsDark();
 struct _NOTIFYICONDATAW;
 bool TrayIcon(DWORD what, struct _NOTIFYICONDATAW* data);  // Shell_NotifyIconW
 bool MayUse(const std::string& what);              // whether the person gave the app the permission for "camera"
 std::string WindowsAllows();                       // lines such as "camera=1"
+// place.cc: where this computer is, as a line of words; EAGAIN while Windows looks for it.
+int64_t WherePlace(std::string* answer);
+bool PlaceIsOn();  // whether Windows tells it to programs
 void ShellWindow(HWND window);                    // the window of this process
 bool ShellAsked(const COPYDATASTRUCT* data);     // another process sent an intent
 void ShellEnds();                                 // before the process ends

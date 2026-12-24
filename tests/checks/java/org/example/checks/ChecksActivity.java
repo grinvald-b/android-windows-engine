@@ -316,6 +316,7 @@ public final class ChecksActivity extends Activity {
         if (only != null) check(only, "answers", () -> Answers.tell(this));  // (long, and for a person to compare)
         check(only, "who is there", this::whoIsThere);
         check(only, "performance hints", this::performanceHints);
+        check(only, "where it is", this::whereItIs);
         check(only, "android itself", this::androidItself);
         check(only, "camera", () -> camera(false));
         check(only, "front camera", () -> camera(true));
@@ -2393,6 +2394,79 @@ public final class ChecksActivity extends Activity {
     }
 
     /** Nobody has registered a finger, so no app may think that somebody showed one, nor wait for it. */
+    /** The tests say that this computer is at the Western Wall (tests/place.ps1). */
+    private String whereItIs() throws Exception {
+        android.location.LocationManager manager = getSystemService(android.location.LocationManager.class);
+        for (String kind : new String[] {"", ".gps", ".network"}) {
+            must(getPackageManager().hasSystemFeature("android.hardware.location" + kind), "no feature location" + kind);
+        }
+        must(checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") == PackageManager.PERMISSION_GRANTED, "it is not allowed");
+        must(manager.isLocationEnabled(), "it is off");
+        must(android.provider.Settings.Secure.getInt(getContentResolver(), "location_mode", 0) == 3, "the settings say that it is off");
+        java.util.List<String> all = manager.getAllProviders();
+        must(all.containsAll(java.util.List.of("gps", "network", "fused", "passive")), "providers " + all);
+        must("fused".equals(manager.getBestProvider(new android.location.Criteria(), true)), "the best one is "
+                + manager.getBestProvider(new android.location.Criteria(), true));
+        must(manager.getProviderProperties("gps").hasAltitudeSupport(), "no height by gps");
+        try {
+            manager.requestLocationUpdates("nothing", 0, 0, l -> {}, getMainLooper());
+            throw new Exception("a provider that is not there gives places");
+        } catch (IllegalArgumentException e) {
+            // That is right.
+        }
+        java.util.concurrent.LinkedBlockingQueue<android.location.Location> got = new java.util.concurrent.LinkedBlockingQueue<>(),
+                heard = new java.util.concurrent.LinkedBlockingQueue<>();
+        android.location.LocationListener listener = got::add, silent = heard::add;
+        manager.requestLocationUpdates("passive", 0, 0, silent, getMainLooper());
+        long start = SystemClock.elapsedRealtime();
+        manager.requestLocationUpdates("gps", 1000, 0, listener, getMainLooper());
+        android.location.Location first = got.poll(15, java.util.concurrent.TimeUnit.SECONDS);
+        must(first != null, "no place came");
+        long wait = SystemClock.elapsedRealtime() - start;
+        must(Math.abs(first.getLatitude() - 31.7767) < 1e-6 && Math.abs(first.getLongitude() - 35.2345) < 1e-6, "it is at " + first);
+        must("gps".equals(first.getProvider()) && first.getAccuracy() == 12.5f && first.hasAltitude() && first.getAltitude() == 735
+                && !first.hasSpeed() && !first.hasBearing(), "what else it says: " + first);
+        must(Math.abs(System.currentTimeMillis() - first.getTime()) < 20_000 && first.isComplete(), "its time is " + first);
+        for (int i = 0; i < 2; i++) must(got.poll(10, java.util.concurrent.TimeUnit.SECONDS) != null, "place " + (i + 2) + " did not come");
+        android.location.Location other = heard.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+        must(other != null && "passive".equals(other.getProvider()), "who only listens got " + other);
+        manager.removeUpdates(listener);
+        onScreen(() -> null);  // (what is on its way arrives)
+        got.clear();
+        must(got.poll(2500, java.util.concurrent.TimeUnit.MILLISECONDS) == null, "places come after the end");
+        android.location.Location last = manager.getLastKnownLocation("network");
+        must(last != null && Math.abs(last.getLatitude() - 31.7767) < 1e-6, "the last one is " + last);
+        java.util.concurrent.CompletableFuture<android.location.Location> once = new java.util.concurrent.CompletableFuture<>();
+        manager.getCurrentLocation("fused", null, getMainExecutor(), once::complete);
+        android.location.Location now = once.get(15, java.util.concurrent.TimeUnit.SECONDS);
+        must(now != null && "fused".equals(now.getProvider()), "the one of now is " + now);
+        // By an intent, and only one.
+        java.util.concurrent.LinkedBlockingQueue<Intent> told = new java.util.concurrent.LinkedBlockingQueue<>();
+        android.content.BroadcastReceiver receiver = new android.content.BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) {
+                told.add(i);
+            }
+        };
+        registerReceiver(receiver, new android.content.IntentFilter("org.example.checks.PLACE"), RECEIVER_NOT_EXPORTED);
+        PendingIntent intent = PendingIntent.getBroadcast(this, 0, new Intent("org.example.checks.PLACE").setPackage(getPackageName()),
+                PendingIntent.FLAG_MUTABLE);
+        manager.requestLocationUpdates("gps", new android.location.LocationRequest.Builder(1000).setMaxUpdates(1).build(), intent);
+        Intent by = told.poll(15, java.util.concurrent.TimeUnit.SECONDS);
+        must(by != null && by.getParcelableExtra("location", android.location.Location.class) != null, "the intent is " + by);
+        must(told.poll(2500, java.util.concurrent.TimeUnit.MILLISECONDS) == null, "more than one intent");
+        unregisterReceiver(receiver);
+        manager.removeUpdates(silent);
+        // As on a phone without a service for addresses: an error, and at once.
+        start = SystemClock.elapsedRealtime();
+        try {
+            Object addresses = new android.location.Geocoder(this).getFromLocation(31.7767, 35.2345, 1);
+            throw new Exception("addresses: " + addresses);
+        } catch (java.io.IOException e) {
+            must(SystemClock.elapsedRealtime() - start < 5000, "it says late that there are no addresses");
+        }
+        return "after " + wait + " ms, " + first;
+    }
+
     private String whoIsThere() throws Exception {
         android.hardware.biometrics.BiometricManager manager = getSystemService(android.hardware.biometrics.BiometricManager.class);
         int finger = manager.canAuthenticate(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG);

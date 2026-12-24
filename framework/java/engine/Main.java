@@ -155,6 +155,7 @@ public final class Main {
         Services.add("android.net.ITetheringConnector", new Connection.Tether());
         Services.add("android.hardware.biometrics.IAuthService", new Device.Who());
         Services.add("android.os.IHintManager", new Device.Hints());
+        Services.add("android.location.ILocationManager", new Places());
         NativeServices.put("performance_hint", Services.of(android.os.IHintManager.class).asBinder());
         Services.add("android.os.IPowerManager", new Device.Power());
         Services.add("android.os.IBatteryPropertiesRegistrar", new Battery());

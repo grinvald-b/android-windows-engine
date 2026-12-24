@@ -128,6 +128,7 @@ try {
   # (The film is where no box can read it, as Windows' cameras are.)
   . "$PSScriptRoot/camera_film.ps1"; $film = "$env:USERPROFILE\camera.raw"; New-CameraFilm $film
   $env:ANDROID_RUN_CAMERA = $film
+  . "$PSScriptRoot/place.ps1"; $env:ANDROID_RUN_PLACE = "$env:USERPROFILE\place"; New-Place $env:ANDROID_RUN_PLACE
   New-Item -ItemType Directory -Force "$Root/data/system/permissions" | Out-Null
   Copy-Item "$Root/data/checks.apk" "$Root/data/apps/org.example.checks.apk"
   $b = Open-App '/data/apps/org.example.checks.apk', 'quit'
@@ -170,15 +171,15 @@ try {
   Check 'closing it ends it again' ($b.Process.WaitForExit(20000))
   $h.Process.Kill($true)
   if ($failed) { foreach ($one in $h, $b) { '==== log of the installation'; if (-not $one.Process.HasExited) { $one.Process.Kill($true) }; $one.Log.Result -split "`n" | Where-Object { $_ -notmatch '^[VDI]/|not done' } | Select-Object -Last 60 } }
-  'camera=true', 'microphone=true' | Out-File $answers
-  $b = Open-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=camera,front%20camera,camera%20film,old%20camera;end', 'org.example.checks'
+  'camera=true', 'microphone=true', 'location=true' | Out-File $answers
+  $b = Open-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=camera,front%20camera,camera%20film,old%20camera,where%20it%20is;end', 'org.example.checks'
   foreach ($i in 1..600) { if (@($b.Said) -match '^CHECKS ' -or $b.Process.HasExited) { break }; Start-Sleep -Milliseconds 200 }
   $inside = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($b.Process.Id) AND Name='android-run.exe'" | Select-Object -First 1
   Check 'the app with the camera is in an AppContainer' ($inside -and [Box]::Take([int]$inside.ProcessId)) "process $($inside.ProcessId)"
   if ($inside) { $e = [Box]::File($film, $read); Check 'the camera itself is closed to it' ($e -eq 5) "error $e" }
   @($b.Said) -match '^(PASS|FAIL)'
   $end = "$(@($b.Said) -match '^CHECKS ')"
-  Check 'it photographs' ($end -match '^CHECKS 4 passed, 0 failed') $end
+  Check 'it photographs and knows where it is' ($end -match '^CHECKS 5 passed, 0 failed') $end
   $window = if ($inside) { [W]::Own('AndroidEngineWindow', [int]$inside.ProcessId) } else { [IntPtr]::Zero }
   if ($window -ne [IntPtr]::Zero) { [void][W]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
   Check 'closing it ends both processes' ($b.Process.WaitForExit(20000) -and -not ($inside -and (Get-Process -Id $inside.ProcessId -ErrorAction Ignore)))

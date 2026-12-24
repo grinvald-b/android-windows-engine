@@ -36,7 +36,6 @@ final class Store {
         put("global", "development_settings_enabled", "0");
         put("secure", "user_setup_complete", "1");
         put("secure", "accessibility_enabled", "0");
-        put("secure", "location_mode", "0");
         // (Apps give this name to others, as in a list of the devices of an account.)
         for (String name : new String[] {"device_name", "default_device_name"}) put("global", name, android.os.Build.MODEL);
         put("secure", "bluetooth_name", android.os.Build.MODEL);
@@ -103,6 +102,7 @@ final class Store {
 
     static synchronized String get(String table, String name) {
         if ("android_id".equals(name) && table.equals("secure")) return sNumber != null ? sNumber : (sNumber = number());
+        if (name.equals("location_mode") && table.equals("secure")) return Places.on() ? "3" : "0";  // (3: as exact as it can)
         load();
         return sTables.getOrDefault(table, new TreeMap<>()).get(name);
     }
