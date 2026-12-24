@@ -48,16 +48,18 @@
 5. VLC נכשל בפתיחה הראשונה ב־fc33835. [מסלול ARM64](https://github.com/grinvald-b/android-windows-engine/actions/runs/51362979742/job/158688769272) ב־2ad6f2d עבר שתי פתיחות. חסרה השוואת ABI על אותה גרסה עם ניגון וסנכרון. RetroArch או מבחן גרפי חלופי ו־Termux לא נבדקו.
 
 ### [QA-078] הודעה שמתחילה במילה באנגלית מוצגת משמאל לימין
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Repro:** [home של 258e1b2](https://github.com/grinvald-b/android-windows-engine/commit/258e1b22615315072e64007884dc994a06dc7e30/checks/159290166797), תמונה `person/h1`: "Windows לא מאפשר עכשיו לאפליקציות…" מיושר לשמאל, והנקודה בסוף המשפט בצד הלא נכון.
 - **Root Cause (Claude):** הטקסט של `AlertDialog` מקבל את ברירת המחדל של Android, כיוון לפי האות החזקה הראשונה. הטקסטים האחרים שלנו נוצרים ב־`Ui.text` עם כיוון לפי שפת המכשיר, והחלונות לא עברו דרכו.
 - **Fix Strategy (Claude):** חלון שאלה נוצר במקום אחד, `Ui.dialog`, שנותן להודעה את כיוון השפה, וכל האפליקציות שלנו משתמשות בו.
+- **Fix Commit (Claude):** `71912e1`, [home](https://github.com/grinvald-b/android-windows-engine/commit/92b6650639a21c4b0a55a46bf70d957de806d10c/checks), תמונה `person/w1`: ההודעה מיושרת לימין והנקודה בסוף המשפט. כל 28 חלקי הבדיקה עברו.
 
 ### [QA-079] בדיקת מסך הבית לוחצת מתחת להודעה על חסימה של Windows
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Repro:** אותה הרצה: `FAIL its window has its name 2048 Open Fun Game`.
 - **Root Cause (Claude):** הבדיקה האקראית של ההגדרות פתחה את דפי הפרטיות של Windows, ומאז Windows חוסם מצלמה, מיקום ומיקרופון. מסך הבית הודיע על כך פעם אחת, כמתוכנן. `phone.ps1` הניח שמצב Windows זהה למה שהיה בפתיחה קודמת, ולחץ בלי לדעת שיש הודעה.
 - **Fix Strategy (Claude):** הבדיקה פותחת קודם את מסך הבית פעם אחת כדי שההודעה, אם יש, תיאמר. אחר כך היא בודקת שבפתיחה השנייה ההודעה לא חוזרת.
+- **Fix Commit (Claude):** `92b6650`, [home](https://github.com/grinvald-b/android-windows-engine/commit/92b6650639a21c4b0a55a46bf70d957de806d10c/checks). הבדיקה חוסמת בעצמה את המצלמה ב־Windows של מחשב הבדיקה ומחזירה אחר כך. ההודעה נאמרת בפתיחה הראשונה ולא חוזרת בשנייה.
 
 ### [QA-031] תוצאה לא עקבית בבדיקת Go בעומס מקבילי
 - **Status:** `OPEN`
