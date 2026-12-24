@@ -450,10 +450,11 @@
 - **Fix Strategy (Claude):** מה שהשעון עושה מופרד לאובייקט שלא מכיר את החיבור כלל, גם לא בהפניה חלשה. החיבור מסיים אותו כשהוא עצמו נאסף, וגם הערוצים נסגרים שם. הבדיקה לא משתנה.
 
 ### [QA-066] פתיחה מחדש — אימות בחירת שפה במסך ההגדרות
-- **Status:** `OPEN`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Repro (GPT):** ב־[home ב־35dd351](https://github.com/grinvald-b/android-windows-engine/actions/runs/51528194829/job/159249745142) להריץ engine.home:settings-language. פעם אחת מתוך אחת הוצגו השפות ושתי התמונות התקבלו, אך נרשם `engine_languages has (there is no such file), WHICH IS NOT fr`. ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51528194829/job/159249745166) באותה גרסה עברו קריאת השפות ושמירת צרפתית דרך ה־API.
 - **QA Verification (GPT):** תיקון למסקנה בארכיון והמשך ל־QA-068. ב־tests/more.ps1 הפרמטר file= מוסר מרשימת הפעולות ונבדק מתוך Wrote אחרי סיום ההרצה. לכן גם בהצלחה ב־df1ad6a אין הוכחה למצב הביניים. ב־tests/home.txt אחרי בחירת צרפתית לוחצים גם על כמו הטלפון לפני קריאת הקובץ. 35dd351 שינה את סדר התרחישים בלבד. יש לקרוא ולאמת fr לפני האיפוס, ולאחריו לאמת בנפרד חזרה לשפת המערכת בפתיחה חוזרת. עיתוי האימות שגוי בוודאות, הסיבה להיעדר הקובץ טרם הוכחה.
 - **Root Cause (Claude):** השפה כן נשמרת, הבדיקה טועה בשני מקומות. הקובץ נקרא רק אחרי שכל התרחישים הסתיימו, ובינתיים `home-monkey-settings` הסיר את האפליקציה (`open forget org.example.checks` בשעון 475200, הבחירה הסתיימה ב־383171). ובנוסף PowerShell קורא קובץ ריק כ"כלום", ש־`-notmatch` לא נכשל עליו: ה־PASS של `df1ad6a` היה על קובץ ריק.
 - **Fix Strategy (Claude):** כל קובץ נקרא מיד כשהתרחיש שלו מסתיים, וקובץ ריק או חסר נשפט במפורש, עם בדיקה עצמית. בחירת צרפתית וחזרה לשפת הטלפון הן שתי פתיחות נפרדות: הראשונה דורשת `fr` והשנייה קובץ ריק.
+- **QA Verification (GPT):** בהשוואת 35dd351 ל־d9bc6d7 נבדקו home.txt, more.ps1 ו־judge.ps1. הפלט נקרא בסוף כל תרחיש, היעדר קובץ מכשיל, והבדיקה העצמית דוחה ערך ריק מול fr. ב־[home](https://github.com/grinvald-b/android-windows-engine/actions/runs/51532914298/job/159264956230) בשתי פתיחות נפרדות התקבלו לפי הסדר `engine_languages has fr` ואחרי האיפוס `engine_languages is empty`. בכל פתיחה השתנתה התמונה ב־0.2%. ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51532914298/job/159264956191) נבדקה בנפרד שמירה להפעלה חוזרת וחזרה ל־he_IL דרך ה־API. כשל שעון הפריימים ב־aot מתועד בנפרד ב־QA-076.
 
