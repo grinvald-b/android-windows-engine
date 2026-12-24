@@ -68,9 +68,9 @@ foreach ($p in $programs) {
 }
 $good = $programs | Where-Object { $_.Name -notin $bad -and $_.Name -notlike '*files' }
 $start = ${function:Start-Android}.ToString()
-# The two that depend most on the moment run five times as often.
+# Those that depend most on the moment run five times as often.
 $again = @(1..$Repeat | ForEach-Object { $good }) +
-         @(1..(4 * $Repeat) | ForEach-Object { $good | Where-Object Name -in 'nterp-errors', 'nterp-threads' })
+         @(1..(4 * $Repeat) | ForEach-Object { $good | Where-Object Name -in 'nterp-errors', 'nterp-threads', 'forks' })
 $results = $again | ForEach-Object -ThrottleLimit 4 -Parallel {
   $Exe = $using:Exe; $Root = $using:Root; $Limit = $using:Limit
   ${function:Start-Android} = $using:start
