@@ -103,7 +103,7 @@ final class Person {
                 // as it should be
             }
             String said = ask(a, BODY | CODE, null, 0);
-            must(said.equals("no 14"), "without a lock it said " + said);
+            must(said.equals(body == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED ? "no 11" : "no 14"), has + ", and it said " + said);
             return "no lock: " + has;
         }
         if (body != 0) return "no reader: " + has;

@@ -306,7 +306,8 @@ final class Explore {
             v.getLocationOnScreen(at);
             android.graphics.Rect seen = new android.graphics.Rect();
             // Nobody can press what is outside of the part that a page shows.
-            if (v.getLocalVisibleRect(seen) && seen.contains(v.getWidth() / 2, v.getHeight() / 2)) {
+            // (The place is told in what the view scrolls, and a line from right to left is scrolled to its start.)
+            if (v.getLocalVisibleRect(seen) && seen.contains(v.getScrollX() + v.getWidth() / 2, v.getScrollY() + v.getHeight() / 2)) {
                 return new int[] {at[0] + v.getWidth() / 2, at[1] + v.getHeight() / 2};
             }
         }

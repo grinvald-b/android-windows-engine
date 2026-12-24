@@ -142,7 +142,9 @@ final class Who {
         if (wanted.isDeviceCredentialAllowed()) kinds |= BiometricManager.Authenticators.DEVICE_CREDENTIAL;
         int can = canAuthenticate(app, user, kinds, 0);
         if (can != BiometricManager.BIOMETRIC_SUCCESS) {
-            boolean code = code(kinds);
+            // A reader that nobody taught anything comes before a code that is not there (PreAuthInfo of Android).
+            boolean code = code(kinds) && !(body(kinds) && canAuthenticate(app, user, BiometricManager.Authenticators.BIOMETRIC_WEAK, 0)
+                    == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED);
             receiver.onError(code ? 1 : 0,  // TYPE_CREDENTIAL, TYPE_NONE
                     can == BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE ? BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE
                     : code ? BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL
