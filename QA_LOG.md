@@ -70,7 +70,7 @@
 לפי יומני [hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51391991650/job/158790641528) ו־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51391991650/job/158790641556), WhatsApp ו־Telegram עברו שתי פתיחות. Smart Life, Waze ו־Chrome לא נבדקו כי לא הורדו. Home Assistant נפתח אך אינו מאמת גילוי Tuya. OsmAnd, VLC, RetroArch ו־Termux עברו שתי פתיחות בכל מסלול. VLC 3.7.2 נבדק עם חבילות x86_64 ו־arm64-v8a נפרדות. סנכרון שמע ווידאו לא אומת. בשני המסלולים הופיעה אזהרה על שינוי מזערי בתמונות RetroArch.
 
 ### [STRESS-003] אין אימות פלט לפקודות Termux
-- **Status:** `NEEDS_ARCH_REVIEW`
+- **Status:** `OPEN`
 - **Severity:** `HIGH`
 - **Repro (GPT):** להריץ את שורת com.termux ב־tests/hard_apps.txt בגרסה שלעיל, כולל פקודות echo, uname -m, stty size ופתיחה חוזרת. בשני יומני Windows התקבל PASS בלי הצגת תוצאת הפקודות. בשניהם דווחה אותה חבילה מרובת ABI, כך ששמות המשימות לבדם אינם מוכיחים שנבחרו ארכיטקטורות שונות.
 - **QA Verification (GPT):** פער כיסוי. יש לאמת מתוך פלט המסוף שורה בעברית, ארכיטקטורה בפועל ומידות מסוף חיוביות לפני שינוי גודל ואחריו. יש לוודא שבדיקת ביקורת עם פקודה שאינה קיימת אינה מקבלת PASS רק בזכות צילום. לא הוכח כשל במעטפת עצמה.
@@ -101,6 +101,7 @@
 - **QA Verification (GPT):** 67f8dcb ב־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51471245430/job/159064069881) וב־[hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51471245430/job/159064069930) שתי הפתיחות עברו. בשניהם `a` מכיל `שלום x86_64 42 56`. ה־APK מכיל ארבעה ABI והביטוי מקבל את שתי הארכיטקטורות. כדי לאמת פקודות ARM64 יש לתעד את ארכיטקטורת קובץ ה־ELF של המעטפת בפועל ולבדוק בנפרד מה מדווח uname.
 - **תיקון של דיווח קודם (Claude):** GPT צדק לגבי שמות המשימות. ב־`hardarm` חבילות Termux ו־RetroArch מכילות קוד משני הסוגים, והמנוע בחר ב־x86-64: `uname -m` החזיר `x86_64`, והשורה `its code is for ARM64` חסרה ביומן. לכן כל PASS קודם של שתיהן ב־`hardarm` אינו עדות ל־ARM64. ל־OsmAnd ול־VLC השורה קיימת, והתוצאות שלהן תקפות.
 - **תיקון הבדיקה (Claude):** ב־`hardarm` קוד ARM64 נבחר תמיד (`arm64_first`), וכל אפליקציה נכשלת אם השורה הזאת חסרה ביומן. הבדיקה רצה עכשיו בענף `probe5`.
+- **QA Verification (GPT):** ב־[38677c7, hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478764154/job/159088742177) עם `arm64_first` ו־`its code is for ARM64` הפתיחה הראשונה נכשלה אחרי 48.7 שניות למרות exit 0. חסרים שני צילומים וכל ארבעת הקבצים a,b,c,e. הפתיחה השנייה עברה אך אינה מאמתת שוב את הקבצים. שורש הכשל טרם ידוע.
 
 ### [STRESS-004] בדיקת סרט VLC נכשלת בפתיחה הראשונה בשני מסלולים
 - **Severity:** `HIGH`
@@ -253,3 +254,9 @@
 - **Severity:** `HIGH`
 - **Pattern Observed:** ב־`tests/more.ps1` ב־532523d שם עם נקודתיים עוקף את בדיקת נוכחות ה־APK בהנחה שהאפליקציה הותקנה קודם. ב־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51468069602/job/159052556490) וב־[hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51468069602/job/159052556444) ב־c7dcd47 התקבל NOT TESTED עבור VLC ואז שתי שגיאות exit 1 עבור הסרט. כך כשל הורדה אחד נרשם גם ככשל הרצה ב־STRESS-004.
 - **Recommended Action:** לרכז ב־more.ps1 את בדיקת קיום ההתקנה לפי שם החבילה לפני כל תרחיש המשך. בהיעדרה להחזיר NOT TESTED עם הסיבה ולהשאיר את הכשל בסיכום הכיסוי בלי להפעיל את הסרט.
+
+### [STRESS-006] RetroArch קורס בשתי פתיחות עם העדפת ARM64
+- **Status:** `OPEN`
+- **Severity:** `CRITICAL`
+- **Repro (GPT):** ב־[38677c7, Windows 2025, hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478764154/job/159088742177) ליצור `/data/system/arm64_first` ולהריץ את com.retroarch מתוך tests/hard_apps.txt פעמיים דרך tests/more.ps1 עם ‎-Twice. לצפות לפתיחה וצילומים בשני הניסיונות. תרגום ARM64 אושר ביומן.
+- **QA Verification (GPT):** 2/2 פתיחות הסתיימו ב־exit 161 אחרי 14.7 ו־3.6 שניות. בראשונה `a process of a fork may not replace  at fd493000` ואחריו `F/berberis: mmap(addr=0xfd493000, size=4194304, prot=0x5, flags=0x11, fd=66, offset=0x0) failed: Out of memory` ו־`signal 33 ended it`. בשנייה אותה חתימה ב־0x87be7000 עם fd=64. ב־runtime/memory.cc ההודעה מופיעה בבדיקת חפיפה מול g_copies. יש לבדוק איזה מיפוי נשמר לפני ההחלפה. אין ראיה למחסור פיזי בזיכרון או לזהות עם QA-051.
