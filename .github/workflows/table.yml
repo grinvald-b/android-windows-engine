@@ -3,12 +3,12 @@ name: table
 # opened again.  It goes to the branch "compat", which has only the newest one.
 on:
   push:
-    branches: [table]
+    branches: [probe3]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: table
+  group: probe3
   cancel-in-progress: true
 defaults:
   run:
@@ -50,12 +50,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: bash tests/same_start.sh
-      - run: python3 tests/pick_apps.py 300 picked.txt
+      - run: echo org.mozilla.fennec_fdroid > picked.txt; cp picked.txt all.txt
       # As many parts as there is work for: at most 20, and none without an app.
       - id: parts
         run: |
           apps=$(grep -c . picked.txt) || { echo "::error::there is no app to test"; exit 1; }
-          count=$((apps < 20 ? apps : 20)); echo "$apps apps in $count parts"
+          count=6; echo "$apps apps in $count parts"
           echo "count=$count" >> "$GITHUB_OUTPUT"
           echo "parts=[$(seq -s, 1 $count)]" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
@@ -117,7 +117,7 @@ jobs:
   windows:
     needs: [exe, linux]
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       max-parallel: 12
@@ -142,45 +142,19 @@ jobs:
           mkdir -p 'תיקייה שלי/root'
           time tar -C 'תיקייה שלי/root' -xzf packed/root.tar.gz 2> /dev/null || true
           cp -r overlay/. 'תיקייה שלי/root/'; cp -r android-run.exe angle 'תיקייה שלי/'
-          awk -v part=${{ matrix.part }} -v parts=${{ needs.linux.outputs.count }} 'NR % parts == part % parts { print $1 }' picked.txt > mine.txt; cat mine.txt
+          cp picked.txt mine.txt
           PYTHONUTF8=1 FETCH_ABI=x86_64,arm64-v8a python tests/fetch_apps.py mine.txt apps
       - name: Test
         shell: pwsh
         run: |
           $run = 'תיקייה שלי/android-run.exe', 'תיקייה שלי/root'
           ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 4
-          ./tests/table.ps1 @run mine.txt apps "report-${{ matrix.part }}.jsonl" pictures/table
-          $code = $LASTEXITCODE
-          # What a person has to look at is in the log too.
-          Get-Content "report-${{ matrix.part }}.jsonl" | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.look -or -not $_.used -or -not $_.again } | ForEach-Object {
-            foreach ($file in Get-ChildItem "pictures/table/$($_.app)-*.png") { "PNG $($file.Name) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($file)) }
-          }
-          exit $code
+          ./tests/table.ps1 @run mine.txt apps "report-${{ matrix.part }}.jsonl" "pictures/1" > told.txt 6>&1
+          Get-Content told.txt -Encoding utf8 | Where-Object { $_ -match "^org\.mozilla\.fennec_fdroid " }
+          ./tests/stuck.ps1 @run org.mozilla.fennec_fdroid 30; $bad = $LASTEXITCODE; if (Test-Path beside.txt) { "==== beside"; Get-Content beside.txt | Select-Object -Last 3 }; exit $bad
       - uses: actions/upload-artifact@v7
         if: success() || failure()
         with: {name: 'report-${{ matrix.part }}', path: '*.jsonl', retention-days: 14}
       - uses: actions/upload-artifact@v7
         if: success() || failure()
         with: {name: 'pictures-${{ matrix.part }}', path: pictures, retention-days: 14}
-  table:
-    needs: windows
-    if: success() || failure()
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with: {name: picked}
-      - uses: actions/download-artifact@v8
-        with: {pattern: 'report-*', path: reports}
-      - run: python3 tests/make_table.py picked.txt reports "$GITHUB_SHA" out
-      - name: Publish
-        if: hashFiles('tests/table_only.txt') == ''
-        run: |
-          cd out
-          git init -q -b compat .
-          git add .
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Compatibility table"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" compat
