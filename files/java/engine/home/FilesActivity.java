@@ -229,7 +229,7 @@ public final class FilesActivity extends Activity {
         e.size = e.folder ? 0 : file.length();
         String time = DateUtils.formatDateTime(this, e.time, DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_TIME | DateUtils.FORMAT_ABBREV_ALL);
         String[] inside = e.folder ? file.list((f, name) -> !name.startsWith(".")) : null;
-        e.more = !e.folder ? size(e.size) + " · " + time : inside == null ? time : getString(R.string.things, inside.length) + " · " + time;
+        e.more = !e.folder ? size(e.size) + " · " + time : inside == null ? time : getResources().getQuantityString(R.plurals.things, inside.length, inside.length) + " · " + time;
         return e;
     }
 

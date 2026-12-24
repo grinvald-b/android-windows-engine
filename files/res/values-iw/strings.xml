@@ -25,7 +25,11 @@
   <string name="by_name">לפי שם</string>
   <string name="by_time">החדשים קודם</string>
   <string name="by_size">הגדולים קודם</string>
-  <string name="things">%1$d פריטים</string>
+  <plurals name="things">
+    <item quantity="one">פריט אחד</item>
+    <item quantity="two">שני פריטים</item>
+    <item quantity="other">%1$d פריטים</item>
+  </plurals>
   <string name="menu_of">עוד על %1$s</string>
   <string name="downloads">הורדות</string>
   <string name="documents">מסמכים</string>

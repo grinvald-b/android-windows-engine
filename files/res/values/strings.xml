@@ -25,7 +25,10 @@
   <string name="by_name">By name</string>
   <string name="by_time">Newest first</string>
   <string name="by_size">Largest first</string>
-  <string name="things">%1$d items</string>
+  <plurals name="things">
+    <item quantity="one">1 item</item>
+    <item quantity="other">%1$d items</item>
+  </plurals>
   <string name="menu_of">More about %1$s</string>
   <string name="downloads">Downloads</string>
   <string name="documents">Documents</string>
