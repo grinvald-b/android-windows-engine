@@ -355,3 +355,9 @@
 - **Severity:** `HIGH`
 - **Pattern Observed:** בביקורת החמישית, בהמשך ל־ARCH-008, נמצא שב־5afd0d1 ועד [258e1b2](https://github.com/grinvald-b/android-windows-engine/blob/258e1b22615315072e64007884dc994a06dc7e30/tests/more.ps1) הקריאה ל־Get-Loaded מחברת את r.Log ו־r.Two.Log. התוצאה מוצגת בשורת הפתיחה הראשונה. אם רק הפתיחה השנייה טענה ספרייה, השורה הראשונה עדיין תדווח שהקוד רץ. במקרה ההפוך אין סימון שחסר אימות בפתיחה השנייה. ב־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51535347047/job/159273420214) ל־Termux יש דיווח ABI אחד לשתי פתיחות. זה פער בייחוס הראיות, אין הוכחה שנבחר מעבד שגוי.
 - **Recommended Action:** לחלץ בדיקה אחת לכל פתיחה שמקבלת את היומן שלה ואת ה־ABI הצפוי ומחזירה התאמה, אי־התאמה או ״לא נבדקה״. להצמיד את התוצאה לשורת הפתיחה המתאימה ולבדוק עם זוג יומנים שבו רק השני כולל טעינה מוצלחת וגם בסדר ההפוך.
+
+### [QA-077] קריסה חוזרת של dexdump בבדיקת קובצי DEX פגומים ב־main
+- **Status:** `OPEN`
+- **Severity:** `CRITICAL`
+- **Repro (GPT):** ב־3be41c9, Windows Server 2025 ב־GitHub Actions, להריץ את test-windows הקיים של build.yml על תוצר הבנייה engine-windows-x64. ב־tests/run.ps1 בתרחיש `damaged files never crash or hang it` מצופה יציאה 0 או 1 לכל קובץ. בשתי ההרצות אותה תוצאה בדיוק, `1 of 800: 13-262.dex: 0xC0000005`. המשימה הסתיימה בקוד 1.
+- **QA Verification (GPT):** [הרצה מקורית](https://github.com/grinvald-b/android-windows-engine/actions/runs/51539139218/job/159284093594) ו[הרצה חוזרת עצמאית](https://github.com/grinvald-b/android-windows-engine/actions/runs/51539139218/job/159296414746), 2 מתוך 2. הבנייה הצליחה. הקריסה נצפתה בכלי dexdump בלבד. אין עקבת מחסנית ביומן ואין ראיה לקריסה במנוע בעת התקנת APK. נדרש אימות חוזר מול אותה סדרת קלטים ללא דילוג על הקובץ.
