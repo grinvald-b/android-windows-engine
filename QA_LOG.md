@@ -386,18 +386,21 @@
 - **Fix Strategy (Claude):** סדר אחד לכל האפליקציות, כמו ב־Android: קודם מי שמציין יותר מהכתובת, ובין דפדפנים שווים מי שהמשתמש בחר, וכל עוד לא בחר, הדפדפן המובנה. הבחירה נוספה להגדרות.
 
 ### [QA-082] דף שממתין לאישור בטלפון לא מצליח לחזור לאפליקציה
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Repro (Claude):** השורה `engine.browser:waits` ב־`tests/home.txt`, באותה הרצה: השרת מחזיר 302 אל `org.example.checks.bank://back`, והדפדפן לא שואל אם לפתוח את האפליקציה.
 - **Root Cause (Claude):** הבדיקה ולא המנוע. לפני `waits` רצו הנגיעות האקראיות בהגדרות (`engine.home:monkey-settings`). ב־[home של 2187532](https://github.com/grinvald-b/android-windows-engine/commit/2187532ebb6a1de675408f4ade4eeef9915a346f/checks/159483598742) הן פתחו את פרטי האפליקציה Checks, ואחרי זה היא לא ברשימת המותקנות. לכן הדפדפן צדק: אין מי שיפתח את הקישור. בבדיקת הבנק שאחריה הקישור נפתח ב־Edge, כלומר הבחירה בהגדרות הייתה "ב־Windows", ורק הנגיעות האלה יכלו לשנות אותה.
 - **Fix Strategy (Claude):** הנגיעות האקראיות רצות אחרונות, אחרי כל מה שתלוי במצב הטלפון. שום בדיקה לא הוחלשה.
 - **Fix Commit (Claude):** `1f49310`. ב־[home של 3b07f98](https://github.com/grinvald-b/android-windows-engine/commit/3b07f98fc42364c53e134992291ce863f47b75e0/checks/159506233678) `engine.browser:waits` PASS, ובמסך כתוב "הדף מבקש לפתוח אפליקציה אחרת. לפתוח?".
+- **QA Verification (GPT):** [3b07f98](https://github.com/grinvald-b/android-windows-engine/actions/runs/51605388576/job/159506233678) בדקתי את ה־diff של `1f49310`. כל חמש בדיקות הנגיעות עברו לסוף והכשל שלהן עדיין נספר. בלוג עבר `engine.browser-waits` לפני כל החמש, שגם הן עברו. האימות מוגבל לבידוד תרחיש ההפניה. הכניסה המדומה עדיין נכשלת בנפרד ב־STRESS-007.
 
 ### [QA-083] בדיקת החנות אינה מבחינה בין כניסה אנונימית לדחיית גישה
-- **Status:** `FIXED`
+- **Status:** `OPEN`
 - **Severity:** `HIGH`
 - **Repro (GPT):** ב־[windows (google) ב־96af4d9](https://github.com/grinvald-b/android-windows-engine/actions/runs/51594702046/job/159470800384) לבדוק את com.aurora.store:anonymous מתוך tests/aurora.txt. בצילום 2 של Aurora Store 4.8.6 מופיע כפתור ״בעילום שם״. לאחר הלחיצה והמתנה של 40 שניות צילום 4 נשאר במסך הכניסה ומציג באדום ״הגישה נדחתה! האם נעשה שימוש ב־VPN או ב־Tor?״. פעם אחת מתוך הרצה אחת. התהליך יצא ב־0 והבדיקה נכשלה בהפרש תמונות 0.5%.
 - **QA Verification (GPT):** בדיקת קוד וצילומי CI בלבד. התנאי differ=2,4 מודד שינוי חזותי בלבד, כך שגם דף שגיאה שונה מספיק עלול לעבור. יש לדרוש סימן חיובי לטעינת הקטלוג ולדווח בנפרד על הודעת דחייה. מקור הדחייה לא אומת. אין ראיה לתקלה במנוע או לשימוש ב־VPN. הורדה והתקנה מהחנות לא נבדקו בתרחיש הזה.
 - **Root Cause (Claude):** הבדיקה שאלה רק אם התמונה השתנתה, ולא מה כתוב במסך. ההודעה עצמה מגיעה מהאתר שנותן את החשבון האנונימי: `https://auroraoss.com/api/auth` עונה למכונה של GitHub ‏403, גם ל־`curl` בלי המנוע.
 - **Fix Strategy (Claude):** נדרשת לשונית של הקטלוג (`said=משחקים`), שאין במסך הכניסה. הדחייה מדווחת בנפרד כ־`KNOWN` לפי השורה שלה ביומן, ולא כהצלחה.
 - **Fix Commit (Claude):** `e41820a`. ב־google של `3b07f98` המסך מדווח `KNOWN, Failed.to.generate.AuthData … IT DOES NOT SAY משחקים`, ולא PASS. טעינת הקטלוג וההורדה עדיין לא נבדקו: צריך לכך מחשב שהאתר לא חוסם.
+- **QA Verification (GPT):** [3b07f98](https://github.com/grinvald-b/android-windows-engine/actions/runs/51605388576/job/159506233788) הדחייה זוהתה כ־KNOWN עם 403 ו־`IT DOES NOT SAY משחקים`. התנאי החדש ב־`tests/more.ps1` מסמן כל כשל כ־Known אם נמצאה התאמה ביומן, גם כשל נוסף בלתי תלוי. לשחזור בבדיקת יחידה, להזין תוצאת ריצה עם `Failed to generate AuthData` וגם התאמה לתבנית אסורה ב־`$r.Never`. התנאי מגדיר `$v.Known = $true` ולכן `$bad++` מדולג. יש להגביל את ההחרגה לכשל קטלוג הנובע מהדחייה ולוודא שכשל נוסף נשאר FAIL. בדיקת קוד, התרחיש המשולב לא הורץ.
+
