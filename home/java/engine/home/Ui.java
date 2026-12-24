@@ -43,6 +43,22 @@ final class Ui {
         return new RippleDrawable(ColorStateList.valueOf(wave), round(c, color, radius), round(c, Color.WHITE, radius));
     }
 
+    /**
+     * A question to the person.  Its words go in the direction of the language: a dialog of Android itself
+     * goes by the first letter, and "Windows" at the start of a Hebrew sentence turned all of it around.
+     */
+    static android.app.AlertDialog.Builder dialog(Context c) {
+        return new android.app.AlertDialog.Builder(c) {
+            @Override public android.app.AlertDialog create() {
+                android.app.AlertDialog dialog = super.create();
+                dialog.create();  // (makes its views)
+                TextView words = dialog.findViewById(android.R.id.message);
+                if (words != null) words.setTextDirection(View.TEXT_DIRECTION_LOCALE);
+                return dialog;
+            }
+        };
+    }
+
     static TextView text(Context c, CharSequence words, float size, int color) {
         TextView t = new TextView(c);
         t.setText(words);
@@ -232,7 +248,7 @@ final class Ui {
 
     static void message(Activity a, CharSequence words) {
         if (a.isFinishing() || a.isDestroyed()) return;
-        new android.app.AlertDialog.Builder(a).setMessage(words).setPositiveButton(R.string.ok, null).show();
+        dialog(a).setMessage(words).setPositiveButton(R.string.ok, null).show();
     }
 
     static String size(long bytes) {

@@ -3,7 +3,6 @@
 package engine.home;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -208,7 +207,7 @@ public final class HomeActivity extends Activity {
         if (now.equals(told.getString("blocked", ""))) return;
         told.edit().putString("blocked", now).apply();
         if (blocked.isEmpty()) return;
-        new AlertDialog.Builder(this).setMessage(getString(R.string.blocked, String.join(", ", words)))
+        Ui.dialog(this).setMessage(getString(R.string.blocked, String.join(", ", words)))
                 .setPositiveButton(R.string.settings, (d, which) -> startActivity(new Intent(
                         android.provider.Settings.ACTION_PRIVACY_SETTINGS).setPackage(getPackageName())))
                 .setNegativeButton(R.string.later, null).show();
@@ -359,7 +358,7 @@ public final class HomeActivity extends Activity {
         List<CharSequence> words = new ArrayList<>(List.of(getText(R.string.open)));
         for (ShortcutInfo one : own) words.add(one.getShortLabel());
         words.addAll(List.of(getText(R.string.details), getText(R.string.save_apk), getText(R.string.remove)));
-        new AlertDialog.Builder(this).setTitle(app.label).setItems(words.toArray(new CharSequence[0]), (dialog, which) -> {
+        Ui.dialog(this).setTitle(app.label).setItems(words.toArray(new CharSequence[0]), (dialog, which) -> {
             Uri uri = Uri.fromParts("package", app.name, null);
             if (which == 0) open(app);
             else if (which <= own.size()) open(app, apps, own.get(which - 1));

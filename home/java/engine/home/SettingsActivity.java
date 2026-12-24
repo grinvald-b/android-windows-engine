@@ -5,7 +5,6 @@ package engine.home;
 import android.accounts.Account;
 import android.accounts.AccountManager;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.UiModeManager;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
@@ -300,7 +299,7 @@ public final class SettingsActivity extends Activity {
             for (Account account : all) {
                 line(card, Ui.item(this, Ui.tile(this, R.drawable.person, 0xFF2F74E8, 38), "\u2066" + account.name + "\u2069",
                         account.type.equals("com.google") ? "Google" : "\u2066" + account.type + "\u2069", null,
-                        v -> new AlertDialog.Builder(this)
+                        v -> Ui.dialog(this)
                                 .setMessage(getString(R.string.account_remove, "\u2068" + account.name + "\u2069"))
                                 .setNegativeButton(R.string.cancel, null)
                                 .setPositiveButton(R.string.remove, (dialog, which) -> {
@@ -487,7 +486,7 @@ public final class SettingsActivity extends Activity {
     }
 
     private void askClear(String label) {
-        new AlertDialog.Builder(this).setMessage(getString(R.string.clear_ask, "\u2068" + label + "\u2069"))
+        Ui.dialog(this).setMessage(getString(R.string.clear_ask, "\u2068" + label + "\u2069"))
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.delete, (dialog, which) -> {
                     Phone.clear(this, mApp);

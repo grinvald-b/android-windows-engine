@@ -3,7 +3,6 @@
 package engine.home;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.Intent;
 import android.content.res.ColorStateList;
@@ -384,7 +383,7 @@ public final class FilesActivity extends Activity {
         if (!fixed) {
             add(menu, does, R.string.move, () -> hold(e.file, true));
             add(menu, does, R.string.rename, () -> rename(e.file));
-            add(menu, does, R.string.delete, () -> new AlertDialog.Builder(this)
+            add(menu, does, R.string.delete, () -> Ui.dialog(this)
                     .setMessage(getString(R.string.delete_sure, "\u2068" + e.name + "\u2069")).setNegativeButton(R.string.cancel, null)
                     .setPositiveButton(R.string.delete, (d, which) -> work(() -> Work.delete(e.file))).show());
         }
@@ -435,7 +434,7 @@ public final class FilesActivity extends Activity {
         FrameLayout around = new FrameLayout(this);
         Ui.pad(around, 20, 12, 20, 0);
         around.addView(field);
-        new AlertDialog.Builder(this).setView(around).setNegativeButton(R.string.cancel, null)
+        Ui.dialog(this).setView(around).setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(yes, (d, which) -> {
                     String name = field.getText().toString().trim();
                     if (name.isEmpty()) return;

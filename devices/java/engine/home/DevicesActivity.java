@@ -3,7 +3,6 @@
 package engine.home;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -187,7 +186,7 @@ public final class DevicesActivity extends Activity {
         FrameLayout around = new FrameLayout(this);
         Ui.pad(around, 20, 12, 20, 0);
         around.addView(field);
-        new AlertDialog.Builder(this).setView(around).setNegativeButton(R.string.cancel, null)
+        Ui.dialog(this).setView(around).setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.ok, (d, which) -> {
                     String written = field.getText().toString().trim();
                     if (!written.isEmpty()) done.accept(written);
@@ -312,7 +311,7 @@ public final class DevicesActivity extends Activity {
 
     private void menu(Device device) {
         CharSequence[] words = {getText(R.string.new_name), getText(R.string.own_page), getText(R.string.remove_device)};
-        new AlertDialog.Builder(this).setTitle("\u2068" + device.name + "\u2069").setItems(words, (d, which) -> {
+        Ui.dialog(this).setTitle("\u2068" + device.name + "\u2069").setItems(words, (d, which) -> {
             if (which == 1) {
                 page(device);
             } else if (which == 2) {

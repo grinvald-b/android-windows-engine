@@ -4,7 +4,6 @@ package engine.home;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.SearchManager;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
@@ -625,7 +624,7 @@ public final class BrowserActivity extends Activity {
     }
 
     private void may(String site, CharSequence what, Runnable yes, Runnable no) {
-        new AlertDialog.Builder(this).setMessage(getString(R.string.may_use, "\u2068" + site + "\u2069", what))
+        Ui.dialog(this).setMessage(getString(R.string.may_use, "\u2068" + site + "\u2069", what))
                 .setPositiveButton(R.string.allow, (d, w) -> yes.run()).setNegativeButton(R.string.block, (d, w) -> no.run())
                 .setOnCancelListener(d -> no.run()).show();
     }
@@ -700,13 +699,13 @@ public final class BrowserActivity extends Activity {
             go.run();
             return;
         }
-        new AlertDialog.Builder(this).setMessage(R.string.open_app_ask).setPositiveButton(R.string.open, (d, w) -> go.run())
+        Ui.dialog(this).setMessage(R.string.open_app_ask).setPositiveButton(R.string.open, (d, w) -> go.run())
                 .setNegativeButton(R.string.cancel, null).show();
     }
 
     private void download(WebView web, String url, String agent, String disposition, String type) {
         String name = Fetch.name(url, disposition, type);
-        new AlertDialog.Builder(this).setMessage(getString(R.string.download_ask, "\u2068" + name + "\u2069"))
+        Ui.dialog(this).setMessage(getString(R.string.download_ask, "\u2068" + name + "\u2069"))
                 .setPositiveButton(R.string.save, (d, w) -> {
                     say(getString(R.string.download_start, "\u2068" + name + "\u2069"));
                     Fetch.start(web, url, agent, name, (file, error) -> {
@@ -725,7 +724,7 @@ public final class BrowserActivity extends Activity {
         if (url == null || !picture && kind != WebView.HitTestResult.SRC_ANCHOR_TYPE) return false;
         CharSequence[] words = {getText(R.string.open_new_tab), getText(R.string.copy_link), getText(R.string.share), getText(R.string.save_picture)};
         if (!picture) words = java.util.Arrays.copyOf(words, 3);
-        new AlertDialog.Builder(this).setTitle(url.length() > 90 ? url.substring(0, 90) + "…" : url).setItems(words, (d, which) -> {
+        Ui.dialog(this).setTitle(url.length() > 90 ? url.substring(0, 90) + "…" : url).setItems(words, (d, which) -> {
             switch (which) {
                 case 0: show(add(url)); break;
                 case 1: copy(url); break;
@@ -789,7 +788,7 @@ public final class BrowserActivity extends Activity {
     }
 
     private void clear() {
-        new AlertDialog.Builder(this).setMessage(R.string.clear_history_ask).setPositiveButton(R.string.clear, (d, w) -> {
+        Ui.dialog(this).setMessage(R.string.clear_history_ask).setPositiveButton(R.string.clear, (d, w) -> {
             mHistory.set(new ArrayList<>());
             mHistory.save();
             CookieManager.getInstance().removeAllCookies(null);
