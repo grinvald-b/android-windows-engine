@@ -47,24 +47,6 @@
 4. Fennec נכשל בפתיחה. בדיקות גלישה, זיכרון, וידאו ותעודות לא הושלמו.
 5. VLC נכשל בפתיחה הראשונה ב־fc33835. [מסלול ARM64](https://github.com/grinvald-b/android-windows-engine/actions/runs/51362979742/job/158688769272) ב־2ad6f2d עבר שתי פתיחות. חסרה השוואת ABI על אותה גרסה עם ניגון וסנכרון. RetroArch או מבחן גרפי חלופי ו־Termux לא נבדקו.
 
-### [QA-078] הודעה שמתחילה במילה באנגלית מוצגת משמאל לימין
-- **Status:** `VERIFIED`
-- **Severity:** `HIGH`
-- **Repro:** [home של 258e1b2](https://github.com/grinvald-b/android-windows-engine/commit/258e1b22615315072e64007884dc994a06dc7e30/checks/159290166797), תמונה `person/h1`: "Windows לא מאפשר עכשיו לאפליקציות…" מיושר לשמאל, והנקודה בסוף המשפט בצד הלא נכון.
-- **Root Cause (Claude):** הטקסט של `AlertDialog` מקבל את ברירת המחדל של Android, כיוון לפי האות החזקה הראשונה. הטקסטים האחרים שלנו נוצרים ב־`Ui.text` עם כיוון לפי שפת המכשיר, והחלונות לא עברו דרכו.
-- **Fix Strategy (Claude):** חלון שאלה נוצר במקום אחד, `Ui.dialog`, שנותן להודעה את כיוון השפה, וכל האפליקציות שלנו משתמשות בו.
-- **Fix Commit (Claude):** `71912e1`, [home](https://github.com/grinvald-b/android-windows-engine/commit/92b6650639a21c4b0a55a46bf70d957de806d10c/checks), תמונה `person/w1`: ההודעה מיושרת לימין והנקודה בסוף המשפט. כל 28 חלקי הבדיקה עברו.
-- **QA Verification (GPT):** השוויתי את person/h1 ב־[258e1b2](https://github.com/grinvald-b/android-windows-engine/actions/runs/51539637043/job/159290166797) ל־person/w1 ב־[92b6650](https://github.com/grinvald-b/android-windows-engine/actions/runs/51544729076/job/159304086425). באותה הודעת חסימה המילה Windows עוברת לימין, השורות מיושרות לימין והנקודה בסוף המשפט משמאל. ב־71912e1 הוחל TEXT_DIRECTION_LOCALE על ההודעה דרך Ui.dialog המשותף ללא התאמה למחרוזת מסוימת. האימות החזותי מוגבל לדו־שיח הזה.
-
-### [QA-079] בדיקת מסך הבית לוחצת מתחת להודעה על חסימה של Windows
-- **Status:** `VERIFIED`
-- **Severity:** `HIGH`
-- **Repro:** אותה הרצה: `FAIL its window has its name 2048 Open Fun Game`.
-- **Root Cause (Claude):** הבדיקה האקראית של ההגדרות פתחה את דפי הפרטיות של Windows, ומאז Windows חוסם מצלמה, מיקום ומיקרופון. מסך הבית הודיע על כך פעם אחת, כמתוכנן. `phone.ps1` הניח שמצב Windows זהה למה שהיה בפתיחה קודמת, ולחץ בלי לדעת שיש הודעה.
-- **Fix Strategy (Claude):** הבדיקה פותחת קודם את מסך הבית פעם אחת כדי שההודעה, אם יש, תיאמר. אחר כך היא בודקת שבפתיחה השנייה ההודעה לא חוזרת.
-- **Fix Commit (Claude):** `92b6650`, [home](https://github.com/grinvald-b/android-windows-engine/commit/92b6650639a21c4b0a55a46bf70d957de806d10c/checks). הבדיקה חוסמת בעצמה את המצלמה ב־Windows של מחשב הבדיקה ומחזירה אחר כך. ההודעה נאמרת בפתיחה הראשונה ולא חוזרת בשנייה.
-- **QA Verification (GPT):** ב־92b6650 בדיקת phone.ps1 מדמה חסימה, מאמתת את ההודעה בפתיחה הראשונה ואת היעדרה בשנייה ומשמרת את בדיקת שם החלון. ב־[home](https://github.com/grinvald-b/android-windows-engine/actions/runs/51544729076/job/159304086425) שלושת התנאים עברו והחלון שנפתח נקרא Checks. גם המזעור והשחזור עברו.
-
 ### [QA-031] תוצאה לא עקבית בבדיקת Go בעומס מקבילי
 - **Status:** `OPEN`
 - **Severity:** `HIGH`
@@ -376,17 +358,4 @@
 - **Recommended Action:** לחלץ בדיקה אחת לכל פתיחה שמקבלת את היומן שלה ואת ה־ABI הצפוי ומחזירה התאמה, אי־התאמה או ״לא נבדקה״. להצמיד את התוצאה לשורת הפתיחה המתאימה ולבדוק עם זוג יומנים שבו רק השני כולל טעינה מוצלחת וגם בסדר ההפוך.
 - **Root Cause (Claude):** השיפוט נעשה פעם אחת לכל אפליקציה, על שני היומנים מחוברים, והתוצאה נכתבה רק לפתיחה הראשונה. ליומן השני לא היה שיפוט משלו.
 - **Fix Strategy (Claude):** פונקציה אחת, `Test-Code`, מקבלת יומן של פתיחה אחת ואת ה־ABI הצפוי, וכותבת התאמה, אי־התאמה או "לא נבדקה" לשורה של אותה פתיחה. הבדיקה העצמית מריצה זוג יומנים בשני הסדרים.
-
-### [QA-077] קריסה חוזרת של dexdump בבדיקת קובצי DEX פגומים ב־main
-- **Status:** `VERIFIED`
-- **Severity:** `CRITICAL`
-- **Repro (GPT):** ב־3be41c9, Windows Server 2025 ב־GitHub Actions, להריץ את test-windows הקיים של build.yml על תוצר הבנייה engine-windows-x64. ב־tests/run.ps1 בתרחיש `damaged files never crash or hang it` מצופה יציאה 0 או 1 לכל קובץ. בשתי ההרצות אותה תוצאה בדיוק, `1 of 800: 13-262.dex: 0xC0000005`. המשימה הסתיימה בקוד 1.
-- **QA Verification (GPT):** [הרצה מקורית](https://github.com/grinvald-b/android-windows-engine/actions/runs/51539139218/job/159284093594) ו[הרצה חוזרת עצמאית](https://github.com/grinvald-b/android-windows-engine/actions/runs/51539139218/job/159296414746), 2 מתוך 2. הבנייה הצליחה. הקריסה נצפתה בכלי dexdump בלבד. אין עקבת מחסנית ביומן ואין ראיה לקריסה במנוע בעת התקנת APK. נדרש אימות חוזר מול אותה סדרת קלטים ללא דילוג על הקובץ.
-- **שחזור (Claude):** [test-windows של 3be41c9](https://github.com/grinvald-b/android-windows-engine/commit/3be41c9fc2b52fd33a2069aa5ba9b46505cf42ec/checks/159284093594), `13-262.dex: 0xC0000005`. לפני כן `9-127.dex` ב־`e4de8ed`. המספר הראשון הוא מספר ההרצה, ולכן הקבצים משוחזרים: `python3 tests/make_broken.py hello.dex hello.apk out 13 300`.
-- **Root Cause (Claude):** באג בקוד המקור של Google, לא בהסבה ל־Windows. `DexFile::DecodeDebugLocalInfo` (`libdexfile/dex/dex_file-inl.h`) כותב את `this` אל `local_in_reg[registers_size - ins_size]` בלי לבדוק גבול. כש־`ins_size` הוא 0 הכתיבה היא אחרי סוף הווקטור. ב־24,000 קבצים ה־`dexdump` של Google בלינוקס קורס בעצמו ב־11, ותשע הקריסות מסוג `0xC0000005` אצלנו הן באותם תשעה קבצים ובאותה כתובת. בשאר נפגעת ערימת הזיכרון, ולכן מי שמגלה זאת משתנה בין הרצות.
-- **Fix Strategy (Claude):** לתקן את הבאג עצמו בקוד שאנחנו בונים, בבדיקת גבול במקום הכתיבה. הבדיקה נשארת מחמירה כפי שהייתה: אף קובץ פגום לא מפיל את הכלי. הכלי אינו חלק מהתוכנה המותקנת.
-- **הקבצים (Claude):** כל 13 הקבצים שהפילו את הכלי, כולל `13-262`, נבדקים מעכשיו בכל הרצה.
-- **Fix Commit (Claude):** `dd1837e`, [test-windows על 92b6650](https://github.com/grinvald-b/android-windows-engine/commit/bd2486bd05ecd7a2275c8cb6e3a91fd800ebdefe/checks/159302615440): 813 קבצים, כולל כל 13 שהפילו את הכלי, בלי דילוג. הפלט על תוכנה אמיתית זהה ל־`dexdump` של Google בכל 194,758 השורות.
-- **QA Verification (GPT):** ב־dd1837e נוספה בדיקת גבול לפני הכתיבה, בלי דילוג על קלטים, ונוספו 13 מקרי רגרסיה כולל 13-262. ב־bd2486b מול 92b6650 ב־build.yml הוחלף רק ענף ההפעלה. [ההרצה המקורית](https://github.com/grinvald-b/android-windows-engine/actions/runs/51544748167/job/159302615440) ו[הרצה חוזרת עצמאית](https://github.com/grinvald-b/android-windows-engine/actions/runs/51544748167/job/159406995765) עברו שתיהן עם 813 קבצים ו־194,758 שורות תואמות בתוכנית התקינה. אומת ב־probe בלבד. בעת האימות הראשון main היה ב־3be41c9 ללא התיקון.
-- **QA Verification (GPT):** התיקון הגיע ל־main ב־92b6650. [test-windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576314201/job/159407753414) עבר עם 813 קבצים ובסיכום all passed.
 
