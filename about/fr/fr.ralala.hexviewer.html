@@ -1,0 +1,79 @@
+This application offers the following features :
+
+*   Opening all files without a corresponding Android application.
+   *   At first, the file can only be saved via "save as" and due to Android permissions reasons, the only way to make it appear in the list of recent files is to reopen it.
+*   Display of the file in hexadecimal (or plain text) with the possibility to modify the content (in hexadecimal only).
+*   Saving the file on the smartphone/tablet.
+   *   Due to file permissions, after a "save as", the list of recent files cannot be updated with the new file location.
+*   Search option in the open file (hexadecimal and plain text modes).
+*   Optional entropy highlighting in the hexadecimal view to spot random-looking data.
+    *   Lines are colored according to the Shannon entropy computed over fixed 256-byte blocks of the whole file (random-looking data such as keys, hashes, encrypted or compressed content scores high).
+    *   The color and the sensitivity can be changed in the settings, the feature is disabled by default.*
+
+(1) At first, the file can only be saved via "save as" and due to Android permissions reasons, the only way to make it appear in the list of recent files is to reopen it.
+(2) Due to file permissions, after a "save as", the list of recent files cannot be updated with the new file location.
+
+Caution: Opening files that are too large seriously degrades application performance and can suddenly stop the application on low-resource devices.
+
+**WARNING:** This application cannot open files larger than ~20 MB on recent smartphones and less for older smartphones.
+
+**WARNING:** Searching within the plain text view may become excessively slow when handling large files.
+
+**NOTE:** As the entropy is computed per 256-byte block, the highlighting detects regions of random-looking data, not short isolated values such as a 32-byte key. It cannot tell encrypted data from compressed data either. It is only available in the hexadecimal view.
+
+A special thanks to @OmlineEditor for her patience and help, without her this application would not be at this level.
+
+This software is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY.
+
+  
+Translations:
+* Arabic: @sec.xyx (weblate), @amro (weblate)
+* Bulgarian: @trunars (weblate)
+* Chinese: @sr093906 (github), @alchemillatruth (weblate), @hamburger1024 (weblate), @inworless (github), @hamburger2048 (weblate)
+* Czech: @hajdam (github)
+* Dutch: @AudeBelgraver (weblate)
+* English: @Keidan (github), @comradekingu (github)
+* French: @Keidan (github), @Edanas (weblate)
+* German: @iNtEgraIR2021 (github), @eUgEntOptIc44 (github), (+DeepL)
+* Greek: @VisionR1 (github)
+* Indonesian: @Velorixen (github)
+* Italian: @eUgEntOptIc44 (github), @tfrtint (weblate)
+* Hebrew: @Shopimisrel (github)
+* Hindi: @Scrambled777 (github)
+* Hungarian: @SziaTomi (github)
+* Japanese: @gnuhead-chieb (github)
+* Norwegian Bokmål: @comradekingu (github)
+* Persian: @qaria185-blip (github), @Mehrshad0101 (github)
+* Portuguese (Brazil): @Bardock88 (github), @pedrolinharesmoreira (github), @croomfolk (weblate)
+* Portuguese (Portugal): @SantosSi (github), @AntonioOliveira2 (github)
+* Russian: @OmlineEditor (github), @AHOHNMYC (github), @racingrebel (github), @Usland123 (github)
+* Spanish: @sguinetti (github), @gallegonovato (weblate), Libertad (weblate)
+* Tamil: @TamilNeram (github)
+* Turkish: @ersen0 (github)
+* Turkish (Ottoman): @bgo-eiu (github)
+* Vietnamese: @unbiaseduser (github)
+
+Note: In the settings, the list of languages is sorted as follows (according to the alphabetical order of their codes):
+* ar: Arabic
+* bg: Bulgarian
+* cs: Czech
+* de-DE: German
+* en-US: English
+* el: Greek
+* es-ES: Spanish
+* fa: Persian
+* fr-FR: French
+* hi: Hindi
+* hu-HU: Hungarian
+* in-ID: Indonesian
+* it-IT: Italian
+* iw: Hebrew
+* ja-JP: Japanese
+* nb-NO: Norwegian Bokmål
+* nl-NL: Nederlands
+* ota: Turkish (Ottoman)
+* pt-BR: Portuguese (Brazil)
+* pt-PT: Portuguese
+* ru-RU: Russian
+* ta-IN: Tamil
+* tr-TR: Turkish

@@ -1,0 +1,43 @@
+<p><i>Network Survey</i> turns an Android phone into a wireless survey tool. Pick what to survey, pick where the data goes, and press Start survey. One survey, one Start and one Stop.</p>
+
+<p><b>What it records</b></p>
+<ul>
+<li>Cellular: serving and neighbor cells for GSM, CDMA, UMTS, LTE and 5G NR, including carrier aggregation</li>
+<li>Phone state: what the radio is doing</li>
+<li>Wi-Fi: access points, with channel, security and 802.11 standard</li>
+<li>Bluetooth: Classic and BLE devices, with company names and Find My trackers</li>
+<li>GNSS: GPS, GLONASS, Galileo, BeiDou, QZSS, IRNSS and SBAS satellites</li>
+<li>Call records: calls, texts (SMS and MMS) and cell tower changes, saved to log files</li>
+</ul>
+
+<p><b>Where the data goes</b></p>
+<p>Turn on one destination or several at once:</p>
+<ul>
+<li>Log files: CSV files on the phone</li>
+<li>NS Analytics: uploads to your team's workspace</li>
+<li>MQTT stream: JSON records to your own broker (for example <a href="https://mosquitto.org">Mosquitto</a>), with TLS and QR code setup</li>
+<li>gRPC stream: records to your own gRPC server</li>
+<li>Community databases: OpenCelliD and BeaconDB</li>
+</ul>
+<p>Message formats: <a href="https://messaging.networksurvey.app/">messaging.networksurvey.app</a></p>
+
+<p><b>NS Analytics</b></p>
+<p>NS Analytics is the web analytics companion for Network Survey data. Connected phones upload their records to your workspace, so nobody copies files off phones. See your surveys on one map, open an analysis page for each record type, and export the raw records. Connect a phone by scanning the QR code on your workspace's Devices page. It is a separate web service: <a href="https://www.networksurvey.app/analytics">networksurvey.app/analytics</a></p>
+
+<p><b>And more</b></p>
+<ul>
+<li>Signals: live Cellular, Wi-Fi, Bluetooth and GNSS views, including AGC and C/N0 trends</li>
+<li>Map: towers from OpenCelliD and BTSearch, and the points your NS Analytics and Community database surveys covered, colored by signal strength</li>
+<li>Watchlist alerts when a saved Wi-Fi network is seen</li>
+<li>Cellular tools, PLMN lookup, OUI lookup and Wi-Fi spectrum</li>
+<li>Optional NS Scout: an ESP32 board with receive-only firmware that takes over Wi-Fi without Android's scan limit, and adds Wi-Fi clients and raw frames (pcapng)</li>
+<li>Saved setups, light and dark themes, and twelve accent colors</li>
+<li>Managed configuration (MDM) per record type and destination, and an Intent API</li>
+</ul>
+
+<p><b>Permissions and privacy</b></p>
+<p>Location is needed because every record needs a position, and Android requires it to scan Wi-Fi and Bluetooth. Background location is requested only if you turn on Start survey automatically. This build has no Firebase, analytics or crash reporting. <a href="https://www.networksurvey.app/privacy-policy">Privacy policy</a></p>
+
+<p>Some anti-malware apps flag Network Survey because it can read SMS. It never sends texts and installs nothing. The SMS and call log permissions are used only for Call records (text events and the other party's number) and are asked for only when you turn Call records on, or set a survey that records them to start automatically. Both are optional: without them Call records still logs calls and tower changes. <a href="https://github.com/christianrowlands/android-network-survey/discussions/35">More on GitHub</a></p>
+
+<p>Open source (Apache 2.0): <a href="https://github.com/christianrowlands/android-network-survey">github.com/christianrowlands/android-network-survey</a>. Manual: <a href="https://networksurvey.app/manual">networksurvey.app/manual</a>. Requires Android 8.0 or later.</p>

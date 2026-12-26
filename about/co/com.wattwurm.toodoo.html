@@ -1,0 +1,74 @@
+Features of toodoo
+
+<b>Tasks:</b>
+You can create, change and delete tasks.
+Each task has a name, a category, a priority (HIGH, MEDIUM, or LOW), and a completion-status (i.e. it is either OPEN or DONE).
+Optionally, each task can also have a description (arbitrary text), a due_date and a due_time.
+In order to avoid unintentional deletion, a task can only be deleted if it is DONE.
+
+<b>Categories:</b>
+You can create as many categories as you need.
+The category a task belongs to can be changed.
+A category can be renamed. This will affect all tasks that belong to that category.
+Unused categories can be deleted. I.e. deletion is only possible if the category has no tasks, and if it is not used in the current filter.
+
+<b>Filtering tasks:</b>
+It is possible to restrict the tasks displayed in the list, e.g. completed tasks only, or tasks with low priority only, etc.
+In general, the tasks to be displayed in the list can be filtered by
+* completion_status
+* due_date/due_time
+* priority
+* category
+or any combination of these.
+
+For due_date there are several predefined filter options, e.g. TODAY, CURRENT_WEEK, OVERDUE, TASKS_WITHOUT_DATE, etc.
+
+For priority and category, it is possible to filter with more than one option. E.g. you can choose to show tasks with priorities HIGH or MEDIUM. Or you can display all tasks that have either category "Family" or "Friends".
+
+<b>Sorting tasks:</b>
+The task list can be sorted by:
+* completion_status
+* due_date/due_time
+* priority
+* category
+* name
+Any sort order is possible. E.g. first by due_date/time, then by completion status, category, priority and name. Or any other order you prefer.
+
+<b>Searching tasks:</b>
+Tasks can be searched by text. The search text you enter can be applied to the task name, the task description, or both.
+Case-sensitive search is possible.
+In the list of search results, when displaying details of a task, the search string is highlighted in the task name and / or description.
+
+<b>Convenience:</b>
+There are shortcuts for often used actions. E.g.
+* From the context menu of a category you can jump to a list of all tasks for that category.
+* From the context menu of a task you can change its completion_status, set it to DONE (or OPEN respectively), or set its due date to today or tomorrow.
+* When the task list is filtered by "tasks due TODAY", you can easily move to the previous / next day by swiping right / left.
+* Similarly, by swiping you can easily move to the previous / next week (when the task list is filtered by "tasks due CURRENT_WEEK"), or to the previous / next category (when all tasks for a category are displayed).
+
+<b>Display:</b>
+Tasks due in the past, today, or in the future have different background colors, so they are easily discernible.
+The color scheme adapts to the display mode of the underlying android. I.e. if dark mode is selected (provided your android does support dark mode), a dark color scheme is used also for toodoo.
+
+<b>Import / Export:</b>
+All user data (i.e. tasks, categories, filters and sort criteria) can be exported to an external file (xml-format).
+Vice versa, data can be imported from an external file.
+
+<b>Technical:</b>
+Your data is stored locally on your device.
+No connection to the internet needed.
+No ads. No tracking.
+
+
+<b>Restrictions</b>
+toodoo is minimalistic. It focuses on managing, categorizing, filtering, and sorting tasks (however, more features may be added in future releases.)
+Thus, there are some restriction, i.e.:
+
+* The user interface is in English only.
+
+* Name of folder and file for export data are fixed (i.e. /Download/toodoo/toodooData-yyyy-mm-dd-hh-mm-ss)
+
+* Settings are currently fixed, e.g.
+- date format is yyyy-mm-dd, time format is 24 hours.
+- first day of week is Monday.
+- within a day, tasks without due_time are sorted behind tasks with due_time.

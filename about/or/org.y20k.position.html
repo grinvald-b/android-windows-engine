@@ -1,0 +1,19 @@
+Position lets people who trust each other ask for each other's location. You send a request to a contact; their phone answers automatically with a single encrypted SMS that carries one location fix. The location arrives as a notification; from there it opens in the map app of your choice.
+
+Position is free software. It is published under the MIT open-source license.
+
+<b>HOW IT WORKS</b>
+
+<ul>
+<li>A phone looks up its location only when a request arrives. Between requests Position does nothing and uses no battery.</li>
+<li>Two people pair in person by scanning each other's QR code. Only paired contacts can send requests, and every request and answer is end-to-end encrypted.</li>
+<li>You decide per contact whether requests are answered automatically, for a limited time, or not at all.</li>
+<li>Every answered request shows a "location sent" notification and is kept in a per-contact history. If those notifications are blocked, Position stops answering automatically.</li>
+<li>Position works without mobile data. SMS and GPS are enough.</li>
+</ul>
+
+<b>A WORD ON PRIVACY</b>
+
+Position has no servers and no accounts. The two phones talk to each other directly over SMS. Your mobile carrier can see that two numbers exchanged text messages, but not what they contain. Position has no tracking and no analytics, and it does not use Google Play Services.
+
+Position needs permission to send and receive SMS and to access your location, also in the background. Without background access it could not answer a request while you are not using the phone. Each request and each answer is a regular SMS and is billed by your carrier as such, including when roaming.

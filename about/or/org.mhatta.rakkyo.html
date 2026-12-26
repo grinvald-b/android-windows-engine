@@ -1,0 +1,23 @@
+<p>Rakkyo runs a proxy on your device that sends the connections of other apps through the Tor™ network. Apps that support a SOCKS5 proxy, and the Wi-Fi proxy setting of Android (HTTP CONNECT), can use it.</p>
+
+<p>Rakkyo is built on <a href="https://github.com/mhatta/Orchid">Orchid</a>, a Tor client written in Java. It needs no native code, no root and no VPN slot.</p>
+
+<ul>
+<li>SOCKS5 proxy on 127.0.0.1 (port 9150 by default), and an HTTP CONNECT proxy for the Wi-Fi proxy setting (port 8118, off by default)</li>
+<li>A random password for each app, required by default: other apps on the device cannot use the proxy, and each app has circuits of its own</li>
+<li>While disconnected, the ports are kept and refuse connections, so that no other app can take them</li>
+<li>Warns when an app looks host names up outside Tor</li>
+<li>Separate circuits per destination host (IsolateDestAddr)</li>
+<li>IPv6 destinations, through exits that allow them</li>
+<li>New identity: new circuits for everything opened from then on</li>
+<li>Shows the circuits in use with the countries of their relays, from a GeoIP database bundled with the app and used only on the device; tap a relay for its Tor version, bandwidth and flags, and see the apps' streams on each circuit</li>
+<li>Rests when unused (dormant mode) to save battery</li>
+<li>obfs4 bridges, which make the connection look like random bytes, WebTunnel bridges, which look like an ordinary HTTPS connection to a website, and plain bridges; enter them, or scan their QR code with a scanner app. Snowflake and meek are not supported yet: where only those get through, use Tor Browser or Orbot. When bridges do not get through, Rakkyo says why and what to try</li>
+<li>Optionally, DNS over HTTPS for the names of WebTunnel servers</li>
+<li>A quick settings tile</li>
+<li>English, Japanese, Persian, Russian and Chinese (Simplified)</li>
+</ul>
+
+<p>A proxy does not make an ordinary browser anonymous: its fingerprint, WebRTC and cookies can still identify you. To browse anonymously, use Tor Browser.</p>
+
+<p>"Tor" is a trademark of The Tor Project; all rights reserved. This product is not endorsed or sponsored by, or affiliated with, the Tor Project. Rakkyo contains no Tor software: it uses Orchid, an independent implementation of the Tor protocol. The official Tor software is available at <a href="https://www.torproject.org/">torproject.org</a>.</p>

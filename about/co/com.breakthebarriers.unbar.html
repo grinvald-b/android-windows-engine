@@ -1,0 +1,41 @@
+Unbar carries your internet traffic inside DNS queries, through a server of your own, so you stay connected when direct internet access is cut but DNS still answers. It is built on the Soar tunnel (v0.2.6), by Break The Barriers.
+
+Unbar ships with no built-in server. Add your own server (zone and Ed25519 public key), or import a config from someone who runs one.
+
+Need a server? Set one up on a Linux VPS (systemd) with the open-source unbar-server script, or let the @UnbarServerBot Telegram bot install and manage it for you. The step-by-step guide is on the website.
+
+Features:
+
+* VPN mode for all traffic, or SOCKS proxy mode for selected apps
+* Compact Home: honest status tag (Protected, Connecting or Traffic blocked) next to the server name, connection quality bars, connection time and live streams
+* Network test: checks what gets through on the current network (plain DNS, DNS reaching your server, a real tunnel handshake) and suggests TCP mode and the exact answer size that worked; "Use for this network" saves them for that network only
+* Resolver scan: DNS and RTT screening, a Soar handshake, then ranking into one pool; dead resolvers are replaced automatically. Scan over UDP or UDP + TCP; the Scan button on Home turns into Stop, with a filling-line progress indicator
+* Healthy resolvers remembered per network; no location permission, the Wi-Fi name is never stored
+* Built-in Iranian resolver list, your own resolvers (CIDR ranges supported), or import a .txt list that is cleaned and scanned
+* Import and share configs with unbar:// links, JSON or QR codes; every import asks for confirmation and never activates a server by itself
+* HTTPS subscriptions that keep your server list up to date
+* Latency test, plus two independent options: "Fastest" (off by default: uses the fastest server on every connect) and "Auto switch" (on by default: moves to another healthy server when the connected one stops answering). With Fastest off, the server you picked stays yours
+* Kill switch (on by default): if the tunnel drops, traffic is blocked until Unbar reconnects; works with Android's Always-on VPN and Block connections without VPN
+* Share the tunnel with devices on your hotspot or Wi-Fi: SOCKS5 and HTTP on one port, password always required, QR code, no root
+* Iran geo bypass (on for a fresh install; your previous choice is kept): Iranian sites and IPs go direct and see your real IP. The lists are not bundled; they download through the tunnel while connected, refresh automatically when a day old, and can be updated manually
+* Custom bypass list and per-app routing
+* TCP mode and bandwidth limits
+* Auto MTU that follows your network and shows the value in use while connected
+* DNS answer size: Auto, 512 or 1232; Auto starts at 512 and stays at the largest size that really gets through
+* Shared DNS cache for VPN and SOCKS mode: if the tunnel drops for a moment, names resolved in the last day still answer
+* Notification with the server's name and live upload and download speeds
+* Path diagnostics, live stats, connection history, Quick Settings tile and home-screen widget
+* English and Persian with Inter and Vazirmatn fonts, light and dark themes; the splash screen opens in your theme
+
+New in 1.0.6: Stop scan on Home, smarter Auto answer size, live Auto MTU, new fonts, a compact Home and a smoother splash.
+
+Privacy: no account, no analytics, no ads, no crash reporting. Diagnostic logs are off by default and stay on your phone. While connected, the app's own update check, subscription refresh and geo list downloads go through the tunnel. Networks are stored only as keyed hashes, and nothing is included in Android backups.
+
+Free software under the GPL-3.0 license.
+
+Links:
+* Website: https://unbar.cc
+* App source code: https://github.com/viahamed/unbar
+* Server script (source): https://github.com/viahamed/unbar-server
+* Server setup bot: https://t.me/UnbarServerBot
+* Telegram channels: https://t.me/Unbarapp and https://t.me/Break_The_Barriers

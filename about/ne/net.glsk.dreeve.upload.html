@@ -1,0 +1,13 @@
+An app for uploading fitness activities (FIT/GPX/TCX files) to your self-hosted Dreeve instance.
+
+The app attempts to minimize subsequent activity edits by modifying the title to reflect sport type and commute and group ride flags. Dreeve's automation rules can then be used to fill in the gaps. E.g.:
+
+* If name contains "commute" then set "commute" flag,
+* If name contains "gravel" then set gear to "Canyon Grizl",
+* If name contains "mountain bike" then set sport type to "Mountain Bike Rides".
+
+For FIT files, the title is written to the "wkt_name" field using an extremely hacky patcher. You can always skip this step and upload original file as is.
+
+TCX files are always uploaded as-is — title editing isn't supported for them yet.
+
+This app is not affiliated with Dreeve, Garmin or any other trademark holders. All trademarks are property of their respective owners.

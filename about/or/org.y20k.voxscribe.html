@@ -1,0 +1,35 @@
+Voxscribe is an offline voice-input keyboard (input method) for Android. Hold the mic button to record; your speech is transcribed entirely on-device with whisper.cpp using a Whisper model file you supply yourself, and the result is written into the focused text field.
+
+Voxscribe is free software. It is published under the MIT open-source license. Voxscribe uses whisper.cpp for on-device transcription, which is also free software published under the MIT license.
+
+<b>SETUP</b>
+
+Voxscribe does not ship a speech model. You download one yourself and point the app at it.
+
+<ol>
+<li>Download a Whisper model file in GGML format from the Hugging Face repository ggerganov/whisper.cpp: <a href="https://huggingface.co/ggerganov/whisper.cpp/tree/main">https://huggingface.co/ggerganov/whisper.cpp/tree/main</a><br>
+Recommended files:
+<ul>
+<li>ggml-base-q5_1.bin (~60 MB), the recommended default</li>
+<li>ggml-small-q5_1.bin (~190 MB), better quality but slower</li>
+<li>ggml-tiny-q5_1.bin (~32 MB), for older or weak devices</li>
+</ul>
+Use a multilingual model only. The .en (English-only) variants break both language modes.</li>
+<li>Open Voxscribe, tap "Model file", and pick the file you downloaded.</li>
+<li>Under "Setup", tap "Enable Voxscribe keyboard" and turn Voxscribe on in the system keyboard settings.</li>
+<li>Under "Setup", tap "Microphone permission" and allow recording. You can also grant it the first time you hold the mic button.</li>
+<li>In any text field, switch to Voxscribe with the keyboard's mic button or the system input-method switcher, then hold the mic button to record and release to insert the transcript.</li>
+</ol>
+
+<b>FEATURES</b>
+
+<ul>
+<li>Offline, on-device transcription, so nothing leaves your phone</li>
+<li>Push-to-talk: hold to record, release to transcribe</li>
+<li>Two favourite languages to switch between on the panel, or automatic language detection</li>
+<li>Light and dark themes, plus Material You dynamic colors</li>
+</ul>
+
+<b>A WORD ON PRIVACY</b>
+
+Voxscribe works entirely on your device. Your speech is recorded while you hold the mic button, transcribed locally by whisper.cpp. There is no web service behind Voxscribe. The Whisper model stays wherever you saved it. The only permission Voxscribe requests is microphone access, needed to record your voice. Voxscribe does not hold the INTERNET permission. It cannot transmit data.

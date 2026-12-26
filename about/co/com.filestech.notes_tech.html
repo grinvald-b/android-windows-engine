@@ -1,0 +1,49 @@
+Notes Tech: 100% local Markdown note-taking, encrypted at rest. Written in Kotlin.
+
+<b>Radical privacy</b>
+• No INTERNET permission — verifiable with <code>aapt dump permissions app.apk</code>
+• No account, no telemetry, no tracker, no advertising
+• SQLCipher AES-256 database, key sealed by the Android Keystore
+• Multi-step panic mode: wipes keys, database and dictation model in seconds
+• Optional app lock: a PIN, plus strong biometrics if you wish
+
+<b>Per-folder vaults</b>
+• Argon2id passphrase (m=64MB, t=3) or Keystore-bound PIN (Android 9+)
+• AES-256-GCM per note, bound to its note (anti-swap)
+• PIN auto-wipe after 5 failures
+• Configurable auto-lock (5 min to never)
+
+<b>On-device voice dictation</b>
+• whisper.cpp built into the app; Whisper model imported manually
+• SHA-256 verified at import and before loading
+• Recordings deleted after transcription
+
+<b>Editing</b>
+• Notes open to be read (Markdown: headings, lists, links, checklists you tick while reading); “Edit” to write, autosave
+• Long press to select notes, then archive, move, trash with Undo, pin, color or delete them at once
+• An Archive, with its own search, for the notes you keep out of your lists
+• Notes that erase themselves: after 1 hour, 24 hours, 7 or 30 days, or after reading
+• Share a note sealed: an encrypted file that only its code opens, sent by any app
+• Quick drop: write a note without unlocking the app, from a quick settings tile or the icon's shortcuts
+• The keyboard is asked not to learn what you type
+• A pastel colour per note in the lists (a vault note's only while its vault is open)
+• Tags and a tag filter, note templates, a formatting bar with Undo and Redo, the last 20 versions of a note, print or save as PDF, a home-screen widget
+• <code>[[Title]]</code> backlinks with autocomplete + "notes linking here" panel
+• Instant FTS5 search, find in note with highlighted matches, configurable sort
+• Markdown export, one note or a ZIP (YAML frontmatter, Obsidian/Logseq compatible)
+• Import of Markdown, text and ZIP files; share text or files from other apps
+• Encrypted backup of your notes and vaults, restored without overwriting anything
+
+<b>Seven languages</b>
+• English, French, German, Italian, Spanish, Brazilian Portuguese, Dutch — chosen in Settings
+• Light / dark / system theme
+• Privacy policy and terms in the seven languages
+
+<b>Permissions</b>
+• Microphone: dictation only, asked when you turn it on
+• Biometrics: app lock only, gives access to no data
+
+<b>Open source Apache 2.0</b>
+Full and verifiable source code on GitHub: gitubpatrice/notes_tech
+
+For thinkers, therapists, students, researchers, writers and journalists who want to take sensitive or dense notes without them ever leaving their phone.

@@ -1,0 +1,21 @@
+<p>Some internet providers block sites and apps (Discord, Roblox, YouTube…) with <b>DPI</b> (deep packet inspection). DPIMech gets around it on your phone with <a href="https://github.com/hufrea/byedpi">ByeDPI</a>, which changes how the first packets of a connection look so the provider's filter does not recognise them.</p>
+<p><b>Not a VPN service.</b> Android's VPN feature is only used to catch traffic on the phone. Every connection still goes straight to the site: nothing passes through anyone else's server, your IP address is not hidden, and sites blocked by IP address stay blocked.</p>
+<p>Features:</p>
+<ul>
+<li>Setup wizard: pick the sites, DPIMech tests your connection and turns on the setting that works.</li>
+<li>Whole phone or only the apps you pick. Strategies are tested with your sites, then work for all of the apps' connections. In whole-phone mode every app's DNS goes to the DNS server chosen in Settings.</li>
+<li>Strategy Lab: tests strategies against real sites with confirmation rounds and shows which one works on your provider.</li>
+<li>Several strategies in one profile: the Lab can test each site separately and give every site its own strategy. Add your own sites; use your own DNS server too (DNS over HTTPS or TLS, or a plain address).</li>
+<li>Automatic strategy: on a new network it finds and remembers what works there.</li>
+<li>Encrypted DNS (DNS over HTTPS) for the bypassed apps, and an optional QUIC block so browsers and YouTube use TCP.</li>
+<li>Proxy mode per profile: ByeDPI as a SOCKS5 proxy on the phone (127.0.0.1) for apps with a proxy setting, without the VPN, so it runs next to another VPN app.</li>
+<li>Ad and tracker blocking per profile (off by default): pick open block lists like in AdAway, add your own, keep an allowlist and see what was blocked. It works by DNS, so a profile can also be an ad blocker only; ads served from the content's own address (YouTube, Instagram) are not blocked.</li>
+<li>Home screen with live traffic, average ping of your sites and DNS counts; the notification shows the same.</li>
+<li>Widgets (one per profile if you like), launcher shortcuts that turn a profile on and open its app, Quick Settings tile; Key Mapper, Tasker and similar apps can turn it on and off (allowed in Settings).</li>
+<li>Strategies shared with the desktop app (Windows, Linux, macOS), updated without a new release, plus a community list.</li>
+<li>DNS blocking check, watchdog that restarts the engine, logs and problem report.</li>
+<li>No root, no Google services, no ads, no analytics. English, Türkçe, Русский, فارسی, العربية.</li>
+</ul>
+<p><b>Network use:</b> to know which provider a network belongs to (for the per-network strategy), DPIMech asks <a href="https://ipwho.is">ipwho.is</a>, which sees your IP address. This happens on each new network only with the automatic strategy, otherwise only when you run a test, and can be turned off in Settings. Strategy and site lists come from GitHub, block lists from their own sources on GitHub, only when you tick them; encrypted DNS goes to the DNS server you choose.</p>
+<p>Android allows one VPN at a time, so another VPN or a VPN-based ad blocker cannot run together with DPIMech.</p>
+<p>The engines are built from source inside the app: <a href="https://github.com/hufrea/byedpi">ByeDPI</a> and <a href="https://github.com/heiher/hev-socks5-tunnel">hev-socks5-tunnel</a>. Community strategies from <a href="https://github.com/romanvht/ByeDPIManager">ByeDPIManager</a>.</p>

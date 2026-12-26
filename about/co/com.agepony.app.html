@@ -1,0 +1,32 @@
+AgePony encrypts files and text on your phone with age, the modern open encryption format. Lock a file so only the right person can open it, sign it so they know it came from you, and keep every key on your device. No account, no tracking, no ads.
+
+QUANTUM-SAFE ENCRYPTION
+AgePony makes hybrid keys (ML-KEM-768 with X25519) that stay secure against a future quantum computer and work with the age command line. Quantum-safe recipients are badged, and "Upgrade files to quantum-safe" re-encrypts your older files, or a whole folder of them, to a quantum-safe key. Your originals are never replaced.
+
+HARDWARE KEYS
+- Keys held in this phone's secure hardware (StrongBox or TEE) that never leave it, with an optional fingerprint or screen lock check on use. Each key shows what it asks for and what would destroy it.
+- YubiKeys set up with age-plugin-yubikey decrypt over NFC or USB-C.
+- FIDO security keys sign over NFC or USB-C.
+
+WHY AGEPONY
+- Standard age. Your files work with the age command line and other age tools, including the files age 1.4 writes for hardware keys.
+- Public key or passphrase. Encrypt to someone's key, or lock a file with a passphrase you share separately.
+- Signatures other tools can check. Sign files and text with SSH Ed25519 or RSA keys, a hardware key or a security key. Signatures use SSHSIG, so ssh-keygen verifies them. Verify one file or a whole folder, and keep a list of trusted signers.
+- On your device. Encryption, decryption, signing and key generation happen on the phone.
+- One optional online step. Importing a recipient from GitHub fetches that person's public SSH keys from github.com, only when you tap Fetch. Nothing about you is sent.
+- Open source, with no analytics.
+
+FEATURES
+- Encrypt and decrypt files and text, to keys or a passphrase
+- Encrypt and sign in one step
+- Hide file name: the real name goes inside the encrypted file
+- "Also encrypt to" adds your backup keys to everything you encrypt
+- Vault unlocked with biometrics, a password or a PIN, with a biometrics only mode
+- Optional duress password that wipes the vault
+- Move keys to another phone over local Wi-Fi, or print a paper backup
+- Scan a recipient's key as a QR code, or import it from a GitHub username
+- Encrypted notes
+- Share files into AgePony from other apps
+- English, German, Spanish, French, Italian, Brazilian Portuguese, Russian and Simplified Chinese
+
+AgePony is an independent app built on the open age format and is not affiliated with the age project.

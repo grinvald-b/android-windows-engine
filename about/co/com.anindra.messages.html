@@ -1,0 +1,38 @@
+<p>Messages is a simple SMS app for Android built with Kotlin and Jetpack
+Compose (Material 3). It is fully offline: the manifest declares
+<strong>no INTERNET permission</strong>, so your messages never leave your
+device except through your carrier.</p>
+
+<b>Features</b>
+
+* Clean Material 3 interface with light / dark / system themes
+* Conversations list with search, unread badges and avatars
+* Pin, archive, trash (+ undo) and delete conversations; swipe actions
+* Drafts auto-saved per conversation
+* Scheduled messages and optional delayed sending
+* Message forwarding and tappable links
+* MMS image send/receive (when set as default SMS app)
+* Dual-SIM support with per-message SIM selection
+* Sent / delivered / failed status per message with retry
+* Number blocking and report-spam style contact actions
+* Database backup & restore
+* No ads, no analytics, no trackers
+
+<b>Permissions — what each is for</b>
+
+* SMS (send / receive / read / write): the messaging service itself, and
+  storing incoming messages when Messages is your default SMS app
+* Contacts: contact names for conversations and pickers
+* Coarse location: only when you tap &quot;Use my location&quot; — fills an editable
+  geo: link (rounded to ~1 m) that you can see and change before sending;
+  the recipient can see it, and the dialog says so. No location tracking
+* Phone state: SIM names/slots for the SIM picker only; the app works
+  without it
+* Microphone: only while you hold the mic to record a voice note
+* Notifications: alerts for incoming messages
+* Wake lock / boot completed / full-screen intent: briefly wake the CPU
+  to store a message, re-arm scheduled sends after a reboot, and wake
+  the screen for a message while locked
+
+No ads, no analytics, no trackers, no network permission — see the
+project PRIVACY.md for the full policy, retention and deletion.

@@ -1,0 +1,14 @@
+Chromium is the open-source web browser project that Google Chrome is built from.
+
+This is an unofficial build of Chromium for Android. It is not made, endorsed or supported by Google or the Chromium project: F-Droid builds it from Chromium's source code with the scripts at https://github.com/AcideFluorhydrique/chromium-fdroid. Please report problems there, not to Chromium's bug tracker.
+
+It changes only what F-Droid needs to build it from free software:
+
+* microG in place of Google Play services; features that need Google Play services may be missing or work only partly
+* Google Play Core, ML Kit and Impress removed
+* the Google libraries the build still links against replaced by empty stubs
+* the first-run screens (terms of service, and the usage statistics option that is on there by default) are skipped, so usage and crash reports stay off
+
+Everything else is unchanged: the same rendering engine and the same settings. Each stable release is built automatically, usually a day or two after Google releases it.
+
+Note that, like Chromium itself, it connects to Google services by default: component updates, the autofill server, and Google as the default search engine. You can change the search engine in Settings.

@@ -1,0 +1,28 @@
+<p>SnapKey Map remaps the OPPO Snap Key or OnePlus Plus Key. Assign one action each to <b>Press</b>, <b>Double press</b>, <b>Press &amp; hold</b>, and <b>Tap, then hold</b>. No root needed.</p>
+
+<p><b>Actions</b></p>
+<ul>
+<li>Phone: flashlight, ringer presets you create and edit (ring, vibrate, silent), Do Not Disturb.</li>
+<li>Screen and navigation: screenshot, Circle to Search, lock screen, notifications, quick settings, recent apps, home, back, power menu.</li>
+<li>Music and video: play or pause, next and previous track, media volume up and down, mute media, volume slider.</li>
+<li>Open: camera, video camera, voice assistant, Wi-Fi, Bluetooth, NFC, and internet panels.</li>
+<li>More: call a contact (opens the dialer), open a link, run an app shortcut, or open any installed app.</li>
+</ul>
+
+<p><b>How it works</b></p>
+<p>When Android does not deliver the key press, SnapKey Map detects it from the system log. It needs the READ_LOGS permission once. You grant it with <a href="https://shizuku.rikka.app/">Shizuku</a> on the phone or with ADB from a computer. The setup wizard walks you through the grant and teaches the app your key.</p>
+<p>With Shizuku running, the app reads the log and raw key events through Shizuku. This gives more precise press and release detection, and lets ringer presets use OPPO's own Silent mode on Android 15 or later.</p>
+<p>The accessibility service runs actions such as screenshot and lock, and opens apps from the background. It can receive hardware key events from other apps when Android delivers them. It acts only on the key you taught it. It checks package and class names in window events to identify app activities and pause in apps you choose. It cannot read screen content.</p>
+
+<p><b>Privacy</b></p>
+<p>The app has no internet permission, no ads, and no tracking. Log lines are checked in memory and discarded, never saved or uploaded.</p>
+
+<p><b>Support</b></p>
+<p>Ask questions in the <a href="https://t.me/snapkeymap">Telegram group</a>. SnapKey Map is free. You can support it on <a href="https://github.com/sponsors/heykay-47">GitHub Sponsors</a> or <a href="https://buymeatea.in/heykay47">Buy Me a Tea</a>.</p>
+
+<p><b>Requirements</b></p>
+<ul>
+<li>An OPPO phone with a Snap Key or a OnePlus phone with a Plus Key. Tested on the OPPO Find X9. Users also report it working on the Find X9 Pro, Find X9 Ultra, Find X9s, Find X9s Pro, OnePlus 15R, and OnePlus 13s. Detection can vary by model and software version.</li>
+<li>Android 10 or later.</li>
+<li>Shizuku, or a computer with ADB, for the one-time log permission.</li>
+</ul>

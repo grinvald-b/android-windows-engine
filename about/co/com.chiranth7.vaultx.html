@@ -1,0 +1,35 @@
+<p>VaultX is a native Kotlin and Jetpack Compose offline-first password, 2FA, and card wallet manager. Your vault stays strictly encrypted on your device and never touches any server or cloud.</p>
+
+<p><b>Key Features</b></p>
+
+<ul>
+<li><b>100% Offline:</b> Zero cloud dependencies and zero network permissions</li>
+<li><b>AES-256-GCM Vault Storage:</b> Authenticated local encryption with 600,000-iteration PBKDF2-HMAC-SHA256 key derivation</li>
+<li><b>Biometric Unlock:</b> Hardware-backed Android Keystore cipher bound to Fingerprint or Face Unlock</li>
+<li><b>Built-in 2FA Authenticator:</b> Offline 6-digit TOTP codes with countdown ring, QR scanner, and batch import from Google Authenticator, Aegis, 2FAS, Ente Auth, and CSV</li>
+<li><b>Workspaces &amp; Smart Tags:</b> Separate Personal, Work, and custom spaces with category and custom tag filters</li>
+<li><b>Card Wallet &amp; Secure Notes:</b> Encrypted payment cards, IDs, and passes with selective masked sharing plus Secure Notes and custom fields</li>
+<li><b>Password Health &amp; Generator:</b> Offline strength and reuse audit alongside a CSPRNG password generator (8-64 chars)</li>
+<li><b>Crash-Safe Backups &amp; Auto-Backup:</b> Passphrase-encrypted .vxb v2.2 exports, scheduled folder auto-backups via Storage Access Framework, restore preview, and one-tap Undo Last Restore</li>
+<li><b>Optional 24-Character Recovery Key:</b> Local vault recovery without external accounts</li>
+</ul>
+
+<p><b>Privacy &amp; Security</b></p>
+
+<ul>
+<li>Zero external tracking, analytics, or remote telemetry</li>
+<li>Open-source native Android build with FOSS dependencies only</li>
+<li>FLAG_SECURE protection blocking screenshots and recents previews</li>
+<li>Automatic clipboard clearing and Android 13+ sensitive clipboard marking</li>
+<li>Configurable auto-lock timeout and immediate lock on app exit</li>
+</ul>
+
+<p><b>Minimal Permissions Required</b></p>
+
+<ul>
+<li><b>Biometric Hardware:</b> USE_BIOMETRIC / USE_FINGERPRINT for secure unlock</li>
+<li><b>Camera (Optional):</b> Declared with required="false" strictly for local 2FA QR scanning</li>
+<li><b>Vibration:</b> VIBRATE for tactile feedback</li>
+</ul>
+
+<p>No internet, network state, background overlay, or broad storage permissions are used. File exports, imports, and auto-backups run through Android's Storage Access Framework.</p>

@@ -1,0 +1,6 @@
+With the <a href="https://developer.android.com/training/package-visibility">introduction of the <tt>QUERY_ALL_PACKAGES</tt> permission</a>, as far as I understand, it became impossible to use built-in tools to list and inspect installed packages. (Please <a href="https://github.com/rubenpgrady/dpcopycat/issues/new">let me know</a> if you are aware of another workaround.)<br />
+That is, of course, assuming you don't have access to root privileges. However, you might not desire to root your phone, either because it can turn out to be quite difficult to achieve, or because it has numerous disadvantages in itself, anyway.<br />
+Another option is to connect to the phone via <a href="https://developer.android.com/tools/adb">Android Debug Bridge (ADB)</a> and run:<br />
+<blockquote><tt>adb shell dumpsys | sed -n '/^Packages:/,/^[[:space:]]*$/p'</tt></blockquote>
+The command prints the "Packages" section from <a href="https://developer.android.com/tools/dumpsys"><tt>dumpsys</tt></a>, which contains detailed information about every installed package. It works, but the downside is obvious: You need an extra device to connect and run <tt>adb</tt>.<br />
+This app strives to reproduce the output from above command, right on your phone - neither root privileges nor ADB required - using only API calls and the <tt>QUERY_ALL_PACKAGES</tt> permission.<br />
