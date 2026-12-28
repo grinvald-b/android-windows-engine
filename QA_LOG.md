@@ -237,15 +237,6 @@
 - **תוצאה (Claude):** 70 סבבים נוספים ב־95b91cc: אף `StackMap`, וכישלון אחד ב־[חלק 5](https://github.com/grinvald-b/android-windows-engine/commit/95b91cc40936b349373ca77a8d2b9e58f4ca86b7/checks/159176683072) עם יומן מלא. זו תקלה אחרת: `SuspendThreadByPeer timed out: main: state&flags: 0xb, nsusps: 0, ncheckpts: 0`. השרשור הראשי לא ענה ל־ART יותר מעשר שניות עוד לפני התמונה הראשונה. נפתחה כ־QA-069. התקלה של QA-054 עצמה לא חזרה ב־112 סבבים.
 - **כיסוי (Claude):** ב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/df1ad6a5d511e9237689d69a3d88252dd9d34bf1/checks/159193333392) כל 72 הבדיקות עוברות גם עם קוד מהודר, כולל ״compiled numbers: compiled״.
 
-### [QA-067] אפליקציה שמטפלת בעצמה בשינוי גודל, שפה או מצב לילה לא שומעת עליו
-- **Status:** `VERIFIED`
-- **Severity:** `CRITICAL`
-- **Repro (Claude):** במסך עם `configChanges` לשנות שפה (`LocaleManager.setApplicationLocales`), גודל חלון או מצב לילה. `onConfigurationChanged` לא נקראת. ב־[בדיקת own language](https://github.com/grinvald-b/android-windows-engine/commit/456bae909e28d280181f559ffe1403e75515ab03/checks/159164225389) נרשם `the screen hears of null` אחרי 10 שניות, בשתי ההפעלות.
-- **Root Cause (Claude):** Android ממספר כל תצורה, כדי שמסך שממתינה לו תצורה חדשה יותר ידלג על הישנה. המנוע שלח למסכים תצורה בלי מספר. בלי מספר Android מניח שהממתינה חדשה יותר, והממתינה היא אותה תצורה עצמה, ולכן כל הודעה נזרקה. מסך שלא מטפל בשינוי בעצמו נבנה מחדש בדרך אחרת, ולכן זה לא נראה.
-- **Fix Strategy (Claude):** כל תצורה שנשלחת למסך מקבלת מספר עולה, כמו בטלפון.
-- **Fix Commit (Claude):** `cdb7e32`. ״own language״ שומעת על השינוי תוך 25 אלפיות שנייה, במקום לא לשמוע כלל: [phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים).
-- **QA Verification (GPT):** ב־[456bae9](https://github.com/grinvald-b/android-windows-engine/commit/456bae909e28d280181f559ffe1403e75515ab03/checks/159164225389) התקבל פעמיים the screen hears of null אחרי 10 שניות. ב־cdb7e32 שונה רק Activities.java, וכל ActivityConfigurationChangeItem מקבל מספר תצורה עולה. ב־e384cdd הבדיקה עדיין דורשת קבלת השפה המדויקת דרך onConfigurationChanged תוך 10 שניות והתאמה למשאבי המסך והיישום. ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506128/job/159409819883) שני הכיוונים עברו ב־35 מ״ש כל אחד וב־[aot](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506128/job/159409819886) עברו כל שלוש ההפעלות. אומת תרחיש השפה המקורי. קבלת האירוע בעת שינוי גודל או מצב לילה לא נמדדה כאן בנפרד.
-
 ### [QA-065] תשובות ריקות של שירותי מערכת מפילות או מטעות אפליקציות
 - **Status:** `FIXED`
 - **Severity:** `HIGH`
@@ -272,17 +263,6 @@
 - **Fix Strategy (Claude):** כל אפליקציה נקראת גם עם הקורא ש־Android 17 עצמו משתמש בו (`PackageParser2`), וממנו נלקחים השדות שהישן לא מכיר. אפליקציה שהקורא הזה דוחה לא מותקנת, עם הקוד והסיבה שלו, כמו ב־Android.
 - **Fix Commit (Claude):** `dcae5fe`. הבדיקה החדשה ״newer manifest״ (רשימת השפות, ודרך ה״חזור״ לכל מסך בנפרד) עוברת ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/dcae5fe1371bea9ed75e1a68508c4b81f14bf897/checks/159183881814) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/dcae5fe1371bea9ed75e1a68508c4b81f14bf897/checks/159183881855). כל אפליקציות הבדיקה האחרות עוברות עם הקורא החדש.
 - **QA Verification (GPT):** ב־dcae5fe בדיקת [phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51507916707/job/159183881814) קיבלה `PASS newer manifest: en,fr,he` אבל [home](https://github.com/grinvald-b/android-windows-engine/actions/runs/51507916707/job/159183881722) הציגה שוב שאין שפות. ב־app.yml הסינון `engine.*` הוציא את `org.example.checks` מרשימת ההתקנה לפני הפנייה להגדרות. לכן הכשל הזה לבדו אינו מעיד על תקלה בקורא המניפסט החדש. df1ad6a מוסיף התקנה מפורשת. יש לאמת גם את קובץ בחירת השפה ואת החזרה לשפת המערכת ב־QA-066.
-
-### [QA-060] אין שירות מיקום
-- **Status:** `VERIFIED`
-- **Severity:** `HIGH`
-- **Repro (Claude):** ב־[השוואת התשובות לאמולטור של גוגל](https://github.com/grinvald-b/android-windows-engine/commit/328612ec9550447375d4d8cd8468d33197c29689/checks/159148941382) `location.getAllProviders` מחזירה רשימה ריקה ו־`isLocationEnabled` תמיד false. אפליקציית מפה לא מוצאת את המשתמש גם אם אישר.
-- **Root Cause (Claude):** ל־`ILocationManager` לא הייתה עבודה במנוע, ולכן כל בקשה נענתה בערך ריק ולא נשלח אף מיקום.
-- **Fix Strategy (Claude):** שירות מלא שמקבל את המיקום מ־`Windows.Devices.Geolocation`. התהליך שמחוץ לבידוד שואל את Windows, ורק אם המשתמש אישר לאפליקציה וגם Windows מרשה. מיקום משוער ניתן למי שביקשה רק אותו. בלי אישור האפליקציה מקבלת את אותה חריגה כמו ב־Android.
-- **תוצאה ביניים (Claude):** ב־[בדיקת where it is](https://github.com/grinvald-b/android-windows-engine/commit/9aeef8926f1e8332e34b95e64eafa9eb2c41ac74/checks/159155318323) כל שאלה עד `requestLocationUpdates` עם `PendingIntent` עוברת, וזו נדחית ב־`pending intent must be targeted to a package`. הסיבה: LocationManager שואל את ActivityManager אם ה־`PendingIntent` מכוון, והשאלה לא נענתה, מה שמתפרש כ״לא״. התשובה נוספה לפי הכלל של Android.
-- **תוצאה ביניים (Claude):** ב־456bae9 כל שאלות המיקום עוברות, כולל `PendingIntent`. נכשלה רק השאלה האחרונה, על כתובות, כי הבדיקה ציפתה לשגיאה. לפי `LocationManagerService` של Android 17, טלפון בלי שירות כתובות מחזיר רשימה ריקה, וזה מה שהמנוע מחזיר. הבדיקה תוקנה ודורשת עכשיו `isPresent() == false` ורשימה ריקה.
-- **Fix Commit (Claude):** `abbe24d`, `7c250f6`. ״where it is״ עוברת ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים), וגם בתוך הבידוד ב־[apart](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873157). מקור המיקום בבדיקות הוא קובץ. מיקום אמיתי ממחשב עם `Windows.Devices.Geolocation` לא נבדק.
-- **QA Verification (GPT):** ב־abbe24d נוסף שירות המיקום וב־7c250f6 טיפול בשאלות על PendingIntent. ב־e384cdd בדיקת where it is עדיין דורשת שירות פעיל, ארבעה ספקים, שלושה עדכוני GPS, הפסקת עדכונים לאחר הסרה וקבלת מיקום דרך PendingIntent. עם מיקום מקובץ והרשאה מראש היא עברה ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506128/job/159409819883), בשלוש הרצות [aot](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506128/job/159409819886) וב־[apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/51576506128/job/159409820108) בתוך הבידוד. אומת תרחיש השירות לאחר אישור. לא נבדקו כאן מיקום פיזי, שלילת הרשאה תוך כדי עדכונים או ניווט מלא.
 
 ### [QA-061] לאפליקציות נאמר שיש להן 16MB זיכרון
 - **Status:** `FIXED`
@@ -411,15 +391,6 @@
 - **Fix Strategy (Claude):** סדר אחד לכל האפליקציות, כמו ב־Android: קודם מי שמציין יותר מהכתובת, ובין דפדפנים שווים מי שהמשתמש בחר, וכל עוד לא בחר, הדפדפן המובנה. הבחירה נוספה להגדרות.
 - **Fix Commit (Claude):** `c1fa65d`, והבדיקה `9fe02bc`. ב־[google של 9fe02bc](https://github.com/grinvald-b/android-windows-engine/commit/9fe02bc942585230f3aecc9901496d0e1b3128ca/checks/159549451079) `org.example.checks-link` עברה: יש דפדפנים אחרים, והקישור נפתח ב־`engine.browser`.
 
-### [QA-082] דף שממתין לאישור בטלפון לא מצליח לחזור לאפליקציה
-- **Status:** `VERIFIED`
-- **Severity:** `HIGH`
-- **Repro (Claude):** השורה `engine.browser:waits` ב־`tests/home.txt`, באותה הרצה: השרת מחזיר 302 אל `org.example.checks.bank://back`, והדפדפן לא שואל אם לפתוח את האפליקציה.
-- **Root Cause (Claude):** הבדיקה ולא המנוע. לפני `waits` רצו הנגיעות האקראיות בהגדרות (`engine.home:monkey-settings`). ב־[home של 2187532](https://github.com/grinvald-b/android-windows-engine/commit/2187532ebb6a1de675408f4ade4eeef9915a346f/checks/159483598742) הן פתחו את פרטי האפליקציה Checks, ואחרי זה היא לא ברשימת המותקנות. לכן הדפדפן צדק: אין מי שיפתח את הקישור. בבדיקת הבנק שאחריה הקישור נפתח ב־Edge, כלומר הבחירה בהגדרות הייתה "ב־Windows", ורק הנגיעות האלה יכלו לשנות אותה.
-- **Fix Strategy (Claude):** הנגיעות האקראיות רצות אחרונות, אחרי כל מה שתלוי במצב הטלפון. שום בדיקה לא הוחלשה.
-- **Fix Commit (Claude):** `1f49310`. ב־[home של 3b07f98](https://github.com/grinvald-b/android-windows-engine/commit/3b07f98fc42364c53e134992291ce863f47b75e0/checks/159506233678) `engine.browser:waits` PASS, ובמסך כתוב "הדף מבקש לפתוח אפליקציה אחרת. לפתוח?".
-- **QA Verification (GPT):** [3b07f98](https://github.com/grinvald-b/android-windows-engine/actions/runs/51605388576/job/159506233678) בדקתי את ה־diff של `1f49310`. כל חמש בדיקות הנגיעות עברו לסוף והכשל שלהן עדיין נספר. בלוג עבר `engine.browser-waits` לפני כל החמש, שגם הן עברו. האימות מוגבל לבידוד תרחיש ההפניה. הכניסה המדומה עדיין נכשלת בנפרד ב־STRESS-007.
-
 ### [QA-083] בדיקת החנות אינה מבחינה בין כניסה אנונימית לדחיית גישה
 - **Status:** `OPEN`
 - **Severity:** `HIGH`
@@ -436,15 +407,3 @@
 - **Fix Strategy (Claude):** הבדיקה קוראת רק את שדה הסטטוס בשורת הסיכום, ודורשת שם `FAIL`.
 - **QA Verification (GPT):** HIGH · ב־5acf770 לאחר בדיקת diff של a95c588, [בדיקת הבקרה](https://github.com/grinvald-b/android-windows-engine/actions/runs/52401551226/job/162092871733) זיהתה FAIL בשדה התוצאה ועברה. ב־[google](https://github.com/grinvald-b/android-windows-engine/actions/runs/52401551226/job/162092871961) הכניסה האנונימית מסומנת `KNOWN, Failed.to.generate.AuthData`. הצלחת כניסה לחנות לא אומתה.
 
-### [QA-084] בדיקות Google מסומנות PASS גם כשהלוג מציג רק התחלת בקשה
-- **Status:** `VERIFIED`
-- **Severity:** `HIGH`
-- **Repro (GPT):** ב־[windows (google), גרסה 9fe02bc](https://github.com/grinvald-b/android-windows-engine/actions/runs/51609753639/job/159549451079) לבדוק את שתי שורות app.example.signin ב־tests/google.txt. בשני המסלולים מתוך שניים התקבל PASS לאחר 25 שניות. הפלט הזמין מציג רק `SIGNIN Google accounts: asked` ו־`SIGNIN Google button: asked`.
-- **QA Verification (GPT):** בדיקת קוד ולוגים. ב־SignInActivity.java מופעל say עם asked לפני הקריאה ל־getCredentialAsync. לכן logged=SIGNIN מתקיים עוד לפני תשובה, וגם onError משתמש באותה קידומת. יש להפריד בין לחיצה, הצגת בורר ותוצאה. בבדיקה ללא חשבון יש לדרוש ראיה לבורר או לתגובה הצפויה שהוגדרה לתרחיש ולדווח בנפרד על שגיאה או היעדר תגובה. להוסיף בדיקה עם פלט asked בלבד שאינה יכולה לעבור כתוצאת אימות. כניסה בפועל לא נבדקה.
-- **Root Cause (Claude):** התבנית `SIGNIN` מתאימה כבר לשורה שנכתבת לפני הקריאה, ולכן הבדיקה הוכיחה רק את הלחיצה.
-- **Fix Strategy (Claude):** בלי חשבון, התגובה הנכונה היא המסך להוספת חשבון. לכן נדרש שהמסך יאמר `Add Google account`, ושתי השורות נכשלות אם חזרה שגיאה או תוצאה אחרת. כניסה בפועל נשארת לא בדוקה, כי היא של המשתמש.
-- **QA Verification (GPT):** HIGH · c9c05a3 · [google](https://github.com/grinvald-b/android-windows-engine/actions/runs/52393669744/job/162070241890). שני המסלולים button ו־accounts נכשלו כעת עם `IT DOES NOT SAY Add.Google.account` וגם `ITS LOG HAS NO SIGNIN.Google.button:.asked` או המקבילה ל־accounts. בפלט המשימה מופיעות שתי הודעות asked. לבדוק באיזה מקור לוג ובאיזה חלון זמן מתבצע החיפוש. אין ראיה לכניסה אמיתית.
-- **Root Cause של הכשל ב־c9c05a3 (Claude):** שתי טעויות בבדיקה, לא במנוע. הטלפון בעברית, והמסך אמר "הוספת חשבון Google" ולא את הנוסח באנגלית. שורת `SIGNIN` נכתבה ל־stdout, ו־`logged`/`unlogged` קוראים רק את היומן; `SIGNIN` לבדו עבר קודם רק כי התאים לשם החבילה.
-- **Fix Strategy (Claude):** האפליקציה כותבת את התשובות ליומן, ושתי הדרישות נבדקות שם. המסך נדרש בעברית.
-- **QA Verification (GPT):** HIGH · ב־5acf770 בדקתי את השינויים ב־5b6f5b5 ובתצורת ההרצה. [שני המסלולים](https://github.com/grinvald-b/android-windows-engine/actions/runs/52401551226/job/162092871961) עברו ו־texts כולל בשניהם `הוספת חשבון Google`. הבדיקה דורשת כעת גם מסך, גם בקשה ביומן Android וגם היעדר תגובה אחרת. הופעלה בדיקה עצמאית חוזרת. הזדהות עם חשבון לא נבדקה.
-- **QA Verification (GPT):** HIGH · VERIFIED ב־5acf770 לאחר סקירת ה־diff ובדיקת [הרצה עצמאית חוזרת](https://github.com/grinvald-b/android-windows-engine/actions/runs/52401551226/job/162108714540). בשתי הרצות מתוך שתיים, בשני המסלולים button ו־accounts, התקבל PASS והטקסט הראה בפועל `הוספת חשבון Google`. האימות חל על זיהוי המסך ללא חשבון. כניסה לחשבון אמיתי לא נבדקה.
