@@ -67,6 +67,7 @@ public final class BrowserActivity extends Activity {
         String url, title;  // url null: the start page
         int progress = 100;
         boolean desktop, failed;
+        volatile boolean touched;  // whether the page that comes now was asked for by a touch
         android.graphics.Bitmap icon;  // of the site
     }
 
@@ -498,6 +499,12 @@ public final class BrowserActivity extends Activity {
             mOf = tab;
         }
 
+        /** (Hears of forms that are sent too, which shouldOverrideUrlLoading does not.) */
+        @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+            if (request.isForMainFrame() && !request.isRedirect()) mOf.touched = request.hasGesture();
+            return null;
+        }
+
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             String scheme = String.valueOf(request.getUrl().getScheme());
             switch (scheme) {
@@ -507,7 +514,10 @@ public final class BrowserActivity extends Activity {
                     // (Without a touch too: whoever says yes on the telephone touches nothing here, and then the page calls the app.
                     // The person is asked then.)
                     if (!request.isForMainFrame() || mOf != mTab || mAsks) return true;
-                    if (request.hasGesture() || !String.valueOf(view.getUrl()).equals(mNoApps)) outside(view, request.getUrl().toString(), request.hasGesture());
+                    // A site that is asked by a touch may send on to the app, as those do where people say who they are.
+                    // Android forgets the touch on the way.
+                    boolean touched = request.hasGesture() || request.isRedirect() && mOf.touched;
+                    if (touched || !String.valueOf(view.getUrl()).equals(mNoApps)) outside(view, request.getUrl().toString(), touched);
                     return true;
             }
         }

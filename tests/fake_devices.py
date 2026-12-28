@@ -111,10 +111,11 @@ def place(s, path, query, body):
 <meta property="og:site_name" content="בנק לדוגמה"><link rel="apple-touch-icon" href="/bank.png"><h1 dir="rtl">בנק לדוגמה</h1>"""
     if path == "/router":  # only for who knows the name and the password
         return "<!DOCTYPE html><title>Router</title><h1>the router is open</h1>"
-    if path == "/gov":  # who are you?  With "waits": the person says yes on the telephone, and the page only sees that
+    if path == "/gov":  # who are you?  With "waits": the person says yes on the telephone, and the page only sees that; with "form" it is sent
         to = html.escape("/gov/yes?" + urlencode({k: query[k][0] for k in ("back", "state")}))
         return f"""<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>הזדהות לדוגמה</title>
 <body dir="rtl"><h1>הזדהות לדוגמה</h1>""" + (f"""<script>setTimeout(() => location = "{to}".replace(/&amp;/g, "&"), 3000)</script>""" if "waits" in query else
+                                              f"""<form method="post" action="{to}"><button style="position:fixed;inset:30% 5% 5%;background:#0b7a4b;color:#fff;font-size:40px;border:0">אישור</button></form>""" if "form" in query else
                                               f"""<a href="{to}" style="position:fixed;inset:30% 5% 5%;background:#0b7a4b;color:#fff;font-size:40px;text-align:center">אישור</a>""")
     if path == "/gov/pass":
         return {"name": "ישראלה ישראלי"} if query.get("code") == ["4321"] else None

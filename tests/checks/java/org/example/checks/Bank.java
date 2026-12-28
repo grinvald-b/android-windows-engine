@@ -42,7 +42,7 @@ final class Bank {
 
     private static Uri site(Activity a, String state, int seconds) throws InterruptedException {
         sBack.clear();
-        Uri page = Uri.parse(SITE).buildUpon().appendQueryParameter("back", BACK).appendQueryParameter("state", state).build();
+        Uri page = Uri.parse(SITE).buildUpon().appendQueryParameter("back", BACK).appendQueryParameter("state", state).appendQueryParameter("form", "1").build();
         a.startActivity(new Intent(Intent.ACTION_VIEW, page).addCategory(Intent.CATEGORY_BROWSABLE));
         return sBack.poll(seconds, TimeUnit.SECONDS);
     }
