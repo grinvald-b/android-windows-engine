@@ -23,7 +23,7 @@ engine.home:settings-display intent=intent:#Intent;component=engine.home/.Settin
 engine.home:settings-privacy intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=privacy;end shot texts said=Windows.Hello.*לא.מוגדר swipe=200,600,200,200 wait=800 shot
 engine.home:settings-network intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=network;end shot
 engine.home:shade swipe=200,8,200,560 wait=2500 shot texts said=אין.התראות.חדשות press=נא_לא_להפריע wait=800 shot texts said=נא.לא.להפריע...פועל press=נא_לא_להפריע wait=500 press=Bluetooth,_כיבוי wait=1500 texts said=Bluetooth...כבוי shot key=4 wait=1200 shot
-engine.home:shade-wifi swipe=200,8,200,560 wait=2500 press=Wi\u2011Fi wait=2500 shot texts said=בית...מחובר press=\u2068קפה_פינתי\u2069 wait=1000 shot type=password press=התחברות wait=3000 shot texts said=קפה.פינתי....מחובר
+engine.home:shade-wifi swipe=200,8,200,560 wait=2500 press=Wi‑Fi wait=2500 shot texts said=בית...מחובר press=⁨קפה_פינתי⁩ wait=1000 shot type=password press=התחברות wait=3000 shot texts said=קפה.פינתי....מחובר
 engine.home:shade-devices swipe=200,8,200,560 wait=2500 press=Bluetooth,_הפעלה wait=1500 press=Bluetooth wait=2500 shot texts said=האוזניות.שלי....מחובר press=חזרה wait=800 press=Bluetooth,_כיבוי wait=1500
 engine.home:shade-dark swipe=200,8,200,560 wait=2500 shot press=עיצוב_כהה wait=3000 shot differ=1,2 press=עיצוב_כהה wait=3000 shot
 engine.home:shade-wide size=1000x700 wait=1000 swipe=500,8,500,600 wait=2500 shot
