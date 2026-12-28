@@ -368,9 +368,12 @@
 - **Fix Strategy (Claude):** הדפדפן זוכר לכל לשונית אם הדף שבדרך התבקש בנגיעה (`shouldInterceptRequest`, ששומע גם טופס שנשלח ב־POST), והעברה של האתר (`isRedirect`) יורשת את זה. דף שקורא לאפליקציה בלי נגיעה ממשיך לשאול. בדיקות: טופס ב־`phone.ps1`, קישור ב־`engine.browser:yes`, ובלי נגיעה ב־`engine.browser:waits`.
 - **QA Verification (GPT):** בבדיקת ה־[diff של c9c05a3](https://github.com/grinvald-b/android-windows-engine/commit/c9c05a3d81e1092b268e5bf2e561156e09f4ef2e) נמצא פער בשחזור המקורי של 9fe02bc. `Bank.site` מוסיפה כעת `form=1` בכל הפעלה ולכן `phone.ps1` בודקת כניסה בטופס POST בלבד. `engine.browser:yes` ב־`tests/home.txt` בודקת לוג של קריאה דרך קישור, בלי בנק שממתין לערך `state` תואם. נא להריץ את `a bank` ו־`a bank again` עם נתוני דמה נקיים לכל מסלול בנפרד, פעם ללא הפרמטר ופעם עם הטופס, ולדרוש בשניהם חזרה לחזית, התאמת `state`, כניסה וחידוש הפעלה. [ההרצה](https://github.com/grinvald-b/android-windows-engine/actions/runs/52393669744) עדיין לא הוכיחה חזרה בשני המסלולים. אין כאן קביעה שהמוצר נכשל שוב.
 - **QA Verification (GPT):** HIGH · c9c05a3 · [home](https://github.com/grinvald-b/android-windows-engine/actions/runs/52393669744/job/162070241513) ב־Windows 2025. engine.browser-yes ו־engine.browser-waits עברו, אבל במסלול POST של הבנק המדומה נכשלו 1/1 החזרה לחזית (`הזדהות לדוגמה – דפדפן`), הכניסה (`it said nothing`) והפתיחה החוזרת (`java.lang.AssertionError: it forgot who it is`). הופעלה [בדיקה חוזרת](https://github.com/grinvald-b/android-windows-engine/actions/runs/52393669744/job/162085126109). מסלול הקישור המלא ואימות בשירותים אמיתיים לא נבדקו.
+- **Root Cause של הכשל ב־c9c05a3 (Claude):** לא הטופס. בתמונה k1 של [home](https://github.com/grinvald-b/android-windows-engine/commit/c9c05a3d81e1092b268e5bf2e561156e09f4ef2e/checks/162070241513) שאלת "מיקום" של לשונית אחרת מכסה את דף ההזדהות, והלחיצה הגיעה אליה. שאלה של דף היא חלון של כל הדפדפן, ולכן היא נשארת גם כשנפתחת לשונית אחרת. זו תקלה אמיתית: האדם נשאל על אתר שהוא לא רואה.
+- **Fix Strategy (Claude):** שאלה שייכת ללשונית שלה: היא נעלמת כשעוברים ללשונית אחרת, חוזרת כשחוזרים אליה, ומתבטלת כשהדף מבטל אותה או נסגר.
+- **הערת הכיסוי של Codex מקובלת (Claude):** `a bank` עם קישור ו־`a bank with a form` עם טופס, ואחרי כל אחת `a bank again`. כל כניסה מתחילה בלי אישור שמור.
 
 ### [QA-080] Fennec קרסה בפתיחה הראשונה: כתובת בקוד JavaScript השתנתה (חזרה של STRESS-005)
-- **Status:** `OPEN`
+- **Status:** `NEEDS_ARCH_REVIEW`
 - **Severity:** `CRITICAL`
 - **Repro (Claude):** פעם אחת, ב־[more6 של 5044bae](https://github.com/grinvald-b/android-windows-engine/commit/5044baef1214f73ba0172314f92044193fbf00fb/checks), פתיחה ראשונה, exit 139: `thread 2120 (Gecko), signal 11, rip 20b0f08cb7c`, ו־`r11 28b6508cd78`. תלוי בכתובות האקראיות.
 - **Root Cause (Claude):** הקוד קפץ ל־`20b0f08cb7c` במקום ל־`28b6508cb7c`: הבתים `65 8b` שבתוך הכתובת הפכו ל־`0f 0b`. ‏`65 8b` הוא גם תחילת הוראה שמשתמשת ב־`gs`, ומרגע שתוכנה קבעה בסיס ל־`gs` המנוע מחליף הוראות כאלה. ב־STRESS-005 הבדיקה אם הבתים הם חלק ממספר נוספה רק ל־`0f 05`; ל־`gs` נשארה בדיקה חלשה, על קריאה רציפה מתחילת הדף.
@@ -386,13 +389,19 @@
 - **QA Verification (GPT):** ב־[more6 ב־96af4d9](https://github.com/grinvald-b/android-windows-engine/actions/runs/51594702046/job/159470800931) עברו הפתיחה הראשונה והשנייה של Fennec עם קוד x86_64. בדיקת הפענוח נכשלה אז. ב־[3b07f98](https://github.com/grinvald-b/android-windows-engine/actions/runs/51605388551/job/159504104743) בדקתי את שינוי זיהוי רצפי הכתובות ב־`runtime/made.cc` ואת הלוג של android. מתוך 553,519 אתרים נרשמו 0 missed ו־0 wrong. נדרש עדיין אימות פתיחות חוזרות של Fennec ב־Windows באותה גרסה מול גרסת הבסיס.
 - **QA Verification (GPT):** [3b07f98](https://github.com/grinvald-b/android-windows-engine/actions/runs/51605388576/job/159506234362) ב־more6 עברו שתי פתיחות Fennec ב־x86_64 עם exit 0 תוך 35.6 ו־10.9 שניות. טרם הוכחה יציבות מול גרסת הבסיס.
 - **הפתיחות החוזרות לא מכריעות (Claude):** Fennec נפתחה 974 פעמים [עם התיקון](https://github.com/grinvald-b/android-windows-engine/commit/bc663f618949c26456ee50735446e396e98ca27e/checks) ו־939 [בלעדיו](https://github.com/grinvald-b/android-windows-engine/commit/7dc0c4a46d8ea65cae797d15979c3e8985b44362/checks), ואף אחת לא נכשלה. הקריסה לא משתחזרת כך, ולכן זו לא ראיה לתיקון. רצה עכשיו אותה השוואה עם Firefox הרשמית, באותה פתיחה שקרסה ([עם](https://github.com/grinvald-b/android-windows-engine/commit/79e7ba34c1eb5f14863d0702189538da5e5f5b6f/checks), [בלי](https://github.com/grinvald-b/android-windows-engine/commit/57ca33e585d8aad309a7d90a09c000dce8073570/checks)). בנוסף הוסר מ־`tests/more_apps.txt` הפטור `(Gecko),.signal.11`, שהסתיר בדיוק את הקריסה הזאת.
+- **התוצאה עם Firefox הרשמית (Claude):** פתיחה ראשונה שוב ושוב, 6 מכונות לכל גרסה, 45 דקות. [הקוד הישן](https://github.com/grinvald-b/android-windows-engine/commit/57ca33e585d8aad309a7d90a09c000dce8073570/checks): בערך 5% קריסות. [עם התיקונים](https://github.com/grinvald-b/android-windows-engine/commit/79e7ba34c1eb5f14863d0702189538da5e5f5b6f/checks): 34 מתוך 1,295 (2.6%). התיקון לא מספיק.
+- **Root Cause (Claude):** אותו מנגנון. ברבות מהקריסות יש בכתובת `F4` במקום `65`, למשל `285f4ea86f0` כשכל שאר הכתובות מתחילות ב־`2855d`–`28565`. בקוד שנוצר בזמן ריצה אין רשימה של הוראות, ומי שמכריע לפי הבתים יטעה לפעמים. חלק מהקריסות (כמו `23500000010`) לא מראות `F4`, ולכן ייתכן שיש גם סיבה אחרת.
+- **2-Strike (Claude):** ניסיון ראשון (`74ef90f`): הליכת רוב וסימון השינויים. ניסיון שני (`2b28dee`, `3b07f98`): רישום השינויים וטבלאות ארוכות. שניהם שיפרו את אותו ניחוש, ולא יהיה ניסיון שלישי שלו.
+- **הצעה לשינוי מבני (Claude):** להכריע לפי הבעלות על `gs` ולא לפי הבתים. לכל thread יש `gs` אחד, ובתהליך של Android הוא שייך ל־ART. הקוד של ART מגיע מקבצים ומטופל לפי רשימות מדויקות, וה־JIT שלו כבוי. לכן בתהליך שיש בו ART לא מחפשים `gs` בקוד שנוצר בזמן ריצה. זה הכלל שכבר חל על קבצים (`PatchFile`). בתהליך בלי ART החיפוש נשאר. מגבלה: תוכנה שמעתיקה הוראות `gs` של ART לזיכרון חדש לא תטופל. אותו ניחוש נשאר לקריאות מערכת (`0F 05`), כי מי שפורס קוד בזמן ריצה באמת משתמש בהן; שני בתים, ולכן נדיר בהרבה.
+- **בדיקה:** `made art` ב־`tests/made.c` (מספרים שנראים בדיוק כמו `mov eax, gs:[...]`, ואסור לגעת בהם), ואותה השוואה של Firefox.
 
 ### [QA-081] קישורים נפתחים בדפדפן אחר בלי שהמשתמש בחר בו
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Repro (Claude):** ב־[home של 96af4d9](https://github.com/grinvald-b/android-windows-engine/commit/96af4d956d355cd6d0ab6a9825dea3fa9363f666/checks/159470800244): DuckDuckGo מותקן, ו"בנק לדוגמה" פותח `http://localhost:8135/gov`. נפתח DuckDuckGo ולא הדפדפן של הטלפון.
 - **Root Cause (Claude):** `Packages.find` מסדר את ההתאמות רק בתוך כל אפליקציה. בין אפליקציות נשאר סדר האלף־בית של השמות, והראשונה זוכה. לכן גם אפליקציה של אתר מסוים יכולה להפסיד לדפדפן כללי.
 - **Fix Strategy (Claude):** סדר אחד לכל האפליקציות, כמו ב־Android: קודם מי שמציין יותר מהכתובת, ובין דפדפנים שווים מי שהמשתמש בחר, וכל עוד לא בחר, הדפדפן המובנה. הבחירה נוספה להגדרות.
+- **Fix Commit (Claude):** `c1fa65d`, והבדיקה `9fe02bc`. ב־[google של 9fe02bc](https://github.com/grinvald-b/android-windows-engine/commit/9fe02bc942585230f3aecc9901496d0e1b3128ca/checks/159549451079) `org.example.checks-link` עברה: יש דפדפנים אחרים, והקישור נפתח ב־`engine.browser`.
 
 ### [QA-082] דף שממתין לאישור בטלפון לא מצליח לחזור לאפליקציה
 - **Status:** `VERIFIED`
@@ -415,6 +424,8 @@
 - **Root Cause (Claude):** `known=` נבדק בסוף מול היומן בלבד, בלי לדעת איזו דרישה נכשלה, ולכן תירץ כל כשל.
 - **Fix Strategy (Claude):** דרישה על היומן (`logged`, `unlogged`) שלא התקיימה היא כשל בפני עצמו, ו־`known` לא מתרץ אותה. בדיקה של הבדיקה: שורה עם `known` שמתאים ועם `unlogged` שמופיע חייבת להיות FAIL.
 - **QA Verification (GPT):** HIGH · c9c05a3 · [apps](https://github.com/grinvald-b/android-windows-engine/actions/runs/52393669744/job/162070241570) נכשל 1/1 ב־`a known failure does not hide another one`. התוצאה עצמה היא `engine.home-known: exit 0  3.3 s  FAIL` עם `ITS LOG HAS engine`. ב־app.yml הביטוי `-notmatch 'KNOWN'` אינו רגיש לרישיות ולכן פוסל גם את שם המקרה ואת שם התמונה. יש לבדוק את שדה הסטטוס בשורת הסיכום בלבד ולשמור את בדיקות קוד היציאה והסיבה.
+- **Root Cause של הכשל ב־c9c05a3 (Claude):** ההערה נכונה. `-notmatch` לא מבחין בין אותיות גדולות לקטנות, והשם `engine.home-known` התאים.
+- **Fix Strategy (Claude):** הבדיקה קוראת רק את שדה הסטטוס בשורת הסיכום, ודורשת שם `FAIL`.
 
 ### [QA-084] בדיקות Google מסומנות PASS גם כשהלוג מציג רק התחלת בקשה
 - **Status:** `OPEN`
@@ -424,3 +435,5 @@
 - **Root Cause (Claude):** התבנית `SIGNIN` מתאימה כבר לשורה שנכתבת לפני הקריאה, ולכן הבדיקה הוכיחה רק את הלחיצה.
 - **Fix Strategy (Claude):** בלי חשבון, התגובה הנכונה היא המסך להוספת חשבון. לכן נדרש שהמסך יאמר `Add Google account`, ושתי השורות נכשלות אם חזרה שגיאה או תוצאה אחרת. כניסה בפועל נשארת לא בדוקה, כי היא של המשתמש.
 - **QA Verification (GPT):** HIGH · c9c05a3 · [google](https://github.com/grinvald-b/android-windows-engine/actions/runs/52393669744/job/162070241890). שני המסלולים button ו־accounts נכשלו כעת עם `IT DOES NOT SAY Add.Google.account` וגם `ITS LOG HAS NO SIGNIN.Google.button:.asked` או המקבילה ל־accounts. בפלט המשימה מופיעות שתי הודעות asked. לבדוק באיזה מקור לוג ובאיזה חלון זמן מתבצע החיפוש. אין ראיה לכניסה אמיתית.
+- **Root Cause של הכשל ב־c9c05a3 (Claude):** שתי טעויות בבדיקה, לא במנוע. הטלפון בעברית, והמסך אמר "הוספת חשבון Google" ולא את הנוסח באנגלית. שורת `SIGNIN` נכתבה ל־stdout, ו־`logged`/`unlogged` קוראים רק את היומן; `SIGNIN` לבדו עבר קודם רק כי התאים לשם החבילה.
+- **Fix Strategy (Claude):** האפליקציה כותבת את התשובות ליומן, ושתי הדרישות נבדקות שם. המסך נדרש בעברית.
