@@ -209,6 +209,7 @@ jobs:
           PYTHONUTF8: 1
         run: |
           $run = 'תיקייה שלי/android-run.exe', 'תיקייה שלי/root'; $bad = 0
+          Start-Transcript told.txt -UseMinimalHeader | Out-Null
           # As the setup leaves a phone: the framework compiled for this PC.
           if ($env:WHAT -match 'phone|browser|home|more|chats|hard|google|web|print|camera|stress|speed') { ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 8; $bad += $LASTEXITCODE }
           switch -Regex ($env:WHAT) {
@@ -223,6 +224,10 @@ jobs:
               'org.example.missing:film wait=1 shot' | Out-File missing.txt
               $said = ./tests/more.ps1 @run missing.txt nothing pictures/nothing; $told = $LASTEXITCODE -eq 1 -and "$said" -match 'NOT TESTED' -and "$said" -match 'org.example.missing is not installed'
               $said; "$(if ($told) { 'PASS' } else { 'FAIL'; $bad++ })  the test does not open an app that is not installed"
+              # (What is known excuses only itself: here something else is wrong as well.)
+              'engine.home:known wait=1 shot said=words.that.nobody.says known=engine unlogged=engine' | Out-File known.txt
+              $said = ./tests/more.ps1 @run known.txt nothing pictures/nothing; $told = $LASTEXITCODE -eq 1 -and "$said" -match 'ITS LOG HAS engine' -and "$said" -notmatch 'KNOWN'
+              $said; "$(if ($told) { 'PASS' } else { 'FAIL'; $bad++ })  a known failure does not hide another one"
             }
             'speed' { ./tests/speed.ps1 @run apps pictures/speed; $bad += $LASTEXITCODE }
             'apart' {
@@ -345,7 +350,12 @@ jobs:
               ./tests/more.ps1 @run $list more pictures/more -Part $part -Twice; $bad += $LASTEXITCODE
             }
           }
+          Stop-Transcript | Out-Null
           exit [int]($bad -ne 0)
+      - name: What failed
+        if: success() || failure()
+        shell: pwsh
+        run: ./tests/tell.ps1 told.txt
       - uses: actions/upload-artifact@v7
         if: (success() || failure()) && matrix.what != 'chats'
         with: {name: 'pictures-${{ matrix.what }}', path: pictures, retention-days: 14}

@@ -204,18 +204,19 @@ foreach ($r in $results | Sort-Object App) {
     $v.Wrong += if (-not $one.There) { "THERE IS NO $($one.Path)" } elseif ($one.Text.Trim()) { "$($one.Path) has " + ($one.Text.Trim() -replace '\s+', ' ') } else { "$($one.Path) is empty" }
     if (-not $one.There) { $v.Ok = $false } elseif (-not (Test-Text $one.Text $what)) { $v.Ok = $false; $v.Wrong += "WHICH IS NOT $what" }
   }
+  $other = $false  # something that what is known does not explain
   $shown = @(foreach ($one in $r.Logged) {
     $told = @($r.Log -split "`n" | Where-Object { $_ -match $one })
-    if (-not $told.Count) { $v.Ok = $false; $v.Wrong += "ITS LOG HAS NO $one" }
+    if (-not $told.Count) { $v.Ok = $false; $other = $true; $v.Wrong += "ITS LOG HAS NO $one" }
     $told | Select-Object -First 25 | ForEach-Object { '  ' + $_.Substring(0, [Math]::Min(200, $_.Length)) }
   })
   foreach ($one in $r.Never) {
     $told = @("$($r.Log)`n$(if ($r.Two) { $r.Two.Log })" -split "`n" | Where-Object { $_ -match $one })
-    if ($told.Count) { $v.Ok = $false; $v.Wrong += "ITS LOG HAS $one"; $told | Select-Object -First 5 | ForEach-Object { $shown += '  ' + $_.Substring(0, [Math]::Min(200, $_.Length)) } }
+    if ($told.Count) { $v.Ok = $false; $other = $true; $v.Wrong += "ITS LOG HAS $one"; $told | Select-Object -First 5 | ForEach-Object { $shown += '  ' + $_.Substring(0, [Math]::Min(200, $_.Length)) } }
   }
   # What the step "web" found.
   $shown += @($r.Log -split "`n" | Where-Object { $_ -match '^engine: \d+ web page: ' } | ForEach-Object { '  ' + $_.Substring(0, [Math]::Min(3000, $_.Length)) })
-  if (-not $v.Ok -and $r.Known -and $r.Log -match $r.Known) { $v.Known = $true }  # (also when it is the pictures that say so)
+  $v.Known = -not $v.Ok -and -not $other -and $r.Known -and $r.Log -match $r.Known  # (also when it is the pictures that say so)
   $ok = $v.Ok; $known = $v.Known
   if (-not $ok -and -not $known) { $bad++ }
   '######## {0}: exit {1}  {2:n1} s  {3}' -f $r.App, $r.Code, $r.Seconds, (Get-Words $v)
