@@ -226,7 +226,7 @@ jobs:
               $said; "$(if ($told) { 'PASS' } else { 'FAIL'; $bad++ })  the test does not open an app that is not installed"
               # (What is known excuses only itself: here something else is wrong as well.)
               'engine.home:known wait=1 shot said=words.that.nobody.says known=engine unlogged=engine' | Out-File known.txt
-              $said = ./tests/more.ps1 @run known.txt nothing pictures/nothing; $told = $LASTEXITCODE -eq 1 -and "$said" -match 'ITS LOG HAS engine' -and "$said" -notmatch 'KNOWN'
+              $said = ./tests/more.ps1 @run known.txt nothing pictures/nothing; $told = $LASTEXITCODE -eq 1 -and "$said" -cmatch '#+ engine\.home-known: exit \d+ +[\d.]+ s +FAIL,.*ITS LOG HAS engine'
               $said; "$(if ($told) { 'PASS' } else { 'FAIL'; $bad++ })  a known failure does not hide another one"
             }
             'speed' { ./tests/speed.ps1 @run apps pictures/speed; $bad += $LASTEXITCODE }
