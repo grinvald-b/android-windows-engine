@@ -235,6 +235,9 @@ extern bool g_uses_gs;  // the program has given a thread a base for gs
 // has its names and its code in one part; its section list tells them apart.
 void PatchFile(uint8_t* data, uint64_t size, const std::string& name, uint64_t offset);
 void NoteElf(File* file, uint64_t offset);  // an ELF file starts here
+// A thread has one gs.  Where ART is, it keeps its own thread there, and nobody else can use it.  All code of
+// ART comes from files (it runs without its JIT), so what looks like gs in code that was made meanwhile is a number.
+bool ArtHasGs();
 void ForgetPatches(uint64_t start, uint64_t end, bool gone = false);  // gone: nothing of the code is there
 // Which instructions were replaced by a trap, as they are now; and to have those of before in some places again.
 using Patches = std::shared_ptr<const std::map<uint64_t, uint64_t>>;

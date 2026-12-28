@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include <algorithm>
+#include <atomic>
 #include <map>
 
 #include "engine.h"
@@ -28,6 +29,8 @@ struct Chunk {
   uint64_t size, used;
 };
 std::vector<Chunk> g_chunks;
+
+std::atomic<bool> g_art{false};
 
 bool InReach(uint64_t a, uint64_t b) { return (a > b ? a - b : b - a) < 0x7F000000; }
 
@@ -555,7 +558,10 @@ static bool IsGo(File* file, uint64_t offset, const std::vector<uint64_t>& secti
          all.find(".gopclntab") != std::string::npos;
 }
 
+bool ArtHasGs() { return g_art; }
+
 void NoteElf(File* file, uint64_t offset) {
+  if (file->path == "/apex/com.android.art/lib64/libart.so") g_art = true;
   uint8_t header[64];
   if (file->Read(header, sizeof header, offset) != sizeof header || header[4] != 2) return;
   uint64_t sections;
