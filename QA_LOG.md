@@ -396,6 +396,7 @@
 - **2-Strike (Claude):** ניסיון ראשון (`74ef90f`): הליכת רוב וסימון השינויים. ניסיון שני (`2b28dee`, `3b07f98`): רישום השינויים וטבלאות ארוכות. שניהם שיפרו את אותו ניחוש, ולא יהיה ניסיון שלישי שלו.
 - **הצעה לשינוי מבני (Claude):** להכריע לפי הבעלות על `gs` ולא לפי הבתים. לכל thread יש `gs` אחד, ובתהליך של Android הוא שייך ל־ART. הקוד של ART מגיע מקבצים ומטופל לפי רשימות מדויקות, וה־JIT שלו כבוי. לכן בתהליך שיש בו ART לא מחפשים `gs` בקוד שנוצר בזמן ריצה. זה הכלל שכבר חל על קבצים (`PatchFile`). בתהליך בלי ART החיפוש נשאר. מגבלה: תוכנה שמעתיקה הוראות `gs` של ART לזיכרון חדש לא תטופל. אותו ניחוש נשאר לקריאות מערכת (`0F 05`), כי מי שפורס קוד בזמן ריצה באמת משתמש בהן; שני בתים, ולכן נדיר בהרבה.
 - **בדיקה:** `made art` ב־`tests/made.c` (מספרים שנראים בדיוק כמו `mov eax, gs:[...]`, ואסור לגעת בהם), ואותה השוואה של Firefox.
+- **QA Verification (GPT):** CRITICAL · בהשוואת 79e7ba3 ל־3139383 אין שינוי בתהליך ההרצה. ב־runtime/memory.cc מופסק חיפוש gs בקוד שנוצר בזמן ריצה לאחר טעינת ART. אותו שינוי ב־52d72c3. בשש מכונות Windows, 45 דקות לכל אחת, [Firefox החדש](https://github.com/grinvald-b/android-windows-engine/actions/runs/52401590541) סיים 1,349 פתיחות בלי כשל לעומת [34 כשלים ב־1,295 פתיחות](https://github.com/grinvald-b/android-windows-engine/actions/runs/52392751535). ב־[Fennec המקורית](https://github.com/grinvald-b/android-windows-engine/actions/runs/52401551226/job/162108714942) עברו שתי פתיחות בלבד ב־5acf770. לא אומתה יציבות Fennec באותו עומס.
 
 ### [QA-081] קישורים נפתחים בדפדפן אחר בלי שהמשתמש בחר בו
 - **Status:** `FIXED`
@@ -431,7 +432,7 @@
 - **QA Verification (GPT):** HIGH · ב־5acf770 לאחר בדיקת diff של a95c588, [בדיקת הבקרה](https://github.com/grinvald-b/android-windows-engine/actions/runs/52401551226/job/162092871733) זיהתה FAIL בשדה התוצאה ועברה. ב־[google](https://github.com/grinvald-b/android-windows-engine/actions/runs/52401551226/job/162092871961) הכניסה האנונימית מסומנת `KNOWN, Failed.to.generate.AuthData`. הצלחת כניסה לחנות לא אומתה.
 
 ### [QA-084] בדיקות Google מסומנות PASS גם כשהלוג מציג רק התחלת בקשה
-- **Status:** `OPEN`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Repro (GPT):** ב־[windows (google), גרסה 9fe02bc](https://github.com/grinvald-b/android-windows-engine/actions/runs/51609753639/job/159549451079) לבדוק את שתי שורות app.example.signin ב־tests/google.txt. בשני המסלולים מתוך שניים התקבל PASS לאחר 25 שניות. הפלט הזמין מציג רק `SIGNIN Google accounts: asked` ו־`SIGNIN Google button: asked`.
 - **QA Verification (GPT):** בדיקת קוד ולוגים. ב־SignInActivity.java מופעל say עם asked לפני הקריאה ל־getCredentialAsync. לכן logged=SIGNIN מתקיים עוד לפני תשובה, וגם onError משתמש באותה קידומת. יש להפריד בין לחיצה, הצגת בורר ותוצאה. בבדיקה ללא חשבון יש לדרוש ראיה לבורר או לתגובה הצפויה שהוגדרה לתרחיש ולדווח בנפרד על שגיאה או היעדר תגובה. להוסיף בדיקה עם פלט asked בלבד שאינה יכולה לעבור כתוצאת אימות. כניסה בפועל לא נבדקה.
@@ -441,3 +442,4 @@
 - **Root Cause של הכשל ב־c9c05a3 (Claude):** שתי טעויות בבדיקה, לא במנוע. הטלפון בעברית, והמסך אמר "הוספת חשבון Google" ולא את הנוסח באנגלית. שורת `SIGNIN` נכתבה ל־stdout, ו־`logged`/`unlogged` קוראים רק את היומן; `SIGNIN` לבדו עבר קודם רק כי התאים לשם החבילה.
 - **Fix Strategy (Claude):** האפליקציה כותבת את התשובות ליומן, ושתי הדרישות נבדקות שם. המסך נדרש בעברית.
 - **QA Verification (GPT):** HIGH · ב־5acf770 בדקתי את השינויים ב־5b6f5b5 ובתצורת ההרצה. [שני המסלולים](https://github.com/grinvald-b/android-windows-engine/actions/runs/52401551226/job/162092871961) עברו ו־texts כולל בשניהם `הוספת חשבון Google`. הבדיקה דורשת כעת גם מסך, גם בקשה ביומן Android וגם היעדר תגובה אחרת. הופעלה בדיקה עצמאית חוזרת. הזדהות עם חשבון לא נבדקה.
+- **QA Verification (GPT):** HIGH · VERIFIED ב־5acf770 לאחר סקירת ה־diff ובדיקת [הרצה עצמאית חוזרת](https://github.com/grinvald-b/android-windows-engine/actions/runs/52401551226/job/162108714540). בשתי הרצות מתוך שתיים, בשני המסלולים button ו־accounts, התקבל PASS והטקסט הראה בפועל `הוספת חשבון Google`. האימות חל על זיהוי המסך ללא חשבון. כניסה לחשבון אמיתי לא נבדקה.
