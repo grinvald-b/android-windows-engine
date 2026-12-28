@@ -58,6 +58,6 @@ public class SignInActivity extends Activity {
 
     private void say(String words) {
         mSaid.setText(words);
-        System.out.println("SIGNIN " + words);
+        android.util.Log.i("signin", words);
     }
 }
