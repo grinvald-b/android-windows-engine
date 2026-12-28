@@ -35,7 +35,6 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.WindowInsets;
 import android.view.inputmethod.EditorInfo;
 import android.widget.BaseAdapter;
 import android.widget.EditText;
@@ -72,6 +71,7 @@ public final class HomeActivity extends Activity {
     private EditText mSearch;
     private View mSearchPlace;
     private GridView mGrid;
+    private Shade mShade;
     private boolean mRead;
     private String mSeen = "";
 
@@ -89,8 +89,8 @@ public final class HomeActivity extends Activity {
             t.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
             t.setShadowLayer(Ui.dp(this, 6), 0, Ui.dp(this, 1), 0x40000000);
         }
-        all.addView(mClock, Ui.margin(Ui.wide(), this, 0, 26, 0, 0));
-        all.addView(mDate, Ui.margin(Ui.wide(), this, 0, 4, 0, 18));
+        all.addView(mClock, Ui.margin(Ui.wide(), this, 0, Shade.BAR, 0, 0));
+        all.addView(mDate, Ui.margin(Ui.wide(), this, 0, 2, 0, 16));
 
         LinearLayout search = Ui.row(this);
         search.setBackground(Ui.round(this, night() ? 0x40FFFFFF : 0xF7FFFFFF, 24));
@@ -160,14 +160,16 @@ public final class HomeActivity extends Activity {
         place.gravity = Gravity.CENTER_HORIZONTAL;
         all.addView(dock, Ui.margin(place, this, 0, 0, 0, 16));
 
-        all.setOnApplyWindowInsetsListener((view, i) -> {
-            android.graphics.Insets in = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime());
-            view.setPadding(in.left, in.top, in.right, in.bottom);
-            return WindowInsets.CONSUMED;
-        });
+        mShade = new Shade(this, all, mGrid);
+        setContentView(mShade);
         mGrid.requestFocus();
-        setContentView(all);
+        if (state != null && state.getBoolean("shade")) mShade.openNow();
         mTick.run();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putBoolean("shade", mShade.open());  // (the switch for dark colours is in it)
     }
 
     /** As wide as is good for it. */
@@ -214,6 +216,11 @@ public final class HomeActivity extends Activity {
                 .setNegativeButton(R.string.later, null).show();
     }
 
+    @Override public void onWindowFocusChanged(boolean has) {
+        super.onWindowFocusChanged(has);
+        if (has) mLook.run();
+    }
+
     @Override protected void onPause() {
         super.onPause();
         mMain.removeCallbacks(mTick);
@@ -226,6 +233,7 @@ public final class HomeActivity extends Activity {
             mClock.setText(DateFormat.getTimeFormat(HomeActivity.this).format(now));
             mDate.setText(new java.text.SimpleDateFormat(DateFormat.getBestDateTimePattern(Locale.getDefault(),
                     "EEEEdMMMM"), Locale.getDefault()).format(now));
+            mShade.tick();
             mMain.removeCallbacks(this);
             mMain.postDelayed(this, 60000 - System.currentTimeMillis() % 60000 + 20);
         }
@@ -235,7 +243,9 @@ public final class HomeActivity extends Activity {
     private final Runnable mLook = new Runnable() {
         @Override public void run() {
             new Thread(HomeActivity.this::read, "apps").start();
-            mMain.postDelayed(this, 3000);
+            if (!mShade.open()) mShade.notes();  // (open, it looks by itself)
+            mMain.removeCallbacks(this);
+            mMain.postDelayed(this, hasWindowFocus() ? 3000 : 15000);  // (work for the processor that nobody sees)
         }
     };
 

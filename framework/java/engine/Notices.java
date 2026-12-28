@@ -46,6 +46,11 @@ final class Notices {
     private final Map<String, NotificationChannelGroup> mGroups = new java.util.concurrent.ConcurrentHashMap<>();
     private static int sLast;
 
+    /** What the person does with a notification; else it is the number of one of its buttons.  (As in runtime/window.cc.) */
+    static final int OPENED = -1, ALL_GONE = -2, GONE = -4;
+    /** The home screen asks for it: the app as the package, "number" and "what". */
+    static final String CHOSEN = "engine.NOTICE";
+
     /** Next to the clock of Windows, which also shows it for some seconds if it is a new one. */
     static synchronized void post(String tag, int id, Notification notice) {
         String key = tag + '|' + id;
@@ -53,19 +58,15 @@ final class Notices {
         boolean known = shown != null;
         if (!known) sNotices.put(key, shown = new Shown(tag, id, ++sLast));
         shown.notice = notice;
-        String title = text(notice, Notification.EXTRA_TITLE), text = text(notice, Notification.EXTRA_TEXT);
-        Object[] messages = (Object[]) notice.extras.getParcelableArray(Notification.EXTRA_MESSAGES);
-        if (messages != null && messages.length > 0) {
-            CharSequence last = ((android.os.Bundle) messages[messages.length - 1]).getCharSequence("text");
-            if (last != null) text = last.toString();
-        }
-        if (text.isEmpty()) text = text(notice, Notification.EXTRA_BIG_TEXT);
+        changed();
+        String title = text(notice, Notification.EXTRA_TITLE), text = words(notice);
         Main.step("notification " + title);
         NotificationChannel channel = sChannels.get(String.valueOf(notice.getChannelId()));
         boolean quiet = channel != null && channel.getImportance() < 3  // less than "default": without a sound
                 || known && (notice.flags & (Notification.FLAG_ONLY_ALERT_ONCE | Notification.FLAG_ONGOING_EVENT
                         | Notification.FLAG_FOREGROUND_SERVICE)) != 0
-                || (notice.flags & Notification.FLAG_GROUP_SUMMARY) != 0 && notice.getGroup() != null;
+                || (notice.flags & Notification.FLAG_GROUP_SUMMARY) != 0 && notice.getGroup() != null
+                || disturbs(notice);
         if (channel != null && channel.getImportance() == 0) return;
         StringBuilder words = new StringBuilder(title.replace('\0', ' ')).append('\0').append(text.replace('\0', ' '));
         if (notice.actions != null) {
@@ -76,6 +77,24 @@ final class Notices {
         Desktop.post(shown.number, quiet ? 1 : 0, words.toString());
     }
 
+    /** Whether "do not disturb" keeps it silent.  Alarms and calls are heard, as on a new phone. */
+    private static boolean disturbs(Notification notice) {
+        String on = Store.get("global", "zen_mode");
+        return on != null && !on.equals("0") && !Notification.CATEGORY_ALARM.equals(notice.category)
+                && !Notification.CATEGORY_CALL.equals(notice.category);
+    }
+
+    /** What it says below its title. */
+    private static String words(Notification notice) {
+        String text = text(notice, Notification.EXTRA_TEXT);
+        Object[] messages = (Object[]) notice.extras.getParcelableArray(Notification.EXTRA_MESSAGES);
+        if (messages != null && messages.length > 0) {
+            CharSequence last = ((android.os.Bundle) messages[messages.length - 1]).getCharSequence("text");
+            if (last != null) text = last.toString();
+        }
+        return text.isEmpty() ? text(notice, Notification.EXTRA_BIG_TEXT) : text;
+    }
+
     private static String text(Notification notice, String what) {
         CharSequence text = notice.extras.getCharSequence(what);
         return text == null ? "" : text.toString();
@@ -83,7 +102,119 @@ final class Notices {
 
     private static synchronized void remove(String key) {
         Shown shown = sNotices.remove(key);
-        if (shown != null) Desktop.post(shown.number, 2, "");
+        if (shown == null) return;
+        Desktop.post(shown.number, 2, "");
+        changed();
+    }
+
+    // ---------------------------------------------------------------- the list of the home screen
+    private static final String FILE = "notices.json";
+    private static final java.io.File BOXES = new java.io.File("/data/system/boxes");
+    private static boolean sWrites;
+
+    /** The app has just begun: what its last process wrote is old. */
+    static void begin() {
+        Shell.own(FILE).delete();
+    }
+
+    /** Each app writes down what it shows now, and the home screen reads the files of all that are open. */
+    private static synchronized void changed() {
+        if (sWrites) return;
+        sWrites = true;
+        Main.handler().postDelayed(Notices::write, 100);  // (many change several at once, or one again and again)
+    }
+
+    private static void write() {
+        org.json.JSONArray all = new org.json.JSONArray();
+        java.io.File file = Shell.own(FILE), part = Shell.own(FILE + ".new");
+        try {
+            synchronized (Notices.class) {
+                sWrites = false;
+                for (Shown shown : sNotices.values()) {
+                    Notification n = shown.notice;
+                    NotificationChannel channel = sChannels.get(String.valueOf(n.getChannelId()));
+                    if (channel != null && channel.getImportance() == 0) continue;
+                    org.json.JSONArray buttons = new org.json.JSONArray();
+                    if (n.actions != null) for (Notification.Action action : n.actions) buttons.put(String.valueOf(action.title));
+                    all.put(new org.json.JSONObject().put("number", shown.number).put("time", n.when > 0 ? n.when : shown.time)
+                            .put("flags", n.flags).put("group", n.getGroup()).put("title", text(n, Notification.EXTRA_TITLE))
+                            .put("text", words(n)).put("big", text(n, Notification.EXTRA_BIG_TEXT))
+                            .put("progress", n.extras.getInt(Notification.EXTRA_PROGRESS)).put("most", n.extras.getInt(Notification.EXTRA_PROGRESS_MAX))
+                            .put("moves", n.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE))
+                            .put("silent", channel != null && channel.getImportance() < 3).put("buttons", buttons).put("picture", picture(n)));
+                }
+            }
+            if (all.length() == 0) {
+                file.delete();
+                return;
+            }
+            java.nio.file.Files.write(part.toPath(), all.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            if (!part.renameTo(file)) throw new java.io.IOException("rename");
+        } catch (java.io.IOException | org.json.JSONException e) {
+            System.err.println("engine: the home screen does not hear of notifications: " + e);
+        }
+    }
+
+    /** The face or the cover next to it, small, or null. */
+    private static String picture(Notification notice) {
+        android.graphics.drawable.Icon icon = notice.getLargeIcon();
+        if (icon == null || icon.getType() != android.graphics.drawable.Icon.TYPE_BITMAP) return null;
+        android.graphics.Bitmap all = icon.getBitmap();
+        int most = Math.max(all.getWidth(), all.getHeight());
+        android.graphics.Bitmap soft = all.getConfig() == android.graphics.Bitmap.Config.HARDWARE
+                ? all.copy(android.graphics.Bitmap.Config.ARGB_8888, false) : all;
+        if (most > 128) {
+            soft = android.graphics.Bitmap.createScaledBitmap(soft, Math.max(1, soft.getWidth() * 128 / most),
+                    Math.max(1, soft.getHeight() * 128 / most), true);
+        }
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        soft.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
+        return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
+    }
+
+    /** For the home screen: the notifications of all apps that are open. */
+    private static List<StatusBarNotification> ofAll() {
+        List<StatusBarNotification> all = new ArrayList<>();
+        String[] apps = BOXES.list();
+        if (apps == null) return all;
+        for (String app : apps) {
+            java.io.File file = new java.io.File(new java.io.File(BOXES, app), FILE);
+            if (!file.exists() || !Shell.running(app)) continue;  // (an app that ended takes them away)
+            try {
+                org.json.JSONArray list = new org.json.JSONArray(new String(java.nio.file.Files.readAllBytes(file.toPath()),
+                        java.nio.charset.StandardCharsets.UTF_8));
+                for (int i = 0; i < list.length(); i++) all.add(read(app, list.getJSONObject(i)));
+            } catch (java.nio.file.NoSuchFileException e) {
+                continue;  // the last one went away right now
+            } catch (java.io.IOException | org.json.JSONException e) {
+                System.err.println("engine: the notifications of " + app + " cannot be read: " + e);
+            }
+        }
+        return all;
+    }
+
+    private static StatusBarNotification read(String app, org.json.JSONObject from) throws org.json.JSONException {
+        Notification n = new Notification();
+        n.when = from.getLong("time");
+        n.flags = from.getInt("flags");
+        n.extras.putCharSequence(Notification.EXTRA_TITLE, from.getString("title"));
+        n.extras.putCharSequence(Notification.EXTRA_TEXT, from.getString("text"));
+        n.extras.putCharSequence(Notification.EXTRA_BIG_TEXT, from.getString("big"));
+        n.extras.putInt(Notification.EXTRA_PROGRESS, from.getInt("progress"));
+        n.extras.putInt(Notification.EXTRA_PROGRESS_MAX, from.getInt("most"));
+        n.extras.putBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, from.getBoolean("moves"));
+        n.extras.putBoolean("engine.silent", from.getBoolean("silent"));
+        org.json.JSONArray buttons = from.getJSONArray("buttons");
+        n.actions = new Notification.Action[buttons.length()];
+        for (int i = 0; i < n.actions.length; i++) {
+            n.actions[i] = new Notification.Action.Builder((android.graphics.drawable.Icon) null, buttons.getString(i), null).build();
+        }
+        if (from.has("picture")) {
+            byte[] picture = android.util.Base64.decode(from.getString("picture"), 0);
+            n.largeIcon = android.graphics.BitmapFactory.decodeByteArray(picture, 0, picture.length);
+        }
+        return new StatusBarNotification(app, app, from.getInt("number"), from.optString("group", null), android.os.Process.myUid(), 0, n,
+                android.os.Process.myUserHandle(), null, n.when);
     }
 
     static void remove(String tag, int id) {
@@ -97,20 +228,22 @@ final class Notices {
         return channel == null || channel.getImportance() != 0;
     }
 
-    /** The person chose a notification (-1), one of its buttons, or to clear them all (-2). */
+    /** The person chose a notification, one of its buttons, or to clear it or all of them. */
     static void chosen(int number, int what) {
+        Main.step("the person chose " + what + " of notification " + number);
+        boolean clears = what == ALL_GONE || what == GONE;
         List<Shown> chosen = new ArrayList<>();
         synchronized (Notices.class) {
-            for (Shown shown : sNotices.values()) if (what == -2 || shown.number == number) chosen.add(shown);
+            for (Shown shown : sNotices.values()) if (what == ALL_GONE || shown.number == number) chosen.add(shown);
         }
         for (Shown shown : chosen) {
             Notification notice = shown.notice;
             boolean stays = (notice.flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_NO_CLEAR
                     | Notification.FLAG_FOREGROUND_SERVICE)) != 0;
-            PendingIntent intent = what == -1 ? notice.contentIntent : what == -2 ? notice.deleteIntent
-                    : what < notice.actions.length ? notice.actions[what].actionIntent : null;
-            if (what == -2 && stays) continue;
-            if (what == -2 || what == -1 && (notice.flags & Notification.FLAG_AUTO_CANCEL) != 0) {
+            PendingIntent intent = what == OPENED ? notice.contentIntent : clears ? notice.deleteIntent
+                    : what >= 0 && notice.actions != null && what < notice.actions.length ? notice.actions[what].actionIntent : null;
+            if (clears && stays) continue;
+            if (clears || what == OPENED && (notice.flags & Notification.FLAG_AUTO_CANCEL) != 0) {
                 remove(shown.tag + '|' + shown.id);
             }
             try {
@@ -148,6 +281,7 @@ final class Notices {
     }
 
     ParceledListSlice getAppActiveNotifications(String name, int user) {
+        if (name.equals("engine.home") && Packages.sThis.mPackage.packageName.equals(name)) return new ParceledListSlice(ofAll());
         List<StatusBarNotification> all = new ArrayList<>();
         synchronized (Notices.class) {
             for (Shown shown : sNotices.values()) {
@@ -158,7 +292,12 @@ final class Notices {
         return new ParceledListSlice(all);
     }
 
-    /** What may be heard while "do not disturb" is on.  It never is here, and these are what a new phone has. */
+    /** Whether "do not disturb" is on: 0, or 1 for only what is important. */
+    int getZenMode() {
+        return "1".equals(Store.get("global", "zen_mode")) ? 1 : 0;
+    }
+
+    /** What may be heard while "do not disturb" is on: what a new phone has. */
     private static android.app.NotificationManager.Policy policy() {
         return new android.app.NotificationManager.Policy(android.app.NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS
                 | android.app.NotificationManager.Policy.PRIORITY_CATEGORY_MEDIA

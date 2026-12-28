@@ -2,7 +2,7 @@ name: app
 on:
   push:
     branches-ignore: [table, arm64, reference]  # (they test the same commit in ways of their own)
-    paths: ['setup/**', 'framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/*.ps1', 'tests/*_apps.txt', 'tests/home.txt', 'tests/fake_devices.py', 'tests/checks/**', 'tests/speed/**', 'tests/apart/**', 'tests/arm/**', 'home/**', 'browser/**', 'devices/**', 'files/**', 'compat/utf8.*', '.github/workflows/app.yml']
+    paths: ['setup/**', 'framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/*.ps1', 'tests/*_apps.txt', 'tests/home.txt', 'tests/panel.txt', 'tests/fake_devices.py', 'tests/checks/**', 'tests/speed/**', 'tests/apart/**', 'tests/arm/**', 'home/**', 'browser/**', 'devices/**', 'files/**', 'compat/utf8.*', '.github/workflows/app.yml']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -278,8 +278,13 @@ jobs:
               'org.example.checks intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=files,what%20a%20phone%20says;end wait=20000' | Out-File first.txt
               ./tests/more.ps1 @run first.txt more pictures/home; $bad += $LASTEXITCODE
               . ./tests/place.ps1; $env:ANDROID_RUN_PLACE = "$PWD/place"; New-Place $env:ANDROID_RUN_PLACE  # (for the page that wants to know)
+              Copy-Item tests/panel.txt panel.txt; $env:ANDROID_RUN_PANEL = "$PWD/panel.txt"  # (a computer with Wi-Fi and Bluetooth, which this one has not)
               ./tests/more.ps1 @run home.txt more pictures/home -Lines 120 -Together 1; $bad += $LASTEXITCODE
-              $env:ANDROID_RUN_PLACE = $null
+              $env:ANDROID_RUN_PLACE = $env:ANDROID_RUN_PANEL = $null
+              foreach ($now in 'bluetooth=0', "network=6B61666565\tקפה פינתי\t61\t1\t1\t1") {
+                $there = @(Get-Content panel.txt -Encoding utf8) -contains $now.Replace('\t', "`t"); if (-not $there) { $bad++ }
+                "$(if ($there) { 'PASS' } else { 'FAIL' })  the panel changed the computer: $now"
+              }
               ./tests/phone.ps1 @run pictures/person; $bad += $LASTEXITCODE
               # (Last: random touches also remove apps and change the settings.)
               ./tests/more.ps1 @run tests/monkeys.txt more pictures/home -Lines 120 -Together 1; $bad += $LASTEXITCODE

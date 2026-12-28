@@ -117,6 +117,7 @@ public final class Main {
         if (!window && first) Shell.name(app.app.packageName);
         Packages packages = new Packages(app);
         String own = app.app.packageName;
+        if (first) Notices.begin();
         Processor.become(app.app);
         if (first) new Thread(() -> {
             Pick.clean();

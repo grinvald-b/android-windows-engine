@@ -1,0 +1,324 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+package engine.home;
+
+import android.app.Activity;
+import android.app.Notification;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.drawable.Drawable;
+import android.net.Uri;
+import android.service.notification.StatusBarNotification;
+import android.text.format.DateUtils;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.VelocityTracker;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.ViewGroup;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** The notifications of all apps that are open, those of one app together, the newest first. */
+final class Notes extends LinearLayout {
+    /** What the engine knows the choices by (framework/java/engine/Notices.java); else the number of a button. */
+    private static final int OPENED = -1, ALL_GONE = -2, GONE = -4;
+    private static final int STAYS = Notification.FLAG_ONGOING_EVENT | Notification.FLAG_NO_CLEAR | Notification.FLAG_FOREGROUND_SERVICE;
+    private static final Map<String, Drawable> sIcons = new HashMap<>();
+
+    private final Activity mActivity;
+    private final Runnable mOpened;
+    private final Set<String> mWide = new HashSet<>();  // those that show all their words
+    private String mSeen = "";
+    private List<StatusBarNotification> mAll = new ArrayList<>();
+
+    /** opened: an app comes to the front, so the panel can close. */
+    Notes(Activity a, Runnable opened) {
+        super(a);
+        mActivity = a;
+        mOpened = opened;
+        setOrientation(VERTICAL);
+    }
+
+    static List<StatusBarNotification> now(Activity a) {
+        List<StatusBarNotification> all = new ArrayList<>();
+        Map<String, Integer> children = new HashMap<>();
+        StatusBarNotification[] found = a.getSystemService(android.app.NotificationManager.class).getActiveNotifications();
+        for (StatusBarNotification one : found) {
+            if (!summary(one)) children.merge(one.getPackageName() + "\n" + one.getTag(), 1, Integer::sum);
+        }
+        // (A summary says what its group says, for devices that cannot show groups.)
+        for (StatusBarNotification one : found) {
+            if (!summary(one) || !children.containsKey(one.getPackageName() + "\n" + one.getTag())) all.add(one);
+        }
+        // (Those without a sound come below the others.)
+        all.sort(java.util.Comparator.comparing((StatusBarNotification one) -> one.getNotification().extras.getBoolean("engine.silent"))
+                .thenComparing(StatusBarNotification::getPostTime, java.util.Comparator.reverseOrder()));
+        return all;
+    }
+
+    private static boolean summary(StatusBarNotification one) {
+        return one.getTag() != null && (one.getNotification().flags & Notification.FLAG_GROUP_SUMMARY) != 0;
+    }
+
+    static Drawable icon(Activity a, String app) {
+        return sIcons.computeIfAbsent(app, name -> {
+            try {
+                return HomeActivity.icon(a, a.getPackageManager().getApplicationIcon(name), 36);
+            } catch (PackageManager.NameNotFoundException e) {
+                return a.getDrawable(R.drawable.bell);  // it was removed right now
+            }
+        });
+    }
+
+    private static String words(Notification n, String what) {
+        CharSequence text = n.extras.getCharSequence(what);
+        return text == null ? "" : text.toString().trim();
+    }
+
+    boolean clears() {
+        for (StatusBarNotification one : mAll) if ((one.getNotification().flags & STAYS) == 0) return true;
+        return false;
+    }
+
+    int count() {
+        return mAll.size();
+    }
+
+    void set(List<StatusBarNotification> all) {
+        StringBuilder seen = new StringBuilder().append(System.currentTimeMillis() / 60000);  // (they say how old they are)
+        for (StatusBarNotification one : all) {
+            Notification n = one.getNotification();
+            seen.append('\n').append(one.getPackageName()).append(one.getId()).append(n.when).append(words(n, Notification.EXTRA_TITLE))
+                    .append(words(n, Notification.EXTRA_TEXT)).append(n.extras.getInt(Notification.EXTRA_PROGRESS)).append(n.flags)
+                    .append(n.actions == null ? 0 : n.actions.length);
+        }
+        if (seen.toString().equals(mSeen)) return;
+        mSeen = seen.toString();
+        mAll = all;
+        fill();
+    }
+
+    private void fill() {
+        removeAllViews();
+        Map<String, List<StatusBarNotification>> apps = new LinkedHashMap<>();
+        for (StatusBarNotification one : mAll) apps.computeIfAbsent(one.getPackageName(), a -> new ArrayList<>()).add(one);
+        apps.forEach((app, list) -> {
+            for (int i = 0; i < list.size(); i++) {
+                addView(card(list.get(i), i == 0, i == list.size() - 1), Ui.margin(Ui.wide(), mActivity, 0, i == 0 ? 8 : 2, 0, 0));
+            }
+        });
+    }
+
+    private void tell(StatusBarNotification one, int what) {
+        try {
+            mActivity.startActivity(new Intent("engine.NOTICE").setPackage(one.getPackageName()).putExtra("number", one.getId()).putExtra("what", what));
+        } catch (RuntimeException e) {
+            android.util.Log.w("home", "the app has ended: " + e);
+        }
+    }
+
+    private void gone(StatusBarNotification one) {
+        List<StatusBarNotification> rest = new ArrayList<>(mAll);
+        rest.remove(one);
+        mAll = rest;
+        mSeen = "";
+        fill();
+    }
+
+    /** All that a person can clear. */
+    void clear() {
+        Set<String> told = new HashSet<>();
+        List<StatusBarNotification> rest = new ArrayList<>();
+        for (StatusBarNotification one : mAll) {
+            if ((one.getNotification().flags & STAYS) != 0) rest.add(one);
+            if (told.add(one.getPackageName())) tell(one, ALL_GONE);
+        }
+        mAll = rest;
+        mSeen = "";
+        fill();
+    }
+
+    private View card(StatusBarNotification one, boolean first, boolean last) {
+        Activity a = mActivity;
+        Notification n = one.getNotification();
+        String key = one.getPackageName() + one.getId(), title = words(n, Notification.EXTRA_TITLE);
+        boolean wide = mWide.contains(key), stays = (n.flags & STAYS) != 0;
+        String big = words(n, Notification.EXTRA_BIG_TEXT), text = wide && !big.isEmpty() ? big : words(n, Notification.EXTRA_TEXT);
+        LinearLayout card = Ui.column(a);
+        float top = Ui.dp(a, first ? 26 : 6), bottom = Ui.dp(a, last ? 26 : 6);
+        android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
+        shape.setColor(a.getColor(R.color.card));
+        shape.setCornerRadii(new float[] {top, top, top, top, bottom, bottom, bottom, bottom});
+        card.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22808080), shape, null));
+        Ui.pad(card, 14, 12, 14, 12);
+
+        LinearLayout row = Ui.row(a);
+        row.setGravity(Gravity.TOP);
+        ImageView icon = new ImageView(a);
+        icon.setImageDrawable(icon(a, one.getPackageName()));
+        row.addView(icon, new LayoutParams(Ui.dp(a, 36), Ui.dp(a, 36)));
+        LinearLayout middle = Ui.column(a);
+        CharSequence name = one.getPackageName();
+        try {
+            ApplicationInfo info = a.getPackageManager().getApplicationInfo(one.getPackageName(), 0);
+            name = info.loadLabel(a.getPackageManager());
+        } catch (PackageManager.NameNotFoundException e) {
+            android.util.Log.i("home", "removed right now: " + name);
+        }
+        String when = DateUtils.getRelativeTimeSpanString(n.when, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS,
+                DateUtils.FORMAT_ABBREV_RELATIVE).toString();
+        middle.addView(Ui.line(Ui.text(a, "\u2068" + name + "\u2069 · " + when, 12, a.getColor(R.color.soft)), 1), Ui.wide());
+        if (!title.isEmpty()) middle.addView(Ui.line(Ui.title(a, "\u2068" + title + "\u2069", 15), wide ? 4 : 1), Ui.margin(Ui.wide(), a, 0, 1, 0, 0));
+        if (!text.isEmpty()) {
+            TextView words = Ui.text(a, text, 14, a.getColor(R.color.soft));
+            words.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+            middle.addView(Ui.line(words, wide ? 14 : 2), Ui.margin(Ui.wide(), a, 0, 1, 0, 0));
+        }
+        int most = n.extras.getInt(Notification.EXTRA_PROGRESS_MAX);
+        boolean moves = n.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE);
+        if (most > 0 || moves) {
+            ProgressBar bar = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
+            bar.setMax(Math.max(1, most));
+            bar.setProgress(n.extras.getInt(Notification.EXTRA_PROGRESS));
+            bar.setIndeterminate(moves);
+            middle.addView(bar, Ui.margin(Ui.wide(), a, 0, 4, 0, 0));
+        }
+        row.addView(middle, Ui.margin(Ui.rest(), a, 12, 0, 8, 0));
+        @SuppressWarnings("deprecation") Bitmap face = n.largeIcon;
+        if (face != null) {
+            ImageView picture = new ImageView(a);
+            picture.setImageBitmap(face);
+            picture.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            Ui.corners(picture, 12);
+            row.addView(picture, new LayoutParams(Ui.dp(a, 40), Ui.dp(a, 40)));
+        }
+        int buttons = n.actions == null ? 0 : n.actions.length;
+        if (buttons > 0 || !big.isEmpty() || text.length() > 60) {
+            ImageView more = new ImageView(a);
+            more.setImageResource(R.drawable.expand);
+            more.setImageTintList(android.content.res.ColorStateList.valueOf(a.getColor(R.color.text)));
+            more.setBackground(Ui.touch(a, a.getColor(R.color.line), 12));
+            more.setRotation(wide ? 180 : 0);
+            more.setContentDescription(a.getText(wide ? R.string.less : R.string.more));
+            more.setFocusable(true);
+            more.setOnClickListener(v -> {
+                if (!mWide.remove(key)) mWide.add(key);
+                fill();
+            });
+            row.addView(more, Ui.margin(new LayoutParams(Ui.dp(a, 32), Ui.dp(a, 24)), a, 6, 0, 0, 0));
+        }
+        card.addView(row, Ui.wide());
+        if (wide && buttons > 0) {
+            LinearLayout line = Ui.row(a);
+            for (int i = 0; i < buttons; i++) {
+                int what = i;
+                TextView button = Ui.line(Ui.text(a, n.actions[i].title, 14, a.getColor(R.color.accent)), 1);
+                button.setTypeface(Ui.MEDIUM);
+                button.setBackground(Ui.touch(a, a.getColor(R.color.accent_soft), 16));
+                Ui.pad(button, 14, 8, 14, 8);
+                button.setFocusable(true);
+                button.setOnClickListener(v -> tell(one, what));
+                line.addView(button, Ui.margin(new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT), a, i == 0 ? 0 : 8, 0, 0, 0));
+            }
+            card.addView(line, Ui.margin(Ui.wide(), a, 48, 10, 0, 0));
+        }
+        card.setFocusable(true);
+        card.setOnClickListener(v -> {
+            tell(one, OPENED);
+            mOpened.run();
+        });
+        card.setOnLongClickListener(v -> {
+            a.startActivity(new Intent(a, SettingsActivity.class).setData(Uri.fromParts("package", one.getPackageName(), null)));
+            return true;
+        });
+        swipe(card, stays, () -> {
+            tell(one, GONE);
+            gone(one);
+        });
+        return card;
+    }
+
+    /** To the side with it: away.  One that stays comes back. */
+    private void swipe(View card, boolean stays, Runnable away) {
+        int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+        card.setOnTouchListener(new OnTouchListener() {
+            private float mX, mY;
+            private boolean mMoves;
+            private VelocityTracker mSpeed;
+
+            @Override public boolean onTouch(View v, MotionEvent event) {
+                float dx = event.getRawX() - mX, dy = event.getRawY() - mY;
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        mX = event.getRawX();
+                        mY = event.getRawY();
+                        mMoves = false;
+                        mSpeed = VelocityTracker.obtain();
+                        mSpeed.addMovement(event);
+                        return false;
+                    case MotionEvent.ACTION_MOVE:
+                        if (mSpeed != null) mSpeed.addMovement(event);
+                        if (!mMoves && Math.abs(dx) > slop && Math.abs(dx) > 1.5f * Math.abs(dy)) {
+                            mMoves = true;
+                            v.getParent().requestDisallowInterceptTouchEvent(true);
+                            v.cancelLongPress();
+                            v.setPressed(false);
+                        }
+                        if (mMoves) {
+                            float to = stays ? dx / 4 : dx;
+                            v.setTranslationX(to);
+                            v.setAlpha(1 - Math.min(0.7f, Math.abs(to) / v.getWidth()));
+                        }
+                        return mMoves;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        float speed = 0;
+                        if (mSpeed != null) {
+                            mSpeed.computeCurrentVelocity(1000);
+                            speed = mSpeed.getXVelocity();
+                            mSpeed.recycle();
+                            mSpeed = null;
+                        }
+                        if (!mMoves) return false;
+                        boolean goes = !stays && event.getActionMasked() == MotionEvent.ACTION_UP && (Math.abs(dx) > v.getWidth() * 0.35f
+                                || Math.abs(speed) > Ui.dp(getContext(), 900) && speed > 0 == dx > 0);
+                        if (goes) {
+                            v.animate().translationX(dx > 0 ? v.getWidth() : -v.getWidth()).alpha(0).setDuration(140).withEndAction(away).start();
+                        } else {
+                            v.animate().translationX(0).alpha(1).setDuration(180).start();
+                        }
+                        return true;
+                    default:
+                        return false;
+                }
+            }
+        });
+        if (!stays) {
+            card.setAccessibilityDelegate(new AccessibilityDelegate() {
+                @Override public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(host, info);
+                    info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_DISMISS);
+                }
+
+                @Override public boolean performAccessibilityAction(View host, int action, android.os.Bundle arguments) {
+                    if (action != android.view.accessibility.AccessibilityNodeInfo.ACTION_DISMISS) return super.performAccessibilityAction(host, action, arguments);
+                    away.run();
+                    return true;
+                }
+            });
+        }
+    }
+}

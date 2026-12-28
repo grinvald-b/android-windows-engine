@@ -485,6 +485,8 @@ bool ShellAsksWithoutBox(const std::string& app);  // whether the person opens i
 void ShellTellsBlocked(const std::string& what);   // "webcam", "microphone" or "location": Windows' own switch keeps it from all programs
 int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer);
 bool WindowsIsDark();
+int64_t WindowsPanel(const std::vector<std::string>& words, std::string* answer);  // panel.cc: volume, brightness, Wi-Fi, Bluetooth
+constexpr uintptr_t kNoticeChosen = 0x41574532;  // WM_COPYDATA between the windows of apps: two int32_t, the number of a notification and what
 struct _NOTIFYICONDATAW;
 bool TrayIcon(DWORD what, struct _NOTIFYICONDATAW* data);  // Shell_NotifyIconW
 bool MayUse(const std::string& what);              // whether the person gave the app the permission for "camera"

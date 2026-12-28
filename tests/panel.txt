@@ -1,0 +1,10 @@
+volume=40
+brightness=70
+wifi=1
+bluetooth=1
+network=62616974	בית	92	1	1	1
+network=6B61666565	קפה פינתי	61	1	0	0
+network=7061726B	הגן הציבורי	35	0	0	0
+network=6F6666696365	Office-5G	28	2	0	0
+device=האוזניות שלי	4	1
+device=מקלדת	5	0

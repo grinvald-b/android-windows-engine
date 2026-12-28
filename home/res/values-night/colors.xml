@@ -6,6 +6,7 @@
   <color name="accent">#AFA3FF</color>
   <color name="accent_soft">#312C55</color>
   <color name="on_accent">#1A1440</color>
+  <color name="shade">#0C0B12</color>
   <color name="line">#2D2A3A</color>
   <color name="good">#6FD8A5</color>
   <color name="bad">#FF8FA0</color>

@@ -362,6 +362,10 @@ final class Activities {
             String to = intent.getPackage();
             return Shell.running(to) && Shell.app(to, intent) ? ActivityManager.START_SUCCESS : ActivityManager.START_INTENT_NOT_RESOLVED;
         }
+        if (action.equals(Notices.CHOSEN) && mPackages.mPackage.packageName.equals("engine.home")) {
+            return Shell.notice(intent.getPackage(), intent.getIntExtra("number", 0), intent.getIntExtra("what", Notices.OPENED))
+                    ? ActivityManager.START_SUCCESS : ActivityManager.START_INTENT_NOT_RESOLVED;
+        }
         if (Library.open(intent, code -> Main.post(() -> giveResult(caller, who, request, code, null)))
                 || Installer.sThis.open(intent, results -> giveResult(caller, who, request, results, null))) {
             return ActivityManager.START_SUCCESS;

@@ -100,6 +100,24 @@ bool Forward(HANDLE memory, const std::string& intent) {
   return true;
 }
 
+// The person chose a notification of an app in the list of the home screen: its window hears it
+// as if it had been chosen next to the clock.  notice <package> <number> <what>
+int64_t ChooseNotice(const std::vector<std::string>& request) {
+  const HANDLE memory = OpenFileMappingW(FILE_MAP_READ, FALSE, PlaceName(request[1]).c_str());
+  if (!memory) return -kENOENT;
+  const void* view = MapViewOfFile(memory, FILE_MAP_READ, 0, 0, 8);
+  HWND window = view ? reinterpret_cast<HWND>(*static_cast<const LONG64 volatile*>(view)) : nullptr;
+  if (view) UnmapViewOfFile(view);
+  CloseHandle(memory);
+  DWORD process = 0;
+  if (!window || !GetWindowThreadProcessId(window, &process)) return -kENOENT;
+  AllowSetForegroundWindow(process);  // (it may want to come to the front: the person sees this app now)
+  int32_t chosen[2] = {atoi(request[2].c_str()), atoi(request[3].c_str())};
+  COPYDATASTRUCT data = {kNoticeChosen, sizeof chosen, chosen};
+  DWORD_PTR result = 0;
+  return SendMessageTimeoutW(window, WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&data), SMTO_ABORTIFHUNG, 3000, &result) && result ? 0 : -kEIO;
+}
+
 int64_t OwnApp(const std::vector<std::string>& request) {
   if (request.size() < 2 || request[1].empty() || request[1].size() > 200) return -kEINVAL;
   const std::string intent = request.size() > 2 ? request[2] : "";
@@ -480,6 +498,12 @@ class Shell : public File {
     if (request[0] == "process" && request.size() >= 2) {
       result = StartAnother("engine.Main", {request.begin() + 1, request.end()});
       if (result > 0) answer_ = std::to_string(result);
+    }
+    // Only the home screen, which has no box, asks for these.
+    if (request[0] == "notice" && request.size() == 4 && !Boxed()) result = ChooseNotice(request);
+    if (request[0] == "windows" && request.size() >= 2 && request.size() <= 3 && !Boxed()) {
+      Waits waits;  // (a network may take many seconds)
+      result = WindowsPanel(request, &answer_);
     }
     if (request[0] == "boxed") result = Boxed() ? 0 : -kENOENT;
     if ((request[0] == "allow" || request[0] == "setting") && Boxed()) {

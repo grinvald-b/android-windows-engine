@@ -66,6 +66,22 @@ final class Shell {
         }
     }
 
+    /** What the computer has now ("volume", "wifi", "networks" and so on), after it was changed if there is a value. */
+    static String windows(String what, String value) {
+        byte[] bytes = ("windows\0" + what + (value == null ? "" : "\0" + value)).getBytes(StandardCharsets.UTF_8), answer = new byte[32768];
+        try {
+            FileDescriptor shell = Os.open("/dev/engine/shell", OsConstants.O_RDWR, 0);
+            try {
+                Os.write(shell, bytes, 0, bytes.length);
+                return new String(answer, 0, Os.read(shell, answer, 0, answer.length), StandardCharsets.UTF_8);
+            } finally {
+                Os.close(shell);
+            }
+        } catch (Exception e) {
+            throw new IllegalStateException("windows " + what, e);  // (not the value: it may be a password)
+        }
+    }
+
     /**
      * The address of this computer on its way to the internet, or null if there is no way.  What else Windows knows
      * of that network follows: "via" and a router, "dns" and a server for names, "dhcp" and who gave the address.
@@ -198,6 +214,11 @@ final class Shell {
     /** Opens another app in a process and a window of its own. */
     static boolean app(String name, Intent intent) {
         return intent == null ? send("app", name) : send("app", name, "--intent=" + intent.toUri(Intent.URI_INTENT_SCHEME));
+    }
+
+    /** The person chose a notification of another app: its number, and what as in Notices.chosen().  From the home screen only. */
+    static boolean notice(String app, int number, int what) {
+        return send("notice", app, String.valueOf(number), String.valueOf(what));
     }
 
     /** Opens this app in a new process, as this one ends. */

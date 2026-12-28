@@ -639,6 +639,17 @@ class Window : public File {
         }
         return 0;
       case WM_COPYDATA:  // the app is opened again, from another process
+        if (const auto* sent = reinterpret_cast<const COPYDATASTRUCT*>(l); sent->dwData == kNoticeChosen) {
+          int32_t chosen[2];
+          if (sent->cbData != sizeof chosen) return FALSE;
+          memcpy(chosen, sent->lpData, sizeof chosen);
+          if (chosen[1] == kNoticeOpened) {
+            OpenNotice(chosen[0]);
+          } else {
+            Tell(kNotice, chosen[0], chosen[1]);
+          }
+          return TRUE;
+        }
         if (ShellAsked(reinterpret_cast<const COPYDATASTRUCT*>(l))) Tell(kOpen);
         return TRUE;
       case WM_CLIPBOARDUPDATE: Tell(kCopied); return 0;

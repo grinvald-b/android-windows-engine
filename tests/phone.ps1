@@ -132,6 +132,36 @@ try {
   Check 'and is seen again when it is no secret' ($null -ne $light) "now $(Get-Dark $a)"
   [void][W]::PostMessage($a, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); [void]$app.WaitForExit(15000)
 
+  # The notifications of an app are in the panel of the home screen: a button of one, one that opens the app, and all away.
+  $may = "$Root/data/system/permissions/org.example.checks"; $before_may = if (Test-Path $may) { [IO.File]::ReadAllText($may) }
+  'notifications=true' | Out-File $may
+  $app = Start-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=notices;end', 'org.example.checks'; $mine += $app.Id
+  $posts = $said.Count - 1
+  $a = Wait-For 30 { @($app) + (Get-Others) | ForEach-Object { Get-Window $_.Id } | Select-Object -First 1 }
+  Start-Sleep -Seconds 4
+  $grandma = "press=$([char]0x2068)סבתא$([char]0x2069)"
+  $phone = Start-App '--window', 'engine.home', 'wait=6000', 'shot=/data/n1.png', 'swipe=200,8,200,520', 'wait=3000', 'shot=/data/n2.png', 'texts', 'press=להציג_עוד', 'wait=800',
+    'shot=/data/n3.png', 'texts', 'press=לענות', 'wait=1500', $grandma, 'wait=4000', 'texts', 'swipe=200,8,200,520', 'wait=2500', 'press=ניקוי_הכול', 'wait=2500', 'shot=/data/n4.png', 'texts',
+    'key=4', 'wait=1500', 'shot=/data/n5.png', 'wait=16000', 'quit'
+  $mine += $phone.Id; $w = Wait-For 20 { Get-Window $phone.Id }
+  $front = Wait-For 40 { [W]::GetForegroundWindow() -eq $a -and $phone.TotalProcessorTime.TotalSeconds -gt 0 }
+  Check 'a notification brings its app to the front' ([bool]$front) ([W]::Title([W]::GetForegroundWindow()))
+  # At rest it has next to nothing to do.  (Its last 16 seconds; the notifications are looked at in them too.)
+  $quiet = Wait-For 40 { Test-Path "$Root/data/n5.png" }; Start-Sleep -Seconds 2
+  $from = $phone.TotalProcessorTime.TotalMilliseconds; Start-Sleep -Seconds 10; $phone.Refresh()
+  $used = ($phone.TotalProcessorTime.TotalMilliseconds - $from) / 100
+  Check 'the home screen at rest leaves the processor alone' ($quiet -and $used -lt 10) ('{0:n1}% of one processor' -f $used)
+  [void]$phone.WaitForExit(30000); if (-not $phone.HasExited) { $phone.Kill() }
+  $seen = @([string]$said[-1].Result -split "`n" -match '^texts at')
+  Check 'the panel has the notifications of the app' ($seen.Count -eq 4 -and $seen[0] -match 'סבתא.*משלוח 2.*משלוח 1.*הורדה של תמונות') $seen[0]
+  Check 'more of one is seen when it is opened' ($seen[1] -match 'מחכים בחצר.*לענות.*נקרא') $seen[1]
+  Check 'after "clear all" only what goes on is there' ($seen[3] -match 'הורדה של תמונות' -and $seen[3] -notmatch 'סבתא|משלוח') $seen[3]
+  [void][W]::PostMessage($a, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); if (-not $app.WaitForExit(15000)) { $app.Kill($true) }
+  $told = [string]$said[$posts].Result
+  foreach ($what in 'answered', 'opened', 'gone 2', 'gone 3') { Check "the app hears of it: $what" ($told -match "NOTICE $what") }
+  Get-ChildItem "$Root/data" -Filter 'n?.png' | ForEach-Object { Move-Item -Force $_.FullName $Out }
+  if ($null -eq $before_may) { Remove-Item $may } else { [IO.File]::WriteAllText($may, $before_may) }
+
   # A person comes into a bank: the app opens a site in the browser, they say yes there, and are in the app again.
   . "$PSScriptRoot/place.ps1"
   $env:ANDROID_RUN_WHO = "$Out/who"

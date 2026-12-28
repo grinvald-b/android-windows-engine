@@ -133,6 +133,11 @@ final class Store {
     /** GET_system, PUT_global, DELETE_secure, LIST_config and so on. */
     Bundle call(AttributionSource who, String authority, String method, String name, Bundle extras) {
         Bundle result = new Bundle();
+        if (method.equals("WINDOWS") && Packages.sThis.mPackage.packageName.equals("engine.home")) {
+            // Not a setting of Android: what the panel of the home screen shows of the computer, and changes.  (runtime/panel.cc)
+            result.putString("value", Shell.windows(name, extras == null ? null : extras.getString("value")));
+            return result;
+        }
         int line = method.indexOf('_');
         if (line < 0) return result;
         String table = method.substring(line + 1);

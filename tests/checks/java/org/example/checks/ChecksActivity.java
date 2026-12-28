@@ -136,6 +136,10 @@ public final class ChecksActivity extends Activity {
             }).start();
             return;
         }
+        if ("notices".equals(only)) {  // (tests/phone.ps1: the person finds them on the home screen)
+            notices();
+            return;
+        }
         if ("ask".equals(only)) {  // (tests/google.txt: another hand touches the answer)
             mAsked = SystemClock.uptimeMillis();
             requestPermissions(new String[] {"android.permission.READ_CALENDAR", "android.permission.POST_NOTIFICATIONS"}, 7);
@@ -155,6 +159,39 @@ public final class ChecksActivity extends Activity {
             runAll(only);
             say("CHECKS " + mPassed + " passed, " + mFailed + " failed", mFailed == 0 ? 0xFF1B7F3B : Color.RED);
         }, "checks").start();
+    }
+
+    /** A chat with a face and buttons, two from a shop, and work that goes on.  What the person does with them is printed. */
+    private void notices() {
+        registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, Intent told) {
+                System.out.println("NOTICE " + told.getStringExtra("what"));
+                System.out.flush();
+            }
+        }, new android.content.IntentFilter("org.example.checks.NOTICE"), RECEIVER_NOT_EXPORTED);
+        NotificationManager n = getSystemService(NotificationManager.class);
+        n.createNotificationChannel(new NotificationChannel("talk", "Talk", NotificationManager.IMPORTANCE_HIGH));
+        n.createNotificationChannel(new NotificationChannel("work", "Work", NotificationManager.IMPORTANCE_LOW));
+        n.notify(1, new Notification.Builder(this, "work").setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle("הורדה של תמונות")
+                .setContentText("40 מתוך 100").setProgress(100, 40, false).setOngoing(true).build());
+        for (int i = 2; i < 4; i++) {
+            n.notify(i, new Notification.Builder(this, "talk").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("משלוח " + (i - 1))
+                    .setContentText("החבילה בדרך").setGroup("shop").setDeleteIntent(told("gone " + i)).build());
+        }
+        android.graphics.Bitmap face = android.graphics.Bitmap.createBitmap(200, 200, android.graphics.Bitmap.Config.ARGB_8888);
+        new android.graphics.Canvas(face).drawColor(0xFFE58A3C);
+        n.notify(4, new Notification.Builder(this, "talk").setSmallIcon(android.R.drawable.ic_dialog_email).setContentTitle("סבתא").setLargeIcon(face)
+                .setContentText("מתי אתם מגיעים?").setStyle(new Notification.BigTextStyle().bigText("מתי אתם מגיעים?\nהכנתי עוגה, והילדים כבר מחכים בחצר."))
+                .addAction(new Notification.Action.Builder(null, "לענות", told("answered")).build())
+                .addAction(new Notification.Action.Builder(null, "נקרא", told("read")).build())
+                .setContentIntent(told("opened")).setAutoCancel(true).build());
+        System.out.println("NOTICES " + n.getActiveNotifications().length);
+        System.out.flush();
+    }
+
+    private PendingIntent told(String what) {
+        return PendingIntent.getBroadcast(this, what.hashCode(), new Intent("org.example.checks.NOTICE").setPackage(getPackageName()).putExtra("what", what),
+                PendingIntent.FLAG_IMMUTABLE);
     }
 
     /** What comes of a page: the names, the certificates and the way there must all work. */
