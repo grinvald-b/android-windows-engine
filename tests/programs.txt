@@ -6,6 +6,7 @@ fork	/data/fork
 forks	/data/forks
 busy	/data/busy
 made	/data/made
+made-art	/data/made art
 remap	/data/remap
 links	/data/links
 tty	/data/tty

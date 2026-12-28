@@ -3,7 +3,9 @@
 //
 // Code that a program makes itself, as the JavaScript of a browser does: a page at a time may
 // be written, and then run.  In its numbers there are bytes that look like a system call, and
-// they must stay as they are; real system calls between them must work.
+// they must stay as they are; real system calls between them must work.  So must uses of gs.  But
+// where ART is, gs is its own: with "art" there are only numbers that look exactly like them.
+#include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -13,7 +15,13 @@
 
 #include "made_code.h"
 
-int main(void) {
+int main(int count, char** words) {
+  if (count > 1 && !strcmp(words[1], "art")) {
+    const int file = open("/apex/com.android.art/lib64/libart.so", O_RDONLY);
+    if (file < 0 || mmap(NULL, 4096, PROT_READ, MAP_PRIVATE, file, 0) == MAP_FAILED) return 2;
+    close(file);
+    with_gs = 0;
+  }
   code = mmap(NULL, kSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
   MakeAll();
   if (syscall(SYS_arch_prctl, 0x1001 /* ARCH_SET_GS */, of_gs)) return 1;

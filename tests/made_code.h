@@ -27,7 +27,9 @@ static void Put(const void* bytes, int n) {
 }
 // An address, as most numbers in such code are, with 0F 05 at some place, or with 65 8B or 65 48
 // 8B, as an instruction that uses gs begins.
+static int with_gs = 1;  // or the code never uses it, and all that looks so is a number
 static uint64_t AnyNumber(void) {
+  if (!with_gs && Random() % 8 == 0) return 0x25048B65ull | Random() % 4096 << 32;  // as mov eax, gs:[...]
   uint64_t n = Random() & 0x7FFFFFFFFFF8ull;
   const int at = Random() % 5 * 8, kind = Random() % 5;
   if (kind == 0) return (n & ~(0xFFFFull << at)) | 0x8B65ull << at;
@@ -38,7 +40,9 @@ static uint64_t AnyNumber(void) {
 // (Not one whose bytes are all of "mov register, gs:[small distance]": nobody could tell it from that.)
 static uint64_t Number(void) {
   for (;;) {
-    const uint64_t n = AnyNumber(), after = n >> ((n >> 8 & 0xF0) == 0x40 ? 16 : 8);
+    const uint64_t n = AnyNumber();
+    if (!with_gs) return n;
+    const uint64_t after = n >> ((n >> 8 & 0xF0) == 0x40 ? 16 : 8);
     if ((n & 0xFF) != 0x65 || (after >> 8 & 0xC7) != 4 || (after >> 16 & 0xFF) != 0x25 || (after >> 24 & 0xFFFFFFFF) >= 4096) return n;
   }
 }
@@ -117,7 +121,7 @@ static void MakeAll(void) {
   for (int i = 0; i < kMost; i++) all[i].segment = -1;
   memset(code, 0, kSize);
   while (used < kSize - 64) {
-    if (Random() % 6) Make(Random() % 19);
+    if (Random() % 6) Make(Random() % (with_gs ? 19 : 16));
     else MakePool();
   }
 }
