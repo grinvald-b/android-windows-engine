@@ -486,6 +486,7 @@ void ShellTellsBlocked(const std::string& what);   // "webcam", "microphone" or 
 int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer);
 bool WindowsIsDark();
 int64_t WindowsPanel(const std::vector<std::string>& words, std::string* answer);  // panel.cc: volume, brightness, Wi-Fi, Bluetooth
+constexpr uint32_t kSettingsChanged = 0x8010;  // WM_APP + 16, to the windows of all apps
 constexpr uintptr_t kNoticeChosen = 0x41574532;  // WM_COPYDATA between the windows of apps: two int32_t, the number of a notification and what
 struct _NOTIFYICONDATAW;
 bool TrayIcon(DWORD what, struct _NOTIFYICONDATAW* data);  // Shell_NotifyIconW

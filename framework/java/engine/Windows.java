@@ -71,6 +71,15 @@ final class Windows {
         return other > all.length / 5000;
     }
 
+    /** How long what moves takes; 0 if the person wants no movement. */
+    static float moves() {
+        try {
+            return Math.max(0, Math.min(10, Float.parseFloat(String.valueOf(Store.get("global", "animator_duration_scale")))));
+        } catch (NumberFormatException e) {
+            return 1;  // (as it is before anybody has changed it)
+        }
+    }
+
     // ---------------------------------------------------------------- IWindowManager
     static final class Manager {
         IWindowSession openSession(android.view.IWindowSessionCallback callback) {
@@ -78,15 +87,15 @@ final class Windows {
         }
 
         float getCurrentAnimatorScale() {
-            return 1;
+            return moves();
         }
 
         float getAnimationScale(int which) {
-            return 1;
+            return moves();
         }
 
         float[] getAnimationScales() {
-            return new float[] {1, 1, 1};
+            return new float[] {moves(), moves(), moves()};
         }
 
         int getInitialDisplayDensity(int display) {

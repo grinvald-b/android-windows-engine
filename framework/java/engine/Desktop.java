@@ -24,7 +24,7 @@ import java.nio.charset.StandardCharsets;
 /** The window of Windows that shows the app.  runtime/window.cc is its other side. */
 final class Desktop {
     private static final int SIZE = 1, TOUCH = 2, WHEEL = 3, KEY = 4, TEXT = 5, CLOSE = 6, FOCUS = 7, OPEN = 8, COPIED = 9,
-            NOTICE = 10, SHOWN = 11;
+            NOTICE = 10, SHOWN = 11, CHANGED = 12;
     private static final int PICTURE = 1, TITLE = 2, ICON = 3, MINIMIZE = 4, POST = 5, SECRET = 6;
     private static final int HEADER = 16, EVENT = 32;
 
@@ -86,6 +86,7 @@ final class Desktop {
                 case NOTICE: Notices.chosen(a, b); break;
                 case SHOWN: Activities.sThis.shown(a != 0); break;
                 case COPIED: Clipboard.changed(); break;
+                case CHANGED: Store.changed(); break;
                 case CLOSE: Activities.sThis.close(a != 0); break;
                 default: break;
             }

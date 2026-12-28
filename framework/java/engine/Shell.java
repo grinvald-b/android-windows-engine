@@ -66,6 +66,11 @@ final class Shell {
         }
     }
 
+    /** All apps that are open look at the settings again. */
+    static void changed() {
+        quiet("changed");
+    }
+
     /** What the computer has now ("volume", "wifi", "networks" and so on), after it was changed if there is a value. */
     static String windows(String what, String value) {
         byte[] bytes = ("windows\0" + what + (value == null ? "" : "\0" + value)).getBytes(StandardCharsets.UTF_8), answer = new byte[32768];

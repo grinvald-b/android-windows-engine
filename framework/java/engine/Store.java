@@ -120,6 +120,13 @@ final class Store {
         }
         save();
         if (name.equals("font_scale")) Activities.configure();
+        if (name.startsWith("engine_volume_") || name.startsWith("engine_mute_") || name.equals("animator_duration_scale")) Shell.changed();
+    }
+
+    /** The person changed something that open apps do not read again by themselves. */
+    static void changed() {
+        Audio.loud();
+        android.animation.ValueAnimator.setDurationScale(Windows.moves());
     }
 
     /** As Android: apps change settings only if the person allowed it, and there is no page here for that. */

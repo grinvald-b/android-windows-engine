@@ -150,7 +150,7 @@ final class Notices {
             }
             java.nio.file.Files.write(part.toPath(), all.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
             if (!part.renameTo(file)) throw new java.io.IOException("rename");
-        } catch (java.io.IOException | org.json.JSONException e) {
+        } catch (Exception e) {  // (the classes to compile with do not say what JSONObject throws)
             System.err.println("engine: the home screen does not hear of notifications: " + e);
         }
     }

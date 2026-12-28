@@ -19,7 +19,7 @@
 
 namespace {
 
-enum { kSize = 1, kTouch, kWheel, kKey, kText, kClose, kFocus, kOpen, kCopied, kNotice, kShown };  // Event::kind
+enum { kSize = 1, kTouch, kWheel, kKey, kText, kClose, kFocus, kOpen, kCopied, kNotice, kShown, kChanged };  // Event::kind
 enum { kPicture = 1, kTitle, kIcon, kMinimize, kPost, kSecret };       // Message::kind
 enum { kDown, kUp, kMove, kCancel };                              // MotionEvent.ACTION_*
 
@@ -655,6 +655,7 @@ class Window : public File {
       case WM_CLIPBOARDUPDATE: Tell(kCopied); return 0;
       case WM_QUERYENDSESSION: Tell(kClose, 1); return TRUE;
 
+      case kSettingsChanged: Tell(kChanged); return 0;
       case kHide:
         KillTimer(window_, kCloseTimer);
         ShowWindow(window_, SW_HIDE);

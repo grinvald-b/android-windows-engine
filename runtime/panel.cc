@@ -77,8 +77,8 @@ int OwnScreen(int percent) {
   int result = -1;
   if (DeviceIoControl(screen, kLevels, nullptr, 0, levels, sizeof levels, &count, nullptr) && count > 1) {
     if (percent >= 0) {
-      const uint8_t near = *std::min_element(levels, levels + count, [&](uint8_t a, uint8_t b) { return abs(a - percent) < abs(b - percent); });
-      now = {3, near, near};
+      const uint8_t level = *std::min_element(levels, levels + count, [&](uint8_t a, uint8_t b) { return abs(a - percent) < abs(b - percent); });
+      now = {3, level, level};
       DeviceIoControl(screen, kSetLevel, &now, sizeof now, nullptr, 0, &n, nullptr);
     }
     SYSTEM_POWER_STATUS power = {};

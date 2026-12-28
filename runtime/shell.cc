@@ -501,6 +501,10 @@ class Shell : public File {
     }
     // Only the home screen, which has no box, asks for these.
     if (request[0] == "notice" && request.size() == 4 && !Boxed()) result = ChooseNotice(request);
+    if (request[0] == "changed" && !Boxed()) {
+      for (HWND one = nullptr; (one = FindWindowExW(nullptr, one, L"AndroidEngineWindow", nullptr));) PostMessageW(one, kSettingsChanged, 0, 0);
+      result = 0;
+    }
     if (request[0] == "windows" && request.size() >= 2 && request.size() <= 3 && !Boxed()) {
       Waits waits;  // (a network may take many seconds)
       result = WindowsPanel(request, &answer_);
