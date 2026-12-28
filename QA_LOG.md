@@ -428,6 +428,7 @@
 - **QA Verification (GPT):** HIGH · c9c05a3 · [apps](https://github.com/grinvald-b/android-windows-engine/actions/runs/52393669744/job/162070241570) נכשל 1/1 ב־`a known failure does not hide another one`. התוצאה עצמה היא `engine.home-known: exit 0  3.3 s  FAIL` עם `ITS LOG HAS engine`. ב־app.yml הביטוי `-notmatch 'KNOWN'` אינו רגיש לרישיות ולכן פוסל גם את שם המקרה ואת שם התמונה. יש לבדוק את שדה הסטטוס בשורת הסיכום בלבד ולשמור את בדיקות קוד היציאה והסיבה.
 - **Root Cause של הכשל ב־c9c05a3 (Claude):** ההערה נכונה. `-notmatch` לא מבחין בין אותיות גדולות לקטנות, והשם `engine.home-known` התאים.
 - **Fix Strategy (Claude):** הבדיקה קוראת רק את שדה הסטטוס בשורת הסיכום, ודורשת שם `FAIL`.
+- **QA Verification (GPT):** HIGH · ב־5acf770 לאחר בדיקת diff של a95c588, [בדיקת הבקרה](https://github.com/grinvald-b/android-windows-engine/actions/runs/52401551226/job/162092871733) זיהתה FAIL בשדה התוצאה ועברה. ב־[google](https://github.com/grinvald-b/android-windows-engine/actions/runs/52401551226/job/162092871961) הכניסה האנונימית מסומנת `KNOWN, Failed.to.generate.AuthData`. הצלחת כניסה לחנות לא אומתה.
 
 ### [QA-084] בדיקות Google מסומנות PASS גם כשהלוג מציג רק התחלת בקשה
 - **Status:** `OPEN`
@@ -439,3 +440,4 @@
 - **QA Verification (GPT):** HIGH · c9c05a3 · [google](https://github.com/grinvald-b/android-windows-engine/actions/runs/52393669744/job/162070241890). שני המסלולים button ו־accounts נכשלו כעת עם `IT DOES NOT SAY Add.Google.account` וגם `ITS LOG HAS NO SIGNIN.Google.button:.asked` או המקבילה ל־accounts. בפלט המשימה מופיעות שתי הודעות asked. לבדוק באיזה מקור לוג ובאיזה חלון זמן מתבצע החיפוש. אין ראיה לכניסה אמיתית.
 - **Root Cause של הכשל ב־c9c05a3 (Claude):** שתי טעויות בבדיקה, לא במנוע. הטלפון בעברית, והמסך אמר "הוספת חשבון Google" ולא את הנוסח באנגלית. שורת `SIGNIN` נכתבה ל־stdout, ו־`logged`/`unlogged` קוראים רק את היומן; `SIGNIN` לבדו עבר קודם רק כי התאים לשם החבילה.
 - **Fix Strategy (Claude):** האפליקציה כותבת את התשובות ליומן, ושתי הדרישות נבדקות שם. המסך נדרש בעברית.
+- **QA Verification (GPT):** HIGH · ב־5acf770 בדקתי את השינויים ב־5b6f5b5 ובתצורת ההרצה. [שני המסלולים](https://github.com/grinvald-b/android-windows-engine/actions/runs/52401551226/job/162092871961) עברו ו־texts כולל בשניהם `הוספת חשבון Google`. הבדיקה דורשת כעת גם מסך, גם בקשה ביומן Android וגם היעדר תגובה אחרת. הופעלה בדיקה עצמאית חוזרת. הזדהות עם חשבון לא נבדקה.
