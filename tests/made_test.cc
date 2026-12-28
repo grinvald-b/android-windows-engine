@@ -21,6 +21,7 @@ int main(int, char** argv) {
   code = static_cast<unsigned char*>(mmap(nullptr, kSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
   long functions = 0, calls = 0, segments = 0, missed = 0, wrong = 0;
   for (int round = 0; round < atoi(argv[1]); round++) {
+    with_gs = round % 2 == 0;
     MakeAll();
     changed.clear();
     std::set<uint32_t> real, found, none;
@@ -44,7 +45,7 @@ int main(int, char** argv) {
           printf("\n");
         }
       };
-      ForEachSyscall(readable, from, last, end, [&](uint8_t* p, uint8_t* mov) {
+      ForEachSyscall(readable, from, last, end, with_gs, [&](uint8_t* p, uint8_t* mov) {
         is(p);
         changed.insert(p);
         *p = kShortTrap;
@@ -55,7 +56,7 @@ int main(int, char** argv) {
           memset(mov + 5, 0x90, p - mov - 5);
         }
       });
-      ForEachSegment(readable, from, last, end, [&](uint8_t* p, const Insn& in) {
+      if (with_gs) ForEachSegment(readable, from, last, end, [&](uint8_t* p, const Insn& in) {
         is(p);
         changed.insert(p);
         if (last - p >= in.length && in.length >= 6) {

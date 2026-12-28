@@ -30,10 +30,11 @@ constexpr uint8_t kLongJump = 0x2E;   // before a jump that takes the place of a
 bool WasChanged(const uint8_t* p);    // whether PatchCode wrote one of them here  (patch.cc; tests/made_test.cc has its own)
 
 constexpr int kAround = 256;  // how far before p it looks, if it can
-Way WayTo(const uint8_t* readable, const uint8_t* p, const uint8_t* end);
+// (gs: whether there can be instructions that use it.  If not, what looks so is a number.)
+Way WayTo(const uint8_t* readable, const uint8_t* p, const uint8_t* end, bool gs);
 
 // Whether 0F 05 at p is a system call.  "Direct": mov eax, number is just before it.
-bool IsSyscall(const uint8_t* readable, const uint8_t* p, const uint8_t* end, bool* direct);
+bool IsSyscall(const uint8_t* readable, const uint8_t* p, const uint8_t* end, bool gs, bool* direct);
 
 // Whether an instruction that uses gs begins at p.
 bool IsSegment(const uint8_t* readable, const uint8_t* p, const uint8_t* end, Insn* in);
@@ -52,10 +53,10 @@ void ForEachSegment(const uint8_t* readable, uint8_t* code, uint8_t* last, const
 // Calls f(p, mov) for each system call that begins in code-last, where mov is that of its number just before it, or
 // null.  f may change both.  What is around it can be read, from "readable" to "end".
 template <typename F>
-void ForEachSyscall(const uint8_t* readable, uint8_t* code, uint8_t* last, const uint8_t* end, F f) {
+void ForEachSyscall(const uint8_t* readable, uint8_t* code, uint8_t* last, const uint8_t* end, bool gs, F f) {
   for (uint8_t* p = code; p < last && (p = static_cast<uint8_t*>(memchr(p, 0x0F, last - p))) != nullptr; p++) {
     bool direct = false;
-    if (end - p < 2 || p[1] != 0x05 || !IsSyscall(readable, p, end, &direct)) continue;
+    if (end - p < 2 || p[1] != 0x05 || !IsSyscall(readable, p, end, gs, &direct)) continue;
     uint8_t* mov = direct ? p - (p[-5] == 0xB8 ? 5 : 7) : nullptr;
     f(p, mov >= code ? mov : nullptr);
   }

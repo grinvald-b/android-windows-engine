@@ -27,20 +27,20 @@ bool SmallNumber(const uint8_t* p) { return p[1] < 2 && p[2] == 0 && p[3] == 0; 
 
 // Programs that make code keep what they need in it as 8 bytes, at multiples of 8: addresses and small numbers.
 // (But "mov rax, gs:[0]" is that instruction, though the end of its distance is 0 as well.  Such distances
-// are small: what programs keep there for each thread is not much.)
-bool IsAddress(const uint8_t* p) {
+// are small: what programs keep there for each thread is not much.  And if nobody can use gs, it is a number.)
+bool IsAddress(const uint8_t* p, bool gs) {
   const uint8_t* op = p + ((p[1] & 0xF0) == 0x40 ? 2 : 1);
-  const bool of_thread = (p[0] & 0xFE) == 0x64 && (op[1] & 0xC7) == 0x04 && op[2] == 0x25 && op[3] % 4 == 0 && op[4] < 0x10;
+  const bool of_thread = (p[0] == 0x64 || (gs && p[0] == 0x65)) && (op[1] & 0xC7) == 0x04 && op[2] == 0x25 && op[3] % 4 == 0 && op[4] < 0x10;
   return p[6] == 0 && p[7] == 0 && !of_thread;
 }
 
 // Whether the 8 bytes at "word" are one of so many addresses in a row that this is no code, wherever the row begins.
-bool InRow(const uint8_t* readable, const uint8_t* word, const uint8_t* end) {
+bool InRow(const uint8_t* readable, const uint8_t* word, const uint8_t* end, bool gs) {
   constexpr int kMany = 16;
   int many = 0;
-  for (const uint8_t* at = word; many < kMany && at >= readable && end - at >= 8 && IsAddress(at); at -= 8) many++;
+  for (const uint8_t* at = word; many < kMany && at >= readable && end - at >= 8 && IsAddress(at, gs); at -= 8) many++;
   if (many == 0) return false;
-  for (const uint8_t* at = word + 8; many < kMany && end - at >= 8 && IsAddress(at); at += 8) many++;
+  for (const uint8_t* at = word + 8; many < kMany && end - at >= 8 && IsAddress(at, gs); at += 8) many++;
   return many == kMany;
 }
 
@@ -65,10 +65,10 @@ const uint8_t* Changed(const uint8_t* at, const uint8_t* end) {
 }  // namespace
 
 // Whether p is in one of some addresses that stand behind a function.
-static bool InList(const uint8_t* readable, const uint8_t* p, const uint8_t* end) {
-  if (InRow(readable, p - (reinterpret_cast<uint64_t>(p) & 7), end)) return true;
-  for (const uint8_t* word = p - (reinterpret_cast<uint64_t>(p) & 7); word >= readable && end - word >= 8 && IsAddress(word); word -= 8) {
-    const Way list = WayTo(readable, word, end);
+static bool InList(const uint8_t* readable, const uint8_t* p, const uint8_t* end, bool gs) {
+  if (InRow(readable, p - (reinterpret_cast<uint64_t>(p) & 7), end, gs)) return true;
+  for (const uint8_t* word = p - (reinterpret_cast<uint64_t>(p) & 7); word >= readable && end - word >= 8 && IsAddress(word, gs); word -= 8) {
+    const Way list = WayTo(readable, word, end, gs);
     if (list.good && list.ended) return true;
   }
   return false;
@@ -78,7 +78,7 @@ bool IsFiller(const Insn& in) {
   return !in.vex && ((in.map == 0 && (in.opcode == 0x90 || in.opcode == 0xCC)) || (in.map == 1 && in.opcode == 0x1F));
 }
 
-Way WayTo(const uint8_t* readable, const uint8_t* p, const uint8_t* end) {
+Way WayTo(const uint8_t* readable, const uint8_t* p, const uint8_t* end, bool gs) {
   constexpr int kNear = 16;
   struct Place {
     int ways = 0, most = 0;  // how many come here, and how many of them together from one place before
@@ -91,7 +91,7 @@ Way WayTo(const uint8_t* readable, const uint8_t* p, const uint8_t* end) {
   bool row = false;
   for (const uint8_t* at = first; at < p; at++) {
     const uint8_t* word = at - (reinterpret_cast<uint64_t>(at) & 7);
-    if (at == first || at == word) row = InRow(readable, word, end);
+    if (at == first || at == word) row = InRow(readable, word, end, gs);
     Place& here = all[at - first];
     if (at + kNear <= p) here.ways++;
     if (at == readable && p - readable < kAround) here.ways += kAround / 4;  // nothing is before: so an instruction, most likely
@@ -101,9 +101,9 @@ Way WayTo(const uint8_t* readable, const uint8_t* p, const uint8_t* end) {
     if (row) {  // on to the next one, and code begins after the last
       to = word + 8;
       next.ended = true, next.rax = nullptr;
-    } else if (!here.ended || at != word || end - at < 8 || !IsAddress(at)) {  // (or numbers behind a function)
+    } else if (!here.ended || at != word || end - at < 8 || !IsAddress(at, gs)) {  // (or numbers behind a function)
       Insn in;
-      if (!Decode(at, end - at, &in)) continue;
+      if (!Decode(at, end - at, &in) || (in.segment == 0x65 && !gs)) continue;
       to = at + in.length;
       if (EndsFlow(in, at)) next.ended = true, next.rax = nullptr;
       else if (!IsFiller(in)) next.ended = false;
@@ -125,7 +125,7 @@ Way WayTo(const uint8_t* readable, const uint8_t* p, const uint8_t* end) {
   return {last.ways > pass || p == first, last.ended, last.rax};
 }
 
-bool IsSyscall(const uint8_t* readable, const uint8_t* p, const uint8_t* end, bool* direct) {
+bool IsSyscall(const uint8_t* readable, const uint8_t* p, const uint8_t* end, bool gs, bool* direct) {
   const auto there = [&](int n) { return p - readable >= n; };
   const bool small = there(5) && SmallNumber(p - 4);
   for (int n = 2; n <= 9 && there(n); n++) {  // mov register, 8 bytes: do they have it?
@@ -138,9 +138,9 @@ bool IsSyscall(const uint8_t* readable, const uint8_t* p, const uint8_t* end, bo
   }
   const bool other = there(6) && (p[-6] & 0xF0) == 0x40 && (p[-6] & 1);  // (REX.B: that is r8d)
   *direct = small && ((p[-5] == 0xB8 && !other) || (there(7) && p[-7] == 0x48 && p[-6] == 0xC7 && p[-5] == 0xC0));
-  const Way way = WayTo(readable, p, end);
+  const Way way = WayTo(readable, p, end, gs);
   if (!*direct && (!way.good || (way.rax == nullptr && !(end - p > 2 && p[2] == 0xC3)))) return false;
-  return !InList(readable, p, end);
+  return !InList(readable, p, end, gs);
 }
 
 bool IsSegment(const uint8_t* readable, const uint8_t* p, const uint8_t* end, Insn* in) {
@@ -151,5 +151,5 @@ bool IsSegment(const uint8_t* readable, const uint8_t* p, const uint8_t* end, In
     const int above = s[8] | s[9] << 8;
     if (above == 0 || above >= 0xFFF0) return false;  // an address, or what JavaScript has in the place of one
   }
-  return WayTo(readable, p, end).good && !InList(readable, p, end);
+  return WayTo(readable, p, end, true).good && !InList(readable, p, end, true);
 }

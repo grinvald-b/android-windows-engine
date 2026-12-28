@@ -412,7 +412,7 @@ void PatchCode(uint8_t* code, uint64_t size, CodeOf of, const uint8_t* readable,
       segments++;
     }
   };
-  if (readable) ForEachSyscall(readable, code, last, end, syscall);
+  if (readable) ForEachSyscall(readable, code, last, end, of.gs, syscall);
   if (readable && g_uses_gs && of.gs) ForEachSegment(readable, code, last, end, segment);
   // (The reader is past an instruction before that is changed.)
   CodeReader reader(code, size, reinterpret_cast<uint64_t>(code));
