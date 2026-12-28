@@ -313,6 +313,7 @@ final class Activities {
     static void asked(Intent intent) {
         if (intent == null || intent.hasCategory(Intent.CATEGORY_LAUNCHER)) return;  // it is in front, and that is all
         if (Installer.answered(intent)) return;
+        Main.step("another app opens " + (intent.getComponent() == null ? "something" : intent.getComponent().getShortClassName()) + " here");
         Main.post(() -> sThis.start(null, intent, null, null, null, -1));
     }
 

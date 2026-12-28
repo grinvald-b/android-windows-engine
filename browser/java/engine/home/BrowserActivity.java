@@ -769,6 +769,7 @@ public final class BrowserActivity extends Activity {
             else if (touched) say(getText(R.string.no_app_for));
             return;
         }
+        android.util.Log.i("browser", "a page calls " + intent.getScheme() + (touched ? "" : ", and nobody touched it: the person is asked"));
         if (touched) {
             go.run();
             return;

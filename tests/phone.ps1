@@ -152,9 +152,12 @@ try {
   # (The bank has its box since the secret screen.  The browser gets one when it is opened.)
   $script:app = Start-App '--window', 'engine.browser'; $mine += $script:app.Id
   $a = Wait-For 30 { Find-Title 'דפדפן' }; [void](Close-Bank $a)
-  $boxes = @(Get-ChildItem "$env:LOCALAPPDATA\Packages\androidEngine.*" -ErrorAction Ignore | ForEach-Object Name)
-  Check 'the bank and the browser have boxes' ($boxes.Count -ge 2) "$($boxes.Count)"
+  $boxes = @(Get-ItemProperty 'HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppContainer\Mappings\*' -ErrorAction Ignore |
+    Where-Object { $_.Moniker -like 'androidEngine.*' -and $_.DisplayName -in 'engine.browser', 'org.example.checks' } | ForEach-Object Moniker)
+  Check 'the bank and the browser have boxes' ($boxes.Count -eq 2) "$($boxes.Count)"
   foreach ($one in $boxes) { CheckNetIsolation.exe LoopbackExempt -a "-n=$one" | Out-Null; if ($LASTEXITCODE) { "CheckNetIsolation: $LASTEXITCODE" } }
+  # The browser is open already, as it mostly is.  (And what it says is heard then.)
+  $script:app = Start-App '--window', 'engine.browser'; $mine += $script:app.Id; [void](Wait-For 30 { Find-Title 'דפדפן' })
   $a = Open-Bank 'a bank'
   $site = Wait-For 40 { Find-Title 'הזדהות לדוגמה' }
   Check 'the bank opens a site in the browser' ($null -ne $site)
@@ -184,9 +187,12 @@ try {
   $_; $script:failed++
 } finally {
   $env:ANDROID_RUN_WHO = $null
+  foreach ($one in $boxes) { CheckNetIsolation.exe LoopbackExempt -d "-n=$one" | Out-Null }
   if ($null -eq $was) { Remove-ItemProperty $place Value } else { Set-ItemProperty $place Value $was }
   Get-Process android-run -ErrorAction Ignore | Where-Object { $_.Id -notin $before } | Stop-Process -Force
 }
+# How the browser and the bank called each other.
+foreach ($log in $logs) { $log.Result -split "`n" -match 'a page calls |another app opens |nothing opens |open app (engine\.browser|org\.example\.checks) ' | ForEach-Object { 'MARK ' + $_.Substring(0, [Math]::Min(200, $_.Length)).Trim() } }
 if ($failed) {
   foreach ($log in $logs) {
     '==== log'
