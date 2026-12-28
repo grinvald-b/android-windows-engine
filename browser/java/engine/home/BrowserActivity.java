@@ -69,6 +69,7 @@ public final class BrowserActivity extends Activity {
         boolean desktop, failed;
         volatile boolean touched;  // whether the page that comes now was asked for by a touch
         android.graphics.Bitmap icon;  // of the site
+        final java.util.Map<Object, android.app.AlertDialog> asks = new java.util.LinkedHashMap<>();  // what it asks the person, by what it is about
     }
 
     private final List<Tab> mTabs = new ArrayList<>();
@@ -355,10 +356,40 @@ public final class BrowserActivity extends Activity {
         return tab;
     }
 
-    private void show(Tab tab) {
-        if (mTab != null && mTab != tab && mTab.web != null) mTab.web.onPause();
-        endFind();
+    /** Now the person sees this one, and only its questions. */
+    private void front(Tab tab) {
+        if (mTab == tab) return;
+        if (mTab != null) {
+            if (mTab.web != null) mTab.web.onPause();
+            for (android.app.AlertDialog one : mTab.asks.values()) one.dismiss();
+        }
         mTab = tab;
+        if (tab != null) for (android.app.AlertDialog one : tab.asks.values()) one.show();
+    }
+
+    /** A page asks the person.  They see that together with the page, and not over another one. */
+    private android.app.AlertDialog ask(Tab tab, Object about, android.app.AlertDialog.Builder question, int yesWord, Runnable yes, int noWord, Runnable no) {
+        Runnable refused = () -> {
+            if (tab.asks.remove(about) != null) no.run();
+        };
+        android.app.AlertDialog dialog = question.setPositiveButton(yesWord, (d, w) -> {
+            if (tab.asks.remove(about) != null) yes.run();
+        }).setNegativeButton(noWord, (d, w) -> refused.run()).setOnCancelListener(d -> refused.run()).create();
+        take(tab, about);
+        tab.asks.put(about, dialog);
+        if (tab == mTab) dialog.show();
+        return dialog;
+    }
+
+    /** The page does not want to know any more. */
+    private static void take(Tab tab, Object about) {
+        android.app.AlertDialog dialog = tab.asks.remove(about);
+        if (dialog != null) dialog.dismiss();
+    }
+
+    private void show(Tab tab) {
+        endFind();
+        front(tab);
         mAddress.clearFocus();
         mPlace.removeAllViews();
         mStart = null;
@@ -380,7 +411,7 @@ public final class BrowserActivity extends Activity {
         int at = mTabs.indexOf(tab);
         mTabs.remove(tab);
         if (tab == mTab) {
-            mTab = null;
+            front(null);
             show(mTabs.isEmpty() ? add(null) : mTabs.get(Math.max(0, at - 1)));
         }
         if (tab.web != null) tab.web.destroy();
@@ -513,11 +544,11 @@ public final class BrowserActivity extends Activity {
                 default:
                     // (Without a touch too: whoever says yes on the telephone touches nothing here, and then the page calls the app.
                     // The person is asked then.)
-                    if (!request.isForMainFrame() || mOf != mTab || mAsks) return true;
+                    if (!request.isForMainFrame() || mOf != mTab || mOf.asks.containsKey(OUTSIDE)) return true;
                     // A site that is asked by a touch may send on to the app, as those do where people say who they are.
                     // Android forgets the touch on the way.
                     boolean touched = request.hasGesture() || request.isRedirect() && mOf.touched;
-                    if (touched || !String.valueOf(view.getUrl()).equals(mNoApps)) outside(view, request.getUrl().toString(), touched);
+                    if (touched || !String.valueOf(view.getUrl()).equals(mNoApps)) outside(mOf, view, request.getUrl().toString(), touched);
                     return true;
             }
         }
@@ -546,9 +577,8 @@ public final class BrowserActivity extends Activity {
             all.addView(name);
             all.addView(secret);
             boolean safe = String.valueOf(view.getUrl()).startsWith("https:");
-            android.app.AlertDialog dialog = Ui.dialog(BrowserActivity.this).setMessage(getString(safe ? R.string.sign_in_to : R.string.sign_in_open, "\u2068" + host + "\u2069")).setView(all)
-                    .setPositiveButton(R.string.sign_in, (d, w) -> handler.proceed(name.getText().toString(), secret.getText().toString()))
-                    .setNegativeButton(android.R.string.cancel, (d, w) -> handler.cancel()).setOnCancelListener(d -> handler.cancel()).show();
+            android.app.AlertDialog dialog = ask(mOf, handler, Ui.dialog(BrowserActivity.this).setMessage(getString(safe ? R.string.sign_in_to : R.string.sign_in_open, "\u2068" + host + "\u2069")).setView(all),
+                    R.string.sign_in, () -> handler.proceed(name.getText().toString(), secret.getText().toString()), android.R.string.cancel, handler::cancel);
             name.requestFocus();  // (after a touch Android gives it to nobody: what is typed first would go nowhere)
             secret.setOnEditorActionListener((v, action, key) -> dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick());
         }
@@ -614,8 +644,7 @@ public final class BrowserActivity extends Activity {
             ((WebView.WebViewTransport) result.obj).setWebView(tab.web);
             result.sendToTarget();
             // (Not through show(): the page comes by itself.)
-            if (mTab.web != null) mTab.web.onPause();
-            mTab = tab;
+            front(tab);
             mPlace.removeAllViews();
             mPlace.addView(tab.web, new FrameLayout.LayoutParams(FILL, FILL));
             tab.web.requestFocus();
@@ -676,17 +705,25 @@ public final class BrowserActivity extends Activity {
                 request.deny();
                 return;
             }
-            may(request.getOrigin().getHost(), names, () -> {
+            may(mOf, request, request.getOrigin().getHost(), names, () -> {
                 mAsked = request;
                 requestPermissions(needs(request), WEB_PERMISSION);
             }, request::deny);
         }
 
+        @Override public void onPermissionRequestCanceled(PermissionRequest request) {
+            take(mOf, request);
+        }
+
         @Override public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
-            may(Visits.host(origin), getText(R.string.location), () -> {
+            may(mOf, PLACE_PERMISSION, Visits.host(origin), getText(R.string.location), () -> {
                 mPlaceAnswer = () -> callback.invoke(origin, granted(Manifest.permission.ACCESS_COARSE_LOCATION), false);
                 requestPermissions(new String[] {Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION}, PLACE_PERMISSION);
             }, () -> callback.invoke(origin, false, false));
+        }
+
+        @Override public void onGeolocationPermissionsHidePrompt() {
+            take(mOf, PLACE_PERMISSION);
         }
     }
 
@@ -703,10 +740,8 @@ public final class BrowserActivity extends Activity {
         return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
     }
 
-    private void may(String site, CharSequence what, Runnable yes, Runnable no) {
-        Ui.dialog(this).setMessage(getString(R.string.may_use, "\u2068" + site + "\u2069", what))
-                .setPositiveButton(R.string.allow, (d, w) -> yes.run()).setNegativeButton(R.string.block, (d, w) -> no.run())
-                .setOnCancelListener(d -> no.run()).show();
+    private void may(Tab tab, Object about, String site, CharSequence what, Runnable yes, Runnable no) {
+        ask(tab, about, Ui.dialog(this).setMessage(getString(R.string.may_use, "\u2068" + site + "\u2069", what)), R.string.allow, yes, R.string.block, no);
     }
 
     @Override public void onRequestPermissionsResult(int request, String[] names, int[] results) {
@@ -748,10 +783,10 @@ public final class BrowserActivity extends Activity {
 
     // ---------------------------------------------------------------- links and files
     /** An address for another app. */
-    private boolean mAsks;  // whether another app may open: one question at a time
+    private static final String OUTSIDE = "outside";  // whether it may open: a page has one question at a time
     private String mNoApps;  // the page that got "no" for an answer, and may not ask again by itself
 
-    private void outside(WebView from, String url, boolean touched) {
+    private void outside(Tab tab, WebView from, String url, boolean touched) {
         Intent intent;
         try {
             intent = url.startsWith("intent:") ? Intent.parseUri(url, Intent.URI_INTENT_SCHEME) : new Intent(Intent.ACTION_VIEW, Uri.parse(url));
@@ -784,9 +819,7 @@ public final class BrowserActivity extends Activity {
             go.run();
             return;
         }
-        mAsks = true;
-        Ui.dialog(this).setOnDismissListener(d -> mAsks = false).setMessage(R.string.open_app_ask).setPositiveButton(R.string.open, (d, w) -> go.run())
-                .setNegativeButton(R.string.cancel, (d, w) -> mNoApps = from.getUrl()).show();
+        ask(tab, OUTSIDE, Ui.dialog(this).setMessage(R.string.open_app_ask), R.string.open, go, R.string.cancel, () -> mNoApps = from.getUrl());
     }
 
     private void download(WebView web, String url, String agent, String disposition, String type) {

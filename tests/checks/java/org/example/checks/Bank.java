@@ -40,16 +40,19 @@ final class Bank {
         if (!yes) throw new AssertionError(otherwise);
     }
 
-    private static Uri site(Activity a, String state, int seconds) throws InterruptedException {
+    /** Form: its button sends one, and is no link. */
+    private static Uri site(Activity a, String state, boolean form, int seconds) throws InterruptedException {
         sBack.clear();
-        Uri page = Uri.parse(SITE).buildUpon().appendQueryParameter("back", BACK).appendQueryParameter("state", state).appendQueryParameter("form", "1").build();
-        a.startActivity(new Intent(Intent.ACTION_VIEW, page).addCategory(Intent.CATEGORY_BROWSABLE));
+        Uri.Builder page = Uri.parse(SITE).buildUpon().appendQueryParameter("back", BACK).appendQueryParameter("state", state);
+        if (form) page.appendQueryParameter("form", "1");
+        a.startActivity(new Intent(Intent.ACTION_VIEW, page.build()).addCategory(Intent.CATEGORY_BROWSABLE));
         return sBack.poll(seconds, TimeUnit.SECONDS);
     }
 
     static String check(Activity a, String what) throws Exception {
         switch (what) {
-            case "a bank": return enter(a);
+            case "a bank": return enter(a, false);
+            case "a bank with a form": return enter(a, true);
             case "a bank again": return again(a);
             case "a bank refused": return refused(a);
             case "a bank without anybody": return nobody(a);
@@ -57,9 +60,10 @@ final class Bank {
         }
     }
 
-    static String enter(Activity a) throws Exception {
+    static String enter(Activity a, boolean form) throws Exception {
+        a.getSharedPreferences("bank", 0).edit().clear().commit();
         String state = UUID.randomUUID().toString();
-        Uri back = site(a, state, 60);
+        Uri back = site(a, state, form, 60);
         must(back != null, "the site did not call");
         must(state.equals(back.getQueryParameter("state")), "it calls about something else: " + back);
         HttpURLConnection c = (HttpURLConnection) new URL(SITE + "/pass?code=" + Uri.encode(back.getQueryParameter("code"))).openConnection();
@@ -93,7 +97,7 @@ final class Bank {
     static String nobody(Activity a) throws Exception {
         SharedPreferences kept = a.getSharedPreferences("bank", 0);
         kept.edit().remove("pass").commit();
-        Uri back = site(a, "nobody", 50);
+        Uri back = site(a, "nobody", false, 50);
         must(back == null, "nobody said yes, and the app heard " + back);
         must(!kept.contains("pass"), "somebody is in");
         return "nobody came in";

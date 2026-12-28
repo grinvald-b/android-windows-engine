@@ -158,18 +158,23 @@ try {
   foreach ($one in $boxes) { CheckNetIsolation.exe LoopbackExempt -a "-n=$one" | Out-Null; if ($LASTEXITCODE) { "CheckNetIsolation: $LASTEXITCODE" } }
   # The browser is open already, as it mostly is.  (And what it says is heard then.)
   $script:app = Start-App '--window', 'engine.browser'; $mine += $script:app.Id; [void](Wait-For 30 { Find-Title 'דפדפן' })
-  $a = Open-Bank 'a bank'
-  $site = Wait-For 40 { Find-Title 'הזדהות לדוגמה' }
-  Check 'the bank opens a site in the browser' ($null -ne $site)
-  if ($site) {
-    [void][W]::SetForegroundWindow($site); $picture = Wait-Quiet $site; Save-Screen 'k1'
-    Click $site ([int]($picture.Width * 0.5)) ([int]($picture.Height * 0.65))
-    Check 'and is in front again after the yes there' ([bool](Wait-For 20 { [W]::GetForegroundWindow() -eq $a })) ([W]::Title([W]::GetForegroundWindow()))
-    Start-Sleep -Seconds 3; Save-Screen 'k2'
+  $n = 0
+  foreach ($way in 'a bank', 'a bank with a form') {  # (a link, and a button that sends something)
+    $n++
+    if ($n -gt 1) { [void](Wait-For 15 { -not (Find-Title 'Checks') }) }
+    $a = Open-Bank $way
+    $site = Wait-For 40 { Find-Title "הזדהות לדוגמה$(if ($n -gt 1) { ' בטופס' })" }  # (the page before is still there)
+    Check "${way}: it opens a site in the browser" ($null -ne $site)
+    if ($site) {
+      [void][W]::SetForegroundWindow($site); $picture = Wait-Quiet $site; Save-Screen "k1-$n"
+      Click $site ([int]($picture.Width * 0.5)) ([int]($picture.Height * 0.65))
+      Check "${way}: it is in front again after the yes there" ([bool](Wait-For 20 { [W]::GetForegroundWindow() -eq $a })) ([W]::Title([W]::GetForegroundWindow()))
+      Start-Sleep -Seconds 3; Save-Screen "k2-$n"
+    }
+    $end = Close-Bank $a; Check "${way}: the person is in" ($end -match "^PASS ${way}: in: .*ישראלה") $end
+    $a = Open-Bank 'a bank again'; Start-Sleep -Seconds 4
+    $end = Close-Bank $a; Check "${way}: the next time the finger is enough" ($end -match '^PASS a bank again: in: .*ישראלה') $end
   }
-  $end = Close-Bank $a; Check 'the person is in the bank' ($end -match '^PASS a bank: in: .*ישראלה') $end
-  $a = Open-Bank 'a bank again'; Start-Sleep -Seconds 4
-  $end = Close-Bank $a; Check 'and the next time the finger is enough' ($end -match '^PASS a bank again: in: .*ישראלה') $end
   [IO.File]::WriteAllText($env:ANDROID_RUN_WHO, '0 8 6')
   $a = Open-Bank 'a bank refused'; Start-Sleep -Seconds 4
   $end = Close-Bank $a; Check 'who says no to Windows is not in' ($end -match '^PASS a bank refused') $end
