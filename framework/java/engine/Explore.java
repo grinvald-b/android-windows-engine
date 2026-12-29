@@ -361,8 +361,45 @@ final class Explore {
         return found;
     }
 
+    /** Watches a second of pictures nobody asked for: which views were drawn or placed anew in them, the innermost ones. */
+    static void moves(java.util.function.Consumer<String> done) {
+        final android.view.Choreographer clock = android.view.Choreographer.getInstance();
+        final Map<View, int[]> moved = new java.util.IdentityHashMap<>();
+        final long end = android.os.SystemClock.uptimeMillis() + 1000;
+        clock.postCallback(android.view.Choreographer.CALLBACK_INSETS_ANIMATION, new Runnable() {  // (after what moves, before the drawing)
+             public void run() {
+                Set<View> drawn = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>()), placed
+                        = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+                for (View v : windows()) waiting(v, drawn, placed);
+                Main.post(() -> {  // what still waits after the picture is hidden, and moves nothing
+                    drawn.removeIf(View::isDirty);
+                    placed.removeIf(View::isLayoutRequested);
+                    for (View v : drawn) if (innermost(v, drawn)) moved.computeIfAbsent(v, one -> new int[2])[0]++;
+                    for (View v : placed) if (innermost(v, placed)) moved.computeIfAbsent(v, one -> new int[2])[1]++;
+                });
+                if (android.os.SystemClock.uptimeMillis() < end) clock.postCallback(android.view.Choreographer.CALLBACK_INSETS_ANIMATION, this, null);
+            }
+        }, null);
+        Main.handler().postDelayed(() -> {
+            StringBuilder all = new StringBuilder();
+            moved.forEach((v, times) -> all.append("\n  drawn ").append(times[0]).append(" and placed ").append(times[1]).append(" times: ").append(v));
+            done.accept(all + moves());
+        }, 1100);
+    }
+
+    private static void waiting(View v, Set<View> drawn, Set<View> placed) {
+        if (v.isDirty()) drawn.add(v);
+        if (v.isLayoutRequested()) placed.add(v);
+        for (int i = 0; v instanceof ViewGroup && i < ((ViewGroup) v).getChildCount(); i++) waiting(((ViewGroup) v).getChildAt(i), drawn, placed);
+    }
+
+    private static boolean innermost(View v, Set<View> all) {
+        for (int i = 0; v instanceof ViewGroup && i < ((ViewGroup) v).getChildCount(); i++) if (all.contains(((ViewGroup) v).getChildAt(i))) return false;
+        return true;
+    }
+
     /** What wants to be called for the next picture. */
-    static String moves() {
+    private static String moves() {
         StringBuilder all = new StringBuilder();
         try {
             for (Object one : (List<?>) Native.field(android.animation.AnimationHandler.class, "mAnimationCallbacks")
@@ -380,13 +417,7 @@ final class Explore {
         } catch (IllegalAccessException e) {
             throw new IllegalStateException(e);
         }
-        for (View v : windows()) dirty(v, all);
         return all.toString();
-    }
-
-    private static void dirty(View v, StringBuilder all) {
-        if (v.isDirty() || v.isLayoutRequested()) all.append("\n  ").append(v.isDirty() ? "draws " : "is placed ").append(v);
-        for (int i = 0; v instanceof ViewGroup && i < ((ViewGroup) v).getChildCount(); i++) dirty(((ViewGroup) v).getChildAt(i), all);
     }
 
     /** The middle of a field for text in the window in front, counted from 1 as they are on the screen, or null. */

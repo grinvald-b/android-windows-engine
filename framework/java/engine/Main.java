@@ -460,10 +460,10 @@ public final class Main {
                         break;
                     case "moves":  // who draws again and again, though nobody touches anything
                         final int frames = Screen.sFrames;
-                        sHandler.postDelayed(() -> {
-                            OUT.println("moves: " + (Screen.sFrames - frames) + " pictures in a second" + Explore.moves());
+                        Explore.moves(who -> {
+                            OUT.println("moves: " + (Screen.sFrames - frames) + " pictures in a second" + who);
                             next();
-                        }, 1000);
+                        });
                         return;
                     case "threads":  // where all of them are, and the screens
                         Activities.sThis.tell();
