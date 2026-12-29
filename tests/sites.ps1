@@ -50,7 +50,7 @@ function Get-Told { @(Get-Content $told -ErrorAction Ignore).Count }
 function Install([string]$File) { $p = Start-App '--install', $File; [void]$p.WaitForExit(120000); $p.ExitCode }
 function Close-All {
   foreach ($i in 1..60) {
-    $w = [W]::FindWindow('AndroidEngineWindow', $null)
+    $w = [W]::FindWindow('AndroidEngineWindow', [NullString]::Value)
     if ($w -ne [IntPtr]::Zero) { [void][W]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
     elseif (-not (Get-Process android-run -ErrorAction Ignore)) { return }
     Start-Sleep -Milliseconds 500

@@ -85,7 +85,7 @@ try {
     $said = Wait-Told "^(app|page) .*code=$number" $at 60
     Check $What ($said -eq "$Who $to") $said
     if ($said -ne "$Who $to") {
-      $w = [W]::FindWindow('AndroidEngineWindow', $null)
+      $w = [W]::FindWindow('AndroidEngineWindow', [NullString]::Value)
       if ($w -ne [IntPtr]::Zero) { Save (Wait-Quiet $w) "way$number" }
     }
     Close-All

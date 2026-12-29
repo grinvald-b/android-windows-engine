@@ -28,7 +28,7 @@ New-Item -ItemType Directory -Force "$Root/data/system/permissions" | Out-Null
 $app = Start-App '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=background;end', '/data/checks.apk'
 $process = $app.Process; $script:w = [IntPtr]::Zero
 try {
-  [void](Wait-For { $script:w = [W]::FindWindow('AndroidEngineWindow', $null); $script:w -ne [IntPtr]::Zero } 15)
+  [void](Wait-For { $script:w = [W]::FindWindow('AndroidEngineWindow', [NullString]::Value); $script:w -ne [IntPtr]::Zero } 15)
   Check 'the app opens' (Wait-For { [W]::Title($w) -eq 'Checks' } 25) ([W]::Title($w))
   Check 'its notification is next to the clock' (Wait-For { $script:at = [W]::Tray($w, 1); $script:at } 10) $at
   Start-Sleep -Seconds 3
@@ -63,7 +63,7 @@ $late = "$Root/data/user/0/org.example.checks/files/late.txt"; Remove-Item $late
 $app = Start-App '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=saves%20late;end', 'org.example.checks'
 $process = $app.Process; $script:w = [IntPtr]::Zero
 try {
-  [void](Wait-For { $script:w = [W]::FindWindow('AndroidEngineWindow', $null); $script:w -ne [IntPtr]::Zero } 15)
+  [void](Wait-For { $script:w = [W]::FindWindow('AndroidEngineWindow', [NullString]::Value); $script:w -ne [IntPtr]::Zero } 15)
   [void](Wait-For { [W]::Title($w) -eq 'Checks' } 25); Start-Sleep -Seconds 2
   [void][W]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
   Check 'an app that saves late: the window goes at once' (Wait-For { -not [W]::IsWindowVisible($w) } 1)
@@ -86,7 +86,7 @@ $before = @(Get-Content $late -ErrorAction Ignore).Count
 $app = Start-App '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=stops%20slowly;end', 'org.example.checks'
 $process = $app.Process; $script:w = [IntPtr]::Zero
 try {
-  [void](Wait-For { $script:w = [W]::FindWindow('AndroidEngineWindow', $null); $script:w -ne [IntPtr]::Zero } 15)
+  [void](Wait-For { $script:w = [W]::FindWindow('AndroidEngineWindow', [NullString]::Value); $script:w -ne [IntPtr]::Zero } 15)
   [void](Wait-For { [W]::Title($w) -eq 'Checks' } 25); Start-Sleep -Seconds 2
   $since = [Diagnostics.Stopwatch]::StartNew()
   [void][W]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)

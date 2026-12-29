@@ -25,7 +25,7 @@ $errors = $process.StandardError.ReadToEndAsync()
 try {
   $w = [IntPtr]::Zero
   while ($w -eq [IntPtr]::Zero -and $watch.Elapsed.TotalSeconds -lt 10) {
-    Start-Sleep -Milliseconds 20; $w = [W]::FindWindow('AndroidEngineWindow', $null)
+    Start-Sleep -Milliseconds 20; $w = [W]::FindWindow('AndroidEngineWindow', [NullString]::Value)
   }
   Check 'the window opens' ($w -ne [IntPtr]::Zero) ('{0:n2} s' -f $watch.Elapsed.TotalSeconds)
   while ([W]::Title($w) -eq '' -and $watch.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 20 }

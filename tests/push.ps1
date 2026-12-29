@@ -27,7 +27,7 @@ function Wait-For([scriptblock]$What, [int]$Seconds) {
 }
 # The processes of an app, in its box and outside.  (Its name is the last word, in quotes if another app opened it.)
 function Get-Running([string]$Name) { @(Get-CimInstance Win32_Process -Filter "Name='android-run.exe'" | Where-Object { $_.CommandLine -match "[\s`"]$([regex]::Escape($Name))`"?\s*$" }) }
-function Get-Seen { $w = [IntPtr]::Zero; while (($w = [W]::FindWindowEx([IntPtr]::Zero, $w, 'AndroidEngineWindow', $null)) -ne [IntPtr]::Zero) { if ([W]::IsWindowVisible($w)) { return $true } }; $false }
+function Get-Seen { $w = [IntPtr]::Zero; while (($w = [W]::FindWindowEx([IntPtr]::Zero, $w, 'AndroidEngineWindow', [NullString]::Value)) -ne [IntPtr]::Zero) { if ([W]::IsWindowVisible($w)) { return $true } }; $false }
 function Show-App { Start-App '--window', "--intent=intent:#Intent;component=$app/org.example.signin.PushActivity;end", $app }
 function Close-App($Process) {
   $w = [W]::Started('AndroidEngineWindow', $Process.Id); [void][W]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)

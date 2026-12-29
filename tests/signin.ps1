@@ -18,7 +18,7 @@ function Wait-For([scriptblock]$What, [int]$Seconds) {
 }
 function Get-Windows {
   $w = [IntPtr]::Zero
-  while (($w = [W]::FindWindowEx([IntPtr]::Zero, $w, 'AndroidEngineWindow', $null)) -ne [IntPtr]::Zero) { if ([W]::IsWindowVisible($w)) { $w } }
+  while (($w = [W]::FindWindowEx([IntPtr]::Zero, $w, 'AndroidEngineWindow', [NullString]::Value)) -ne [IntPtr]::Zero) { if ([W]::IsWindowVisible($w)) { $w } }
 }
 # What became of a window that should be there: the other windows of its process, and what the thread waits for that has it.
 Add-Type -TypeDefinition @'

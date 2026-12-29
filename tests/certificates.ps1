@@ -98,7 +98,7 @@ try {
   if ($w -ne [IntPtr]::Zero) { Press-Ok $w }
   $timer = [Diagnostics.Stopwatch]::StartNew(); while (-not ("$($door.Seen.ToArray())" -match 'Dana') -and $timer.Elapsed.TotalSeconds -lt 30) { Start-Sleep -Milliseconds 100 }
   Check 'the browser: the site knows who it is' ("$($door.Seen.ToArray())" -match 'Dana') "$($door.Seen.ToArray() -join ', ')"
-  $w = [W]::FindWindow('AndroidEngineWindow', $null); if ($w -ne [IntPtr]::Zero) { Save (Wait-Quiet $w) 'browser' }
+  $w = [W]::FindWindow('AndroidEngineWindow', [NullString]::Value); if ($w -ne [IntPtr]::Zero) { Save (Wait-Quiet $w) 'browser' }
   Close-All; if ($failed) { $log.Result -split "`n" | Select-String 'ertificate|key error|KeyChain|Exception|\[engine|chromium' | Select-Object -Last 40 }
   Remove-Item "Cert:\CurrentUser\My\$($rsa.Thumbprint)"
   $ec = New-Person 'Noa' @{ KeyAlgorithm = 'ECDSA_nistP256'; CurveExport = 'CurveName' }
