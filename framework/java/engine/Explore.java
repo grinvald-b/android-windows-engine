@@ -91,8 +91,8 @@ final class Explore {
         } catch (java.io.IOException e) {
             throw new IllegalStateException(e);
         }
-        Runtime java = Runtime.getRuntime();
-        sizes.put("(java objects)", (java.totalMemory() - java.freeMemory()) >> 10);
+        Runtime machine = Runtime.getRuntime();
+        sizes.put("(java objects)", (machine.totalMemory() - machine.freeMemory()) >> 10);
         sizes.put("(native objects)", android.os.Debug.getNativeHeapAllocatedSize() >> 10);
         sizes.put("(all)", android.os.Debug.getPss());
         if (mSizes == null) mSizes = sizes;
