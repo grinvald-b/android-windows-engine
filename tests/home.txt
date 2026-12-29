@@ -27,15 +27,15 @@ engine.home:shade-wifi swipe=200,8,200,560 wait=2500 press=Wi‑Fi wait=2500 sho
 engine.home:shade-devices swipe=200,8,200,560 wait=2500 press=Bluetooth,_הפעלה wait=1500 press=Bluetooth wait=2500 shot texts said=האוזניות.שלי....מחובר press=חזרה wait=800 press=Bluetooth,_כיבוי wait=1500
 engine.home:shade-dark swipe=200,8,200,560 wait=2500 shot press=עיצוב_כהה wait=3000 shot differ=1,2 press=עיצוב_כהה wait=3000 shot
 engine.home:shade-wide size=1000x700 wait=1000 swipe=500,8,500,600 wait=2500 shot
-engine.home:settings-wifi intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=wifi;end wait=2000 shot texts said=Wi.Fi.*בית....מחובר
-engine.home:settings-bluetooth intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=bluetooth;end wait=2000 shot texts said=האוזניות.שלי....מחובר
+engine.home:settings-wifi intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=wifi;end wait=2000 shot texts said=Wi.Fi.*קפה.פינתי....מחובר
+engine.home:settings-bluetooth intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=bluetooth;end wait=2000 shot texts said=הפעילו.כדי.להשתמש tap=200,104 wait=1500 shot texts said=האוזניות.שלי....מחובר tap=200,104 wait=1500
 engine.home:settings-notifications intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=notifications;end shot texts said=נא.לא.להפריע press=נא_לא_להפריע wait=800 shot changes=1,2 press=נא_לא_להפריע wait=800
 engine.home:settings-sound intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=sound;end wait=1500 shot texts said=מדיה.*צלצול.*שעון.מעורר tap=100,285 wait=800 shot changes=1,2
 engine.home:settings-battery intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=battery;end shot texts said=סוללה
 engine.home:settings-storage intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=storage;end wait=6000 shot texts said=פנויים.*בשימוש.*[MG]B
 engine.home:settings-time intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=time;end shot press=שעון_24_שעות wait=800 shot texts said=1:00.PM press=שעון_24_שעות wait=800 texts
 engine.home:settings-about intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=about;end shot texts said=עדכון.אבטחה.*מעבד.*פנויים swipe=200,600,200,200 wait=800 shot
-engine.home:settings-search intent=intent:#Intent;component=engine.home/.SettingsActivity;end shot tap=200,92 type=סוללה wait=1200 shot texts said=סוללה.*חיסכון differ=1,2
+engine.home:settings-search intent=intent:#Intent;component=engine.home/.SettingsActivity;end shot tap=200,92 type=סוללה wait=1200 shot texts said=סוללה.*חיסכון changes=1,2
 engine.home:settings-wall intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=display;end wait=1500 shot press=ים wait=1500 shot changes=1,2
 engine.home:settings-quiet intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=notifications;end shot press=לפי_שעות wait=1000 shot texts said=מתחיל.ב.*22:00.*נגמר.ב.*7:00 press=מתחיל_ב wait=1500 shot key=4 wait=800 press=לפי_שעות wait=1000 shot differ=1,2 differ=2,3
 engine.home:settings-access intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=access;end wait=1000 shot texts said=טקסט.מודגש.*זכוכית.מגדלת.*קריין press=טקסט_מודגש wait=1200 shot press=טקסט_מודגש wait=1200 press=טקסט_בניגודיות_גבוהה wait=1200 shot press=טקסט_בניגודיות_גבוהה wait=1200 shot differ=1,2 differ=1,3
