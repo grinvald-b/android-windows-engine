@@ -69,7 +69,9 @@ final class NativeServices extends android.os.IServiceManager.Stub {
                     out.writeInt(Activities.TOP);
                     break;
                 case 9:  // checkPermission
-                    out.writeInt(Permissions.check(in.readString()));
+                    String right = in.readString();
+                    in.readInt();  // the process
+                    out.writeInt(Permissions.check(in.readInt(), right));
                     break;
                 case 15:  // getRunningAppProcesses
                     out.writeInt(0);

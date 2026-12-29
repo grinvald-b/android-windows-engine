@@ -510,7 +510,7 @@ final class Packages {
     }
 
     int checkPermission(String permission, String name, int user) {
-        return Permissions.check(permission);
+        return Permissions.checkOf(name, permission);
     }
 
     ParceledListSlice getSystemAvailableFeatures() {

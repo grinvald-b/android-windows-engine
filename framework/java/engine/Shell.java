@@ -91,6 +91,12 @@ final class Shell {
         }
     }
 
+    /** The number that the process outside gives an app.  0 if this is not Windows, as above: then there is no such process. */
+    static int user(String app) {
+        if (!new java.io.File("/dev/engine/shell").exists()) return 0;
+        return Integer.parseInt(ask("user", app));
+    }
+
     /** Alarms.java wrote down when the app wants to work again, for the time that it is closed. */
     static void due() {
         quiet("due");

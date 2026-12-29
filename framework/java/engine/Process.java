@@ -91,11 +91,11 @@ final class Process {
     }
 
     int checkPermission(String permission, int pid, int uid) {
-        return Permissions.check(permission);
+        return Permissions.check(uid, permission);
     }
 
     int checkPermissionForDevice(String permission, int pid, int uid, int device) {
-        return Permissions.check(permission);
+        return Permissions.check(uid, permission);
     }
 
     private void onlySystem() {

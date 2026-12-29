@@ -104,8 +104,11 @@ final class Installed {
                 throw new IllegalStateException("the numbers of apps cannot be read", e);
             }
             known = sUsers.get(name);
-            if (known == null) sUsers.put(name, known = Integer.parseInt(Shell.ask("user", name)));
-            return known;
+            if (known != null) return known;
+            int given = Shell.user(name);
+            // (On Linux nobody else is there: this process alone has to tell apps apart.)
+            sUsers.put(name, given = given != 0 ? given : 10100 + sUsers.size());
+            return given;
         }
     }
 

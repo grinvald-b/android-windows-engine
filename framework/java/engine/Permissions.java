@@ -189,6 +189,19 @@ final class Permissions {
         return check(of(app), permission);
     }
 
+    /** Whether the user of a call, or of a process, may do that.  (As in Android, the system may do all.) */
+    static int check(int user, String permission) {
+        if (user == android.os.Process.myUid()) return check(permission);
+        if (user == 0 || user == android.os.Process.SYSTEM_UID) return PackageManager.PERMISSION_GRANTED;
+        String[] names = android.os.Process.isIsolatedUid(user) ? null : Packages.sThis.getPackagesForUid(user);
+        return names == null ? PackageManager.PERMISSION_DENIED : user == Main.UID ? check(permission) : check(names[0], permission);
+    }
+
+    /** The same by the name of an app. */
+    static int checkOf(String app, String permission) {
+        return app != null && app.equals(Packages.sThis.mPackage.packageName) ? check(permission) : check(app, permission);
+    }
+
     private static boolean defines(Installed app, String permission) {
         for (PackageParser.Permission one : (List<PackageParser.Permission>) app.pkg.permissions) {
             if (one.info.name.equals(permission)) return true;
@@ -285,11 +298,11 @@ final class Permissions {
     // What follows are methods of IPermissionManager.
 
     int checkPermission(String name, String permission, String device, int user) {
-        return check(of(name), permission);
+        return checkOf(name, permission);
     }
 
     int checkUidPermission(int uid, String permission, int device) {
-        return check(permission);
+        return check(uid, permission);
     }
 
     boolean shouldShowRequestPermissionRationale(String name, String permission, int device, int user) {
