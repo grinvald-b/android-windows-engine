@@ -1106,6 +1106,50 @@ bool IsGuest(uint64_t address) {
   return Find(address) != g_map.end();
 }
 
+// Shared mappings of files, as far as they are writable and between the two.  They are written without our lock: that
+// takes as long as the disk wants.  (Where one was removed meanwhile, Windows finds nothing to write, and it had
+// gone to Windows' cache of the file with that.)
+struct Changed {
+  uint64_t start, end;
+  std::string name;
+};
+static std::vector<Changed> Changes(uint64_t start, uint64_t end, uint64_t identity) {
+  std::vector<Changed> all;
+  Lock lock(&g_lock);
+  for (const auto& [at, m] : g_map) {
+    if (!m.file || m.view == 0 || !(m.flags & kMapShared) || m.foreign || m.end <= start || at >= end) continue;
+    if (identity == 0 ? m.identity != 0 : m.identity == identity) all.push_back({std::max(at, start), std::min(m.end, end), m.name});
+  }
+  return all;
+}
+
+void FlushViews(HANDLE file) {
+  BY_HANDLE_FILE_INFORMATION about;
+  if (!GetFileInformationByHandle(file, &about)) return;
+  const uint64_t identity = (static_cast<uint64_t>(about.nFileIndexHigh) << 32 | about.nFileIndexLow) ^
+                            static_cast<uint64_t>(about.dwVolumeSerialNumber) << 20;
+  for (const Changed& c : Changes(0, UINT64_MAX, identity)) FlushViewOfFile(Pointer(c.start), c.end - c.start);
+}
+
+int64_t SyncMemory(uint64_t address, uint64_t size, int flags) {
+  constexpr int kAsync = 1, kInvalidate = 2, kSync = 4;
+  if ((address & (kPage - 1)) || (flags & ~(kAsync | kInvalidate | kSync)) || (flags & kAsync && flags & kSync)) return -kEINVAL;
+  if (!IsMapped(address, size)) return -kENOMEM;  // (ART looks for free places this way, with no flags)
+  if (!(flags & kSync)) return 0;
+  std::string last;
+  for (const Changed& c : Changes(address, address + PageUp(size), 0)) {
+    if (!FlushViewOfFile(Pointer(c.start), c.end - c.start) && GetLastError() != ERROR_INVALID_ADDRESS) return -kEIO;
+    if (c.name == last) continue;
+    last = c.name;
+    FileRef file;
+    const int64_t e = OpenPath(-100, c.name, 0, 0, &file);
+    if (e == -kENOENT) continue;  // it was deleted, and nobody opens it again
+    if (e) return e;
+    if (const int64_t s = file->Sync()) return s;
+  }
+  return 0;
+}
+
 bool IsProgram(uint64_t address) {
   Lock lock(&g_lock);
   const auto it = Find(address);

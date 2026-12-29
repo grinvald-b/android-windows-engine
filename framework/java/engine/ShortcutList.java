@@ -30,7 +30,6 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -140,14 +139,12 @@ final class ShortcutList {
             for (Intent i : one.getIntents()) text.append('\t').append(Uri.encode(i.toUri(Intent.URI_INTENT_SCHEME)));
             text.append('\n');
         }
-        File part = new File(file.getPath() + ".new");
         try {
             if (text.length() == 0) {
                 Files.deleteIfExists(file.toPath());
                 return;
             }
-            Files.write(part.toPath(), text.toString().getBytes(StandardCharsets.UTF_8));
-            Files.move(part.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            Durable.write(file, text.toString().getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
             System.err.println("engine: the shortcuts are not kept: " + e);
         }

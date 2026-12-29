@@ -498,7 +498,7 @@ int64_t Dispatch(Thread* t) {
     }
     case 24: SwitchToThread(); return 0;
     case 25: return Remap(a, b, c, static_cast<int>(d), e);
-    case 26: return IsMapped(a, b) ? 0 : -kENOMEM;  // ART looks for free places this way
+    case 26: return SyncMemory(a, b, static_cast<int>(c));
     case 27: {  // mincore
       const uint64_t pages = PageUp(b) / kPage;
       if (!IsGuest(a)) return -kENOMEM;
@@ -566,7 +566,9 @@ int64_t Dispatch(Thread* t) {
       FileRef f = GetFile(fd);
       return f ? LockWhole(f.get(), static_cast<int>(b)) : -kEBADF;
     }
-    case 74: case 75: return 0;
+    case 74: case 75:  // fsync, fdatasync (which here is not less)
+      file = GetFile(fd);
+      return file ? file->Sync() : -kEBADF;
     case 77:
       file = GetFile(fd);
       return file ? Resize(file.get(), b) : -kEBADF;

@@ -936,10 +936,11 @@ bool Replace(const std::string& path, const std::string& text) {
   HANDLE h = CreateFileW(part.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
   if (h == INVALID_HANDLE_VALUE) return false;
   DWORD n = 0;
-  const bool good = WriteFile(h, text.data(), static_cast<DWORD>(text.size()), &n, nullptr) && n == text.size();
+  // (On the disk before the old one goes: else the new name may be there after a power cut, and nothing in the file.)
+  const bool good = WriteFile(h, text.data(), static_cast<DWORD>(text.size()), &n, nullptr) && n == text.size() && FlushFileBuffers(h);
   CloseHandle(h);
   for (int i = 0; good && i < 20; i++) {
-    if (MoveFileExW(part.c_str(), place.c_str(), MOVEFILE_REPLACE_EXISTING)) return true;
+    if (MoveFileExW(part.c_str(), place.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return true;
     Sleep(25);
   }
   Log("%s is not written: error %lu", path.c_str(), GetLastError());

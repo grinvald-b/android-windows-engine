@@ -68,13 +68,10 @@ final class Store {
         sTables.forEach((table, values) -> values.forEach((name, value) -> {
             if (value != null) text.append(table).append('\t').append(name).append('\t').append(Uri.encode(value)).append('\n');
         }));
-        File part = new File(FILE.getPath() + "." + android.os.Process.myPid());
         try {
-            Files.write(part.toPath(), text.toString().getBytes(StandardCharsets.UTF_8));
-            if (!part.renameTo(FILE)) throw new IOException("rename");
+            Durable.write(FILE, text.toString().getBytes(StandardCharsets.UTF_8));
             sStamp = FILE.lastModified() * 31 + FILE.length();
         } catch (IOException e) {
-            part.delete();
             System.err.println("engine: the settings were not saved: " + e);
         }
     }
@@ -84,11 +81,9 @@ final class Store {
         File file = new File("/data/system/number");
         try {
             if (file.length() != 32) {
-                File part = new File(file.getPath() + "." + android.os.Process.myPid());
                 byte[] made = new byte[32];
                 new java.security.SecureRandom().nextBytes(made);
-                Files.write(part.toPath(), made);
-                part.renameTo(file);
+                Durable.write(file, made);
             }
             java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
             digest.update(Files.readAllBytes(file.toPath()));

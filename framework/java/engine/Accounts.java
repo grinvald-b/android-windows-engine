@@ -33,7 +33,6 @@ import java.io.RandomAccessFile;
 import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -201,9 +200,7 @@ final class Accounts {
     private static void write(File file, byte[] text) throws IOException {
         if (file.exists() && java.util.Arrays.equals(Files.readAllBytes(file.toPath()), text)) return;
         file.getParentFile().mkdirs();
-        File part = new File(file.getPath() + ".part");
-        Files.write(part.toPath(), text);
-        Files.move(part.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        Durable.write(file, text);
     }
 
     /** Accounts of this app that an older version kept where all apps read them go to its own folder. */

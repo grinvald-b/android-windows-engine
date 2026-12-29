@@ -13,7 +13,6 @@ import android.util.Base64;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -187,9 +186,7 @@ final class Alarms {
     }
 
     private static void write(String name, List<String> lines) throws IOException {
-        File file = Shell.own(name), part = Shell.own(name + ".new");
-        Files.write(part.toPath(), lines, StandardCharsets.UTF_8);
-        if (!part.renameTo(file)) throw new IOException("rename " + name);
+        Durable.write(Shell.own(name), lines);
     }
 
     /** Is there one within seconds? */

@@ -471,10 +471,8 @@ final class Packages {
         if (before == null ? state == 0 : before == state) return;
         List<String> lines = new ArrayList<>();
         mSwitched.forEach((part, now) -> lines.add(part + " " + now));
-        File file = Shell.own(PARTS), next = Shell.own(PARTS + ".new");
         try {
-            Files.write(next.toPath(), lines);
-            if (!next.renameTo(file)) throw new IOException("rename " + PARTS);
+            Durable.write(Shell.own(PARTS), lines);
         } catch (IOException e) {
             throw new IllegalStateException("which parts of the app are on is not kept", e);
         }
