@@ -14,6 +14,7 @@
 #include <jni.h>
 #include <limits.h>
 #include <linux/futex.h>
+#include <linux/soundcard.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -22,6 +23,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
@@ -30,7 +32,7 @@
 
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "engine-sound", __VA_ARGS__)
 
-enum { kRate = 48000, kBlock = 480, kDelay = kRate * 40 / 1000, kFifo = 16384 };
+enum { kRate = 48000, kBlock = 480, kFifo = 16384 };
 enum { kLoopCycle = 0x20, kLoopFinal = 0x40, kBufferEnd = 0x80, kStreamEnd = 0x400, kFutexWake = 1 };
 enum { kIdle = 0, kActive = 6 };
 enum { kU8, kS16, kS32, kQ8_24, kFloat, kS24 };  // PcmType of Android
@@ -92,6 +94,7 @@ struct Track {
   uint32_t position, loop_start, loop_end, loop_sequence, position_sequence;
   int32_t loops;
   int64_t taken, flushed;
+  int64_t mixed_until, heard;  // see Stamp
   float speed, pitch;
   void* stretch;
   float fifo[kFifo * 2];
@@ -103,6 +106,8 @@ static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_work = PTHREAD_COND_INITIALIZER;
 static struct Track* g_tracks;
 static int g_running;
+static int64_t g_mixed;       // frames, since the start
+static _Atomic int g_unheard = kRate * 40 / 1000;  // of them, written and not heard yet.  Windows says it once it plays.
 static float g_volume[16] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};  // of each stream
 
 // libsonic of Android, for other speeds without another pitch.
@@ -373,17 +378,25 @@ static void Fill(struct Track* t, int needed) {
   }
 }
 
+// What was heard of a track by now: what it gave, without what has not left the loudspeaker yet.  A film shows its
+// pictures by this.
 static void Stamp(struct Track* t, int64_t now) {
   struct Shared* s = t->shared;
   const int32_t n = atomic_load(&s->stamp.sequence);
-  const int64_t heard = t->taken - (int64_t)kDelay * t->rate / kRate;
+  const uint32_t rate = s->rate >= 100 && s->rate <= 768000 ? s->rate : (uint32_t)t->rate;
+  // (Another sound may have been mixed after the last of this one.)
+  const int64_t later = atomic_load(&g_unheard) + kBlock - (g_mixed - t->mixed_until);
+  double left = later > 0 ? (double)later * rate / kRate * t->speed : 0;
+  if (t->ready > t->phase) left += (t->ready - t->phase) * (t->stretch ? t->speed : 1);
+  const int64_t heard = t->taken - (int64_t)left;
+  if (heard > t->heard) t->heard = heard;  // (it stands still when another loudspeaker is slower)
   atomic_store(&s->stamp.sequence, n + 1);
   atomic_thread_fence(memory_order_seq_cst);
   for (int i = 0; i < 5; i++) s->stamp.value.time[i] = -1;
   s->stamp.value.position[1] = t->taken;
   s->stamp.value.time[1] = now;
-  if (heard > 0) {
-    s->stamp.value.position[2] = heard;
+  if (t->heard > 0) {
+    s->stamp.value.position[2] = t->heard;
     s->stamp.value.time[2] = now;
   }
   s->stamp.value.flushed = t->flushed;
@@ -422,6 +435,7 @@ static void Mix(struct Track* t, float* mix, int64_t now) {
     t->phase -= gone;
     if (t->phase > 1 || t->phase < 0) t->phase = 0;
   }
+  t->mixed_until = g_mixed;
   Stamp(t, now);
   if (!t->on) {
     if (t->stopping) atomic_fetch_or(&s->flags, kStreamEnd);
@@ -443,7 +457,11 @@ static void* Run(void* unused) {
     float mix[kBlock * 2] = {0};
     int any = 0;
     const int64_t now = Now();
-    for (struct Track* t = g_tracks; t; t = t->next) t->mixed = !t->on;
+    g_mixed += kBlock;
+    for (struct Track* t = g_tracks; t; t = t->next) {
+      t->mixed = !t->on;
+      if (!t->on && t->heard < t->taken) Stamp(t, now);  // its end is still to be heard
+    }
     for (struct Track* t = g_tracks; t; t = t->next) {
       if (t->mixed) continue;
       any = 1;
@@ -492,6 +510,9 @@ static void* Run(void* unused) {
       const struct timespec until = {next / 1000000000, next % 1000000000};
       clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, 0);
     }
+    int unheard = 0;
+    if (out >= 0 && ioctl(out, SNDCTL_DSP_GETODELAY, &unheard) != 0) LOGE("how late the sound is: %s", strerror(errno));
+    atomic_store(&g_unheard, unheard / (2 * (int)sizeof(float)));
     pthread_mutex_lock(&g_lock);
   }
   return 0;
@@ -602,6 +623,9 @@ CALL(void, soundClose, jlong track) {
 }
 
 CALL(void, soundVolume, jint stream, jfloat volume) { g_volume[stream & 15] = volume; }
+
+// From the mixer to the ear, in ms.
+CALL(jint, soundLate) { return (atomic_load(&g_unheard) + kBlock) * 1000 / kRate; }
 
 CALL(jboolean, soundActive) {
   int any = 0;

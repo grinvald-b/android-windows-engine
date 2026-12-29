@@ -4,6 +4,8 @@
 // /dev/engine/sound: what the app plays, as floats for left and right, 48000 of
 // each in a second.  Writing waits until Windows has room.  When there is no
 // loudspeaker, or another one is chosen, writing fails and the app opens it anew.
+// As with the sound cards of Linux, SNDCTL_DSP_GETODELAY says how many bytes of what
+// was written nobody has heard yet.
 //
 // /dev/engine/microphone-<rate>-<channels>: what the microphone hears, as floats.
 // Windows shows in the taskbar that it is in use, for as long as this is open.
@@ -19,6 +21,7 @@
 namespace {
 
 constexpr uint32_t kRate = 48000, kFrame = 8;
+constexpr uint64_t kUnheard = 0x80045017;  // SNDCTL_DSP_GETODELAY
 
 template <typename T>
 void Release(T** one) {
@@ -30,6 +33,7 @@ class Loudspeaker : public File {
  public:
   ~Loudspeaker() override {
     if (client_) client_->Stop();
+    Release(&clock_);
     Release(&render_);
     Release(&client_);
     Release(&devices_);
@@ -67,6 +71,9 @@ class Loudspeaker : public File {
     if (SUCCEEDED(result)) {
       result = client_->GetService(__uuidof(IAudioRenderClient), reinterpret_cast<void**>(&render_));
     }
+    if (SUCCEEDED(result)) result = client_->GetService(__uuidof(IAudioClock), reinterpret_cast<void**>(&clock_));
+    if (SUCCEEDED(result)) result = clock_->GetFrequency(&pace_);
+    if (SUCCEEDED(result) && !pace_) result = E_UNEXPECTED;
     if (FAILED(result)) {
       Log("no sound: %08lx", static_cast<unsigned long>(result));
       return false;
@@ -95,10 +102,28 @@ class Loudspeaker : public File {
       if (FAILED(render_->GetBuffer(part, &to))) return -kEIO;
       memcpy(to, from, part * kFrame);
       if (FAILED(render_->ReleaseBuffer(part, 0))) return -kEIO;
+      written_ += part;
       from += part * kFrame;
       left -= part;
     }
     return static_cast<int64_t>(size);
+  }
+
+  int64_t Ioctl(uint64_t request, uint64_t argument) override {
+    if (request != kUnheard) return -kENOTTY;
+    // Windows tells which moment of the sound left the loudspeaker, and when that was.
+    UINT64 at = 0, when = 0;
+    if (FAILED(clock_->GetPosition(&at, &when))) return -kEIO;
+    double heard = static_cast<double>(at) / static_cast<double>(pace_);
+    if (playing_) {
+      LARGE_INTEGER now, second;
+      QueryPerformanceCounter(&now);
+      QueryPerformanceFrequency(&second);
+      const double since = static_cast<double>(now.QuadPart) / static_cast<double>(second.QuadPart) - static_cast<double>(when) / 1e7;
+      if (since > 0) heard += since;
+    }
+    const double left = static_cast<double>(written_) - heard * kRate;
+    return WriteGuest(argument, left > 0 ? static_cast<int32_t>(left) * static_cast<int32_t>(kFrame) : 0) ? 0 : -kEFAULT;
   }
 
   int64_t GetStat(Stat* out) override {
@@ -127,6 +152,9 @@ class Loudspeaker : public File {
   IMMDeviceEnumerator* devices_ = nullptr;
   IAudioClient* client_ = nullptr;
   IAudioRenderClient* render_ = nullptr;
+  IAudioClock* clock_ = nullptr;
+  UINT64 pace_ = 0;     // of its position, in a second
+  uint64_t written_ = 0;  // frames
   LPWSTR name_ = nullptr;
   HANDLE room_ = nullptr;
   UINT32 size_ = 0;

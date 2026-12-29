@@ -71,6 +71,8 @@ final class Native {
 
     static native boolean soundActive();
 
+    static native int soundLate();
+
     // native/effects.c
     static native long effectOpen(int session, int kind);
 

@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * memory for a track.  Playing is native/sound.c.
  */
 final class Sound {
-    private static final int RATE = 48000, FRAMES = 960, LATENCY = 40, OUTPUT = 13, INPUT = 22;
+    private static final int RATE = 48000, FRAMES = 960, OUTPUT = 13, INPUT = 22;
     private static final int CONTROL = 232;  // audio_track_cblk_t, before the sound
     private static final int BAD = -22, CANNOT = -38;
     private static final AtomicInteger sNext = new AtomicInteger(2);
@@ -415,7 +415,7 @@ final class Sound {
                 out.writeInt(3);  // left and right
                 out.writeInt(3);
                 writeFormat(out);
-                out.writeInt(LATENCY);
+                out.writeInt(Native.soundLate());
                 out.writeInt(0);
                 out.writeInt(OUTPUT);
                 out.writeInt(id(7));
@@ -531,7 +531,7 @@ final class Sound {
                     return;
                 case 4: out.writeNoException(); writeFormat(out); return;
                 case 5: case 44: case 54: out.writeNoException(); out.writeLong(FRAMES); return;
-                case 6: out.writeNoException(); out.writeInt(LATENCY); return;
+                case 6: out.writeNoException(); out.writeInt(Native.soundLate()); return;
                 case 9: out.writeNoException(); out.writeFloat(1); return;
                 case 19: out.writeNoException(); out.writeString(""); return;
                 case 31:
