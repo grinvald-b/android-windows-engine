@@ -12,6 +12,8 @@
 
 #include "engine.h"
 
+#include <accctrl.h>
+
 #include <algorithm>
 #include <set>
 

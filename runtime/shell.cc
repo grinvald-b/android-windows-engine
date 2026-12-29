@@ -1015,7 +1015,7 @@ int64_t AgreeFiles(const std::string& what, bool on, bool hebrew, const std::str
     return -kEINVAL;
   }
   q.words += L"\n\n" + Wide(g_app);
-  for (size_t i = 0; i < places.size() && i < 5; i++) q.words += L"\n" + Said(places[i].substr(places[i].find_last_of(L'\') + 1), hebrew, 60);
+  for (size_t i = 0; i < places.size() && i < 5; i++) q.words += L"\n" + Said(places[i].substr(places[i].find_last_of(L'\\') + 1), hebrew, 60);
   if (places.size() > 5) q.words += L"\n\u2026";
   if (const int64_t e = AskPerson(&q)) return e;
   if (what == "favorite") return 0;  // (nothing in the file)
