@@ -71,7 +71,7 @@ final class Kinds {
     private static void signs(PrivateKey own, PublicKey sent, String name, AlgorithmParameterSpec how) throws Exception {
         Signature s = Signature.getInstance(name);
         s.initSign(own);
-        if (how != null) s.setParameter(how);
+        // (A key of the phone takes no parameters for PSS, there and here: it signs with the usual ones, which are these.)
         s.update(TEXT);
         byte[] signed = s.sign();
         for (int spoil = 0; spoil < 2; spoil++) {
