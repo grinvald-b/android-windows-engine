@@ -25,6 +25,7 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/syscall.h>
+#include <sys/system_properties.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -563,9 +564,38 @@ static void sendSignal(JNIEnv* env, jclass c, jint pid, jint number) {
   if (pid > 0) kill(pid, number);
 }
 
+// SystemProperties.native_get(), for a process that may have less memory than /dev/__properties__ says: that file is the
+// same on all computers, and how much an app may have is not (open.cc).
+static char g_heap[16];
+static void KeepProperty(void* cookie, const char* name, const char* value, uint32_t serial) { *(char**)cookie = strdup(value); }
+
+static jstring getProperty(JNIEnv* env, jclass c, jstring key, jstring otherwise) {
+  if (!key) {
+    (*env)->ThrowNew(env, (*env)->FindClass(env, "java/lang/NullPointerException"), "key");
+    return 0;
+  }
+  const char* name = (*env)->GetStringUTFChars(env, key, 0);
+  if (!name) return 0;
+  char* value = 0;
+  if (!strcmp(name, "dalvik.vm.heapsize")) {
+    value = strdup(g_heap);
+  } else {
+    const prop_info* there = __system_property_find(name);
+    if (there) __system_property_read_callback(there, KeepProperty, &value);
+  }
+  (*env)->ReleaseStringUTFChars(env, key, name);
+  jstring said = value && *value ? (*env)->NewStringUTF(env, value) : otherwise ? otherwise : (*env)->NewStringUTF(env, "");
+  free(value);
+  return said;
+}
+
+JNIEXPORT void JNICALL Java_engine_Native_setHeap(JNIEnv* env, jclass c, jint megabytes) {
+  snprintf(g_heap, sizeof g_heap, "%dm", megabytes);
+}
+
 static const struct { const char* name; void* function; } kFunctions[] = {
 #define F(name) {#name, (void*)name}
-    F(sendSignal), F(setArgV0), F(Zero), F(One), F(FullKeyboard), F(First), F(NewId), F(Finalizer), F(layerCreate), F(layerCopy), F(layerMirror), F(layerOrder), F(layerBeside),
+    F(getProperty), F(sendSignal), F(setArgV0), F(Zero), F(One), F(FullKeyboard), F(First), F(NewId), F(Finalizer), F(layerCreate), F(layerCopy), F(layerMirror), F(layerOrder), F(layerBeside),
     F(layerPlace), F(layerScale), F(layerMatrix), F(layerAlpha), F(layerFlags), F(layerWindowCrop), F(layerCrop),
     F(layerColor), F(layerParent), F(queueCreate), F(queueDestroy), F(queueSurface), F(queueUpdate), F(queueIsSame), F(queueChanges),
     F(queueWindow), F(startProcess), F(playerInvoke),

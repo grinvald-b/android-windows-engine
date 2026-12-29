@@ -783,6 +783,14 @@ public final class ChecksActivity extends Activity {
         File most = new File("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq");
         String speed = most.exists() ? new String(Files.readAllBytes(most.toPath())).trim() : "not told";
         must(speed.equals("not told") || Long.parseLong(speed) > 500_000, "a speed of " + speed);
+        java.util.List<String> disks = Files.readAllLines(new File("/proc/mounts").toPath());
+        must(disks.equals(Files.readAllLines(new File("/proc/self/mounts").toPath())), "other disks for itself");
+        boolean top = false;
+        for (String line : disks) {
+            must(line.matches("\\S+ /\\S* \\S+ r[ow]\\S* \\d+ \\d+"), "a disk: " + line);
+            top |= line.split(" ")[1].equals("/");
+        }
+        must(top, "no disk at /: " + disks);
         String sum = null, pages = new String(Files.readAllBytes(new File("/proc/self/smaps").toPath()));
         for (String line : Files.readAllLines(new File("/proc/self/smaps_rollup").toPath())) if (line.startsWith("Rss:")) sum = line;
         must(sum != null && pages.contains("libc.so") && pages.contains("VmFlags: rd ex"), "smaps");
@@ -1427,6 +1435,12 @@ public final class ChecksActivity extends Activity {
         }
     }
 
+    /** An address of IPv4, as DhcpInfo has it. */
+    private static void addFour(java.util.List<Integer> to, InetAddress address) {
+        if (!(address instanceof java.net.Inet4Address)) return;
+        to.add(java.nio.ByteBuffer.wrap(address.getAddress()).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt());
+    }
+
     private String localNetwork() throws Exception {
         try (ServerSocket server = new ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))) {
             Thread t = new Thread(() -> {
@@ -1450,6 +1464,7 @@ public final class ChecksActivity extends Activity {
         android.net.wifi.WifiManager wifi = getApplicationContext().getSystemService(android.net.wifi.WifiManager.class);
         must(wifi.isWifiEnabled() && wifi.getConnectionInfo() != null && wifi.getDhcpInfo() != null, "nothing about Wi-Fi");
         android.net.ConnectivityManager networks = getSystemService(android.net.ConnectivityManager.class);
+        String router = "router NOT CHECKED: there is no network";
         if (networks.getActiveNetwork() != null) {
             android.net.LinkProperties link = networks.getLinkProperties(networks.getActiveNetwork());
             must(!link.getLinkAddresses().isEmpty(), "no own address");
@@ -1457,6 +1472,14 @@ public final class ChecksActivity extends Activity {
             must(link.getRoutes().stream().anyMatch(one -> one.isDefaultRoute() && one.getGateway() != null), "no router: " + link);
             android.net.DhcpInfo given = wifi.getDhcpInfo();
             must(given.gateway != 0 && given.dns1 != 0 && given.netmask != 0, "not all about the network: " + given);
+            // Both ways to ask have to say the same.  (No addresses in what is told: the log is public.)
+            java.util.List<Integer> routers = new java.util.ArrayList<>(), servers = new java.util.ArrayList<>();
+            for (android.net.RouteInfo one : link.getRoutes()) if (one.isDefaultRoute()) addFour(routers, one.getGateway());
+            for (InetAddress one : link.getDnsServers()) addFour(servers, one);
+            must(routers.contains(given.gateway), "another router, of " + routers.size());
+            must(servers.contains(given.dns1), "another first server for names, of " + servers.size());
+            must(given.dns2 == 0 || servers.contains(given.dns2), "another second server for names, of " + servers.size());
+            router = "the same router and " + servers.size() + " servers for names";
         }
         String number = android.provider.Settings.Secure.getString(getContentResolver(), android.provider.Settings.Secure.ANDROID_ID);
         must(number != null && number.matches("[0-9a-f]{16}"), "no number of the device: " + number);
@@ -1489,7 +1512,7 @@ public final class ChecksActivity extends Activity {
                 heard++;
             }
         }
-        return all.size() + " interfaces, " + heard + " heard";
+        return all.size() + " interfaces, " + heard + " heard, " + router;
     }
 
     private String internet() throws Exception {
@@ -2719,7 +2742,7 @@ public final class ChecksActivity extends Activity {
     private String whatAPhoneSays() throws Exception {
         android.app.ActivityManager manager = getSystemService(android.app.ActivityManager.class);
         int memory = manager.getMemoryClass(), large = manager.getLargeMemoryClass();
-        must(memory >= 128 && large >= memory && memory * 1048576L <= Runtime.getRuntime().maxMemory() + (1 << 20), "memory " + memory + ", " + large
+        must(memory >= 128 && large >= memory && large * 1048576L <= Runtime.getRuntime().maxMemory() + (1 << 20), "memory " + memory + ", " + large
                 + " of " + Runtime.getRuntime().maxMemory());
         // Sound
         AudioManager audio = getSystemService(AudioManager.class);

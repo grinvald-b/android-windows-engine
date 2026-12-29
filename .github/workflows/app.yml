@@ -259,6 +259,12 @@ jobs:
                 $near = $null -ne $far -and $far -lt 16MB; if (-not $near) { $bad++ }
                 "$(if ($near) { 'PASS' } else { 'FAIL' })  the app was told of $told free bytes, and Windows of $far more or less ($($free.Count) times asked)"
               }
+              if ("$said" -notmatch 'the same router and [1-9]\d* servers for names') { $bad++; 'FAIL  the router was not checked' }
+              # As Android.exe opens apps on a computer with little memory.
+              $env:TEST_HEAP = '256m'
+              $said = ./tests/show.ps1 @run pictures/little 100 '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=memory,what%20a%20phone%20says;end' /data/checks.apk wait=40000; $bad += $LASTEXITCODE; $said
+              $env:TEST_HEAP = ''
+              if ("$said" -notmatch 'PASS memory: 256 MB' -or "$said" -notmatch 'PASS what a phone says') { $bad++; 'FAIL  a computer with little memory was not checked' }
               # Now the film that it made of the camera is the camera, read as Windows reads a real one.
               Copy-Item "$($run[1])/data/user/0/org.example.checks/cache/camera.mp4" camera.mp4
               $env:ANDROID_RUN_CAMERA = "$PWD/camera.mp4"
