@@ -67,7 +67,7 @@ public final class ApartActivity extends Activity {
             shell("boxed");
             return true;
         } catch (Exception e) {
-            return !(e instanceof ErrnoException x) || x.errno != android.system.OsConstants.ENOENT;
+            return !(e instanceof ErrnoException) || ((ErrnoException) e).errno != android.system.OsConstants.ENOENT;
         }
     }
 
