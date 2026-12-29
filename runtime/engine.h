@@ -543,7 +543,11 @@ int64_t OpenAppWithoutWindow(const std::string& app, bool booted);
 int64_t PlanWakes();                     // reads what all of them want
 int ForgetWakes();                       // an exit code
 int Wake();                              // opens those whose time has come; an exit code
+std::map<std::string, int64_t> ReadNumbers(const std::wstring& path);
+bool WriteNumbers(const std::wstring& path, const std::map<std::string, int64_t>& all);
 // phone.cc: the calls between apps, which a process outside of all boxes passes on
+// Android's number for the user that an app is: one for each, and it stays.  Outside of boxes.  asks: the app that wants to know.
+int64_t UserOfApp(const std::string& app, const std::string& asks);
 int RunPhone();                                    // that process; an exit code
 int64_t StartPhone();                           // shell.cc: starts it
 std::string OpenPhone(const std::string& app);  // outside: it is there, and knows this app; the name of its pipe, or ""

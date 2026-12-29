@@ -162,7 +162,7 @@ final class Kin extends Binder {
     static class House implements IBinder.DeathRecipient {
         private static final long PATIENCE = 60_000, REST = 30_000, LAST_WORDS = 2_000;
         final String name;
-        final int user;
+        private final int mUser;
         private IApplicationThread mApp;
         private final List<Order> mOrders = new ArrayList<>();  // from before it was ready
         private int mPid;
@@ -171,11 +171,15 @@ final class Kin extends Binder {
 
         House(String name, int user) {
             this.name = name;
-            this.user = user;
+            mUser = user;
         }
 
         boolean isolated() {
-            return android.os.Process.isIsolatedUid(user);
+            return android.os.Process.isIsolatedUid(user());
+        }
+
+        int user() {
+            return mUser;
         }
 
         synchronized void tell(Order order) throws RemoteException {
@@ -217,7 +221,7 @@ final class Kin extends Binder {
 
         private void begin() {
             synchronized (this) {
-                mPid = Shell.process(name, user);
+                mPid = Shell.process(name, mUser);
             }
             long late = SystemClock.uptimeMillis() + PATIENCE;
             Main.post(new Runnable() {
@@ -281,7 +285,11 @@ final class Kin extends Binder {
         }
     }
 
-    static final House FIRST = new House(null, Main.UID) {
+    static final House FIRST = new House(null, 0) {
+        @Override int user() {
+            return Main.UID;  // (which is not known yet when this class is made)
+        }
+
         @Override void tell(Order order) throws RemoteException {
             order.to(Activities.app());
         }

@@ -63,7 +63,7 @@ final class Installed {
         app.sourceDir = app.publicSourceDir = pkg.baseCodePath;
         app.scanSourceDir = app.scanPublicSourceDir = pkg.codePath;
         app.splitSourceDirs = app.splitPublicSourceDirs = pkg.splitCodePaths;
-        app.uid = 10100 + (name.hashCode() & 0x1FFF);
+        if (!name.equals(PHONE)) app.uid = user(name);
         app.dataDir = app.credentialProtectedDataDir = "/data/user/0/" + name;
         app.deviceProtectedDataDir = "/data/user_de/0/" + name;
         app.nativeLibraryDir = "/data/app-lib/" + name;
@@ -85,6 +85,30 @@ final class Installed {
     }
 
     // ---------------------------------------------------------------- which apps there are
+    private static final File USERS = new File("/data/system/users.txt");
+    private static final Map<String, Integer> sUsers = new java.util.HashMap<>();
+
+    /** The number of the user that an app is.  The process outside of all boxes gives it, once and for all (runtime/phone.cc). */
+    static int user(String name) {
+        synchronized (sUsers) {
+            Integer known = sUsers.get(name);
+            if (known != null) return known;
+            try {
+                for (String line : Files.readAllLines(USERS.toPath())) {
+                    int space = line.indexOf(' ');
+                    if (space > 0) sUsers.put(line.substring(0, space), Integer.parseInt(line.substring(space + 1)));
+                }
+            } catch (java.nio.file.NoSuchFileException e) {
+                // the first app of this phone
+            } catch (IOException e) {
+                throw new IllegalStateException("the numbers of apps cannot be read", e);
+            }
+            known = sUsers.get(name);
+            if (known == null) sUsers.put(name, known = Integer.parseInt(Shell.ask("user", name)));
+            return known;
+        }
+    }
+
     /** The app with this name, or null. */
     static synchronized Installed get(String name) {
         if (name == null || !name.matches("[A-Za-z0-9_.]+") || name.startsWith(".")) return null;

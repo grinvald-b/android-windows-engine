@@ -363,7 +363,7 @@ final class Workers {
             ActivityManager.RunningServiceInfo info = new ActivityManager.RunningServiceInfo();
             info.service = w.told();
             info.pid = w.house.pid();
-            info.uid = w.house.user;
+            info.uid = w.house.user();
             info.process = w.house == Kin.FIRST ? mPackages.mApp.processName : w.house.name;
             info.foreground = w.known;
             info.started = w.started;

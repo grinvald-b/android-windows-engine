@@ -65,6 +65,8 @@ std::string Asleep() {
   return " " + apps + " ";
 }
 
+}  // namespace
+
 // Lines with a word and a number.  An app may have written them, so nothing is believed but that.
 std::map<std::string, int64_t> ReadNumbers(const std::wstring& path) {
   std::map<std::string, int64_t> all;
@@ -87,10 +89,12 @@ bool WriteNumbers(const std::wstring& path, const std::map<std::string, int64_t>
   HANDLE h = CreateFileW(part.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
   if (h == INVALID_HANDLE_VALUE) return false;
   DWORD n = 0;
-  const bool good = WriteFile(h, text.data(), static_cast<DWORD>(text.size()), &n, nullptr) && n == text.size();
+  const bool good = WriteFile(h, text.data(), static_cast<DWORD>(text.size()), &n, nullptr) && n == text.size() && FlushFileBuffers(h);
   CloseHandle(h);
-  return good && MoveFileExW(part.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
+  return good && MoveFileExW(part.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
 }
+
+namespace {
 
 struct Due {
   std::string app;

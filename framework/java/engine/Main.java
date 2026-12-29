@@ -14,10 +14,10 @@ import java.util.Map;
 public final class Main {
     static boolean sVerbose;
     static String sLocale = "he-IL";
-    /** Android gives every app a user number; here each app is alone in its process. */
-    static final int UID = 10057;
+    /** The number of the user that this app is, by which others know it too. */
+    static int UID;
     /** The user of this process: that of the app, or for an isolated service one that has no rights. */
-    private static int sUser = UID;
+    private static int sUser;
     /** What to open, if not the first screen. */
     static android.content.Intent sIntent;
     /** Windows opened the app for what it does later (runtime/wake.cc), and nobody sees it. */
@@ -75,6 +75,7 @@ public final class Main {
         }
         step("start");
         System.load("/system/lib64/libengine.so");
+        boolean named = !words[at].contains("/");
         int result = Native.start();
         if (result != 0) throw new IllegalStateException("the native framework did not start: " + result);
         step("native framework");
@@ -97,7 +98,6 @@ public final class Main {
         System.setProperty("http.agent", (String) Native.call(
                 Native.method(com.android.internal.os.RuntimeInit.class, "getDefaultUserAgent"), null));
         // An app that is open already comes to the front instead.
-        boolean named = !words[at].contains("/");
         if (window && named && !Shell.own(words[at], sIntent)) Runtime.getRuntime().halt(0);
         final boolean first = Kin.sName == null;
         if (window) {
@@ -112,6 +112,8 @@ public final class Main {
         Native.setServiceManager(new NativeServices());
         NativeServices.keep();
         android.app.ActivityThread.initializeMainlineModules();
+        UID = Installed.user(named ? words[at] : Installed.read(new java.io.File(words[at]), false).packageName);
+        if (sUser == 0) sUser = UID;
         becomeApp();
         Installer installer = new Installer();
         Installed app = installer.find(words[at++]);

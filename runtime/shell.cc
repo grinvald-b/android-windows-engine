@@ -568,6 +568,14 @@ class Shell : public File {
       result = Boxed() ? AskOutside(request, &answer_)
                : request.size() == 3 && (g_app.empty() || request[1] == g_app) ? Seal(request, &answer_) : -kEPERM;
     }
+    if (request[0] == "user" && request.size() == 2) {
+      if (Boxed()) {
+        result = AskOutside(request, &answer_);
+      } else {
+        result = UserOfApp(request[1], request[1]);  // (it can do all that the person can)
+        if (result >= 0) answer_ = std::to_string(result);
+      }
+    }
     if (request[0] == "phone") {
       Waits waits;
       result = NumberOfPhone(g_app);
@@ -1197,6 +1205,11 @@ int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer)
     open = true;
     *answer = PickedLines(nullptr);
     return 0;
+  }
+  if (what == "user" && words.size() == 2) {
+    const int64_t user = UserOfApp(words[1], g_app);
+    *answer = std::to_string(user);
+    return user < 0 ? user : 0;
   }
   if (what == "phone" && words.size() == 1) {
     *answer = OpenPhone(g_app);

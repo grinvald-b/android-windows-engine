@@ -144,13 +144,6 @@ std::map<std::wstring, std::string> g_boxes;  // who is in which box
 int g_connections;
 uint64_t g_quiet_since;
 
-// The number of an app, as Installed.java has it: Java's hashCode of its name.
-uint32_t UserOf(const std::string& app) {
-  uint32_t hash = 0;
-  for (unsigned char c : app) hash = hash * 31 + c;
-  return 10100 + (hash & 0x1FFF);
-}
-
 std::wstring SidText(PSID sid) {
   LPWSTR text = nullptr;
   if (!sid || !ConvertSidToStringSidW(sid, &text)) return L"";
@@ -218,12 +211,18 @@ std::shared_ptr<Guest> GuestOf(HANDLE pipe, const std::string& said) {
     if (process) CloseHandle(process);
     return nullptr;
   }
-  std::shared_ptr<Guest>& guest = g_guests[host];
-  if (guest) {
+  if (const auto it = g_guests.find(host); it != g_guests.end()) {
     CloseHandle(process);
-    return guest->app == app ? guest : nullptr;
+    return it->second->app == app ? it->second : nullptr;
   }
-  guest = std::shared_ptr<Guest>(new Guest{host, process, nullptr, app, UserOf(app), NewBinderOf(static_cast<int>(host), UserOf(app))});
+  const int64_t user = UserOfApp(app, app);
+  if (user < 0) {
+    Log("phone: %s has no number: %lld", app.c_str(), static_cast<long long>(user));
+    CloseHandle(process);
+    return nullptr;
+  }
+  const std::shared_ptr<Guest> guest(new Guest{host, process, nullptr, app, static_cast<uint32_t>(user), NewBinderOf(static_cast<int>(host), static_cast<uint32_t>(user))});
+  g_guests[host] = guest;
   RegisterWaitForSingleObject(&guest->wait, process, GuestGone, reinterpret_cast<void*>(static_cast<uintptr_t>(host)), INFINITE, WT_EXECUTEONLYONCE);
   if (g_verbose) Log("phone: process %lu is %s, user %u", host, app.c_str(), guest->user);
   return guest;
@@ -450,6 +449,37 @@ DWORD WINAPI Clerk(void*) {
 }
 
 }  // namespace
+
+int64_t UserOfApp(const std::string& app, const std::string& asks) {
+  constexpr int64_t kFirst = 10100, kLast = 19999;  // (those of apps, as on a phone)
+  if (app.empty() || app.size() > 255 || app[0] == '.') return -kEINVAL;
+  for (unsigned char c : app) if (!isalnum(c) && c != '.' && c != '_') return -kEINVAL;
+  const HANDLE mutex = CreateMutexW(nullptr, FALSE, (L"Local\\" + NameOfPhone() + L"-users").c_str());
+  if (!mutex) return -kENOMEM;
+  WaitForSingleObject(mutex, INFINITE);
+  const std::wstring place = HostRoot() + L"\\data\\system\\users.txt", name(app.begin(), app.end());
+  std::map<std::string, int64_t> all = ReadNumbers(place);
+  int64_t user = -kENOENT;
+  if (const auto it = all.find(app); it != all.end()) {
+    user = it->second;
+  } else if (app == asks || GetFileAttributesW((HostRoot() + L"\\data\\app\\" + name).c_str()) != INVALID_FILE_ATTRIBUTES ||
+             GetFileAttributesW((HostRoot() + L"\\system\\app\\" + name).c_str()) != INVALID_FILE_ATTRIBUTES) {
+    // (An app that was removed keeps its number: nothing that is left of it becomes that of another one.)
+    std::set<int64_t> taken;
+    for (const auto& one : all) taken.insert(one.second);
+    user = taken.empty() ? kFirst : std::max(*taken.rbegin() + 1, kFirst);
+    for (int64_t i = kFirst; user > kLast && i <= kLast; i++) if (!taken.count(i)) user = i;
+    if (user > kLast) {
+      user = -kENOSPC;
+    } else {
+      all[app] = user;
+      if (!WriteNumbers(place, all)) user = -kEIO;
+    }
+  }
+  ReleaseMutex(mutex);
+  CloseHandle(mutex);
+  return user;
+}
 
 int RunPhone() {
   const PSID all = SidOfPhone();
