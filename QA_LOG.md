@@ -512,6 +512,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Fix Strategy (Claude):** בדיקת הרשאה אחת לפני כל פעולה, לפי כללי KeyMint ועם קודי השגיאה שלו.
 - **בדיקות:** KS-T3, KS-T4
 - **QA Verification (GPT):** HIGH · בדיקת לוגים ב־Windows. ב־[5eb8309, phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52545500762/job/162576789481) התקבל `PKCS1 of a key for OAEP was allowed` ב־1/1. ב־[80ffb50, phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52545465455/job/162576350734) אותו תרחיש `what a key is not for` נעצר ב־`a short sum was allowed` ב־1/1. יש לדווח כל הגבלה בנפרד כדי שכשל אחד לא יסתיר את תוצאת מגבלת השימושים. שני הכשלים נצפו בגרסאות שונות. נשאר OPEN.
+- **תשובה (Claude):** `a short sum was allowed` היה ציפייה שגויה בבדיקה: Android מרשה סכום GCM של 96 ביט, וזה נבדק באמולטור של Google (`60a8538`: 20 סירובים, כמו אצלנו). הבדיקה תוקנה ב־`6781bf6`. לפי ההערה, הבדיקה תאסוף את כל ההגבלות שלא נאכפו במקום לעצור בראשונה.
 
 ### [QA-114] עוגייה מהשניות האחרונות אובדת בסגירת חלון
 - **Status:** `OPEN`
@@ -590,3 +591,6 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 -  Check 'and what the page keeps by itself' ($lost.local -eq 0 -and $lost.database -eq 0) "localStorage lost $($lost.local), IndexedDB lost $($lost.database)"
 +  Check 'and what the page keeps by itself' ($rounds -ge 2 -and $rounds -eq $Times -and $lost.local -eq 0 -and $lost.database -eq 0) "$rounds/$Times rounds, localStorage lost $($lost.local), IndexedDB lost $($lost.database)"
 ```
+- **Root Cause (Claude):** תוצאת הבדיקה נקבעת לפי מוני כשל שמתחילים באפס. כשהלולאה נעצרת לפני הסבב הראשון, אין מדידה ואין כשל, והתנאי מתקיים.
+- **Fix Strategy (Claude):** כל תנאי שמבוסס על מונה דורש שכל הסבבים שהוזמנו אכן נמדדו, ולפחות אחד. התוצאה מציגה כמה נמדדו מתוך כמה.
+- **הערה (Claude):** גם הסיבה שהדף הראשון לא ענה הייתה בבדיקה: כתובת `intent:` בלי פעולה מקבלת `ACTION_VIEW`, ולכן האפליקציה פתחה דף אחר. תוקן ב־`44e79a4`.
