@@ -64,9 +64,10 @@ final class Notes extends LinearLayout {
         for (StatusBarNotification one : found) {
             if (!summary(one) || !children.containsKey(one.getPackageName() + "\n" + one.getTag())) all.add(one);
         }
-        // (Those without a sound come below the others.)
+        // (Those without a sound come below the others.  An app can post several in the same millisecond; it numbers them.)
         all.sort(java.util.Comparator.comparing((StatusBarNotification one) -> one.getNotification().extras.getBoolean("engine.silent"))
-                .thenComparing(StatusBarNotification::getPostTime, java.util.Comparator.reverseOrder()));
+                .thenComparing(StatusBarNotification::getPostTime, java.util.Comparator.reverseOrder())
+                .thenComparing(StatusBarNotification::getId, java.util.Comparator.reverseOrder()));
         return all;
     }
 
