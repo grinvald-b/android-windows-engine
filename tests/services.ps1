@@ -44,7 +44,8 @@ function Test-Services([string]$When, [int]$Expected) {
 
 New-Item -ItemType Directory -Force "$Root/data/push" | Out-Null
 Add-App $app
-Test-Services 'without them' 1
+# (9: Google's own library looks for its store first, and says this wherever there is none.)
+Test-Services 'without them' 9
 'com.google.android.gms', 'com.android.vending' | ForEach-Object { Add-App $_ }
 Test-Services 'with them' 0
 if ($failed) { "$failed failed"; exit 1 }

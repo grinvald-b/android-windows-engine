@@ -20,6 +20,31 @@ function Get-Windows {
   $w = [IntPtr]::Zero
   while (($w = [W]::FindWindowEx([IntPtr]::Zero, $w, 'AndroidEngineWindow', $null)) -ne [IntPtr]::Zero) { if ([W]::IsWindowVisible($w)) { $w } }
 }
+# What became of a window that should be there: the other windows of its process, and what the thread waits for that has it.
+Add-Type -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
+public static class Lost {
+  delegate bool Each(IntPtr w, IntPtr l);
+  [DllImport("user32")] static extern bool EnumWindows(Each e, IntPtr l);
+  [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr w, out int p);
+  [DllImport("user32")] public static extern bool IsHungAppWindow(IntPtr w);
+  [DllImport("user32")] public static extern bool IsWindow(IntPtr w);
+  [DllImport("user32")] static extern bool IsWindowVisible(IntPtr w);
+  [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr w, StringBuilder s, int n);
+  [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr w, StringBuilder s, int n);
+  public static int Thread(IntPtr w) { int p; return (int)GetWindowThreadProcessId(w, out p); }
+  public static string[] All() { var all = new List<string>(); EnumWindows((w, l) => { int p; uint t = GetWindowThreadProcessId(w, out p); var c = new StringBuilder(100); GetClassName(w, c, 100); var s = new StringBuilder(100); GetWindowText(w, s, 100); if (IsWindowVisible(w) || c.ToString().StartsWith("Android") || c.ToString() == "Ghost") all.Add(string.Format("{0} of {1}/{2} {3} '{4}' visible {5} hung {6}", w, p, t, c, s, IsWindowVisible(w), IsHungAppWindow(w))); return true; }, IntPtr.Zero); return all.ToArray(); }
+}
+'@
+function Show-Lost([IntPtr]$Window, [int]$Process) {
+  "      window $Window of $Process`: there $([Lost]::IsWindow($Window)), visible $([W]::IsWindowVisible($Window)), hung $([Lost]::IsHungAppWindow($Window)), minimized $([W]::IsIconic($Window))"
+  [Lost]::All() | ForEach-Object { "      $_" }
+  $its = Get-Process -Id $Process -ErrorAction Ignore
+  if (-not $its) { '      its process is gone'; return }
+  $its.Threads | Where-Object Id -eq ([Lost]::Thread($Window)) | ForEach-Object { "      its thread $($_.Id): $($_.ThreadState) $(if ($_.ThreadState -eq 'Wait') { $_.WaitReason })" }
+  $debugger = Get-Item "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe" -ErrorAction Ignore
+  if ($debugger) { & $debugger -pv -p $Process -c "~~[$('{0:x}' -f [Lost]::Thread($Window))]k 40; ~*k 12; qd" 2>&1 | Select-Object -Last 400 | ForEach-Object { "      $_" } } else { '      no debugger here' }
+}
 function Close-Window($Window) { [void][W]::PostMessage($Window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
 
 New-Item -ItemType Directory -Force "$Root/data/push" | Out-Null
@@ -35,9 +60,11 @@ foreach ($way in 'button', 'accounts') {
   $good = Wait-For { $script:theirs = @(Get-Windows | Where-Object { $_ -ne $own }); $theirs.Count -gt 0 } 60
   Check "${way}: the screen of Google comes" $good $took
   if ($good) {
-    Start-Sleep 5
+    $first = $theirs[0]; $of = [W]::Owner($first); $timer = [Diagnostics.Stopwatch]::StartNew()
+    while ([W]::IsWindowVisible($first) -and $timer.Elapsed.TotalSeconds -lt 8) { Start-Sleep -Milliseconds 100 }
     $theirs = @(Get-Windows | Where-Object { $_ -ne $own })
-    Check "${way}: it stays until the person closes it" ($theirs.Count -gt 0)
+    Check "${way}: it stays until the person closes it" ($theirs.Count -gt 0) "$('{0:n1} s' -f $timer.Elapsed.TotalSeconds)"
+    if (-not $theirs.Count) { Show-Lost $first $of }
     if ($theirs.Count) {
       Check "${way}: it is of another process" ([W]::Owner($theirs[0]) -ne [W]::Owner($own))
       $a = [W]::Seen($own); $b = [W]::Seen($theirs[0])
