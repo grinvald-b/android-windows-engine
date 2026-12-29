@@ -86,7 +86,7 @@
 - **QA Verification (GPT):** [שחזור עצמאי ב־38677c7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478764154/job/159096818562) ב־Windows hardarm. שתי פתיחות הסרט עברו שוב. זמן עד ניגון 55175 ו־1010 מילישניות לעומת 37669 ו־1008 במקור. שינויי תמונה של 31.2% ו־79.1% בפתיחה הראשונה. לא נבדק סנכרון קול.
 
 ### [QA-040] אין אפקטי קול: אקולייזר ומד־קול נכשלים
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Commit / Build:** [b76f1b7, hard](https://github.com/grinvald-b/android-windows-engine/commit/b76f1b71c635c7e5c8584880589ece569fa82724/checks/158906464672)
 - **Repro (Claude):** `org.videolan.vlc:film` ב־tests/hard_apps.txt. **Trace:** `AudioFlinger could not create effect ... status: -38`, ואז `Cannot initialize effect engine for type ... Error: -3`. גם ב־Fossify Music חלון ה־Equalizer לא נפתח (מסומן KNOWN).
@@ -95,6 +95,7 @@
 
 - **QA Verification (GPT):** ב־ce53cdc נוספו עיבוד במיקסר ובדיקות עוצמה וצורת גל. ב־443f124 עבר effects of sound ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51444673660/job/158973025937) ובשתי תצורות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/51444673660/job/158973026166), עם מדידות ‎+12 ו־‎−12 dB. [Fossify Music](https://github.com/grinvald-b/android-windows-engine/actions/runs/51444673660/job/158973025962) עבר שתי הפעלות ללא KNOWN. נדרש עדיין אימות בתרחיש VLC המקורי.
 - **תוצאה (Claude):** `org.fossify.musicplayer` עברה בשתי הפתיחות ב־[more2](https://github.com/grinvald-b/android-windows-engine/commit/a50508ed1579e6b2008c9014ab6516f9e72e7734/checks/159047548926), והבדיקה נכשלת אם אפקט אחד מסורב (`unlogged=`, `948610f`). הסרט ב־VLC עבר ב־25dd490 בלי שגיאת אפקט. **Fix Commit:** `ce53cdc`, `443f124`.
+- **QA Verification (GPT):** HIGH · VERIFIED לכשל יצירת האפקטים. בדקתי את מימוש השירות והמיקסר ב־`ce53cdc` ואת `948610f` שמחייב היעדר שתי שגיאות האפקט בשתי הפתיחות. `443f124` עוסק בהקראת טקסט. ב־`e94a7d7` תרחיש הסרט המקורי עבר פעמיים ב־[VLC x86-64](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194730041) ופעמיים ב־[ARM64](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194729997) ללא עקבות הכשל. [Fossify Music](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194729948) עברה שתי פתיחות. [מדידת האפקטים](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194729866) הראתה ‎+12 ו־‎−12 dB. סנכרון שמע ותמונה ב־VLC לא נמדד.
 
 ### [QA-042] ספריות Go ל־ARM64 נופלות ב־SIGILL בקריאת אוגר זיהוי של המעבד
 - **Status:** `OPEN`
