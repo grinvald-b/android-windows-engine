@@ -94,6 +94,7 @@ final class Shade extends FrameLayout {
         mIcons = Ui.row(a);
         mBar.addView(mIcons, Ui.margin(Ui.rest(), a, 8, 0, 8, 0));
         mQuiet = small(R.drawable.quiet);
+        mQuiet.setContentDescription(a.getText(R.string.quiet));
         mNet = small(R.drawable.wifi);
         mPower = Ui.text(a, "", 11, 0xFF1B1A23);
         mPower.setTypeface(Ui.MEDIUM);
@@ -277,6 +278,7 @@ final class Shade extends FrameLayout {
 
     private void show(List<StatusBarNotification> all) {
         mNotes.set(all);
+        mQuiet.setVisibility(quiet() ? VISIBLE : GONE);
         mNone.setVisibility(mNotes.count() == 0 ? VISIBLE : GONE);
         mHeading.setVisibility(mNotes.clears() ? VISIBLE : INVISIBLE);
         Set<String> apps = new LinkedHashSet<>();
