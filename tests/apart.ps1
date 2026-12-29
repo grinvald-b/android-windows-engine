@@ -18,6 +18,8 @@ New-Item -ItemType Directory -Force "$Root/data/system/accounts" | Out-Null
 [IO.File]::WriteAllText("$Root/data/system/accounts/accounts.json", '[]')  # (of an older engine)
 . "$PSScriptRoot/numbers.ps1"
 $before = Set-Numbers $Root
+# Somebody reads the table all the while, as another app that opens does: this one gets its number nevertheless.
+$held = [IO.File]::Open("$Root/data/system/users.txt", 'Open', 'Read', 'ReadWrite, Delete')
 $boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
 $image = if (Test-Path "$Root/data/boot/x86_64/boot.art") { '/data/boot/boot.art' } else { '/none' }
 $info = [Diagnostics.ProcessStartInfo]::new($Exe)
@@ -37,6 +39,9 @@ if (-not ($said -match '^APART [1-9]\d* passed, 0 failed$')) {
   $bad++; 'FAIL  the attempts'
   $b.Result -split "`n" | Where-Object { $_ -notmatch 'not done|Aconfig|^[VDI]/' } | Select-Object -Last 120
 }
+$held.Dispose()
+$given = @((Get-Content "$Root/data/system/users.txt") -cmatch '^org\.example\.apart ')
+if ($given.Count -ne 1) { $bad++ }; "$(if ($given.Count -eq 1) { 'PASS' } else { 'FAIL' })  the app gets a number while another one reads the table  $given"
 $numbers = Test-Numbers $Root $before 'org.example.apart'; $numbers; $bad += @($numbers -match '^FAIL').Count
 foreach ($place in $places) { foreach ($other in $others) {
   $folder = "$Root/$place/$other"; $all = @(Get-ChildItem $folder -Recurse -ErrorAction Ignore)
