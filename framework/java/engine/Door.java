@@ -304,10 +304,9 @@ final class Door extends Binder {
                 in.writeTypedObject(result, 0);
                 answer.transact(FIRST_CALL_TRANSACTION, in, out, 0);
                 out.readException();
-            } catch (RemoteException e) {
-                Main.step(app + " has ended and gets no result: " + e);
-            } catch (RuntimeException e) {
-                System.err.println("engine: " + app + " gets no result: " + e);
+            } catch (Exception e) {
+                if (e instanceof RemoteException) Main.step(app + " has ended and gets no result: " + e);
+                else System.err.println("engine: " + app + " gets no result: " + e);
             } finally {
                 in.recycle();
                 out.recycle();
