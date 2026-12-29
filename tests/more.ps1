@@ -155,7 +155,7 @@ $itself += ([Pictures]::Kept($some[0], $some[2], $some[1], $null) -lt 60), ([Pic
 $itself += (Test-Picture $some[0]), (-not (Test-Picture "$Out/itself-half.png")), (-not (Test-Picture "$Out/itself-none.png"))
 $half = Get-Verdict ([pscustomobject]@{ Code = 0; Said = ''; Log = '' }) @("$Out/itself-half.png") @() $false ''
 $itself += (-not $half.Ok), ($half.Missing -eq 1), ("$($half.Wrong)" -match '1 PICTURES ARE NOT WHOLE')
-Remove-Item $some, "$Out/itself-half.png"
+Remove-Item ($some + "$Out/itself-half.png")
 # One that hardly changes, whatever the number of touches; too short to tell; one that changes.
 $itself += ((Get-Doubt @() 'explored: 32 touches, 4 things, 2 screens in 20 seconds') -eq 'STILL'), (-not (Get-Doubt @() 'explored: 9 touches, 4 things, 1 screens in 5 seconds')),
   (-not (Get-Doubt @() 'explored: 50 touches, 40 things, 3 screens in 20 seconds'))
