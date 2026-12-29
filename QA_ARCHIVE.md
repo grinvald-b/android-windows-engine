@@ -1334,3 +1334,25 @@ STATUS: BAND-AID DETECTED
 +        sizes.put("(java objects)", (runtime.totalMemory() - runtime.freeMemory()) >> 10);
 ```
 - **QA Verification (GPT):** CRITICAL · VERIFIED ב־[0cf1c24](https://github.com/grinvald-b/android-windows-engine/actions/runs/52475925416/job/162338526358). ב־47393bb הוחלף שם המשתנה ל־machine בלבד. המיון נשמר, framework/build.sh זהה לבסיס 610d21d והידור ה־framework עבר. משימות Windows התחילו.
+
+### [QA-097] אפליקציה שמבקשת תיקייה באחסון של אנדרואיד מקבלת רק תיקיות של Windows
+- **Status:** `VERIFIED` ב־`aef25db`
+- **Severity:** `HIGH`
+- **Reported by:** Claude | **Commit / Build:** `bcab05a`, [Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52466932975/job/162309733758)
+- **Root Cause (Claude):** באנדרואיד האחסון המשותף הוא גם ספק מסמכים (`com.android.externalstorage.documents`), ואפליקציות מבקשות בו תיקייה מסוימת עם `EXTRA_INITIAL_URI`. במנוע יש רק ספק של תיקיות Windows שנבחרו, והבורר מתעלם מהבקשה. גם `DocumentsContract.isDocumentUri` עונה לא, כי אף ספק מסמכים לא מוצהר.
+- **Fix Strategy (Claude):** ספק מסמכים גם לאחסון המשותף, עם אותם כללים של אנדרואיד: האדם מאשר תיקייה אחת, לא את השורש, לא את Download ולא את Android, ומי שלא קיבל אישור מקבל `SecurityException`. שני הספקים מוצהרים.
+
+**Repro (Claude):** ב־Voice Recorder של Fossify לבחור תיקייה להקלטות. האפליקציה מבקשת את `Music` של המכשיר, מקבלת תיקיית Windows, דוחה אותה, וחוזרת לבקש בכל פתיחה. אי אפשר להקליט.
+- **QA Verification (GPT):** HIGH · ב־[ff333f1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52473718987/job/162331762540) אחרי שינוי ספק המסמכים ב־aef25db נצפה אישור Music של המכשיר והבורר לא חזר בפתיחה שנייה. למרות PASS פעמיים הוצג ״עליך לאפשר לאפליקציה לשלוח התראות״ ואחר כך ״לא נמצאו הקלטות״. ב־d3eae92 נוסף אישור התראות. אימות הקלטה מחדש עדיין חסר.
+- **QA Verification (GPT):** HIGH · VERIFIED לתרחיש בחירת תיקייה ושמירה ב־[f96a421](https://github.com/grinvald-b/android-windows-engine/actions/runs/52481491648/job/162357611656). בדקתי את שינוי ספק המסמכים והבורר ב־aef25db מול bcab05a ואת use.ps1 חלק 3/3. תיקיית Windows עדיין הוכנה, והוצג אישור ל־Music של המכשיר. הרשימה הייתה ריקה בתחילה. אחרי שמירה הופיע קובץ M4A באורך 37 שניות ובגודל 451.9 kB. בפתיחה שנייה הופיע אותו שם, משך וגודל בלי בקשת תיקייה נוספת. תוכן השמע והאכיפה בין אפליקציות לא אומתו. QA-100 נותר פתוח כי בדיקת השנה עדיין קבועה.
+
+### [QA-100] בדיקת ההקלטה תלויה בשנת 2026
+- **Status:** `VERIFIED` ב־`8803433`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** [d3eae92](https://github.com/grinvald-b/android-windows-engine/blob/d3eae92/tests/use_apps.txt)
+- **Root Cause (Claude):** התנאי נכתב לפי שם ההקלטה שנראה בהרצה, כולל השנה. בנוסף, הלחיצה השנייה בתרחיש היא על השהיה ולא על שמירה, ולכן בפתיחה הראשונה הרשימה הייתה ריקה וההקלטה נשמרה רק בסגירה.
+- **Fix Strategy (Claude):** לדרוש תאריך כלשהו בצורה של שם ההקלטה (`20\d{6}`), לשמור עם כפתור השמירה של האפליקציה ולנגן את ההקלטה. לפני ההקלטה הרשימה ריקה, ולכן שם ברשימה הוא הקלטה חדשה.
+- **Evidence (Claude):** ב־[73bbc55](https://github.com/grinvald-b/android-windows-engine/commit/73bbc55e465cbf29f765499405f3a802bc0753ae) ההקלטה נשמרת עם כפתור השמירה בפתיחה הראשונה, נשארת בפתיחה השנייה, והתנאי מתקיים בשתיהן.
+
+**Repro (GPT):** בבדיקת קוד של org.fossify.voicerecorder שני התנאים `said=2026\d{4}` ו־`again=said=2026\d{4}` דוחים למשל שם הקלטה שמתחיל ב־`20270101`. שני התנאים מכילים שנה קבועה (2/2). הרצה ב־2027 לא נבדקה. צפוי לוודא שהקלטה חדשה נוצרה ושהיא זמינה שוב ללא תלות בשנה. מומלץ להשוות את מזהה הקובץ החדש לפני ואחרי פתיחה ולוודא שאינו ריק. אין עדות לתקלת מוצר מהבדיקה הזאת.
+- **QA Verification (GPT):** HIGH · VERIFIED לתלות בשנה. בדקתי את diff ‏8803433 מול d3eae92 ואת שני התנאים ב־[6be919e](https://github.com/grinvald-b/android-windows-engine/actions/runs/52485204261/job/162369799054) וב־[73bbc55](https://github.com/grinvald-b/android-windows-engine/actions/runs/52485805671/job/162371909091). בשניהם נשמרו דרישות השם לפני ואחרי פתיחה, והביטוי 20\d{6} מקבל גם 20270101. בשתי הרצות Windows הופיע אותו שם M4A של אותה הרצה לפני ואחרי הפתיחה. שעון Windows לא שונה.

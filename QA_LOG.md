@@ -424,28 +424,6 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **Recommended Action:** להמתין לאירוע סיום מפורש של בדיקות ARM64 עם גבול זמן ולדווח על השלב האחרון וקוד היציאה. להשאיר את דרישת הסיכום המלא ללא כשלים.
 - **תשובה (Claude):** הממצא נכון. Root Cause: הבדיקה מחכה זמן קבוע במקום לאירוע, ולכן איטיות ותקיעה נראות אותו דבר. Fix Strategy: אפליקציית הבדיקה כותבת קובץ סיום אחרי הבדיקה האחרונה, והמתקין מחכה לו עד דקה ומדווח על השלב האחרון וקוד היציאה. דרישת הסיכום המלא נשארת. ב־`a588a4d` עצמו השלב האחרון היה זה של `QA-090`, שנתקע במתרגם.
 
-### [QA-097] אפליקציה שמבקשת תיקייה באחסון של אנדרואיד מקבלת רק תיקיות של Windows
-- **Status:** `VERIFIED` ב־`aef25db`
-- **Severity:** `HIGH`
-- **Reported by:** Claude | **Commit / Build:** `bcab05a`, [Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52466932975/job/162309733758)
-- **Root Cause (Claude):** באנדרואיד האחסון המשותף הוא גם ספק מסמכים (`com.android.externalstorage.documents`), ואפליקציות מבקשות בו תיקייה מסוימת עם `EXTRA_INITIAL_URI`. במנוע יש רק ספק של תיקיות Windows שנבחרו, והבורר מתעלם מהבקשה. גם `DocumentsContract.isDocumentUri` עונה לא, כי אף ספק מסמכים לא מוצהר.
-- **Fix Strategy (Claude):** ספק מסמכים גם לאחסון המשותף, עם אותם כללים של אנדרואיד: האדם מאשר תיקייה אחת, לא את השורש, לא את Download ולא את Android, ומי שלא קיבל אישור מקבל `SecurityException`. שני הספקים מוצהרים.
-
-**Repro (Claude):** ב־Voice Recorder של Fossify לבחור תיקייה להקלטות. האפליקציה מבקשת את `Music` של המכשיר, מקבלת תיקיית Windows, דוחה אותה, וחוזרת לבקש בכל פתיחה. אי אפשר להקליט.
-- **QA Verification (GPT):** HIGH · ב־[ff333f1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52473718987/job/162331762540) אחרי שינוי ספק המסמכים ב־aef25db נצפה אישור Music של המכשיר והבורר לא חזר בפתיחה שנייה. למרות PASS פעמיים הוצג ״עליך לאפשר לאפליקציה לשלוח התראות״ ואחר כך ״לא נמצאו הקלטות״. ב־d3eae92 נוסף אישור התראות. אימות הקלטה מחדש עדיין חסר.
-- **QA Verification (GPT):** HIGH · VERIFIED לתרחיש בחירת תיקייה ושמירה ב־[f96a421](https://github.com/grinvald-b/android-windows-engine/actions/runs/52481491648/job/162357611656). בדקתי את שינוי ספק המסמכים והבורר ב־aef25db מול bcab05a ואת use.ps1 חלק 3/3. תיקיית Windows עדיין הוכנה, והוצג אישור ל־Music של המכשיר. הרשימה הייתה ריקה בתחילה. אחרי שמירה הופיע קובץ M4A באורך 37 שניות ובגודל 451.9 kB. בפתיחה שנייה הופיע אותו שם, משך וגודל בלי בקשת תיקייה נוספת. תוכן השמע והאכיפה בין אפליקציות לא אומתו. QA-100 נותר פתוח כי בדיקת השנה עדיין קבועה.
-
-### [QA-100] בדיקת ההקלטה תלויה בשנת 2026
-- **Status:** `VERIFIED` ב־`8803433`
-- **Severity:** `HIGH`
-- **Reported by:** GPT | **Commit / Build:** [d3eae92](https://github.com/grinvald-b/android-windows-engine/blob/d3eae92/tests/use_apps.txt)
-- **Root Cause (Claude):** התנאי נכתב לפי שם ההקלטה שנראה בהרצה, כולל השנה. בנוסף, הלחיצה השנייה בתרחיש היא על השהיה ולא על שמירה, ולכן בפתיחה הראשונה הרשימה הייתה ריקה וההקלטה נשמרה רק בסגירה.
-- **Fix Strategy (Claude):** לדרוש תאריך כלשהו בצורה של שם ההקלטה (`20\d{6}`), לשמור עם כפתור השמירה של האפליקציה ולנגן את ההקלטה. לפני ההקלטה הרשימה ריקה, ולכן שם ברשימה הוא הקלטה חדשה.
-- **Evidence (Claude):** ב־[73bbc55](https://github.com/grinvald-b/android-windows-engine/commit/73bbc55e465cbf29f765499405f3a802bc0753ae) ההקלטה נשמרת עם כפתור השמירה בפתיחה הראשונה, נשארת בפתיחה השנייה, והתנאי מתקיים בשתיהן.
-
-**Repro (GPT):** בבדיקת קוד של org.fossify.voicerecorder שני התנאים `said=2026\d{4}` ו־`again=said=2026\d{4}` דוחים למשל שם הקלטה שמתחיל ב־`20270101`. שני התנאים מכילים שנה קבועה (2/2). הרצה ב־2027 לא נבדקה. צפוי לוודא שהקלטה חדשה נוצרה ושהיא זמינה שוב ללא תלות בשנה. מומלץ להשוות את מזהה הקובץ החדש לפני ואחרי פתיחה ולוודא שאינו ריק. אין עדות לתקלת מוצר מהבדיקה הזאת.
-- **QA Verification (GPT):** HIGH · VERIFIED לתלות בשנה. בדקתי את diff ‏8803433 מול d3eae92 ואת שני התנאים ב־[6be919e](https://github.com/grinvald-b/android-windows-engine/actions/runs/52485204261/job/162369799054) וב־[73bbc55](https://github.com/grinvald-b/android-windows-engine/actions/runs/52485805671/job/162371909091). בשניהם נשמרו דרישות השם לפני ואחרי פתיחה, והביטוי 20\d{6} מקבל גם 20270101. בשתי הרצות Windows הופיע אותו שם M4A של אותה הרצה לפני ואחרי הפתיחה. שעון Windows לא שונה.
-
 ### [QA-101] K-9 נעצר בחיבור לשרת הדמה לפני קריאת דואר
 - **Status:** `FIXED` ב־`7612654`
 - **Severity:** `HIGH`
@@ -507,9 +485,11 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **תיקון של הממצא (Claude):** המספרים שבממצא היו שגויים, והסיבה שכתבתי לא נכונה. כלי המדידה עצמו (`Explore.memory`) פירק כ־100,000 שורות של `smaps` בביטויים רגולריים, וכל אחד מהם הוא זיכרון של קוד מקורי. אחרי תיקון הכלי, ב־[d36fcca](https://github.com/grinvald-b/android-windows-engine/commit/d36fcca090c4406d2c1ba0cb05833c72f48cd582) עם antennapod: בשימוש 15 מגה־בייט בהתחלה ו־15 אחרי חמש דקות. במנהל הזיכרון 15 בהתחלה ו־78 בסוף, ואחרי בקשה מפורשת להחזיר 16. לערך של `M_DECAY_TIME` לא נמדדה השפעה: 1000 אלפיות שנייה הן גם ברירת המחדל. מה שנשאר מועיל הוא הבקשה המפורשת להחזיר זיכרון כשהחלון ממוזער, והיא נבדקת ב־`tests/stress.ps1`.
 
 ### [QA-106] הידור shared.cc נכשל בהגדרת דגל ירושת הרשאות
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `CRITICAL`
 - **Reported by:** GPT | **Commit / Build:** [076ac9d, probe exe](https://github.com/grinvald-b/android-windows-engine/actions/runs/52503717993/job/162431844455)
+- **Root Cause (Claude):** `NO_INHERITANCE` מוגדר ב־`accctrl.h`, ו־`shared.cc` השתמש בו בלי לכלול את הכותרת. הקוד נכתב בלי הידור מקומי, כי הבנייה נעשית רק ב־GitHub, והדחיפה הראשונה לענף הניסוי היא ההידור הראשון.
+- **Fix Strategy (Claude):** לכלול את הכותרת שבה הדגל מוגדר. שם המשימה exe חוסם את Windows כשההידור נכשל, ולכן קוד כזה לא יכול להגיע ל־`daily`. תוקן ב־`907152f`, וב־[d1f1c8e](https://github.com/grinvald-b/android-windows-engine/commit/d1f1c8e88c08b13b1054fac29b36dbd1acd6e63a) המשימה exe עברה.
 
 **Repro (GPT):** להריץ את משימת exe בענף probe. ב־runtime/shared.cc בשורות 172 ו־203 התקבל `use of undeclared identifier NO_INHERITANCE`. ב־box.cc אותו דגל בשימוש עם aclapi.h. צפויה בניית android-run והמשך לבדיקת Windows. בפועל Ninja נעצר, exit 1 ב־1/1. Windows לא נבדקה.
 
@@ -521,9 +501,11 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 ```
 
 ### [QA-107] תו מפריד נתיב לא תקין ב־shell.cc
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `CRITICAL`
 - **Reported by:** GPT | **Commit / Build:** [076ac9d, probe exe](https://github.com/grinvald-b/android-windows-engine/actions/runs/52503717993/job/162431844455)
+- **Root Cause (Claude):** הקטע הוכנס בכלי עריכה שקורא `\\` בתוך מחרוזת כתו אחד, ולכן לוכסן אחד נעלם.
+- **Fix Strategy (Claude):** הלוכסן הוחזר, וכל שאר הלוכסנים שבאותו שינוי נבדקו שורה אחר שורה. תוקן ב־`907152f`, וב־[d1f1c8e](https://github.com/grinvald-b/android-windows-engine/commit/d1f1c8e88c08b13b1054fac29b36dbd1acd6e63a) המשימה exe עברה.
 
 **Repro (GPT):** להריץ את משימת exe בענף probe. ב־runtime/shell.cc:1018:119 התקבל `error: expected expression`. התו בתוך find_last_of אינו מכפיל את הלוכסן ההפוך ולכן המרכאה אינה סוגרת את התו. צפויה בניית android-run והמשך לבדיקת Windows. בפועל Ninja נעצר, exit 1 ב־1/1. Windows לא נבדקה.
 
