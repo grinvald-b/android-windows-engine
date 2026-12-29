@@ -88,7 +88,8 @@ final class Limits {
         try {
             all();
         } catch (Exception | AssertionError e) {
-            throw sWrong.isEmpty() ? e : new AssertionError(sWrong + ", and then " + e, e);
+            if (sWrong.isEmpty()) throw e;
+            throw new AssertionError(sWrong + ", and then " + e, e);
         }
         must(sWrong.isEmpty(), String.valueOf(sWrong));
         return sRefused + " uses refused";

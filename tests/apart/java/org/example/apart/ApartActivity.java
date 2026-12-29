@@ -169,6 +169,25 @@ public final class ApartActivity extends Activity {
             getSystemService(android.os.PowerManager.class).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "apart:awake").acquire(10);
             return "it is awake";
         });
+        // Each app is a user of its own, and all know it by the same number.
+        try {
+            int self = android.os.Process.myUid();
+            android.content.pm.PackageManager all = getPackageManager();
+            say(all.getPackageUid(own, 0) == self && getApplicationInfo().uid == self, "its number is " + self + " for others too");
+            java.util.Set<Integer> numbers = new java.util.HashSet<>(List.of(self));
+            for (String other : new String[] {"engine.home", "engine.browser"}) {
+                int number = all.getPackageUid(other, 0);
+                say(number >= 10100 && number < 20000 && numbers.add(number), other + " has another one, " + number);
+                say(Arrays.equals(all.getPackagesForUid(number), new String[] {other}), "and that is no other app");
+            }
+        } catch (Exception e) {
+            say(false, "the numbers of apps: " + e);
+        }
+        refused("to change the numbers of apps", () -> {
+            Files.write(new File("/data/system/users.txt").toPath(), new byte[1], java.nio.file.StandardOpenOption.APPEND);
+            return "written";
+        });
+        refused("the number of an app that is not here", () -> shell("user", "org.example.nobody"));
         // Windows closes and opens secrets for this app only, whatever name it says.
         try {
             String closed = shell("seal", own, "00112233");
