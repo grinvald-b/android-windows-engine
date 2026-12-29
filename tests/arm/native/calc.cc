@@ -237,6 +237,10 @@ static void* Write(void* which) {
   return nullptr;
 }
 
+static std::atomic<int64_t> g_written;  // how many numbers the last call did
+
+JNI(jlong, written)(JNIEnv*, jclass) { return g_written; }
+
 JNI(jstring, words)(JNIEnv* env, jclass, jint milliseconds, jint threads) {
   static Writer all[4];
   g_stop = false, g_wrong.clear();
@@ -250,6 +254,7 @@ JNI(jstring, words)(JNIEnv* env, jclass, jint milliseconds, jint threads) {
   g_stop = true;
   std::string said;
   int64_t count = 0;
+  g_written = 0;
   for (int n = 0; n < threads; n++) {
     for (int i = 0; i < 300 && !all[n].ended; i++) usleep(10000);
     count += all[n].count;
@@ -258,6 +263,7 @@ JNI(jstring, words)(JNIEnv* env, jclass, jint milliseconds, jint threads) {
     snprintf(line, sizeof line, ", thread %d stands still after %lld at %s of %a", n, static_cast<long long>(all[n].count), all[n].does.load(), all[n].value.load());
     said += line;
   }
+  g_written = count;
   std::lock_guard<std::mutex> hold(g_wrong_lock);
   return env->NewStringUTF(((count > 1000 ? "right" : "too few: " + std::to_string(count)) + said + g_wrong).c_str());
 }
