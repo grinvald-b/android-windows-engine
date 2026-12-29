@@ -283,7 +283,7 @@ final class Ui {
         ImageView back = new ImageView(a);
         back.setImageResource(R.drawable.back);
         back.setImageTintList(ColorStateList.valueOf(Tones.of(a, R.color.text)));
-        back.setContentDescription(a.getText(android.R.string.cancel));
+        back.setContentDescription(a.getText(R.string.back));
         back.setBackground(touch(a, Color.TRANSPARENT, 22));
         int inside = dp(a, 10);
         back.setPadding(inside, inside, inside, inside);
