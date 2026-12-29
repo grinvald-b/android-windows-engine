@@ -177,6 +177,18 @@ final class Permissions {
         return own;
     }
 
+    /** Whether another app may do what a part of this one asks for. */
+    static int check(String app, String permission) {
+        Installed other = Installed.get(app);
+        if (other == null) return PackageManager.PERMISSION_DENIED;
+        if (Guests.trusted(other) && Guests.trusted(Installed.get(Packages.sThis.mPackage.packageName))) return PackageManager.PERMISSION_GRANTED;  // (of one author)
+        for (PackageParser.Permission one : (List<PackageParser.Permission>) Packages.sThis.mPackage.permissions) {
+            if (one.info.name.equals(permission) && (one.info.getProtection() & PermissionInfo.PROTECTION_MASK_BASE)
+                    == PermissionInfo.PROTECTION_SIGNATURE) return PackageManager.PERMISSION_DENIED;
+        }
+        return check(of(app), permission);
+    }
+
     private static boolean defines(Installed app, String permission) {
         for (PackageParser.Permission one : (List<PackageParser.Permission>) app.pkg.permissions) {
             if (one.info.name.equals(permission)) return true;

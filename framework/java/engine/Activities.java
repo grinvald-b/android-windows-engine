@@ -89,6 +89,13 @@ final class Activities {
             Kin.arrived(app);
             return;
         }
+        if (opens()) new Thread(() -> {
+            try {
+                Door.open();
+            } catch (Exception e) {
+                System.err.println("engine: other apps cannot ask this one: " + e);
+            }
+        }, "engine door").start();
         if (!Main.sWoken) Alarms.used();
         if (Main.sIntent != null) {
             if (start(null, Main.sIntent, null, null, null, -1) >= 0) return;
@@ -668,8 +675,9 @@ final class Activities {
                     mRest = null;
                     return;
                 }
+                if (!mHurry && Workers.sThis.serves()) continue;  // (another app needs it)
                 if (!mHurry && Alarms.soon()) continue;  // (it would be opened again at once)
-                if (quiet >= 2 && after >= (mHurry ? 2 * LOOK : Web.used() ? PAGES : mWoken ? 4000 : 2000) || (mHurry ? gone > 4000 : after > (serves ? mWoken ? 600_000 : 60_000 : mWoken ? 30_000 : 10_000))) break;
+                if (quiet >= 2 && after >= (mHurry ? 2 * LOOK : Web.used() ? PAGES : mWoken ? opens() ? 30_000 : 4000 : 2000) || (mHurry ? gone > 4000 : after > (serves ? mWoken ? 600_000 : 60_000 : mWoken ? 30_000 : 10_000))) break;
             }
             Main.step("rested for " + (SystemClock.uptimeMillis() - since) + " ms");
             final long last = seen;
@@ -691,6 +699,11 @@ final class Activities {
             System.err.println("engine: " + why + "; it is ended");
             Runtime.getRuntime().halt(1);
         }
+    }
+
+    /** Whether it is there for other apps, which come and go. */
+    private static boolean opens() {
+        return Guests.apart() && Guests.trusted(Installed.get(sThis.mPackages.mPackage.packageName));
     }
 
     private static volatile long sGiven;

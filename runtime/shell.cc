@@ -185,10 +185,24 @@ int64_t StartEngine(const std::vector<std::string>& more) {
   STARTUPINFOW start = {};
   start.cb = sizeof start;
   PROCESS_INFORMATION process;
-  if (!CreateProcessW(program, line.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &start,
-                      &process)) {
-    return -kEINVAL;
+  // For tests: nobody sees what such a process says, so it goes to a file of its own.
+  HANDLE notes = INVALID_HANDLE_VALUE;
+  wchar_t folder[MAX_PATH];
+  const DWORD length = GetEnvironmentVariableW(L"ANDROID_RUN_NOTES", folder, MAX_PATH);
+  if (length != 0 && length < MAX_PATH) {
+    static std::atomic<int> number = 0;
+    SECURITY_ATTRIBUTES passed = {sizeof passed, nullptr, TRUE};
+    notes = CreateFileW((std::wstring(folder) + L"\\" + std::to_wstring(GetTickCount64()) + L"-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
+                         std::to_wstring(number++) + L".txt").c_str(),
+                        FILE_APPEND_DATA | SYNCHRONIZE, FILE_SHARE_READ | FILE_SHARE_WRITE, &passed, CREATE_ALWAYS, 0, nullptr);
+    if (notes != INVALID_HANDLE_VALUE) {
+      start.dwFlags = STARTF_USESTDHANDLES;
+      start.hStdOutput = start.hStdError = notes;
+    }
   }
+  const bool started = CreateProcessW(program, line.data(), nullptr, nullptr, notes != INVALID_HANDLE_VALUE, CREATE_NO_WINDOW, nullptr, nullptr, &start, &process);
+  if (notes != INVALID_HANDLE_VALUE) CloseHandle(notes);
+  if (!started) return -kEINVAL;
   // It was opened by the person, so its window may come to the front.
   AllowSetForegroundWindow(process.dwProcessId);
   CloseHandle(process.hThread);
@@ -198,6 +212,7 @@ int64_t StartEngine(const std::vector<std::string>& more) {
 
 int64_t StartApp(const std::vector<std::string>& request) {
   std::vector<std::string> words = {"--window"};
+  if (GetEnvironmentVariableW(L"ANDROID_RUN_NOTES", nullptr, 0) != 0) words.push_back("--verbose");
   words.insert(words.end(), request.begin() + 2, request.end());
   words.push_back(request[1]);
   return StartEngine(words);
@@ -1182,6 +1197,10 @@ int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer)
     open = true;
     *answer = PickedLines(nullptr);
     return 0;
+  }
+  if (what == "phone" && words.size() == 1) {
+    *answer = OpenPhone(g_app);
+    return answer->empty() ? -kECONNREFUSED : 0;
   }
   if (what == "window" && words.size() == 2) {
     const HWND window = reinterpret_cast<HWND>(strtoull(words[1].c_str(), nullptr, 10));

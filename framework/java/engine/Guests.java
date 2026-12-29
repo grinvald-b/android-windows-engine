@@ -73,6 +73,11 @@ final class Guests {
         return null;
     }
 
+    /** Whether they run in processes of their own (Door.java).  Until all of their parts can, a setting for tests. */
+    static boolean apart() {
+        return "1".equals(Store.get("global", "engine_apart"));
+    }
+
     static boolean has(String name) {
         return get(name) != null;
     }

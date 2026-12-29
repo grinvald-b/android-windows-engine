@@ -31,7 +31,7 @@
 namespace {
 
 constexpr uint32_t kQuestions = 1, kNews = 2, kBoxOf = 3;  // what a connection is for
-constexpr uint32_t kPut = 1, kFind = 2;                    // what the list of apps is asked
+constexpr uint32_t kPut = 0x01000001, kFind = 0x01000002;  // what the list of apps is asked (Door.java)
 constexpr uint32_t kMostBytes = 4 << 20, kMostFiles = 256;
 constexpr uint32_t kStatusOnly = 8, kSystem = 1000;        // TF_STATUS_CODE; the user of Android's own system
 constexpr int32_t kDeadObject = -32, kFailedTransaction = INT32_MIN + 2;

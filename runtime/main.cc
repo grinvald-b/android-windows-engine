@@ -7,6 +7,7 @@
 // links.txt in the folder.  Variables of our own:
 //   ANDROID_RUN_LOG=1       show the Android log (logcat)
 //   ANDROID_RUN_VERBOSE=1   report what is missing; 2: every system call
+//   ANDROID_RUN_NOTES=C:\x  a folder for what processes say that this one opens (other apps)
 //   ANDROID_RUN_STUCK=60    report every 60 s where each thread is
 
 #include "engine.h"

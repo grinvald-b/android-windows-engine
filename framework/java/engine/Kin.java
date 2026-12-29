@@ -129,6 +129,15 @@ final class Kin extends Binder {
         return true;
     }
 
+    private static boolean sListens;
+
+    /** From now on others may call this one, which is the first process. */
+    static synchronized void listen() {
+        if (sListens) return;
+        sListens = true;
+        serve();
+    }
+
     /** From now on others may call this process. */
     private static void serve() {
         for (int i = 1; i <= THREADS; i++) {
@@ -284,6 +293,15 @@ final class Kin extends Binder {
         @Override void rest() {}
     };
 
+    /** Another app (Door.java). */
+    static final House ELSEWHERE = new House(null, -1) {
+        @Override void tell(Order order) {
+            throw new IllegalStateException("another app takes no orders");
+        }
+
+        @Override void rest() {}
+    };
+
     /** The process that a call comes from. */
     static House of(IApplicationThread caller) {
         if (caller == null) return FIRST;
@@ -326,7 +344,7 @@ final class Kin extends Binder {
     private static House open(String name, int user) {
         if (!sOpen) {
             if (!Native.first(new Kin())) throw new IllegalStateException("no binder for other processes");
-            serve();
+            listen();
             sOpen = true;
         }
         House house = new House(name, user);

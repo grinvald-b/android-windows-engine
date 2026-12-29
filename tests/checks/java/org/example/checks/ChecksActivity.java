@@ -1186,6 +1186,7 @@ public final class ChecksActivity extends Activity {
         String broker = found[0].getInterfaceDescriptor();
         unbindService(link);
         must("com.google.android.gms.common.internal.IGmsServiceBroker".equals(broker), "it is " + broker);
+        must(!(service[0] instanceof android.os.Binder), "Google's services run inside of this app");
         return services.versionName;
     }
 

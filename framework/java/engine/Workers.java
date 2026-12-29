@@ -193,6 +193,11 @@ final class Workers {
     synchronized ComponentName startService(IApplicationThread caller, Intent intent, String type, boolean foreground,
             String name, String feature, int user) throws RemoteException {
         Kin.notIsolated("startService");
+        String other = elsewhere(intent, type);
+        if (other != null) {
+            Door.start(other, intent, type, false);
+            return name(intent, type);
+        }
         Worker worker = get(intent, type, null, true);
         if (worker == null) return null;
         worker.started = true;
@@ -203,6 +208,11 @@ final class Workers {
     synchronized int stopService(IApplicationThread caller, Intent intent, String type, int user)
             throws RemoteException {
         Kin.notIsolated("stopService");
+        String other = elsewhere(intent, type);
+        if (other != null) {
+            Door.start(other, intent, type, true);
+            return 1;
+        }
         Worker worker = get(intent, type, null, false);
         if (worker == null) return 0;
         worker.started = false;
@@ -223,17 +233,50 @@ final class Workers {
         return bindServiceInstance(caller, token, intent, type, connection, flags, null, name, user);
     }
 
-    synchronized int bindServiceInstance(IApplicationThread caller, IBinder token, Intent intent, String type,
+    int bindServiceInstance(IApplicationThread caller, IBinder token, Intent intent, String type,
             IServiceConnection connection, long flags, String instance, String name, int user)
             throws RemoteException {
         Kin.notIsolated("bindService");
+        String other = elsewhere(intent, type);
+        if (other != null) {
+            Door.bind(other, intent, type, connection, flags);
+            return 1;
+        }
+        return bind(intent, type, connection, flags, instance, Kin.of(caller));
+    }
+
+    /** The app that the service is of, if that one runs in a process of its own. */
+    private String elsewhere(Intent intent, String type) {
+        ComponentName name = name(intent, type);
+        return name != null && Door.leadsTo(name.getPackageName()) ? name.getPackageName() : null;
+    }
+
+    private ComponentName name(Intent intent, String type) {
+        ResolveInfo found = mPackages.first(Packages.SERVICE, intent, type, 0);
+        return found == null ? null : new ComponentName(found.serviceInfo.packageName, found.serviceInfo.name);
+    }
+
+    /** Another app binds (Door.java, which looked whether it may).  When it ends, it lets go. */
+    int bindFrom(Intent intent, String type, IServiceConnection connection, long flags) throws RemoteException {
+        connection.asBinder().linkToDeath(() -> {
+            try {
+                unbindService(connection);
+            } catch (RemoteException e) {
+                throw new IllegalStateException(e);
+            }
+        }, 0);
+        return bind(intent, type, connection, flags, null, Kin.ELSEWHERE);
+    }
+
+    private synchronized int bind(Intent intent, String type, IServiceConnection connection, long flags, String instance,
+            Kin.House from) throws RemoteException {
         boolean create = (flags & Context.BIND_AUTO_CREATE) != 0;
         Worker worker = get(intent, type, instance, create);
         if (worker == null) return create || mPackages.first(Packages.SERVICE, intent, type, 0) == null ? 0 : 1;
         Bond bond = worker.bonds.computeIfAbsent(new Intent.FilterComparison(intent), i -> new Bond());
         boolean first = bond.intent == null;
         if (first) bond.intent = new Intent(intent);
-        bond.connections.add(new Link(connection, Kin.of(caller)));
+        bond.connections.add(new Link(connection, from));
         if (first || bond.wantsAgain) bind(worker, bond, !first);
         bond.wantsAgain = false;
         if (bond.published && bond.service != null) connection.connected(worker.told(), bond.service, null, false);
@@ -282,6 +325,8 @@ final class Workers {
             if (here) stopIfIdle(worker);
             found |= here;
         }
+        if (found) Activities.given();  // (the next app may ask soon, and then this one is ready)
+        if (Guests.apart()) Door.unbind(connection);
         return found;
     }
 
@@ -334,6 +379,14 @@ final class Workers {
     /** Does a service work that the person can see among the notifications? */
     synchronized boolean known() {
         for (Worker w : mWorkers.values()) if (w.known && Notices.seen(null, w.notice)) return true;
+        return false;
+    }
+
+    /** Is another app bound to a service of this one? */
+    synchronized boolean serves() {
+        for (Worker w : mWorkers.values()) {
+            for (Bond bond : w.bonds.values()) for (Link link : bond.connections) if (link.from == Kin.ELSEWHERE) return true;
+        }
         return false;
     }
 
