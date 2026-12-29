@@ -2,14 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 package engine;
 
-import android.app.ActivityThread;
 import android.content.Intent;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.os.Bundle;
 import android.os.Parcel;
 import android.os.SystemClock;
-import android.provider.Settings;
 
 import java.io.File;
 import java.io.IOException;
@@ -218,9 +216,9 @@ final class Messages {
         }
     }
 
-    /** The person said that it does nothing while it is closed. */
+    /** The person said that it does nothing while it is closed.  (Asked also before the app of this process is there.) */
     private static boolean asleep(String app) {
-        String all = Settings.Global.getString(ActivityThread.currentApplication().getContentResolver(), "engine_asleep_apps");
+        String all = Store.get("global", "engine_asleep_apps");
         return all != null && List.of(all.split(" ")).contains(app);
     }
 
@@ -241,7 +239,7 @@ final class Messages {
 
     /** Those that asked for messages are in a list of microG.  Of what use is a connection for those that are gone or asleep? */
     private static boolean wanted() {
-        File file = ActivityThread.currentApplication().getDatabasePath("gcmstatus");
+        File file = new File(Packages.sThis.mPackage.applicationInfo.dataDir, "databases/gcmstatus");
         if (asleep(Guests.SERVICES) || !file.exists()) return false;
         try (SQLiteDatabase list = SQLiteDatabase.openDatabase(file.getPath(), null, SQLiteDatabase.OPEN_READWRITE | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING);
                 Cursor all = list.rawQuery("SELECT DISTINCT package_name FROM registrations", null)) {
