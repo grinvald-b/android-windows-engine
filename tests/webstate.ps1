@@ -63,6 +63,16 @@ function Close-All {
 function Set-Free {
   foreach ($one in Get-ChildItem "$env:LOCALAPPDATA\Packages\androidEngine.*") { CheckNetIsolation.exe LoopbackExempt -a "-n=$($one.Name)" | Out-Null }
 }
+# The home screen asks the sites again once a week: here the last time was eight days ago.  Whether it asked, and wrote what they said.
+function Ask-Again {
+  $file = "$Root/data/system/links/$app"; $at = Get-Told; $old = (Get-Date).AddDays(-8); (Get-Item $file).LastWriteTime = $old
+  $p = Start-App '--window', 'engine.home'
+  $asked = (Wait-Told '^asked bank\.test' $at 60) -ne ''; $timer = [Diagnostics.Stopwatch]::StartNew()
+  while ((Get-Item $file).LastWriteTime -lt $old.AddDays(1) -and $timer.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 100 }
+  Close-All
+  if (-not $asked) { $log.Result -split "`n" | Select-Object -Last 40 | Write-Host }
+  $asked -and (Get-Item $file).LastWriteTime -gt $old.AddDays(1)
+}
 function Install { $p = Start-App '--install', '/data/checks.apk'; [void]$p.WaitForExit(120000); $p.ExitCode }
 
 try {
@@ -126,9 +136,11 @@ try {
   $colons = ($signer.ToUpper() -replace '..(?!$)', '$&:')
   $list = { param($name, $by) ConvertTo-Json -Depth 5 @(@{ relation = @('delegate_permission/common.handle_all_urls'); target = @{ namespace = 'android_app'; package_name = $name; sha256_cert_fingerprints = @($by) } }) }
   [IO.File]::WriteAllText($links, (& $list $app ('00:' * 31 + '00')))
-  [void](Install); Check 'an app of another author is not the one of the site' ("$(Get-Content "$Root/data/system/links/$app")" -match 'no bank\.test')
+  Check 'the sites are asked again after a week' (Ask-Again)
+  Check 'an app of another author is not the one of the site' ("$(Get-Content "$Root/data/system/links/$app")" -match 'no bank\.test')
   [IO.File]::WriteAllText($links, (& $list $app $colons))
-  [void](Install); Check 'the site says that the app is its own' ("$(Get-Content "$Root/data/system/links/$app")" -match 'yes bank\.test no shady\.test') "$(Get-Content "$Root/data/system/links/$app")"
+  Check 'and once more' (Ask-Again)
+  Check 'the site says that the app is its own' ("$(Get-Content "$Root/data/system/links/$app")" -match 'yes bank\.test no shady\.test') "$(Get-Content "$Root/data/system/links/$app")"
   Test-Way 'the way back opens the app' 'bank.test' 'start' 'app'
   Test-Way 'also when the site sends on at once' 'bank.test' 'login' 'app'
   Test-Way 'an app that only says so itself does not get the address' 'shady.test' 'start' 'page'
@@ -137,7 +149,7 @@ try {
   Test-Way 'nor one that the person switched off' 'bank.test' 'start' 'page'
   [IO.File]::WriteAllText($settings, $kept)
 } finally {
-  Close-All; Stop-Process -Id $server.Id -ErrorAction Ignore
+  Close-All; Stop-Process -Id $server.Id -ErrorAction Ignore; [void]$server.WaitForExit(5000)
   if ($failed) { '==== what the pages said'; Get-Content $told -Tail 60 -ErrorAction Ignore; '==== the server'; Get-Content "$work/server.txt" -Tail 20 -ErrorAction Ignore }
 }
 if ($failed) { "$failed failed"; exit 1 }
