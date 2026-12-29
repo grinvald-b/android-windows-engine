@@ -559,6 +559,7 @@ final class Shade extends FrameLayout {
         }
         if (mPanel.getVisibility() != VISIBLE) return;
         mPanel.setVisibility(INVISIBLE);
+        mNotes.closed();
         page("");
         mScroll.setScrollY(0);
         removeCallbacks(mLook);

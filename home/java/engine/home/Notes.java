@@ -89,6 +89,13 @@ final class Notes extends LinearLayout {
         return text == null ? "" : text.toString().trim();
     }
 
+    /** The panel closed.  Words that were written stay for the next time; an empty field does not. */
+    void closed() {
+        if (mAnswers == null || !mWords.isBlank()) return;
+        mAnswers = null;
+        fill();
+    }
+
     boolean clears() {
         for (StatusBarNotification one : mAll) if ((one.getNotification().flags & STAYS) == 0) return true;
         return false;
@@ -100,9 +107,13 @@ final class Notes extends LinearLayout {
 
     void set(List<StatusBarNotification> all) {
         if (mAnswers != null) {
-            for (StatusBarNotification one : all) if (mAnswers.equals(one.getPackageName() + one.getId())) return;  // (nothing moves while a person writes)
-            mAnswers = null;
-            mWords = "";
+            boolean there = false;
+            for (StatusBarNotification one : all) there |= mAnswers.equals(one.getPackageName() + one.getId());
+            if (there && findFocus() instanceof android.widget.EditText) return;  // (nothing moves while a person writes)
+            if (!there) {
+                mAnswers = null;
+                mWords = "";
+            }
         }
         StringBuilder seen = new StringBuilder().append(System.currentTimeMillis() / 60000);  // (they say how old they are)
         for (StatusBarNotification one : all) {
