@@ -46,7 +46,12 @@ Check 'after all that the app opens by its name' ($code -eq 0) "exit $code"
 $page = '--locale=en', "--intent=intent:$name#Intent;scheme=package;component=engine.home/.SettingsActivity;end", 'engine.home', 'until=Remove', 'press=Remove', 'until=Cancel'
 $code = Wait-App (Start-App ($page + 'press=Cancel', 'wait=1500', 'quit'))
 Check 'who presses "Cancel" keeps the app' ($code -eq 0 -and (Get-Current) -eq $two -and (Test-Path "$kept/note.txt")) "exit $code"
-$code = Wait-App (Start-App ($page + 'press=Remove', 'wait=4000', 'quit'))
+# (It is open meanwhile, and ends then, as on a phone.)
+$open = Start-App '--window', $name
+for ($i = 0; $i -lt 60 -and -not (Get-Process android-run -ErrorAction Ignore | Where-Object { [W]::Own('AndroidEngineWindow', $_.Id) -ne [IntPtr]::Zero }); $i++) { Start-Sleep -Milliseconds 500 }
+Check 'it is open while it is removed' ($i -lt 60 -and -not $open.Process.HasExited)
+$code = Wait-App (Start-App ($page + 'press=Remove', 'wait=6000', 'quit'))
+Check 'and ends by that' ($open.Process.WaitForExit(5000) -and $open.Process.ExitCode -eq 0) "$(if ($open.Process.HasExited) { "exit $($open.Process.ExitCode)" } else { $open.Process.Kill($true); 'it went on' })"
 $left = @("$home1", "$Root/data/user/0/$name", "$Root/data/user_de/0/$name", "$Root/data/app-lib/$name" | Where-Object { Test-Path $_ })
 Check 'who presses "Remove" removes it and what it kept' ($code -eq 0 -and -not $left) "exit $code $left"
 if (-not (Test-Path $home1)) { New-Item -ItemType Directory $home1 | Out-Null }  # (the next ones begin by removing it)
