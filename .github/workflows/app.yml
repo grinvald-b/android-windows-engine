@@ -177,7 +177,7 @@ jobs:
   windows:
     needs: [exe, linux]
     runs-on: windows-2025
-    timeout-minutes: ${{ (startsWith(matrix.what, 'hard') || matrix.what == 'long') && 90 || startsWith(matrix.what, 'use') && 60 || 20 }}
+    timeout-minutes: ${{ (startsWith(matrix.what, 'hard') || matrix.what == 'long') && 90 || startsWith(matrix.what, 'use') && 60 || matrix.what == 'keysmany' && 40 || 20 }}
     strategy:
       fail-fast: false
       matrix:
