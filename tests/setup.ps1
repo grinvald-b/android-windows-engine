@@ -122,6 +122,7 @@ $code = Run-Setup '/quiet', "/folder:$folder"; $said
 Check 'an update keeps the apps' ($code -eq 0 -and (Test-Path "$folder/root/data/app/$($apps[0])")) "exit $code"
 $code = Run-Setup '/quiet', '/uninstall', "/folder:$folder"; $said
 Check 'removing keeps the data' ($code -eq 0 -and (Test-Path "$folder/root/data/app/$($apps[0])") -and -not (Test-Path "$folder/root/system")) "exit $code"
+Check 'nor among the tasks of Windows' (-not (Get-ScheduledTask 'Android Engine *' -ErrorAction Ignore))
 Check 'nothing of it is in the registry' (-not (Test-Path 'HKCU:\Software\Classes\AndroidEngine.App') -and -not (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\AndroidEngine'))
 "$failed failed"
 if ($failed) { exit 1 }

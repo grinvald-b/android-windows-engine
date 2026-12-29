@@ -100,6 +100,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
   const std::wstring word = count > 1 ? words[1] : L"";
   HANDLE list = CreateFileW((root + L"\\system\\etc\\boot_class_path.txt").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
   if (list == INVALID_HANDLE_VALUE) {
+    if (word == L"--wake") return 0;  // (nobody asked for it: Setup may be at work right now)
     if (GetFileAttributesW((folder + L"\\Setup.exe").c_str()) != INVALID_FILE_ATTRIBUTES) {
       ShellExecuteW(nullptr, nullptr, (folder + L"\\Setup.exe").c_str(), nullptr, nullptr, SW_SHOWNORMAL);
       return 0;
