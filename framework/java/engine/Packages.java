@@ -239,6 +239,8 @@ final class Packages {
         others.sort((a, b) -> a.match != b.match ? b.match - a.match
                 : Boolean.compare(browser.equals(b.activityInfo.packageName), browser.equals(a.activityInfo.packageName)));
         result.addAll(others);
+        // (An app is asked first about what it can do itself.  But the app of a site is before a browser also when the browser asks.)
+        if (Links.means(wanted)) result.sort((a, b) -> b.match - a.match);
         if (result.isEmpty() && only == null && Pick.chooses(wanted.getAction())) result.add(windows());
         return result;
     }
