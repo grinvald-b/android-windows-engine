@@ -118,7 +118,7 @@ foreach ($time in 1..$Times) {
   $line = Run-Check 'many keys' '^(FAIL |MANY begins)' $random.Next(0, 400)
   $there = "$($said -match '^MANY \d+ are there')"
   if ($line -notmatch '^MANY begins') { $lost++; "FAIL  time ${time}: $line" }
-  elseif ($there -match '(\d+) are there, (\d+)') { $most = [int]$Matches[1]; if ($most -ge 100) { $slowest = [Math]::Max($slowest, $Matches[2] / $most) } }
+  elseif ($there -match '(\d+) are there, (\d+)') { $most = [int]$Matches[1]; if ($most -ge 100) { $slowest = [Math]::Max($slowest, $Matches[2] / $most) }; if ($time % 10 -eq 0) { "      time ${time}: $there" } }
 }
 Check "ended $Times times, and every key that was ready is there" ($lost -eq 0 -and $most -ge $Times) "$most keys at the end, to find one and use it twice took up to $('{0:n1}' -f $slowest) ms"
 $line = Run-Check 'keys there'; Check 'the first ones work still' ($line -match '^PASS') $line
