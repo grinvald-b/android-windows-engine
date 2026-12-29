@@ -93,7 +93,7 @@ bool Forward(HANDLE memory, const std::string& intent) {
   if (!window || !IsWindow(window)) return false;
   if (!IsWindowVisible(window)) ShowWindowAsync(window, SW_SHOW);
   if (IsIconic(window)) ShowWindowAsync(window, SW_RESTORE);
-  SetForegroundWindow(window);
+  ShellFront(window);
   COPYDATASTRUCT data = {kOpen, static_cast<DWORD>(intent.size()), const_cast<char*>(intent.data())};
   DWORD_PTR result;
   SendMessageTimeoutW(window, WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&data), SMTO_ABORTIFHUNG, 3000, &result);
@@ -775,6 +775,12 @@ HWND ShellShown() {
   return g_window;
 }
 
+void ShellFront(HWND window) {
+  // (While a question is open the window under it takes no input.)
+  const HWND last = GetLastActivePopup(window);
+  SetForegroundWindow(last && IsWindowVisible(last) ? last : window);
+}
+
 bool ShellAsked(const COPYDATASTRUCT* data) {
   if (data->dwData != kOpen || data->cbData > 65536) return false;
   if (data->cbData == 0) return false;  // only to the front
@@ -823,7 +829,8 @@ DWORD WINAPI Ask(void* arg) {
   c.nDefaultButton = q->first;
   c.pfCallback = [](HWND w, UINT what, WPARAM, LPARAM, LONG_PTR) -> HRESULT {
     if (what == TDN_CREATED) {
-      SetWindowPos(w, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+      // A question belongs to its app: it is over the window of the app, and not over the home screen and other apps.
+      if (!GetWindow(w, GW_OWNER)) SetWindowPos(w, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
       SetForegroundWindow(w);
     }
     return S_OK;

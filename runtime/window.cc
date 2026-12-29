@@ -414,7 +414,7 @@ class Window : public File {
   void ToFront() {
     if (!IsWindowVisible(window_)) ShowWindow(window_, SW_SHOW);
     if (IsIconic(window_)) ShowWindow(window_, SW_RESTORE);
-    SetForegroundWindow(window_);
+    ShellFront(window_);
   }
 
   void OpenNotice(int id) {

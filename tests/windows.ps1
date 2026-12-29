@@ -29,6 +29,7 @@ public static class W {
   [DllImport("user32")] static extern IntPtr SendMessageTimeout(IntPtr w, uint m, IntPtr a, IntPtr b, uint f, uint t, out IntPtr r);
   [DllImport("user32")] public static extern bool ShowWindow(IntPtr w, int c);
   [DllImport("user32")] public static extern bool IsIconic(IntPtr w);
+  [DllImport("user32")] public static extern IntPtr GetWindow(IntPtr w, uint which);
   [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr w);
   [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr p, IntPtr after, string c, string t);
   [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr w, out int p);
@@ -49,6 +50,8 @@ public static class W {
   static IntPtr Own(string c, int process, bool started) { IntPtr w = IntPtr.Zero; while ((w = FindWindowEx(IntPtr.Zero, w, c, null)) != IntPtr.Zero) { int p; GetWindowThreadProcessId(w, out p); if (IsWindowVisible(w) && (p == process || started && Parent(p) == process)) return w; if (c[0] == '#' && IsWindowVisible(w)) PostMessage(w, 0x10, IntPtr.Zero, IntPtr.Zero); } return w; }
   // The dialog of that process and no other; nothing is closed.
   public static IntPtr Dialog(int process) { IntPtr w = IntPtr.Zero; while ((w = FindWindowEx(IntPtr.Zero, w, "#32770", null)) != IntPtr.Zero) { int p; GetWindowThreadProcessId(w, out p); if (p == process && IsWindowVisible(w)) return w; } return w; }
+  // The question that is open over a window; nothing is closed.  (That of an app in a box is of the process outside.)
+  public static IntPtr Question(IntPtr over) { IntPtr w = IntPtr.Zero; while ((w = FindWindowEx(IntPtr.Zero, w, "#32770", null)) != IntPtr.Zero) if (GetWindow(w, 4) == over && IsWindowVisible(w)) return w; return w; }
   // Whether it is the window of Windows in which files are chosen.
   public static bool ForFiles(IntPtr dialog) { return FindWindowEx(dialog, IntPtr.Zero, "DUIViewWndClassName", null) != IntPtr.Zero; }
   [DllImport("dwmapi")] static extern int DwmGetWindowAttribute(IntPtr w, int a, out Rect r, int n);

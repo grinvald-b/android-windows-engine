@@ -519,6 +519,8 @@ std::string WhoSaid();   // UserConsentVerificationResult, or "-" while the pers
 void WhoStop();
 // print.cc: the printers of Windows.
 int64_t PrintAsks(const std::string& app, const std::vector<std::string>& words, std::string* answer);
+// Brings an app to the front: its window, or the question that is open over it.
+void ShellFront(HWND window);
 HWND ShellShown();                                // the window of the app, also of one in a box
 void ShellWindow(HWND window);                    // the window of this process
 bool ShellAsked(const COPYDATASTRUCT* data);     // another process sent an intent

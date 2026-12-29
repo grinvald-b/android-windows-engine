@@ -86,11 +86,17 @@ try {
     Save (Get-Picture $a) 'h3'; Save-Screen 'h4'
     Check 'its window is inside the screen' (Test-Inside $a) ([W]::Seen($a))
     Check 'its window has its name' ([W]::Title($a) -match 'Checks') ([W]::Title($a))
+    # The app asks for a folder now.  The person goes home, and the question must not lie over what is there.
+    $question = Wait-For 30 { $q = [W]::Question($a); if ($q -ne [IntPtr]::Zero) { $q } }
+    Check 'the app asks for a folder' ($null -ne $question) $(if ($question) { [W]::Title($question) })
     Check 'the home screen is in front again' (Set-Front $w) "in front: $([W]::Title([W]::GetForegroundWindow()))"
     Start-Sleep -Milliseconds 700
     Click $w ([int]($width * 0.862)) ([int]($height * 0.374)); Start-Sleep -Seconds 3
     $open = @(Get-Others | Where-Object { Get-Window $_.Id })  # (an app is two processes: box.cc)
-    Check 'the second time the same window comes' ($open.Count -eq 1 -and [W]::GetForegroundWindow() -eq $a) "$($open.Count) apps"
+    $front = [W]::GetForegroundWindow(); Save-Screen 'h4b'
+    Check 'the second time the same app comes, with its question' ($open.Count -eq 1 -and $question -and $front -eq $question) "$($open.Count) apps, in front: $([W]::Title($front))"
+    if ($question) { [void][W]::PostMessage($question, 0x466, [IntPtr]7, [IntPtr]::Zero) }  # IDNO
+    Check 'without the question its window is in front' ([bool](Wait-For 10 { [W]::GetForegroundWindow() -eq $a })) "in front: $([W]::Title([W]::GetForegroundWindow()))"
     [void][W]::PostMessage($a, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
     Check 'closing the app ends it' ([bool](Wait-For 15 { (Get-Others).Count -eq 0 }))
     Check 'and the home screen stays' (-not $phone.HasExited)
