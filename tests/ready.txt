@@ -17,6 +17,7 @@
 קבצים, הגדרות ומסדי נתונים נשארים אחרי סגירה | phone: PASS files ;; phone: PASS database ;; phone: PASS preferences ;; upgrade: PASS  the stable version, once more: the app has all of it |
 מפתחות ואישורי כניסה מוצפנים נשארים | aot: PASS secret key: and the earlier key ;; person: PASS  a bank: the next time the finger is enough |
 כספת סיסמאות נסגרת, נפתחת בסיסמה, והרשומה שם | use: ######## com\.kunzisoft\.keepass\.libre: .*PASS ;; use: ######## com\.kunzisoft\.keepass\.libre, the second time: .*PASS |
+מה שהוקלד רגע לפני סגירת החלון נשמר | use: ######## org\.fossify\.notes-closed, the second time: .*it says |
 ציור, פתק, משימה ואיש קשר נשארים באפליקציות אמיתיות | use: ######## org\.fossify\.notes, the second time: .*it says ;; use: ######## org\.tasks, the second time: .*it says ;; use: ######## org\.fossify\.contacts, the second time: .*it says |
 
 ## כניסה וחשבונות

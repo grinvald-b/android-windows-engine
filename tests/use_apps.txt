@@ -1,4 +1,5 @@
 org.fossify.notes telling field=1 type=חלב,לחם%ו־3%ביצים press=צור_הערה_חדש wait=800 field=1 type=רשימה%שנייה shot press=בסדר wait=1200 texts field=1 type=בצל wait=500 shot texts said=בצל again=wait=1000 again=texts again=said=לחם|בצל
+org.fossify.notes:closed telling field=1 moving type=נסגר%מיד again=wait=1000 again=texts again=said=נסגר.מיד
 org.tasks telling press=להמשיך_ללא_סנכרון press=יצירת_משימה_חדשה wait=1200 field=1 type=לקנות%חלב shot press=שמירה wait=1500 shot texts said=לקנות.חלב press=הגדרות wait=3000 shot texts press=אישור wait=2000 shot texts again=wait=1500 again=texts again=said=(?m)^texts.at.\d+:.(?!.*תזכורות.מושבתות).*לקנות.חלב
 org.fossify.calendar telling press=אירוע_חדש wait=800 press=אירוע wait=1500 field=1 type=פגישה%עם%רון shot press=שמור wait=1500 press=בסדר wait=1000 press=אישור wait=1500 texts shot again=press=חיפוש again=wait=700 again=type=פגישה again=wait=1500 again=shot again=texts again=said=פגישה.עם.רון
 org.fossify.contacts telling press=אישור press=צור_איש_קשר_חדש wait=1500 shot texts field=1 type=דנה wait=500 press=שמור wait=1500 shot texts said=דנה again=wait=1000 again=texts again=said=דנה
