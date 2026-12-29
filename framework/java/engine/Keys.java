@@ -21,9 +21,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.math.BigInteger;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
 import java.security.KeyPair;
@@ -69,63 +69,191 @@ import javax.crypto.spec.SecretKeySpec;
  * A phone keeps them in a separate chip.  Here they are files in the data of
  * the person's Windows account, and apps that ask are told so: the level is
  * "software", and there is no certificate that says anything else.
+ *
+ * In the file the secret is closed by Windows, for this account and this app (runtime/seal.cc), and it is
+ * opened when the key is first used.  A file that is not whole says so: the app gets an error for that key,
+ * the other keys work, and the file stays until the app makes a new key of that name, and then beside it.
  */
 final class Keys {
     static final String FOLDER = "/data/system/keys/";
     private static final String LIBRARY = "AndroidOpenSSL";
-    private static final int KEY_NOT_FOUND = 7, PERMISSION_DENIED = 6, PERMANENTLY_INVALIDATED = 17;  // ResponseCode
+    private static final int SYSTEM_ERROR = 4, PERMISSION_DENIED = 6, KEY_NOT_FOUND = 7, VALUE_CORRUPTED = 8,
+            PERMANENTLY_INVALIDATED = 17;  // ResponseCode
     private static final int APP = 0, KEY_ID = 4;  // Domain
     private static final int STRONGBOX = 2;  // SecurityLevel
 
     private static final class Entry {
         String alias;
         KeyMetadata about;
-        byte[] secret;  // nothing if there is only a certificate
+        byte[] secret;  // nothing until it is used
+        byte[] closed;  // as it is kept; nothing if there is only a certificate
+
+        boolean hasSecret() {
+            return secret != null || closed != null;
+        }
+    }
+
+    // A file: MAGIC, FORM, who closed the secret, how long the rest is; the rest (a name, the closed secret and what is
+    // known of the key); and the SHA-256 of all that.  Until v0.8.0 it was the rest alone, with the open secret.
+    private static final int MAGIC = 0x4B455953, FORM = 2, NOBODY = 0, WINDOWS = 1, HEAD = 16, SUM = 32;
+    private static final String DAMAGED = ".damaged";
+
+    /** A file that is not whole.  Perhaps it still says whose it was. */
+    private static final class Damaged extends Exception {
+        final String alias;
+
+        Damaged(String alias, Object why) {
+            super(String.valueOf(why));
+            this.alias = alias == null || alias.isEmpty() ? null : alias;
+        }
     }
 
     private final Map<Long, Entry> mEntries = new TreeMap<>();
+    private final Map<String, File> mDamaged = new TreeMap<>();  // by the name of the key
+    private boolean mUnread;  // Windows did not let us read one of the files
+    private final String mApp;
     private final File mFolder;
     private final IKeystoreSecurityLevel mLevel = Services.make(IKeystoreSecurityLevel.class, new Level());
 
     Keys(String app) {
+        mApp = app;
         mFolder = new File(FOLDER + app);
         File[] files = mFolder.listFiles();
         if (files == null) return;
         for (File file : files) {
-            if (file.getName().endsWith(".new")) continue;
+            String name = file.getName();
+            if (name.endsWith(Durable.PART)) {  // of a process that was ended while it wrote; another one may be writing now
+                if (System.currentTimeMillis() - file.lastModified() > 60_000) file.delete();
+                continue;
+            }
+            if (!name.matches("[0-9a-f]{1,16}")) continue;  // (also what is damaged and put aside)
+            long id = Long.parseUnsignedLong(name, 16);
             try {
-                byte[] bytes = Files.readAllBytes(file.toPath());
-                Parcel p = Parcel.obtain();
-                p.unmarshall(bytes, 0, bytes.length);
-                p.setDataPosition(0);
-                Entry e = new Entry();
-                e.alias = p.readString();
-                e.secret = p.createByteArray();
-                e.about = KeyMetadata.class.cast(p.readTypedObject(KeyMetadata.CREATOR));
-                p.recycle();
-                if (e.alias != null && e.about != null) mEntries.put(Long.parseUnsignedLong(file.getName(), 16), e);
-            } catch (IOException | RuntimeException e) {
-                System.err.println("engine: a key was not read: " + e);
+                Entry e = read(Files.readAllBytes(file.toPath()));
+                if (e == null) {
+                    mUnread = true;
+                    System.err.println("engine: the key " + name + " is of a newer engine");
+                    continue;
+                }
+                mEntries.put(id, e);
+                if (e.secret != null) keepClosed(id, e);
+            } catch (Damaged e) {
+                System.err.println("engine: the key " + name + " is damaged, " + file.length() + " bytes: " + e.getMessage());
+                if (e.alias != null) mDamaged.put(e.alias, file);
+                else putAside(file);
+            } catch (java.nio.file.NoSuchFileException e) {
+                Main.step("the key " + name + " was deleted just now");
+            } catch (IOException e) {
+                mUnread = true;
+                System.err.println("engine: the key " + name + " was not read: " + e);
             }
         }
     }
 
-    private void save(long id, Entry e) {
-        Parcel p = Parcel.obtain();
-        p.writeString(e.alias);
-        p.writeByteArray(e.secret);
-        p.writeTypedObject(e.about, 0);
-        byte[] bytes = p.marshall();
-        p.recycle();
-        mFolder.mkdirs();
-        File file = new File(mFolder, Long.toHexString(id)), fresh = new File(mFolder, Long.toHexString(id) + ".new");
+    // ---------------------------------------------------------------- the files
+    private static byte[] sum(byte[] bytes, int length) {
         try {
-            Files.write(fresh.toPath(), bytes);
-            Files.move(fresh.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException x) {
-            System.err.println("engine: a key was not saved: " + x);
-            throw error(KeymasterDefs.KM_ERROR_UNKNOWN_ERROR, x);
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            digest.update(bytes, 0, length);
+            return digest.digest();
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException(e);
         }
+    }
+
+    /** Null: a newer engine wrote it, in a form that is not known here. */
+    private static Entry read(byte[] bytes) throws Damaged {
+        ByteBuffer head = ByteBuffer.wrap(bytes);
+        boolean older = bytes.length < 4 || head.getInt() != MAGIC;
+        int start = older ? 0 : HEAD, by = NOBODY;
+        String wrong = null;
+        if (!older && bytes.length < HEAD) throw new Damaged(null, "it ends in its head");
+        if (!older) {
+            int form = head.getInt(), length;
+            by = head.getInt();
+            length = head.getInt();
+            if (form > FORM) return null;
+            if (length != bytes.length - HEAD - SUM) wrong = "it is not as long as it says";
+            else if (!Arrays.equals(sum(bytes, HEAD + length), Arrays.copyOfRange(bytes, HEAD + length, bytes.length))) wrong = "it was changed";
+        }
+        Parcel p = Parcel.obtain();
+        Entry e = new Entry();
+        try {
+            p.unmarshall(bytes, start, bytes.length - start);
+            p.setDataPosition(0);
+            e.alias = p.readString();
+            if (wrong != null) throw new Damaged(e.alias, wrong);
+            byte[] secret = p.createByteArray();
+            if (by == WINDOWS) e.closed = secret;
+            else e.secret = secret;
+            e.about = KeyMetadata.class.cast(p.readTypedObject(KeyMetadata.CREATOR));
+        } catch (RuntimeException x) {
+            throw new Damaged(e.alias, x);
+        } finally {
+            p.recycle();
+        }
+        if (e.alias == null || e.about == null) throw new Damaged(e.alias, "something is missing in it");
+        return e;
+    }
+
+    private void save(long id, Entry e) {
+        try {
+            int by = e.closed != null ? WINDOWS : NOBODY;
+            if (by == NOBODY && e.secret != null) {
+                e.closed = Shell.seal(false, mApp, e.secret);
+                if (e.closed != null) by = WINDOWS;
+            }
+            Parcel p = Parcel.obtain();
+            p.writeString(e.alias);
+            p.writeByteArray(by == WINDOWS ? e.closed : e.secret);
+            p.writeTypedObject(e.about, 0);
+            byte[] rest = p.marshall();
+            p.recycle();
+            ByteBuffer all = ByteBuffer.allocate(HEAD + rest.length + SUM);
+            all.putInt(MAGIC).putInt(FORM).putInt(by).putInt(rest.length).put(rest);
+            all.put(sum(all.array(), HEAD + rest.length));
+            mFolder.mkdirs();
+            Durable.write(new File(mFolder, Long.toHexString(id)), all.array());
+        } catch (IOException | android.system.ErrnoException x) {
+            System.err.println("engine: a key was not saved: " + x);
+            throw error(SYSTEM_ERROR, x);
+        }
+    }
+
+    /** A key that an older engine kept open. */
+    private void keepClosed(long id, Entry e) {
+        try {
+            save(id, e);
+            if (e.closed != null) {
+                e.secret = null;
+                Main.step("the key " + Long.toHexString(id) + " is closed now");
+            }
+        } catch (ServiceSpecificException x) {
+            // It works as before, and the next start tries again.
+            System.err.println("engine: the key " + Long.toHexString(id) + " is still open in its file: " + x);
+        }
+    }
+
+    /** What makes the key work, which only this account of Windows can open. */
+    private byte[] secret(Entry e) {
+        synchronized (e) {
+            if (e.secret != null) return e.secret;
+            try {
+                byte[] open = Shell.seal(true, mApp, e.closed);
+                if (open == null) throw error(SYSTEM_ERROR, "Windows closed this key, and this is not Windows");
+                return e.secret = open;
+            } catch (android.system.ErrnoException x) {
+                // As when the lock of a phone was taken away: the app has to make a new key.
+                if (x.errno == android.system.OsConstants.EPERM) throw error(PERMANENTLY_INVALIDATED, "Windows cannot open it here");
+                throw error(SYSTEM_ERROR, x);
+            } catch (IOException x) {
+                throw error(SYSTEM_ERROR, x);
+            }
+        }
+    }
+
+    private static void putAside(File file) {
+        if (!file.renameTo(new File(file.getPath() + DAMAGED))) System.err.println("engine: " + file + " cannot be put aside");
     }
 
     private static ServiceSpecificException error(int code, Object why) {
@@ -151,8 +279,11 @@ final class Keys {
 
     private Entry find(KeyDescriptor key) {
         Long id = id(key);
-        if (id == null) throw new ServiceSpecificException(KEY_NOT_FOUND);
-        return mEntries.get(id);
+        if (id != null) return mEntries.get(id);
+        if (key.domain != KEY_ID && mDamaged.containsKey(key.alias)) throw error(VALUE_CORRUPTED, "the file of " + key.alias + " is damaged");
+        // (An app that hears "not found" makes a new key, and then the old one is lost.)
+        if (mUnread) throw error(SYSTEM_ERROR, "not all keys could be read");
+        throw new ServiceSpecificException(KEY_NOT_FOUND);
     }
 
     private KeyMetadata add(KeyDescriptor key, Entry e) {
@@ -167,7 +298,14 @@ final class Keys {
         save(id, e);
         mEntries.put(id, e);
         if (old != null) remove(old);
+        forgetDamaged(key.alias);
         return e.about;
+    }
+
+    private boolean forgetDamaged(String alias) {
+        File file = alias == null ? null : mDamaged.remove(alias);
+        if (file != null) putAside(file);
+        return file != null;
     }
 
     private void remove(long id) {
@@ -183,7 +321,7 @@ final class Keys {
     synchronized KeyEntryResponse getKeyEntry(KeyDescriptor key) {
         Entry e = find(key);
         KeyEntryResponse r = new KeyEntryResponse();
-        r.iSecurityLevel = e.secret == null ? null : mLevel;
+        r.iSecurityLevel = e.hasSecret() ? mLevel : null;
         r.metadata = e.about;
         return r;
     }
@@ -228,6 +366,7 @@ final class Keys {
     }
 
     synchronized void deleteKey(KeyDescriptor key) {
+        if (id(key) == null && key.domain != KEY_ID && forgetDamaged(key.alias)) return;
         find(key);
         remove(id(key));
     }
@@ -607,10 +746,10 @@ final class Keys {
         return 0;
     }
 
-    private static CreateOperationResponse operation(Entry e, KeyParameter[] wanted) throws GeneralSecurityException {
+    private CreateOperationResponse operation(Entry e, KeyParameter[] wanted) throws GeneralSecurityException {
         KeyParameter[] key = parameters(e);
         int purpose = number(wanted, KeymasterDefs.KM_TAG_PURPOSE, -1);
-        if (e.secret == null || !all(key, KeymasterDefs.KM_TAG_PURPOSE).contains(purpose)) {
+        if (!e.hasSecret() || !all(key, KeymasterDefs.KM_TAG_PURPOSE).contains(purpose)) {
             throw error(KeymasterDefs.KM_ERROR_INCOMPATIBLE_PURPOSE, purpose);
         }
         long now = System.currentTimeMillis();
@@ -637,7 +776,7 @@ final class Keys {
             int curve = number(key, KeymasterDefs.KM_TAG_EC_CURVE, 1);
             boolean agree = purpose == KeymasterDefs.KM_PURPOSE_AGREE_KEY;
             PrivateKey secret = KeyFactory.getInstance(rsa ? "RSA" : curve != 4 ? "EC" : agree ? "XDH" : "Ed25519", LIBRARY)
-                    .generatePrivate(new PKCS8EncodedKeySpec(e.secret));
+                    .generatePrivate(new PKCS8EncodedKeySpec(secret(e)));
             if (agree) {
                 work = atOnce(other -> {
                     KeyAgreement a = KeyAgreement.getInstance(curve == 4 ? "XDH" : "ECDH", LIBRARY);
@@ -665,7 +804,7 @@ final class Keys {
         return r;
     }
 
-    private static Operation cipher(Entry e, KeyParameter[] key, KeyParameter[] wanted, String name, boolean encrypt,
+    private Operation cipher(Entry e, KeyParameter[] key, KeyParameter[] wanted, String name, boolean encrypt,
             List<KeyParameter> tell) throws GeneralSecurityException {
         int mode = number(wanted, KeymasterDefs.KM_TAG_BLOCK_MODE, -1);
         if (!all(key, KeymasterDefs.KM_TAG_BLOCK_MODE).contains(mode)) {
@@ -692,7 +831,7 @@ final class Keys {
                 ? new GCMParameterSpec(number(wanted, KeymasterDefs.KM_TAG_MAC_LENGTH, 128), nonce)
                 : new IvParameterSpec(nonce);
         Cipher c = Cipher.getInstance(name + "/" + way + (padded ? "/PKCS5Padding" : "/NoPadding"), LIBRARY);
-        c.init(encrypt ? Cipher.ENCRYPT_MODE : Cipher.DECRYPT_MODE, new SecretKeySpec(e.secret, name), with);
+        c.init(encrypt ? Cipher.ENCRYPT_MODE : Cipher.DECRYPT_MODE, new SecretKeySpec(secret(e), name), with);
         return new Operation() {
             @Override void add(byte[] more) {
                 c.updateAAD(more);
@@ -708,11 +847,11 @@ final class Keys {
         };
     }
 
-    private static Operation mac(Entry e, KeyParameter[] key, KeyParameter[] wanted) throws GeneralSecurityException {
+    private Operation mac(Entry e, KeyParameter[] key, KeyParameter[] wanted) throws GeneralSecurityException {
         int digest = number(wanted, KeymasterDefs.KM_TAG_DIGEST, number(key, KeymasterDefs.KM_TAG_DIGEST, -1));
         String name = "Hmac" + digest(digest);
         Mac mac = Mac.getInstance(name, LIBRARY);
-        mac.init(new SecretKeySpec(e.secret, name));
+        mac.init(new SecretKeySpec(secret(e), name));
         int length = number(wanted, KeymasterDefs.KM_TAG_MAC_LENGTH, mac.getMacLength() * 8) / 8;
         return new Operation() {
             @Override byte[] more(byte[] input) {

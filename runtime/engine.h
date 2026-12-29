@@ -506,6 +506,10 @@ int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer)
 bool WindowsIsDark();
 int64_t WindowsPanel(const std::vector<std::string>& words, std::string* answer);  // panel.cc: volume, brightness, Wi-Fi, Bluetooth
 constexpr uint32_t kSettingsChanged = 0x8010;  // WM_APP + 16, to the windows of all apps
+
+// ---------------------------------------------------------------- seal.cc: secrets that only this person's Windows opens
+int64_t Seal(const std::vector<std::string>& words, std::string* answer);
+
 constexpr uint32_t kEndNow = 0x8011;  // the person stops this app in the settings
 constexpr uintptr_t kNoticeChosen = 0x41574532;  // WM_COPYDATA between the windows of apps: two int32_t, the number of a notification and what
 struct _NOTIFYICONDATAW;

@@ -8,8 +8,10 @@ import android.system.Os;
 import android.system.OsConstants;
 
 import java.io.FileDescriptor;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 
 /** Asks Windows to open things.  runtime/shell.cc is the other side. */
@@ -63,6 +65,29 @@ final class Shell {
             }
         } catch (Exception e) {
             throw new IllegalStateException(String.join(" ", words), e);
+        }
+    }
+
+    /**
+     * Windows closes or opens a secret of an app, for this person only: runtime/seal.cc.  Null if this is not
+     * Windows (the framework also runs on Linux, to be compared).  EPERM: it can never be opened here.
+     * The secret is in no message.
+     */
+    static byte[] seal(boolean open, String app, byte[] what) throws android.system.ErrnoException, IOException {
+        FileDescriptor shell;
+        try {
+            shell = Os.open("/dev/engine/shell", OsConstants.O_RDWR, 0);
+        } catch (Exception e) {
+            if (e instanceof android.system.ErrnoException error && error.errno == OsConstants.ENOENT) return null;
+            throw e;
+        }
+        try {
+            byte[] bytes = ((open ? "unseal" : "seal") + "\0" + app + "\0" + HexFormat.of().formatHex(what)).getBytes(StandardCharsets.UTF_8);
+            Os.write(shell, bytes, 0, bytes.length);
+            byte[] answer = new byte[bytes.length + 4096];  // (Windows adds a few hundred bytes)
+            return HexFormat.of().parseHex(new String(answer, 0, Os.read(shell, answer, 0, answer.length), StandardCharsets.UTF_8));
+        } finally {
+            Os.close(shell);
         }
     }
 
