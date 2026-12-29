@@ -479,3 +479,12 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **Reported by:** GPT | **Commit / Build:** [9b841f2, Windows 3](https://github.com/grinvald-b/android-windows-engine/actions/runs/52488098698/job/162379739712)
 
 **Repro (GPT):** להריץ tests/letters.ps1 מתוך use.ps1 אחרי קבלת התשובה ב־GreenMail. צפויה הפעלה מתוזמנת של K-9 והודעה בלי לפתוח חלון. ב־1/1 קבלת התשובה עברה ואז התקבלו `FAIL  the app of mail is closed, and Windows has a task`, ‏`FAIL  Windows opens the app of mail when it wants to look`, ‏`FAIL  the person is told of the letter, without a window  told False, window False`. הלחיצה על ההתראה לא נבדקה. להפריד במדידה בין סיום התהליך לקיום המשימה המתוזמנת כי התנאי הראשון בודק את שניהם יחד. נפרד מ־QA-101 ומבדיקת השעון QA-098. סיבת הכשל לא הוכחה.
+
+### [QA-105] זיכרון שהאפליקציה כבר שחררה לא חוזר ל־Windows
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** Claude | **Commit / Build:** מדידה ב־[c7a1334](https://github.com/grinvald-b/android-windows-engine/commit/c7a133419d257df5fdc1056c31079577b23aeaaf)
+- **Root Cause (Claude):** בטלפון כל תהליך של אפליקציה מקבל לפני שהוא מתחיל `mallopt(M_DECAY_TIME, 1)` (ב־`PreApplicationInit` של Zygote), ומנהל הזיכרון של אנדרואיד מחזיר מאז זיכרון פנוי למערכת. במנוע אין Zygote, ואיש לא נתן את ההוראה. גם ההודעות ״איש לא רואה אותך״ (`TRIM_MEMORY_UI_HIDDEN`, `TRIM_MEMORY_BACKGROUND`) לא נשלחו כשהחלון ממוזער.
+- **Fix Strategy (Claude):** לתת את אותה הוראה בתחילת התהליך, ולשלוח לאפליקציה שמוזערה את שתי ההודעות כמו בטלפון, ואחרי השנייה להחזיר גם את מה שהתפנה בעקבותיה.
+
+**Repro (Claude):** org.fossify.notes, חמש דקות של שימוש: כל החלקים החיים של קוד מקורי תופסים 6 מגה־בייט, ומנהל הזיכרון מחזיק 338 בזיכרון הפיזי. ב־de.danoeh.antennapod ‏11 לעומת 510.
