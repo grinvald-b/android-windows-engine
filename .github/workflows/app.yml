@@ -153,7 +153,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [apps, phone, window, browser, install, home, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, web1, web2, web3, print, camera, aot, stress, speed, apart]
+        what: [apps, phone, window, browser, install, home, person, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, web1, web2, web3, print, camera, aot, stress, speed, apart]
     env:
       MSYS_NO_PATHCONV: 1
       MSYS2_ARG_CONV_EXCL: '*'
@@ -211,7 +211,7 @@ jobs:
           $run = 'תיקייה שלי/android-run.exe', 'תיקייה שלי/root'; $bad = 0
           Start-Transcript told.txt -UseMinimalHeader | Out-Null
           # As the setup leaves a phone: the framework compiled for this PC.
-          if ($env:WHAT -match 'phone|browser|home|more|chats|hard|google|web|print|camera|stress|speed') { ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 8; $bad += $LASTEXITCODE }
+          if ($env:WHAT -match 'phone|browser|home|person|more|chats|hard|google|web|print|camera|stress|speed') { ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 8; $bad += $LASTEXITCODE }
           switch -Regex ($env:WHAT) {
             'apps' {
               ./tests/app.ps1 @run expected pictures; $bad += $LASTEXITCODE
@@ -285,7 +285,6 @@ jobs:
                 $there = @(Get-Content panel.txt -Encoding utf8) -contains $now.Replace('\t', "`t"); if (-not $there) { $bad++ }
                 "$(if ($there) { 'PASS' } else { 'FAIL' })  the panel changed the computer: $now"
               }
-              ./tests/phone.ps1 @run pictures/person; $bad += $LASTEXITCODE
               # (Last: random touches also remove apps and change the settings.)
               ./tests/more.ps1 @run tests/monkeys.txt more pictures/home -Lines 120 -Together 1; $bad += $LASTEXITCODE
               $fake.Kill(); '==== what the devices heard'; Get-Content fake.txt | Select-Object -Unique
@@ -293,6 +292,13 @@ jobs:
                 $heard = [bool](Select-String $order fake.txt -Quiet); if (-not $heard) { $bad++ }
                 "$(if ($heard) { 'PASS' } else { 'FAIL' })  the devices heard $order"
               }
+            }
+            'person' {
+              if (-not (Test-Path more)) { New-Item -ItemType Directory more | Out-Null }
+              Copy-Item 'תיקייה שלי/root/data/checks.apk' more/org.example.checks.apk
+              'org.example.checks intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=files;end wait=8000' | Out-File first.txt
+              ./tests/more.ps1 @run first.txt more pictures/person; $bad += $LASTEXITCODE
+              ./tests/phone.ps1 @run pictures/person; $bad += $LASTEXITCODE
             }
             'google' {
               if (-not (Test-Path more)) { python tests/fetch_official.py more google }
