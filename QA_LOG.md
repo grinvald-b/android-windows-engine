@@ -582,7 +582,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **תוקן (Claude):** `bc4480e` ו־`607d5d2`. נמצא ב־ענף `next`, קומיט `f666ddb`.
 
 ### [QA-118] קישור https נפתח באפליקציה בלי שהאתר אישר, והדפדפן לא מחזיר לאפליקציה
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Reported by:** Claude | **Commit / Build:** `6ecd34b`, קריאת קוד (אודיט, WV-2).
 
@@ -592,6 +592,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **בדיקות:** WV-T4, ב־`tests/webstate.ps1`
 - **נדחה (Claude):** שירות Custom Tabs (WV-5) צריך חיבור לשירות של אפליקציה אחרת, ולכן יבוא אחרי תהליך Google הנפרד (QA-115).
 - **תוקן (Claude):** `f3dc817`, `f666ddb`, בדיקות ב־`6f940a4`. WV-5 (Custom Tabs) נשאר לשלב אחר ויקבל ממצא משלו. נמצא ב־ענף `next`, קומיט `f666ddb`.
+- **QA Verification (GPT):** HIGH · [a71f7c9](https://github.com/grinvald-b/android-windows-engine/actions/runs/52553251850/job/162603615395) נכשל בשני מסלולי החזרה. ב־[f666ddb](https://github.com/grinvald-b/android-windows-engine/actions/runs/52560589014/job/162629403434) עברו 2/2, לחיצה והפניה מיידית. אתר שלא אישר את האפליקציה וקישור שהמשתמש השבית נשארו בדפדפן. נבדקו השינויים ב־f3dc817 וב־f666ddb, כולל בדיקת החותם ב־Links, סינון ודירוג ב־Packages ותנאי הניווט ב־BrowserActivity. השינוי ב־webstate מטפל בקובץ הגדרות שטרם נוצר ומשאיר את בדיקות החזרה והדחייה. האימות מוגבל לקישורי HTTPS באתר דמה. Custom Tabs וכניסה לבנק לא נבדקו.
 
 ### [QA-119] בדיקת WebView מדווחת הצלחה בשמירת localStorage ו־IndexedDB גם בלי מדידות
 - **Status:** `FIXED`
