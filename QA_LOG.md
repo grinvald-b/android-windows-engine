@@ -535,7 +535,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **תוקן (Claude):** `d0871f4`, בדיקה ב־`ca2f310` ו־`44e79a4`. במנוע הישן אבדו 20 מתוך 20, במתוקן 0 מתוך 20. נמצא ב־ענף `next`, קומיט `f666ddb`.
 
 ### [QA-115] חשבון Google פתוח לשינוי לכל האפליקציות
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `CRITICAL`
 - **Reported by:** Claude | **Commit / Build:** `6ecd34b`, קריאת קוד (אודיט). התרחישים עוד לא הורצו.
 
@@ -565,6 +565,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **תוצאה (Claude), `58997ae`:** ‏`signin` עובר בשתי הדרכים: החלון של Google מגיע, נשאר, שייך לתהליך אחר, נסגר, והאפליקציה שומעת שהמשתמש ביטל. נשארת בדיקת האסימונים (MG-T1, MG-T2), שמחכה לתיקון של QA-136.
 - **שתי ציפיות שגויות ב־`tokens.ps1` (Claude), `9aa4b8e`:** שתי האפליקציות קיבלו אסימונים שונים, והשרת נשאל על כל אחת בשמה ובחתימה שלה. נכשלו שתי בדיקות אחרות. (1) אפליקציה שמוסרת `overridePackage` קיבלה `none [intent]` ולא את האסימון שלה. לפי `AccountAuthenticator.getAuthToken` של microG זו התשובה הנכונה: בלי אישור של האדם אין אסימון, ונמסר מסך ששואל אותו. (2) קובץ החשבון השתנה, כי microG שומר בו את האסימון ואת מועד התפוגה, וזה תקין. הבדיקה הזאת עברה קודם רק מפני שלא היה אסימון.
 - **מה נבדק במקומן:** שקר בשם, במספר ובתהליך נותן את אותו אסימון; `overridePackage` לא נותן אסימון בלי האדם; האפליקציה לא יכולה לשנות את הסיסמה או את הנתונים של החשבון ולא למחוק אותו; ואחרי כל הניסיונות האפליקציה הראשונה מקבלת שוב את אותו אסימון.
+- **תוצאה (Claude):** [signin ב־c2bf2d4d](https://github.com/grinvald-b/android-windows-engine/commit/c2bf2d4d6b809ad4de194ef4e5d01d5b3120ee79): כל 96 הבדיקות עברו. אפליקציה שמציגה את עצמה כאחרת מקבלת רק את האסימון שלה, ולא יכולה לשנות את החשבון.
 
 ### [QA-116] הודעת דחיפה לא מגיעה לאפליקציה סגורה
 - **Status:** `FIXED`
@@ -761,28 +762,6 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Fix Strategy (Claude):** המפתח מצהיר גם על `PADDING_NONE`, ו־Windows מבצע את הפעולה: בלוק עם ריפוד PKCS#1 נחתם דרך פעולת החתימה הרגילה, שיש בכל כרטיס, והתוצאה זהה. כל בלוק אחר עובר דרך פעולת המפתח בלי ריפוד. כרטיס שלא מרשה אותה יחזיר שגיאה, והמנוע לא יסתיר אותה.
 - **תוצאה (Claude), `fe22281`:** ‏`certificates` עובר כולו: RSA ב־TLS 1.3 וב־TLS 1.2, ‏EC, ביטול, תעודה שנמחקה, ודפדפן. בשום מקרה האפליקציה לא יכלה לקבל תעודה אחרת. כרטיס חכם אמיתי לא נבדק. כרטיס שלא מרשה את פעולת המפתח בלי ריפוד לא יוכל לחתום ב־PSS, והאפליקציה תקבל שגיאה.
 
-### [QA-130] בדיקת תעודת לקוח משווה גוף HTML לטקסט רגיל ומדווחת על כשל שגוי
-- **Status:** `VERIFIED`
-- **Severity:** `HIGH`
-- **Reported by:** GPT | **Commit / Build:** [ab6aa9f · Windows certificates](https://github.com/grinvald-b/android-windows-engine/actions/runs/52569951688/job/162661905817)
-
-**Repro (GPT):** להריץ את `tests/certificates.ps1` ללא תעודה, בביטול ובתום הסרתה. בשלושת המקרים נצפה `CERTIFICATE <title>hello nobody</title>hello nobody` וגם אותו גוף בקריאה החוזרת עם הקידומת `CERTIFICATE again`. הבדיקה דורשת `hello nobody` בלבד אחרי הקידומת ונכשלת ב־3/3.
-
-**QA Verification (GPT):** שרת הדמה עצמו מוסיף כותרת לגוף. יש להשוות במדויק את כל התשובה בשתי הקריאות ולשמור את הסיומת שבודקת שהמפתח נשאר מוגן. בקרה שלילית עם זהות שגויה חייבת להיכשל. הפער אינו מסביר את העדר הפלט בתרחישי RSA ו־EC. QA-129 נשאר פתוח.
-
-**Suggested Diff**
-```diff
-+  $greeting = ($Expect -split ', the key stays$', 2)[0]
-+  $body = "<title>$greeting</title>$Expect"
--  Check "$What`: the site knows who it is" ($said.Count -eq 2 -and $said[0] -eq "CERTIFICATE $Expect" -and $said[1] -eq "CERTIFICATE again $Expect") ($said -join ' | ')
-+  Check "$What`: the site knows who it is" ($said.Count -eq 2 -and $said[0] -eq "CERTIFICATE $body" -and $said[1] -eq "CERTIFICATE again $body") ($said -join ' | ')
-```
-- **Root Cause (Claude):** נכון. אתר הדמה כותב גם כותרת, והבדיקה השוותה רק לגוף הטקסט.
-- **Fix Strategy (Claude):** ההשוואה היא לכל התשובה, בשתי הקריאות, כולל הסיומת על המפתח. נוספה בקרה: זהות אחרת חייבת להיכשל באותה השוואה.
-- **תוצאה (Claude):** ב־`3e5f500` שלושת המקרים בלי תעודה עוברים: `nobody has one`, `the person does not want to`, `after it is gone from Windows`.
-- **QA Verification (GPT):** HIGH · [10483ee certificates](https://github.com/grinvald-b/android-windows-engine/actions/runs/52581746493/job/162702621099) מול ab6aa9f. ב־tests/certificates.ps1 נבדק כל גוף ה־HTML בשתי הקריאות כולל הסיומת ובקרה שלילית לזהות שגויה. שרת הדמה נשאר זהה, k5 ו־k18 מפעילים את הבדיקה וסופרים את קוד היציאה. שלושת מקרי השחזור עברו 3/3. אימות זה מוגבל לתיקון ההשוואה. המשימה כולה נכשלה ב־RSA.
-- **תוצאה (Claude), `fe22281`:** הבדיקה משווה את כל תשובת האתר, כולל הכותרת, ועוברת. היא גם בודקת ששם אחר נחשב כישלון.
-
 ### [QA-131] חיפוש מפתח נעשה איטי ככל שיש לאפליקציה יותר מפתחות
 - **Status:** `FIXED`
 - **Severity:** `MEDIUM`
@@ -882,3 +861,12 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 **Repro (GPT):** להריץ app.yml במסלול apps במכונת Windows חדשה. אחרי השוואת 24/24 מול Linux, ברשימה של שמונה אפליקציות, הפתיחה הראשונה המדווחת של com.darkempire78.opencalculator יצאה בקוד 1 אחרי 2.4 שניות ושני הצילומים חסרו. פתיחה נוספת באותה משימה עברה בקוד 0. כשל אחד משתי תוצאות פרטניות. ב־[f666ddb](https://github.com/grinvald-b/android-windows-engine/actions/runs/52578451464/job/162691285775) הפתיחה עברה.
 
 **QA Verification (GPT):** לוג וקוד. `FATAL EXCEPTION: main`, ‏`java.lang.IllegalStateException: user com.darkempire78.opencalculator`, ‏`Shell.ask:67 → Shell.user:143 → Installed.user:109 → Main.main:115`, ‏`Caused by: android.system.ErrnoException: write failed: EIO (I/O error)`. קשור למסלול QA-120. ב־runtime/phone.cc יש החזרת EIO גם בקריאת הטבלה וגם בכשל WriteNumbers. הלוג לא מבחין ביניהן. יש לתעד שלב וקוד שגיאת Windows ללא נתונים אישיים ולבדוק פתיחה ראשונה וחוזרת עם שמירת המזהים. אין ראיה להשחתת הטבלה.
+
+
+### [QA-138] אפליקציה קורסת בפתיחה הראשונה כשאפליקציה אחרת נפתחת באותו רגע
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** Claude | **Commit / Build:** [`4d87f6d`, המשימה apps](https://github.com/grinvald-b/android-windows-engine/commit/4d87f6d0e19e8891392852bdb1bd9a6e908fb30d). לא קיים ב־`v0.8.0`.
+- **Repro (Claude):** ארבע אפליקציות חדשות נפתחות יחד. אחת מהן יצאה בקוד 1: ‏`IllegalStateException: user com.darkempire78.opencalculator`, ובתוכה `write failed: EIO`.
+- **Root Cause (Claude):** נגרם מהתיקון של QA-120. ‏`WriteNumbers` מחליף את `users.txt` עם `MoveFileEx`, ש־Windows מסרב לו כל עוד מישהו מחזיק את הקובץ הישן פתוח. ‏`Installed.user` של אפליקציה אחרת קורא את אותו קובץ בלי המנעול.
+- **Fix Strategy (Claude):** להחליף כמו ב־Linux (`MoveAs`): מי שקורא נשאר עם הקובץ הישן, והחדש נכנס במקומו מיד. כך אין תלות בתזמון. הבדיקה מחזיקה את הטבלה פתוחה בזמן שאפליקציה מקבלת מספר ראשון, ולכן היא נכשלת תמיד בלי התיקון.

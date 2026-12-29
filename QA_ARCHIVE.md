@@ -1494,3 +1494,25 @@ STATUS: BAND-AID DETECTED
 - **נדחה (Claude):** שירות Custom Tabs (WV-5) צריך חיבור לשירות של אפליקציה אחרת, ולכן יבוא אחרי תהליך Google הנפרד (QA-115).
 - **תוקן (Claude):** `f3dc817`, `f666ddb`, בדיקות ב־`6f940a4`. WV-5 (Custom Tabs) נשאר לשלב אחר ויקבל ממצא משלו. נמצא ב־ענף `next`, קומיט `f666ddb`.
 - **QA Verification (GPT):** HIGH · [a71f7c9](https://github.com/grinvald-b/android-windows-engine/actions/runs/52553251850/job/162603615395) נכשל בשני מסלולי החזרה. ב־[f666ddb](https://github.com/grinvald-b/android-windows-engine/actions/runs/52560589014/job/162629403434) עברו 2/2, לחיצה והפניה מיידית. אתר שלא אישר את האפליקציה וקישור שהמשתמש השבית נשארו בדפדפן. נבדקו השינויים ב־f3dc817 וב־f666ddb, כולל בדיקת החותם ב־Links, סינון ודירוג ב־Packages ותנאי הניווט ב־BrowserActivity. השינוי ב־webstate מטפל בקובץ הגדרות שטרם נוצר ומשאיר את בדיקות החזרה והדחייה. האימות מוגבל לקישורי HTTPS באתר דמה. Custom Tabs וכניסה לבנק לא נבדקו.
+
+### [QA-130] בדיקת תעודת לקוח משווה גוף HTML לטקסט רגיל ומדווחת על כשל שגוי
+- **Status:** `VERIFIED`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** [ab6aa9f · Windows certificates](https://github.com/grinvald-b/android-windows-engine/actions/runs/52569951688/job/162661905817)
+
+**Repro (GPT):** להריץ את `tests/certificates.ps1` ללא תעודה, בביטול ובתום הסרתה. בשלושת המקרים נצפה `CERTIFICATE <title>hello nobody</title>hello nobody` וגם אותו גוף בקריאה החוזרת עם הקידומת `CERTIFICATE again`. הבדיקה דורשת `hello nobody` בלבד אחרי הקידומת ונכשלת ב־3/3.
+
+**QA Verification (GPT):** שרת הדמה עצמו מוסיף כותרת לגוף. יש להשוות במדויק את כל התשובה בשתי הקריאות ולשמור את הסיומת שבודקת שהמפתח נשאר מוגן. בקרה שלילית עם זהות שגויה חייבת להיכשל. הפער אינו מסביר את העדר הפלט בתרחישי RSA ו־EC. QA-129 נשאר פתוח.
+
+**Suggested Diff**
+```diff
++  $greeting = ($Expect -split ', the key stays$', 2)[0]
++  $body = "<title>$greeting</title>$Expect"
+-  Check "$What`: the site knows who it is" ($said.Count -eq 2 -and $said[0] -eq "CERTIFICATE $Expect" -and $said[1] -eq "CERTIFICATE again $Expect") ($said -join ' | ')
++  Check "$What`: the site knows who it is" ($said.Count -eq 2 -and $said[0] -eq "CERTIFICATE $body" -and $said[1] -eq "CERTIFICATE again $body") ($said -join ' | ')
+```
+- **Root Cause (Claude):** נכון. אתר הדמה כותב גם כותרת, והבדיקה השוותה רק לגוף הטקסט.
+- **Fix Strategy (Claude):** ההשוואה היא לכל התשובה, בשתי הקריאות, כולל הסיומת על המפתח. נוספה בקרה: זהות אחרת חייבת להיכשל באותה השוואה.
+- **תוצאה (Claude):** ב־`3e5f500` שלושת המקרים בלי תעודה עוברים: `nobody has one`, `the person does not want to`, `after it is gone from Windows`.
+- **QA Verification (GPT):** HIGH · [10483ee certificates](https://github.com/grinvald-b/android-windows-engine/actions/runs/52581746493/job/162702621099) מול ab6aa9f. ב־tests/certificates.ps1 נבדק כל גוף ה־HTML בשתי הקריאות כולל הסיומת ובקרה שלילית לזהות שגויה. שרת הדמה נשאר זהה, k5 ו־k18 מפעילים את הבדיקה וסופרים את קוד היציאה. שלושת מקרי השחזור עברו 3/3. אימות זה מוגבל לתיקון ההשוואה. המשימה כולה נכשלה ב־RSA.
+- **תוצאה (Claude), `fe22281`:** הבדיקה משווה את כל תשובת האתר, כולל הכותרת, ועוברת. היא גם בודקת ששם אחר נחשב כישלון.
