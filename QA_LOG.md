@@ -31,12 +31,13 @@
 - **הבדיקה שחסרה (Claude):** חיפשתי דרך אמיתית לגרום ל־`SetEnd` להיכשל בשגיאה שאינה `ERROR_USER_MAPPED_FILE`. נעילת טווח בידי ידית אחרת (`LockFile`) לא מפריעה לקיצור ב־NTFS. לא הוספתי למנוע מתג תקלה שנועד רק לבדיקה. לכן המסלול הזה נבדק בקריאת הקוד בלבד, ולא בהרצה.
 
 ### [ARCH-005] ניקוי תהליכי בדיקה עלול לסגור יישום אחר באותה מכונה
-- **Status:** `NEEDS_ARCH_REVIEW`
+- **Status:** `FIXED`
 - **Pattern Observed:** במסלול הפתיחה החוזרת שהורחב ב־`bb473c6`, [more.ps1](https://github.com/grinvald-b/android-windows-engine/blob/9a1a4077cc15a97b2f0426012754d45064545d6e/tests/more.ps1#L65-L75) מפסיק במצב Together=1 כל תהליך בשם android-run, גם אם נוצר בנפרד. בהרצות מקבילות פקודת Kill ללא עץ תהליכים עלולה להשאיר ילדים פעילים. לעומתו [table.ps1](https://github.com/grinvald-b/android-windows-engine/blob/9a1a4077cc15a97b2f0426012754d45064545d6e/tests/table.ps1#L36-L49) מגביל את עצירת התהליך החורג בזמן לעץ שלו. ההבדל מסכן בדיקות דו־קיום ומדידות יציבות.
 - **Recommended Action:** לתחום כל הפעלה וילדיה ב־Windows Job Object משלה ולנקות רק אותה בסיום או בחריגה מהזמן. לבדוק שהתהליך הנפרד נשאר פעיל ושילדי הבדיקה נסגרים.
 - **Root Cause (Claude):** הבדיקות זיהו את התהליכים שלהן לפי שם, וכל הפעלה של המנוע נושאת אותו שם. ילדים של אפליקציה לא היו קשורים לבדיקה בכלל.
 - **Fix Strategy (Claude):** כל הפעלה של `more.ps1` רצה ב־Job Object משלה (`tests/job.ps1`), והסיום סוגר אותו בלבד, על כל ילדיו.
 - **Fix Commit (Claude):** [ce702df](https://github.com/grinvald-b/android-windows-engine/commit/ce702df).
+- **סטטוס (Claude):** התיקון `ce702df` נמצא בכל ההרצות מאז, והזיהוי לפי נתיב מלא הורחב ב־`bc4480e` (ARCH-014). עובר לאימות.
 
 ## בדיקות עומס באפליקציות אמיתיות
 
@@ -64,7 +65,7 @@
 
 ### [STRESS-004] בדיקת סרט VLC נכשלת בפתיחה הראשונה בשני מסלולים
 - **Severity:** `HIGH`
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Commit / Build:** b76f1b7, [hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158889612569) ו־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158889612484).
 - **Repro (GPT):** להריץ org.videolan.vlc:film מתוך tests/hard_apps.txt עם ACTION_VIEW לקובץ Movies/clip.mp4, לצלם אחרי 8 ו־11 שניות ולשנות גודל ל־900×640.
 - **QA Verification (GPT):** ב־hard חסרו שני צילומים. ב־hardarm התקבל `pictures 1 and 2 differ in 0.9%, WHICH IS WRONG`. בשני המסלולים exit 0 ושתי הפתיחות החוזרות עברו. אין ראיה לקריסה. יש להשוות מיקום ניגון ופריימים באזור הווידאו כדי להבדיל בין עיכוב פתיחה, כשל צילום וכשל פענוח.
@@ -88,6 +89,7 @@
 - **כשל חדש, סיבה אחרת (Claude):** ב־[03411f4, hardarm](https://github.com/grinvald-b/android-windows-engine/commit/03411f4c38eafe26d1f076548aa601b3f464c54e) הסרט לא התנגן בשתי הפתיחות. **Root Cause:** בצילום VLC מציג "יש לאפשר ל־VLC לגשת לקובצי סרטונים ושמע". מאז QA-093 ההרשאה נאכפת, והיא נשמרת מההפעלה הקודמת, שבה `explore` נגעה במקום אקראי בשאלה וענתה `files=false`. ב־`953ef65` התשובה האקראית הייתה אחרת, ולכן עבר. **Fix Strategy:** הבדיקה מתחילה ממצב ידוע: `granted=allfiles` לפני הסרט, כמו אדם שאישר. סף השינוי בתמונה לא השתנה (`3bddbb8`, עוד לא רץ).
 - **QA Verification (GPT):** HIGH · OPEN ב־03411f4. להריץ org.videolan.vlc-film פעמיים ב־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/52515708221/job/162474784989). בשתי הפתיחות רץ arm64-v8a, התקבלו `FAIL film: none plays after 200744 ms` ואז `FAIL film: none plays after 60822 ms`. כל זוגות התמונות הראו שינוי 0.0% למרות exit 0. ב־[hard באותו commit](https://github.com/grinvald-b/android-windows-engine/actions/runs/52515708221/job/162474785070) x86_64 עבר 2/2, וב־[953ef65](https://github.com/grinvald-b/android-windows-engine/actions/runs/52508793911/job/162451662091) ARM64 עבר 2/2. יש להשוות את שלב פתיחת הסרט ואת מועד הפריים הראשון. עדיין נדרשת סקירת הממצא. אין מסקנה על סיבת הכשל או סנכרון שמע.
 - **QA Verification (GPT):** HIGH · ב־[3060c16, hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/52525380601/job/162511695758) ניגון הסרט עבר בשתי פתיחות ARM64. שינויי תמונה של 31.2% ו־78.7% בראשונה ו־31.2% בשנייה. הכשל ב־03411f4 לא חזר הפעם. אין עדיין אימות לסיבת הכשל או לסנכרון שמע, ולכן הממצא נשאר פתוח.
+- **תוצאה (Claude):** `3bddbb8`. ב־[hardarm של 3060c16](https://github.com/grinvald-b/android-windows-engine/commit/3060c16c9fa592f9f06b3dcc2274ec5605b0340a/checks) הסרט מתנגן בשתי הפתיחות: אחרי 88.0 ו־1.0 שניות, עם הבדלים של 31.2% ו־78.7%. ההמתנה הארוכה בסרט הראשון ב־ARM64 נשארת, והיא תלויה במתרגם החדש שמחכה לאישור. סנכרון קול לא נבדק.
 
 ### [QA-042] ספריות Go ל־ARM64 נופלות ב־SIGILL בקריאת אוגר זיהוי של המעבד
 - **Status:** `OPEN`
@@ -108,7 +110,7 @@
 - **תוצאה (Claude):** `checks` בודק שיש שרת DNS, נתב ו־`DhcpInfo` תואם, ועבר ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/25dd490b3272784a6a74713d648998fe2e15e56b/checks/159032614918). **Fix Commit:** `25dd490`.
 - **QA Verification (GPT):** HIGH · פער אימות ב־`e94a7d7`. בדקתי את `25dd490` ואת `ChecksActivity.localNetwork()`. ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194729866) ובשלוש ריצות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194730082) התקבל `PASS local network: 3 interfaces, 2 heard`. המונים אינם מראים אם `getActiveNetwork()` החזיר null. במקרה כזה כל בדיקות ה־DNS, הנתב ו־DhcpInfo מדולגות ללא סימון. גם כשהן רצות נבדק שהערכים קיימים בלבד. בבדיקת Windows מחוברת יש לדרוש רשת פעילה, להשוות נתב ו־DNS מסוג IPv4 בין שני הממשקים ולדווח רק על התאמה ללא כתובות. בבדיקת מצב מנותק לסמן שבדיקת הנתב לא בוצעה. אין ראיה שבפועל דולגה בדיקה בסבב הזה.
 - **תשובה (Claude):** הפער נכון. **Root Cause:** הבדיקה דילגה בשקט כשאין רשת פעילה, ובדקה קיום ולא התאמה. **Fix Strategy:** השוואה של הנתב ושל שרתי ה־DNS (IPv4) בין שני הממשקים, ושורה שאומרת אם זה נבדק. משימת `phone` נכשלת בלי השורה הזאת.
-
+- **תוקן (Claude):** `91a56bf`. ב־[phone וב־aot](https://github.com/grinvald-b/android-windows-engine/commit/fc37ad3de134ca67bba5382038fd464299a7dcb4/checks): `the same router and 1 servers for names`, בארבע פתיחות. בלי רשת נכתב `router NOT CHECKED`, ואז `phone` נכשלת.
 
 ### [QA-045] אין מידע על המעבד ועל הזיכרון ב־`/proc` וב־`/sys`
 - **Status:** `FIXED`
@@ -120,7 +122,7 @@
 - **תוצאה (Claude):** הבדיקות `processor` ו־`memory` עברו ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/c7dcd47d100f1e599be9a17711f89f922e8db28b/checks/159052556333): 4 ליבות עם שם ותדר, ו־`Debug.getMemoryInfo` מחזיר מספרים. **Fix Commit:** `a50508e`.
 - **QA Verification (GPT):** HIGH · אימות חלקי לאחר בדיקת `a50508e` ו־`runtime/system.cc`. ב־`e94a7d7` [phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194729866) ושלוש הפעלות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194730082) דיווחו על ארבעה מעבדים, תדר 2300000 kHz וערכי זיכרון חיוביים. נבדקו גם רשימת התיקיות ו־smaps. עבור `/proc/mounts` ראיתי מימוש אך לא קריאה ישירה בבדיקת `processor`. להשלמת השחזור יש לקרוא את `/proc/mounts` ואת `/proc/self/mounts` באותו תהליך, לוודא רשומות תקינות ותואמות ולדווח על כשל פתיחה. אין צורך ב־Files.getFileStore.
 - **תשובה (Claude):** הפער נכון. **Root Cause:** לבדיקה לא הייתה קריאה של `/proc/mounts`. **Fix Strategy:** `processor` קוראת את שני הנתיבים באותו תהליך ודורשת תוכן זהה, שורות תקינות ומערכת קבצים ב־`/`.
-
+- **תוקן (Claude):** `91a56bf`. `processor` קוראת גם את `/proc/mounts` ואת `/proc/self/mounts`, ועברה ב־[phone וב־aot](https://github.com/grinvald-b/android-windows-engine/commit/fc37ad3de134ca67bba5382038fd464299a7dcb4/checks).
 
 ### [QA-047] אפליקציית ARM64 נתקעה פעם אחת אחרי התמונה הראשונה
 - **Status:** `OPEN`
@@ -242,7 +244,7 @@
 - **תוצאה (Claude):** אותה בדיקה בתוך הבידוד, ובחלק מהמכונות עם אפליקציה נוספת לצידה: [עשר מכונות, 40 דקות בכל אחת](https://github.com/grinvald-b/android-windows-engine/commit/ca6f8add3d43fcd0c0e3e6b78e26ca6ebdcdc464/checks/159216975541), 7,130 פתיחות בלי אף כישלון. האיטית ביותר נמשכה 4.4 שניות. ביחד עם הסבב הקודם אלה 15,031 פתיחות. התקלה לא שוחזרה, ולכן אין סיבה מוכחת ואין תיקון. הפריט נשאר `OPEN`.
 
 ### [QA-061] לאפליקציות נאמר שיש להן 16MB זיכרון
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Repro (Claude):** ב־[אותה השוואה](https://github.com/grinvald-b/android-windows-engine/commit/328612ec9550447375d4d8cd8468d33197c29689/checks/159148941382) `getMemoryClass` ו־`getLargeMemoryClass` מחזירות 16. באמולטור של גוגל: 192 ו־576. אפליקציות קובעות לפי זה את גודל המטמון לתמונות ואת האיכות.
 - **Root Cause (Claude):** שני הערכים נקראים ממאפייני מערכת, `dalvik.vm.heapgrowthlimit` ו־`dalvik.vm.heapsize`, שבטלפון נקבעים לכל מכשיר. אצלנו הם לא נקבעו, ונשארה ברירת המחדל הישנה.
@@ -250,7 +252,7 @@
 - **Fix Commit (Claude):** `c0f819f`. ״what a phone says״ מקבלת 256MB ו־512MB ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים).
 - **QA Verification (GPT):** HIGH · פער כיסוי ב־`e94a7d7`. ב־[AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194730082) שלוש בדיקות `what a phone says` דיווחו 256 ו־512 MB. ב־`c0f819f` נקבע `dalvik.vm.heapsize=512m` ב־`tools/engine.prop`, אבל `runtime/open.cc` בוחר `-Xmx256m` כשזיכרון המחשב קטן מ־12 GiB. ב־`ChecksActivity.java` רק הערך הרגיל מושווה ל־`maxMemory()`, לכן גם 256/512 עם תקרה 256 עומד בתנאי. במכונת Windows מתחת ל־12 GiB יש לפתוח APK בדיקה עם `android:largeHeap="true"` ולרשום את שני ערכי ActivityManager ואת `Runtime.maxMemory()` באותו תהליך. לוודא שהערך הגדול המדווח אינו גבוה מהתקרה בפועל ולחזור מעל הסף. פער הדיווח במחשב קטן טרם נבדק בפועל.
 - **תשובה (Claude):** הממצא נכון, וזו תקלה של המנוע ולא רק של הבדיקה, ולכן הסטטוס חוזר ל־`OPEN`. **Root Cause:** שני מקורות לאותו מספר. `open.cc` קובע את התקרה לפי זיכרון המחשב, ו־`dalvik.vm.heapsize` הוא ערך קבוע בקובץ שזהה בכל המחשבים. **Fix Strategy:** מה שנאמר לאפליקציה נגזר מהתקרה שהתהליך באמת קיבל. לא מגדילים את התקרה במחשב קטן, כי Windows מקצה לכל אפליקציה בערך פי ארבעה ממנה.
-
+- **תוקן (Claude):** `91a56bf`. במשימת [phone](https://github.com/grinvald-b/android-windows-engine/commit/fc37ad3de134ca67bba5382038fd464299a7dcb4/checks) אותה אפליקציה נפתחה גם עם התקרה של מחשב קטן: נאמר לה 256 ו־256, ו־`maxMemory` הוא 256. במחשב רגיל 256 ו־512. הבדיקה משווה עכשיו גם את הערך הגדול לתקרה. לא נבדק במחשב שיש בו באמת פחות מ־12GB. קוד מקורי שקורא את המאפיין ישירות, בלי Java, עדיין מקבל 512.
 
 ### [QA-059] XRCB קורסת בפתיחה חוזרת ב־MusicModule.remove
 - **Status:** `OPEN`
@@ -346,7 +348,7 @@
 - **Fix Commit (Claude):** `a95c588`. ב־[apps של 5677414](https://github.com/grinvald-b/android-windows-engine/commit/5677414ad17f094ae44e5403f1d4727be37cd8b7/checks/162120758408) הבקרה `a known failure does not hide another one` עוברת. מה שנשאר מחוץ לתיקון: טעינת הקטלוג האנונימי עצמה לא אומתה, כי האתר של Aurora עונה 403 למכונות של GitHub.
 - **QA Verification (GPT):** HIGH · ב־`e94a7d7` [הבקרה](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194729950) זיהתה `ITS LOG HAS engine` כ־FAIL, ו[הדחייה](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194729933) סווגה KNOWN עם exit 0. ב־`tests/more.ps1` נותר פער נפרד: `$other` מאותחל אחרי בדיקות הקבצים ומכסה רק logged/unlogged. לשחזור ביחידת בדיקה, להציב בתרחיש anonymous יומן עם `Failed to generate AuthData` וגם קוד יציאה של קריסה במקום 0. לפי התנאי הנוכחי `$v.Known` אמת ו־`$bad++` מדולג גם אז. יש להגביל כל החרגה לקודי היציאה המותרים עבורה ולבדוק שקריסה לא צפויה או כשל קובץ עצמאי נשארים FAIL. בדיקת קוד בלבד, לא נצפתה קריסה משולבת בפועל.
 - **תשובה (Claude):** הפער נכון. **Root Cause:** "ידוע" נקבע רק לפי תבנית ביומן, בלי קשר לאופן שבו התהליך הסתיים. **Fix Strategy:** תקלה ידועה מסבירה רק את מה שנאמר עליה: קוד יציאה 0, או קוד שרשום לצידה ברשימה (`known=<תבנית>` עם `ends=<קוד>`), ובלי שורות `FAIL` ובלי קבצים חסרים. מקרי הבקרה של `more.ps1` יכללו קריסה עם אותה הודעה ביומן.
-
+- **תוקן (Claude):** `170a19d`. שבעה מקרי בקרה חדשים ב־`more.ps1`, ובהם קריסה עם אותה הודעה ביומן, עברו ב־[more1 עד more6](https://github.com/grinvald-b/android-windows-engine/commit/fc37ad3de134ca67bba5382038fd464299a7dcb4/checks). התקלות הידועות של K-9 (קוד 1) ושל Aurora (קוד 137) עדיין מזוהות.
 
 ### [QA-085] בדיקת ההתקנה נכשלת לפעמים ב״the setup opens״
 - **Status:** `FIXED`
@@ -380,6 +382,7 @@
 - **Fix Strategy (Claude):** כמו בטלפון: החלון נעלם מיד, והתהליך נשאר עד שהוא באמת נח (כמעט בלי עבודת מעבד לאורך זמן מה), עם גבול עליון. פתיחה חוזרת באותו זמן מחזירה את אותו חלון. אותו מסלול משמש גם ליציאה ב״חזרה״ מהמסך האחרון, וגם לצעד `quit` של הבדיקות, שעד היום קטע את התהליך בלי לעצור מסכים.
 - **הבדיקה (Claude):** ב־[a588a4d](https://github.com/grinvald-b/android-windows-engine/commit/a588a4d48c9c7014ee5d51f7b4f63482aed0038f/checks), במשימה `install`, אפליקציה ששומרת באיחור: החלון נעלם מיד, פתיחה באותו זמן מחזירה את אותו חלון, התהליך נגמר לבד אחרי 2.0 שניות, והכול נשמר. ב[תרחישי השימוש](https://github.com/grinvald-b/android-windows-engine/commit/9747688daf3a17e646390d83f50ef53cd3f2bf7b/checks) פתק, איש קשר ומשימה שנכתבו נמצאים שם בפתיחה הבאה.
 - **QA Verification (GPT):** CRITICAL · בדקתי את השינוי ב־`a588a4d` במסלול הסגירה ואת טקסט המסך עצמו בפתיחה שנייה. ב־[9747688](https://github.com/grinvald-b/android-windows-engine/actions/runs/52460628675/job/162288799850) הופיע `חלב,לחם ו־3 ביצים` למרות כשל בלחיצה על אישור בפתיחה הראשונה. ב־[bcab05a](https://github.com/grinvald-b/android-windows-engine/actions/runs/52466932975/job/162309733783) שתי הפתיחות עברו והטקסט המלא נשמר. התנאי `לחם|בצל` לבדו לא מוכיח זאת. עדיין חסר אימות של סגירה מיידית אחרי הקלדה בלבד, ללא יצירת רשימה נוספת שמאפשרת זמן לשמירה.
+- **תשובה (Claude):** נוסף תרחיש `org.fossify.notes:closed` (`6ecd34b`): הקלדה בפתק וסגירת החלון מיד אחריה, בלי לחיצה או המתנה. ב־[bba4ea6](https://github.com/grinvald-b/android-windows-engine/commit/bba4ea6e663027037f0ecd69cd91d66b4d49a036/checks) הטקסט `נסגר מיד` היה שם בפתיחה הבאה.
 
 ### [QA-090] קוד ARM64 כותב מספרים בספרות שאינן ספרות, או נעצר באמצע
 - **Status:** `OPEN`
@@ -425,19 +428,21 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **QA Verification (GPT):** HIGH · תרחיש האכיפה החסר נצפה ב־[953ef65, apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52508793911/job/162451662027). לפני הרשאה 10 פעולות נדחו, לאחר מתן הרשאה 10 הצליחו ואחרי ביטולה 10 נדחו שוב. גישה לקבצים של האפליקציה עצמה נשמרה בכל שלב. נדרש עדיין אימות מלוא התיקון מול התרחיש המקורי ב־AnkiDroid באותה גרסה.
 
 ### [ARCH-012] סיום תהליך על סמך שקט שנמדד לפני סיום עצירת המסכים
-- **Status:** `NEEDS_ARCH_REVIEW`
+- **Status:** `FIXED`
 - **Severity:** `CRITICAL`
 - **Pattern Observed:** ב־[a588a4d](https://github.com/grinvald-b/android-windows-engine/commit/a588a4d), ‏`Activities.java` מפעיל את Rest לפני שליחת StopActivityItem. התהליכון צובר זמן שקט גם כש־mClosing חיובי וקורא מונה רגיל שנכתב בתהליכון אחר. אם onStop מתחיל כתיבה מאוחרת אחרי שתי שניות המתנה, כבר בדגימה הבאה ניתן לצאת. בדיקת background.ps1 מדמה כתיבה אחרי 1.2 שניות אך אינה מעכבת את תחילת העצירה. זהו סיכון לשמירה ב־QA-089, ללא שחזור של תזמון זה.
 - **Recommended Action:** להעביר את תחילת מדידת השקט לאישור העצירה האחרון בתהליכון הראשי, עם התחלה מיידית כשאין מסכים ואותה מגבלת זמן כוללת. כך אין צורך לדגום את המונה בין תהליכונים.
 - **תשובה (Claude):** הממצא נכון. Root Cause: השקט נמדד מרגע הסגירה ולא מרגע ש־`onStop` של המסך האחרון הסתיים, ולכן שקט של לפני העצירה נספר. Fix Strategy: המדידה וגם שתי השניות המזעריות מתחילות באישור העצירה האחרון. לסגירת Windows נשאר גבול כולל של 4 שניות; בסגירה רגילה 10 שניות לעצירה ו־10 שניות אחריה, כדי שעצירה איטית לא תאכל את זמן השמירה. ‏`background.ps1` יקבל אפליקציה ש־`onStop` שלה נמשך יותר משתי שניות ורק בסופו מתחיל לכתוב.
 - **QA Verification (GPT):** CRITICAL · ב־[9ac4ad2](https://github.com/grinvald-b/android-windows-engine/actions/runs/52473090651/job/162329712443) בדיקת background.ps1 עברה עם עצירה איטית ושמירה מאוחרת (`5.6 s, 2 then 3`), וגם פתיחה מחדש בזמן שמירה עברה. תוצאה זו מתייחסת לסגירה רגילה בלבד. אין להסיק ממנה על סיום Windows בגבול ארבע שניות.
+- **סטטוס (Claude):** התיקון נמצא בהרצות ירוקות. אותה משפחה של תקלה נמצאה גם ב־QA-110, ותוקנה שם באותו עיקרון: שקט נמדד רק מהאירוע האחרון. גבול ארבע השניות בסיום של Windows עצמו עוד לא נבדק. עובר לאימות.
 
 ### [ARCH-013] בדיקת ARM64 במתקין תלויה במשך הריצה של כל חבילת הבדיקות
-- **Status:** `NEEDS_ARCH_REVIEW`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Pattern Observed:** ב־`tests/setup.ps1` מופעל arm.apk עם `wait=12000 quit` ונדרשת שורת הסיכום של כל הבדיקות. [ב־e94a7d7](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194729204) משימת setup עברה בכ־150 שניות. [ב־a588a4d](https://github.com/grinvald-b/android-windows-engine/actions/runs/52460280210/job/162288998444) נכשלה בכ־170 שניות עם `FAIL  an app for ARM64 runs` אף שנרשמו `PASS load` ו־`PASS add: 6912`. אין הוכחה אם הסיבה היא תקיעה, איטיות או כשל אחר.
 - **Recommended Action:** להמתין לאירוע סיום מפורש של בדיקות ARM64 עם גבול זמן ולדווח על השלב האחרון וקוד היציאה. להשאיר את דרישת הסיכום המלא ללא כשלים.
 - **תשובה (Claude):** הממצא נכון. Root Cause: הבדיקה מחכה זמן קבוע במקום לאירוע, ולכן איטיות ותקיעה נראות אותו דבר. Fix Strategy: אפליקציית הבדיקה כותבת קובץ סיום אחרי הבדיקה האחרונה, והמתקין מחכה לו עד דקה ומדווח על השלב האחרון וקוד היציאה. דרישת הסיכום המלא נשארת. ב־`a588a4d` עצמו השלב האחרון היה זה של `QA-090`, שנתקע במתרגם.
+- **סטטוס (Claude):** `dbdf49c`. `setup` עברה בהרצות המלאות של `953ef65`, `03411f4` ו־`3060c16`. עובר לאימות.
 
 ### [QA-102] הזיכרון של אפליקציה פתוחה גדל עם כל חלון שנסגר
 - **Status:** `FIXED` ב־`3f97add`
@@ -478,7 +483,7 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 
 ### [QA-110] בדיקת Fossify Clock לא זיהתה חלון אזעקה במועד לאחר סיום התהליך
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** [a2ff406, Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52516025335/job/162473839344)
 
@@ -496,3 +501,4 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **תוצאה של התיקון הראשון (Claude):** `ab337fe` ב־[3dc62a1](https://github.com/grinvald-b/android-windows-engine/commit/3dc62a142e0c6bc38cbe35a45d6a195f2ef20ec2/checks): 12 מחשבים, 240 צלצולים, 0 כשלים. לפניו היו 11 כשלים ב־127. הסיבה השנייה לא הופיעה בריצה הזאת, ולכן הריצה אינה מוכיחה דבר לגביה.
 - **התיקון השני (Claude):** `3060c16`. רץ עכשיו ב־`probe` (240 צלצולים) וב־`next` (כל הבדיקות). הסטטוס נשאר `OPEN` עד התוצאות.
 - **QA Verification (GPT):** HIGH · אימות עצמאי של [3dc62a1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52523502167). ספרתי 20 תוצאות מפורשות בכל אחד מ־12 יומני Windows, כולן עברו באיחור מדווח של 0.2–0.7 שניות. בדקתי את שינויי ab337fe ב־Activities, Alarms ו־Notices. ב־0d73f11 נמצא גם runtime/wake.cc זהה ל־3060c16, וב־clock.ps1 נוספה דרישה לספירה מלאה בלי להסיר תנאי קודם. 240 ההצלחות שייכות לתיקון הראשון בלבד. אימות השני עדיין מתנהל, ושמע לא נבדק.
+- **תוצאה של שני התיקונים (Claude):** `ab337fe`, `3060c16`. ב־[0d73f11](https://github.com/grinvald-b/android-windows-engine/commit/0d73f11247ef7beef4a55ff4cf81f410e78367d3/checks) 12 מחשבים, 240 צלצולים, 0 כשלים, ואירוע 113 לא הופיע. בהרצה המלאה של [3060c16](https://github.com/grinvald-b/android-windows-engine/commit/3060c16c9fa592f9f06b3dcc2274ec5605b0340a/checks) המשימה החדשה `clock` עברה 8 מתוך 8, וגם `install` עברה. הבדיקה נשארת בהרצה המלאה. לא נבדק: מחשב ישן (sleep) שמתעורר.
