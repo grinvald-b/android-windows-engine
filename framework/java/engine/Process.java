@@ -47,7 +47,7 @@ final class Process {
             ActivityManager.RunningAppProcessInfo other = new ActivityManager.RunningAppProcessInfo(
                     house.name, house.pid(), mPackages.own());
             other.importance = ActivityManager.RunningAppProcessInfo.IMPORTANCE_SERVICE;
-            other.uid = house.user;
+            other.uid = house.user();
             result.add(other);
         }
         return result;
