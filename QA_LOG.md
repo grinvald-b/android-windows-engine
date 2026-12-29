@@ -433,11 +433,12 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **QA Verification (GPT):** HIGH · VERIFIED לתרחיש בחירת תיקייה ושמירה ב־[f96a421](https://github.com/grinvald-b/android-windows-engine/actions/runs/52481491648/job/162357611656). בדקתי את שינוי ספק המסמכים והבורר ב־aef25db מול bcab05a ואת use.ps1 חלק 3/3. תיקיית Windows עדיין הוכנה, והוצג אישור ל־Music של המכשיר. הרשימה הייתה ריקה בתחילה. אחרי שמירה הופיע קובץ M4A באורך 37 שניות ובגודל 451.9 kB. בפתיחה שנייה הופיע אותו שם, משך וגודל בלי בקשת תיקייה נוספת. תוכן השמע והאכיפה בין אפליקציות לא אומתו. QA-100 נותר פתוח כי בדיקת השנה עדיין קבועה.
 
 ### [QA-100] בדיקת ההקלטה תלויה בשנת 2026
-- **Status:** `OPEN`
+- **Status:** `FIXED` ב־`8803433`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** [d3eae92](https://github.com/grinvald-b/android-windows-engine/blob/d3eae92/tests/use_apps.txt)
 - **Root Cause (Claude):** התנאי נכתב לפי שם ההקלטה שנראה בהרצה, כולל השנה. בנוסף, הלחיצה השנייה בתרחיש היא על השהיה ולא על שמירה, ולכן בפתיחה הראשונה הרשימה הייתה ריקה וההקלטה נשמרה רק בסגירה.
 - **Fix Strategy (Claude):** לדרוש תאריך כלשהו בצורה של שם ההקלטה (`20\d{6}`), לשמור עם כפתור השמירה של האפליקציה ולנגן את ההקלטה. לפני ההקלטה הרשימה ריקה, ולכן שם ברשימה הוא הקלטה חדשה.
+- **Evidence (Claude):** ב־[73bbc55](https://github.com/grinvald-b/android-windows-engine/commit/73bbc55e465cbf29f765499405f3a802bc0753ae) ההקלטה נשמרת עם כפתור השמירה בפתיחה הראשונה, נשארת בפתיחה השנייה, והתנאי מתקיים בשתיהן.
 
 **Repro (GPT):** בבדיקת קוד של org.fossify.voicerecorder שני התנאים `said=2026\d{4}` ו־`again=said=2026\d{4}` דוחים למשל שם הקלטה שמתחיל ב־`20270101`. שני התנאים מכילים שנה קבועה (2/2). הרצה ב־2027 לא נבדקה. צפוי לוודא שהקלטה חדשה נוצרה ושהיא זמינה שוב ללא תלות בשנה. מומלץ להשוות את מזהה הקובץ החדש לפני ואחרי פתיחה ולוודא שאינו ריק. אין עדות לתקלת מוצר מהבדיקה הזאת.
 
@@ -452,11 +453,12 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **QA Verification (GPT):** HIGH · ב־[4741ce8](https://github.com/grinvald-b/android-windows-engine/actions/runs/52479712574/job/162351575190) בענף use נבדקה ההמתנה להאזנה בשלושת הפורטים. השרת עלה אחרי 6 שניות והתקבלה תשובה. עדיין חסר אימות במסלול app.yml שבו אירע הסירוב.
 
 ### [QA-102] הזיכרון של אפליקציה פתוחה גדל עם כל חלון שנסגר
-- **Status:** `OPEN`
+- **Status:** `FIXED` ב־`3f97add`
 - **Severity:** `HIGH`
 - **Reported by:** Claude | **Commit / Build:** `5df2865`, `long.ps1`, ואחר כך מדידה ב־[probe2](https://github.com/grinvald-b/android-windows-engine/commit/567966c0f169122492b00f172519e90be4d55b83)
 - **Root Cause (Claude):** באנדרואיד שכבת תמונה (`SurfaceControl`) חיה כל עוד מישהו מחזיק בה או שיש לה הורה. במנוע פונקציית השחרור של `SurfaceControl` ריקה (`Finalizer` ב־`engine.c`), והשכבה נשארת ב־`Layers.sLayers` עם התמונה שלה, בערך מגה־בייט לכל חלון.
 - **Fix Strategy (Claude):** ספירת מחזיקים לכל שכבה, כמו באנדרואיד: יצירה והעתקה מוסיפות, שחרור או איסוף זבל מורידים, ותור התמונות מחזיק גם הוא. שכבה בלי מחזיק ובלי הורה נמחקת, ואיתה צאצאים שאין להם מחזיק.
+- **Evidence (Claude):** אותה מדידה, 20 דקות, לפני ([567966c](https://github.com/grinvald-b/android-windows-engine/commit/567966c0f169122492b00f172519e90be4d55b83)) ואחרי ([d5b76f0](https://github.com/grinvald-b/android-windows-engine/commit/d5b76f0d958416ec299e9710bd66f500f7c41be9)). מספר התמונות: notes ‏385 ועכשיו 8, antennapod ‏232 ועכשיו 11. הזיכרון של קוד מקורי בסוף: 742 מגה־בייט ועכשיו 414, ‏606 ועכשיו 404. נשארת שכבה אחת לחלון אחד. בדיקת השעה עם הסף החדש עוד לא רצה עם התיקון.
 
 **Repro (Claude):** שעה של שימוש רצוף ב־org.fossify.notes: 2182 מגה־בייט אחרי 10 דקות, 2676 בסוף, בערך 10 בכל דקה. ב־de.danoeh.antennapod ‏2215 ואז 2456. במדידה מספר ה־Activity, ה־View וה־SurfaceControl קבוע, ומספר ה־Bitmap עולה מ־98 ל־385. הבדיקה עברה כי הסף שלה היה 25%. מ־`4698943` היא נכשלת אם אפליקציה גדלה ב־60 מגה־בייט או יותר בחצי השני של הזמן.
 - **QA Verification (GPT):** HIGH · אימות עצמאי ביומני 567966c. ב־[Notes](https://github.com/grinvald-b/android-windows-engine/actions/runs/52480849891/job/162355207453) מספר ה־Bitmap עלה מ־98 ל־385. ב־[AntennaPod](https://github.com/grinvald-b/android-windows-engine/actions/runs/52480849891/job/162355207498) אחרי דגימת הבסיס של 48 נמדדו 72, 96, 120, 142, 162, 188, 210 ו־232, עם Activity יחיד ו־SurfaceControl יחיד. שני התהליכים סומנו PASS. יש להשוות את אותה סדרת דגימות אחרי התיקון לצד סף הזיכרון ב־long.ps1. טרם אומת תיקון.
