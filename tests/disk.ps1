@@ -4,7 +4,7 @@
 # Whether what an app wants on the disk (fsync, msync) is there: this reads the places of its files on the disk
 # itself, where Windows' cache is not in the way.  That is what is left after a power cut.
 #   disk.ps1 <android-run.exe> <Android folder> [how often]
-param([string]$Exe, [string]$Root, [int]$Times = 5)
+param([string]$Exe, [string]$Root, [int]$Times = 8)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 Add-Type -TypeDefinition @'
@@ -18,6 +18,12 @@ public static class Disk {
   [DllImport("kernel32", SetLastError = true)] static extern bool SetFilePointerEx(SafeFileHandle h, long to, out long now, uint how);
   [DllImport("kernel32", SetLastError = true)] static extern bool ReadFile(SafeFileHandle h, IntPtr to, int n, out int got, IntPtr v);
   static void Must(bool good, string what) { if (!good) throw new Exception(what + ": error " + Marshal.GetLastWin32Error()); }
+  static SafeFileHandle volume;
+  // Before anything is written: Windows writes all that waits when somebody opens the disk.
+  public static void Open(string path) {
+    volume = CreateFile(@"\\.\" + Path.GetPathRoot(path).TrimEnd('\\'), 0x80000000, 3, IntPtr.Zero, 3, 0x20000000, IntPtr.Zero);  // no buffering
+    Must(!volume.IsInvalid, "the disk");
+  }
   // How many of the first `size` bytes of the file are `c` on the disk.
   public static int Count(string path, char c, int size, int cluster) {
     byte[] map = new byte[65536]; int got;
@@ -26,8 +32,7 @@ public static class Disk {
       Must(DeviceIoControl(file, 0x90073, new byte[8], 8, map, map.Length, out got, IntPtr.Zero), "FSCTL_GET_RETRIEVAL_POINTERS");
     }
     int count = 0; long at = BitConverter.ToInt64(map, 8);
-    using (var volume = CreateFile(@"\\.\" + Path.GetPathRoot(path).TrimEnd('\\'), 0x80000000, 3, IntPtr.Zero, 3, 0x20000000, IntPtr.Zero)) {  // no buffering
-      Must(!volume.IsInvalid, "the disk");
+    {
       IntPtr raw = Marshal.AllocHGlobal(cluster * 2), room = new IntPtr((raw.ToInt64() + cluster - 1) / cluster * cluster);
       byte[] part = new byte[cluster];
       for (int i = 0; i < BitConverter.ToInt32(map, 0); i++) {
@@ -48,6 +53,7 @@ public static class Disk {
 $Exe = Resolve-Path $Exe; $Root = "$(Resolve-Path $Root)"; $bad = 0; $size = 1MB; $told = 0
 $letter = [IO.Path]::GetPathRoot($Root).Substring(0, 1)
 $cluster = [int](Get-CimInstance Win32_Volume -Filter "DriveLetter='${letter}:'").BlockSize
+[Disk]::Open($Root)
 foreach ($time in 1..$Times) {
   $info = [Diagnostics.ProcessStartInfo]::new($Exe); $info.ArgumentList.Add($Root); $info.ArgumentList.Add('/data/sync'); $info.ArgumentList.Add('hold')
   $info.RedirectStandardOutput = $info.RedirectStandardError = $true
