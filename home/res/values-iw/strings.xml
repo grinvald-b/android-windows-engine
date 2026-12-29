@@ -273,7 +273,7 @@
   <string name="bold">טקסט מודגש</string>
   <string name="bold_note">בכל האפליקציות, גם באלה שפתוחות</string>
   <string name="contrast">טקסט בניגודיות גבוהה</string>
-  <string name="contrast_note">המילים נצבעות בשחור או בלבן, עם קו מסביב</string>
+  <string name="contrast_note">מילים כהות יותר על רקע בהיר ובהירות יותר על רקע כהה, עם קו מסביב</string>
   <string name="by_windows">גם Windows עוזר</string>
   <string name="magnifier">זכוכית מגדלת</string>
   <string name="magnifier_note">מגדילה חלק מהמסך, גם בטלפון</string>

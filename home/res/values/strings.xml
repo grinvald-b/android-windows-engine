@@ -273,7 +273,7 @@
   <string name="bold">Bold text</string>
   <string name="bold_note">In all apps, also in those that are open</string>
   <string name="contrast">High contrast text</string>
-  <string name="contrast_note">Words become black or white, with an outline</string>
+  <string name="contrast_note">Darker words on what is light and lighter ones on what is dark, with a line around them</string>
   <string name="by_windows">Windows helps too</string>
   <string name="magnifier">Magnifier</string>
   <string name="magnifier_note">Makes a part of the screen larger, also in the phone</string>
