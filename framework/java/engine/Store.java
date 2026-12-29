@@ -119,9 +119,11 @@ final class Store {
             put(table, name, value);
         }
         save();
-        if (LOOK.contains(name)) Main.post(Look::refresh);  // (an app without a window has no other way to hear of it)
         if (LOOK.contains(name) || name.startsWith("engine_volume_") || name.startsWith("engine_mute_") || name.equals("animator_duration_scale")
-                || name.equals(Device.CONTRAST)) Shell.changed();
+                || name.equals(Device.CONTRAST)) {
+            Main.post(Store::changed);  // here
+            Shell.changed();  // and in every window; this process may have none, so that alone is not enough
+        }
     }
 
     private static final java.util.Set<String> LOOK = java.util.Set.of("font_scale", "font_weight_adjustment", "ui_night_mode");

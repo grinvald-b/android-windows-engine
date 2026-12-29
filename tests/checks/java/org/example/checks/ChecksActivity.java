@@ -178,6 +178,10 @@ public final class ChecksActivity extends Activity {
 
             @Override public void onLowMemory() {}
         });
+        getSystemService(android.view.accessibility.AccessibilityManager.class).addHighContrastTextStateChangeListener(getMainExecutor(), strong -> {
+            System.out.println("LOOK strong words " + strong);
+            System.out.flush();
+        });
         NotificationManager n = getSystemService(NotificationManager.class);
         n.createNotificationChannel(new NotificationChannel("talk", "Talk", NotificationManager.IMPORTANCE_HIGH));
         n.createNotificationChannel(new NotificationChannel("work", "Work", NotificationManager.IMPORTANCE_LOW));
