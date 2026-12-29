@@ -108,10 +108,12 @@ Get-Process android-run -ErrorAction Ignore | ForEach-Object { [void]$_.CloseMai
 $boot = (Get-Content "$folder/root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
 Copy-Item $Arm "$folder/root/data/arm.apk"
 $said = & "$folder/android-run.exe" "$folder/root" /apex/com.android.art/bin/dalvikvm64 "-Xbootclasspath:$boot" "-Xbootclasspath-locations:$boot" '-Xusejit:false' `
-  '-XX:NativeBridge=libengine_bridge.so' '-Xforce-nb-testing' '-Ximage:/data/boot/boot.art' '-Xmx512m' engine.Main --software /data/arm.apk wait=12000 quit 2>&1 | Out-String
+  '-XX:NativeBridge=libengine_bridge.so' '-Xforce-nb-testing' '-Ximage:/data/boot/boot.art' '-Xmx512m' engine.Main --software --verbose /data/arm.apk written=/data/user/0/org.example.arm/files/done.txt quit 2>&1 | Out-String
+$code = $LASTEXITCODE
 $right = [regex]::Match($said, '(?m)^ARM64 \d+ passed, 0 failed')
-Check 'an app for ARM64 runs' $right.Success $right.Value
-if (-not $right.Success) { $said }
+$last = "$($said -split '\r?\n' -match '^(PASS|FAIL|ARM64|SPEED|ABILITIES) ' | Select-Object -Last 1)"
+Check 'an app for ARM64 runs' ($right.Success -and $code -eq 0) "exit $code, the last line: $last"
+if (-not $right.Success -or $code) { $said }
 Remove-Item "$folder/root/data/arm.apk"
 
 # Again over it: what apps keep stays.

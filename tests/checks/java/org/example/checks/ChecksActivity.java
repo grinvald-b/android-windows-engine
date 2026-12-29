@@ -107,12 +107,13 @@ public final class ChecksActivity extends Activity {
     private ViewGroup mStage;
     private int mPassed, mFailed;
 
-    private boolean mSavesLate;
+    private boolean mSavesLate, mStopsSlowly;
 
     /** As many apps do: another thread writes when the screen is left, and takes its time. */
     @Override protected void onStop() {
         super.onStop();
         if (!mSavesLate) return;
+        if (mStopsSlowly) SystemClock.sleep(3000);  // (as one that waits for a lock; only then it begins to save)
         final java.io.File file = new java.io.File(getFilesDir(), "late.txt");
         new Thread(() -> {
             SystemClock.sleep(1200);
@@ -153,8 +154,9 @@ public final class ChecksActivity extends Activity {
             }).start();
             return;
         }
-        if ("saves late".equals(only)) {  // (tests/background.ps1 closes the window)
+        if ("saves late".equals(only) || "stops slowly".equals(only)) {  // (tests/background.ps1 closes the window)
             mSavesLate = true;
+            mStopsSlowly = "stops slowly".equals(only);
             say("PASS saves late: when it is closed", Color.BLACK);
             return;
         }

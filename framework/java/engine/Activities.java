@@ -198,7 +198,8 @@ final class Activities {
 
     static Activities sThis;
     private final List<Record> mRecords = new ArrayList<>();  // the last one is in front
-    private int mClosing;
+    private volatile int mClosing;
+    private volatile long mStopped;  // when the last of them had stopped, or 0; written on the main thread
     private volatile Rest mRest;  // the window is gone, and the app may still save something
 
     private Record find(IBinder token) {
@@ -598,6 +599,7 @@ final class Activities {
         Main.step("close");
         List<Record> stop = new ArrayList<>();
         for (Record r : mRecords) if (!r.stopped && !r.finishing) stop.add(r);
+        mStopped = stop.isEmpty() ? SystemClock.uptimeMillis() : 0;
         mClosing = stop.size();
         rest(all);
         for (Record r : stop) {
@@ -638,20 +640,22 @@ final class Activities {
             while (true) {
                 SystemClock.sleep(LOOK);
                 if (mRest != this) return;  // the person opened it again
-                final long gone = SystemClock.uptimeMillis() - since, now = android.os.Process.getElapsedCpuTime();
-                final boolean serves = Workers.sThis.any() || Jobs.sThis.works();
-                quiet = now - work < WORK && !serves ? quiet + 1 : 0;
-                work = now;
-                if (mClosing > 0) {
+                final long gone = SystemClock.uptimeMillis() - since, now = android.os.Process.getElapsedCpuTime(), stopped = mStopped;
+                if (stopped == 0) {  // (an app that waits in onStop() is quiet too, and what it saves comes after)
+                    work = now;
                     if (gone > (mHurry ? 4000 : 10_000)) end("the app does not stop");
                     continue;
                 }
+                final long after = SystemClock.uptimeMillis() - stopped;
+                final boolean serves = Workers.sThis.any() || Jobs.sThis.works();
+                quiet = now - work < WORK && !serves ? quiet + 1 : 0;
+                work = now;
                 if (!mHurry && Desktop.there() && Workers.sThis.known()) {  // it began something that the person knows of
                     Main.step("goes on without a window");
                     mRest = null;
                     return;
                 }
-                if (quiet >= 2 && gone >= (mHurry ? 0 : 2000) || gone > (mHurry ? 4000 : serves ? 60_000 : 10_000)) break;
+                if (quiet >= 2 && after >= (mHurry ? 2 * LOOK : 2000) || (mHurry ? gone > 4000 : after > (serves ? 60_000 : 10_000))) break;
             }
             Main.step("rested for " + (SystemClock.uptimeMillis() - since) + " ms");
             Main.post(() -> {
@@ -756,7 +760,9 @@ final class Activities {
 
     void activityStopped(IBinder token, Bundle state, PersistableBundle persistent,
             android.app.HandoffActivityData handoff, CharSequence description) {
-        if (mClosing > 0 && --mClosing == 0 && mRest == null) Main.post(() -> shown(true));  // opened again meanwhile
+        if (mClosing == 0 || --mClosing > 0) return;
+        mStopped = SystemClock.uptimeMillis();
+        if (mRest == null) Main.post(() -> shown(true));  // opened again meanwhile
     }
 
     boolean finishActivity(IBinder token, int code, Intent data, int task) {

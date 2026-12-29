@@ -47,6 +47,7 @@ public class ArmActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        new File(getFilesDir(), "done.txt").delete();
         mList = new LinearLayout(this);
         mList.setOrientation(LinearLayout.VERTICAL);
         mList.setPadding(24, 16, 24, 16);
@@ -123,8 +124,15 @@ public class ArmActivity extends Activity {
         } catch (Throwable e) {
             say("FAIL speed: " + e, Color.RED);
         }
-        say("ARM64 " + mPassed + " passed, " + mFailed + " failed; " + System.getProperty("os.arch") + ", "
-                + Arrays.toString(Build.SUPPORTED_ABIS) + ", " + getApplicationInfo().nativeLibraryDir, Color.BLACK);
+        String end = "ARM64 " + mPassed + " passed, " + mFailed + " failed";
+        say(end + "; " + System.getProperty("os.arch") + ", " + Arrays.toString(Build.SUPPORTED_ABIS) + ", "
+                + getApplicationInfo().nativeLibraryDir, Color.BLACK);
+        // Whoever waits for the end waits for this file, and not for a time that is long enough today.
+        try (java.io.FileWriter done = new java.io.FileWriter(new File(getFilesDir(), "done.txt"))) {
+            done.write(end);
+        } catch (java.io.IOException e) {
+            say("FAIL the end: " + e, Color.RED);
+        }
     }
 
     private void check(String name, Object wanted, Callable<Object> work) {

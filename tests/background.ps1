@@ -81,6 +81,22 @@ try {
   if (-not $process.HasExited) { $process.Kill() }
   $app.Said.Result -split "`n" | Where-Object { $_ -match 'engine|Exception|close|rest' -and $_ -notmatch 'not done|hiddenapi' } | Select-Object -Last 30
 }
+# One whose onStop() itself takes longer than the shortest rest, and which begins to save only at its end.
+$before = @(Get-Content $late -ErrorAction Ignore).Count
+$app = Start-App '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=stops%20slowly;end', 'org.example.checks'
+$process = $app.Process; $script:w = [IntPtr]::Zero
+try {
+  [void](Wait-For { $script:w = [W]::FindWindow('AndroidEngineWindow', $null); $script:w -ne [IntPtr]::Zero } 15)
+  [void](Wait-For { [W]::Title($w) -eq 'Checks' } 25); Start-Sleep -Seconds 2
+  $since = [Diagnostics.Stopwatch]::StartNew()
+  [void][W]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+  $ended = $process.WaitForExit(20000)
+  $after = @(Get-Content $late -ErrorAction Ignore).Count
+  Check 'an app that stops slowly and saves then: all is saved' ($ended -and $process.ExitCode -eq 0 -and $after -eq $before + 1) ('{0:n1} s, {1} then {2}' -f $since.Elapsed.TotalSeconds, $before, $after)
+} finally {
+  if (-not $process.HasExited) { $process.Kill() }
+  $app.Said.Result -split "`n" | Where-Object { $_ -match 'engine|Exception|close|rest' -and $_ -notmatch 'not done|hiddenapi' } | Select-Object -Last 30
+}
 "$failed failed"
 if ($failed) { exit 1 }
 exit 0
