@@ -166,6 +166,7 @@ public final class ChecksActivity extends Activity {
             return;
         }
         if ("finishes".equals(only)) {  // (tests/background.ps1)
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> SystemClock.sleep(3600_000)));  // (no phone runs it when it ends an app)
             say("PASS finishes: by itself", Color.BLACK);
             mList.postDelayed(this::finish, 1500);
             return;

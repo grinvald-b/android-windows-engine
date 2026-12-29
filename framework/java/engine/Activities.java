@@ -412,7 +412,7 @@ final class Activities {
         Front.done();
         Alarms.write();
         if (Desktop.there()) Shell.leaves(sThis.mPackages.mPackage.packageName);
-        System.exit(0);
+        Runtime.getRuntime().halt(0);  // (a phone does not wait for what an app has for its end: System.exit() would, for ever)
     }
 
     private static Intent sLast;  // what the app opened last in itself, and when
