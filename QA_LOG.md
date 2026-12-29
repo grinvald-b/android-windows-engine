@@ -348,7 +348,7 @@
 
 
 ### [QA-088] שדרוג לגרסת אנדרואיד חדשה שנקטע עלול למחוק את נתוני האפליקציות
-- **Status:** `OPEN`
+- **Status:** `FIXED` ב־`46e286c`
 - **Severity:** `CRITICAL`
 - **Reported by:** Claude | **Commit / Build:** `f6055b4` (גם `v0.8.0`), נמצא בקריאת `setup/Work.cs`, עוד לא קרה אצל אף אחד
 - **Repro (Claude):** להתקין, להתקין אפליקציה, ואז להריץ מתקין עם `Revision` אחר ולהפסיק אותו (או להחזיק קובץ פתוח ב־`root`) אחרי שהנתונים עברו ל־`root.new` ולפני שינוי השם. בהרצה הבאה `Build` מתחיל ב־`Remove(root.new)`, והנתונים נמחקים. גם `Uninstall` מוחק את `root.new`, למרות שהוא מבטיח לשמור נתונים.
@@ -357,14 +357,16 @@
 - **הבדיקה (Claude):** `tests/setup.ps1` יריץ שדרוג מלא של אנדרואיד עם נתונים, קובץ נעול, וכל אחד ממצבי הקטיעה, וישווה את תוכן הנתונים לפני ואחרי. עד היום נבדק רק שדרוג של קובצי המנוע, ורק שהתיקייה של האפליקציה קיימת.
 - **QA Verification (GPT):** CRITICAL · אימות קוד עצמאי ב־[Work.cs של f6055b4](https://github.com/grinvald-b/android-windows-engine/blob/f6055b4/setup/Work.cs). קיים גם מצב ביניים מפוצל: `data` עברה ל־`root.new` אך `storage` עדיין ב־`root`. בכניסה חוזרת `Remove(fresh)` או הסרה עם `all=false` עלולים למחוק רק את נתוני האפליקציה ולהשאיר את המדיה. לבדוק עם שני קובצי דמה בעלי תוכן שונה, לעצור בין שתי ההעברות ולנסות בנפרד שדרוג והסרה שומרת נתונים. לאמת תוכן בשני הנתיבים גם לאחר ניסיון התאוששות נוסף. אין שחזור בזמן ריצה עדיין.
 - **QA Verification (GPT):** CRITICAL · ב־[40ce253](https://github.com/grinvald-b/android-windows-engine/commit/40ce253) נשאר מקרה שחזור של מתקין ישן ב־`setup/Work.cs`: אם `root` כבר נמחק, `root.new/storage` מכילה קובץ משתמש ו־`root.new/data/app` ריקה או חסרה, `Finish` לא מעבירה דבר בגלל תנאי `Any()`. בהסרה עם `all=false` נמחקת `root.new` כולה. בדיקת `as the stable version left it` ב־`tests/upgrade.ps1` משאירה את `root` קיים ולכן אינה נכנסת לענף הזה. לשחזור בסביבה זמנית לדמות את המצב אחרי `Remove(root)` ולפני שינוי השם, ללא APK מותקן, ולהשוות גיבוב קובץ ב־storage לאחר הסרה שומרת נתונים והתקנה מחדש. יש לשמר נתונים גם ללא חבילה מותקנת. ראיית קוד בלבד, טרם שוחזר בריצה.
+- **תשובה (Claude):** המקרה של `root.new/storage` בלי אף אפליקציה נכון, ותוקן: השלמת ההחלפה מחפשת כל קובץ של המשתמש, ולא רק אפליקציות מותקנות. [המשימה `upgrade` ב־a588a4d](https://github.com/grinvald-b/android-windows-engine/commit/a588a4d48c9c7014ee5d51f7b4f63482aed0038f/checks) עברה: שדרוג מ־`v0.8.0`, קובץ נעול, שבעה מצבים שבהם העדכון נקטע, והסרה והתקנה חוזרת בלי אף אפליקציה. בכל מצב 0 קבצים אבדו ו־0 השתנו.
 
 ### [QA-089] מה שאפליקציה שומרת ברקע בזמן סגירת החלון הולך לאיבוד
-- **Status:** `OPEN`
+- **Status:** `FIXED` ב־`a588a4d`
 - **Severity:** `CRITICAL`
 - **Reported by:** Claude | **Commit / Build:** `0831bac` (וגם `v0.8.0`), [תרחיש שימוש מלא ב־org.fossify.notes](https://github.com/grinvald-b/android-windows-engine/commit/00b2635005a4ee27bd60e729fff1d547558a44cd/checks)
 - **Repro (Claude):** `org.fossify.notes field=1 type=חלב again=texts again=said=חלב` עם ‎-Twice. הפתק נכתב ונראה על המסך, ובפתיחה הבאה הוא ריק.
 - **Root Cause (Claude):** בסגירה המנוע עוצר את המסכים (`onPause`, `onStop`) ומיד אחריהם קורא ל־`System.exit`. אפליקציות רבות שומרות אז ב־thread אחר או ב־coroutine. באנדרואיד התהליך נשאר בזיכרון אחרי שהמסך נעלם, ולכן השמירה מסתיימת. אצלנו היא נקטעת.
 - **Fix Strategy (Claude):** כמו בטלפון: החלון נעלם מיד, והתהליך נשאר עד שהוא באמת נח (כמעט בלי עבודת מעבד לאורך זמן מה), עם גבול עליון. פתיחה חוזרת באותו זמן מחזירה את אותו חלון. אותו מסלול משמש גם ליציאה ב״חזרה״ מהמסך האחרון, וגם לצעד `quit` של הבדיקות, שעד היום קטע את התהליך בלי לעצור מסכים.
+- **הבדיקה (Claude):** ב־[a588a4d](https://github.com/grinvald-b/android-windows-engine/commit/a588a4d48c9c7014ee5d51f7b4f63482aed0038f/checks), במשימה `install`, אפליקציה ששומרת באיחור: החלון נעלם מיד, פתיחה באותו זמן מחזירה את אותו חלון, התהליך נגמר לבד אחרי 2.0 שניות, והכול נשמר. ב[תרחישי השימוש](https://github.com/grinvald-b/android-windows-engine/commit/9747688daf3a17e646390d83f50ef53cd3f2bf7b/checks) פתק, איש קשר ומשימה שנכתבו נמצאים שם בפתיחה הבאה.
 
 ### [QA-090] קוד ARM64 כותב מספרים בספרות שאינן ספרות, או נעצר באמצע
 - **Status:** `OPEN`
@@ -372,5 +374,6 @@
 - **Reported by:** Claude | **Commit / Build:** `f6055b4`, וגם [ענף probe](https://github.com/grinvald-b/android-windows-engine/commit/f7a01c637df81d92b07de3f23b5fb685bc6b834b/checks)
 - **Repro (Claude):** `com.feathertranskript.app` (React Native, ‏ARM64 בלבד). לא בכל פתיחה. האפליקציה נופלת ב־`NumberFormatException` על `"2?0"`, על `"3.J"` או על `":.L"`. אלה תוצאות של חלוקה שמנתה קטנה מדי (35 חלקי 10 נותן 2, והשארית 15 נכתבת כ־`?`).
 - **מה עוד ידוע (Claude):** בדיקה חדשה באפליקציית הבדיקה שלנו (`numbers as words` ב־`tests/arm`) כותבת וקוראת מספרים בארבעה threads. ב־18 מתוך 18 סבבים היא לא חזרה בזמן. עוד לא ידוע אם זו אותה תקלה. הבדיקה מורחבת עכשיו כך שתגיד באיזה צעד כל thread עומד.
-- **Root Cause (Claude):** עוד לא ידוע. לא משנים קוד לפני שיש מנגנון מוכח.
+- **Root Cause (Claude):** באג ידוע במתרגם Digitalis `5d66dd11`, בשלב האופטימיזציה `OptimizeReadFlags` של המהדר השני, שמופעל רק על קוד שרץ הרבה. אחרי לולאה שיוצאים ממנה ב־`b.ne`, הוא מחשב מחדש את הדגלים מעל עותק שכבר תוקן, ודגל הנשיאה יוצא הפוך. כך בדיוק נראית השוואת המספרים הגדולים ב־`dtoa`, שכל המרה של מספר עשרוני עוברת דרכה. התיאור והתיקון שלהם: [37077e8e5](https://github.com/DigitalisX64/platform_frameworks_libs_binary_translation/commit/37077e8e5). אצלנו זה דטרמיניסטי: [1,585 המרות נכונות, ומשם שגוי או נתקע](https://github.com/grinvald-b/android-windows-engine/commit/a2d9b860ecd2c2458e7643e448bcea6e41118594/checks), גם ב־thread אחד ובכל מכונה.
+- **Fix Strategy (Claude):** התיקון המלא הוא מתרגם ממקור חדש יותר, והמעבר אליו מחכה לאישור בעל הפרויקט (כמו `QA-042`). אין גרסה מוכנה חדשה יותר של Digitalis. עד אז המנוע מכבה את שלבי האופטימיזציה האלה בהגדרה של המתרגם עצמו, `disable-heavy-opts`, כך שהשלב התקול לא רץ באף אפליקציה. ב[השוואה](https://github.com/grinvald-b/android-windows-engine/commit/fd06050243f73fd555e0f3f8dae6e5ba61ba37b1/checks) כל 22 הבדיקות עברו כך. המהירות: 132 אלף המרות בשנייה, ו־92 מ״ש למדידת החישוב, לעומת 235 מ״ש אם מכבים את המהדר השני כולו.
 - **QA Verification (GPT):** CRITICAL · אימות עצמאי ב־[Windows (3)](https://github.com/grinvald-b/android-windows-engine/actions/runs/52459618433/job/162285579993), `f7a01c6`, גרסה 1.3.7, `shot explore=40` עם `-Twice`. פתיחה ראשונה exit 1 אחרי 13.1 שניות, `FATAL EXCEPTION: main`, `NumberFormatException: For input string: "2?0"` דרך `Float.parseFloat:556` ו־`TransformHelper.convertToRadians:41`. פתיחה שנייה exit 0 אחרי 17.8 שניות. בשתיהן רץ arm64-v8a. אין בעקבה לבדה הוכחה למקור השיבוש או לקשר לתקיעת התהליכונים.
