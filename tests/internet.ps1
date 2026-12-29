@@ -100,6 +100,17 @@ try {
   Watch-Roots { Test-Refused "https://filter.test:$port/" }
   $left = @(Get-Content "$folder/../windows-roots" | Select-Object -Skip 1)
   if ((Compare-Object $before $left) -or ($leaves | Where-Object { Test-Path "$folder/$_" })) { $failed++; 'FAIL  the list is not as it was' } else { "PASS  the list is as it was: $($left.Count) certificates" }
+  # An app that was ended in the middle: some files were only planned, and the list says that it is not complete.
+  $names = @($left | Where-Object { $_ }); $gone = @($names | Select-Object -Last 5)
+  $sums = { param($of) @($of | Where-Object { $_ } | ForEach-Object { (Get-FileHash "$folder/$_").Hash } | Sort-Object) }
+  $was = & $sums $names
+  $gone | ForEach-Object { Remove-Item "$folder/$_" }
+  [IO.File]::WriteAllText("$folder/../windows-roots", "-`n" + ($names -join "`n") + "`n")
+  if (@(@(Get-Pages 'https://github.com/robots.txt') -match ' 200 True$').Count -ne 1) { $failed++; 'FAIL  a page after that' }
+  $now = @(Get-Content "$folder/../windows-roots")
+  $same = $now[0] -ne '-' -and -not (Compare-Object $was (& $sums ($now | Select-Object -Skip 1)))
+  if (-not $same) { $failed++ }
+  "$(if ($same) { 'PASS' } else { 'FAIL' })  the next app completes what another one began: $($now.Count - 1) certificates"
 } finally {
   # PowerShell waits for its other threads before it ends, also after an error, and this one waits for a next visitor.
   $listener.Stop(); Remove-Job $server -Force

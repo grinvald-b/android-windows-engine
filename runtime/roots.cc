@@ -85,7 +85,7 @@ bool ReadAll(const std::string& path, std::string* out) {
 }  // namespace
 
 void AddWindowsRoots() {
-  const std::string folder = "/apex/com.android.conscrypt/cacerts/", list = folder + "../windows-roots";
+  const std::string module = "/apex/com.android.conscrypt/", folder = module + "cacerts/", list = module + "windows-roots";
   const std::vector<Root> roots = WindowsRoots();
   std::string all, sum = "1";  // the number of this form of the list
   for (const Root& r : roots) all += r.data;
@@ -102,11 +102,14 @@ void AddWindowsRoots() {
   if (before.compare(0, before.find('\n'), sum) != 0) {
     // Apps that are open read the folder meanwhile.  So what is still trusted is there at every moment, in one file or in
     // another: the new files come first, and of the old ones those that nobody needs go at the end.
-    std::vector<std::string> old;
+    Stat s;
+    const auto there = [&](const std::string& name) { return StatPath(-100, folder + name, true, &s) == 0; };
+    std::vector<std::string> old;  // (without those that were only planned: a new file may get such a name)
     for (size_t at = before.find('\n'); at != std::string::npos && at + 1 < before.size();) {
       const size_t end = before.find('\n', at + 1);
       if (end == std::string::npos) break;
-      old.push_back(before.substr(at + 1, end - at - 1));
+      const std::string name = before.substr(at + 1, end - at - 1);
+      if (there(name) && std::find(old.begin(), old.end(), name) == old.end()) old.push_back(name);
       at = end;
     }
     std::multiset<std::string> wanted;
@@ -123,27 +126,33 @@ void AddWindowsRoots() {
       }
     }
     std::vector<std::string> now(stay.begin(), stay.end()), added;
-    Stat s;
-    const auto there = [&](const std::string& name) { return StatPath(-100, folder + name, true, &s) == 0; };
     bool good = true;
     const auto list_is = [&](const std::string& first, const std::vector<std::string>& names) {
       std::string text = first + "\n";
       for (const std::string& name : names) text += name + "\n";
       return Replace(list, text);
     };
+    std::set<std::string> taken;
     for (const std::string& one : wanted) {
       int n = 0;  // Android reads name.0, name.1 and so on, until one is missing
-      while (there(one.substr(0, 8) + "." + std::to_string(n))) n++;
-      const std::string name = one.substr(0, 8) + "." + std::to_string(n);
-      // (In the list before it is there: a process that ends here leaves nothing that nobody knows of.)
+      std::string name;
+      do name = one.substr(0, 8) + "." + std::to_string(n++); while (there(name) || taken.count(name));
+      taken.insert(name);
       added.push_back(name);
-      std::vector<std::string> all = old;
-      all.insert(all.end(), added.begin(), added.end());
-      if (!list_is("-", all) || !Replace(folder + name, one.substr(8))) {
-        good = false;
-        continue;
-      }
-      now.push_back(name);
+    }
+    // (In the list before they are there: a process that ends meanwhile leaves nothing that nobody knows of.)
+    std::vector<std::string> both = old;
+    both.insert(both.end(), added.begin(), added.end());
+    if (!list_is("-", both)) {
+      Log("cannot write the list of Windows' root certificates");
+      ReleaseMutex(one);
+      CloseHandle(one);
+      return;
+    }
+    size_t at = 0;
+    for (const std::string& data : wanted) {
+      const std::string& name = added[at++];
+      if (Replace(folder + name, data.substr(8))) now.push_back(name); else good = false;
     }
     for (const std::string& name : old) {
       if (stay.count(name) || !there(name)) continue;
