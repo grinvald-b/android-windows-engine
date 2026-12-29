@@ -294,7 +294,7 @@
   <string name="quiet_hours_note">כל יום, מעצמו</string>
   <string name="quiet_from">מתחיל ב</string>
   <string name="quiet_until">נגמר ב</string>
-  <string name="stop">עצירה</string>
+  <string name="stop_app">עצירה</string>
   <string name="clear_cache">ניקוי המטמון</string>
   <string name="clear_cache_note">רק עותקים שהאפליקציה יכולה ליצור שוב</string>
   <string name="cache">מטמון: %1$s</string>

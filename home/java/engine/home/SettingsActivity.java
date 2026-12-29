@@ -992,7 +992,7 @@ public final class SettingsActivity extends Activity {
                     Uri.fromParts("package", mApp, null)))), Ui.margin(Ui.rest(), this, 10, 0, 0, 0));
         }
         if (!mApp.equals(getPackageName()) && Phone.runs(this, mApp)) {
-            buttons.addView(Ui.button(this, R.string.stop, false, v -> {
+            buttons.addView(Ui.button(this, R.string.stop_app, false, v -> {
                 v.setEnabled(false);
                 new Thread(() -> {
                     String wrong = null;

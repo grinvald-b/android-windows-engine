@@ -294,7 +294,7 @@
   <string name="quiet_hours_note">Every day, by itself</string>
   <string name="quiet_from">Begins at</string>
   <string name="quiet_until">Ends at</string>
-  <string name="stop">Stop</string>
+  <string name="stop_app">Stop</string>
   <string name="clear_cache">Clear the cache</string>
   <string name="clear_cache_note">Only copies that the app can make again</string>
   <string name="cache">Cache: %1$s</string>
