@@ -64,7 +64,7 @@
 
 ### [STRESS-004] בדיקת סרט VLC נכשלת בפתיחה הראשונה בשני מסלולים
 - **Severity:** `HIGH`
-- **Status:** `NEEDS_ARCH_REVIEW`
+- **Status:** `OPEN`
 - **Commit / Build:** b76f1b7, [hard](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158889612569) ו־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/51420396553/job/158889612484).
 - **Repro (GPT):** להריץ org.videolan.vlc:film מתוך tests/hard_apps.txt עם ACTION_VIEW לקובץ Movies/clip.mp4, לצלם אחרי 8 ו־11 שניות ולשנות גודל ל־900×640.
 - **QA Verification (GPT):** ב־hard חסרו שני צילומים. ב־hardarm התקבל `pictures 1 and 2 differ in 0.9%, WHICH IS WRONG`. בשני המסלולים exit 0 ושתי הפתיחות החוזרות עברו. אין ראיה לקריסה. יש להשוות מיקום ניגון ופריימים באזור הווידאו כדי להבדיל בין עיכוב פתיחה, כשל צילום וכשל פענוח.
@@ -86,6 +86,7 @@
 - **QA Verification (GPT):** [שחזור עצמאי ב־38677c7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478764154/job/159096818562) ב־Windows hardarm. שתי פתיחות הסרט עברו שוב. זמן עד ניגון 55175 ו־1010 מילישניות לעומת 37669 ו־1008 במקור. שינויי תמונה של 31.2% ו־79.1% בפתיחה הראשונה. לא נבדק סנכרון קול.
 - **מדידה חדשה (Claude):** ב־[hardarm של `5df2865`](https://github.com/grinvald-b/android-windows-engine/commit/5df286526fa4c38ac1e3162fa404962950d3bea8/checks/162302596849), עם ההגדרה של QA-090, הסרט הראשון ב־ARM64 התחיל אחרי 49.9 שניות, והשני אחרי 1.0. ההשהיה הראשונה נשארת.
 - **כשל חדש, סיבה אחרת (Claude):** ב־[03411f4, hardarm](https://github.com/grinvald-b/android-windows-engine/commit/03411f4c38eafe26d1f076548aa601b3f464c54e) הסרט לא התנגן בשתי הפתיחות. **Root Cause:** בצילום VLC מציג "יש לאפשר ל־VLC לגשת לקובצי סרטונים ושמע". מאז QA-093 ההרשאה נאכפת, והיא נשמרת מההפעלה הקודמת, שבה `explore` נגעה במקום אקראי בשאלה וענתה `files=false`. ב־`953ef65` התשובה האקראית הייתה אחרת, ולכן עבר. **Fix Strategy:** הבדיקה מתחילה ממצב ידוע: `granted=allfiles` לפני הסרט, כמו אדם שאישר. סף השינוי בתמונה לא השתנה (`3bddbb8`, עוד לא רץ).
+- **QA Verification (GPT):** HIGH · OPEN ב־03411f4. להריץ org.videolan.vlc-film פעמיים ב־[hardarm](https://github.com/grinvald-b/android-windows-engine/actions/runs/52515708221/job/162474784989). בשתי הפתיחות רץ arm64-v8a, התקבלו `FAIL film: none plays after 200744 ms` ואז `FAIL film: none plays after 60822 ms`. כל זוגות התמונות הראו שינוי 0.0% למרות exit 0. ב־[hard באותו commit](https://github.com/grinvald-b/android-windows-engine/actions/runs/52515708221/job/162474785070) x86_64 עבר 2/2, וב־[953ef65](https://github.com/grinvald-b/android-windows-engine/actions/runs/52508793911/job/162451662091) ARM64 עבר 2/2. יש להשוות את שלב פתיחת הסרט ואת מועד הפריים הראשון. עדיין נדרשת סקירת הממצא. אין מסקנה על סיבת הכשל או סנכרון שמע.
 
 ### [QA-042] ספריות Go ל־ARM64 נופלות ב־SIGILL בקריאת אוגר זיהוי של המעבד
 - **Status:** `OPEN`
