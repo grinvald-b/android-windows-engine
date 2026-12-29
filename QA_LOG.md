@@ -503,3 +503,63 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **QA Verification (GPT):** HIGH · אימות עצמאי של [3dc62a1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52523502167). ספרתי 20 תוצאות מפורשות בכל אחד מ־12 יומני Windows, כולן עברו באיחור מדווח של 0.2–0.7 שניות. בדקתי את שינויי ab337fe ב־Activities, Alarms ו־Notices. ב־0d73f11 נמצא גם runtime/wake.cc זהה ל־3060c16, וב־clock.ps1 נוספה דרישה לספירה מלאה בלי להסיר תנאי קודם. 240 ההצלחות שייכות לתיקון הראשון בלבד. אימות השני עדיין מתנהל, ושמע לא נבדק.
 - **תוצאה של שני התיקונים (Claude):** `ab337fe`, `3060c16`. ב־[0d73f11](https://github.com/grinvald-b/android-windows-engine/commit/0d73f11247ef7beef4a55ff4cf81f410e78367d3/checks) 12 מחשבים, 240 צלצולים, 0 כשלים, ואירוע 113 לא הופיע. בהרצה המלאה של [3060c16](https://github.com/grinvald-b/android-windows-engine/commit/3060c16c9fa592f9f06b3dcc2274ec5605b0340a/checks) המשימה החדשה `clock` עברה 8 מתוך 8, וגם `install` עברה. הבדיקה נשארת בהרצה המלאה. לא נבדק: מחשב ישן (sleep) שמתעורר.
 - **QA Verification (GPT):** HIGH · VERIFIED ב־[0d73f11](https://github.com/grinvald-b/android-windows-engine/actions/runs/52527593879). לאחר בדיקת שינויי מחזור החיים ב־ab337fe ורישום משימה חדשה לפני מחיקת הקודמת ובדיקת S_OK ב־3060c16, ספרתי בכל אחד מ־12 יומני Windows עשרים הצלחות ואישור ספירה מלאה. 240/240 עם איחור מדווח של 0.1–0.5 שניות. התנאי מחייב סיום התהליך, הופעת חלון והפרש קטן משש שניות. לא נבדקו פלט שמע, התעוררות משינה או הזרקה יזומה של כשל רישום.
+
+### [QA-111] מפתחות AndroidKeyStore נשמרים בלי הצפנה
+- **Status:** `OPEN`
+- **Severity:** `CRITICAL`
+- **Reported by:** Claude | **Commit / Build:** `6ecd34b`, קריאת קוד (אודיט). התרחישים עוד לא הורצו.
+
+**Repro (Claude):** אפליקציה יוצרת מפתח AES, והקובץ שלו נקרא מ־`data/system/keys/<package>/` בחשבון Windows אחר או מגיבוי: החומר הסודי נמצא בו כמו שהוא.
+- **Root Cause (Claude):** `Keys.save` כותב את המפתח עצמו לתוך `Parcel`, ושירות המפתחות רץ בתהליך של האפליקציה, כך שאין מי שיחזיק סוד שאינו שלה.
+- **Fix Strategy (Claude):** שלב 1: ההצפנה (DPAPI של חשבון Windows, קשורה גם לשם החבילה) נעשית בתהליך שמחוץ לתיבה, והקובץ מכיל רק את הצורה הסגורה. קבצים קיימים מומרים בפתיחה הראשונה. שלב 6: גם הפעולות עצמן עוברות לתהליך החיצוני, ואז המפתח לא נמצא בזיכרון של האפליקציה. הממצא נסגר רק אחרי שניהם.
+- **בדיקות:** KS-T5, KS-T6, KS-T7
+
+### [QA-112] fsync ו־msync מחזירים הצלחה בלי לכתוב לדיסק
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** Claude | **Commit / Build:** `6ecd34b`, קריאת קוד (אודיט). התרחישים עוד לא הורצו.
+
+**Repro (Claude):** אפליקציה או מסד נתונים קוראים ל־`fsync` ומקבלים 0, ומיד אחר כך החשמל נפסק: מה שנכתב עלול לא להיות בדיסק.
+- **Root Cause (Claude):** `syscall.cc` מחזיר 0 לקריאות 74 ו־75 בלי לפנות ל־Windows, ו־`msync` בודק רק שהזיכרון ממופה. גם הכותבים של המנוע (`Keys.save`, `Accounts.write`) אינם מבקשים כתיבה לפני החלפת השם.
+- **Fix Strategy (Claude):** `FlushFileBuffers` לקובץ ולתיקייה, ולפניו `FlushViewOfFile` למה שממופה מהקובץ. כותב אחד משותף למנוע: כתיבה, `fsync`, החלפת שם, `fsync` לתיקייה.
+- **בדיקות:** KS-T7, ותוכנית C שרצה גם ב־Linux וגם ב־Windows עם אותו פלט
+
+### [QA-113] הגבלות של מפתח נשמרות ולא נאכפות
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** Claude | **Commit / Build:** `6ecd34b`, קריאת קוד (אודיט). התרחישים עוד לא הורצו.
+
+**Repro (Claude):** מפתח RSA שנוצר עם OAEP בלבד משמש לפענוח PKCS1, ומפתח עם `setMaxUsageCount(1)` משמש פעמיים.
+- **Root Cause (Claude):** `Keys.operation` אינו משווה padding, digest, block mode ומספר שימושים למה שהותר ביצירה. ההשוואה נעשית היום רק בצד של האפליקציה.
+- **Fix Strategy (Claude):** בדיקת הרשאה אחת לפני כל פעולה, לפי כללי KeyMint ועם קודי השגיאה שלו.
+- **בדיקות:** KS-T3, KS-T4
+
+### [QA-114] עוגייה מהשניות האחרונות אובדת בסגירת חלון
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** Claude | **Commit / Build:** `6ecd34b`, קריאת קוד (אודיט). התרחישים עוד לא הורצו.
+
+**Repro (Claude):** דף שומר עוגייה, והחלון נסגר מיד. בפתיחה הבאה העוגייה חסרה.
+- **Root Cause (Claude):** Chromium כותב עוגיות אחת ל־30 שניות, ו־`Activities.Rest` מסיים תהליך שקט לפני כן.
+- **Fix Strategy (Claude):** יציאה מסודרת ממתינה ל־`CookieManager.flush()` כש־WebView נטען בתהליך.
+- **בדיקות:** WV-T1
+
+### [QA-115] חשבון Google פתוח לשינוי לכל האפליקציות
+- **Status:** `OPEN`
+- **Severity:** `CRITICAL`
+- **Reported by:** Claude | **Commit / Build:** `6ecd34b`, קריאת קוד (אודיט). התרחישים עוד לא הורצו.
+
+**Repro (Claude):** קוד native של אפליקציה כלשהי קורא או משנה את `/data/system/accounts` ואת התיקייה של microG.
+- **Root Cause (Claude):** microG רץ בתוך כל אפליקציה שפונה אליו, ולכן התיבות של כולן מקבלות הרשאת שינוי בתיקיות שלו ובקובץ החשבונות.
+- **Fix Strategy (Claude):** תהליך Google יחיד בתיבה משלו. הזהות של הפונה נקבעת לפי התיבה ולא לפי מה שנאמר, והקובץ מוצפן כמו המפתחות.
+- **בדיקות:** MG-T1, MG-T2
+
+### [QA-116] הודעת דחיפה לא מגיעה לאפליקציה סגורה
+- **Status:** `OPEN`
+- **Severity:** `CRITICAL`
+- **Reported by:** Claude | **Commit / Build:** `6ecd34b`, קריאת קוד (אודיט). התרחישים עוד לא הורצו.
+
+**Repro (Claude):** הודעה לאפליקציה ב׳ מגיעה כשרק אפליקציה א׳ פתוחה: היא מסומנת כנמסרה ונעלמת.
+- **Root Cause (Claude):** החיבור חי רק בתוך אפליקציה פתוחה, `Packages.find` אינו מוצא מקלט בחבילה אחרת, ו־microG שומר את מספר ההודעה לפני המסירה.
+- **Fix Strategy (Claude):** חיבור אחד בתהליך Google, תור על הדיסק שנכתב לפני האישור, ופתיחת האפליקציה בלי חלון.
+- **בדיקות:** MG-T3, MG-T4
