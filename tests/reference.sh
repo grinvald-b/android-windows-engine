@@ -31,9 +31,19 @@ run() {  # <seconds> [names]
 }
 echo "######## pages"; run 180 "web page,web layers,web drawings,android itself,shared libraries"
 echo "######## without a lock"; run 120 "who it is,for the eye only,performance hints,where it is,what a phone says"
-adb shell locksettings set-pin 2580
+# The system of the emulator itself ends at times and starts again; until it is there again it knows no lock.
+there() {
+  for i in $(seq 60); do
+    case "$(adb shell service check lock_settings 2>&1 || true)" in
+      *': found'*) [ $i = 1 ] || echo "the emulator's own system started again; it was there after $((i * 3)) s"; return 0 ;;
+    esac
+    sleep 3
+  done
+  echo "the emulator's own system did not come back"; return 1
+}
+there; adb shell locksettings set-pin 2580
 echo "######## with a code"; run 60 "who it is"
-adb shell locksettings clear --old 2580
+there; adb shell locksettings clear --old 2580
 echo "######## all"; run 600
 # (what comes after "images", where the emulator's own drawing ends the app)
 echo "######## the rest"; run 240 "documents,camera,front camera,camera film,old camera,compiled numbers,newer manifest,own language"
