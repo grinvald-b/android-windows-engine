@@ -536,6 +536,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Root Cause (Claude):** microG רץ בתוך כל אפליקציה שפונה אליו, ולכן התיבות של כולן מקבלות הרשאת שינוי בתיקיות שלו ובקובץ החשבונות.
 - **Fix Strategy (Claude):** תהליך Google יחיד בתיבה משלו. הזהות של הפונה נקבעת לפי התיבה ולא לפי מה שנאמר, והקובץ מוצפן כמו המפתחות.
 - **בדיקות:** MG-T1, MG-T2
+- **QA Verification (GPT):** CRITICAL · ב־7d0709c [apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52555891253/job/162612964315) דיווח `APART 293 passed, 46 failed` ובדיקת השימור החיצונית נכשלה ב־`data/user/0 of com.google.android.gms is as it was`. באותו build ב־[google](https://github.com/grinvald-b/android-windows-engine/actions/runs/52555891253/job/162612964297) שני מסלולי signin (accounts ו־button) יצאו ב־1 לפני מסך הוספת החשבון. לא בוצעה כניסה אמיתית. לבדוק שוב את שני המסלולים לצד שימור נתוני הדמה בתיבה הנפרדת.
 
 ### [QA-116] הודעת דחיפה לא מגיעה לאפליקציה סגורה
 - **Status:** `OPEN`
@@ -606,6 +607,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Root Cause (Claude):** המספר מחושב מהשם (8192 ערכים) ואיש אינו רושם מי כבר קיבל אותו. בנוסף כל אפליקציה רואה את עצמה כ־10057 והאחרות רואות אותה במספר אחר, ולכן כל בדיקת זהות בין אפליקציות נכשלת או מזהה את האפליקציה הלא נכונה.
 - **Fix Strategy (Claude):** התהליך שמחוץ לתיבות נותן מספר לכל אפליקציה פעם אחת ורושם אותו ב־`/data/system/users.txt`, שתיבות רק קוראות. האפליקציה עצמה, האחרות והתהליך שמעביר קריאות ביניהן משתמשים באותו מספר. מספר של אפליקציה שהוסרה לא עובר לאחרת.
 - **בדיקות:** המספר של אפליקציה זהה מבפנים ומבחוץ, שונה בין אפליקציות, ונשאר אחרי עדכון ואחרי הסרה והתקנה.
+- **QA Verification (GPT):** HIGH · ב־[7d0709c Windows apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52555891253/job/162612964315) התקבלו `FAIL to change the numbers of apps: written` וגם `FAIL the number of an app that is not here: 10106` ב־1/1. יש לוודא גם מבחוץ שטבלת ההקצאות לא השתנתה בעקבות הבדיקה. לא הוכחה התחזות לאפליקציה אחרת.
 
 ### [QA-121] מסלול הקצאת UID החדש חוסם את הפעלת Hello בבניית Linux
 - **Status:** `OPEN`
