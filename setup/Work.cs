@@ -232,16 +232,17 @@ namespace Engine.Setup {
       if (Directory.Exists(root)) {
         foreach (var kept in Kept) if (!Directory.Exists(Path.Combine(root, kept)) || Used(fresh, kept)) Take(fresh, root, kept);
         Remove(fresh);  // (only half made, or nothing of the person is in it any more)
-      } else if (Directory.Exists(Path.Combine(fresh, @"data\app")) && Directory.EnumerateDirectories(Path.Combine(fresh, @"data\app")).Any()) {
+      } else if (Kept.Any(kept => Used(fresh, kept))) {
         Directory.CreateDirectory(root);
         foreach (var kept in Kept) Take(fresh, root, kept);
       }
     }
 
-    /// <summary>Whether a person has something there: apps, or files of their own.</summary>
+    /// <summary>Whether a person has something there: apps, what any app keeps (also ours, which nobody installs), or files.</summary>
     static bool Used(string root, string name) {
-      var there = @"\?\" + Path.Combine(root, name == "data" ? @"data\app" : name);
-      return Directory.Exists(there) && (name == "data" ? Directory.EnumerateDirectories(there) : Directory.EnumerateFiles(there, "*", SearchOption.AllDirectories)).Any();
+      var there = @"\\?\" + Path.Combine(root, name);
+      if (name != "data") return Directory.Exists(there) && Directory.EnumerateFiles(there, "*", SearchOption.AllDirectories).Any();
+      return new[] { @"\app", @"\user\0", @"\user_de\0" }.Any(f => Directory.Exists(there + f) && Directory.EnumerateDirectories(there + f).Any());
     }
 
     static void Take(string from, string to, string name) {
@@ -250,7 +251,7 @@ namespace Engine.Setup {
       if (Used(to, name)) {
         var beside = Path.Combine(Path.GetDirectoryName(to), "saved " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss"));
         Directory.CreateDirectory(beside);
-        Directory.Move(@"\?\" + Path.Combine(to, name), @"\?\" + Path.Combine(beside, name));
+        Directory.Move(@"\\?\" + Path.Combine(to, name), @"\\?\" + Path.Combine(beside, name));
       }
       Remove(Path.Combine(to, name));
       Directory.Move(@"\\?\" + Path.Combine(from, name), @"\\?\" + Path.Combine(to, name));

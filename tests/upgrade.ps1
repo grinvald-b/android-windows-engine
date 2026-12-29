@@ -109,6 +109,11 @@ Break-Off 'as it left it, and the phone was opened since' {
   New-Item -ItemType Directory "$folder/root.new" | Out-Null; Move-Item "$root/data" "$folder/root.new/data"
   New-Item -ItemType Directory "$root/data/system" | Out-Null; 'x' | Out-File "$root/data/system/number"
 }
+Break-Off 'as the stable version left it, and the old one was deleted' {
+  New-Item -ItemType Directory "$folder/root.new" | Out-Null
+  foreach ($one in 'data', 'storage') { Move-Item "$root/$one" "$folder/root.new/$one" }
+  Remove-Item -Recurse -Force -LiteralPath "\\?\$((Resolve-Path $root).Path)"
+}
 Check 'nothing had to be put beside until now' (-not (Get-ChildItem $folder -Filter 'saved *'))
 Break-Off 'the phone was opened since, and got another app' {
   New-Item -ItemType Directory "$folder/root.old" | Out-Null; Move-Item "$root/data" "$folder/root.old/data"
@@ -124,6 +129,19 @@ Check-Kept 'removing it then'
 $code = Run-Setup $Setup '/quiet', "/image:$Image"
 Check 'installing it after that' ($code -eq 0) "exit $code, $took"
 Open-App 'installing it after that' 'all of it is there, time 6'
+# Somebody who never installed an app, but has files, and wrote something in our own.
+Remove-Item -Recurse -Force -LiteralPath "\\?\$((Resolve-Path "$root/data").Path)"
+$home_ = "$root/data/user/0/engine.home/files"; New-Item -ItemType Directory $home_ | Out-Null
+1..10 | ForEach-Object { "$_" | Out-File "$home_/$_.txt" }; $kept = Get-Kept
+foreach ($removes in $true, $false) {
+  $what = "without any app, $(if ($removes) { 'removed' } else { 'installed again' }) after the old one was deleted"
+  New-Item -ItemType Directory "$folder/root.new" | Out-Null
+  foreach ($one in 'data', 'storage') { Move-Item "$root/$one" "$folder/root.new/$one" }
+  Remove-Item -Recurse -Force -LiteralPath "\\?\$((Resolve-Path $root).Path)"
+  $code = Run-Setup $Setup $(if ($removes) { '/quiet', '/uninstall' } else { '/quiet', "/image:$Image" })
+  Check $what ($code -eq 0) "exit $code, $took"
+  Check-Kept $what
+}
 "$failed failed"
 if ($failed) { exit 1 }
 exit 0
