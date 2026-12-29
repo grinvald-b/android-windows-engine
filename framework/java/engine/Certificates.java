@@ -74,8 +74,6 @@ final class Certificates {
         } catch (ServiceSpecificException e) {
             if (e.errorCode == NOT_FOUND) return null;
             throw e;
-        } catch (android.os.RemoteException e) {
-            throw new IllegalStateException(e);
         }
     }
 

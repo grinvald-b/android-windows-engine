@@ -11,6 +11,7 @@
 
 #include <wincrypt.h>
 #include <ncrypt.h>
+#include <objbase.h>
 
 #include <algorithm>
 
