@@ -144,7 +144,7 @@ try {
   Test-Way 'the way back opens the app' 'bank.test' 'start' 'app'
   Test-Way 'also when the site sends on at once' 'bank.test' 'login' 'app'
   Test-Way 'an app that only says so itself does not get the address' 'shady.test' 'start' 'page'
-  $settings = "$Root/data/system/settings.txt"; $kept = [IO.File]::ReadAllText($settings)
+  $settings = "$Root/data/system/settings.txt"; $kept = if (Test-Path $settings) { [IO.File]::ReadAllText($settings) } else { '' }  # (there is none before the first of them)
   [IO.File]::WriteAllText($settings, $kept.TrimEnd("`n") + "`nglobal`tengine_links_off`t$app`n")
   Test-Way 'nor one that the person switched off' 'bank.test' 'start' 'page'
   [IO.File]::WriteAllText($settings, $kept)
