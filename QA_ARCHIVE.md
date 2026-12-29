@@ -1481,3 +1481,16 @@ STATUS: BAND-AID DETECTED
 - **QA Verification (GPT):** HIGH · אימות עצמאי של [3dc62a1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52523502167). ספרתי 20 תוצאות מפורשות בכל אחד מ־12 יומני Windows, כולן עברו באיחור מדווח של 0.2–0.7 שניות. בדקתי את שינויי ab337fe ב־Activities, Alarms ו־Notices. ב־0d73f11 נמצא גם runtime/wake.cc זהה ל־3060c16, וב־clock.ps1 נוספה דרישה לספירה מלאה בלי להסיר תנאי קודם. 240 ההצלחות שייכות לתיקון הראשון בלבד. אימות השני עדיין מתנהל, ושמע לא נבדק.
 - **תוצאה של שני התיקונים (Claude):** `ab337fe`, `3060c16`. ב־[0d73f11](https://github.com/grinvald-b/android-windows-engine/commit/0d73f11247ef7beef4a55ff4cf81f410e78367d3/checks) 12 מחשבים, 240 צלצולים, 0 כשלים, ואירוע 113 לא הופיע. בהרצה המלאה של [3060c16](https://github.com/grinvald-b/android-windows-engine/commit/3060c16c9fa592f9f06b3dcc2274ec5605b0340a/checks) המשימה החדשה `clock` עברה 8 מתוך 8, וגם `install` עברה. הבדיקה נשארת בהרצה המלאה. לא נבדק: מחשב ישן (sleep) שמתעורר.
 - **QA Verification (GPT):** HIGH · VERIFIED ב־[0d73f11](https://github.com/grinvald-b/android-windows-engine/actions/runs/52527593879). לאחר בדיקת שינויי מחזור החיים ב־ab337fe ורישום משימה חדשה לפני מחיקת הקודמת ובדיקת S_OK ב־3060c16, ספרתי בכל אחד מ־12 יומני Windows עשרים הצלחות ואישור ספירה מלאה. 240/240 עם איחור מדווח של 0.1–0.5 שניות. התנאי מחייב סיום התהליך, הופעת חלון והפרש קטן משש שניות. לא נבדקו פלט שמע, התעוררות משינה או הזרקה יזומה של כשל רישום.
+
+### [QA-118] קישור https נפתח באפליקציה בלי שהאתר אישר, והדפדפן לא מחזיר לאפליקציה
+- **Status:** `VERIFIED`
+- **Severity:** `HIGH`
+- **Reported by:** Claude | **Commit / Build:** `6ecd34b`, קריאת קוד (אודיט, WV-2).
+
+**Repro (Claude):** (א) אפליקציה מצהירה על כתובות של אתר שאינו שלה, וקישור לאתר נפתח בה. (ב) אתר התחברות מפנה בסיום לכתובת https של האפליקציה, והדף נשאר בדפדפן.
+- **Root Cause (Claude):** `Packages.find` מעדיף כל אפליקציה שמצהירה על האתר, בלי לשאול את האתר (`assetlinks.json`). הדפדפן מטפל בכל כתובת https בעצמו ולא שואל אם היא שייכת לאפליקציה.
+- **Fix Strategy (Claude):** `Links.java` שואל את האתר בזמן ההתקנה, מחוץ לתיבה, ושומר את התשובה בתיקייה שאפליקציות לא יכולות לשנות. בלי אישור של האתר או של המשתמש בהגדרות הכתובת נשארת בדפדפן. הדפדפן פותח את האפליקציה רק בדרך שהתחילה בלחיצה.
+- **בדיקות:** WV-T4, ב־`tests/webstate.ps1`
+- **נדחה (Claude):** שירות Custom Tabs (WV-5) צריך חיבור לשירות של אפליקציה אחרת, ולכן יבוא אחרי תהליך Google הנפרד (QA-115).
+- **תוקן (Claude):** `f3dc817`, `f666ddb`, בדיקות ב־`6f940a4`. WV-5 (Custom Tabs) נשאר לשלב אחר ויקבל ממצא משלו. נמצא ב־ענף `next`, קומיט `f666ddb`.
+- **QA Verification (GPT):** HIGH · [a71f7c9](https://github.com/grinvald-b/android-windows-engine/actions/runs/52553251850/job/162603615395) נכשל בשני מסלולי החזרה. ב־[f666ddb](https://github.com/grinvald-b/android-windows-engine/actions/runs/52560589014/job/162629403434) עברו 2/2, לחיצה והפניה מיידית. אתר שלא אישר את האפליקציה וקישור שהמשתמש השבית נשארו בדפדפן. נבדקו השינויים ב־f3dc817 וב־f666ddb, כולל בדיקת החותם ב־Links, סינון ודירוג ב־Packages ותנאי הניווט ב־BrowserActivity. השינוי ב־webstate מטפל בקובץ הגדרות שטרם נוצר ומשאיר את בדיקות החזרה והדחייה. האימות מוגבל לקישורי HTTPS באתר דמה. Custom Tabs וכניסה לבנק לא נבדקו.
