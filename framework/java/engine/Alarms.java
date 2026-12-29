@@ -190,7 +190,7 @@ final class Alarms {
     }
 
     /** Is there one within seconds? */
-    static synchronized boolean soon() {
+    static boolean soon() {
         synchronized (sThis) {
             for (Alarm alarm : sThis.mAlarms.values()) if (alarm.exact() && alarm.at - SystemClock.uptimeMillis() < SOON) return true;
         }
