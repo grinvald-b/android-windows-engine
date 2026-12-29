@@ -6,7 +6,7 @@
 # works with the keys of apps.  The commit is pinned, and git knows its contents by it.
 #   LLVM_MINGW=<tool chain> fetch_boringssl.sh <folder>    gives <folder>/include and <folder>/libcrypto.a
 set -euo pipefail
-commit=fe3680cc59ef7c79d85ecb53c60b7b4b75aea028  # 0.20260526.0
+commit=190fa71435c8675b80d7883e5d01858db4c91180  # 0.20260526.0
 here=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "${1:?folder}"; dest=$(cd "$1" && pwd)
 [ -f "$dest/libcrypto.a" ] && exit 0
