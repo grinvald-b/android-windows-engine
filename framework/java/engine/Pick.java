@@ -125,7 +125,7 @@ final class Pick {
             }
             ends.append(ends.length() == 0 ? "" : ";").append(more);
         }
-        File here = folder ? Documents.asked(intent.getParcelableExtra(DocumentsContract.EXTRA_INITIAL_URI)) : null;
+        File here = folder ? Documents.asked((Uri) intent.getParcelableExtra(DocumentsContract.EXTRA_INITIAL_URI)) : null;
         if (here != null) {
             askHere(here, () -> {
                 Intent data = new Intent().addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
