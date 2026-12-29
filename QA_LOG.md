@@ -537,6 +537,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Fix Strategy (Claude):** תהליך Google יחיד בתיבה משלו. הזהות של הפונה נקבעת לפי התיבה ולא לפי מה שנאמר, והקובץ מוצפן כמו המפתחות.
 - **בדיקות:** MG-T1, MG-T2
 - **QA Verification (GPT):** CRITICAL · ב־7d0709c [apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52555891253/job/162612964315) דיווח `APART 293 passed, 46 failed` ובדיקת השימור החיצונית נכשלה ב־`data/user/0 of com.google.android.gms is as it was`. באותו build ב־[google](https://github.com/grinvald-b/android-windows-engine/actions/runs/52555891253/job/162612964297) שני מסלולי signin (accounts ו־button) יצאו ב־1 לפני מסך הוספת החשבון. לא בוצעה כניסה אמיתית. לבדוק שוב את שני המסלולים לצד שימור נתוני הדמה בתיבה הנפרדת.
+- **QA Verification (GPT):** CRITICAL · ב־[146fa59 apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52558956667/job/162623731269) נשמרו נתוני הדמה בכל חמש התיקיות של microG. הדוח הראשון מציין `in a box: false` ו־338/338, והשני `its own attempts` עם 339/339. ב־[google](https://github.com/grinvald-b/android-windows-engine/actions/runs/52558956667/job/162623731273) שתי הפתיחות מסתיימות כעת בקוד 0 עם תמונות, אך עדיין חסר מסך הוספת חשבון בשתיהן. אין אימות כניסה.
 
 ### [QA-116] הודעת דחיפה לא מגיעה לאפליקציה סגורה
 - **Status:** `OPEN`
@@ -547,6 +548,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Root Cause (Claude):** החיבור חי רק בתוך אפליקציה פתוחה, `Packages.find` אינו מוצא מקלט בחבילה אחרת, ו־microG שומר את מספר ההודעה לפני המסירה.
 - **Fix Strategy (Claude):** חיבור אחד בתהליך Google, תור על הדיסק שנכתב לפני האישור, ופתיחת האפליקציה בלי חלון.
 - **בדיקות:** MG-T3, MG-T4
+- **QA Verification (GPT):** CRITICAL · ב־[146fa59 push](https://github.com/grinvald-b/android-windows-engine/actions/runs/52558956667/job/162623731340) התקבלו `FAIL  and the phone is connected`, `FAIL  an open app gets a message` וגם `FAIL  a closed app is opened for its message` ב־1/1 משימות. כשל החיבור מונע לייחס את התוצאה רק להתעוררות. יש לוודא חיבור ומסירה בחזית לפני בדיקת התהליך הסגור.
 
 ### [QA-117] בדיקת הדואר ברקע נעצרת כשיש יותר ממועד התעוררות אחד
 - **Status:** `OPEN`
