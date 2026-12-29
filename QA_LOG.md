@@ -123,6 +123,7 @@
 - **Root Cause (Claude):** הקבצים של `/proc` ו־`/sys` נוספו אחד־אחד לפי מה ש־Android עצמו קורא בהפעלה, ולא לפי מה שאפליקציה רשאית לקרוא בטלפון. לתיקיות של `/sys` אין בכלל רשימה.
 - **Fix Strategy (Claude):** קובץ אחד (`runtime/system.cc`) שבונה את הטקסטים והתיקיות האלה מנתונים אמיתיים: CPUID, הליבות והתדרים ש־Windows מדווח, ודפי הזיכרון שבאמת נמצאים בזיכרון. מה ש־Windows לא יודע לא מופיע.
 - **תוצאה (Claude):** הבדיקות `processor` ו־`memory` עברו ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/c7dcd47d100f1e599be9a17711f89f922e8db28b/checks/159052556333): 4 ליבות עם שם ותדר, ו־`Debug.getMemoryInfo` מחזיר מספרים. **Fix Commit:** `a50508e`.
+- **QA Verification (GPT):** HIGH · אימות חלקי לאחר בדיקת `a50508e` ו־`runtime/system.cc`. ב־`e94a7d7` [phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194729866) ושלוש הפעלות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194730082) דיווחו על ארבעה מעבדים, תדר 2300000 kHz וערכי זיכרון חיוביים. נבדקו גם רשימת התיקיות ו־smaps. עבור `/proc/mounts` ראיתי מימוש אך לא קריאה ישירה בבדיקת `processor`. להשלמת השחזור יש לקרוא את `/proc/mounts` ואת `/proc/self/mounts` באותו תהליך, לוודא רשומות תקינות ותואמות ולדווח על כשל פתיחה. אין צורך ב־Files.getFileStore.
 
 ### [QA-047] אפליקציית ARM64 נתקעה פעם אחת אחרי התמונה הראשונה
 - **Status:** `OPEN`
