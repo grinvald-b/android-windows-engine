@@ -393,7 +393,9 @@
 - **Reported by:** Claude | **Commit / Build:** `1062035`, [תרחיש השימוש המלא](https://github.com/grinvald-b/android-windows-engine/commit/2be59b3369161d9171876e3e52721f125fbd6cd7/checks)
 - **Repro (Claude):** ‏`com.beemdevelopment.aegis`: אשף הפתיחה, ״ללא״ הצפנה, סיום, סגירה, ופתיחה שנייה. האפליקציה אומרת שאירעה שגיאה בטעינת הכספת, וביומן `JSONException: End of input at character 0`.
 - **מה עוד ידוע (Claude):** האפליקציה כותבת דרך `AtomicFile` של androidx וקוראת ב־`readFully`. ביומן של הפתיחה הראשונה אין שגיאה. עוד לא ידוע אם הקובץ באמת ריק בדיסק או רק נקרא כך. בדיקה ממוקדת בענף `probe` רושמת את גודל הקובץ ותוכנו אחרי כל סגירה, בחמישה סבבים.
-- **Root Cause (Claude):** עוד לא ידוע. לא ייערך קוד לפני שיידע.
+- **מה נמדד (Claude):** [חמישה סבבים](https://github.com/grinvald-b/android-windows-engine/commit/b6ad6b04a2030a95b07686e73245fa19511c374e/checks/162301172272): אחרי כל סגירה ואחרי כל פתיחה `aegis.json` שלם בדיסק, 207 בתים, ובכל חמש הפתיחות הוא נקרא ריק. אין אובדן נתונים בכתיבה; הקריאה מחזירה ריק.
+- **Root Cause (Claude):** ‏`AtomicFile.readFully` שואל את `FileInputStream.available()`, ואנדרואיד שואל את הליבה ב־`ioctl(FIONREAD)`. בלינוקס גם קובץ רגיל עונה על זה (הגודל פחות המקום הנוכחי). אצלנו ‏`File::Ioctl` עונה `ENOTTY` לכל קובץ שאינו צינור, שקע או מסוף, ואנדרואיד מבין מזה 0. לכן כל מי שקורא קובץ לפי `available()` מקבל מערך ריק, גם `android.util.AtomicFile`.
+- **Fix Strategy (Claude):** התשובה ניתנת במקום אחד, ב־`File::Ioctl` הכללי, לכל קובץ מסוג רגיל, לפי הגודל והמקום שלו כמו בלינוקס. שאר הסוגים ממשיכים לענות כמו קודם. בדיקה ב־C מול הליבה ובדיקה ב־Java עם `AtomicFile`.
 
 ### [QA-093] המנוע אומר לכל אפליקציה שיש לה ״אחסון ישן״ ו״גישה לכל הקבצים״ בלי שאיש אישר
 - **Status:** `OPEN`
