@@ -14,6 +14,7 @@ New-Item -ItemType Directory -Force $Out | Out-Null; $Out = Resolve-Path $Out
 $work = New-Item -ItemType Directory -Force "$(if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP })/push"
 $told = "$work/told.txt"; $sends = "$work/sends.txt"; Remove-Item $told, $sends -ErrorAction Ignore
 . "$PSScriptRoot/sites.ps1"
+. "$PSScriptRoot/stranger.ps1"
 New-Sites $work 'android.clients.google.com', 'mtalk.google.com', 'firebaseinstallations.googleapis.com'
 $server = Start-Process python -ArgumentList '-u', "`"$PSScriptRoot/fake_push.py`"", "`"$work/site.pem`"", "`"$work/key.pem`"", "`"$sends`"", "`"$told`"" -PassThru -NoNewWindow -RedirectStandardError "$work/server.txt"
 
@@ -27,13 +28,14 @@ function Wait-For([scriptblock]$What, [int]$Seconds) {
 }
 # The processes of an app, in its box and outside.  (Its name is the last word, in quotes if another app opened it.)
 function Get-Running([string]$Name) { @(Get-CimInstance Win32_Process -Filter "Name='android-run.exe'" | Where-Object { $_.CommandLine -match "[\s`"]$([regex]::Escape($Name))`"?\s*$" }) }
-function Get-Seen { $w = [IntPtr]::Zero; while (($w = [W]::FindWindowEx([IntPtr]::Zero, $w, 'AndroidEngineWindow', [NullString]::Value)) -ne [IntPtr]::Zero) { if ([W]::IsWindowVisible($w)) { return $true } }; $false }
+function Get-Seen { [bool]@(Get-Windows).Count }
 function Show-App { Start-App '--window', "--intent=intent:#Intent;component=$app/org.example.signin.PushActivity;end", $app }
 function Close-App($Process) {
   $w = [W]::Started('AndroidEngineWindow', $Process.Id); [void][W]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
   if (-not $Process.WaitForExit(60000)) { Check 'the app ends when it is closed' $false; $Process.Kill($true) }
 }
 
+$stranger = Start-Stranger $work
 try {
   Wait-Sites
   New-Item -ItemType Directory -Force "$Root/data/push" | Out-Null
@@ -88,12 +90,13 @@ try {
   Check 'the server had no need to send them again' (@((Get-Content $told) -match '^sent 3$').Count -eq 1) "$((@(Get-Content $told) -match '^login')[-1])"
   Close-App $p
 } finally {
+  Get-Engines | Stop-Process -Force
+  Stop-Stranger $stranger
   if ($failed) {
     '==== what the servers heard'; Get-Content $told -Tail 60 -ErrorAction Ignore; '==== the server'; Get-Content "$work/server.txt" -Tail 20 -ErrorAction Ignore
     '==== the app'; $first -split "`n" | Select-String 'push|Firebase|FirebaseM|engine: |Exception|Rpc' | Select-Object -Last 60
     if ($env:ANDROID_RUN_NOTES) { foreach ($n in Get-ChildItem $env:ANDROID_RUN_NOTES) { "==== note $($n.Name)"; Get-Content $n | Select-String 'engine: |Gcm|Checkin|Push|Exception|phone:' | Select-Object -Last 60 } }
   }
-  Get-Engines | Stop-Process -Force
   Stop-Process -Id $server.Id -ErrorAction Ignore; [void]$server.WaitForExit(5000)
 }
 if ($failed) { "$failed failed"; exit 1 }

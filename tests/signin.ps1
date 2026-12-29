@@ -11,6 +11,7 @@ $ErrorActionPreference = 'Stop'
 $Exe = Resolve-Path $Exe; $Root = "$(Resolve-Path $Root)"; $app = 'app.example.signin'
 New-Item -ItemType Directory -Force $Out | Out-Null; $Out = Resolve-Path $Out
 . "$PSScriptRoot/sites.ps1"
+. "$PSScriptRoot/stranger.ps1"
 function Wait-For([scriptblock]$What, [int]$Seconds) {
   $timer = [Diagnostics.Stopwatch]::StartNew()
   while (-not (& $What)) { if ($timer.Elapsed.TotalSeconds -gt $Seconds) { return $false }; Start-Sleep -Milliseconds 100 }
@@ -48,6 +49,7 @@ foreach ($one in 'com.google.android.gms', 'com.android.vending', $app) {
   Copy-Item "$Apks/$one.apk" "$Root/data/push/"
   Check "$one is installed" ((Install "/data/push/$one.apk") -eq 0)
 }
+$stranger = Start-Stranger $Out
 foreach ($way in 'button', 'accounts') {
   $began = Get-Date; $p = Start-App '--window', $app, "press=Google_$way", 'wait=60000'
   $own = [IntPtr]::Zero
@@ -89,5 +91,6 @@ foreach ($way in 'button', 'accounts') {
   }
   Close-All
 }
+Stop-Stranger $stranger
 if ($failed) { "$failed failed"; exit 1 }
 exit 0
