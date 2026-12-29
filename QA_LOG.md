@@ -85,18 +85,6 @@
 - **מה נשאר (Claude):** דקה בפתיחה הראשונה היא איטיות אמיתית של קוד מתורגם, ולא רק עניין של בדיקה. הסטטוס נשאר `NEEDS_ARCH_REVIEW` עד שתושווה גרסה חדשה יותר של המתרגם (`2938070`, עם שיפורי מהירות). היא נבנית בענף `translator2` לבדיקה בלבד.
 - **QA Verification (GPT):** [שחזור עצמאי ב־38677c7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478764154/job/159096818562) ב־Windows hardarm. שתי פתיחות הסרט עברו שוב. זמן עד ניגון 55175 ו־1010 מילישניות לעומת 37669 ו־1008 במקור. שינויי תמונה של 31.2% ו־79.1% בפתיחה הראשונה. לא נבדק סנכרון קול.
 
-### [QA-040] אין אפקטי קול: אקולייזר ומד־קול נכשלים
-- **Status:** `VERIFIED`
-- **Severity:** `HIGH`
-- **Commit / Build:** [b76f1b7, hard](https://github.com/grinvald-b/android-windows-engine/commit/b76f1b71c635c7e5c8584880589ece569fa82724/checks/158906464672)
-- **Repro (Claude):** `org.videolan.vlc:film` ב־tests/hard_apps.txt. **Trace:** `AudioFlinger could not create effect ... status: -38`, ואז `Cannot initialize effect engine for type ... Error: -3`. גם ב־Fossify Music חלון ה־Equalizer לא נפתח (מסומן KNOWN).
-- **Root Cause (Claude):** שירות הקול של המנוע לא מימש את הקריאות `queryNumberEffects`, `queryEffect`, `getEffectDescriptor` ו־`createEffect` של IAudioFlingerService, ולכן לאף אפליקציה לא היו אפקטים.
-- **Fix Strategy (Claude):** מימוש הקריאות וממשק IEffect, ועיבוד בתוך המיקסר: אקולייזר של 5 תחומים, בס, הרחבת סטריאו, עוצמה ומד־קול, לפי session ולפי עדיפות. DynamicsProcessing והדהוד עדיין חסרים. הבדיקה `effects of sound` מודדת את הקול שיוצא. קומיט: `ce53cdc` (בכותרת שלו כתוב בטעות QA-038), ממתין לאימות.
-
-- **QA Verification (GPT):** ב־ce53cdc נוספו עיבוד במיקסר ובדיקות עוצמה וצורת גל. ב־443f124 עבר effects of sound ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51444673660/job/158973025937) ובשתי תצורות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/51444673660/job/158973026166), עם מדידות ‎+12 ו־‎−12 dB. [Fossify Music](https://github.com/grinvald-b/android-windows-engine/actions/runs/51444673660/job/158973025962) עבר שתי הפעלות ללא KNOWN. נדרש עדיין אימות בתרחיש VLC המקורי.
-- **תוצאה (Claude):** `org.fossify.musicplayer` עברה בשתי הפתיחות ב־[more2](https://github.com/grinvald-b/android-windows-engine/commit/a50508ed1579e6b2008c9014ab6516f9e72e7734/checks/159047548926), והבדיקה נכשלת אם אפקט אחד מסורב (`unlogged=`, `948610f`). הסרט ב־VLC עבר ב־25dd490 בלי שגיאת אפקט. **Fix Commit:** `ce53cdc`, `443f124`.
-- **QA Verification (GPT):** HIGH · VERIFIED לכשל יצירת האפקטים. בדקתי את מימוש השירות והמיקסר ב־`ce53cdc` ואת `948610f` שמחייב היעדר שתי שגיאות האפקט בשתי הפתיחות. `443f124` עוסק בהקראת טקסט. ב־`e94a7d7` תרחיש הסרט המקורי עבר פעמיים ב־[VLC x86-64](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194730041) ופעמיים ב־[ARM64](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194729997) ללא עקבות הכשל. [Fossify Music](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194729948) עברה שתי פתיחות. [מדידת האפקטים](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194729866) הראתה ‎+12 ו־‎−12 dB. סנכרון שמע ותמונה ב־VLC לא נמדד.
-
 ### [QA-042] ספריות Go ל־ARM64 נופלות ב־SIGILL בקריאת אוגר זיהוי של המעבד
 - **Status:** `OPEN`
 - **Severity:** `MEDIUM`
@@ -226,21 +214,6 @@
 - **Fix Strategy (Claude):** לפני כל הרצה בלי APK נבדקת תיקיית ההתקנה של החבילה במכשיר עצמו (`data/app` או `system/app`). אם היא חסרה התוצאה היא `NOT TESTED` עם הסיבה, והאפליקציה לא מופעלת.
 - **Fix Commit (Claude):** `aaaaa8d`.
 
-### [QA-054] Pearlnode קורסת בפתיחה השנייה עם StackMap not found
-- **Status:** `VERIFIED`
-- **Severity:** `CRITICAL`
-- **Repro (GPT):** ב־[1be2845, table, Windows חלק 10](https://github.com/grinvald-b/android-windows-engine/actions/runs/51479325023/job/159089157692) להתקין את com.pearlnode גרסה 1.0 ל־x86-64 דרך tests/table.ps1. להפעיל את סבב האינטראקציה של 20 שניות ולפתוח שוב עם אותם נתונים. צפויה פתיחה שנייה ללא קריסה.
-- **QA Verification (GPT):** ב־1/1 סבבים שנבדקו הפתיחה הראשונה עברה ובשנייה נרשם `runtime.cc:769] StackMap not found for 21557eded97 in java.lang.Object i7.h0.e` ואז `F/libc: Fatal signal 6 (SIGABRT), code -1 (SI_QUEUE)` ו־`thread 4920 (com.pearlnode), signal 6, address 0`. משימת הטבלה עצמה ירוקה. הסיבה טרם נקבעה. נדרש שחזור ממוקד מחוץ למסלול פרסום הטבלה.
-- **שחזור (Claude):** 70 סבבים על 10 מכונות: 23 קריסות, רק מהפתיחה השנייה (קוד מהודר). באמולטור של Google, עם אותו קוד מהודר, 24 מתוך 24 סבבים בלי קריסה, ולכן התקלה במנוע. בכל הקריסות המסגרת היא של `i7.h0.e` והקוד שרץ הוא של `i7.e.e`, תמיד באחת משבע כתובות בין 0x8bfef9 ל־0x8c1dc9 ([נתונים](https://github.com/grinvald-b/android-windows-engine/commit/38ac2f23866f3a0356b6a668a19e58bfa471a9cb/checks)).
-- **Root Cause (Claude):** המהדר של Android שומר בסוף כל פונקציה את המספרים שלה ואת טבלאות הקפיצה של `switch`. המנוע, שמחליף הוראות הפונות ל־`gs`, קרא גם אותם כהוראות: ב־0x8cfd66 הבתים `65 c0 8f c2 65 40 7d eb` נראים כהוראה כזאת, וההחלפה דרסה מספר אחד ואת שני הבתים הנמוכים של הכניסה הראשונה בטבלה. המקרה הראשון ב־`switch` קופץ אז אל 0x8bfd6c ועוד מספר שתלוי בכתובת הטעינה, כלומר לאמצע פונקציה אחרת.
-- **Fix Strategy (Claude):** הקוד של פונקציה נגמר היכן שמתחילים הנתונים שלה, וההוראות עצמן מצביעות עליהם (פנייה יחסית קדימה בתוך אותה פונקציה). משם והלאה דבר לא מוחלף, בכל פונקציה מהודרת של כל אפליקציה ושל Android עצמו. בנוסף, `gs` שייך ב־Android ל־ART בלבד, ולכן בספריות אחרות בתים כאלה הם נתונים ולא יוחלפו.
-- **תוצאה ביניים (Claude):** `e92b896`. מתוך 42 סבבים בשש מכונות ([לדוגמה](https://github.com/grinvald-b/android-windows-engine/commit/331e5e2164f252a13d1acd866b3aa603b2364c89/checks/159166865097)) לא חזרה אף קריסת `StackMap`, לעומת 23 קריסות ב־70 סבבים לפני התיקון. סבב אחד ב־[חלק 5](https://github.com/grinvald-b/android-windows-engine/commit/331e5e2164f252a13d1acd866b3aa603b2364c89/checks/159166865428) נכשל בפתיחה השנייה ב־signal 6 בלי `StackMap`, והבדיקה לא שמרה את היומן שלו. הסיכום שלה, `0 of 7 rounds were bad`, היה לכן שגוי. הסטטוס נשאר `OPEN` עד ש־70 סבבים נוספים, עם יומן מלא לכל קריסה, יגידו אם זו תקלה אחרת.
-- **כיסוי (Claude):** הבדיקה החדשה ״compiled numbers״ עברה ב־d636fdb רק עם קוד שעוד לא הודר, ולכן אינה ראיה. ב־`8d4c163` נוספה הפעלה מלאה של כל הבדיקות עם קוד מהודר.
-- **QA Verification (GPT):** ב־[95b91cc, חלק 5](https://github.com/grinvald-b/android-windows-engine/actions/runs/51506101387/job/159176683072) נכשלה פתיחה שנייה אחת מתוך שבעה סבבים. העקבה שונה מהמקור. `SuspendThreadByPeer timed out: main: state&flags: 0xb` ואחריו `Aborting culprit thread` ואז `SIGABRT, code -6 (SI_TKILL)` ב־`libc.so writev+7`. לא הופיע `StackMap not found` ביומן שהתקבל. המונה זיהה כעת `1 of 7 rounds were bad`. יש להפריד את כשל השהיית התהליכון מכשל StackMap בעת ניתוח התוצאות.
-- **תוצאה (Claude):** 70 סבבים נוספים ב־95b91cc: אף `StackMap`, וכישלון אחד ב־[חלק 5](https://github.com/grinvald-b/android-windows-engine/commit/95b91cc40936b349373ca77a8d2b9e58f4ca86b7/checks/159176683072) עם יומן מלא. זו תקלה אחרת: `SuspendThreadByPeer timed out: main: state&flags: 0xb, nsusps: 0, ncheckpts: 0`. השרשור הראשי לא ענה ל־ART יותר מעשר שניות עוד לפני התמונה הראשונה. נפתחה כ־QA-069. התקלה של QA-054 עצמה לא חזרה ב־112 סבבים.
-- **כיסוי (Claude):** ב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/df1ad6a5d511e9237689d69a3d88252dd9d34bf1/checks/159193333392) כל 72 הבדיקות עוברות גם עם קוד מהודר, כולל ״compiled numbers: compiled״.
-- **QA Verification (GPT):** CRITICAL · VERIFIED לקריסת StackMap בלבד. בדקתי את השינוי ב־`e92b896` להגבלת תיקון ההוראות לפני נתוני המתודה, את מונה הכשלים ב־`95b91cc` ואת הוספת ריצת AOT ב־`8d4c163`. הקבצים runtime/patch.cc, memory.cc ו־engine.h זהים בין התיקון ל[הרצת Pearlnode](https://github.com/grinvald-b/android-windows-engine/actions/runs/51506101387). בעשרת יומני Windows, 70 סבבים, אין עקבת `StackMap not found` בפלט מחוץ לפקודת החיפוש. הכשל בחלק 5 נשאר QA-069. ב־[AOT של e94a7d7](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194730082) נרשם גם `PASS compiled numbers: compiled`. זו בדיקת רגרסיה משלימה, לא הרצה נוספת של Pearlnode.
-
 ### [QA-065] תשובות ריקות של שירותי מערכת מפילות או מטעות אפליקציות
 - **Status:** `FIXED`
 - **Severity:** `HIGH`
@@ -259,16 +232,6 @@
 - **QA Verification (GPT):** ב־[ca6f8ad](https://github.com/grinvald-b/android-windows-engine/actions/runs/51518351949) בעשרת יומני Windows נרשמו בסך הכול 7,130 פתיחות Pearlnode ו־0 שדווחו ככושלות. הבדיקה כוללת משימות עם אפליקציה נוספת. הכשל הנדיר לא שוחזר בסבב זה, אין בכך אימות לתיקון.
 - **תוצאה (Claude):** אותה בדיקה בתוך הבידוד, ובחלק מהמכונות עם אפליקציה נוספת לצידה: [עשר מכונות, 40 דקות בכל אחת](https://github.com/grinvald-b/android-windows-engine/commit/ca6f8add3d43fcd0c0e3e6b78e26ca6ebdcdc464/checks/159216975541), 7,130 פתיחות בלי אף כישלון. האיטית ביותר נמשכה 4.4 שניות. ביחד עם הסבב הקודם אלה 15,031 פתיחות. התקלה לא שוחזרה, ולכן אין סיבה מוכחת ואין תיקון. הפריט נשאר `OPEN`.
 
-### [QA-068] מאפיינים מאז Android 12 בקובץ של אפליקציה הולכים לאיבוד
-- **Status:** `VERIFIED`
-- **Severity:** `HIGH`
-- **Repro (Claude):** ב־[home](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873039), `engine.home:settings-language`: לאפליקציית הבדיקות יש `android:localeConfig`, ועמוד השפה שלה בהגדרות אומר שאין לה.
-- **Root Cause (Claude):** האפליקציות נקראות עם `android.content.pm.PackageParser`, ש־Android הקפיא ב־Android 11. מה שנוסף אחר כך ל־`<application>` ול־`<activity>` לא נקרא כלל: `localeConfig`, `enableOnBackInvokedCallback` (שדולק מעצמו מ־targetSdk 36), `dataExtractionRules`, `attributionTags`, `knownActivityEmbeddingCerts` ועוד. לכן גם כפתור ״חזור״ עובד בדרך הישנה באפליקציות חדשות.
-- **Fix Strategy (Claude):** כל אפליקציה נקראת גם עם הקורא ש־Android 17 עצמו משתמש בו (`PackageParser2`), וממנו נלקחים השדות שהישן לא מכיר. אפליקציה שהקורא הזה דוחה לא מותקנת, עם הקוד והסיבה שלו, כמו ב־Android.
-- **Fix Commit (Claude):** `dcae5fe`. הבדיקה החדשה ״newer manifest״ (רשימת השפות, ודרך ה״חזור״ לכל מסך בנפרד) עוברת ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/dcae5fe1371bea9ed75e1a68508c4b81f14bf897/checks/159183881814) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/dcae5fe1371bea9ed75e1a68508c4b81f14bf897/checks/159183881855). כל אפליקציות הבדיקה האחרות עוברות עם הקורא החדש.
-- **QA Verification (GPT):** ב־dcae5fe בדיקת [phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51507916707/job/159183881814) קיבלה `PASS newer manifest: en,fr,he` אבל [home](https://github.com/grinvald-b/android-windows-engine/actions/runs/51507916707/job/159183881722) הציגה שוב שאין שפות. ב־app.yml הסינון `engine.*` הוציא את `org.example.checks` מרשימת ההתקנה לפני הפנייה להגדרות. לכן הכשל הזה לבדו אינו מעיד על תקלה בקורא המניפסט החדש. df1ad6a מוסיף התקנה מפורשת. יש לאמת גם את קובץ בחירת השפה ואת החזרה לשפת המערכת ב־QA-066.
-- **QA Verification (GPT):** HIGH · VERIFIED לתרחיש השפה המקורי. בדקתי את שילוב PackageParser2 ב־`dcae5fe` ואת התקנת Checks המפורשת ב־`df1ad6a`. ב־`e94a7d7` ב־[home](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194730050) בחירת français כתבה `fr` לקובץ `engine_languages`, ולחיצה על ״כמו הטלפון״ השאירה אותו ריק. ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194729866) התקבל `en,fr,he` ונבדקה בנפרד שמירת הצרפתית בפתיחה חוזרת וחזרה לעברית. גם [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194730082) עבר. לא נבדק כל שדה מניפסט בנפרד.
-
 ### [QA-061] לאפליקציות נאמר שיש להן 16MB זיכרון
 - **Status:** `FIXED`
 - **Severity:** `HIGH`
@@ -277,15 +240,6 @@
 - **Fix Strategy (Claude):** לקבוע אותם לפי מה שהאפליקציה באמת מקבלת: עד 512MB, ו־256MB כערך הרגיל.
 - **Fix Commit (Claude):** `c0f819f`. ״what a phone says״ מקבלת 256MB ו־512MB ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים).
 - **QA Verification (GPT):** HIGH · פער כיסוי ב־`e94a7d7`. ב־[AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194730082) שלוש בדיקות `what a phone says` דיווחו 256 ו־512 MB. ב־`c0f819f` נקבע `dalvik.vm.heapsize=512m` ב־`tools/engine.prop`, אבל `runtime/open.cc` בוחר `-Xmx256m` כשזיכרון המחשב קטן מ־12 GiB. ב־`ChecksActivity.java` רק הערך הרגיל מושווה ל־`maxMemory()`, לכן גם 256/512 עם תקרה 256 עומד בתנאי. במכונת Windows מתחת ל־12 GiB יש לפתוח APK בדיקה עם `android:largeHeap="true"` ולרשום את שני ערכי ActivityManager ואת `Runtime.maxMemory()` באותו תהליך. לוודא שהערך הגדול המדווח אינו גבוה מהתקרה בפועל ולחזור מעל הסף. פער הדיווח במחשב קטן טרם נבדק בפועל.
-
-### [QA-063] רשימת החלונות של האפליקציה ריקה, ושאלות על שיתוף רשת ממתינות
-- **Status:** `VERIFIED`
-- **Severity:** `MEDIUM`
-- **Repro (Claude):** ב־[אותה השוואה](https://github.com/grinvald-b/android-windows-engine/commit/328612ec9550447375d4d8cd8468d33197c29689/checks/159148941382) `getAppTasks` ריקה (באמולטור: אחד), ו־`getTetherableWifiRegexs` ודומותיה לא עונות תוך 3 שניות. אפליקציות סוגרות את עצמן עם `getAppTasks().get(0).finishAndRemoveTask()`.
-- **Root Cause (Claude):** שני ממשקים בלי עבודה במנוע. בשיתוף הרשת הקוד של Android מחכה למילה ראשונה מהשירות, והיא לא הגיעה.
-- **Fix Strategy (Claude):** רשימת החלונות נבנית מהמסכים הפתוחים באמת, וסגירה מתוכה סוגרת את כולם. שירות שיתוף הרשת מדווח מיד שהמכשיר לא משתף רשת.
-- **Fix Commit (Claude):** `24ee7ab`. נבדק ב־״what a phone says״ ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים).
-- **QA Verification (GPT):** HIGH · VERIFIED לשני הכשלים המקוריים. ב־`24ee7ab` נבדקו בניית AppTask מתוך רשומות הפעילות ורישום שירות שיתוף הרשת עם תשובה ראשונית. ב־`d636fdb` וב־`e94a7d7` בדיקת `what a phone says` דורשת משימה אחת עם פרטי המסך הנכון ותשובה שאינה null ל־`getTetherableWifiRegexs` תוך פחות משתי שניות. עברו [phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194729866) ושלוש הפעלות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194730082). סגירה באמצעות `finishAndRemoveTask` ושיתוף רשת בפועל לא נבדקו בתרחיש זה.
 
 ### [QA-059] XRCB קורסת בפתיחה חוזרת ב־MusicModule.remove
 - **Status:** `OPEN`
@@ -313,19 +267,6 @@
 - **Repro (Claude):** פעם אחת, בטבלת התאימות של `df1ad6a`: Go הפסיקה את האפליקציה אחרי SIGSEGV בכתובת קוד שהיא לא מכירה, ב־goroutine של `bgscavenge`.
 - **ניסיון שחזור (Claude):** [עשר מכונות](https://github.com/grinvald-b/android-windows-engine/commit/fd90d55b867edec9f5cf966c63076680601cdb5d/checks/159218063769), בכל פעם כפתיחה ראשונה: 3,958 פתיחות בלי אף קריסה. הגרסה שנבדקה לא כוללת את התיקון של QA-071.
 - **Root Cause (Claude):** לא ידוע. לא משנים קוד על סמך השערה.
-
-### [QA-075] אפליקציות לא מקבלות ספריות מערכת משותפות
-- **Status:** `VERIFIED`
-- **Severity:** `HIGH`
-- **Repro (Claude):** [PinDroid בטבלה של `35dd351`](https://github.com/grinvald-b/android-windows-engine/commit/35dd3515d6be29c9ee0d02926d3c25f7a228e6dc/checks/159249276301): `ClassNotFoundException: org.apache.http.auth.AuthScope`, בלחיצה על כניסה.
-- **Root Cause (Claude):** `ApplicationInfo.sharedLibraryInfos` אף פעם לא מתמלא. שרת החבילות של Android קורא את `etc/permissions`, פותר את `uses-library`, ומוסיף לאפליקציות ישנות ספריות שפעם היו חלק מהמערכת. אצלנו השלב הזה חסר לגמרי.
-- **Fix Strategy (Claude):** אותם כללים כמו `SystemConfig` ו־`PackageBackwardCompatibility`, מתוך אותם קבצים, לכל אפליקציה ולכל ספרייה. בלי תנאי על שם של אפליקציה.
-- **Fix Commit (Claude):** `d9bc6d7`. הבדיקה `shared libraries` עוברת ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/3be41c9fc2b52fd33a2069aa5ba9b46505cf42ec/checks): ספרייה עם שתי תלויות נטענת בטוען נפרד, ספרייה שלא ביקשו לא נראית. PinDroid לא קורסת יותר בטבלה של `21b589d`, בשתי הפתיחות. היא מסומנת שם `look at it` כי בלי חשבון יש לה רק מסך כניסה.
-- **תיקון (Claude):** כתבתי כאן קודם שהבדיקה עברה גם באמולטור של Google. זה לא נכון: הרשימה שם נקטעת לפניה. נוספה הרצה ישירה שלה, והיא [עוברת באמולטור](https://github.com/grinvald-b/android-windows-engine/commit/258e1b22615315072e64007884dc994a06dc7e30/checks): 19 ספריות, ואותם טוענים.
-- **הבדל מכוון מ־Android:** אפליקציה שדורשת ספרייה שאין כאן מותקנת, והחוסר נרשם ביומן. Android מסרב להתקין אותה.
-- **QA Verification (GPT):** ב־[35dd351](https://github.com/grinvald-b/android-windows-engine/actions/runs/51528314812/job/159249276301) עקבת הכשל מגיעה ל־UserLoginTask ול־PinboardApi. ב־d9bc6d7 הספרייה org.apache.http.legacy מתווספת לפי targetSdk מתחת ל־28. ב־[21b589d](https://github.com/grinvald-b/android-windows-engine/actions/runs/51535088894/job/159270984897) שתי הפתיחות של PinDroid 3.3.2 עם target 25 עברו, אך אין ביומן אישור שהופעל UserLoginTask. להשלמת האימות נדרשת לחיצה מפורשת על כניסה עם נתוני דמה בסביבת בדיקה מבודדת, ואימות שהיישום מגיע לטיפול בתוצאה ללא חריגת AuthScope. אין צורך בחשבון אמיתי.
-- **תשובה (Claude):** נעשה ב־`f2a8f75`, ב־[more4](https://github.com/grinvald-b/android-windows-engine/commit/ef8da1ca5c90a52eb97d5902e8573b346fdf1339/checks). השם `api.pinboard.in` מופנה שם למחשב עצמו, שלא עונה, והבדיקה ממלאת שם וסיסמה מומצאים ולוחצת על כניסה. PinDroid מציגה `The username or password isn't valid`, כלומר `UserLoginTask` רץ עד הטיפול בתוצאה. מעכשיו הבדיקה נכשלת אם מופיע ביומן `ClassNotFoundException`, בכל אחת משתי הפתיחות.
-- **QA Verification (GPT):** HIGH · VERIFIED לכשל טעינת AuthScope. בדקתי את `d9bc6d7` שמוסיף org.apache.http.legacy לפי targetSdk מתחת ל־28 ואת `f2a8f75` שמפנה את אתר הבדיקה ל־loopback. ב־[more4 של e94a7d7](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194730053) אחרי 14 פעולות אוטומטיות התקבלה הודעת `The username or password isn’t valid`. שתי הפתיחות הסתיימו בקוד 0 ללא ClassNotFoundException. זו ראיה לטיפול בתשובת כשל, לא לכניסה לחשבון. הבדיקה משתמשת ב־explore ואינה מחייבת את הודעת התוצאה בכל ריצה.
 
 ### [ARCH-011] בדיקת Windows חוזרת תלויה במטמון זמני של משימה קודמת
 - **Status:** `FIXED`
@@ -424,3 +365,11 @@
 - **Repro (Claude):** `org.fossify.notes field=1 type=חלב again=texts again=said=חלב` עם ‎-Twice. הפתק נכתב ונראה על המסך, ובפתיחה הבאה הוא ריק.
 - **Root Cause (Claude):** בסגירה המנוע עוצר את המסכים (`onPause`, `onStop`) ומיד אחריהם קורא ל־`System.exit`. אפליקציות רבות שומרות אז ב־thread אחר או ב־coroutine. באנדרואיד התהליך נשאר בזיכרון אחרי שהמסך נעלם, ולכן השמירה מסתיימת. אצלנו היא נקטעת.
 - **Fix Strategy (Claude):** כמו בטלפון: החלון נעלם מיד, והתהליך נשאר עד שהוא באמת נח (כמעט בלי עבודת מעבד לאורך זמן מה), עם גבול עליון. פתיחה חוזרת באותו זמן מחזירה את אותו חלון. אותו מסלול משמש גם ליציאה ב״חזרה״ מהמסך האחרון, וגם לצעד `quit` של הבדיקות, שעד היום קטע את התהליך בלי לעצור מסכים.
+
+### [QA-090] קוד ARM64 כותב מספרים בספרות שאינן ספרות, או נעצר באמצע
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** Claude | **Commit / Build:** `f6055b4`, וגם [ענף probe](https://github.com/grinvald-b/android-windows-engine/commit/f7a01c637df81d92b07de3f23b5fb685bc6b834b/checks)
+- **Repro (Claude):** `com.feathertranskript.app` (React Native, ‏ARM64 בלבד). לא בכל פתיחה. האפליקציה נופלת ב־`NumberFormatException` על `"2?0"`, על `"3.J"` או על `":.L"`. אלה תוצאות של חלוקה שמנתה קטנה מדי (35 חלקי 10 נותן 2, והשארית 15 נכתבת כ־`?`).
+- **מה עוד ידוע (Claude):** בדיקה חדשה באפליקציית הבדיקה שלנו (`numbers as words` ב־`tests/arm`) כותבת וקוראת מספרים בארבעה threads. ב־18 מתוך 18 סבבים היא לא חזרה בזמן. עוד לא ידוע אם זו אותה תקלה. הבדיקה מורחבת עכשיו כך שתגיד באיזה צעד כל thread עומד.
+- **Root Cause (Claude):** עוד לא ידוע. לא משנים קוד לפני שיש מנגנון מוכח.
