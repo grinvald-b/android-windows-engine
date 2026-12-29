@@ -73,6 +73,39 @@ final class Explore {
         mDone = done;
     }
 
+    private long mTold;
+    private Map<String, Long> mSizes;
+
+    /** In a long run: what became larger since the beginning, by what is in the memory. */
+    private void memory() {
+        System.gc();
+        System.runFinalization();
+        Map<String, Long> sizes = new HashMap<>();
+        String name = "";
+        try {
+            for (String line : java.nio.file.Files.readAllLines(java.nio.file.Paths.get("/proc/self/smaps"))) {
+                String[] words = line.trim().split("\\s+");
+                if (words[0].contains("-") && words.length >= 5) name = words.length > 5 ? words[5] : "without a name";
+                if (words[0].equals("Private_Dirty:")) sizes.merge(name, Long.parseLong(words[1]), Long::sum);
+            }
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+        Runtime java = Runtime.getRuntime();
+        sizes.put("(java objects)", (java.totalMemory() - java.freeMemory()) >> 10);
+        sizes.put("(native objects)", android.os.Debug.getNativeHeapAllocatedSize() >> 10);
+        sizes.put("(all)", android.os.Debug.getPss());
+        if (mSizes == null) mSizes = sizes;
+        List<String> names = new ArrayList<>(sizes.keySet());
+        names.sort(java.util.Comparator.comparingLong(one -> mSizes.getOrDefault(one, 0L) - sizes.get(one)));
+        StringBuilder all = new StringBuilder("memory after " + mCount + " touches, " + WindowManagerGlobal.getInstance().getWindowViews().size() + " windows:");
+        for (String one : names.subList(0, Math.min(9, names.size()))) {
+            all.append("\n  ").append(one).append(' ').append(sizes.get(one)).append(" KB, more by ").append(sizes.get(one) - mSizes.getOrDefault(one, 0L));
+        }
+        Main.OUT.println(all);
+        Main.OUT.flush();
+    }
+
     /**
      * All windows, those in front last.  A dialog that an activity shows while it is made is there
      * before the window of the activity itself, and is in front of it all the same.
@@ -102,6 +135,10 @@ final class Explore {
             if (mTouched.isEmpty() && Main.sVerbose) Watch.tell("the app shows nothing to touch");
             mDone.run();
             return;
+        }
+        if (mSeconds >= 300 && SystemClock.uptimeMillis() > mTold) {
+            mTold = SystemClock.uptimeMillis() + 120_000;
+            memory();
         }
         View top = null;
         for (View v : windows()) if (v.isShown() && v.getWidth() > 0) top = v;
