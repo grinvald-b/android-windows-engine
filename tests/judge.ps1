@@ -26,9 +26,14 @@ $reads = "${function:Get-Text}"  # (a ForEach-Object -Parallel takes texts, not 
 # Whether a file has what it should.  (PowerShell reads an empty file as nothing at all, and nothing is neither
 # like a pattern nor unlike it.)
 function Test-Text([string]$Text, [string]$Pattern) { $Text -match $Pattern }
+# Whether what is known of an app explains what happened: its log says so, and it ended as it then does ($Ends: with
+# which codes).  An app that also crashed, or a step that also failed, is something else.
+function Test-Known($Run, [string]$Known, [string]$Ends) {
+  [bool]$Known -and $Run.Log -match $Known -and "$($Run.Code)" -match "^($Ends)$" -and "$($Run.Said)`n$($Run.Log)" -notmatch '(?m)^FAIL '
+}
 # How one opening of an app went, the first as the second: all that has to be true is here.
 #   $Files: pictures that must be there; $Touched: those that were taken while it was touched
-function Get-Verdict($Run, [string[]]$Files, [string[]]$Touched, [bool]$Explores, [string]$Known) {
+function Get-Verdict($Run, [string[]]$Files, [string[]]$Touched, [bool]$Explores, [string]$Known, [string]$Ends = '0') {
   $missing = @($Files | Where-Object { -not (Test-Picture $_) }).Count
   $broken = @(@($Files) + @($Touched) | Where-Object { $_ -and (Test-Path $_) -and -not (Test-Picture $_) }).Count
   # Games end their own process when "back" leaves their last screen, as System.exit does in others.  That is
@@ -44,7 +49,7 @@ function Get-Verdict($Run, [string[]]$Files, [string[]]$Touched, [bool]$Explores
     (-not $Explores -or $left -or $Run.Said -match '(?m)^explored: ') -and $doubt -ne 'EMPTY'
   $wrong = @(if ($doubt -eq 'EMPTY') { 'ITS PICTURES ARE EMPTY' } elseif ($ok -and $doubt -eq 'STILL') { 'BUT IT HARDLY CHANGES: LOOK AT IT' }
     if ($broken) { "$broken PICTURES ARE NOT WHOLE" })
-  [pscustomobject]@{ Ok = $ok; Missing = $missing; Left = $left; Wrong = $wrong; Known = -not $ok -and $Known -and $Run.Log -match $Known; Pattern = $Known
+  [pscustomobject]@{ Ok = $ok; Missing = $missing; Left = $left; Wrong = $wrong; Known = -not $ok -and (Test-Known $Run $Known $Ends); Pattern = $Known
     Error = $Run.Said -match '(?m)^shows an error: ' }
 }
 # The kind of processor that an app has to run with here ('' if it has no code for one), as Processor.java decides,

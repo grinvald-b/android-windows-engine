@@ -4,6 +4,7 @@
 # Runs a list of apps on Windows, two at a time, and shows what each said and
 # its pictures as base64 (for a log).  Lines are as in more_apps.txt; "known=<pattern>"
 # is an end that is not the engine's fault, or a gap that the README tells about.
+# It explains nothing if the app ended with another exit code than in "ends=<code|code>" (without that: 0).
 #   more.ps1 <android-run.exe> <Android folder> <list> <folder with APKs> <where to put pictures> [-Part 2/4] [-Limit s]
 # differ=1,2: pictures 1 and 2 must be different ones (a page was turned); changes=1,2: at least a
 # little (a line was drawn); same=2,4: these not.  changes=1,2,0,400,120,220: outside of this area (x, y, width, height).
@@ -43,13 +44,14 @@ $mine = Get-Content $List -Encoding utf8 | Where-Object { $_.Trim() } | Where-Ob
 $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $app, $steps = $_.Trim() -split '\s+'
   $known = @($steps | Where-Object { $_ -like 'known=*' }) -replace '^known='
+  $ends = @($steps | Where-Object { $_ -like 'ends=*' }) -replace '^ends='
   $absent = "$(@($steps) -like 'nofile=*' -replace '^nofile=')"
   $later = @(@($steps) -like 'again=*' -replace '^again=')
   $laterPairs = @($later -match '^(differ|changes|same)='); $laterMust = @($later -match '^said=') -replace '^said='; $later = @($later -notmatch '^(differ|changes|same|said)=')
   $first = @($later | Where-Object { $_ -notlike '--*' }); $later = @($later | Where-Object { $_ -like '--*' })
   $pairs = @(@($steps) -match '^(differ|changes|same|kept)='); $must = @(@($steps) -match '^said=') -replace '^said='; $logged = @(@($steps) -match '^logged=') -replace '^logged='; $never = @(@($steps) -match '^unlogged=') -replace '^unlogged='; $wrote = @(@($steps) -match '^file=') -replace '^file='
   $granted = @(@($steps) -match '^granted=') -replace '^granted='
-  $steps = @($steps | Where-Object { $_ -notmatch '^(known|differ|changes|same|kept|again|said|logged|unlogged|file|granted)=' })
+  $steps = @($steps | Where-Object { $_ -notmatch '^(known|ends|differ|changes|same|kept|again|said|logged|unlogged|file|granted)=' })
   $Root = $using:Root; $word = "/data/apps/$app.apk"
   if ($app -like 'engine.*' -or $app -like '*:*') {  # (installed before; what comes after ":" is only for the names of the pictures)
     $word = $app -replace ':.*'; $app = $app -replace ':', '-'
@@ -102,7 +104,7 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   })
   # An app that starts itself again after its first screens is seen in full only now.
   $two = if ($using:Twice) { & $open $later ($first + @("shot=/data/apps/$app-again.png", "explore=$(if ("$known" -match 'open.again') { 25 } else { 5 }):/data/apps/$app-again-x", 'quit')) $using:Limit }
-  [pscustomobject]@{ App = $app; Known = "$known"; Pairs = $pairs; LaterPairs = $laterPairs; LaterMust = $laterMust; Must = $must; Logged = $logged; Never = $never; Wrote = $wrote; Shots = $n; Explores = [bool]($steps -like 'explore=*'); Code = $one.Code; Seconds = $one.Seconds; Said = $one.Said; Log = $one.Log; Two = $two }
+  [pscustomobject]@{ App = $app; Known = "$known"; Ends = if ($ends) { "$ends" } else { '0' }; Pairs = $pairs; LaterPairs = $laterPairs; LaterMust = $laterMust; Must = $must; Logged = $logged; Never = $never; Wrote = $wrote; Shots = $n; Explores = [bool]($steps -like 'explore=*'); Code = $one.Code; Seconds = $one.Seconds; Said = $one.Said; Log = $one.Log; Two = $two }
 }
 $bad = 0
 function Get-Words($v) {
@@ -145,6 +147,11 @@ $end = "engine: 1 explore: place1`nengine: 2 explore: back`nengine: 3 finish a.M
 $itself += (Get-Verdict ([pscustomobject]@{ Code = 0; Said = $far; Log = $end }) @() @() $true '').Ok,
   -not (Get-Verdict ([pscustomobject]@{ Code = 0; Said = $far; Log = "$end`nengine: 4 explore: place2`nengine: 5 finish a.Main" }) @() @() $true '').Ok,
   -not (Get-Verdict ([pscustomobject]@{ Code = 0; Said = ''; Log = "engine: 1 explore: place1`nengine: 3 finish a.Main" }) @() @() $true '').Ok
+# What is known explains an end as it always is, and neither a crash, nor a step that failed, nor another log.
+$some = foreach ($one in @(0, '', '0'), @(1, '', '1'), @(139, '', '0'), @(1, '', '0'), @('too long, 9 MB', '', '0'), @(0, 'FAIL x', '0')) {
+  (Get-Verdict ([pscustomobject]@{ Code = $one[0]; Said = $one[1]; Log = 'E/x: Failed to y' }) @("$Root/none.png") @() $false 'Failed.to.y' $one[2]).Known
+}
+$itself += ("$some" -eq 'True True False False False False'), (-not (Get-Verdict ([pscustomobject]@{ Code = 0; Said = ''; Log = '' }) @("$Root/none.png") @() $false 'Failed.to.y').Known)
 # A line that was kept, and one that was lost.
 $some = foreach ($line in 0, 1, 2) {
   $b = [Drawing.Bitmap]::new(40, 40); $g = [Drawing.Graphics]::FromImage($b); $g.Clear([Drawing.Color]::White)
@@ -190,7 +197,7 @@ if ($itself -contains $false) { $bad++; "FAIL  the judgement of the code that wa
 foreach ($r in $results | Sort-Object App) {
   if ($r.PSObject.Properties['Absent']) { "######## $($r.App): NOT TESTED, $($r.Said)"; continue }
   $files = @(for ($i = 1; $i -le $r.Shots; $i++) { "$Root/data/apps/$($r.App)-$i.png" })
-  $v = Get-Verdict $r $files (Get-Pictures "$($r.App)-x") $r.Explores $r.Known
+  $v = Get-Verdict $r $files (Get-Pictures "$($r.App)-x") $r.Explores $r.Known $r.Ends
   if (-not $v.Missing) { foreach ($pair in $r.Pairs) {
     $what, $one, $two, $area = $pair -split '[=,]', 4
     if ($what -eq 'kept') {
@@ -209,13 +216,13 @@ foreach ($r in $results | Sort-Object App) {
     Test-Code $v $kind $word $r.Log
   }
   $machine = if ($kind -eq 'arm64-v8a') { 'aarch64' } else { 'x86_64' }
+  $other = $false  # something that what is known does not explain
   foreach ($one in $r.Must) { if ($r.Said -notmatch $one) { $v.Ok = $false; $v.Wrong += "IT DOES NOT SAY $one" } }
   foreach ($one in $r.Wrote) {
     $what = $one.What.Replace('{machine}', $machine)
     $v.Wrong += if (-not $one.There) { "THERE IS NO $($one.Path)" } elseif ($one.Text.Trim()) { "$($one.Path) has " + ($one.Text.Trim() -replace '\s+', ' ') } else { "$($one.Path) is empty" }
-    if (-not $one.There) { $v.Ok = $false } elseif (-not (Test-Text $one.Text $what)) { $v.Ok = $false; $v.Wrong += "WHICH IS NOT $what" }
+    if (-not $one.There) { $v.Ok = $false; $other = $true } elseif (-not (Test-Text $one.Text $what)) { $v.Ok = $false; $other = $true; $v.Wrong += "WHICH IS NOT $what" }
   }
-  $other = $false  # something that what is known does not explain
   $shown = @(foreach ($one in $r.Logged) {
     $told = @($r.Log -split "`n" | Where-Object { $_ -match $one })
     if (-not $told.Count) { $v.Ok = $false; $other = $true; $v.Wrong += "ITS LOG HAS NO $one" }
@@ -227,7 +234,7 @@ foreach ($r in $results | Sort-Object App) {
   }
   # What the step "web" found.
   $shown += @($r.Log -split "`n" | Where-Object { $_ -match '^engine: \d+ web page: ' } | ForEach-Object { '  ' + $_.Substring(0, [Math]::Min(3000, $_.Length)) })
-  $v.Known = -not $v.Ok -and -not $other -and $r.Known -and $r.Log -match $r.Known  # (also when it is the pictures that say so)
+  $v.Known = -not $v.Ok -and -not $other -and (Test-Known $r $r.Known $r.Ends)  # (also when it is the pictures that say so)
   $ok = $v.Ok; $known = $v.Known
   if (-not $ok -and -not $known) { $bad++ }
   '######## {0}: exit {1}  {2:n1} s  {3}' -f $r.App, $r.Code, $r.Seconds, (Get-Words $v)
@@ -258,7 +265,7 @@ foreach ($r in $results | Sort-Object App) {
   }
 
   if ($r.Two) {
-    $w = Get-Verdict $r.Two @("$Root/data/apps/$($r.App)-again.png") (Get-Pictures "$($r.App)-again-x") $true $r.Known
+    $w = Get-Verdict $r.Two @("$Root/data/apps/$($r.App)-again.png") (Get-Pictures "$($r.App)-again-x") $true $r.Known $r.Ends
     foreach ($pair in $r.LaterPairs) {
       $what, $one, $two = $pair -split '[=,]'
       $both = @($one, $two | ForEach-Object { "$Root/data/apps/$($r.App)-x-again$_.png" })
