@@ -340,10 +340,12 @@ struct Seen {
   int64_t when;
 };
 std::map<std::string, std::map<uint64_t, Seen>> g_seen;  // by app; a file keeps its name and its time as long as it is there
-// What NamesOf said last.  It holds until Windows says that a file came or went, whichever process did that.
+// What NamesOf said last.  It holds until a keeper changed something, in whichever process (Changes), or until Windows says
+// that a file came or went: that hears of others, too, but nobody promises that it hears in time.
 struct Listed {
   HANDLE changes = nullptr;  // null: nobody would say it, and the folder is read each time
   std::shared_ptr<const Names> names;
+  LONG64 count = 0;  // the changes there had been before the folder was read
 };
 std::map<std::string, Listed> g_listed;
 
@@ -381,17 +383,45 @@ std::wstring Hex(uint64_t id) {
 std::wstring FolderOf(const std::string& app) { return PlaceOf("/data/system/keys/" + app); }
 std::wstring FileOf(const std::string& app, uint64_t id) { return FolderOf(app) + L"\\" + Hex(id); }
 
+// What the processes that keep the keys of an app share has this name.
+std::wstring SharedName(const std::string& app) {
+  const std::wstring folder = FolderOf(app);
+  const std::string sum = Sum(std::string(reinterpret_cast<const char*>(folder.data()), folder.size() * sizeof(wchar_t)));
+  std::wstring name = L"Local\\AndroidEngineKeys.";
+  for (int i = 0; i < 12; i++) name += L"0123456789abcdef"[static_cast<uint8_t>(sum[i]) & 15];
+  return name;
+}
+
+// How often the files of an app were changed, for all processes at once.  It begins anew when the last one ends, and then
+// nobody remembers a list either.  Null: there is no such memory, and no list may be remembered.
+volatile LONG64* Changes(const std::string& app) {
+  static SRWLOCK lock = SRWLOCK_INIT;
+  static std::map<std::string, volatile LONG64*> all;
+  Lock held(&lock);
+  volatile LONG64*& count = all[app];
+  if (!count) {
+    const HANDLE memory = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(LONG64), (SharedName(app) + L".changes").c_str());
+    if (memory) count = static_cast<volatile LONG64*>(MapViewOfFile(memory, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, sizeof(LONG64)));
+    if (!count) Log("the changes of the keys of %s are not counted: error %lu", app.c_str(), GetLastError());
+    // (The handle stays open: without one the memory has no name, and another process would count for itself.)
+    if (memory && !count) CloseHandle(memory);
+  }
+  return count;
+}
+// After each change, and before the Turn is over.
+void Changed(const std::string& app) {
+  if (volatile LONG64* const count = Changes(app)) InterlockedIncrement64(count);
+}
+
 // One process changes the keys of an app at a time.
 class Turn {
  public:
   explicit Turn(const std::string& app) {
-    const std::wstring folder = FolderOf(app);
-    const std::string sum = Sum(std::string(reinterpret_cast<const char*>(folder.data()), folder.size() * sizeof(wchar_t)));
-    std::wstring name = L"Local\\AndroidEngineKeys.";
-    for (int i = 0; i < 12; i++) name += L"0123456789abcdef"[static_cast<uint8_t>(sum[i]) & 15];
+    const std::wstring name = SharedName(app);
     mutex_ = CreateMutexW(nullptr, FALSE, name.c_str());
     const DWORD said = mutex_ ? WaitForSingleObject(mutex_, 20'000) : WAIT_FAILED;
     mine_ = said == WAIT_OBJECT_0 || said == WAIT_ABANDONED;
+    if (said == WAIT_ABANDONED) Changed(app);  // (one was ended after it changed something, maybe before it said so)
     if (!mine_) Log("the keys of %s are held by another: %lu, error %lu", app.c_str(), said, GetLastError());
   }
   ~Turn() {
@@ -487,7 +517,10 @@ Said Write(const std::string& app, uint64_t id, const std::string& all) {
               n == all.size() && FlushFileBuffers(h);
   if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
   for (int i = 0; good; i++) {
-    if (MoveFileExW(part.c_str(), place.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return kGood;
+    if (MoveFileExW(part.c_str(), place.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+      Changed(app);
+      return kGood;
+    }
     if (i == 20) break;
     Sleep(25);  // (somebody reads the old one)
   }
@@ -497,7 +530,10 @@ Said Write(const std::string& app, uint64_t id, const std::string& all) {
 }
 
 bool Delete(const std::string& app, uint64_t id) {
-  if (DeleteFileW(FileOf(app, id).c_str()) || GetLastError() == ERROR_FILE_NOT_FOUND || GetLastError() == ERROR_PATH_NOT_FOUND) return true;
+  if (DeleteFileW(FileOf(app, id).c_str()) || GetLastError() == ERROR_FILE_NOT_FOUND || GetLastError() == ERROR_PATH_NOT_FOUND) {
+    Changed(app);
+    return true;
+  }
   Log("a key of %s was not deleted: error %lu", app.c_str(), GetLastError());
   return false;
 }
@@ -505,13 +541,18 @@ bool Delete(const std::string& app, uint64_t id) {
 void PutAside(const std::string& app, uint64_t id) {
   const std::wstring place = FileOf(app, id);
   if (!MoveFileExW(place.c_str(), (place + kDamaged).c_str(), MOVEFILE_REPLACE_EXISTING)) Log("a damaged key of %s cannot be put aside: error %lu", app.c_str(), GetLastError());
+  Changed(app);
 }
 
-// The keys of an app.  Another process of it may change them at any time, so Windows is asked each time whether one did.
+// The keys of an app.  Another process of it may change them at any time, so it is looked each time whether one did.  In a
+// Turn nobody does, and this is what is there.
 std::shared_ptr<const Names> NamesOf(const std::string& app) {
   const std::wstring folder = FolderOf(app);
   Lock lock(&g_lock);
   Listed& listed = g_listed[app];
+  volatile LONG64* const changes = Changes(app);
+  const LONG64 count = changes ? InterlockedCompareExchange64(changes, 0, 0) : 0;  // (before the folder is read)
+  if (!changes || count != listed.count) listed.names = nullptr;
   if (listed.changes && WaitForSingleObject(listed.changes, 0) != WAIT_TIMEOUT) {
     listed.names = nullptr;
     // (Asked for before the folder is read: what changes meanwhile is heard the next time.)
@@ -601,7 +642,10 @@ std::shared_ptr<const Names> NamesOf(const std::string& app) {
     names.all.emplace_back(alias, one.second);
     names.when[one.second] = one.first;
   }
-  if (listed.changes && !names.unread) listed.names = made;
+  if (changes && listed.changes && !names.unread) {
+    listed.names = made;
+    listed.count = count;
+  }
   return made;
 }
 
