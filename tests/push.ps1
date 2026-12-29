@@ -25,8 +25,8 @@ function Wait-For([scriptblock]$What, [int]$Seconds) {
   while (-not (& $What)) { if ($timer.Elapsed.TotalSeconds -gt $Seconds) { return $false }; Start-Sleep -Milliseconds 100 }
   $script:took = '{0:n1} s' -f $timer.Elapsed.TotalSeconds; $true
 }
-# The processes of an app, in its box and outside.
-function Get-Running([string]$Name) { @(Get-CimInstance Win32_Process -Filter "Name='android-run.exe'" | Where-Object { $_.CommandLine -match "$([regex]::Escape($Name))(\s|$)" }) }
+# The processes of an app, in its box and outside.  (Its name is the last word, in quotes if another app opened it.)
+function Get-Running([string]$Name) { @(Get-CimInstance Win32_Process -Filter "Name='android-run.exe'" | Where-Object { $_.CommandLine -match "[\s`"]$([regex]::Escape($Name))`"?\s*$" }) }
 function Get-Seen { $w = [IntPtr]::Zero; while (($w = [W]::FindWindowEx([IntPtr]::Zero, $w, 'AndroidEngineWindow', $null)) -ne [IntPtr]::Zero) { if ([W]::IsWindowVisible($w)) { return $true } }; $false }
 function Show-App { Start-App '--window', "--intent=intent:#Intent;component=$app/org.example.signin.PushActivity;end", $app }
 function Close-App($Process) {
@@ -50,13 +50,16 @@ try {
   Check 'and the phone is connected' ((Wait-Told '^login' 0 60) -ne '') "$((@(Get-Content $told) -match '^login')[-1])"
   Send "1 $app 3600 -"
   Check 'an open app gets a message' (Wait-For { (Get-Heard) -contains 'message 1' } 60) $took
+  Check 'the test sees its process' ((Get-Running $app).Count -gt 0)
   Close-App $p; $first = $log.Result
   Check 'the app is closed' (Wait-For { -not (Get-Running $app) } 30)
-  Check "Google's services stay, without a window" ((Get-Running $google).Count -gt 0 -and -not (Get-Seen))
+  Check "Google's services stay" ((Get-Running $google).Count -gt 0) "$((Get-Running $google).Count) processes"
+  Check 'without a window' (-not (Get-Seen))
   Check 'and begin with the computer' ("$(Get-Content "$Root/data/system/boxes/$google/due.txt" -ErrorAction Ignore)" -match 'boots 1' -or (Wait-For { "$(Get-Content "$Root/data/system/boxes/$google/due.txt" -ErrorAction Ignore)" -match 'boots 1' } 90))
 
   Send "2 $app 3600 -"
   Check 'a closed app is opened for its message' (Wait-For { (Get-Heard) -contains 'message 2' } 60) $took
+  Check 'the test sees that it was opened' ((Get-Running $app).Count -gt 0)
   Check 'without a window' (-not (Get-Seen))
   Check 'and ends again' (Wait-For { -not (Get-Running $app) } 90) $took
   Check 'nothing is left on the disk' (Wait-For { -not (Get-ChildItem $kept -ErrorAction Ignore) } 10)
@@ -67,7 +70,7 @@ try {
   Send "3 $app 3600 -"; Send "4 $app 3600 news"; Send "5 $app 3600 news"; Send "6 $app 1 -"
   Check 'messages for an app that sleeps have come' ((Wait-Told '^sent 6' 0 30) -ne '')
   # What it costs to wait, meanwhile.
-  $ids = (Get-Running $google).ProcessId; Start-Sleep 5
+  $ids = @((Get-Running $google).ProcessId); if (-not $ids) { throw "Google's services do not run" }; Start-Sleep 5
   $sum = { $all = 0.0; foreach ($one in Get-Process -Id $ids -ErrorAction Ignore) { $all += $one.TotalProcessorTime.TotalMilliseconds }; $all }
   $a = & $sum; Start-Sleep 60; $b = & $sum
   $memory = (Get-Process -Id $ids -ErrorAction Ignore | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB
