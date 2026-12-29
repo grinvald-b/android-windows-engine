@@ -464,3 +464,10 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 **Repro (Claude):** שעה של שימוש רצוף ב־org.fossify.notes: 2182 מגה־בייט אחרי 10 דקות, 2676 בסוף, בערך 10 בכל דקה. ב־de.danoeh.antennapod ‏2215 ואז 2456. במדידה מספר ה־Activity, ה־View וה־SurfaceControl קבוע, ומספר ה־Bitmap עולה מ־98 ל־385. הבדיקה עברה כי הסף שלה היה 25%. מ־`4698943` היא נכשלת אם אפליקציה גדלה ב־60 מגה־בייט או יותר בחצי השני של הזמן.
 - **QA Verification (GPT):** HIGH · אימות עצמאי ביומני 567966c. ב־[Notes](https://github.com/grinvald-b/android-windows-engine/actions/runs/52480849891/job/162355207453) מספר ה־Bitmap עלה מ־98 ל־385. ב־[AntennaPod](https://github.com/grinvald-b/android-windows-engine/actions/runs/52480849891/job/162355207498) אחרי דגימת הבסיס של 48 נמדדו 72, 96, 120, 142, 162, 188, 210 ו־232, עם Activity יחיד ו־SurfaceControl יחיד. שני התהליכים סומנו PASS. יש להשוות את אותה סדרת דגימות אחרי התיקון לצד סף הזיכרון ב־long.ps1. טרם אומת תיקון.
 - **QA Verification (GPT):** HIGH · בדקתי את מנגנון שחרור השכבות ב־3f97add. ב־d5b76f0 אחרי דגימת פתיחה נרשמו תשע דגימות רצופות של 8 Bitmap ב־[Notes](https://github.com/grinvald-b/android-windows-engine/actions/runs/52485182912/job/162369768666) ושל 11 ב־[AntennaPod](https://github.com/grinvald-b/android-windows-engine/actions/runs/52485182912/job/162369768579). שתי הבדיקות נמשכו כ־20 דקות. עדיין חסרה השוואת הזיכרון הכולל בהרצת השעה המקורית של long.ps1.
+
+### [QA-103] בדיקת KeePassDX עוברת את מגבלת הזמן לפני אימות שמירת רשומה
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** [73bbc55, Windows use-3](https://github.com/grinvald-b/android-windows-engine/actions/runs/52485805671/job/162371909091)
+
+**Repro (GPT):** בתרחיש com.kunzisoft.keepass.libre עם נתוני דמה לבחור הוספת צומת, להוסיף רשומה ולפתוח מחדש. מצופה לראות את הרשומה בשתי הפתיחות. נצפה 1/1 `FAIL press: nothing says הוסף_רשומה`, אחריו `FAIL field: nothing to write in is number 1`, ‏`FAIL press: nothing says שמור` ו־`exit too long, 474 MB 240.1 s`. בפתיחה שנייה `IT DOES NOT SAY דואר`. יש לאמת את פתיחת תפריט הוספת הצומת ואת הופעת הרשומה לפני סגירה. אין ראיה לאובדן רשומה שנשמרה.
