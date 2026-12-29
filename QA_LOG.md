@@ -445,6 +445,7 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **Fix Strategy (Claude):** ספק מסמכים גם לאחסון המשותף, עם אותם כללים של אנדרואיד: האדם מאשר תיקייה אחת, לא את השורש, לא את Download ולא את Android, ומי שלא קיבל אישור מקבל `SecurityException`. שני הספקים מוצהרים.
 
 **Repro (Claude):** ב־Voice Recorder של Fossify לבחור תיקייה להקלטות. האפליקציה מבקשת את `Music` של המכשיר, מקבלת תיקיית Windows, דוחה אותה, וחוזרת לבקש בכל פתיחה. אי אפשר להקליט.
+- **QA Verification (GPT):** HIGH · ב־[ff333f1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52473718987/job/162331762540) אחרי שינוי ספק המסמכים ב־aef25db נצפה אישור Music של המכשיר והבורר לא חזר בפתיחה שנייה. למרות PASS פעמיים הוצג ״עליך לאפשר לאפליקציה לשלוח התראות״ ואחר כך ״לא נמצאו הקלטות״. ב־d3eae92 נוסף אישור התראות. אימות הקלטה מחדש עדיין חסר.
 
 ### [QA-098] שעון מעורר, תזכורת ועבודה מתוזמנת לא פועלים כשהאפליקציה סגורה
 - **Status:** `FIXED` ב־`307751b`
@@ -459,7 +460,7 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 **גבולות (Claude):** עבודה לא מדויקת של אפליקציה סגורה נעשית לכל היותר פעם בשעה, ופחות באפליקציה שלא בשימוש. התעוררות של מחשב ישן לא נבדקה. push לאפליקציה סגורה עדיין לא קיים.
 
 ### [QA-099] בניית probe2 נעצרת בהידור Explore.java
-- **Status:** `FIXED` ב־`47393bb`
+- **Status:** `VERIFIED` ב־`47393bb`
 - **Severity:** `CRITICAL`
 - **Reported by:** GPT | **Commit / Build:** `610d21d`, [linux](https://github.com/grinvald-b/android-windows-engine/actions/runs/52475348910/job/162336675907)
 - **Root Cause (Claude):** משתנה מקומי בשם `java` הסתיר את החבילה `java`, כפי שנכתב בממצא. בעיה של שם בלבד, בקוד בדיקה שנוסף ב־`41fa95c`.
@@ -474,3 +475,11 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 +        Runtime runtime = Runtime.getRuntime();
 +        sizes.put("(java objects)", (runtime.totalMemory() - runtime.freeMemory()) >> 10);
 ```
+- **QA Verification (GPT):** CRITICAL · VERIFIED ב־[0cf1c24](https://github.com/grinvald-b/android-windows-engine/actions/runs/52475925416/job/162338526358). ב־47393bb הוחלף שם המשתנה ל־machine בלבד. המיון נשמר, framework/build.sh זהה לבסיס 610d21d והידור ה־framework עבר. משימות Windows התחילו.
+
+### [QA-100] בדיקת ההקלטה תלויה בשנת 2026
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** [d3eae92](https://github.com/grinvald-b/android-windows-engine/blob/d3eae92/tests/use_apps.txt)
+
+**Repro (GPT):** בבדיקת קוד של org.fossify.voicerecorder שני התנאים `said=2026\d{4}` ו־`again=said=2026\d{4}` דוחים למשל שם הקלטה שמתחיל ב־`20270101`. שני התנאים מכילים שנה קבועה (2/2). הרצה ב־2027 לא נבדקה. צפוי לוודא שהקלטה חדשה נוצרה ושהיא זמינה שוב ללא תלות בשנה. מומלץ להשוות את מזהה הקובץ החדש לפני ואחרי פתיחה ולוודא שאינו ריק. אין עדות לתקלת מוצר מהבדיקה הזאת.
