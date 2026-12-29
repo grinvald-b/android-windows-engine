@@ -241,14 +241,14 @@ final class Kept {
             other.ask("makes", "of both", 1);
             must(store.containsAlias("of both") && store.getKey("of both", null) != null, "it was made there, and is not here");
             // While one makes it anew again and again, it is always there for the other.
-            java.util.concurrent.FutureTask<Integer> makes = new java.util.concurrent.FutureTask<>(() -> other.ask("makes", "of both", 40));
+            java.util.concurrent.FutureTask<Integer> makes = new java.util.concurrent.FutureTask<>(() -> other.ask("makes", "of both", 3000));
             new Thread(makes).start();
             int seen = 0;
             do {
                 must(store.getKey("of both", null) != null, "it was not there, after " + seen);
                 seen++;
             } while (!makes.isDone());
-            must(makes.get() == 40, "not all were made");
+            must(makes.get() == 3000, "not all were made");
             must(Collections.frequency(Collections.list(store.aliases()), "of both") == 1, "aliases " + Collections.list(store.aliases()));
             store.deleteEntry("of both");
             must(other.ask("there", "of both", 1) == 0, "it was deleted here, and is there again");

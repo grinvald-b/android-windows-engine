@@ -40,7 +40,7 @@ if (-not ($said -match '^APART [1-9]\d* passed, 0 failed$')) {
   $b.Result -split "`n" | Where-Object { $_ -notmatch 'not done|Aconfig|^[VDI]/' } | Select-Object -Last 120
 }
 $held.Dispose()
-$given = @((Get-Content "$Root/data/system/users.txt") -cmatch '^org\.example\.apart ')
+$given = @(@(Get-Content "$Root/data/system/users.txt") -cmatch '^org\.example\.apart ')
 if ($given.Count -ne 1) { $bad++ }; "$(if ($given.Count -eq 1) { 'PASS' } else { 'FAIL' })  the app gets a number while another one reads the table  $given"
 $numbers = Test-Numbers $Root $before 'org.example.apart'; $numbers; $bad += @($numbers -match '^FAIL').Count
 foreach ($place in $places) { foreach ($other in $others) {
