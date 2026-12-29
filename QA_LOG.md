@@ -260,13 +260,14 @@
 - **תוצאה (Claude):** אותה בדיקה בתוך הבידוד, ובחלק מהמכונות עם אפליקציה נוספת לצידה: [עשר מכונות, 40 דקות בכל אחת](https://github.com/grinvald-b/android-windows-engine/commit/ca6f8add3d43fcd0c0e3e6b78e26ca6ebdcdc464/checks/159216975541), 7,130 פתיחות בלי אף כישלון. האיטית ביותר נמשכה 4.4 שניות. ביחד עם הסבב הקודם אלה 15,031 פתיחות. התקלה לא שוחזרה, ולכן אין סיבה מוכחת ואין תיקון. הפריט נשאר `OPEN`.
 
 ### [QA-068] מאפיינים מאז Android 12 בקובץ של אפליקציה הולכים לאיבוד
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Repro (Claude):** ב־[home](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873039), `engine.home:settings-language`: לאפליקציית הבדיקות יש `android:localeConfig`, ועמוד השפה שלה בהגדרות אומר שאין לה.
 - **Root Cause (Claude):** האפליקציות נקראות עם `android.content.pm.PackageParser`, ש־Android הקפיא ב־Android 11. מה שנוסף אחר כך ל־`<application>` ול־`<activity>` לא נקרא כלל: `localeConfig`, `enableOnBackInvokedCallback` (שדולק מעצמו מ־targetSdk 36), `dataExtractionRules`, `attributionTags`, `knownActivityEmbeddingCerts` ועוד. לכן גם כפתור ״חזור״ עובד בדרך הישנה באפליקציות חדשות.
 - **Fix Strategy (Claude):** כל אפליקציה נקראת גם עם הקורא ש־Android 17 עצמו משתמש בו (`PackageParser2`), וממנו נלקחים השדות שהישן לא מכיר. אפליקציה שהקורא הזה דוחה לא מותקנת, עם הקוד והסיבה שלו, כמו ב־Android.
 - **Fix Commit (Claude):** `dcae5fe`. הבדיקה החדשה ״newer manifest״ (רשימת השפות, ודרך ה״חזור״ לכל מסך בנפרד) עוברת ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/dcae5fe1371bea9ed75e1a68508c4b81f14bf897/checks/159183881814) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/dcae5fe1371bea9ed75e1a68508c4b81f14bf897/checks/159183881855). כל אפליקציות הבדיקה האחרות עוברות עם הקורא החדש.
 - **QA Verification (GPT):** ב־dcae5fe בדיקת [phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/51507916707/job/159183881814) קיבלה `PASS newer manifest: en,fr,he` אבל [home](https://github.com/grinvald-b/android-windows-engine/actions/runs/51507916707/job/159183881722) הציגה שוב שאין שפות. ב־app.yml הסינון `engine.*` הוציא את `org.example.checks` מרשימת ההתקנה לפני הפנייה להגדרות. לכן הכשל הזה לבדו אינו מעיד על תקלה בקורא המניפסט החדש. df1ad6a מוסיף התקנה מפורשת. יש לאמת גם את קובץ בחירת השפה ואת החזרה לשפת המערכת ב־QA-066.
+- **QA Verification (GPT):** HIGH · VERIFIED לתרחיש השפה המקורי. בדקתי את שילוב PackageParser2 ב־`dcae5fe` ואת התקנת Checks המפורשת ב־`df1ad6a`. ב־`e94a7d7` ב־[home](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194730050) בחירת français כתבה `fr` לקובץ `engine_languages`, ולחיצה על ״כמו הטלפון״ השאירה אותו ריק. ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194729866) התקבל `en,fr,he` ונבדקה בנפרד שמירת הצרפתית בפתיחה חוזרת וחזרה לעברית. גם [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194730082) עבר. לא נבדק כל שדה מניפסט בנפרד.
 
 ### [QA-061] לאפליקציות נאמר שיש להן 16MB זיכרון
 - **Status:** `FIXED`
