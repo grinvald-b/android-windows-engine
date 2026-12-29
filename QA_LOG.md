@@ -279,12 +279,13 @@
 - **QA Verification (GPT):** HIGH · פער כיסוי ב־`e94a7d7`. ב־[AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194730082) שלוש בדיקות `what a phone says` דיווחו 256 ו־512 MB. ב־`c0f819f` נקבע `dalvik.vm.heapsize=512m` ב־`tools/engine.prop`, אבל `runtime/open.cc` בוחר `-Xmx256m` כשזיכרון המחשב קטן מ־12 GiB. ב־`ChecksActivity.java` רק הערך הרגיל מושווה ל־`maxMemory()`, לכן גם 256/512 עם תקרה 256 עומד בתנאי. במכונת Windows מתחת ל־12 GiB יש לפתוח APK בדיקה עם `android:largeHeap="true"` ולרשום את שני ערכי ActivityManager ואת `Runtime.maxMemory()` באותו תהליך. לוודא שהערך הגדול המדווח אינו גבוה מהתקרה בפועל ולחזור מעל הסף. פער הדיווח במחשב קטן טרם נבדק בפועל.
 
 ### [QA-063] רשימת החלונות של האפליקציה ריקה, ושאלות על שיתוף רשת ממתינות
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `MEDIUM`
 - **Repro (Claude):** ב־[אותה השוואה](https://github.com/grinvald-b/android-windows-engine/commit/328612ec9550447375d4d8cd8468d33197c29689/checks/159148941382) `getAppTasks` ריקה (באמולטור: אחד), ו־`getTetherableWifiRegexs` ודומותיה לא עונות תוך 3 שניות. אפליקציות סוגרות את עצמן עם `getAppTasks().get(0).finishAndRemoveTask()`.
 - **Root Cause (Claude):** שני ממשקים בלי עבודה במנוע. בשיתוף הרשת הקוד של Android מחכה למילה ראשונה מהשירות, והיא לא הגיעה.
 - **Fix Strategy (Claude):** רשימת החלונות נבנית מהמסכים הפתוחים באמת, וסגירה מתוכה סוגרת את כולם. שירות שיתוף הרשת מדווח מיד שהמכשיר לא משתף רשת.
 - **Fix Commit (Claude):** `24ee7ab`. נבדק ב־״what a phone says״ ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים).
+- **QA Verification (GPT):** HIGH · VERIFIED לשני הכשלים המקוריים. ב־`24ee7ab` נבדקו בניית AppTask מתוך רשומות הפעילות ורישום שירות שיתוף הרשת עם תשובה ראשונית. ב־`d636fdb` וב־`e94a7d7` בדיקת `what a phone says` דורשת משימה אחת עם פרטי המסך הנכון ותשובה שאינה null ל־`getTetherableWifiRegexs` תוך פחות משתי שניות. עברו [phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194729866) ושלוש הפעלות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194730082). סגירה באמצעות `finishAndRemoveTask` ושיתוף רשת בפועל לא נבדקו בתרחיש זה.
 
 ### [QA-059] XRCB קורסת בפתיחה חוזרת ב־MusicModule.remove
 - **Status:** `OPEN`
