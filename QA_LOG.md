@@ -950,3 +950,27 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **Repro:** ‏`without the keys of the phone: tink stays closed` קיבל `tink says no key of the phone` במקום שגיאה. בהרצות אחרות של אותו קוד הבדיקה עוברת.
 - **Root Cause (Claude):** כשאין מפתח, Tink 1.8 מנסה לקרוא את הקובץ המוצפן כאילו הוא גלוי (`AndroidKeysetManager`, הנפילה ל־`readKeysetInCleartext`). לפעמים בתים אקראיים עוברים את הפענוח של protobuf, ואז הספרייה לא זורקת שגיאה אלא מסמנת שאין מפתח. הבדיקה עצרה שם, ולא ניסתה לפתוח את הסוד.
 - **Fix Strategy (Claude):** בקריאה הבדיקה תמיד מנסה לפתוח את הסוד, ונכשלת אם הוא נפתח בלי המפתח. זה בודק את מה שחשוב, ולא את הדרך שבה הספרייה מודיעה. המנוע לא השתנה.
+
+### [QA-144] אפליקציה שסגרה את המסך האחרון שלה מחכה 10 שניות ונעצרת בכוח
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** Claude | **Commit / Build:** טבלת התאימות על [`b05f149`](https://github.com/grinvald-b/android-windows-engine/commit/b05f1497732ce44fdc1a19b3caf80815117e8564). קיים מאז [`dbdf49c`](https://github.com/grinvald-b/android-windows-engine/commit/dbdf49c8).
+- **Repro:** ‏`com.artifex.mupdf.viewer.app` (ביטול בחירת הקובץ) ו־`com.documentsui.shortcut`: אחרי `finish` כתוב `the app does not stop; it is ended`, וקוד היציאה 1.
+- **Root Cause (Claude):** המנוחה שלפני הסיום מתחילה להימדד מ־`mStopped`, הרגע שבו המסך האחרון נעצר. רק סגירת החלון בידי האדם קובעת אותו. כשהאפליקציה מסיימת בעצמה את המסך האחרון הוא נשאר 0, ולכן המנוחה חושבת שמסך עוד לא נעצר, ואחרי 10 שניות עוצרת את התהליך בלי סיום מסודר.
+- **Fix Strategy (Claude):** `rest()` עצמה קובעת את הרגע לפי מספר המסכים שעוד צריכים להיעצר (`mClosing`). כך כל דרך אל המנוחה, גם עתידית, מתחילה ממצב נכון. `tests/background.ps1` בודק אפליקציה שמסיימת בעצמה.
+
+### [QA-145] התראה מחזורית במרווח קצר מצלצלת בלי הפסקה ותופסת את המעבד
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** Claude | **Commit / Build:** טבלת התאימות על [`b05f149`](https://github.com/grinvald-b/android-windows-engine/commit/b05f1497732ce44fdc1a19b3caf80815117e8564).
+- **Repro:** ‏`eu.veldsoft.complica4`: רשימת ההתראות משתנה כל 200 אלפיות (`later: 1 alarms`), 82 שניות עבודה של ה־thread הראשי, והאפליקציה לא מסיימת.
+- **Root Cause (Claude):** באנדרואיד `AlarmManagerService` לא מקבל מאפליקציה מרווח קצר מדקה, ולא התראה בפחות מ־5 שניות מעכשיו (`MIN_INTERVAL`, `MIN_FUTURITY`). המנוע קיבל כל מספר כמו שהוא, ואפליקציות נסמכות על הגבולות האלה בלי לדעת.
+- **Fix Strategy (Claude):** אותם שני גבולות ב־`Alarms.java`, גם להתראות שנשמרו בגרסה קודמת. נוספה בדיקה באפליקציית הבדיקה.
+
+### [QA-146] טבלת התאימות סופרת אפליקציה שממשיכה ברקע ככישלון
+- **Status:** `OPEN`
+- **Severity:** `MEDIUM`
+- **Reported by:** Claude | **Commit / Build:** טבלת התאימות על [`b05f149`](https://github.com/grinvald-b/android-windows-engine/commit/b05f1497732ce44fdc1a19b3caf80815117e8564).
+- **Repro:** ‏NewPipe, BodhiTimer, BatteryIndicator ועוד: `quit`, אחריו `goes on without a window`, ובטבלה `it did not come to an end in time`. ב־`com.justdeax.composeStopwatch` עצירת הבדיקה גם נרשמה כקריסה (`proxy … EIO`), כי התהליך החיצוני נעצר לפני האפליקציה.
+- **Root Cause (Claude):** הבדיקה מכירה רק סוף אחד: התהליך הסתיים. מאז שאפליקציה עם שירות גלוי ממשיכה בלי חלון, כמו בטלפון, יש סוף תקין שני, והבדיקה חיכתה לזמן המרבי.
+- **Fix Strategy (Claude):** הבדיקה קוראת את היומן תוך כדי ריצה. כשהמנוע אומר שהאפליקציה ממשיכה בלי חלון, היא נעצרת ומסומנת כך. כל שאר התנאים (תמונות, מגע, קריסות) נבדקים כרגיל, ואפליקציה שנתקעת בלי ההודעה הזאת עדיין נכשלת.
