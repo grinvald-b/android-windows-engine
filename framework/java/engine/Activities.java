@@ -96,6 +96,7 @@ final class Activities {
                 System.err.println("engine: other apps cannot ask this one: " + e);
             }
         }, "engine door").start();
+        Messages.begin();
         if (!Main.sWoken) Alarms.used();
         if (Main.sIntent != null) {
             if (start(null, Main.sIntent, null, null, null, -1) >= 0) return;
@@ -151,6 +152,23 @@ final class Activities {
         holder.provider = provider;
         holder.noReleaseNeeded = true;
         return holder;
+    }
+
+    private final java.util.concurrent.CountDownLatch mPublished = new java.util.concurrent.CountDownLatch(1);
+
+    /** The app has made its providers.  That is while it begins, and others may ask for them before. */
+    void publishContentProviders(IApplicationThread app, List<ContentProviderHolder> providers) {
+        mPublished.countDown();
+    }
+
+    /** One that this app gives to another, which waits as long as a phone lets it wait for an app that begins.  Or null. */
+    IContentProvider published(String name) {
+        try {
+            if (!mPublished.await(20, java.util.concurrent.TimeUnit.SECONDS)) System.err.println("engine: the app has made no providers in 20 s");
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
+        return ActivityThread.currentActivityThread().acquireExistingProvider(ActivityThread.currentApplication(), name, 0, true);
     }
 
     /** `far`: another process of the app asks. */
