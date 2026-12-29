@@ -90,18 +90,25 @@ try {
   $before = Get-Opened
   Send-Letter 'מכתב שלישי'
   $clocks | Stop-Service -Force -ErrorAction Ignore
-  foreach ($round in 1..8) {  # (other apps have times too)
+  # K-9 does not ask again for a folder that it has seen within the interval, also when the push was what saw it
+  # (MessagingController.synchronizeFolderInBackground): then the letter is told of the next time.
+  $told = $false; $looks = 0
+  foreach ($round in 1..12) {  # (other apps have times too)
     if (-not (Get-Task)) { break }
     $next = ([datetimeoffset](Get-Task).Triggers.StartBoundary).LocalDateTime
     if ($next -gt (Get-Date).AddSeconds(20)) { Set-Date $next.AddSeconds(-10) | Out-Null }
     "round $round`: it is $((Get-Date).ToString('HH:mm:ss')), the task is for $($next.ToString('HH:mm:ss'))"
     $old = "$(Get-Content "$Root/data/system/wake.txt" -Raw -ErrorAction Ignore)"
     [void](Wait-For { if (Get-Shown) { $script:shown = $true }; (Get-Opened) -ne $before -or "$(Get-Content "$Root/data/system/wake.txt" -Raw -ErrorAction Ignore)" -ne $old } 90)
-    if ((Get-Opened) -ne $before) { break }
+    if ((Get-Opened) -ne $before) {
+      $before = Get-Opened; $looks++
+      if ($told = Test-Told 60) { break }
+      if ($looks -ge 2) { break }
+      Check 'after looking its process ends again' (Wait-For { -not (Get-Process android-run -ErrorAction Ignore) } 90)
+    }
     Start-Sleep 15
   }
-  Check 'Windows opens the app of mail when it wants to look' ((Get-Opened) -ne $before) (Get-Opened)
-  $told = Test-Told 90
+  Check 'Windows opens the app of mail when it wants to look' ($looks -gt 0) "$looks times; $(Get-Opened)"
   Check 'the person is told of the letter by an app that was closed, without a window' ($told -and -not $shown) "told $told, window $shown; $((Get-Notices) -join '; ')"
   if ($told) { Test-Press 'letter2' }
 } finally {
