@@ -61,13 +61,9 @@ final class Rights {
         return !name.equals("TRACK_DEFAULT") && !name.equals("LISTEN_FOR_BEST");
     }
 
-    /** Whether this process may reach the internet: for the app, or for Google's services, which run in it too. */
+    /** Whether this process may reach the internet. */
     static boolean internet(Installed app) {
-        if (app.pkg.requestedPermissions.contains(ANDROID + "INTERNET")) return true;
-        for (Installed guest : Guests.all()) {
-            if (guest.pkg.requestedPermissions.contains(ANDROID + "INTERNET")) return true;
-        }
-        return false;
+        return app.pkg.requestedPermissions.contains(ANDROID + "INTERNET");
     }
 
     private Rights() {}

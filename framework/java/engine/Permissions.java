@@ -165,16 +165,7 @@ final class Permissions {
     static int check(String permission) {
         if (sSystem.get() != null) return PackageManager.PERMISSION_GRANTED;
         if (android.os.Process.isIsolated()) return PackageManager.PERMISSION_DENIED;
-        int own = check(sOwn == null ? null : sOwn.load(), permission);
-        if (own == PackageManager.PERMISSION_GRANTED || permission == null) return own;
-        // What only a guest may do is only for its own code.
-        for (Installed guest : Guests.all()) {
-            if (!guest.pkg.requestedPermissions.contains(permission) && !defines(guest, permission)) continue;
-            if (Guests.caller() == null) return own;
-            return permission.startsWith(ANDROID) ? check(of(guest.app.packageName), permission)
-                    : PackageManager.PERMISSION_GRANTED;
-        }
-        return own;
+        return check(sOwn == null ? null : sOwn.load(), permission);
     }
 
     /** Whether another app may do what a part of this one asks for. */

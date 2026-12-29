@@ -2,10 +2,20 @@
 // SPDX-License-Identifier: Apache-2.0
 package engine;
 
+import android.accounts.IAccountManager;
+import android.app.Activity;
+import android.app.ActivityManager;
+import android.app.ActivityThread;
 import android.app.IServiceConnection;
 import android.content.ComponentName;
+import android.content.IContentProvider;
+import android.content.IIntentReceiver;
+import android.content.IIntentSender;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.pm.ComponentInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.ProviderInfo;
 import android.content.pm.ResolveInfo;
 import android.content.pm.ServiceInfo;
 import android.os.Binder;
@@ -30,9 +40,12 @@ import java.util.concurrent.Executors;
 final class Door extends Binder {
     private static final String NAME = "engine.Door";
     private static final int BIND = FIRST_CALL_TRANSACTION, UNBIND = FIRST_CALL_TRANSACTION + 1, START = FIRST_CALL_TRANSACTION + 2,
-            STOP = FIRST_CALL_TRANSACTION + 3;
+            STOP = FIRST_CALL_TRANSACTION + 3, ACTIVITY = FIRST_CALL_TRANSACTION + 4, INFO = FIRST_CALL_TRANSACTION + 5,
+            SEND = FIRST_CALL_TRANSACTION + 6, PROVIDER = FIRST_CALL_TRANSACTION + 7, BROADCAST = FIRST_CALL_TRANSACTION + 8,
+            ACCOUNTS = FIRST_CALL_TRANSACTION + 9;
+    private static final String ANSWER = "engine.Door.Answer";
     /** What the list of apps is asked.  (Numbers above those of interfaces: Android does not ask then who made the object.) */
-    private static final int PUT = 0x01000001, FIND = 0x01000002;
+    private static final int PUT = 0x01000001, FIND = 0x01000002, WHOSE = 0x01000003;
 
     // ---------------------------------------------------------------- the list of apps
     private static IBinder phone() {
@@ -79,9 +92,59 @@ final class Door extends Binder {
         }
     }
 
+    /** The app that made an object which came from another process, or null if it has ended. */
+    private static String whose(IBinder object) throws RemoteException {
+        Parcel in = Parcel.obtain(), out = Parcel.obtain();
+        try {
+            in.writeStrongBinder(object);
+            if (!open().transact(WHOSE, in, out, 0)) throw new RemoteException("nobody has a list of apps");
+            return out.readInt() != 0 ? null : new String(out.createByteArray(), StandardCharsets.UTF_8);
+        } finally {
+            in.recycle();
+            out.recycle();
+        }
+    }
+
     // ---------------------------------------------------------------- what this app asks of another
     private interface Words {
         void to(Parcel in);
+    }
+
+    private interface Reader<T> {
+        T from(Parcel out);
+    }
+
+    /** Hears what the person did on a screen of another app. */
+    private static final class Answer extends Binder {
+        private final Other mOther;
+        private final Accounts.Result mResult;
+        private boolean mDone;
+
+        Answer(Other other, Accounts.Result result) {
+            mOther = other;
+            mResult = result;
+            synchronized (other.answers) {
+                other.answers.add(this);
+            }
+        }
+
+        void done(int code, Intent data) {
+            synchronized (mOther.answers) {
+                if (mDone) return;
+                mDone = true;
+                mOther.answers.remove(this);
+            }
+            Main.post(() -> mResult.done(code, data));
+        }
+
+        @Override protected boolean onTransact(int code, Parcel in, Parcel out, int flags) {
+            if (code != FIRST_CALL_TRANSACTION) return super.onTransact(code, in, out, flags);
+            in.enforceInterface(ANSWER);
+            if (!caller().equals(mOther.app)) throw new SecurityException("only " + mOther.app + " knows that");
+            done(in.readInt(), (Intent) in.readTypedObject(Intent.CREATOR));
+            out.writeNoException();
+            return true;
+        }
     }
 
     /** One that this app is bound to. */
@@ -93,7 +156,9 @@ final class Door extends Binder {
         final ExecutorService work;
         final List<Link> links = new ArrayList<>();
         final ArrayDeque<Long> ends = new ArrayDeque<>();
-        IBinder door;
+        final List<Answer> answers = new ArrayList<>();
+        private IBinder mDoor;
+        private IAccountManager mAccounts;
 
         Other(String app) {
             this.app = app;
@@ -104,19 +169,39 @@ final class Door extends Binder {
             });
         }
 
-        int ask(int code, Words words) throws RemoteException {
-            if (door == null || !door.isBinderAlive()) {
-                door = find(app);
-                door.linkToDeath(this, 0);
+        private synchronized IBinder door() throws RemoteException {
+            if (mDoor == null || !mDoor.isBinderAlive()) {
+                mDoor = find(app);
+                mDoor.linkToDeath(this, 0);
                 Main.step("the way to " + app + " is open");
             }
+            return mDoor;
+        }
+
+        synchronized boolean there() {
+            return mDoor != null && mDoor.isBinderAlive();
+        }
+
+        synchronized IAccountManager accounts() throws RemoteException {
+            if (mAccounts == null || !mAccounts.asBinder().isBinderAlive()) {
+                IBinder side = ask(ACCOUNTS, in -> {}, Parcel::readStrongBinder);
+                mAccounts = (IAccountManager) Wire.side(IAccountManager.class, side);
+            }
+            return mAccounts;
+        }
+
+        int ask(int code, Words words) throws RemoteException {
+            return ask(code, words, Parcel::readInt);
+        }
+
+        <T> T ask(int code, Words words, Reader<T> reader) throws RemoteException {
             Parcel in = Parcel.obtain(), out = Parcel.obtain();
             try {
                 in.writeInterfaceToken(NAME);
                 words.to(in);
-                door.transact(code, in, out, 0);
+                door().transact(code, in, out, 0);
                 out.readException();
-                return out.readInt();
+                return reader.from(out);
             } finally {
                 in.recycle();
                 out.recycle();
@@ -140,8 +225,12 @@ final class Door extends Binder {
         /** As on a phone, what is still bound comes back a little later, unless it does nothing but end. */
         @Override public void binderDied() {
             Main.step(app + " has ended");
+            List<Answer> waiting;
+            synchronized (answers) {
+                waiting = new ArrayList<>(answers);
+            }
+            for (Answer answer : waiting) answer.done(Activity.RESULT_CANCELED, null);
             work.execute(() -> {
-                door = null;
                 long now = android.os.SystemClock.uptimeMillis();
                 ends.removeIf(then -> now - then > 60_000);
                 ends.add(now);
@@ -162,7 +251,147 @@ final class Door extends Binder {
 
     /** Whether the parts of this app run in a process of their own, which only the door leads to. */
     static boolean leadsTo(String app) {
-        return Guests.apart() && Guests.has(app);
+        return Guests.has(app);
+    }
+
+    /** Whether this app may speak to that one: any app to Google's services, and those to any app. */
+    static boolean reaches(String app) {
+        String own = Packages.sThis.mPackage.packageName;
+        return app != null && !app.equals(own) && (Guests.has(app) || Guests.trusted(Installed.get(own)) && Installed.get(app) != null);
+    }
+
+    /** Whether an object is of another process.  (Android gives such a one no class of its own.) */
+    static boolean elsewhere(IIntentSender side) {
+        return side != null && !(side.asBinder() instanceof Binder);
+    }
+
+    /** A screen of another app, over the window of this one.  The result comes on the main thread. */
+    static void open(ActivityInfo info, Intent intent, String type, Accounts.Result result) {
+        if (!info.exported) throw new SecurityException("Permission Denial: starting " + intent + " not exported from " + info.packageName);
+        screen(info.packageName, intent, type, result);
+    }
+
+    static void screen(String app, Intent intent, String type, Accounts.Result result) {
+        Intent wanted = new Intent(intent);
+        Other other = other(app);
+        Answer answer = new Answer(other, result);
+        Shell.yield();
+        other.work.execute(() -> {
+            try {
+                int said = other.ask(ACTIVITY, in -> {
+                    in.writeTypedObject(wanted, 0);
+                    in.writeString(type);
+                    in.writeStrongBinder(answer);
+                });
+                if (said == ActivityManager.START_SUCCESS) return;
+                System.err.println("engine: " + app + " does not show " + wanted + ": " + said);
+            } catch (RemoteException | RuntimeException e) {
+                System.err.println("engine: " + app + " does not show " + wanted + ": " + e);
+            }
+            answer.done(Activity.RESULT_CANCELED, null);
+        });
+    }
+
+    /** What the person did here, for the app that wanted the screen. */
+    static void give(String app, IBinder answer, int code, Intent data) {
+        if (answer == null) return;
+        Intent result = data == null ? null : new Intent(data);
+        other(app).work.execute(() -> {
+            Parcel in = Parcel.obtain(), out = Parcel.obtain();
+            try {
+                in.writeInterfaceToken(ANSWER);
+                in.writeInt(code);
+                in.writeTypedObject(result, 0);
+                answer.transact(FIRST_CALL_TRANSACTION, in, out, 0);
+                out.readException();
+            } catch (RemoteException e) {
+                Main.step(app + " has ended and gets no result: " + e);
+            } catch (RuntimeException e) {
+                System.err.println("engine: " + app + " gets no result: " + e);
+            } finally {
+                in.recycle();
+                out.recycle();
+            }
+        });
+    }
+
+    /** Of an intent for later that another app made: who it is of. */
+    static ActivityManager.PendingIntentInfo info(IIntentSender side) {
+        ActivityManager.PendingIntentInfo nobody = new ActivityManager.PendingIntentInfo(null, -1, false, 0);
+        try {
+            String app = whose(side.asBinder());
+            if (app == null) return nobody;
+            return other(app).ask(INFO, in -> in.writeStrongBinder(side.asBinder()),
+                    out -> (ActivityManager.PendingIntentInfo) out.readTypedObject(ActivityManager.PendingIntentInfo.CREATOR));
+        } catch (RemoteException e) {
+            Main.step("an intent of an app that has ended: " + e);
+            return nobody;
+        }
+    }
+
+    /** Sends an intent that another app made, which does it as itself.  The result is that of ActivityManager. */
+    static int send(IIntentSender side, int code, Intent more, String type, IIntentReceiver finished, Accounts.Result result) {
+        Answer answer = null;
+        try {
+            String app = whose(side.asBinder());
+            if (app == null) return ActivityManager.START_CANCELED;
+            Answer hears = answer = result == null ? null : new Answer(other(app), result);
+            Shell.yield();
+            int said = other(app).ask(SEND, in -> {
+                in.writeStrongBinder(side.asBinder());
+                in.writeInt(code);
+                in.writeTypedObject(more, 0);
+                in.writeString(type);
+                in.writeStrongBinder(finished == null ? null : finished.asBinder());
+                in.writeStrongBinder(hears);
+            });
+            if (said < 0 && answer != null) answer.done(Activity.RESULT_CANCELED, null);
+            return said;
+        } catch (RemoteException e) {
+            Main.step("an intent of an app that has ended: " + e);
+            if (answer != null) answer.done(Activity.RESULT_CANCELED, null);
+            return ActivityManager.START_CANCELED;
+        }
+    }
+
+    /** Content that another app gives, or null. */
+    static IContentProvider provider(String app, String name) {
+        try {
+            IBinder side = other(app).ask(PROVIDER, in -> in.writeString(name), Parcel::readStrongBinder);
+            return side == null ? null : android.content.ContentProviderNative.asInterface(side);
+        } catch (RemoteException e) {
+            System.err.println("engine: " + app + " does not give " + name + ": " + e);
+            return null;
+        }
+    }
+
+    /** Those apps that asked this one for something, and are still open. */
+    static void tellAll(Intent intent) {
+        List<String> all;
+        synchronized (sOthers) {
+            all = new ArrayList<>(sOthers.keySet());
+        }
+        for (String app : all) if (Shell.running(app)) tell(app, new Intent(intent).setPackage(app), null);
+    }
+
+    static void tell(String app, Intent intent, String type) {
+        Intent wanted = new Intent(intent);
+        Other other = other(app);
+        other.work.execute(() -> {
+            try {
+                other.ask(BROADCAST, in -> {
+                    in.writeTypedObject(wanted, 0);
+                    in.writeString(type);
+                });
+            } catch (RemoteException | RuntimeException e) {
+                System.err.println("engine: " + app + " does not hear " + wanted + ": " + e);
+            }
+        });
+    }
+
+    /** The accounts that another app makes. */
+    static IAccountManager accounts(String app) throws RemoteException {
+        return other(app).accounts();
     }
 
     static void bind(String app, Intent intent, String type, IServiceConnection connection, long flags) {
@@ -182,7 +411,7 @@ final class Door extends Binder {
         }
         for (Other other : all) other.work.execute(() -> {
             if (!other.links.removeIf(link -> link.connection.asBinder() == connection.asBinder())) return;
-            if (other.door == null || !other.door.isBinderAlive()) return;  // it has ended, and with it what was bound
+            if (!other.there()) return;  // it has ended, and with it what was bound
             try {
                 other.ask(UNBIND, in -> in.writeStrongBinder(connection.asBinder()));
             } catch (RemoteException e) {
@@ -215,37 +444,96 @@ final class Door extends Binder {
         return names[0];
     }
 
-    /** A part of this app that the caller may use, or null if there is none. */
-    private static ServiceInfo service(String app, Intent intent, String type) {
-        ResolveInfo found = Packages.sThis.first(Packages.SERVICE, intent, type, 0);
-        ServiceInfo info = found == null ? null : found.serviceInfo;
+    private static <T extends ComponentInfo> T mayUse(String app, T info, String permission) {
         if (info == null || !info.packageName.equals(Packages.sThis.mPackage.packageName)) return null;
         if (!info.exported) throw new SecurityException(info.name + " is not for " + app);
-        if (info.permission != null && Permissions.check(app, info.permission) != PackageManager.PERMISSION_GRANTED) {
-            throw new SecurityException(app + " needs " + info.permission + " for " + info.name);
+        if (permission != null && Permissions.check(app, permission) != PackageManager.PERMISSION_GRANTED) {
+            throw new SecurityException(app + " needs " + permission + " for " + info.name);
         }
         return info;
     }
 
+    /** A part of this app that the caller may use, or null if there is none. */
+    private static ServiceInfo service(String app, Intent intent, String type) {
+        ResolveInfo found = Packages.sThis.first(Packages.SERVICE, intent, type, 0);
+        return found == null ? null : mayUse(app, found.serviceInfo, found.serviceInfo.permission);
+    }
+
+    private static int activity(String app, Intent intent, String type, IBinder answer) {
+        if (!Stage.means(intent.getComponent())) {
+            ResolveInfo found = Packages.sThis.first(Packages.ACTIVITY, intent, type, 0);
+            ActivityInfo info = found == null ? null : mayUse(app, found.activityInfo, found.activityInfo.permission);
+            if (info == null) return ActivityManager.START_CLASS_NOT_FOUND;
+            intent.setComponent(new ComponentName(info.packageName, info.name));
+        }
+        if (!Shell.over(app)) return ActivityManager.START_CANCELED;  // (the person does not see it now)
+        Main.step(app + " asks for the screen " + intent.getComponent().getClassName());
+        Main.post(() -> Activities.sThis.serve(app, intent, type, answer));
+        return ActivityManager.START_SUCCESS;
+    }
+
+    /** Whoever may read or write any of it gets it, and each question is looked at again by the provider itself. */
+    private static IBinder content(String app, String name) {
+        ProviderInfo info = Packages.sThis.resolveContentProvider(name, 0, 0);
+        if (info == null || !info.packageName.equals(Packages.sThis.mPackage.packageName)) return null;
+        boolean parts = info.pathPermissions != null && info.pathPermissions.length > 0;
+        for (String one : new String[] {info.readPermission, info.writePermission}) {
+            parts |= one == null || Permissions.check(app, one) == PackageManager.PERMISSION_GRANTED;
+        }
+        if (!info.exported || !parts) throw new SecurityException(name + " is not for " + app);
+        IContentProvider provider = ActivityThread.currentActivityThread().acquireExistingProvider(ActivityThread.currentApplication(), name, 0, true);
+        if (provider == null) throw new IllegalStateException(name + " is not there yet");
+        return provider.asBinder();
+    }
+
+    private static Intent intent(Parcel in) {
+        Intent intent = (Intent) in.readTypedObject(Intent.CREATOR);
+        if (intent != null) intent.setExtrasClassLoader(Packages.class.getClassLoader());
+        return intent;
+    }
+
     @Override protected boolean onTransact(int code, Parcel in, Parcel out, int flags) {
-        if (code < BIND || code > STOP) return super.onTransact(code, in, out, flags);
+        if (code < BIND || code > ACCOUNTS) return super.onTransact(code, in, out, flags);
         try {
             return serve(code, in, out);
-        } catch (RemoteException e) {
-            throw e.rethrowAsRuntimeException();
+        } catch (Exception e) {
+            if (e instanceof RuntimeException wrong) throw wrong;
+            if (e instanceof RemoteException far) throw far.rethrowAsRuntimeException();
+            throw new IllegalStateException(e);
         }
     }
 
-    private static boolean serve(int code, Parcel in, Parcel out) throws RemoteException {
+    private static boolean serve(int code, Parcel in, Parcel out) throws Exception {
         in.enforceInterface(NAME);
         String app = caller();
+        other(app);
         int result = 0;
-        if (code == UNBIND) {
+        if (code == INFO) {
+            IIntentSender side = IIntentSender.Stub.asInterface(in.readStrongBinder());
+            ActivityManager.PendingIntentInfo info = Broadcasts.sThis.own(side) ? Broadcasts.sThis.getInfoForIntentSender(side)
+                    : new ActivityManager.PendingIntentInfo(null, -1, false, 0);
+            out.writeNoException();
+            out.writeTypedObject(info, 0);
+            return true;
+        }
+        if (code == PROVIDER || code == ACCOUNTS) {
+            IBinder side = code == PROVIDER ? content(app, in.readString()) : Services.of(IAccountManager.class).asBinder();
+            out.writeNoException();
+            out.writeStrongBinder(side);
+            return true;
+        }
+        if (code == ACTIVITY) {
+            result = activity(app, intent(in), in.readString(), in.readStrongBinder());
+        } else if (code == SEND) {
+            result = Broadcasts.sThis.sendFor(app, IIntentSender.Stub.asInterface(in.readStrongBinder()), in.readInt(), intent(in), in.readString(),
+                    IIntentReceiver.Stub.asInterface(in.readStrongBinder()), in.readStrongBinder());
+        } else if (code == BROADCAST) {
+            Broadcasts.sThis.hear(app, intent(in), in.readString());
+        } else if (code == UNBIND) {
             result = Workers.sThis.unbindService(IServiceConnection.Stub.asInterface(in.readStrongBinder())) ? 1 : 0;
         } else {
-            Intent intent = (Intent) in.readTypedObject(Intent.CREATOR);
+            Intent intent = intent(in);
             String type = in.readString();
-            intent.setExtrasClassLoader(Packages.class.getClassLoader());
             ServiceInfo info = service(app, intent, type);
             if (info != null) {
                 Main.step(app + " asks for " + info.name);

@@ -35,10 +35,10 @@ namespace {
 // Folders with a folder for each app in it.
 const char* const kPrivate[] = {"/data/user/0", "/data/user_de/0", "/data/system/keys", "/data/system/boxes",
                                 "/storage/emulated/0/Android/data", "/storage/emulated/0/Android/obb"};
-const char* const kShared[] = {"/data/sent", "/data/system/media", "/data/system/accounts"};
+const char* const kShared[] = {"/data/sent", "/data/system/media"};
 constexpr char kStorage[] = "/storage/emulated/0";  // shared.cc
 constexpr wchar_t kPipeVariable[] = L"ENGINE_BOX";
-constexpr char kForm[] = "3";  // of the access lists; another number and they are made anew
+constexpr char kForm[] = "4";  // of the access lists; another number and they are made anew
 
 std::wstring g_pipe;  // where the box asks; empty outside of one
 HANDLE g_job;
@@ -238,6 +238,14 @@ bool OpenFolders(const Identities& who) {
     const std::wstring place = FolderOf(one);
     if (!place.empty() && !GiveAccess(place, who.all, kChange, kBelow)) return false;
   }
+  // (Google's services were in the process of each app once, and what they kept was open to all of them.)
+  std::vector<std::wstring> closed = {PlaceOf("/data/system/accounts")};
+  for (const char* one : kPrivate) {
+    for (const char* theirs : {"/com.google.android.gms", "/com.android.vending"}) closed.push_back(PlaceOf(one + std::string(theirs)));
+  }
+  for (const std::wstring& place : closed) {
+    if (GetFileAttributesW(place.c_str()) != INVALID_FILE_ATTRIBUTES && !GiveAccess(place, who.all, 0, NO_INHERITANCE, true)) return false;
+  }
   // (All boxes could change all of "/storage" before.)
   const std::wstring storage = FolderOf(kStorage);
   if (!GiveAccess(PlaceOf("/storage"), who.all, kLook, kBelow) || storage.empty() || !ShareStorage(storage, who.all)) return false;
@@ -261,14 +269,6 @@ bool OwnFolders(const Identities& who, const std::string& app) {
     if (StatPath(-100, one, false, &s) == 0 && (s.mode & 0170000) == 0120000) continue;
     const std::wstring place = PlaceOf(one + ("/" + app));
     if (!MakeFolder(place) || (!HasAccess(place, who.app) && !GiveAccess(place, who.app, kChange, kBelow))) return false;
-    // microG works inside each app that asks it, and its folder is for all of them.
-    for (const char* shared : {"/com.google.android.gms", "/com.android.vending"}) {
-      const std::wstring theirs = PlaceOf(one + std::string(shared));
-      if (GetFileAttributesW(theirs.c_str()) != INVALID_FILE_ATTRIBUTES && !HasAccess(theirs, who.all) &&
-          !GiveAccess(theirs, who.all, kChange, kBelow)) {
-        return false;
-      }
-    }
   }
   std::vector<std::string> code = {"/data/app-lib/" + app};
   FileRef file;

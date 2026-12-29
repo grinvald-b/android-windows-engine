@@ -158,11 +158,16 @@ final class Activities {
         ProviderInfo info = mPackages.resolveContentProvider(name, 0, 0);
         if (info == null) return null;
         boolean own = info.packageName.equals(mPackages.mPackage.packageName);
-        if (!own && !Guests.has(info.packageName)) return null;
-        if (!own) Guests.prepareNow(info.packageName);
+        if (Door.leadsTo(info.packageName)) {
+            ContentProviderHolder there = new ContentProviderHolder(info);
+            there.provider = Door.provider(info.packageName, name);
+            there.noReleaseNeeded = true;
+            return there.provider == null ? null : there;
+        }
+        if (!own) return null;
         ActivityThread thread = ActivityThread.currentActivityThread();
         ContentProviderHolder holder = new ContentProviderHolder(info);
-        if (!own || far && !info.multiprocess) holder.provider = thread.acquireExistingProvider(ActivityThread.currentApplication(), name, 0, true);
+        if ( far && !info.multiprocess) holder.provider = thread.acquireExistingProvider(ActivityThread.currentApplication(), name, 0, true);
         holder.noReleaseNeeded = true;
         // One provider asks another while the app starts: then the app makes that one now.
         holder.mLocal = holder.provider == null;
@@ -207,10 +212,54 @@ final class Activities {
         Record caller;         // gets the result
         String who;
         int request = -1;
+        Far far;               // or another app does
         final List<ResultInfo> results = new ArrayList<>();
         final List<ReferrerIntent> intents = new ArrayList<>();
         boolean finishing, stopped;
         String title;          // that it gave itself, as a page in a browser does
+    }
+
+    /** Another app that asked for a screen, and what hears the result there (Door.java). */
+    private static final class Far {
+        final String app;
+        final IBinder answer;
+        boolean taken, answered;
+
+        Far(String app, IBinder answer) {
+            this.app = app;
+            this.answer = answer;
+        }
+
+        void give(int code, Intent data) {
+            if (answered) return;
+            answered = true;
+            Door.give(app, answer, code, data);
+        }
+    }
+
+    /** Shows a screen of this app to the person who uses another one.  (Door.java looked whether that app may.) */
+    void serve(String app, Intent intent, String type, IBinder answer) {
+        Far far = new Far(app, answer);
+        mRest = null;
+        int result = start(null, intent, type, null, null, -1, far);
+        if (!far.taken) far.give(Activity.RESULT_CANCELED, null);
+        if (top() == null) {
+            Main.step("no screen for " + app + ": " + result);
+            rest(false);
+            return;
+        }
+        mAway = false;
+        Desktop.front();
+    }
+
+    /** The person closed the window while other apps wait for its screens: those go, and the apps hear of it. */
+    private boolean served() {
+        boolean any = false;
+        for (Record r : mRecords) any |= r.far != null && !r.finishing;
+        if (!any) return false;
+        Desktop.hide();
+        for (Record r : new ArrayList<>(mRecords)) drop(r);
+        return true;
     }
 
     static Activities sThis;
@@ -369,6 +418,10 @@ final class Activities {
 
     /** Opens what an intent means.  The result is one of the START codes of ActivityManager. */
     int start(Record from, Intent wanted, String type, Record caller, String who, int request) {
+        return start(from, wanted, type, caller, who, request, null);
+    }
+
+    private int start(Record from, Intent wanted, String type, Record caller, String who, int request, Far far) {
         Intent intent = new Intent(wanted);
         String action = String.valueOf(intent.getAction());
         if (action.equals(PackageManager.ACTION_REQUEST_PERMISSIONS)) {
@@ -416,6 +469,10 @@ final class Activities {
             return ActivityManager.START_SUCCESS;
         }
         ComponentName part = intent.getComponent();
+        if (far != null && Stage.means(part)) {
+            launch(record(Stage.info(mPackages.mApp), intent), far);
+            return ActivityManager.START_SUCCESS;
+        }
         if (part != null && part.getPackageName().equals("android") && part.getClassName().startsWith("android.accounts.")) {
             // The list of accounts that a phone has.
             Main.post(() -> Accounts.sThis.choose(intent, (code, data) -> giveResult(caller, who, request, code, data)));
@@ -446,13 +503,11 @@ final class Activities {
         ActivityInfo info = found.activityInfo;
         ComponentName name = new ComponentName(info.packageName, info.name);
         intent.setComponent(name);
-        // An app must not see what the person types there, so that page is in a process of its own.
-        if (info.name.equals(Accounts.LOGIN) && Guests.has(info.packageName)) {
-            Accounts.sThis.login(intent, (code, data) -> giveResult(caller, who, request, code, data));
+        if (Door.leadsTo(info.packageName)) {
+            Door.open(info, intent, type, (code, data) -> giveResult(caller, who, request, code, data));
             return ActivityManager.START_SUCCESS;
         }
-        Guests.prepare(info.packageName);
-        if (!info.packageName.equals(mPackages.mPackage.packageName) && !Guests.has(info.packageName)) {
+        if (!info.packageName.equals(mPackages.mPackage.packageName)) {
             boolean opened = Pick.app(info.packageName, intent);
             if (request >= 0) giveResult(caller, who, request, Activity.RESULT_CANCELED, null);
             return opened ? ActivityManager.START_SUCCESS : ActivityManager.START_CANCELED;
@@ -468,7 +523,7 @@ final class Activities {
         Record top = top();
         if ((flags & Intent.FLAG_ACTIVITY_CLEAR_TASK) != 0 && (flags & Intent.FLAG_ACTIVITY_NEW_TASK) != 0) {
             for (Record r : new ArrayList<>(mRecords)) if (r != top) drop(r);
-        } else if (request < 0 && (single || (flags & Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0)) {
+        } else if (request < 0 && far == null && (single || (flags & Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0)) {
             Record old = null;
             for (Record r : mRecords) if (!r.finishing && r.info.name.equals(info.name)) old = r;
             if (old != null && singleTop) {
@@ -485,7 +540,7 @@ final class Activities {
                 open(r, top, true);
                 return ActivityManager.START_SUCCESS;
             }
-        } else if (singleTop && top != null && top.info.name.equals(info.name) && request < 0) {
+        } else if (singleTop && top != null && top.info.name.equals(info.name) && request < 0 && far == null) {
             top.intents.add(new ReferrerIntent(intent, info.packageName));
             resume(top);
             return ActivityManager.START_DELIVERED_TO_TOP;
@@ -495,14 +550,26 @@ final class Activities {
             r.caller = from.caller;
             r.who = from.who;
             r.request = from.request;
+            r.far = from.far;
             from.caller = null;
+            from.far = null;
         } else if (request >= 0) {
             r.caller = caller;
             r.who = who;
             r.request = request;
         }
-        open(r, top, (flags & Intent.FLAG_ACTIVITY_CLEAR_TASK) != 0);
+        if (far != null) {
+            launch(r, far);
+        } else {
+            open(r, top, (flags & Intent.FLAG_ACTIVITY_CLEAR_TASK) != 0);
+        }
         return ActivityManager.START_SUCCESS;
+    }
+
+    private void launch(Record r, Far far) {
+        r.far = far;
+        far.taken = true;
+        open(r, top(), false);
     }
 
     private void open(Record r, Record before, boolean instead) {
@@ -518,6 +585,7 @@ final class Activities {
     private void drop(Record r) {
         if (r.finishing) return;
         r.finishing = true;
+        if (r.far != null) r.far.give(Activity.RESULT_CANCELED, null);
         send(new DestroyActivityItem(r.token, true));
     }
 
@@ -602,6 +670,9 @@ final class Activities {
         if (info.getCreatorPackage() == null) return ActivityManager.START_CANCELED;
         Intent intent = Broadcasts.sThis.intent(target);
         Record r = find(from);
+        if (intent == null && Door.elsewhere(target)) {
+            return Door.send(target, 0, more, type, null, (code, data) -> giveResult(r, who, request, code, data));
+        }
         return intent == null ? ActivityManager.START_CANCELED : start(r, intent, type, r, who, request);
     }
 
@@ -613,7 +684,7 @@ final class Activities {
     /** The person closed the window: the app stops, and has time to save its data.  all: Windows itself ends. */
     void close(boolean all) {
         if (mClosing > 0) return;
-        if (!all && away()) return;
+        if (!all && (served() || away())) return;
         Main.step("close");
         List<Record> stop = new ArrayList<>();
         for (Record r : mRecords) if (!r.stopped && !r.finishing) stop.add(r);
@@ -677,7 +748,7 @@ final class Activities {
                 }
                 if (!mHurry && Workers.sThis.serves()) continue;  // (another app needs it)
                 if (!mHurry && Alarms.soon()) continue;  // (it would be opened again at once)
-                if (quiet >= 2 && after >= (mHurry ? 2 * LOOK : Web.used() ? PAGES : mWoken ? opens() ? 30_000 : 4000 : 2000) || (mHurry ? gone > 4000 : after > (serves ? mWoken ? 600_000 : 60_000 : mWoken ? 30_000 : 10_000))) break;
+                if (quiet >= 2 && after >= (mHurry ? 2 * LOOK : Web.used() ? PAGES : opens() ? 30_000 : mWoken ? 4000 : 2000) || (mHurry ? gone > 4000 : after > (serves ? mWoken ? 600_000 : 60_000 : mWoken ? 30_000 : 10_000))) break;
             }
             Main.step("rested for " + (SystemClock.uptimeMillis() - since) + " ms");
             final long last = seen;
@@ -703,7 +774,7 @@ final class Activities {
 
     /** Whether it is there for other apps, which come and go. */
     private static boolean opens() {
-        return Guests.apart() && Guests.trusted(Installed.get(sThis.mPackages.mPackage.packageName));
+        return Guests.trusted(Installed.get(sThis.mPackages.mPackage.packageName));
     }
 
     private static volatile long sGiven;
@@ -862,6 +933,7 @@ final class Activities {
         boolean front = r == top();
         r.finishing = true;
         giveResult(r.caller, r.who, r.request, code, data);
+        if (r.far != null) r.far.give(code, data);
         Record next = top();
         if (front) send(new PauseActivityItem(r.token, true, false, true, false));
         if (front && next != null) resume(next);
@@ -913,7 +985,8 @@ final class Activities {
     }
 
     void onBackPressed(IBinder token, IRequestFinishCallback callback) throws Exception {
-        if (mRecords.size() > 1 && find(token) != mRecords.get(0)) {
+        Record r = find(token);
+        if (mRecords.size() > 1 && r != mRecords.get(0) || r != null && r.far != null) {
             callback.requestFinish();
         } else {
             Desktop.minimize();
@@ -974,16 +1047,23 @@ final class Activities {
 
     String getCallingPackage(IBinder token) {
         Record r = find(token);
-        return r == null || r.caller == null ? null : r.info.packageName;
+        return r == null ? null : r.far != null ? r.far.app : r.caller == null ? null : r.caller.info.packageName;
     }
 
     ComponentName getCallingActivity(IBinder token) {
         Record r = find(token);
-        return r == null || r.caller == null ? null : new ComponentName(r.info.packageName, r.caller.info.name);
+        if (r != null && r.far != null) return new ComponentName(r.far.app, r.far.app);  // (which of its screens it was, nobody said)
+        return r == null || r.caller == null ? null : new ComponentName(r.caller.info.packageName, r.caller.info.name);
     }
 
     int getLaunchedFromUid(IBinder token) {
-        return mPackages.mApp.uid;
+        Record r = find(token);
+        return r != null && r.far != null ? Installed.user(r.far.app) : mPackages.mApp.uid;
+    }
+
+    String getLaunchedFromPackage(IBinder token) {
+        Record r = find(token);
+        return r != null && r.far != null ? r.far.app : mPackages.mPackage.packageName;
     }
 
     int getRequestedOrientation(IBinder token) {

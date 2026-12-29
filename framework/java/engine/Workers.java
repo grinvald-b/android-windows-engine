@@ -93,7 +93,6 @@ final class Workers {
             worker.name = name;
             if (isolated) worker.isolated = name.getClassName();
             mWorkers.put(name, worker);
-            Guests.prepare(name.getPackageName());
             create(worker);
         }
         return worker;
@@ -326,7 +325,7 @@ final class Workers {
             found |= here;
         }
         if (found) Activities.given();  // (the next app may ask soon, and then this one is ready)
-        if (Guests.apart()) Door.unbind(connection);
+        Door.unbind(connection);
         return found;
     }
 

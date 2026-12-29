@@ -97,6 +97,21 @@ final class Shell {
         return Integer.parseInt(ask("user", app));
     }
 
+    /** This app shows a screen for another one: its window goes where that one is.  False if the person does not see that app. */
+    static boolean over(String app) {
+        return ask("over", app).equals("1");
+    }
+
+    /** Whether Google's services keep an account.  (Else nobody has to open them to ask which ones there are.) */
+    static boolean accounts() {
+        return ask("accounts").equals("1");
+    }
+
+    /** Another app may come to the front now. */
+    static void yield() {
+        quiet("yield");
+    }
+
     /** Alarms.java wrote down when the app wants to work again, for the time that it is closed. */
     static void due() {
         quiet("due");

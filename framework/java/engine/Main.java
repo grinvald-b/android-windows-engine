@@ -219,7 +219,7 @@ public final class Main {
         // (For a box, the process outside has made them, and for a service the first process.)
         if (!Shell.boxed() && Kin.sName == null) for (String name : new String[] {"/data", "/data/cache", "/data/app", "/data/app-lib", "/data/app-staging", "/data/user",
                 "/data/user/0", "/data/user_de", "/data/user_de/0", "/data/system", "/data/system/package_cache",
-                "/data/system/permissions", Accounts.FOLDER, Keys.FOLDER, "/storage", "/storage/emulated", "/storage/emulated/0"}) {
+                "/data/system/permissions", Keys.FOLDER, "/storage", "/storage/emulated", "/storage/emulated/0"}) {
             new java.io.File(name).mkdirs();
             android.system.Os.chmod(name, 0777);
         }

@@ -131,6 +131,30 @@ int64_t EndApp(const std::string& app) {
   return ended == WAIT_OBJECT_0 ? 0 : -kEIO;
 }
 
+// An app shows a screen that another one asked for: it comes where that one is, as on a phone.  An app that the person
+// does not see now cannot put a window of another one in front of them.
+bool PlaceOver(const std::string& app, const std::string& asks) {
+  DWORD process = 0;
+  const HWND theirs = WindowOf(asks, &process), own = WindowOf(app, &process);
+  for (HWND w : {theirs, own}) {
+    wchar_t kind[32] = L"";
+    if (!w || !GetClassNameW(w, kind, 32) || wcscmp(kind, L"AndroidEngineWindow") != 0) return false;
+  }
+  RECT r;
+  if (!IsWindowVisible(theirs) || IsIconic(theirs) || !GetWindowRect(theirs, &r)) return false;
+  if (!IsWindowVisible(own)) {
+    SetWindowPos(own, HWND_TOP, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+  }
+  return true;
+}
+
+// Whether Google's services have accounts.  Any app may ask that, and nothing more of them.
+bool HasAccounts() {
+  WIN32_FILE_ATTRIBUTE_DATA facts;
+  return GetFileAttributesExW((HostRoot() + L"\\data\\system\\boxes\\com.google.android.gms\\accounts.json").c_str(), GetFileExInfoStandard, &facts) &&
+         facts.nFileSizeLow != 0;
+}
+
 // The person chose a notification of an app in the list of the home screen: its window hears it
 // as if it had been chosen next to the clock.  notice <package> <number> <what>
 int64_t ChooseNotice(const std::vector<std::string>& request) {
@@ -575,6 +599,18 @@ class Shell : public File {
         result = UserOfApp(request[1], request[1]);  // (it can do all that the person can)
         if (result >= 0) answer_ = std::to_string(result);
       }
+    }
+    if (request[0] == "over" && request.size() == 2) {
+      result = Boxed() ? AskOutside(request, &answer_) : 0;
+      if (!Boxed()) answer_ = PlaceOver(g_app, request[1]) ? "1" : "0";
+    }
+    if (request[0] == "accounts" && request.size() == 1) {
+      result = Boxed() ? AskOutside(request, &answer_) : 0;
+      if (!Boxed()) answer_ = HasAccounts() ? "1" : "0";
+    }
+    if (request[0] == "yield") {  // (another app is asked for a screen, and may come to the front)
+      AllowSetForegroundWindow(ASFW_ANY);
+      result = 0;
     }
     if (request[0] == "phone") {
       Waits waits;
@@ -1210,6 +1246,14 @@ int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer)
     const int64_t user = UserOfApp(words[1], g_app);
     *answer = std::to_string(user);
     return user < 0 ? user : 0;
+  }
+  if (what == "accounts" && words.size() == 1) {
+    *answer = HasAccounts() ? "1" : "0";
+    return 0;
+  }
+  if (what == "over" && words.size() == 2) {
+    *answer = PlaceOver(g_app, words[1]) ? "1" : "0";
+    return 0;
   }
   if (what == "phone" && words.size() == 1) {
     *answer = OpenPhone(g_app);

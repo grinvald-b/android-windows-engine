@@ -20,7 +20,6 @@ import android.content.pm.ServiceInfo;
 import android.content.res.TypedArray;
 import android.os.Bundle;
 import android.os.IBinder;
-import android.os.Parcelable;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -36,6 +35,7 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -45,15 +45,12 @@ import java.util.concurrent.Executors;
 import java.util.function.Predicate;
 
 /**
- * IAccountManager: the accounts of the phone, which all apps share as far as the person
- * lets them.  Whoever makes accounts of a kind (Google's are made by microG) has a service
- * that does it; this class finds it, asks it, and keeps the accounts in a file.
+ * IAccountManager: the accounts of the phone, which apps see as far as the person lets them.  Whoever makes accounts of a
+ * kind (Google's are made by microG) has a service that does it, and keeps them: its own process answers for them, and
+ * all other apps ask that one (Door.java).  So the word that opens an account is nowhere but in the box of its maker.
  */
 @Kin.Shared
-final class Accounts {
-    static final String FOLDER = "/data/system/accounts";
-    /** The page of microG where a person signs in to Google. */
-    static final String LOGIN = "org.microg.gms.auth.login.LoginActivity";
+final class Accounts implements Services.Elsewhere {
     private static final int USER_VISIBLE = 2, USER_NOT_VISIBLE = 4;  // AccountManager.VISIBILITY_USER_MANAGED_...
     static Accounts sThis;
     private final Packages mPackages;
@@ -66,8 +63,8 @@ final class Accounts {
     Accounts(Packages packages) {
         mPackages = packages;
         sThis = this;
-        // (Once the first screen is there.  Only the app itself knows which accounts are its own.)
-        if (SHARED.exists()) Main.handler().postDelayed(() -> mWork.execute(this::tidy), 5000);
+        // (Once the first screen is there.  No box can open that folder.)
+        if (own().equals(HOME) && SHARED.exists()) Main.handler().postDelayed(() -> mWork.execute(this::move), 5000);
     }
 
     // ---------------------------------------------------------------- the file
@@ -79,33 +76,96 @@ final class Accounts {
         final Map<String, Integer> visible = new HashMap<>();
     }
 
-    /**
-     * Google's accounts are for every app that the person lets use them.  Those that an app makes itself are in
-     * its own folder, which no other box can open.  (The settings see them all.)
-     */
-    private static final File SHARED = new File(FOLDER, "accounts.json");
+    private static final String HOME = "engine.home";  // the settings, which may do all with accounts
+    /** Where an older engine had Google's accounts, for all apps to read. */
+    private static final File SHARED = new File("/data/system/accounts/accounts.json");
     private static final File BOXES = new File("/data/system/boxes");
+    private static final String SEALED = "sealed:";
     private String mStamp;
     private List<Kept> mKept = new ArrayList<>();
 
+    private String own() {
+        return mPackages.mPackage.packageName;
+    }
+
+    /** What an app makes itself is in its own folder, which no other box can open. */
     private static File of(String app) {
         return new File(new File(BOXES, app), "accounts.json");
     }
 
+    /** (The settings see those of all apps; Google's services are asked for theirs.) */
     private List<File> files() {
-        List<File> all = new ArrayList<>(List.of(SHARED));
-        String own = mPackages.mPackage.packageName;
-        String[] apps = own.equals("engine.home") ? BOXES.list() : new String[] {own};
-        if (apps != null) for (String app : apps) all.add(of(app));
+        List<File> all = new ArrayList<>();
+        String[] apps = own().equals(HOME) ? BOXES.list() : new String[] {own()};
+        if (apps != null) for (String app : apps) if (!Door.leadsTo(app)) all.add(of(app));
         return all;
     }
 
     /** Where accounts of this kind belong, or null if nobody here makes them. */
     private File place(String type) {
         Maker maker = maker(type);
-        return maker == null ? null : maker.owner.equals(Guests.SERVICES) ? SHARED : of(maker.owner);
+        if (maker != null) return Door.leadsTo(maker.owner) ? null : of(maker.owner);
+        for (Kept k : kept()) if (k.account.type.equals(type)) return k.file;
+        return null;
     }
 
+    // ---------------------------------------------------------------- those of other apps
+    /** Who makes accounts of this kind in another process, or null. */
+    private String elsewhere(String type) {
+        Maker maker = type == null ? null : maker(type);
+        return maker != null && Door.leadsTo(maker.owner) ? maker.owner : null;
+    }
+
+    /** Of which kind of accounts a question is that only their maker can answer.  (Lists are put together here.) */
+    private static String kind(String question, Object[] values) {
+        if (values == null) return null;
+        for (Object value : values) if (value instanceof Account account) return account.type;
+        switch (question) {
+            case "addAccount": case "addAccountAsUser": case "editProperties": case "getAuthTokenLabel": case "startAddAccountSession":
+                return (String) values[1];
+            case "invalidateAuthToken": case "getAccountsByTypeForPackage":
+                return (String) values[0];
+            case "finishSessionAsUser":
+                return values[1] == null ? null : ((Bundle) values[1]).getString(AccountManager.KEY_ACCOUNT_TYPE);
+            default:
+                return null;
+        }
+    }
+
+    @Override public boolean goes(String question, Object[] values) {
+        return elsewhere(kind(question, values)) != null;
+    }
+
+    @Override public Object go(java.lang.reflect.Method question, Object[] values) throws Throwable {
+        return go(question, values, elsewhere(kind(question.getName(), values)));
+    }
+
+    private static Object go(java.lang.reflect.Method question, Object[] values, String app) throws Throwable {
+        for (int i = 0; ; i++) {
+            try {
+                return question.invoke(Door.accounts(app), values);
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                // (Its process may have ended just now.  It is opened again, as those of a phone are.)
+                if (!(e.getCause() instanceof android.os.DeadObjectException) || i > 0) throw e.getCause();
+            }
+        }
+    }
+
+    /** What the makers of accounts elsewhere let this app see. */
+    private void more(String type, String name, List<Account> to) {
+        for (Maker maker : makers()) {
+            if (type != null && !type.equals(maker.type) || !Door.leadsTo(maker.owner) || !Shell.accounts()) continue;
+            try {
+                java.lang.reflect.Method list = android.accounts.IAccountManager.class.getMethod("getAccountsAsUser", String.class, int.class, String.class);
+                to.addAll(Arrays.asList((Account[]) go(list, new Object[] {maker.type, 0, name}, maker.owner)));
+            } catch (Throwable e) {
+                if (e instanceof RuntimeException wrong) throw wrong;
+                throw new IllegalStateException(maker.owner + " does not say which accounts there are", e);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- the file
     private static String stamp(List<File> files) {
         StringBuilder all = new StringBuilder();
         for (File file : files) all.append(file.lastModified()).append(' ').append(file.length()).append('\n');
@@ -141,7 +201,7 @@ final class Accounts {
     }
 
     private static void read(File file, List<Kept> to) throws IOException, JSONException {
-        JSONArray all = new JSONArray(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+        JSONArray all = new JSONArray(open(file, new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8)));
         for (int i = 0; i < all.length(); i++) {
             JSONObject one = all.getJSONObject(i);
             Kept k = new Kept();
@@ -160,34 +220,58 @@ final class Accounts {
         }
     }
 
-    /** Changes the list, while no other app does.  Whether `change` said that something is new. */
-    private synchronized boolean change(Predicate<List<Kept>> change) {
-        // (Who makes which accounts is asked before others have to wait.)
-        Map<String, File> places = new HashMap<>();
-        for (Maker maker : makers()) places.put(maker.type, place(maker.type));
-        try (RandomAccessFile guard = new RandomAccessFile(new File(FOLDER, "lock"), "rw");
+    /** What opens Google's accounts is closed by Windows for its services alone, as the keys of apps are (runtime/seal.cc). */
+    private static String open(File file, String text) throws IOException {
+        if (!text.startsWith(SEALED)) return text;
+        try {
+            byte[] open = Shell.seal(true, Guests.SERVICES, HexFormat.of().parseHex(text.substring(SEALED.length())));
+            if (open == null) throw new IOException("Windows closed it, and this is not Windows");
+            return new String(open, StandardCharsets.UTF_8);
+        } catch (android.system.ErrnoException e) {
+            if (e.errno != android.system.OsConstants.EPERM) throw new IOException(e);
+            // Another Windows account closed it, and nobody can open it here.  The person signs in again.
+            File aside = new File(file.getPath() + ".closed");
+            Files.move(file.toPath(), aside.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            System.err.println("engine: Windows does not open the accounts of Google here; they are kept as " + aside);
+            return "[]";
+        }
+    }
+
+    private static byte[] close(File file, String text) throws IOException {
+        if (file.equals(of(Guests.SERVICES))) try {
+            byte[] closed = Shell.seal(false, Guests.SERVICES, text.getBytes(StandardCharsets.UTF_8));
+            if (closed != null) text = SEALED + HexFormat.of().formatHex(closed);
+        } catch (android.system.ErrnoException e) {
+            throw new IOException(e);
+        }
+        return text.getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** Changes the accounts of one kind, while no other app does.  Whether `change` said that something is new. */
+    private synchronized boolean change(String type, Predicate<List<Kept>> change) {
+        File place = place(type);  // (who makes them is asked before others have to wait)
+        if (place == null) return false;
+        place.getParentFile().mkdirs();
+        try (RandomAccessFile guard = new RandomAccessFile(new File(place.getPath() + ".lock"), "rw");
                 FileLock lock = guard.getChannel().lock()) {
             mStamp = null;
             List<Kept> all = kept();
             if (mStamp == null) return false;  // it could not be read, and must not be written over
             if (!change.test(all)) return false;
             mStamp = null;
-            Map<File, JSONArray> out = new HashMap<>();
-            for (File file : files()) if (file.exists()) out.put(file, new JSONArray());
+            JSONArray out = new JSONArray();
             for (Kept k : all) {
+                if (!k.file.equals(place)) continue;
                 JSONObject one = new JSONObject().put("name", k.account.name).put("type", k.account.type);
                 if (k.password != null) one.put("password", k.password);
                 if (k.before != null) one.put("before", k.before);
                 put(one, "data", k.data);
                 put(one, "tokens", k.tokens);
                 put(one, "visible", k.visible);
-                File place = places.get(k.account.type);  // (an older version had them all in one file)
-                out.computeIfAbsent(place != null ? place : k.file, f -> new JSONArray()).put(one);
+                out.put(one);
             }
-            // First where an account comes to, and then where it was.
-            List<File> order = new ArrayList<>(out.keySet());
-            order.sort((x, y) -> Boolean.compare(x.equals(SHARED), y.equals(SHARED)));
-            for (File file : order) write(file, out.get(file).toString().getBytes(StandardCharsets.UTF_8));
+            if (out.length() == 0) Files.deleteIfExists(place.toPath());
+            else Durable.write(place, close(place, out.toString()));
             kept();
         } catch (IOException | JSONException e) {
             System.err.println("engine: the accounts were not kept: " + e);
@@ -197,18 +281,31 @@ final class Accounts {
         return true;
     }
 
-    private static void write(File file, byte[] text) throws IOException {
-        if (file.exists() && java.util.Arrays.equals(Files.readAllBytes(file.toPath()), text)) return;
-        file.getParentFile().mkdirs();
-        Durable.write(file, text);
-    }
-
-    /** Accounts of this app that an older version kept where all apps read them go to its own folder. */
-    void tidy() {
-        change(all -> all.stream().anyMatch(k -> {
-            File place = place(k.account.type);
-            return place != null && !place.equals(k.file);
-        }));
+    /** Google's accounts from an older engine go to Google's services, and to no other place. */
+    private void move() {
+        List<Kept> old = new ArrayList<>();
+        try {
+            read(SHARED, old);
+            AccountManager manager = AccountManager.get(ActivityThread.currentApplication());
+            for (Kept k : old) {
+                if (elsewhere(k.account.type) == null) {
+                    Main.step("nobody here makes " + k.account.type + "; its accounts stay where they were");
+                    return;
+                }
+                Bundle data = new Bundle();
+                k.data.forEach(data::putString);
+                if (!manager.addAccountExplicitly(k.account, k.password, data)
+                        && !Arrays.asList(manager.getAccountsByType(k.account.type)).contains(k.account)) {
+                    throw new IOException("an account was not taken");
+                }
+                k.tokens.forEach((kind, token) -> manager.setAuthToken(k.account, kind, token));
+                k.visible.forEach((name, how) -> manager.setAccountVisibility(k.account, name, how));
+            }
+            Files.delete(SHARED.toPath());
+            Main.step(old.size() + " accounts of Google are now with its services");
+        } catch (IOException | JSONException | RuntimeException e) {
+            System.err.println("engine: the accounts of an older engine stay where they were: " + e);
+        }
     }
 
     private Kept get(Account account) {
@@ -221,10 +318,10 @@ final class Accounts {
     }
 
     private void tell() {
-        Main.post(() -> {
-            Broadcasts.sThis.tell(new Intent("android.accounts.action.VISIBLE_ACCOUNTS_CHANGED"));
-            Broadcasts.sThis.tell(new Intent(AccountManager.LOGIN_ACCOUNTS_CHANGED_ACTION));
-        });
+        for (String action : new String[] {"android.accounts.action.VISIBLE_ACCOUNTS_CHANGED", AccountManager.LOGIN_ACCOUNTS_CHANGED_ACTION}) {
+            Main.post(() -> Broadcasts.sThis.tell(new Intent(action)));
+            Door.tellAll(new Intent(action));
+        }
     }
 
     // ---------------------------------------------------------------- who makes accounts
@@ -280,14 +377,25 @@ final class Accounts {
         return makers().stream().map(m -> m.description).toArray(AuthenticatorDescription[]::new);
     }
 
-    /** Whether the code that asks makes the accounts of this kind.  The settings may do all with them. */
+    /** The app that asks: this one, or another that came by the door. */
+    private String asker() {
+        int user = Services.caller();
+        if (user == android.os.Process.myUid()) return own();
+        String[] names = mPackages.getPackagesForUid(user);
+        if (names == null) throw new SecurityException("user " + user + " is no app");
+        return names[0];
+    }
+
+    /** Whether the app that asks makes the accounts of this kind.  The settings may do all with them. */
     private boolean manages(String type) {
         if (type == null) return false;
-        if (mPackages.mPackage.packageName.equals("engine.home")) return true;
+        String app = asker();
         Maker maker = maker(type);
-        if (maker == null) return false;
-        String guest = Guests.caller();
-        return maker.owner.equals(guest != null ? guest : mPackages.mPackage.packageName);
+        return app.equals(HOME) || maker != null && maker.owner.equals(app);
+    }
+
+    private boolean knows(Kept k) {
+        return k != null && (manages(k.account.type) || sees(k, asker()));
     }
 
     private void mine(Account account) {
@@ -320,17 +428,17 @@ final class Accounts {
 
     void setUserData(Account account, String key, String value) {
         mine(account);
-        change(all -> in(all, account) != null && set(in(all, account).data, key, value));
+        change(account.type, all -> in(all, account) != null && set(in(all, account).data, key, value));
     }
 
     void setAuthToken(Account account, String kind, String token) {
         mine(account);
-        change(all -> in(all, account) != null && set(in(all, account).tokens, kind, token));
+        change(account.type, all -> in(all, account) != null && set(in(all, account).tokens, kind, token));
     }
 
     void setPassword(Account account, String password) {
         mine(account);
-        change(all -> {
+        change(account.type, all -> {
             Kept k = in(all, account);
             if (k == null) return false;
             k.password = password;
@@ -346,7 +454,7 @@ final class Accounts {
 
     void invalidateAuthToken(String type, String token) {
         if (token == null) return;
-        change(all -> {
+        change(type, all -> {
             boolean done = false;
             for (Kept k : all) if (k.account.type.equals(type)) done |= k.tokens.values().removeIf(token::equals);
             return done;
@@ -359,7 +467,7 @@ final class Accounts {
 
     boolean addAccountExplicitlyWithVisibility(Account account, String password, Bundle data, Map visible, String caller) {
         mine(account);
-        boolean done = change(all -> {
+        boolean done = change(account.type, all -> {
             if (in(all, account) != null || account.name.length() > 200) return false;
             Kept k = new Kept();
             k.file = place(account.type);
@@ -378,7 +486,7 @@ final class Accounts {
     }
 
     private boolean remove(Account account) {
-        boolean done = change(all -> all.removeIf(k -> k.account.equals(account)));
+        boolean done = change(account.type, all -> all.removeIf(k -> k.account.equals(account)));
         if (done) tell();
         return done;
     }
@@ -395,12 +503,12 @@ final class Accounts {
 
     String getPreviousName(Account account) {
         Kept k = get(account);
-        return k == null ? null : k.before;
+        return knows(k) ? k.before : null;
     }
 
     void renameAccount(IAccountManagerResponse answer, Account account, String name) throws Exception {
         mine(account);
-        change(all -> {
+        change(account.type, all -> {
             Kept k = in(all, account);
             if (k == null || in(all, new Account(name, account.type)) != null) return false;
             k.before = account.name;
@@ -432,16 +540,12 @@ final class Accounts {
             if (type != null && !type.equals(k.account.type)) continue;
             if (manages(k.account.type) || sees(k, name)) result.add(k.account);
         }
+        more(type, name, result);
         return result.toArray(new Account[0]);
     }
 
-    /** The one who asks, as it says.  It can only be somebody in this process. */
-    private String asks(String said) {
-        return said != null && Guests.has(said) && Guests.caller() != null ? said : mPackages.mPackage.packageName;
-    }
-
     Account[] getAccountsAsUser(String type, int user, String caller) {
-        return seen(type, asks(caller));
+        return seen(type, asker());
     }
 
     Account[] getAccountsForPackage(String name, int uid, String caller) {
@@ -453,7 +557,7 @@ final class Accounts {
     Account[] getAccountsByTypeForPackage(String type, String name, String caller) {
         List<Account> result = new ArrayList<>();
         for (Kept k : kept()) {
-            if ((type == null || type.equals(k.account.type)) && sees(k, name)) result.add(k.account);
+            if ((type == null || type.equals(k.account.type)) && sees(k, name) && knows(k)) result.add(k.account);
         }
         return result.toArray(new Account[0]);
     }
@@ -464,7 +568,7 @@ final class Accounts {
     }
 
     private boolean show(Account account, String name, int how) {
-        boolean done = change(all -> {
+        boolean done = change(account.type, all -> {
             Kept k = in(all, account);
             return k != null && !Integer.valueOf(how).equals(k.visible.put(name, how));
         });
@@ -494,11 +598,11 @@ final class Accounts {
 
     boolean hasAccountAccess(Account account, String name, android.os.UserHandle user) {
         Kept k = get(account);
-        return k != null && sees(k, name);
+        return knows(k) && sees(k, name);
     }
 
     boolean someUserHasAccount(Account account) {
-        return get(account) != null;
+        return knows(get(account));
     }
 
     // ---------------------------------------------------------------- what the maker of accounts is asked
@@ -619,10 +723,10 @@ final class Accounts {
 
     private Bundle options(Bundle said) {
         Bundle options = said == null ? new Bundle() : new Bundle(said);
-        options.putInt(AccountManager.KEY_CALLER_UID, Main.UID);
-        options.putInt(AccountManager.KEY_CALLER_PID, android.os.Process.myPid());
-        options.putString(AccountManager.KEY_ANDROID_PACKAGE_NAME,
-                asks(said == null ? null : said.getString(AccountManager.KEY_ANDROID_PACKAGE_NAME)));
+        int user = Services.caller();
+        options.putInt(AccountManager.KEY_CALLER_UID, user);
+        options.putInt(AccountManager.KEY_CALLER_PID, user == android.os.Process.myUid() ? android.os.Process.myPid() : android.os.Binder.getCallingPid());
+        options.putString(AccountManager.KEY_ANDROID_PACKAGE_NAME, asker());
         return options;
     }
 
@@ -650,7 +754,7 @@ final class Accounts {
         }
         ask(answer, account.type, result -> {
             String token = result.getString(AccountManager.KEY_AUTHTOKEN);
-            if (keeps && token != null) change(all -> in(all, account) != null && set(in(all, account).tokens, kind, token));
+            if (keeps && token != null) change(account.type, all -> in(all, account) != null && set(in(all, account).tokens, kind, token));
             return result;
         }, (m, to) -> m.getAuthToken(to, account, kind, options));
     }
@@ -715,6 +819,15 @@ final class Accounts {
 
     void hasFeatures(IAccountManagerResponse answer, Account account, String[] features, int user, String caller)
             throws Exception {
+        String app = elsewhere(account.type);
+        if (app != null) {  // (one of a list that was put together here)
+            Door.accounts(app).hasFeatures(answer, account, features, user, caller);
+            return;
+        }
+        if (!knows(get(account))) {
+            answer.onError(AccountManager.ERROR_CODE_BAD_ARGUMENTS, "no such account");
+            return;
+        }
         ask(answer, account.type, SAME, (m, to) -> m.hasFeatures(to, account, features));
     }
 
@@ -747,7 +860,7 @@ final class Accounts {
     }
 
     void getAccountsByFeatures(IAccountManagerResponse answer, String type, String[] features, String caller) throws Exception {
-        filter(Arrays.asList(seen(type, asks(caller))), 0, features, new ArrayList<>(), accounts -> {
+        filter(Arrays.asList(seen(type, asker())), 0, features, new ArrayList<>(), accounts -> {
             Bundle result = new Bundle();
             result.putParcelableArray(AccountManager.KEY_ACCOUNTS, accounts.toArray(new Account[0]));
             answer.onResult(result);
@@ -756,7 +869,7 @@ final class Accounts {
 
     void getAccountByTypeAndFeatures(IAccountManagerResponse answer, String type, String[] features, String caller)
             throws Exception {
-        filter(Arrays.asList(seen(type, asks(caller))), 0, features, new ArrayList<>(), accounts -> {
+        filter(Arrays.asList(seen(type, asker())), 0, features, new ArrayList<>(), accounts -> {
             if (accounts.size() <= 1) {
                 answer.onResult(facts(accounts.isEmpty() ? null : accounts.get(0)));
                 return;
@@ -842,8 +955,28 @@ final class Accounts {
         }, null);
     }
 
-    /** What the screens of Android itself do: ChooseTypeAndAccountActivity and its like.  On the main thread. */
+    /** This app asks the person for an account.  If others make some that may be meant, the list is theirs: this app may not see it. */
     void choose(Intent intent, Result result) {
+        String[] types = intent.getStringArrayExtra("allowableAccountTypes");
+        for (Maker maker : makers()) {
+            if (types != null && !Arrays.asList(types).contains(maker.type) || !Door.leadsTo(maker.owner)) continue;
+            ArrayList<Account> own = new ArrayList<>();
+            for (Kept k : kept()) if (types == null || Arrays.asList(types).contains(k.account.type)) own.add(k.account);
+            Door.screen(maker.owner, new Intent(intent).putParcelableArrayListExtra(MORE, own), null, (code, data) -> {
+                Account chosen = code != Activity.RESULT_OK || data == null ? null
+                        : new Account(data.getStringExtra(AccountManager.KEY_ACCOUNT_NAME), data.getStringExtra(AccountManager.KEY_ACCOUNT_TYPE));
+                if (own.contains(chosen)) show(chosen, own(), USER_VISIBLE);
+                result.done(code, data);
+            });
+            return;
+        }
+        choose(own(), intent, result);
+    }
+
+    private static final String MORE = "engine.accounts";  // those of the app that asks
+
+    /** What the screens of Android itself do: ChooseTypeAndAccountActivity and its like.  by: the app that asks.  On the main thread. */
+    void choose(String by, Intent intent, Result result) {
         String[] types = intent.getStringArrayExtra("allowableAccountTypes");
         ArrayList<?> some = intent.getParcelableArrayListExtra("allowableAccounts");
         List<Account> accounts = new ArrayList<>();
@@ -851,6 +984,8 @@ final class Accounts {
             if (some != null && !some.contains(k.account)) continue;
             if (types == null || Arrays.asList(types).contains(k.account.type)) accounts.add(k.account);
         }
+        ArrayList<Account> theirs = intent.getParcelableArrayListExtra(MORE);
+        if (theirs != null) for (Account one : theirs) if (some == null || some.contains(one)) accounts.add(one);
         if (types == null) types = makers().stream().map(m -> m.type).toArray(String[]::new);
         pick(accounts, types, intent.getBundleExtra("addAccountOptions"), chosen -> {
             if (chosen == null) {
@@ -858,48 +993,8 @@ final class Accounts {
                 return;
             }
             // Now the app may know it.
-            show(chosen, mPackages.mPackage.packageName, USER_VISIBLE);
+            show(chosen, by, USER_VISIBLE);
             result.done(Activity.RESULT_OK, new Intent().putExtras(facts(chosen)));
         });
-    }
-
-    /** Opens the page of microG in its own process, and waits until an account comes from there. */
-    void login(Intent intent, Result result) {
-        Parcelable to = intent.getParcelableExtra(AccountManager.KEY_ACCOUNT_AUTHENTICATOR_RESPONSE);
-        android.accounts.AccountAuthenticatorResponse answer = to instanceof android.accounts.AccountAuthenticatorResponse
-                ? (android.accounts.AccountAuthenticatorResponse) to : null;
-        Map<Account, String> before = passwords();
-        Intent open = new Intent(intent);
-        open.removeExtra(AccountManager.KEY_ACCOUNT_AUTHENTICATOR_RESPONSE);
-        if (!Shell.app(Guests.SERVICES, open)) {
-            if (answer != null) answer.onError(AccountManager.ERROR_CODE_REMOTE_EXCEPTION, "no window");
-            result.done(Activity.RESULT_CANCELED, null);
-            return;
-        }
-        mWork.execute(() -> {
-            Account made = null;
-            int gone = 0;
-            for (int i = 0; i < 3600 && made == null && gone < 3; i++) {
-                android.os.SystemClock.sleep(500);
-                for (Map.Entry<Account, String> now : passwords().entrySet()) {
-                    if (!Objects.equals(before.get(now.getKey()), now.getValue())) made = now.getKey();
-                }
-                // (It takes a while until the other process is there.)
-                gone = i < 40 || Shell.running(Guests.SERVICES) ? 0 : gone + 1;
-            }
-            Account account = made;
-            Main.post(() -> {
-                if (account != null) tell();
-                if (answer != null && account != null) answer.onResult(facts(account));
-                if (answer != null && account == null) answer.onError(AccountManager.ERROR_CODE_CANCELED, "canceled");
-                result.done(account != null ? Activity.RESULT_OK : Activity.RESULT_CANCELED, null);
-            });
-        });
-    }
-
-    private Map<Account, String> passwords() {
-        Map<Account, String> result = new HashMap<>();
-        for (Kept k : kept()) if (k.account.type.equals("com.google")) result.put(k.account, String.valueOf(k.password));
-        return result;
     }
 }

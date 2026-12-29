@@ -91,8 +91,7 @@ final class Packages {
     private Installed get(String name) {
         if (mPackage.packageName.equals(name)) return mMain;
         if (Installed.PHONE.equals(name)) return Installed.phone();
-        Installed guest = Guests.get(name);
-        return guest != null ? guest : Installed.get(name);
+        return Installed.get(name);
     }
 
     /** Libraries that are packed in the APK, and cannot be used from inside it. */
@@ -265,12 +264,10 @@ final class Packages {
 
     private void find(Installed app, int kind, Intent wanted, ComponentName name, String type, long flags,
             List<ResolveInfo> result) {
-        // (A guest and the app are one process, so what a guest means by name it also gets.)
-        boolean guest = Guests.has(app.app.packageName);
-        boolean own = app == mMain || guest && (name != null || wanted.getPackage() != null);
+        boolean own = app == mMain;
         for (PackageParser.Component part : parts(app, kind)) {
             ComponentInfo base = component(part);
-            boolean off = own || guest ? !enabled(part, base.enabled) : !base.enabled;
+            boolean off = own ? !enabled(part, base.enabled) : !base.enabled;
             if (!own && !base.exported && (flags & SYSTEM) == 0) continue;
             if (off && (flags & PackageManager.MATCH_DISABLED_COMPONENTS) == 0) continue;
             ResolveInfo found = null;
@@ -496,11 +493,9 @@ final class Packages {
         return app == null ? -1 : app.app.uid;
     }
 
-    /** Who runs in this process: the app first. */
+    /** Who runs in this process. */
     String[] own() {
-        List<String> names = new ArrayList<>(List.of(mPackage.packageName));
-        for (Installed guest : Guests.all()) names.add(guest.app.packageName);
-        return names.toArray(new String[0]);
+        return new String[] {mPackage.packageName};
     }
 
     String[] getPackagesForUid(int uid) {

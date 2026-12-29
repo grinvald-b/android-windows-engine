@@ -161,6 +161,12 @@ final class Services {
         return caller == null ? android.os.Process.myUid() : caller;
     }
 
+    /** Work of which some is done by another app (Accounts.java). */
+    interface Elsewhere {
+        boolean goes(String question, Object[] values);
+        Object go(Method question, Object[] values) throws Throwable;
+    }
+
     private static final class Side implements InvocationHandler {
         private final Service mBinder;
         private final Class<?> mType;
@@ -220,6 +226,7 @@ final class Services {
             Rights.demand(mType.getName(), name, values);
             Method work = find(name + '/' + count);
             if (work != null && Kin.elsewhere(work)) return Kin.ask(mType, method, values);
+            if (work != null && mWorkers.get(work) instanceof Elsewhere other && other.goes(name, values)) return other.go(method, values);
             if (work != null) {
                 try {
                     return work.invoke(mWorkers.get(work), values);
