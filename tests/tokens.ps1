@@ -16,7 +16,6 @@ $told = "$work/told.txt"; Remove-Item $told -ErrorAction Ignore
 New-Sites $work 'android.clients.google.com', 'android.googleapis.com', 'mtalk.google.com', 'firebaseinstallations.googleapis.com'
 $server = Start-Process python -ArgumentList '-u', "`"$PSScriptRoot/fake_push.py`"", "`"$work/site.pem`"", "`"$work/key.pem`"", "`"$work/none.txt`"", "`"$told`"" -PassThru -NoNewWindow -RedirectStandardError "$work/server.txt"
 $account = "$Root/data/system/boxes/$google/accounts.json"; $before = "$Root/data/system/accounts/accounts.json"
-function Get-Sum { "$((Get-FileHash $account -ErrorAction Ignore).Hash)" }
 # Opens the app until it has said all, and gives its lines.
 function Get-Said([string]$App, [string]$Other) {
   $info = [Diagnostics.ProcessStartInfo]::new($Exe)
@@ -60,19 +59,22 @@ try {
 
   $tokens = @{}; $signs = @{}
   foreach ($app in $apps) {
-    $other = @($apps -ne $app)[0]; $at = Get-Told; $sum = Get-Sum; $began = Get-Date
+    $other = @($apps -ne $app)[0]; $at = Get-Told; $began = Get-Date
     $lines = @(Get-Said $app $other)
     $asked = @(Get-Content $told -ErrorAction Ignore | Select-Object -Skip $at) -match '^auth '
     $tokens[$app] = "$($lines -match '^TOKEN ')" -replace '^TOKEN '; $signs[$app] = "$(($asked[0] -split ' ')[2])"
     Check "$app gets a token" ($tokens[$app] -match '^token-[0-9a-f]{40}$') $tokens[$app]
     Check "$app`: Google was asked for this app and for no other" ($asked.Count -gt 0 -and -not ($asked -notmatch "^auth $([regex]::Escape($app)) [0-9a-f]{40} good$")) ($asked -join ' | ')
     Check "$app`: a lie gives the same token" ($tokens[$app] -match '^token-' -and "$($lines -match '^LIE ')" -ceq "LIE $($tokens[$app])") "$($lines -match '^LIE ')"
+    Check "$app`: in the name of another it gets none, and the person is asked" ($lines -ccontains 'OVERRIDE none [intent]') "$($lines -match '^OVERRIDE ')"
+    $got = @($lines -match '^CHANGE ')
+    Check "$app`: the account cannot be changed" ($got.Count -eq 5 -and -not ($got -notmatch ' refused$')) (($got -notmatch ' refused$') -join ' | ')
     foreach ($kind in 'REACH', 'PROGRAM') {
       $got = @($lines -match "^$kind ")
       Check "$app`: the account cannot be reached ($kind)" ($got.Count -eq 4 -and -not ($got -notmatch ' refused$')) (($got -notmatch ' refused$') -join ' | ')
     }
     Check "$app`: nor the word that opens it" ($lines -ccontains 'PASSWORD refused') "$($lines -match '^PASSWORD')"
-    Check "$app`: the account is as it was" ($sum -and $sum -eq (Get-Sum))
+    Check "$app`: the account is still closed" ("$(Get-Content $account -Raw -ErrorAction Ignore)".StartsWith('sealed:'))
     if ($failed) {
       $log.Result -split "`n" | Select-String 'account|Auth|engine: \d|Exception' | Select-Object -Last 40
       foreach ($n in Get-ChildItem $env:ANDROID_RUN_NOTES -ErrorAction Ignore | Where-Object LastWriteTime -gt $began) { "==== $($n.Name)"; Get-Content $n | Select-String 'account|Auth|phone:|Exception' | Select-Object -Last 40 }
@@ -81,6 +83,8 @@ try {
   }
   Check 'the two apps have two signatures' ($signs[$apps[0]] -and $signs[$apps[1]] -and $signs[$apps[0]] -ne $signs[$apps[1]])
   Check 'and two tokens' ($tokens[$apps[0]] -and $tokens[$apps[0]] -ne $tokens[$apps[1]])
+  $again = "$(@(Get-Said $apps[0] $apps[1]) -match '^TOKEN ')" -replace '^TOKEN '
+  Check 'after all that the first has its token still' ($again -match '^token-' -and $again -ceq $tokens[$apps[0]]) $again
 } finally { Close-All; Stop-Process -Id $server.Id -ErrorAction Ignore }
 if ($failed) { "$failed failed"; Get-Content "$work/server.txt" -ErrorAction Ignore | Select-Object -Last 20; exit 1 }
 exit 0

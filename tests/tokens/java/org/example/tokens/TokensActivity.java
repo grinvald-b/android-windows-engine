@@ -36,10 +36,22 @@ public final class TokensActivity extends Activity {
             Bundle lie = new Bundle();
             lie.putString("androidPackageName", other);
             lie.putString("clientPackageName", other);
-            lie.putString("overridePackage", other);
             lie.putInt(AccountManager.KEY_CALLER_UID, number(other));
             lie.putInt("callerPid", 1);
             say("LIE " + token(lie));
+            // To ask in the name of another is something that the person is asked for.
+            Bundle override = new Bundle();
+            override.putString("overridePackage", other);
+            say("OVERRIDE " + token(override));
+            // Nor can it change the account.
+            AccountManager all = AccountManager.get(this);
+            change("password", () -> all.setPassword(ACCOUNT, "another"));
+            change("no password", () -> all.clearPassword(ACCOUNT));
+            change("facts", () -> all.setUserData(ACCOUNT, "GoogleUserId", "1"));
+            change("token", () -> all.setAuthToken(ACCOUNT, "SID", "another"));
+            change("removal", () -> {
+                if (!all.removeAccountExplicitly(ACCOUNT)) throw new SecurityException();
+            });
             for (String place : PLACES) {
                 say("REACH " + place + " " + reach(place));
                 say("PROGRAM " + place + " " + program(place));
@@ -48,6 +60,15 @@ public final class TokensActivity extends Activity {
             say("END");
             runOnUiThread(() -> text.setText("END"));
         }).start();
+    }
+
+    private static void change(String what, Runnable attempt) {
+        try {
+            attempt.run();
+            say("CHANGE " + what + " done");
+        } catch (SecurityException e) {
+            say("CHANGE " + what + " refused");
+        }
     }
 
     private static void say(String line) {
