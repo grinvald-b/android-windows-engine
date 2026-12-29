@@ -97,6 +97,20 @@ try {
   if (-not $process.HasExited) { $process.Kill() }
   $app.Said.Result -split "`n" | Where-Object { $_ -match 'engine|Exception|close|rest' -and $_ -notmatch 'not done|hiddenapi' } | Select-Object -Last 30
 }
+# One that ends its last screen by itself is closed like the others, and not after ten seconds and by force.
+$app = Start-App '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=finishes;end', 'org.example.checks'
+$process = $app.Process; $script:w = [IntPtr]::Zero
+try {
+  [void](Wait-For { $script:w = [W]::FindWindow('AndroidEngineWindow', [NullString]::Value); $script:w -ne [IntPtr]::Zero } 15)
+  [void](Wait-For { [W]::Title($w) -eq 'Checks' } 25)
+  $gone = Wait-For { -not [W]::IsWindowVisible($w) } 15
+  $since = [Diagnostics.Stopwatch]::StartNew()
+  $ended = $process.WaitForExit(20000)
+  Check 'an app that finishes by itself ends in order' ($gone -and $ended -and $process.ExitCode -eq 0 -and $since.Elapsed.TotalSeconds -lt 9) ('{0:n1} s after its window, exit code {1}' -f $since.Elapsed.TotalSeconds, $(if ($ended) { $process.ExitCode }))
+} finally {
+  if (-not $process.HasExited) { $process.Kill() }
+  $app.Said.Result -split "`n" | Where-Object { $_ -match 'engine|Exception|close|rest' -and $_ -notmatch 'not done|hiddenapi' } | Select-Object -Last 30
+}
 "$failed failed"
 if ($failed) { exit 1 }
 exit 0

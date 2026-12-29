@@ -105,7 +105,6 @@ final class Activities {
         if (Main.sWoken) {
             Main.step("opened for what it does later");
             mWoken = true;
-            mStopped = SystemClock.uptimeMillis();
             if (Main.sBooted) Broadcasts.sThis.tell(new Intent(Intent.ACTION_BOOT_COMPLETED).setPackage(mPackages.mApp.packageName));
             rest(false);
             return;
@@ -713,7 +712,6 @@ final class Activities {
         Main.step("close");
         List<Record> stop = new ArrayList<>();
         for (Record r : mRecords) if (!r.stopped && !r.finishing) stop.add(r);
-        mStopped = stop.isEmpty() ? SystemClock.uptimeMillis() : 0;
         mClosing = stop.size();
         rest(all);
         for (Record r : stop) {
@@ -728,6 +726,7 @@ final class Activities {
      */
     private void rest(boolean hurry) {
         mAway = true;
+        mStopped = mClosing == 0 ? SystemClock.uptimeMillis() : 0;  // (else activityStopped() says it)
         mRest = new Rest(hurry);
         mRest.start();
         Desktop.hide();

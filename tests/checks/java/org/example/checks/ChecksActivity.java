@@ -160,6 +160,11 @@ public final class ChecksActivity extends Activity {
             say("PASS saves late: when it is closed", Color.BLACK);
             return;
         }
+        if ("finishes".equals(only)) {  // (tests/background.ps1)
+            say("PASS finishes: by itself", Color.BLACK);
+            mList.postDelayed(this::finish, 1500);
+            return;
+        }
         if ("seen".equals(only) || "rings".equals(only)) {  // (tests/wake.ps1)
             Parts.note(this, only + ".txt");
             say("PASS " + only, Color.BLACK);
@@ -1318,10 +1323,29 @@ public final class ChecksActivity extends Activity {
     }
 
     private String alarm() throws Exception {
+        AlarmManager alarms = getSystemService(AlarmManager.class);
         CountDownLatch rang = new CountDownLatch(1);
-        getSystemService(AlarmManager.class).setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP,
-                SystemClock.elapsedRealtime() + 400, "a", rang::countDown, null);
-        must(rang.await(10, TimeUnit.SECONDS), "it did not ring");
+        java.util.concurrent.atomic.AtomicInteger often = new java.util.concurrent.atomic.AtomicInteger();
+        android.content.BroadcastReceiver hears = new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context context, Intent intent) {
+                often.incrementAndGet();
+            }
+        };
+        registerReceiver(hears, new android.content.IntentFilter("org.example.checks.OFTEN"), RECEIVER_NOT_EXPORTED);
+        PendingIntent again = PendingIntent.getBroadcast(this, 4, new Intent("org.example.checks.OFTEN").setPackage(getPackageName()), PendingIntent.FLAG_IMMUTABLE);
+        long since = SystemClock.elapsedRealtime();
+        try {
+            alarms.setRepeating(AlarmManager.ELAPSED_REALTIME, since, 10, again);
+            alarms.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, since + 400, "a", rang::countDown, null);
+            must(rang.await(15, TimeUnit.SECONDS), "it did not ring");
+            long after = SystemClock.elapsedRealtime() - since;
+            must(after >= 4900, "it rang after " + after + " ms, and Android lets no app have one within 5 seconds");
+            SystemClock.sleep(1000);
+            must(often.get() <= 1, "one for every 10 ms came " + often.get() + " times, and Android waits a minute");
+        } finally {
+            alarms.cancel(again);
+            unregisterReceiver(hears);
+        }
         return "ok";
     }
 

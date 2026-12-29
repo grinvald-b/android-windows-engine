@@ -13,9 +13,31 @@ New-Item -ItemType Directory -Force $Out, "$Root/data/apps", "$Root/data/sent/ta
 . "$PSScriptRoot/windows.ps1"
 . "$PSScriptRoot/pictures.ps1"
 . "$PSScriptRoot/judge.ps1"
+. "$PSScriptRoot/job.ps1"
 # (Every phone has a camera, and the machines of the test have none.)
 . "$PSScriptRoot/camera_film.ps1"; $env:ANDROID_RUN_CAMERA = "$env:USERPROFILE\camera.raw"; New-CameraFilm $env:ANDROID_RUN_CAMERA
 Add-Type -AssemblyName System.IO.Compression.FileSystem
+# Reads what an app says while it runs, and knows when a certain line came.
+Add-Type @'
+using System.IO;
+using System.Text;
+using System.Threading.Tasks;
+public sealed class Follower {
+  public readonly Task<string> Whole;
+  volatile bool came;
+  public bool Came { get { return came; } }
+  public Follower(StreamReader from, string end) {
+    Whole = Task.Run(() => {
+      var all = new StringBuilder();
+      for (string line; (line = from.ReadLine()) != null;) {
+        all.Append(line).Append('\n');
+        if (line.EndsWith(end)) came = true;
+      }
+      return all.ToString();
+    });
+  }
+}
+'@
 $boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
 $image = if (Test-Path "$Root/data/boot/x86_64/boot.art") { '/data/boot/boot.art' } else { '/none' }
 $names = @(Get-Content $List -Encoding utf8 | Where-Object { $_.Trim() } | ForEach-Object { ($_.Trim() -split '\s+')[0] })
@@ -32,23 +54,29 @@ $results = $names | ForEach-Object -ThrottleLimit $Together -Parallel {
     $info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
     $info.Environment['ANDROID_RUN_LOG'] = '1'; $info.Environment['ANDROID_RUN_STUCK'] = '100'  # (then every thread tells where it is)
     $watch = [Diagnostics.Stopwatch]::StartNew()
-    $process = [Diagnostics.Process]::Start($info)
-    $stdout = $process.StandardOutput.ReadToEndAsync(); $stderr = $process.StandardError.ReadToEndAsync()
-    $asked = 0; $files = 0; $crash = $false; $box = $false
+    $process = [Diagnostics.Process]::Start($info); $all = [Together]::new($process)
+    $stdout = $process.StandardOutput.ReadToEndAsync(); $log = [Follower]::new($process.StandardError, ' goes on without a window')
+    $asked = 0; $away = $null; $files = 0; $crash = $false; $box = $false
     while (-not $process.WaitForExit(400) -and $watch.Elapsed.TotalSeconds -lt $most) {
       if (-not $box) { $box = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($process.Id) AND Name='android-run.exe'").Count -gt 0 }
       $dialog = [W]::Dialog($process.Id)
-      if ($dialog -eq [IntPtr]::Zero) { continue }
+      if ($dialog -eq [IntPtr]::Zero) {
+        # Its window was closed, and it plays or waits for something: that is an end too, as on a phone.  (A crash of
+        # that moment still has some seconds to be seen.)
+        if ($log.Came) { if (-not $away) { $away = $watch.Elapsed.TotalSeconds } elseif ($watch.Elapsed.TotalSeconds - $away -gt 5) { break } }
+        continue
+      }
       # Windows shows its files, and nobody chooses one; a question, which gets a yes; or that the app
       # has stopped, and nobody opens it again.
       if ([W]::ForFiles($dialog)) { $files++; [void][W]::PostMessage($dialog, 0x111, [IntPtr]2, [IntPtr]::Zero); continue }
       if ([W]::Title($dialog) -in 'Permission', 'הרשאה') { $asked++; [void][W]::PostMessage($dialog, 0x466, [IntPtr]6, [IntPtr]::Zero) }
       else { $crash = $true; [void][W]::PostMessage($dialog, 0x466, [IntPtr]7, [IntPtr]::Zero) }
     }
-    $ended = $process.HasExited
-    if (-not $ended) { $process.Kill($true); $process.WaitForExit() }
-    [pscustomobject]@{ Code = if ($ended) { $process.ExitCode } else { "too long" }; Asked = $asked; Files = $files; Crash = $crash; Box = $box
-                       Seconds = $watch.Elapsed.TotalSeconds; Said = & $text $stdout; Log = & $text $stderr }
+    $ended = $process.HasExited; $goes = -not $ended -and $away -and -not $crash
+    if (-not $ended) { $all.End(); $process.WaitForExit() }  # (all at once: an app that outlives the process outside tells of errors)
+    $all.Dispose()
+    [pscustomobject]@{ Code = if ($ended) { $process.ExitCode } elseif ($goes) { 0 } else { "too long" }; Goes = $goes; Asked = $asked; Files = $files; Crash = $crash; Box = $box
+                       Seconds = $watch.Elapsed.TotalSeconds; Said = & $text $stdout; Log = & $text $log.Whole }
   }
   Copy-Item "$using:Apks/$app.apk" "$Root/data/apps/"
   $zip = [IO.Compression.ZipFile]::OpenRead("$using:Apks/$app.apk")

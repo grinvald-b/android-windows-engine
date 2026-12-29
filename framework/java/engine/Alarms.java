@@ -34,6 +34,8 @@ final class Alarms {
     private static final String ALARMS = "alarms.txt", JOBS = "jobs.txt", DUE = "due.txt";
     private static final long SOON = 20_000;  // (wake.cc opens the app some seconds before)
     private static final long EXACT_ENOUGH = 3600_000;  // an app that names a longer time than this does not wait for a minute
+    // What a phone takes from an app (MIN_FUTURITY and MIN_INTERVAL of AlarmManagerService).  Many ask for less, and do not know it.
+    private static final long NEAREST = 5000, OFTENEST = 60_000;
 
     private final class Alarm implements Runnable {
         IBinder key;
@@ -94,7 +96,7 @@ final class Alarms {
         Alarm alarm = new Alarm();
         alarm.at = SystemClock.uptimeMillis() + Math.max(0, Long.parseLong(parts[0]) - System.currentTimeMillis());
         alarm.window = Long.parseLong(parts[1]);
-        alarm.every = Long.parseLong(parts[2]);
+        alarm.every = every(Long.parseLong(parts[2]));
         if (parts[3].equals("1")) alarm.clock = new AlarmManager.AlarmClockInfo(Long.parseLong(parts[0]), null);
         alarm.intent = Broadcasts.sThis.restore(Base64.decode(parts[4], 0));
         alarm.key = alarm.intent.getTarget().asBinder();
@@ -218,19 +220,23 @@ final class Alarms {
             PendingIntent intent, IAlarmListener listener, String tag, WorkSource source,
             AlarmManager.AlarmClockInfo clock) {
         boolean wall = kind == AlarmManager.RTC || kind == AlarmManager.RTC_WAKEUP;
-        long wait = Math.max(0, when - (wall ? System.currentTimeMillis() : SystemClock.elapsedRealtime()));
+        long wait = Math.max(NEAREST, when - (wall ? System.currentTimeMillis() : SystemClock.elapsedRealtime()));
         Alarm alarm = new Alarm();
         alarm.key = intent != null ? intent.getTarget().asBinder() : listener.asBinder();
         alarm.intent = intent;
         alarm.listener = listener;
         alarm.at = SystemClock.uptimeMillis() + wait;
         alarm.window = window;
-        alarm.every = every;
+        alarm.every = every(every);
         alarm.clock = clock;
         Alarm before = mAlarms.put(alarm.key, alarm);
         if (before != null) Main.handler().removeCallbacks(before);
         if (mBegan) Main.handler().postDelayed(alarm, wait);
         if (intent != null || before != null) changed();
+    }
+
+    private static long every(long asked) {
+        return asked > 0 ? Math.max(OFTENEST, asked) : 0;
     }
 
     synchronized void remove(PendingIntent intent, IAlarmListener listener) {
