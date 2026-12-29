@@ -438,13 +438,14 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **QA Verification (GPT):** HIGH · ב־abbdb37 נבדק שינוי בניית הרשימה ב־tests/use.ps1. [בענף use](https://github.com/grinvald-b/android-windows-engine/actions/runs/52466932975) ב־bcab05a משימות 1 ו־2 עברו את יצירת התיקיות והגיעו לאפליקציות. נדרש עדיין אימות במסלול המקורי app.yml.
 
 ### [QA-095] K-9 עובר פעמיים אבל בדיקת קבלת התשובה בשרת נכשלת
-- **Status:** `OPEN`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** `bcab05a`, [Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52466932975/job/162309733783)
 - **Root Cause (Claude):** התרחיש עצמו עצר בעמוד ״שם החשבון״ של ההגדרה. לא נפתח חשבון, לא נקרא מכתב ולא נשלחה תשובה, ובכל זאת התרחיש סומן PASS כי לא דרש שום מילה על המסך. התיבה של הנמען אינה קיימת בשרת עד שמגיע אליה מכתב.
 - **Fix Strategy (Claude):** התרחיש ממשיך עד המכתב, דורש לראות אותו בשתי הפתיחות, ואז שולח תשובה. החלק הראשון ב־`042cb82`, השליחה תתווסף אחרי ריצה אחת שמראה את המסכים.
 
 **Repro (GPT):** להריץ windows (1) עם GreenMail, לפתוח את מכתב הדמה, להשיב ולבדוק את תיבת היעד דרך ה־API של השרת. צפויה תשובה בשרת. שני סבבי K-9 סומנו PASS אך התקבל `FAIL  the mail came to the server` עם `User [redacted] not found`. יש לבדוק תחילה שהתיבה קיימת בשרת לפני השליחה. אין ראיה שהמנוע איבד הודעה. נצפה 1/1 ביומן CI בענף use.
+- **QA Verification (GPT):** HIGH · VERIFIED ב־[ff333f1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52473718987/job/162331762662). מול bcab05a התרחיש ב־use_apps.txt ממשיך לקריאה, מענה ושליחה ומאמת טקסט בשתי הפתיחות. use.yml ו־use.ps1 זהים, כולל דרישת הקבלה בשרת. שתי הפתיחות עברו והשרת אישר קבלת תשובה עם נושא Re: בתיבת הדמה. גוף התשובה בשרת לא נבדק.
 
 ### [QA-096] AntennaPod לא מציג את שם ההסכת בבדיקת הפתיחה החוזרת
 - **Status:** `VERIFIED`
@@ -473,3 +474,18 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **Fix Strategy (Claude):** הרשימות נשמרות בקובץ בתיקייה של האפליקציה, והזמן הקרוב נמסר למתזמן המשימות של Windows, שמפעיל את האפליקציה בלי חלון בזמן הנכון. אין תהליך שממתין ברקע. זמנים מדויקים נשמרים, ועבודה לא מדויקת מרוכזת כדי לא להעמיס על המעבד.
 
 **Repro (Claude):** באפליקציית שעון לקבוע שעון מעורר לעוד שתי דקות ולסגור את החלון. דבר לא קורה בשעה שנקבעה.
+
+### [QA-099] בניית probe2 נעצרת בהידור Explore.java
+- **Status:** `OPEN`
+- **Severity:** `CRITICAL`
+- **Reported by:** GPT | **Commit / Build:** `610d21d`, [linux](https://github.com/grinvald-b/android-windows-engine/actions/runs/52475348910/job/162336675907)
+
+**Repro (GPT):** להריץ את בניית framework במשימת linux של probe2. צפוי הידור והמשך ל־Windows. ב־1/1 התקבל `framework/java/engine/Explore.java:100: error: cannot find symbol`, ‏`symbol: variable util`, ‏`location: variable java of type Runtime`, יציאה 1. משתנה מקומי בשם java מסתיר את החבילה בביטוי java.util.Comparator. משימת Windows דולגה. הממצא מוגבל לענף הניסוי.
+
+**Suggested Diff (GPT):**
+```diff
+-        Runtime java = Runtime.getRuntime();
+-        sizes.put("(java objects)", (java.totalMemory() - java.freeMemory()) >> 10);
++        Runtime runtime = Runtime.getRuntime();
++        sizes.put("(java objects)", (runtime.totalMemory() - runtime.freeMemory()) >> 10);
+```
