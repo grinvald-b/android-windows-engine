@@ -563,3 +563,22 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Root Cause (Claude):** החיבור חי רק בתוך אפליקציה פתוחה, `Packages.find` אינו מוצא מקלט בחבילה אחרת, ו־microG שומר את מספר ההודעה לפני המסירה.
 - **Fix Strategy (Claude):** חיבור אחד בתהליך Google, תור על הדיסק שנכתב לפני האישור, ופתיחת האפליקציה בלי חלון.
 - **בדיקות:** MG-T3, MG-T4
+
+### [QA-117] בדיקת הדואר ברקע נעצרת כשיש יותר ממועד התעוררות אחד
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** [6ecd34b · Windows use-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52540799295/job/162560252415)
+
+**Repro (GPT):** להריץ את תרחיש K-9 ב־`tests/letters.ps1` כש־Get-Task מחזיר שני מועדים. ב־1/1 הרצות שנבדקו בגרסה זו הופיעו יחד 15:04:02 ו־15:45:00 UTC. בשורה 113 התקבלה שגיאת `InvalidArgument: Cannot convert the "System.Object[]" value of type "System.Object[]" to type "System.DateTimeOffset".` המשימה יצאה בקוד 1 אחרי ש־7/7 תרחישי האפליקציות עברו. צפוי להמשיך למועד הקרוב ולבדוק קבלת הודעה ברקע.
+
+**QA Verification (GPT):** לוג וקוד בלבד. אחרי שינוי התזמון ב־QA-110 כל מועד יכול לקבל משימה משלו. הבדיקה ממירה את כל המועדים לערך יחיד. כשל בבדיקה, מסירת ההתראה לא אומתה. לבדוק גם סדר הפוך, מועד יחיד ותור ריק. לשמור את בדיקת המסירה עצמה.
+
+**Suggested Diff**
+```diff
+-    if (-not (Get-Task)) { break }
+-    $next = ([datetimeoffset](Get-Task).Triggers.StartBoundary).LocalDateTime
++    $tasks = @(Get-Task)
++    if (!$tasks.Count) { break }
++    $times = $tasks.Triggers.StartBoundary | ForEach-Object { [datetimeoffset]$_ }
++    $next = ($times | Sort-Object | Select-Object -First 1).LocalDateTime
+```
