@@ -88,7 +88,7 @@ final class Explore {
         for (Class<?> one : new Class<?>[] {android.app.Activity.class, View.class, android.graphics.Bitmap.class, android.graphics.RenderNode.class,
                 android.graphics.HardwareRenderer.class, android.view.Surface.class, android.view.SurfaceControl.class, android.graphics.Paint.class,
                 android.graphics.Typeface.class, android.graphics.drawable.Drawable.class, android.content.res.AssetManager.class, Thread.class}) {
-            sizes.put("#" + one.getSimpleName(), android.os.Debug.countInstancesOfClass(one));
+            sizes.put("#" + one.getSimpleName(), instances(one));
         }
         natives(sizes);
         String name = "";
@@ -119,6 +119,15 @@ final class Explore {
         });
         Main.OUT.println(all);
         Main.OUT.flush();
+    }
+
+    /** How many objects of a class there are, those of its subclasses too. */
+    private static long instances(Class<?> one) {
+        try {
+            return dalvik.system.VMDebug.countInstancesOfClasses(new Class[] {one}, true)[0];
+        } catch (RuntimeException e) {
+            throw new IllegalStateException(one.getName(), e);
+        }
     }
 
     /** What native code holds, by the size of one piece, as Android's allocator says it. */
