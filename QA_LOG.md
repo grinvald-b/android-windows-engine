@@ -870,3 +870,12 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Repro (Claude):** ארבע אפליקציות חדשות נפתחות יחד. אחת מהן יצאה בקוד 1: ‏`IllegalStateException: user com.darkempire78.opencalculator`, ובתוכה `write failed: EIO`.
 - **Root Cause (Claude):** נגרם מהתיקון של QA-120. ‏`WriteNumbers` מחליף את `users.txt` עם `MoveFileEx`, ש־Windows מסרב לו כל עוד מישהו מחזיק את הקובץ הישן פתוח. ‏`Installed.user` של אפליקציה אחרת קורא את אותו קובץ בלי המנעול.
 - **Fix Strategy (Claude):** להחליף כמו ב־Linux (`MoveAs`): מי שקורא נשאר עם הקובץ הישן, והחדש נכנס במקומו מיד. כך אין תלות בתזמון. הבדיקה מחזיקה את הטבלה פתוחה בזמן שאפליקציה מקבלת מספר ראשון, ולכן היא נכשלת תמיד בלי התיקון.
+
+
+### [QA-139] עבודת רקע שמחכה לשינוי בתוכן רצה מיד ובלי סוף
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** Claude | **Commit / Build:** [`4d87f6d`, המשימה more5](https://github.com/grinvald-b/android-windows-engine/commit/4d87f6d0e19e8891392852bdb1bd9a6e908fb30d). הקוד הזה קיים גם ב־`v0.8.0`.
+- **Repro (Claude):** ‏`org.fossify.gallery`, שתי הפתיחות: `NewPhotoFetcher` מופעל כל אלפית שנייה, הזיכרון מגיע ל־2.8 GB, והאפליקציה לא נסגרת בזמן.
+- **Root Cause (Claude):** ‏`Jobs.java` מתייחס רק לזמן ולרשת, ומתעלם מ־`JobInfo.getTriggerContentUris()`. עבודה שביקשה לרוץ כשתמונה משתנה רצה מיד. העבודה הזאת מתזמנת את עצמה מחדש בסופה, כמקובל באנדרואיד, ולכן נוצרת לולאה.
+- **Fix Strategy (Claude):** עבודה כזאת מחכה עד ש־`Content.notifyChange` מודיע על כתובת שלה, או עד הזמן האחרון שביקשה. היא רצה אחרי ההשהיות של אנדרואיד (`TriggerContentUpdateDelay`, `TriggerContentMaxDelay`) ומקבלת את הכתובות שהשתנו. שינוי שקרה בזמן שהיא רצה עובר לעבודה הבאה עם אותו מספר. אין טיפול מיוחד באפליקציה כלשהי.
