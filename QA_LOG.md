@@ -469,6 +469,8 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **Status:** `OPEN`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** [73bbc55, Windows use-3](https://github.com/grinvald-b/android-windows-engine/actions/runs/52485805671/job/162371909091)
+- **Root Cause (Claude):** התרחיש לוחץ על ״הוסף רשומה״, והאפליקציה קוראת לזה ״הוסף ערך״. התפריט נפתח כראוי. מגבלת הזמן נגמרת כי האפליקציה מציגה עיגול הדרכה שנע בלי סוף (`TapTargetView`), וכל צעד בבדיקה ממתין 8 שניות לתמונה שקטה.
+- **Fix Strategy (Claude):** השם הנכון, סגירה של עיגולי ההדרכה, ומגבלה של 360 שניות. שמירת הרשומה נבדקת בשתי הפתיחות. נעשה ב־`e91e441`, מחכה להרצה.
 
 **Repro (GPT):** בתרחיש com.kunzisoft.keepass.libre עם נתוני דמה לבחור הוספת צומת, להוסיף רשומה ולפתוח מחדש. מצופה לראות את הרשומה בשתי הפתיחות. נצפה 1/1 `FAIL press: nothing says הוסף_רשומה`, אחריו `FAIL field: nothing to write in is number 1`, ‏`FAIL press: nothing says שמור` ו־`exit too long, 474 MB 240.1 s`. בפתיחה שנייה `IT DOES NOT SAY דואר`. יש לאמת את פתיחת תפריט הוספת הצומת ואת הופעת הרשומה לפני סגירה. אין ראיה לאובדן רשומה שנשמרה.
 - **QA Verification (GPT):** HIGH · הכשל חזר גם ב־[9b841f2](https://github.com/grinvald-b/android-windows-engine/actions/runs/52488098698/job/162379739712) עם אותה לחיצה חסרה ו־240.1 שניות. ב־e91e441 הוחלף יעד הלחיצה ל״הוסף ערך״. טרם אומתה פתיחה שנייה בגרסה זו.
@@ -477,6 +479,8 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **Status:** `OPEN`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** [9b841f2, Windows 3](https://github.com/grinvald-b/android-windows-engine/actions/runs/52488098698/job/162379739712)
+- **Root Cause (Claude):** הבדיקה פתחה את K-9 בלי `--window`. במצב הזה האפליקציה לא רצה בתהליך מבודד, והתהליך שמחוץ לו הוא זה שרושם את המשימה ב־Windows. אצל אדם יש תמיד חלון. קובץ המועדים נכתב נכון, ו־`wake.txt` לא נוצר כלל.
+- **Fix Strategy (Claude):** הבדיקה פותחת את האפליקציה עם חלון, כמו אדם, וסיום התהליך וקיום המשימה הם שתי בדיקות נפרדות. אם גם אז אין התראה, זו תקלה במנוע והסיבה תיכתב כאן.
 
 **Repro (GPT):** להריץ tests/letters.ps1 מתוך use.ps1 אחרי קבלת התשובה ב־GreenMail. צפויה הפעלה מתוזמנת של K-9 והודעה בלי לפתוח חלון. ב־1/1 קבלת התשובה עברה ואז התקבלו `FAIL  the app of mail is closed, and Windows has a task`, ‏`FAIL  Windows opens the app of mail when it wants to look`, ‏`FAIL  the person is told of the letter, without a window  told False, window False`. הלחיצה על ההתראה לא נבדקה. להפריד במדידה בין סיום התהליך לקיום המשימה המתוזמנת כי התנאי הראשון בודק את שניהם יחד. נפרד מ־QA-101 ומבדיקת השעון QA-098. סיבת הכשל לא הוכחה.
 
