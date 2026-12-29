@@ -2,7 +2,7 @@ name: app
 on:
   push:
     branches-ignore: [table, arm64, reference, apps]  # (they test the same commit in ways of their own)
-    paths: ['setup/**', 'framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/*.ps1', 'tests/*_apps.txt', 'tests/home.txt', 'tests/panel.txt', 'tests/fake_*.py', 'tests/ready*', 'tests/checks/**', 'tests/speed/**', 'tests/apart/**', 'tests/arm/**', 'tests/sync.c', 'home/**', 'browser/**', 'devices/**', 'files/**', 'compat/utf8.*', '.github/workflows/app.yml']
+    paths: ['setup/**', 'framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/*.ps1', 'tests/*_apps.txt', 'tests/home.txt', 'tests/panel.txt', 'tests/fake_*.py', 'tests/ready*', 'tests/checks/**', 'tests/speed/**', 'tests/apart/**', 'tests/tokens/**', 'tests/arm/**', 'tests/sync.c', 'home/**', 'browser/**', 'devices/**', 'files/**', 'compat/utf8.*', '.github/workflows/app.yml']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -128,6 +128,9 @@ jobs:
           bash tests/app/build.sh overlay/data/speed.apk tests/speed
           bash tests/app/build.sh overlay/data/apart.apk tests/apart
           bash tests/app/build.sh overlay/data/badweb.apk tests/badweb
+          # (Each with a key of its own.)
+          bash tests/app/build.sh overlay/data/tokens1.apk tests/tokens
+          PACKAGE=org.example.tokens2 bash tests/app/build.sh overlay/data/tokens2.apk tests/tokens
           ndk=$(ls -d "$ANDROID_HOME"/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin | sort -V | tail -1)
           "$ndk/x86_64-linux-android34-clang" -O2 -Wall -Werror -o overlay/data/sync tests/sync.c
           bash tests/arm/build.sh overlay/data/arm.apk
@@ -280,6 +283,7 @@ jobs:
               ./tests/services.ps1 @run more; $bad += $LASTEXITCODE
               # Google's screens are those of another app, which needs the window of this one.
               ./tests/signin.ps1 @run more pictures/signin; $bad += $LASTEXITCODE
+              ./tests/tokens.ps1 @run more "$($run[1])/data"; $bad += $LASTEXITCODE
             }
             'push' {
               if (-not (Test-Path more)) { python tests/fetch_official.py more google }

@@ -7,7 +7,7 @@
 # whole way of a message, and it can stop each part.
 #   fake_push.py <certificate> <key> <messages to send> <where to write what came>
 # A message is a line: <number> <app> <seconds that it is good for> <what replaces it, or ->.
-import gzip, http.server, json, os, socket, socketserver, ssl, struct, sys, threading, time, urllib.parse
+import gzip, hashlib, http.server, json, os, socket, socketserver, ssl, struct, sys, threading, time, urllib.parse
 
 cert, key, sends, told = sys.argv[1:]
 lock = threading.Lock()
@@ -64,6 +64,14 @@ class Site(http.server.BaseHTTPRequestHandler):
             form = {k: v[0] for k, v in urllib.parse.parse_qs(body.decode()).items()}
             tell(f"register {form.get('app')} {form.get('sender')}")
             self.give(f"token={form.get('app')}:test".encode(), 'text/plain')
+        elif self.path == '/auth':  # (tests/tokens.ps1: a token is for one app of one maker)
+            form = {k: v[0] for k, v in urllib.parse.parse_qs(body.decode()).items()}
+            app, sign = form.get('app', '-'), form.get('client_sig', '-')
+            good = form.get('Token') == 'the-word-of-nobody' and form.get('Email') == 'nobody@example.com'
+            tell(f"auth {app} {sign} {'good' if good else 'bad'}")
+            token = 'token-' + hashlib.sha1(f"{app} {sign} {form.get('service')}".encode()).hexdigest()
+            if good: self.give(f'Auth={token}\nissueAdvice=auto\nExpiry={int(time.time()) + 3600}\n'.encode(), 'text/plain')
+            else: self.give(b'Error=BadAuthentication\n', 'text/plain', 403)
         elif host.startswith('firebaseinstallations.'):
             if self.headers.get('Content-Encoding') == 'gzip': body = gzip.decompress(body)
             asked = json.loads(body or b'{}'); token = {'token': 'a.b.c', 'expiresIn': '604800s'}
