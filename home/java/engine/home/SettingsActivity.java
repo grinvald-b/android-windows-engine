@@ -112,6 +112,7 @@ public final class SettingsActivity extends Activity {
             case "language": language(); break;
             case "privacy": privacy(); break;
             case "storage": storage(); break;
+            case "screen": screen(); break;
             case "time": time(); break;
             case "about": about(); break;
             case "accounts": accounts(); break;
@@ -212,6 +213,7 @@ public final class SettingsActivity extends Activity {
             {R.string.quiet, R.string.find_sound, R.drawable.quiet, 0xFFD64C8B, "notifications"},
             {R.string.notifications, R.string.find_sound, R.drawable.bell, 0xFFD64C8B, "notifications"},
             {R.string.app_list, R.string.find_apps, R.drawable.apps, 0xFF0F9D77, "apps"},
+            {R.string.screen, R.string.find_screen, R.drawable.lamp, 0xFF8A5CE0, "screen"},
             {R.string.battery, R.string.find_battery, R.drawable.battery, 0xFF1E8E5A, "battery"},
             {R.string.battery_saver, R.string.find_battery, R.drawable.battery, 0xFF55607A, "ms-settings:batterysaver"},
             {R.string.storage, R.string.find_storage, R.drawable.storage, 0xFFB9791B, "storage"},
@@ -283,6 +285,7 @@ public final class SettingsActivity extends Activity {
         go(card, R.drawable.apps, 0xFF0F9D77, R.string.app_list, getString(R.string.app_count, installed().size()), "apps");
         go(card, R.drawable.lock, 0xFFE8505B, R.string.privacy, getText(R.string.privacy_note), "privacy");
         card = card();
+        go(card, R.drawable.lamp, 0xFF8A5CE0, R.string.screen, getText(R.string.screen_note), "screen");
         go(card, R.drawable.storage, 0xFFB9791B, R.string.storage, free(), "storage");
         go(card, R.drawable.battery, 0xFF1E8E5A, R.string.battery, battery(power()), "battery");
         card = card();
@@ -611,6 +614,93 @@ public final class SettingsActivity extends Activity {
         card = card();
         windows(card, R.drawable.clock, 0xFF55607A, R.string.time_open, null, "dateandtime");
         windows(card, R.drawable.globe, 0xFF55607A, R.string.language_windows, getText(R.string.language_windows_note), "regionlanguage");
+    }
+
+    // ---------------------------------------------------------------- how long each app was in front
+    private int mAgo;  // the day that is shown: 0 is today
+
+    /** What each app wrote about itself (framework/java/engine/Front.java), by day. */
+    private Map<ApplicationInfo, Map<String, Long>> fronts() {
+        Map<ApplicationInfo, Map<String, Long>> all = new java.util.LinkedHashMap<>();
+        for (ApplicationInfo app : getPackageManager().getInstalledApplications(0)) {  // (also the browser and the files)
+            if (app.packageName.equals(getPackageName())) continue;
+            File file = new File("/data/system/boxes/" + app.packageName, "front.txt");
+            if (!file.exists()) continue;
+            Map<String, Long> days = new java.util.HashMap<>();
+            try {
+                for (String line : java.nio.file.Files.readAllLines(file.toPath())) {
+                    String[] parts = line.split(" ");
+                    days.put(parts[0], Long.parseLong(parts[1]));
+                }
+            } catch (java.io.IOException | RuntimeException e) {
+                android.util.Log.w("settings", "the times of " + app.packageName, e);
+            }
+            all.put(app, days);
+        }
+        return all;
+    }
+
+    private CharSequence time(long time) {
+        long minutes = time / 60000;
+        if (minutes == 0) return getText(time == 0 ? R.string.screen_none : R.string.screen_less);
+        android.icu.text.MeasureFormat format = android.icu.text.MeasureFormat.getInstance(getResources().getConfiguration().getLocales().get(0),
+                android.icu.text.MeasureFormat.FormatWidth.SHORT);
+        android.icu.util.Measure hour = new android.icu.util.Measure(minutes / 60, android.icu.util.MeasureUnit.HOUR),
+                minute = new android.icu.util.Measure(minutes % 60, android.icu.util.MeasureUnit.MINUTE);
+        return minutes < 60 ? format.formatMeasures(minute) : minutes % 60 == 0 ? format.formatMeasures(hour) : format.formatMeasures(hour, minute);
+    }
+
+    private void screen() {
+        page(R.string.screen);
+        Map<ApplicationInfo, Map<String, Long>> all = fronts();
+        java.time.LocalDate today = java.time.LocalDate.now();
+        long[] sums = new long[7];
+        long most = 1;
+        for (int ago = 0; ago < 7; ago++) {
+            for (Map<String, Long> days : all.values()) sums[ago] += days.getOrDefault(today.minusDays(ago).toString(), 0L);
+            most = Math.max(most, sums[ago]);
+        }
+        java.util.Locale language = getResources().getConfiguration().getLocales().get(0);
+        LinearLayout card = card(), column = Ui.column(this);
+        Ui.pad(column, 18, 18, 18, 14);
+        java.time.LocalDate shown = today.minusDays(mAgo);
+        column.addView(Ui.title(this, time(sums[mAgo]), 26), Ui.wide());
+        column.addView(Ui.text(this, mAgo == 0 ? getText(R.string.today) : shown.format(java.time.format.DateTimeFormatter.ofPattern(
+                android.text.format.DateFormat.getBestDateTimePattern(language, "EEEEdMMMM"), language)), 14, Tones.of(this, R.color.soft)),
+                Ui.margin(Ui.wide(), this, 0, 2, 0, 14));
+        LinearLayout week = Ui.row(this);
+        week.setGravity(android.view.Gravity.BOTTOM);
+        for (int ago = 6; ago >= 0; ago--) {
+            int chosen = ago;
+            LinearLayout day = Ui.column(this);
+            day.setGravity(android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
+            View bar = new View(this);
+            bar.setBackground(Ui.round(this, Tones.of(this, ago == mAgo ? R.color.accent : R.color.accent_soft), 8));
+            day.addView(bar, new LinearLayout.LayoutParams(Ui.dp(this, 26), Ui.dp(this, 6 + Math.round(94f * sums[ago] / most))));
+            java.time.LocalDate date = today.minusDays(ago);
+            TextView name = Ui.text(this, date.getDayOfWeek().getDisplayName(java.time.format.TextStyle.NARROW, language), 12,
+                    Tones.of(this, ago == mAgo ? R.color.text : R.color.soft));
+            name.setGravity(android.view.Gravity.CENTER);
+            day.addView(name, Ui.margin(Ui.wide(), this, 0, 6, 0, 0));
+            day.setContentDescription(date.getDayOfWeek().getDisplayName(java.time.format.TextStyle.FULL, language) + ", " + time(sums[ago]));
+            day.setFocusable(true);
+            day.setOnClickListener(v -> {
+                mAgo = chosen;
+                fill();
+            });
+            week.addView(day, new LinearLayout.LayoutParams(0, Ui.dp(this, 126), 1));
+        }
+        column.addView(week, Ui.wide());
+        line(card, column);
+        List<ApplicationInfo> apps = new ArrayList<>(all.keySet());
+        String day = shown.toString();
+        apps.removeIf(app -> all.get(app).getOrDefault(day, 0L) == 0);
+        apps.sort((x, y) -> Long.compare(all.get(y).get(day), all.get(x).get(day)));
+        if (!apps.isEmpty()) {
+            LinearLayout list = card();
+            for (ApplicationInfo app : apps) app(list, app, app.loadLabel(getPackageManager()).toString(), time(all.get(app).get(day)));
+        }
+        note(getText(R.string.screen_how));
     }
 
     private void storage() {

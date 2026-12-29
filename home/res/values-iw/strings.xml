@@ -283,4 +283,11 @@
   <string name="color_filters_note">למי שמתקשה להבחין בין צבעים, וגם אפור או היפוך</string>
   <string name="captions">כתוביות</string>
   <string name="captions_note">איך נראות כתוביות ב־Windows</string>
+  <string name="screen">זמן מסך</string>
+  <string name="screen_note">כמה זמן כל אפליקציה הייתה בחזית</string>
+  <string name="find_screen">שימוש שעות דקות רווחה דיגיטלית אפליקציות</string>
+  <string name="screen_none">לא היה שימוש</string>
+  <string name="screen_less">פחות מדקה</string>
+  <string name="today">היום</string>
+  <string name="screen_how">נספר בזמן שהחלון של האפליקציה בחזית במחשב. נשמר רק כאן, לארבעה שבועות.</string>
 </resources>

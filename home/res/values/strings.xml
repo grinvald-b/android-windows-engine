@@ -283,4 +283,11 @@
   <string name="color_filters_note">For people who tell colours apart less well, and grey or inverted</string>
   <string name="captions">Captions</string>
   <string name="captions_note">How captions look in Windows</string>
+  <string name="screen">Screen time</string>
+  <string name="screen_note">How long each app was in front</string>
+  <string name="find_screen">usage hours wellbeing minutes apps</string>
+  <string name="screen_none">Not used</string>
+  <string name="screen_less">Less than a minute</string>
+  <string name="today">Today</string>
+  <string name="screen_how">Counted while the window of the app is in front on the computer. It is kept only here, for four weeks.</string>
 </resources>

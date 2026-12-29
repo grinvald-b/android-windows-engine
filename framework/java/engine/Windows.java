@@ -312,6 +312,7 @@ final class Windows {
     /** Whether the person works with this window of Windows, or with another. */
     static void activate(boolean active) {
         sActive = active;
+        Front.active(active);
         focus();
         if (active) Look.refresh();
     }

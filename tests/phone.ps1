@@ -162,6 +162,10 @@ try {
   $mine += $phone.Id; [void]$phone.WaitForExit(40000); if (-not $phone.HasExited) { $phone.Kill() }
   [void][W]::PostMessage($a, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); if (-not $app.WaitForExit(15000)) { $app.Kill($true) }
   $told = [string]$said[$posts].Result
+  $phone = Start-App '--window', '--intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=screen;end', 'engine.home', 'wait=2500', 'shot=/data/n8.png', 'texts', 'quit'
+  $mine += $phone.Id; [void]$phone.WaitForExit(30000); if (-not $phone.HasExited) { $phone.Kill() }
+  $times = @([string]$said[-1].Result -split "`n" -match '^texts at')[0]; $kept = Get-Content "$Root/data/system/boxes/org.example.checks/front.txt" -ErrorAction Ignore | Select-Object -Last 1
+  Check 'the time in front is kept and shown' ($kept -match '^\d{4}-\d\d-\d\d (\d+)$' -and [int]$Matches[1] -gt 3000 -and $times -match 'היום.*Checks.*(דק|פחות מדקה)') "$kept; $times"
   $looks = @($told -split "`n" -match '^LOOK' | ForEach-Object Trim)
   Check 'an open app hears at once of bold and larger text' (($looks -join ', ') -match 'weight 300 size 1\.0.*weight 0 size 1\.0.*weight 0 size 1\.2.*weight 0 size 1\.0') ($looks -join ', ')
   foreach ($what in 'answered: עוד.שעה', 'read', 'opened', 'gone 2', 'gone 3') { Check "the app hears of it: $what" ($told -match "NOTICE $what") }

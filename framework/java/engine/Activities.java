@@ -322,6 +322,7 @@ final class Activities {
         synchronized (Activities.class) {
             sLast = null;
         }
+        Front.done();
         System.exit(0);
     }
 
