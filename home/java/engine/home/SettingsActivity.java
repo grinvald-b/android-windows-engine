@@ -204,6 +204,7 @@ public final class SettingsActivity extends Activity {
             {R.string.notifications, R.string.find_sound, R.drawable.bell, 0xFFD64C8B, "notifications"},
             {R.string.app_list, R.string.find_apps, R.drawable.apps, 0xFF0F9D77, "apps"},
             {R.string.battery, R.string.find_battery, R.drawable.battery, 0xFF1E8E5A, "battery"},
+            {R.string.battery_saver, R.string.find_battery, R.drawable.battery, 0xFF55607A, "ms-settings:batterysaver"},
             {R.string.storage, R.string.find_storage, R.drawable.storage, 0xFFB9791B, "storage"},
             {R.string.accounts, R.string.find_accounts, R.drawable.person, 0xFF2F74E8, "accounts"},
             {R.string.time, R.string.find_time, R.drawable.clock, 0xFFD64C8B, "time"},
