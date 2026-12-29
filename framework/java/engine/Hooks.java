@@ -47,8 +47,8 @@ final class Hooks {
         // The way that Inputs reads the map loses its type, and then text fields take nothing.
         Native.replaceSome(android.view.KeyCharacterMap.class, Map.of("nativeGetKeyboardType", "FullKeyboard"));
         Native.replaceAll(android.view.SurfaceControl.class, Map.ofEntries(
-                Map.entry("nativeCreate", "layerCreate"), Map.entry("nativeCopyFromSurfaceControl", "First"),
-                Map.entry("nativeMirrorSurface", "NewId"), Map.entry("nativeCreateTransaction", "NewId"),
+                Map.entry("nativeCreate", "layerCreate"), Map.entry("nativeCopyFromSurfaceControl", "layerCopy"),
+                Map.entry("nativeMirrorSurface", "layerMirror"), Map.entry("nativeCreateTransaction", "NewId"),
                 Map.entry("nativeSetLayer", "layerOrder"), Map.entry("nativeSetRelativeLayer", "layerBeside"),
                 Map.entry("nativeSetPosition", "layerPlace"),
                 Map.entry("nativeSetScale", "layerScale"), Map.entry("nativeSetMatrix", "layerMatrix"),

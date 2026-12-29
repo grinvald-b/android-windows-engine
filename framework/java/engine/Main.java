@@ -476,6 +476,13 @@ public final class Main {
                             next();
                         });
                         return;
+                    case "layers": {  // no more layers of windows than this are left, and their pictures are gone too
+                        System.gc();
+                        System.runFinalization();
+                        int layers = Layers.count();
+                        step((layers <= Integer.parseInt(step[1]) ? "layers: " : "FAIL more layers than " + step[1] + ": ") + layers);
+                        break;
+                    }
                     case "threads":  // where all of them are, and the screens
                         Activities.sThis.tell();
                         for (Map.Entry<Thread, StackTraceElement[]> t : Thread.getAllStackTraces().entrySet()) {

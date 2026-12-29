@@ -13,7 +13,7 @@ org.secuso.privacyfriendlydicer shot explore=25
 privacyfriendlyshoppinglist.secuso.org.privacyfriendlyshoppinglist shot explore=25
 net.osmand.plus shot explore=25
 app.organicmaps shot explore=25
-org.fossify.notes shot explore=25
+org.fossify.notes shot explore=60 layers=8
 org.fossify.gallery shot explore=25
 org.fossify.filemanager shot explore=25
 org.fossify.calendar shot explore=25

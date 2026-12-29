@@ -137,7 +137,9 @@ final class Windows {
             if (visibility != View.VISIBLE) {
                 surface.release();
             } else if (!surface.isValid()) {
-                surface.copyFrom(new SurfaceControl.Builder().setName("window").build(), "engine");
+                SurfaceControl made = new SurfaceControl.Builder().setName("window").build();
+                surface.copyFrom(made, "engine");
+                made.release();
                 result = WindowManagerGlobal.RELAYOUT_RES_FIRST_TIME | WindowManagerGlobal.RELAYOUT_RES_SURFACE_CHANGED;
             }
             return result | relayout2(window, attrs, width, height, visibility, flags, seq, syncSeq, surface, out);
@@ -161,16 +163,26 @@ final class Windows {
             w.visible = visibility == View.VISIBLE;
             w.width = width;
             w.height = height;
-            if (surface != null) w.control = surface.mNativeObject;
+            if (surface != null && surface.isValid()) show(w, surface.mNativeObject);
             fill(out, w, w.attrs, width, height, -1);
             focus();
             return 0;
         }
 
+        /** The last picture of a window stays until it has a new layer or is gone, whatever the app releases. */
+        private static void show(Window w, long control) {
+            if (w.control == control) return;
+            Layers.hold(control);
+            Layers.letGo(w.control);
+            w.control = control;
+        }
+
         void remove(IBinder client) {
+            Window w = find(client);
             synchronized (sWindows) {
-                sWindows.removeIf(w -> w.client == client);
+                sWindows.remove(w);
             }
+            if (w != null) show(w, 0);
             focus();
             compose();
         }

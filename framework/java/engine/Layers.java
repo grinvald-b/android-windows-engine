@@ -19,9 +19,13 @@ import java.util.Map;
  * SurfaceControl and BLASTBufferQueue have only a number here instead of their
  * native object; engine.c brings their native methods to this class.  Behind a
  * queue is a real BufferQueue of Android, whose other end is an AImageReader.
+ *
+ * As on a phone, a layer is there as long as somebody holds it or it lies in
+ * another one.  Its picture goes with it.
  */
 final class Layers {
     private static final class Layer {
+        int holders;  // a SurfaceControl, the queue that gives it pictures, the window whose layer it is
         long parent;
         long beside;  // not 0: the order is counted among the layers of this one, not of its parent
         int order;
@@ -42,16 +46,49 @@ final class Layers {
 
     private static final Map<Long, Layer> sLayers = new HashMap<>();
     private static final Map<Long, Queue> sQueues = new HashMap<>();
-    private static long sNext = 0x1000;
+    private static long sNext = 0x7BL << 56;  // kLayer of engine.c
 
     // ---------------------------------------------------------------- SurfaceControl
     static synchronized long create(int flags, long parent) {
         Layer layer = new Layer();
+        layer.holders = 1;
         layer.parent = parent;
         layer.hidden = (flags & 4) != 0;  // SurfaceControl.HIDDEN
         sNext += 16;
         sLayers.put(sNext, layer);
         return sNext;
+    }
+
+    static synchronized void hold(long id) {
+        Layer layer = sLayers.get(id);
+        if (layer != null) layer.holders++;
+    }
+
+    static synchronized long copy(long id) {
+        hold(id);
+        return id;
+    }
+
+    /** Also when a SurfaceControl that nobody released is collected. */
+    static synchronized void letGo(long id) {
+        Layer layer = sLayers.get(id);
+        if (layer == null) return;
+        layer.holders--;
+        clear(id, layer);
+    }
+
+    private static void clear(long id, Layer layer) {
+        if (layer.holders > 0 || sLayers.containsKey(layer.parent)) return;
+        sLayers.remove(id);
+        for (Map.Entry<Long, Layer> one : new ArrayList<>(sLayers.entrySet())) {
+            if (one.getValue().parent != id) continue;
+            one.getValue().parent = 0;
+            clear(one.getKey(), one.getValue());
+        }
+    }
+
+    static synchronized int count() {
+        return sLayers.size();
     }
 
     /** Changes are seen with the next picture.  (A phone waits until the transaction is applied.) */
@@ -113,11 +150,9 @@ final class Layers {
 
     static void parent(long id, long parent) {
         synchronized (Layers.class) {
-            if (parent == 0) {
-                sLayers.remove(id);
-            } else {
-                layer(id).parent = parent;
-            }
+            Layer layer = layer(id);
+            layer.parent = parent;
+            clear(id, layer);
         }
         later();
     }
@@ -145,6 +180,7 @@ final class Layers {
         Queue queue;
         synchronized (Layers.class) {
             queue = sQueues.remove(id);
+            if (queue != null) letGo(queue.control);
         }
         if (queue != null && queue.reader != null) Native.closeReader(queue.reader);
     }
@@ -155,7 +191,11 @@ final class Layers {
         synchronized (Layers.class) {
             queue = sQueues.get(id);
             if (queue == null) return;
-            queue.control = control;
+            if (queue.control != control) {
+                hold(control);
+                letGo(queue.control);
+                queue.control = control;
+            }
             changed = queue.width != width || queue.height != height;
             queue.width = (int) width;
             queue.height = (int) height;

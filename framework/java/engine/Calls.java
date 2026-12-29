@@ -71,7 +71,13 @@ final class Calls {
             if (!name.equals(method)) continue;
             StringBuilder who = new StringBuilder();
             int count = 0;
-            for (String one : now) if (count++ < 14) who.append(count == 1 ? "" : " < ").append(one);
+            String last = "";
+            for (String one : now) {  // (a call that goes up through many views is told once)
+                if (one.equals(last)) continue;
+                if (count++ == 14) break;
+                who.append(count == 1 ? "" : " < ").append(one);
+                last = one;
+            }
             found.merge(who.toString(), 1, Integer::sum);
         }
         StringBuilder all = new StringBuilder();

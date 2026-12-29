@@ -39,17 +39,15 @@ __attribute__((naked)) static void Zero(void) { __asm__("xorl %eax, %eax\nxorps 
 static jlong One(void) { return 1; }
 static jint FullKeyboard(void) { return 4; }  // KeyCharacterMap.FULL
 static jlong First(JNIEnv* env, jclass c, jlong first) { return first; }
+// The numbers that stand for native objects are none that an address can be, and tell what they are.
+#define KIND(id) ((uint64_t)(id) >> 56)
+enum { kOther = 0x7A, kLayer = 0x7B };  // (kLayer: also in Layers.java)
 static jlong NewId(void) {
-  static atomic_long next = 0x1000;
-  return atomic_fetch_add(&next, 16);
+  static atomic_long next = (long)kOther << 56;
+  return atomic_fetch_add(&next, 16) + 16;
 }
 static void Nothing(void* p) {}
 static jlong Finalizer(void) { return (jlong)&Nothing; }
-// Frees the native object of a Java object.  Where ours are only numbers, some
-// classes still hold the function that frees a real one.
-static void Free(JNIEnv* env, jclass c, jlong function, jlong object) {
-  if (object >= 0x10000000) ((void (*)(void*))function)((void*)object);
-}
 
 // ---------------------------------------------------------------- those in Java
 // A JNIEnv on any thread, also on one that Java does not know yet.
@@ -126,6 +124,18 @@ static void KnowJava(JNIEnv* env) {
 #define LAYER(kind, result, name, method, signature, parameters, ...) \
   HOOK_IN(g_layers, kind, result, name, method, signature, parameters, ##__VA_ARGS__)
 #define TX JNIEnv *env, jclass c, jlong t, jlong s
+LAYER(Void, void, layerLetGo, "letGo", "(J)V", (JNIEnv* env, jclass c, jlong s), s)
+LAYER(Long, jlong, layerCopy, "copy", "(J)J", (JNIEnv* env, jclass c, jlong s), s)
+LAYER(Long, jlong, layerMirror, "create", "(IJ)J", (JNIEnv* env, jclass c, jlong s), 0, (jlong)0)
+// Frees the native object of a Java object.  Where ours are only numbers, some
+// classes still hold the function that frees a real one.
+static void Free(JNIEnv* env, jclass c, jlong function, jlong object) {
+  if (KIND(object) == kLayer) {
+    layerLetGo(env, c, object);
+  } else if (KIND(object) != kOther) {
+    ((void (*)(void*))function)((void*)object);
+  }
+}
 LAYER(Long, jlong, layerCreate, "create", "(IJ)J",
       (JNIEnv* env, jclass c, jobject session, jstring name, jint w, jint h, jint format, jint flags, jlong parent,
        jobject facts), flags, parent)
@@ -554,7 +564,7 @@ static void sendSignal(JNIEnv* env, jclass c, jint pid, jint number) {
 
 static const struct { const char* name; void* function; } kFunctions[] = {
 #define F(name) {#name, (void*)name}
-    F(sendSignal), F(setArgV0), F(Zero), F(One), F(FullKeyboard), F(First), F(NewId), F(Finalizer), F(layerCreate), F(layerOrder), F(layerBeside),
+    F(sendSignal), F(setArgV0), F(Zero), F(One), F(FullKeyboard), F(First), F(NewId), F(Finalizer), F(layerCreate), F(layerCopy), F(layerMirror), F(layerOrder), F(layerBeside),
     F(layerPlace), F(layerScale), F(layerMatrix), F(layerAlpha), F(layerFlags), F(layerWindowCrop), F(layerCrop),
     F(layerColor), F(layerParent), F(queueCreate), F(queueDestroy), F(queueSurface), F(queueUpdate), F(queueIsSame), F(queueChanges),
     F(queueWindow), F(startProcess), F(playerInvoke),

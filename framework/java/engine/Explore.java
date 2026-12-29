@@ -113,7 +113,7 @@ final class Explore {
         for (String one : names.subList(0, Math.min(14, names.size()))) {
             all.append("\n  ").append(one).append(' ').append(sizes.get(one)).append(" KB, more by ").append(sizes.get(one) - mSizes.getOrDefault(one, 0L));
         }
-        all.append("\n  objects:");
+        all.append("\n  objects: layers ").append(Layers.count());
         sizes.forEach((one, count) -> {
             if (one.startsWith("#")) all.append(' ').append(one.substring(1)).append(' ').append(count).append(" (").append(count - mSizes.getOrDefault(one, 0L)).append(')');
         });
