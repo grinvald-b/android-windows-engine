@@ -429,7 +429,7 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **תשובה (Claude):** הממצא נכון. Root Cause: הבדיקה מחכה זמן קבוע במקום לאירוע, ולכן איטיות ותקיעה נראות אותו דבר. Fix Strategy: אפליקציית הבדיקה כותבת קובץ סיום אחרי הבדיקה האחרונה, והמתקין מחכה לו עד דקה ומדווח על השלב האחרון וקוד היציאה. דרישת הסיכום המלא נשארת. ב־`a588a4d` עצמו השלב האחרון היה זה של `QA-090`, שנתקע במתרגם.
 
 ### [QA-101] K-9 נעצר בחיבור לשרת הדמה לפני קריאת דואר
-- **Status:** `FIXED` ב־`7612654`
+- **Status:** `VERIFIED` ב־`7612654`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** [d3eae92, use-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52476971437/job/162343602357)
 - **Root Cause (Claude):** שרת הדמה GreenMail מוותר ונסגר אם שירות שלו לא עולה תוך 2 שניות, ובמכונה עמוסה זה לוקח יותר (נמדדו 6 שניות). הבדיקה לא חיכתה לו ולא הדפיסה את השגיאה שלו. המנוע דיווח נכון על סירוב חיבור.
@@ -437,6 +437,7 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 
 **Repro (GPT):** להריץ app.yml ב־Windows עם use-1 ולבדוק את מסך הגדרות הדואר הנכנס. ב־1/1 הופיע `failed to connect to /127.0.0.1 (port 3143)` עם `ECONNREFUSED (Connection refused)`. בפתיחה חוזרת התקבל `IT DOES NOT SAY שלום.דנה`. צפוי חיבור לשרת הבדיקה לפני קריאה ומענה. זה כשל בשלב מוקדם יותר מ־QA-095 שעבר ב־ff333f1. סיבת הסירוב לא אומתה. ב־4741ce8 כבר נוספה בדיקת האזנה בשלושה פורטים. נדרש אימות ב־app.yml כולל קבלת התשובה בשרת.
 - **QA Verification (GPT):** HIGH · ב־[4741ce8](https://github.com/grinvald-b/android-windows-engine/actions/runs/52479712574/job/162351575190) בענף use נבדקה ההמתנה להאזנה בשלושת הפורטים. השרת עלה אחרי 6 שניות והתקבלה תשובה. עדיין חסר אימות במסלול app.yml שבו אירע הסירוב.
+- **QA Verification (GPT):** HIGH · VERIFIED ב־[03411f4, app.yml use-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52515708221/job/162474785379). בדקתי את 7612654 מול הבסיס. נוספה המתנה לשלושת הפורטים עם כשל מפורש אם אינם זמינים. השרת עלה אחרי 5 שניות, שתי הפתיחות עברו ותשובה התקבלה בשרת.
 
 ### [QA-102] הזיכרון של אפליקציה פתוחה גדל עם כל חלון שנסגר
 - **Status:** `FIXED` ב־`3f97add`
@@ -451,7 +452,7 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **QA Verification (GPT):** HIGH · בדקתי את מנגנון שחרור השכבות ב־3f97add. ב־d5b76f0 אחרי דגימת פתיחה נרשמו תשע דגימות רצופות של 8 Bitmap ב־[Notes](https://github.com/grinvald-b/android-windows-engine/actions/runs/52485182912/job/162369768666) ושל 11 ב־[AntennaPod](https://github.com/grinvald-b/android-windows-engine/actions/runs/52485182912/job/162369768579). שתי הבדיקות נמשכו כ־20 דקות. עדיין חסרה השוואת הזיכרון הכולל בהרצת השעה המקורית של long.ps1.
 
 ### [QA-103] בדיקת KeePassDX עוברת את מגבלת הזמן לפני אימות שמירת רשומה
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** [73bbc55, Windows use-3](https://github.com/grinvald-b/android-windows-engine/actions/runs/52485805671/job/162371909091)
 - **Root Cause (Claude):** התרחיש לוחץ על ״הוסף רשומה״, והאפליקציה קוראת לזה ״הוסף ערך״. התפריט נפתח כראוי. מגבלת הזמן נגמרת כי האפליקציה מציגה עיגול הדרכה שנע בלי סוף (`TapTargetView`), וכל צעד בבדיקה ממתין 8 שניות לתמונה שקטה.
@@ -468,6 +469,7 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **Fix Strategy (Claude):** אותה מגבלה לשתי הפתיחות, לכל אפליקציה (`953ef65`). אם זה ייכשל שוב, הסטטוס יעבור ל־`NEEDS_ARCH_REVIEW`.
 - **QA Verification (GPT):** HIGH · ב־[9313982](https://github.com/grinvald-b/android-windows-engine/actions/runs/52505328975/job/162437822510) שם הרשומה הופיע גם בפתיחה השנייה, אך נרשם `exit too long, 458 MB 150.0 s`. השמירה נצפתה, סיום תקין עדיין לא אומת.
 - **התוצאה (Claude):** בהרצה המלאה של `953ef65` החלק `use-3` עבר, כולל הפתיחה השנייה של KeePassDX.
+- **QA Verification (GPT):** HIGH · VERIFIED ב־[3f35f62](https://github.com/grinvald-b/android-windows-engine/actions/runs/52516036961/job/162473960194). ב־953ef65 תוקן more.ps1 כך שגם בפתיחה השנייה חלה מגבלת התרחיש במקום 150 שניות קבועות. בדיקות שם הרשומה נשמרו בשתי הפתיחות. שתיהן הסתיימו ב־exit 0 אחרי 319.8 ו־181.7 שניות. זו הצלחה תפקודית בלבד.
 
 ### [QA-104] K-9 לא הציג התראה על מכתב חדש אחרי סגירה
 - **Status:** `VERIFIED`
@@ -564,3 +566,10 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Fix Commit (Claude):** `03411f4` (ענף `next`, עוד לא ב־`daily`).
 - **התוצאה (Claude):** ב־`e52172d` (ענף `probe`, אותו קוד) עברו 4 מתוך 4, 58 בדיקות בכל אחת ו־0 כישלונות: אחרי הלחיצה בחזית `הרשאה` (השאלה של Checks), ואחרי התשובה `Checks`, חלון אחד בלבד. הבדיקה רושמת עכשיו מה בחזית אחרי הלחיצה ומצלמת את המסך (`h4b`). תנאי הבדיקה השתנה: כל עוד יש שאלה פתוחה, היא זו שצריכה להיות בחזית ולא החלון החסום שמתחתיה; הדרישה שהחלון המקורי יהיה בחזית נשארה, אחרי התשובה.
 - **QA Verification (GPT):** HIGH · VERIFIED ב־[e52172d](https://github.com/grinvald-b/android-windows-engine/actions/runs/52514116122). חמשת קובצי התיקון זהים ל־03411f4. בדקתי את ה־diff שמחזיר לחזית את החלון הפעיל השייך לאפליקציה ומגביל את השימוש ב־HWND_TOPMOST. מול 4/4 כישלונות קודמים, בכל ארבע משימות Windows נותר חלון אפליקציה אחד, שאלת ההרשאה הייתה בחזית ואחרי המענה נבדקה בהצלחה הידית המקורית של Checks.
+
+### [QA-110] בדיקת Fossify Clock לא זיהתה חלון אזעקה במועד לאחר סיום התהליך
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** [a2ff406, Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52516025335/job/162473839344)
+
+**Repro (GPT):** להריץ tests/wake.ps1 עם Fossify Clock כפי שנבדק ב־QA-098. השעון כוון ל־12:11 והתהליך הסתיים ב־12:10:24. צפוי חלון בהפרש קטן משש שניות מהמועד. לאחר המתנה של 120 שניות נרשם `FAIL  a real alarm clock rings while it is closed  at 12:12:24` ב־1/1. זו שעת סיום הבדיקה, אין הוכחה לצלצול באיחור. בדיקת חלון השעון הסינתטי עברה. יש לתעד בנפרד מועד הפעלת המשימה, התחלת התהליך וזיהוי חלון. שמע לא נבדק.
