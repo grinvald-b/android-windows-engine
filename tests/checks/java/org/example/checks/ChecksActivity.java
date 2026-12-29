@@ -346,6 +346,7 @@ public final class ChecksActivity extends Activity {
     private void runAll(String only) {
         check(only, "files", this::files);
         check(only, "mapped file", this::mapped);
+        check(only, "atomic file", this::atomic);
         check(only, "named pipe", this::namedPipe);
         check(only, "kinds of files", this::kinds);
         check(only, "preferences", this::preferences);
@@ -629,6 +630,23 @@ public final class ChecksActivity extends Activity {
         must(size == 200_000, "read " + size);
         must(file.delete(), "not deleted");
         return "ok";
+    }
+
+    /** Aegis keeps its codes so: what is read back is as long as available() says. */
+    private String atomic() throws Exception {
+        byte[] data = "{\"codes\": \"\u05e9\u05dc\u05d5\u05dd\"}".getBytes("UTF-8");
+        android.util.AtomicFile file = new android.util.AtomicFile(new File(getFilesDir(), "atomic.json"));
+        String before = file.getBaseFile().exists() ? new String(file.readFully(), "UTF-8") : "none";  // (of the run before)
+        must(before.equals("none") || before.equals(new String(data, "UTF-8")), "before: " + before);
+        java.io.FileOutputStream out = file.startWrite();
+        out.write(data);
+        file.finishWrite(out);
+        must(Arrays.equals(file.readFully(), data), "read back: " + new String(file.readFully(), "UTF-8"));
+        try (java.io.FileInputStream in = file.openRead()) {
+            must(in.available() == data.length, in.available() + " of " + data.length);
+            must(in.read(new byte[5]) == 5 && in.available() == data.length - 5, "after five " + in.available());
+        }
+        return data.length + " bytes, " + (before.equals("none") ? "the first time" : "and those of the run before");
     }
 
     private String kinds() {

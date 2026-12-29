@@ -1176,7 +1176,15 @@ int64_t StatSpecial(uint32_t mode, Stat* s) {
   return 0;
 }
 
-int64_t File::Ioctl(uint64_t, uint64_t) { return -kENOTTY; }
+// How much is left to read of a plain file, whatever holds it; every other kind says that itself.  (AtomicFile reads as
+// many bytes as this says.)
+int64_t File::Ioctl(uint64_t request, uint64_t argument) {
+  Stat s;
+  if (request != 0x541B || GetStat(&s) != 0 || (s.mode & 0170000) != kReg) return -kENOTTY;  // FIONREAD
+  const int64_t at = Seek(0, 1);
+  if (at < 0) return at;
+  return WriteGuest(argument, static_cast<int>(static_cast<int64_t>(s.size) - at)) ? 0 : -kEFAULT;
+}
 
 const std::wstring& HostRoot() { return g_root; }
 

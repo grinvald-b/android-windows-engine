@@ -9,6 +9,7 @@ made	/data/made
 made-art	/data/made art
 remap	/data/remap
 links	/data/links
+left	/data/left
 tty	/data/tty
 names	/data/names
 rename	/data/rename
