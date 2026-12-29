@@ -366,6 +366,7 @@
 - **Root Cause (Claude):** `Packages.find` מסדר את ההתאמות רק בתוך כל אפליקציה. בין אפליקציות נשאר סדר האלף־בית של השמות, והראשונה זוכה. לכן גם אפליקציה של אתר מסוים יכולה להפסיד לדפדפן כללי.
 - **Fix Strategy (Claude):** סדר אחד לכל האפליקציות, כמו ב־Android: קודם מי שמציין יותר מהכתובת, ובין דפדפנים שווים מי שהמשתמש בחר, וכל עוד לא בחר, הדפדפן המובנה. הבחירה נוספה להגדרות.
 - **Fix Commit (Claude):** `c1fa65d`, והבדיקה `9fe02bc`. ב־[google של 9fe02bc](https://github.com/grinvald-b/android-windows-engine/commit/9fe02bc942585230f3aecc9901496d0e1b3128ca/checks/159549451079) `org.example.checks-link` עברה: יש דפדפנים אחרים, והקישור נפתח ב־`engine.browser`.
+- **QA Verification (GPT):** HIGH · ב־`c1fa65d` נבדק מיון ההתאמות בין החבילות לפי match והעדפת הדפדפן בשוויון. `9fe02bc` מוסיף מתחרה סינתטי ל־HTTP/HTTPS. ב־`e94a7d7` [checks-link](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194729933) עבר ובנפרד [הבנק המדומה](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194729895) עבר. לא מצאתי ראיה ש־DuckDuckGo מותקן בעת פתיחת הבנק ב־person. לשחזור המקורי באותה סביבה יש לוודא ש־DuckDuckGo מופיע בין המטפלים בכתובת, לפתוח את `/gov` ללא בחירה ולוודא שהיעד `engine.browser` ושהחזרה לבנק מצליחה. לאחר בחירה מפורשת ב־DuckDuckGo לבדוק שהיעד משתנה ונשמר לאחר פתיחה מחדש.
 
 ### [QA-083] בדיקת החנות אינה מבחינה בין כניסה אנונימית לדחיית גישה
 - **Status:** `FIXED`
