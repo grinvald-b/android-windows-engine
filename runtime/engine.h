@@ -534,6 +534,7 @@ int64_t CertificateAsk(const std::string& app, HWND owner, const std::wstring& t
                        const std::string& by, std::string* answer);
 bool CertificateGiven(const std::string& app, uint64_t id, std::string* one, std::string* above);
 bool CertificateSigns(const std::string& app, uint64_t id, const wchar_t* digest, bool pss, const std::string& what, std::string* out);
+bool CertificateRaw(const std::string& app, uint64_t id, const std::string& block, std::string* out);
 
 // proxy.cc
 int64_t ProxyIs(const std::string& last, std::string* answer);  // waits until it is something else than the last time

@@ -171,30 +171,65 @@ bool CertificateGiven(const std::string& app, uint64_t id, std::string* one, std
   return true;
 }
 
+// The key of a certificate, which stays in Windows.
+class KeyOf {
+ public:
+  explicit KeyOf(PCCERT_CONTEXT c) {
+    DWORD kind = 0;
+    if (CryptAcquireCertificatePrivateKey(c, CRYPT_ACQUIRE_ONLY_NCRYPT_KEY_FLAG, nullptr, &key_, &kind, &ours_)) return;
+    Log("Windows does not give the key of a certificate: error %lx", GetLastError());
+    key_ = 0;
+  }
+  ~KeyOf() {
+    if (key_ && ours_) NCryptFreeObject(key_);
+  }
+  KeyOf(const KeyOf&) = delete;
+  NCRYPT_KEY_HANDLE get() const { return key_; }
+
+ private:
+  HCRYPTPROV_OR_NCRYPT_KEY_HANDLE key_ = 0;
+  BOOL ours_ = FALSE;
+};
+
 // Without a digest `what` is signed as it is.  Of an EC key come the two numbers, one after the other.
 bool CertificateSigns(const std::string& app, uint64_t id, const wchar_t* digest, bool pss, const std::string& what, std::string* out) {
   const Context c = Given(app, id);
   if (!c) return false;
-  HCRYPTPROV_OR_NCRYPT_KEY_HANDLE key = 0;
-  DWORD kind = 0;
-  BOOL ours = FALSE;
-  if (!CryptAcquireCertificatePrivateKey(c.get(), CRYPT_ACQUIRE_ONLY_NCRYPT_KEY_FLAG, nullptr, &key, &kind, &ours)) {
-    Log("Windows does not give the key of a certificate: error %lx", GetLastError());
-    return false;
-  }
+  const KeyOf key(c.get());
+  if (!key.get()) return false;
   BCRYPT_PKCS1_PADDING_INFO old = {digest};
   BCRYPT_PSS_PADDING_INFO now = {digest, static_cast<ULONG>(what.size())};
   void* padding = IsEc(c.get()) ? nullptr : pss ? static_cast<void*>(&now) : &old;
   const DWORD flags = IsEc(c.get()) ? 0 : pss ? BCRYPT_PAD_PSS : BCRYPT_PAD_PKCS1;
   auto* data = reinterpret_cast<BYTE*>(const_cast<char*>(what.data()));
   DWORD size = 0;
-  SECURITY_STATUS said = NCryptSignHash(key, padding, data, static_cast<DWORD>(what.size()), nullptr, 0, &size, flags);
+  SECURITY_STATUS said = NCryptSignHash(key.get(), padding, data, static_cast<DWORD>(what.size()), nullptr, 0, &size, flags);
   if (said == 0) {
     out->resize(size);
-    said = NCryptSignHash(key, padding, data, static_cast<DWORD>(what.size()), reinterpret_cast<BYTE*>(out->data()), size, &size, flags);
+    said = NCryptSignHash(key.get(), padding, data, static_cast<DWORD>(what.size()), reinterpret_cast<BYTE*>(out->data()), size, &size, flags);
     out->resize(size);
   }
-  if (ours) NCryptFreeObject(key);
   if (said != 0) Log("Windows does not sign with a certificate: error %lx", said);
+  return said == 0;
+}
+
+// The private step of an RSA key alone, on a block that is as long as the key and has its padding already.
+bool CertificateRaw(const std::string& app, uint64_t id, const std::string& block, std::string* out) {
+  // A block 00 01 ff … ff 00 is what Windows makes when it signs in the older way.  Every card can do that, and not every
+  // card can do the step alone.
+  if (block.size() > 11 && block[0] == 0 && block[1] == 1) {
+    const size_t end = block.find_first_not_of('\xff', 2);
+    if (end != std::string::npos && end >= 10 && block[end] == 0) return CertificateSigns(app, id, nullptr, false, block.substr(end + 1), out);
+  }
+  const Context c = Given(app, id);
+  if (!c) return false;
+  const KeyOf key(c.get());
+  if (!key.get()) return false;
+  auto* data = reinterpret_cast<BYTE*>(const_cast<char*>(block.data()));
+  DWORD size = static_cast<DWORD>(block.size());
+  out->resize(size);
+  const SECURITY_STATUS said = NCryptDecrypt(key.get(), data, size, nullptr, reinterpret_cast<BYTE*>(out->data()), size, &size, NCRYPT_NO_PADDING_FLAG);
+  out->resize(said == 0 ? size : 0);
+  if (said != 0) Log("Windows does not take the step of a key alone: error %lx", said);
   return said == 0;
 }

@@ -1138,7 +1138,8 @@ Said OfWindows(const std::string& app, const Which& which, Key* key) {
   key->rules.Add(kKeySize, EVP_PKEY_bits(open.get()));
   for (const int digest : {kNoDigest, kSha1, kSha256, kSha384, kSha512}) key->rules.Add(kDigest, digest);
   if (rsa) {
-    for (const int padding : {kPkcs1Sign, kPss}) key->rules.Add(kPadding, padding);
+    // (Whoever speaks TLS pads by itself, and wants only the last step of the key.)
+    for (const int padding : {kNoPadding, kPkcs1Sign, kPss}) key->rules.Add(kPadding, padding);
   } else {
     const EC_KEY* ec = EVP_PKEY_get0_EC_KEY(open.get());
     const int curve = ec ? EC_GROUP_get_curve_name(EC_KEY_get0_group(ec)) : 0;
@@ -1152,7 +1153,8 @@ Said OfWindows(const std::string& app, const Which& which, Key* key) {
 
 class WindowsUse : public Use {
  public:
-  WindowsUse(const std::string& app, uint64_t id, const Rules& wanted) : app_(app), id_(id), wanted_(wanted) {}
+  WindowsUse(const std::string& app, const Key& key, const Rules& wanted)
+      : app_(app), id_(key.id), size_(static_cast<size_t>(key.rules.Get(kKeySize, 0) + 7) / 8), wanted_(wanted) {}
   Said More(const std::string& in, std::string*) override {
     if (all_.size() + in.size() > kMostHeld) return kTooMuch;
     all_ += in;
@@ -1160,6 +1162,11 @@ class WindowsUse : public Use {
   }
   Said End(const std::string&, std::string* out) override {
     const int64_t digest = wanted_.Get(kDigest, kNoDigest);
+    if (wanted_.Get(kPadding, 0) == kNoPadding) {
+      if (all_.size() > size_) return kInputLength;
+      all_.insert(0, size_ - all_.size(), 0);
+      return CertificateRaw(app_, id_, all_, out) ? kGood : kUnknown;
+    }
     if (const EVP_MD* how = Digest(digest)) {
       std::string sum(EVP_MD_size(how), 0);
       if (!EVP_Digest(all_.data(), all_.size(), Of(&sum), nullptr, how, nullptr)) return kUnknown;
@@ -1185,6 +1192,7 @@ class WindowsUse : public Use {
  private:
   const std::string app_;
   const uint64_t id_;
+  const size_t size_;  // of the key, in bytes
   const Rules wanted_;
   std::string all_;
 };
@@ -1220,7 +1228,7 @@ Said Begin(const std::string& app, const Which& which, const Rules& wanted, Out*
   Use::Person person;
   if (const Said s = Demands(key.rules, &person)) return s;
   if (windows) {
-    use = std::make_shared<WindowsUse>(app, which.id, wanted);
+    use = std::make_shared<WindowsUse>(app, key, wanted);
   } else if (algorithm == kAes || algorithm == kTripleDes) {
     if (const Said s = open()) return s;
     auto one = std::make_shared<CipherUse>();
