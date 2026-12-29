@@ -27,7 +27,9 @@ dalvik.vm.heapsize=512m
 # Code for ARM64 is translated (framework/native/bridge.c).
 ro.dalvik.vm.native.bridge=libengine_bridge.so
 ro.dalvik.vm.isa.arm64=x86_64
-ro.berberis.flags=disable-ir-check
+# Without the passes that make its second compiler's code better: one of them (OptimizeReadFlags) loses the carry
+# flag after a loop that ran often, and then numbers are written wrong.  Mended in its newer sources (37077e8e5).
+ro.berberis.flags=disable-ir-check,disable-heavy-opts
 persist.sys.locale=he-IL
 persist.sys.timezone=Asia/Jerusalem
 sys.boot_completed=1
