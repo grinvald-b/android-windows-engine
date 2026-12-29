@@ -944,12 +944,13 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **Fix Strategy (Claude):** ההפניה עוברת לשורות של הבדיקה החדשה: מסך הכניסה של Google נפתח, ומבקש חשבון. אף דרישה לא הוסרה.
 
 ### [QA-143] בדיקת הכספת נכשלה פעם אחת אף שהסוד נשאר סגור
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `LOW`
 - **Reported by:** Claude | **Commit / Build:** [`02c3bd5`](https://github.com/grinvald-b/android-windows-engine/commit/02c3bd53cd14b24a8af39f96b6b025f8f15d688f), המשימה `signin`.
 - **Repro:** ‏`without the keys of the phone: tink stays closed` קיבל `tink says no key of the phone` במקום שגיאה. בהרצות אחרות של אותו קוד הבדיקה עוברת.
 - **Root Cause (Claude):** כשאין מפתח, Tink 1.8 מנסה לקרוא את הקובץ המוצפן כאילו הוא גלוי (`AndroidKeysetManager`, הנפילה ל־`readKeysetInCleartext`). לפעמים בתים אקראיים עוברים את הפענוח של protobuf, ואז הספרייה לא זורקת שגיאה אלא מסמנת שאין מפתח. הבדיקה עצרה שם, ולא ניסתה לפתוח את הסוד.
 - **Fix Strategy (Claude):** בקריאה הבדיקה תמיד מנסה לפתוח את הסוד, ונכשלת אם הוא נפתח בלי המפתח. זה בודק את מה שחשוב, ולא את הדרך שבה הספרייה מודיעה. המנוע לא השתנה.
+- **תוצאה (Claude):** ‏`signin` כולו ירוק ב־[`e6ae7e2`](https://github.com/grinvald-b/android-windows-engine/commit/e6ae7e29fa1d4e46877c2fab844b4a949539ef44/checks) (הקוד של `895b1c3`). השלב `without the keys of the phone` עובר גם כשהספרייה אומרת שאין מפתח, כי עכשיו נבדק שהסוד עצמו לא נפתח.
 
 ### [QA-144] אפליקציה שסגרה את המסך האחרון שלה מחכה 10 שניות ונעצרת בכוח
 - **Status:** `OPEN`
