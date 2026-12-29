@@ -13,6 +13,10 @@ Programs built here include code from:
   LLVM libc++ and compiler-rt                 Apache 2.0 with LLVM exceptions
   mingw-w64 runtime                                       ZPL 2.1 and others
 
+android-run.exe works with the keys of apps through BoringSSL (Apache License 2.0
+and others, in its file LICENSE), built by tools/fetch_boringssl.sh from the
+commit that is pinned there.
+
 The graphics of android-run.exe come from ANGLE (BSD 3-Clause), taken by
 tools/fetch_angle.sh from a release of Electron (MIT) together with its list of
 licenses.

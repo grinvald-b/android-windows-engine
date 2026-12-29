@@ -1,7 +1,7 @@
 // Copyright 2026 The android-windows-engine authors
 // SPDX-License-Identifier: Apache-2.0
 //
-// The secrets that apps keep in AndroidKeyStore, for framework/java/engine/Keys.java: Windows
+// The secrets of apps, for the keeper of keys (keeper.cc) and for what the engine itself writes down of them: Windows
 // closes them (DPAPI) so that only the person's own account of Windows opens them again, and
 // the name of the app is a part of that.  An app in a box does not say which app it is: the
 // process outside knows, and opens nothing for it that another one closed.
@@ -31,29 +31,35 @@ DATA_BLOB Blob(const std::string& s) {
 
 }  // namespace
 
-// words: "seal" or "unseal", the app, and the bytes as hexadecimal digits.  So is the answer.
-// EPERM: Windows can never open this here; it belongs to another account, computer or app, or is not whole.
-int64_t Seal(const std::vector<std::string>& words, std::string* answer) {
-  std::string from;
-  if (words.size() != 3 || words[1].empty() || !FromHex(words[2], &from)) return -kEINVAL;
-  const std::string who = "android-windows-engine: a key of " + words[1];
-  DATA_BLOB in = Blob(from), more = Blob(who), out = {};
-  const BOOL done = words[0] == "seal"
-                        ? CryptProtectData(&in, L"Android", &more, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out)
-                        : CryptUnprotectData(&in, nullptr, &more, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out);
-  const DWORD error = GetLastError();
-  SecureZeroMemory(from.data(), from.size());
+// Closes, or opens, a secret that belongs to `owner`.
+// EPERM: Windows can never open this here; it belongs to another account, computer or owner, or is not whole.
+int64_t SealFor(bool close, const std::string& owner, const std::string& from, std::string* to) {
+  DATA_BLOB in = Blob(from), more = Blob(owner), out = {};
+  const BOOL done = close ? CryptProtectData(&in, L"Android", &more, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out)
+                          : CryptUnprotectData(&in, nullptr, &more, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out);
   if (!done) {
-    Log("Windows does not %s a key of %s: error %lu", words[0].c_str(), words[1].c_str(), error);
+    const DWORD error = GetLastError();
+    Log("Windows does not %s a secret: error %lu, %s", close ? "close" : "open", error, owner.c_str());
     const bool never = error == ERROR_INVALID_DATA || error == static_cast<DWORD>(NTE_BAD_KEY_STATE) || error == static_cast<DWORD>(NTE_BAD_DATA);
-    return words[0] != "seal" && never ? -kEPERM : -kEIO;
+    return !close && never ? -kEPERM : -kEIO;
   }
-  answer->clear();
-  for (DWORD i = 0; i < out.cbData; i++) {
-    *answer += "0123456789abcdef"[out.pbData[i] >> 4];
-    *answer += "0123456789abcdef"[out.pbData[i] & 15];
-  }
+  to->assign(reinterpret_cast<char*>(out.pbData), out.cbData);
   SecureZeroMemory(out.pbData, out.cbData);
   LocalFree(out.pbData);
   return 0;
+}
+
+// words: "seal" or "unseal", the app, and the bytes as hexadecimal digits.  So is the answer.
+int64_t Seal(const std::vector<std::string>& words, std::string* answer) {
+  std::string from, to;
+  if (words.size() != 3 || words[1].empty() || !FromHex(words[2], &from)) return -kEINVAL;
+  const int64_t done = SealFor(words[0] == "seal", "android-windows-engine: a key of " + words[1], from, &to);
+  SecureZeroMemory(from.data(), from.size());
+  answer->clear();
+  for (const char c : to) {
+    *answer += "0123456789abcdef"[static_cast<unsigned char>(c) >> 4];
+    *answer += "0123456789abcdef"[c & 15];
+  }
+  SecureZeroMemory(to.data(), to.size());
+  return done;
 }

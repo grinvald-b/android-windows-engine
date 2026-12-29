@@ -506,12 +506,18 @@ void ShellServes(const std::string& app);         // outside: whom this process 
 bool ShellAsksWithoutBox(const std::string& app);  // whether the person opens it although Windows makes no box for it
 void ShellTellsBlocked(const std::string& what);   // "webcam", "microphone" or "location": Windows' own switch keeps it from all programs
 int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer);
+bool Replace(const std::string& path, const std::string& text);  // the whole file, or it stays as it was; for processes outside of boxes
+std::string TextOf(const std::string& path);
 bool WindowsIsDark();
 int64_t WindowsPanel(const std::vector<std::string>& words, std::string* answer);  // panel.cc: volume, brightness, Wi-Fi, Bluetooth
 constexpr uint32_t kSettingsChanged = 0x8010;  // WM_APP + 16, to the windows of all apps
 
 // ---------------------------------------------------------------- seal.cc: secrets that only this person's Windows opens
 int64_t Seal(const std::vector<std::string>& words, std::string* answer);
+int64_t SealFor(bool close, const std::string& owner, const std::string& from, std::string* to);
+
+// ---------------------------------------------------------------- keeper.cc: the keys of apps, outside of their boxes
+int64_t KeeperAnswers(const std::string& app, const std::string& asked, std::string* answer);
 
 constexpr uint32_t kEndNow = 0x8011;  // the person stops this app in the settings
 constexpr uintptr_t kNoticeChosen = 0x41574532;  // WM_COPYDATA between the windows of apps: two int32_t, the number of a notification and what
@@ -523,8 +529,12 @@ std::string WindowsAllows();                       // lines such as "camera=1"
 int64_t WherePlace(std::string* answer);
 bool PlaceIsOn();  // whether Windows tells it to programs
 // who.cc: Windows Hello.
-std::string WhoKnows();  // UserConsentVerifierAvailability, and the parts of the body that Windows knows of the person
-int64_t WhoAsk(const std::string& app, const std::string& title);  // shows its window; EBUSY: it is open already
+std::string WhoKnows();  // UserConsentVerifierAvailability, the parts of the body that Windows knows of the person, and WhoIds()
+void WhoIds(uint64_t* lock, uint64_t* body);  // Android's numbers for them, or 0 if they are gone
+bool WhoAllowed(uint64_t use, int kinds);     // kinds: 1 is the code, 2 is the body
+void WhoUsed(uint64_t use);
+bool WhoLately(int kinds, int64_t seconds);
+int64_t WhoAsk(const std::string& app, const std::string& title, bool body, uint64_t use);  // shows its window; EBUSY: it is open already
 std::string WhoSaid();   // UserConsentVerificationResult, or "-" while the person is asked
 void WhoStop();
 // print.cc: the printers of Windows.

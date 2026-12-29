@@ -518,7 +518,7 @@ int64_t Outside(const std::vector<std::string>& request) {
 // Whether the person is who they should be (who.cc).
 int64_t Verify(const std::vector<std::string>& words, std::string* answer) {
   *answer = "ok";  // (Whoever asks reads something in any case.)
-  if (words[0] == "verify" && words.size() == 2) return WhoAsk(g_app, words[1]);
+  if (words[0] == "verify" && words.size() == 4) return WhoAsk(g_app, words[1], words[2] == "body", strtoull(words[3].c_str(), nullptr, 10));
   if (words.size() != 1) return -kEINVAL;
   if (words[0] == "who") *answer = WhoKnows();
   if (words[0] == "verified") *answer = WhoSaid();
@@ -549,6 +549,17 @@ class Shell : public File {
 
   int64_t Write(const void* data, uint64_t size, int64_t) override {
     if (size > 1 << 19) return -kEINVAL;
+    // What is done with a key is bytes and not words.  So is the answer, and its length comes first.
+    if (constexpr char kKeys[] = "keys"; size > sizeof kKeys && memcmp(data, kKeys, sizeof kKeys) == 0) {
+      const std::string asked(static_cast<const char*>(data) + sizeof kKeys, size - sizeof kKeys);
+      std::string answer;
+      Waits waits;  // (a new pair of RSA takes seconds)
+      const int64_t result = Boxed() ? AskOutside({"keys", asked}, &answer) : KeeperAnswers(g_app, asked, &answer);
+      if (result != 0) return result;
+      const uint32_t length = static_cast<uint32_t>(answer.size());
+      answer_ = std::string(reinterpret_cast<const char*>(&length), sizeof length) + answer;
+      return static_cast<int64_t>(size);
+    }
     std::vector<std::string> request(1);
     for (uint64_t i = 0; i < size; i++) {
       const char c = static_cast<const char*>(data)[i];
@@ -1006,6 +1017,8 @@ constexpr Group kGroups[] = {
 };
 
 // Another process may read the file meanwhile: it finds the old one or the new one.
+}  // namespace
+
 bool Replace(const std::string& path, const std::string& text) {
   const std::wstring place = PlaceOf(path), part = place + L"." + std::to_wstring(GetCurrentProcessId());
   HANDLE h = CreateFileW(part.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
@@ -1031,6 +1044,8 @@ std::string TextOf(const std::string& path) {
   for (int64_t n; (n = file->Read(part, sizeof part, text.size())) > 0;) text.append(part, n);
   return text;
 }
+
+namespace {
 
 // The lines without those that begin so.
 std::string Without(const std::string& text, const std::string& start) {
@@ -1283,6 +1298,7 @@ int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer)
   if (what == "who" || what == "verify" || what == "verified" || what == "unverify") return Verify(words, answer);
   if (what == "printer" || what == "page" || what == "printed") return PrintAsks(g_app, words, answer);
   if (what == "place" && words.size() == 1) return WherePlace(answer);
+  if (what == "keys" && words.size() == 2) return KeeperAnswers(g_app, words[1], answer);
   if (what == "seal" || what == "unseal") return words.size() == 3 && words[1] == g_app ? Seal(words, answer) : -kEPERM;
   if (what == "located" && words.size() == 1) {
     *answer = PlaceIsOn() ? "1" : "0";

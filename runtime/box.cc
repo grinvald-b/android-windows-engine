@@ -19,6 +19,7 @@
 //   the shared storage                 its folders to look at, for all boxes; a file to change, for the box
 //                                      of the app that made it; the rest shared.cc decides, outside
 //   kPrivate, a folder for each app    to change, for the box of that app only, and nobody else sees it
+//   kKept                              nobody: keeper.cc, outside, has the keys of all apps
 //   /data/app-lib, and where the machine code of an app is kept (oat beside its APK)
 //                                      to change, for the box of that app only
 
@@ -33,12 +34,13 @@
 namespace {
 
 // Folders with a folder for each app in it.
-const char* const kPrivate[] = {"/data/user/0", "/data/user_de/0", "/data/system/keys", "/data/system/boxes",
+const char* const kPrivate[] = {"/data/user/0", "/data/user_de/0", "/data/system/boxes",
                                 "/storage/emulated/0/Android/data", "/storage/emulated/0/Android/obb"};
 const char* const kShared[] = {"/data/sent", "/data/system/media"};
 constexpr char kStorage[] = "/storage/emulated/0";  // shared.cc
 constexpr wchar_t kPipeVariable[] = L"ENGINE_BOX";
-constexpr char kForm[] = "4";  // of the access lists; another number and they are made anew
+constexpr char kKept[] = "/data/system/keys";
+constexpr char kForm[] = "5";  // of the access lists; another number and they are made anew
 
 std::wstring g_pipe;  // where the box asks; empty outside of one
 HANDLE g_job;
@@ -239,7 +241,16 @@ bool OpenFolders(const Identities& who) {
     if (!place.empty() && !GiveAccess(place, who.all, kChange, kBelow)) return false;
   }
   // (Google's services were in the process of each app once, and what they kept was open to all of them.)
-  std::vector<std::wstring> closed = {PlaceOf("/data/system/accounts")};
+  std::vector<std::wstring> closed = {PlaceOf("/data/system/accounts"), FolderOf(kKept)};
+  // (And each app could change the files of its own keys.)
+  WIN32_FIND_DATAW data;
+  if (const HANDLE find = FindFirstFileW((closed.back() + L"\\*").c_str(), &data); find != INVALID_HANDLE_VALUE) {
+    const std::wstring keys = closed.back() + L"\\";
+    do {
+      if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && data.cFileName[0] != L'.') closed.push_back(keys + data.cFileName);
+    } while (FindNextFileW(find, &data));
+    FindClose(find);
+  }
   for (const char* one : kPrivate) {
     for (const char* theirs : {"/com.google.android.gms", "/com.android.vending"}) closed.push_back(PlaceOf(one + std::string(theirs)));
   }
