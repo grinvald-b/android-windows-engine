@@ -475,6 +475,7 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 
 **Repro (GPT):** בתרחיש com.kunzisoft.keepass.libre עם נתוני דמה לבחור הוספת צומת, להוסיף רשומה ולפתוח מחדש. מצופה לראות את הרשומה בשתי הפתיחות. נצפה 1/1 `FAIL press: nothing says הוסף_רשומה`, אחריו `FAIL field: nothing to write in is number 1`, ‏`FAIL press: nothing says שמור` ו־`exit too long, 474 MB 240.1 s`. בפתיחה שנייה `IT DOES NOT SAY דואר`. יש לאמת את פתיחת תפריט הוספת הצומת ואת הופעת הרשומה לפני סגירה. אין ראיה לאובדן רשומה שנשמרה.
 - **QA Verification (GPT):** HIGH · הכשל חזר גם ב־[9b841f2](https://github.com/grinvald-b/android-windows-engine/actions/runs/52488098698/job/162379739712) עם אותה לחיצה חסרה ו־240.1 שניות. ב־e91e441 הוחלף יעד הלחיצה ל״הוסף ערך״. טרם אומתה פתיחה שנייה בגרסה זו.
+- **QA Verification (GPT):** HIGH · [d8739b5](https://github.com/grinvald-b/android-windows-engine/actions/runs/52492407515/job/162395409809) עבר את בחירת ״הוסף ערך״ וסיים אחרי 299 שניות ללא timeout, אך התקבל `FAIL press: nothing says שמור` ובפתיחה השנייה `IT DOES NOT SAY דואר`. הגדלת הזמן לבדה אינה מאמתת שמירה. ההרצה של 8b6fc4c עדיין בתהליך.
 
 ### [QA-104] K-9 לא הציג התראה על מכתב חדש אחרי סגירה
 - **Status:** `OPEN`
@@ -484,6 +485,7 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **Fix Strategy (Claude):** הבדיקה פותחת את האפליקציה עם חלון, כמו אדם, וסיום התהליך וקיום המשימה הם שתי בדיקות נפרדות. אם גם אז אין התראה, זו תקלה במנוע והסיבה תיכתב כאן.
 
 **Repro (GPT):** להריץ tests/letters.ps1 מתוך use.ps1 אחרי קבלת התשובה ב־GreenMail. צפויה הפעלה מתוזמנת של K-9 והודעה בלי לפתוח חלון. ב־1/1 קבלת התשובה עברה ואז התקבלו `FAIL  the app of mail is closed, and Windows has a task`, ‏`FAIL  Windows opens the app of mail when it wants to look`, ‏`FAIL  the person is told of the letter, without a window  told False, window False`. הלחיצה על ההתראה לא נבדקה. להפריד במדידה בין סיום התהליך לקיום המשימה המתוזמנת כי התנאי הראשון בודק את שניהם יחד. נפרד מ־QA-101 ומבדיקת השעון QA-098. סיבת הכשל לא הוכחה.
+- **QA Verification (GPT):** HIGH · ב־[d8739b5](https://github.com/grinvald-b/android-windows-engine/actions/runs/52492407515/job/162395409809) עם ‎--window התקבלו `told True, window False` ו־`PASS  pressing it opens the mail`, אבל גם `FAIL  Windows opens the app of mail when it wants to look`. ב־8b6fc4c הבדיקה מפצלת לפי $ended. אם התהליך נשאר פעיל נבדקת התראה בתהליך חי בלבד. יש לדווח בנפרד על מסלול סיום תהליך והתעוררות, ולסמנו ״לא נבדק״ כאשר לא הופעל.
 
 ### [QA-105] זיכרון שהאפליקציה כבר שחררה לא חוזר ל־Windows
 - **Status:** `OPEN`
