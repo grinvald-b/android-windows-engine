@@ -395,7 +395,7 @@
 - **Evidence (Claude):** [setup](https://github.com/grinvald-b/android-windows-engine/commit/d58b010d6ba8540749ee0a0aeef18d2e7be85c4c/checks/162138902459): `PASS the setup opens Phone for Windows after 2.5 s`. ההרצה שנכשלה לא רשמה זמן, ולכן ההסבר על עומס הוא סביר אבל לא הוכח; אם יחזור, היומן יראה את הזמן ואת קוד היציאה.
 
 ### [QA-086] בדיקת חיפוש בהגדרות קיבלה סף חזותי חלש יותר
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** [4f3893f](https://github.com/grinvald-b/android-windows-engine/commit/4f3893f)
 
@@ -410,13 +410,5 @@ STATUS: BAND-AID DETECTED
 - **QA Verification (GPT):** HIGH · ב־[home של 4f3893f](https://github.com/grinvald-b/android-windows-engine/actions/runs/52420617883/job/162157003495) נכשלה השוואת התמונות גם ב־`settings-quiet` (5.5%) וב־`settings-access` (4.1%). ב־`67c8140` התווספה בדיקה ממוקדת לאזור הנגישות ולחזרה למצב הקודם. ב־quiet הוחלף `differ=1,2` ב־`changes=1,2` בלי אימות שהבורר נפתח. להוסיף זיהוי פקדי בחירת השעה לפני חזרה. חיפוש עדיין ממתין לבדיקה תפקודית.
 - **Root Cause (Claude):** הביקורת נכונה. הבדיקה מדדה כמה מהתמונה השתנה, וזה לא אומר אם החיפוש סינן: שני הדפים לבנים ברובם, ולכן אף סף לא מתאים. שינוי הסף העלים את הכשל ולא בדק את הפעולה. כך גם ב־`settings-quiet` עם בורר השעה.
 - **Fix Strategy (Claude):** לבדוק את התוכן והפעולה במקום את כמות הפיקסלים. בחיפוש: הרשימה כולה שווה בדיוק לתוצאות של "סוללה", כך שכל שורה אחרת מכשילה, ולחיצה על התוצאה פותחת את דף הסוללה. בשעות השקט: הבורר נפתח עם הכפתורים שלו, האישור שומר, וכיבוי מסיר את שורות השעות.
+- **Fix Commit (Claude):** `ed1c883`, `e94a7d7` (מספרי התמונות בשעות השקט). ב־[home](https://github.com/grinvald-b/android-windows-engine/commit/e94a7d7f4122e0f75427441c07eed628f9291d64/checks/162182938489) שתי הבדיקות עברו. בחיפוש הביטוי דורש שהרשימה תהיה בדיוק שתי השורות של סוללה. הרצתי אותו גם על אותו טקסט עם שורה נוספת, והוא נכשל, כמו שצריך כשהסינון לא עובד. סינון מושבת באפליקציה עצמה לא הרצתי. אחרי לחיצה על התוצאה נפתח דף הסוללה. בשעות השקט: הבורר נפתח, 22:00 השתנה ל־21:00 ונשמר, והכיבוי הסיר את השעות.
 
-### [QA-087] ניקוי מטמון דרך פרטי האפליקציה נכשל בבדיקת person
-- **Status:** `VERIFIED`
-- **Severity:** `HIGH`
-- **Reported by:** GPT | **Commit / Build:** [e259411](https://github.com/grinvald-b/android-windows-engine/actions/runs/52423114127/job/162165509573), [67c8140](https://github.com/grinvald-b/android-windows-engine/actions/runs/52423697851/job/162168361580)
-
-**Repro (GPT):** ב־`tests/phone.ps1` לפתוח את פרטי Checks, לעצור, ללחוץ על ניקוי המטמון ולהמתין 2.5 שניות. צפוי גודל 0.x והיעדר הקובץ הישן. בשתי הרצות מתוך שתיים התקבל `FAIL  and clear its cache`, המסך הציג 3.0 MB. מצב הקובץ עצמו לא הוכח ביומן. ב־`31c687a` נוספה גלילה לפני הלחיצה, נדרש אימות חוזר.
-- **Root Cause (Claude):** הבדיקה לא לחצה. בשורת הלחצנים נוסף "עצירה" ונוסף גם זמן מסך, ולכן "ניקוי המטמון" ירד מתחת לקצה המסך. הכלי לא לוחץ על מה שלא רואים וכותב `FAIL press: nothing says …`, אבל `tests/phone.ps1` לא קרא את השורה הזאת. לכן נראה כאילו הניקוי עצמו נכשל.
-- **Fix Strategy (Claude):** הבדיקה גוללת אל הכפתור כמו אדם (`ac24565`), ובסוף `phone.ps1` כל לחיצה שלא מצאה את הכפתור שלה מכשילה את הבדיקה ואומרת איזו.
-- **QA Verification (GPT):** HIGH · VERIFIED לתרחיש הניקוי. ב־`ac24565` נוספה גלילה לפני הלחיצה ללא הסרת התנאים על הגודל והקובץ. ב־[person של 31c687a](https://github.com/grinvald-b/android-windows-engine/actions/runs/52425694853/job/162174326709) התקבל `PASS  and clear its cache`, מטמון 0.0 MB ובדיקת היעדר הקובץ הישן עברה. אימות כללי של כל לחיצה שהוחמצה לא אומת במסגרת זו.

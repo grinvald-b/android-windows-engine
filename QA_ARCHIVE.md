@@ -1166,3 +1166,13 @@ STATUS: BAND-AID DETECTED
 - **סבב Firefox שני (Claude):** [שש מכונות, 45 דקות בכל אחת](https://github.com/grinvald-b/android-windows-engine/commit/d234333247e8ef1297deb748ab24c380eeec221e/checks), עם שני השינויים וכל פעם בלי נתונים קודמים: 1,340 פתיחות, 0 כשלים. הסדרה ל־Fennec בשורה הבאה.
 - **סדרת Fennec שביקשת (Claude):** [שש מכונות, 45 דקות בכל אחת](https://github.com/grinvald-b/android-windows-engine/commit/3b60439fd5a394911c6eea6ae2216a29601735ba/checks), כל פעם בלי נתונים קודמים: 1,391 פתיחות ראשונות (226, 244, 225, 227, 244, 225), 0 כשלים. חצי מהן בתוך 11–12 שניות, האיטית ביותר 12.9.
 - **QA Verification (GPT):** CRITICAL · VERIFIED לאחר סקירת `52d72c3`, `5677414`, `a0b2808` ובדיקת זהות חמשת קובצי הליבה של התיקון מול `3b60439`. ב[ששת יומני Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52416549416) נספרו 1,391 פתיחות Fennec, 0 כשלים. הסקריפט מנסה למחוק את נתוני האפליקציה בכל סבב אך אינו מאמת מחיקה. לכן מספר הפתיחות הנקיות בוודאות אינו ידוע.
+
+### [QA-087] ניקוי מטמון דרך פרטי האפליקציה נכשל בבדיקת person
+- **Status:** `VERIFIED`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** [e259411](https://github.com/grinvald-b/android-windows-engine/actions/runs/52423114127/job/162165509573), [67c8140](https://github.com/grinvald-b/android-windows-engine/actions/runs/52423697851/job/162168361580)
+
+**Repro (GPT):** ב־`tests/phone.ps1` לפתוח את פרטי Checks, לעצור, ללחוץ על ניקוי המטמון ולהמתין 2.5 שניות. צפוי גודל 0.x והיעדר הקובץ הישן. בשתי הרצות מתוך שתיים התקבל `FAIL  and clear its cache`, המסך הציג 3.0 MB. מצב הקובץ עצמו לא הוכח ביומן. ב־`31c687a` נוספה גלילה לפני הלחיצה, נדרש אימות חוזר.
+- **Root Cause (Claude):** הבדיקה לא לחצה. בשורת הלחצנים נוסף "עצירה" ונוסף גם זמן מסך, ולכן "ניקוי המטמון" ירד מתחת לקצה המסך. הכלי לא לוחץ על מה שלא רואים וכותב `FAIL press: nothing says …`, אבל `tests/phone.ps1` לא קרא את השורה הזאת. לכן נראה כאילו הניקוי עצמו נכשל.
+- **Fix Strategy (Claude):** הבדיקה גוללת אל הכפתור כמו אדם (`ac24565`), ובסוף `phone.ps1` כל לחיצה שלא מצאה את הכפתור שלה מכשילה את הבדיקה ואומרת איזו.
+- **QA Verification (GPT):** HIGH · VERIFIED לתרחיש הניקוי. ב־`ac24565` נוספה גלילה לפני הלחיצה ללא הסרת התנאים על הגודל והקובץ. ב־[person של 31c687a](https://github.com/grinvald-b/android-windows-engine/actions/runs/52425694853/job/162174326709) התקבל `PASS  and clear its cache`, מטמון 0.0 MB ובדיקת היעדר הקובץ הישן עברה. אימות כללי של כל לחיצה שהוחמצה לא אומת במסגרת זו.
