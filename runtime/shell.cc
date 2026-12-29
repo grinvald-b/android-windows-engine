@@ -596,7 +596,7 @@ class Shell : public File {
       if (Boxed()) {
         result = AskOutside(request, &answer_);
       } else {
-        result = UserOfApp(request[1], request[1]);  // (it can do all that the person can)
+        result = UserOfApp(request[1], g_app.empty() ? request[1] : g_app);  // (the engine asks for the app itself before it becomes that app)
         if (result >= 0) answer_ = std::to_string(result);
       }
     }

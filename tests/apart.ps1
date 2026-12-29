@@ -30,7 +30,7 @@ $process = [Diagnostics.Process]::Start($info)
 $a = $process.StandardOutput.ReadToEndAsync(); $b = $process.StandardError.ReadToEndAsync()
 if (-not $process.WaitForExit(150000)) { $process.Kill(); $process.WaitForExit(); $bad++; 'FAIL  it did not end' }
 $said = $a.Result -split "`n" | ForEach-Object { $_.Trim() }
-$said -match '^(FAIL|APART)'
+$said -match '^(FAIL|APART|in a box)'
 if (-not ($said -match '^APART [1-9]\d* passed, 0 failed$')) {
   $bad++; 'FAIL  the attempts'
   $b.Result -split "`n" | Where-Object { $_ -notmatch 'not done|Aconfig|^[VDI]/' } | Select-Object -Last 120

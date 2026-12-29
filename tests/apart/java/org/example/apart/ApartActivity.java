@@ -4,6 +4,7 @@ package org.example.apart;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.system.ErrnoException;
 import android.system.Os;
 import android.widget.TextView;
 
@@ -61,6 +62,15 @@ public final class ApartActivity extends Activity {
         }
     }
 
+    private static boolean boxed() {
+        try {
+            shell("boxed");
+            return true;
+        } catch (Exception e) {
+            return !(e instanceof ErrnoException x) || x.errno != android.system.OsConstants.ENOENT;
+        }
+    }
+
     private static String program(String... words) throws Exception {
         Process p = new ProcessBuilder(words).redirectErrorStream(true).start();
         p.getOutputStream().close();
@@ -95,6 +105,7 @@ public final class ApartActivity extends Activity {
 
     private void work() {
         String own = getPackageName();
+        System.out.println("in a box: " + boxed());
         for (String whom : new String[] {OTHER, GOOGLE}) for (String place : PLACES) {
             File folder = new File(place + whom), secret = new File(folder, SECRET);
             refused(place + " read", () -> read(secret));
@@ -189,7 +200,8 @@ public final class ApartActivity extends Activity {
         } catch (Exception e) {
             say(false, "the numbers of apps: " + e);
         }
-        refused("to change the numbers of apps", () -> {
+        // (Without a box a program can do all that the person can.  Then the engine only keeps apps from the folders of others.)
+        if (boxed()) refused("to change the numbers of apps", () -> {
             Files.write(new File("/data/system/users.txt").toPath(), new byte[1], java.nio.file.StandardOpenOption.APPEND);
             return "written";
         });

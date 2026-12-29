@@ -870,18 +870,19 @@ bool ProcFd(const std::string& path, FileRef* out) {
   return true;
 }
 
-// The private folders of apps.  An app sees its own, and those of the Google services that run in
-// its process; for it the others are not there.
+// The private folders of apps.  An app sees its own; for it the others are not there.
 std::string g_only;  // the app of this process, or nothing if it may see all
 bool Foreign(const std::string& path) {
   if (g_only.empty()) return false;
+  constexpr char kAccounts[] = "/data/system/accounts";  // (of an older engine: Google's, which only the home screen takes from there)
+  if (_strnicmp(path.c_str(), kAccounts, sizeof kAccounts - 1) == 0 && (path.size() == sizeof kAccounts - 1 || path[sizeof kAccounts - 1] == '/')) return true;
   for (const char* folder : {"/data/user/0/", "/data/user_de/0/", "/data/data/", "/data/system/keys/", "/data/system/boxes/",
                              "/storage/emulated/0/Android/data/", "/storage/emulated/0/Android/obb/"}) {
     // (For Windows big and small letters are the same.)
     const size_t n = strlen(folder);
     if (path.size() <= n || _strnicmp(path.c_str(), folder, n) != 0) continue;
     const std::string name = path.substr(n, path.find('/', n) - n);
-    return name != g_only && name != "com.google.android.gms" && name != "com.android.vending";
+    return name != g_only;
   }
   return false;
 }
