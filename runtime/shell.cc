@@ -206,11 +206,13 @@ int64_t StartEngine(const std::vector<std::string>& more) {
   if (line.size() >= 32767) return -7;  // E2BIG
   wchar_t program[32768];
   GetModuleFileNameW(nullptr, program, 32768);
-  STARTUPINFOW start = {};
-  start.cb = sizeof start;
+  STARTUPINFOEXW all = {};
+  STARTUPINFOW& start = all.StartupInfo;
+  start.cb = sizeof all;
   PROCESS_INFORMATION process;
   // For tests: nobody sees what such a process says, so it goes to a file of its own.
   HANDLE notes = INVALID_HANDLE_VALUE;
+  std::vector<char> list;
   wchar_t folder[MAX_PATH];
   const DWORD length = GetEnvironmentVariableW(L"ANDROID_RUN_NOTES", folder, MAX_PATH);
   if (length != 0 && length < MAX_PATH) {
@@ -222,9 +224,17 @@ int64_t StartEngine(const std::vector<std::string>& more) {
     if (notes != INVALID_HANDLE_VALUE) {
       start.dwFlags = STARTF_USESTDHANDLES;
       start.hStdOutput = start.hStdError = notes;
+      // (Only this one: another app stays longer, and whoever listens to this app would wait for its end.)
+      SIZE_T size = 0;
+      InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+      list.resize(size);
+      all.lpAttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(list.data());
+      InitializeProcThreadAttributeList(all.lpAttributeList, 1, 0, &size);
+      UpdateProcThreadAttribute(all.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, &notes, sizeof notes, nullptr, nullptr);
     }
   }
-  const bool started = CreateProcessW(program, line.data(), nullptr, nullptr, notes != INVALID_HANDLE_VALUE, CREATE_NO_WINDOW, nullptr, nullptr, &start, &process);
+  const bool started = CreateProcessW(program, line.data(), nullptr, nullptr, notes != INVALID_HANDLE_VALUE, CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr, &start, &process);
+  if (all.lpAttributeList) DeleteProcThreadAttributeList(all.lpAttributeList);
   if (notes != INVALID_HANDLE_VALUE) CloseHandle(notes);
   if (!started) return -kEINVAL;
   // It was opened by the person, so its window may come to the front.
