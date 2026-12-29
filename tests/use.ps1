@@ -19,7 +19,7 @@ $env:FETCH_ABI = 'x86_64,arm64-v8a'
 if (-not (Test-Path more)) { python "$PSScriptRoot/fetch_apps.py" names.txt more }
 $net = Start-Process python -ArgumentList "`"$PSScriptRoot/fake_net.py`"", 'net.txt' -PassThru -NoNewWindow
 try {
-  & "$PSScriptRoot/more.ps1" $Exe $Root mine.txt more $Out -Together 1 -Lines 60 -Twice
+  & "$PSScriptRoot/more.ps1" $Exe $Root mine.txt more $Out -Together 1 -Lines 60 -Twice -Limit 240
   $bad = $LASTEXITCODE
 } finally {
   $net.Kill()
