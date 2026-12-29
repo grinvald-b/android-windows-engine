@@ -162,6 +162,9 @@ final class Native {
     /** Free memory of native code goes back to the system now. */
     static native void giveBack();
 
+    /** What the allocator of native code holds, into Android's log. */
+    static native void tellMemory();
+
     static native void replace(Class<?> where, String name, String signature, String function);
 
     /** Gives every native method of a class new code: by name, or else "Zero". */

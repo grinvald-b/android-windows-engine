@@ -91,16 +91,7 @@ final class Explore {
             sizes.put("#" + one.getSimpleName(), instances(one));
         }
         natives(sizes);
-        String name = "";
-        try {
-            for (String line : java.nio.file.Files.readAllLines(java.nio.file.Paths.get("/proc/self/smaps"))) {
-                String[] words = line.trim().split("\\s+");
-                if (words[0].contains("-") && words.length >= 5) name = words.length > 5 ? words[5] : "without a name";
-                if (words[0].equals("Private_Dirty:")) sizes.merge(name, Long.parseLong(words[1]), Long::sum);
-            }
-        } catch (java.io.IOException e) {
-            throw new IllegalStateException(e);
-        }
+        mapped(sizes);
         Runtime machine = Runtime.getRuntime();
         sizes.put("(java objects)", (machine.totalMemory() - machine.freeMemory()) >> 10);
         sizes.put("(native objects)", android.os.Debug.getNativeHeapAllocatedSize() >> 10);
@@ -120,8 +111,29 @@ final class Explore {
         sizes.forEach((one, count) -> {
             if (one.startsWith("#")) all.append(' ').append(one.substring(1)).append(' ').append(count).append(" (").append(count - mSizes.getOrDefault(one, 0L)).append(')');
         });
+        Native.tellMemory();
+        Native.giveBack();
+        Map<String, Long> after = new HashMap<>();
+        mapped(after);
+        String free = "[anon:scudo:primary]";
+        all.append("\n  given back when asked: ").append(free).append(' ').append(sizes.get(free)).append(" KB, then ").append(after.get(free)).append(" KB");
+        Native.tellMemory();
         Main.OUT.println(all);
         Main.OUT.flush();
+    }
+
+    /** What is in the memory and belongs to this process alone, by the name of its place. */
+    private static void mapped(Map<String, Long> sizes) {
+        String name = "";
+        try {
+            for (String line : java.nio.file.Files.readAllLines(java.nio.file.Paths.get("/proc/self/smaps"))) {
+                String[] words = line.trim().split("\\s+");
+                if (words[0].contains("-") && words.length >= 5) name = words.length > 5 ? words[5] : "without a name";
+                if (words[0].equals("Private_Dirty:")) sizes.merge(name, Long.parseLong(words[1]), Long::sum);
+            }
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** How many objects of a class there are, those of its subclasses too. */

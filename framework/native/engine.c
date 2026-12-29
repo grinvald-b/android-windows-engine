@@ -825,6 +825,13 @@ static int MakeJavaThread(ThreadWork work, void* data, const char* name, int32_t
   return made;
 }
 
+#ifndef M_LOG_STATS
+#define M_LOG_STATS (-205)  // (of Android 15)
+#endif
+JNIEXPORT void JNICALL Java_engine_Native_tellMemory(JNIEnv* env, jclass c) {
+  if (!mallopt(M_LOG_STATS, 0)) LOGE("the allocator does not tell what it holds");
+}
+
 JNIEXPORT void JNICALL Java_engine_Native_giveBack(JNIEnv* env, jclass c) {
   if (!mallopt(M_PURGE_ALL, 0) && !mallopt(M_PURGE, 0)) LOGE("free memory stays with the app");
 }
