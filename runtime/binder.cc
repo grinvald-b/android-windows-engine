@@ -138,6 +138,12 @@ class Hub {
     return ReferenceTo(to, NodeOf(from, object, object))->number;
   }
 
+  int OwnerOf(Process* p, uint32_t number) {
+    Lock lock(&lock_);
+    const auto it = p->references.find(number);
+    return it == p->references.end() || !it->second->node->owner ? 0 : it->second->node->owner->pid;
+  }
+
   void Leave(Process* p) {
     std::vector<FileRef> files;  // closed after the lock
     {
@@ -1141,6 +1147,10 @@ FileRef NewBinderOf(int pid, uint32_t user) { return std::make_shared<NearBinder
 FileRef NewRelay() { return std::make_shared<NearBinder>(TheHub(false), g_pid, Process::kRelay); }
 void CloseRelay(File* relay) {
   if (NearBinder* b = dynamic_cast<NearBinder*>(relay)) b->Leave();
+}
+int OwnerOf(File* binder, uint32_t number) {
+  NearBinder* b = dynamic_cast<NearBinder*>(binder);
+  return b && b->process() ? TheHub(false).OwnerOf(b->process(), number) : 0;
 }
 int64_t NumberOf(File* relay, uint64_t object) {
   NearBinder* b = dynamic_cast<NearBinder*>(relay);

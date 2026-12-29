@@ -91,6 +91,7 @@ struct Report {
 FileRef NewBinderOf(int pid, uint32_t user);  // one process in the Hub of this one; its calls come from this user, whatever it says
 FileRef NewRelay();                           // one that calls for others: each call says for whom
 void CloseRelay(File* relay);                 // (or one of the others) all its objects end; its Moves() are UINT64_MAX from then on
+int OwnerOf(File* binder, uint32_t number);   // the process whose object this is, or 0 if that has ended
 int64_t NumberOf(File* relay, uint64_t object);  // the number that this process gets for an object of the relay
 
 #endif  // RUNTIME_BINDER_H_

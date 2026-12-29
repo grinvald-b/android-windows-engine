@@ -16,7 +16,7 @@
 //     them, and puts them into the one that gets them.
 //
 // The first object that an app sees of the phone, number 0 there, is the list of apps: an app says there what others
-// may call (kPut), and asks for that of another one (kFind).
+// may call (kPut), asks for that of another one (kFind), and of whom an object is that it got (kWhose).
 #include "engine.h"
 
 #include <sddl.h>
@@ -31,7 +31,7 @@
 namespace {
 
 constexpr uint32_t kQuestions = 1, kNews = 2, kBoxOf = 3;  // what a connection is for
-constexpr uint32_t kPut = 0x01000001, kFind = 0x01000002;  // what the list of apps is asked (Door.java)
+constexpr uint32_t kPut = 0x01000001, kFind = 0x01000002, kWhose = 0x01000003;  // what the list of apps is asked (Door.java)
 constexpr uint32_t kMostBytes = 4 << 20, kMostFiles = 256;
 constexpr uint32_t kStatusOnly = 8, kSystem = 1000;        // TF_STATUS_CODE; the user of Android's own system
 constexpr int32_t kDeadObject = -32, kFailedTransaction = INT32_MIN + 2;
@@ -428,6 +428,21 @@ DWORD WINAPI Clerk(void*) {
             o = {kHandle, 0x13, e.number, 0};  // (0x13: any thread may do it, at the usual priority)
             put(o);
             put(e.stability);
+          }
+        } else if (n.code == kWhose && !who.empty() && places.size() == 1 && places[0] <= data.size() && data.size() - places[0] >= sizeof o) {
+          memcpy(&o, data.data() + places[0], sizeof o);
+          std::string whose;
+          if (const int owner = o.type == kHandle ? OwnerOf(g_listed->calls.get(), static_cast<uint32_t>(o.value)) : 0) {
+            Lock lock(&g_lock);
+            const auto it = g_guests.find(static_cast<DWORD>(owner));
+            if (it != g_guests.end()) whose = it->second->app;
+          }
+          result = whose.empty() ? -kENOENT : 0;
+          put(result);
+          if (result == 0) {  // (as Parcel.writeByteArray)
+            put(static_cast<int32_t>(whose.size()));
+            whose.resize((whose.size() + 3) & ~size_t{3});
+            answer += whose;
           }
         } else {
           put(result);
