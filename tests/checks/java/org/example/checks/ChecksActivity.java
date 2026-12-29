@@ -353,6 +353,7 @@ public final class ChecksActivity extends Activity {
         check(only, "database", this::database);
         check(only, "shared storage", this::shared);
         if (only != null) check(only, "all files", this::allFiles);  // the person has allowed it in the settings
+        check(only, "operations", this::operations);
         check(only, "media library", this::library);
         check(only, "choreographer", this::frames);
         check(only, "processor", this::processor);
@@ -716,6 +717,25 @@ public final class ChecksActivity extends Activity {
         must(Math.abs(before - with - size) < size / 4 && Math.abs(after - with - size) < size / 4,
                 size + " bytes were written: " + before + " free before, " + with + " with them, " + after + " without");
         return Environment.getExternalStorageState() + " " + own + " a disk of " + all + " bytes, " + after + " free for apps";
+    }
+
+    /** What an app may do besides its permissions is one answer, however it asks. */
+    private String operations() throws Exception {
+        android.app.AppOpsManager all = getSystemService(android.app.AppOpsManager.class);
+        int uid = android.os.Process.myUid(), allowed = android.app.AppOpsManager.MODE_ALLOWED;
+        StringBuilder said = new StringBuilder();
+        for (String[] one : new String[][] {{"android:camera", "android.permission.CAMERA"}, {"android:fine_location", "android.permission.ACCESS_FINE_LOCATION"},
+                {"android:read_contacts", "android.permission.READ_CONTACTS"}, {"android:picture_in_picture", null}}) {
+            boolean may = one[1] == null || checkSelfPermission(one[1]) == PackageManager.PERMISSION_GRANTED;
+            int check = all.unsafeCheckOpNoThrow(one[0], uid, getPackageName()), note = all.noteOpNoThrow(one[0], uid, getPackageName(), null, "a check"),
+                    start = all.startOpNoThrow(one[0], uid, getPackageName(), null, "a check");
+            if (start == allowed) all.finishOp(one[0], uid, getPackageName(), null);
+            must((check == allowed) == may && note == check && start == check, one[0] + ": " + check + ", noted " + note + ", started " + start + ", its permission: " + may);
+            said.append(one[0].substring(8)).append(' ').append(check).append(", ");
+        }
+        int mock = all.unsafeCheckOpNoThrow("android:mock_location", uid, getPackageName());
+        must(mock != allowed, "every app may invent where the phone is");
+        return said + "mock_location " + mock;
     }
 
     /** An app of files or backups, after the person let it see all files. */
