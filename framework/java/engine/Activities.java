@@ -509,6 +509,7 @@ final class Activities {
         }
         if (found != null && part == null && Intent.ACTION_VIEW.equals(action) && found.activityInfo.packageName.equals("engine.browser")
                 && "windows".equals(Store.get("global", "engine_links")) && intent.getData() != null && Shell.web(intent.getData())) {
+            Tabs.opened(intent);
             return ActivityManager.START_SUCCESS;  // the person wants links there
         }
         if (found == null) {
@@ -529,6 +530,7 @@ final class Activities {
         }
         if (!info.packageName.equals(mPackages.mPackage.packageName)) {
             boolean opened = Pick.app(info.packageName, intent);
+            if (opened && info.packageName.equals("engine.browser")) Tabs.opened(intent);
             if (request >= 0) giveResult(caller, who, request, Activity.RESULT_CANCELED, null);
             return opened ? ActivityManager.START_SUCCESS : ActivityManager.START_CANCELED;
         }

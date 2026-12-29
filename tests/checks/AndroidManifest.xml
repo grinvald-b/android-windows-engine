@@ -19,6 +19,7 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
   <queries>
     <package android:name="com.google.android.gms" />
+    <intent><action android:name="android.support.customtabs.action.CustomTabsService" /></intent>
   </queries>
   <application android:label="Checks" android:localeConfig="@xml/languages" android:networkSecurityConfig="@xml/network" android:theme="@android:style/Theme.Material.Light">
     <uses-library android:name="android.test.runner" android:required="false" />

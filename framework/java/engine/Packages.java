@@ -212,6 +212,7 @@ final class Packages {
         String only = name != null ? name.getPackageName() : wanted.getPackage();
         if (kind == SERVICE && Speech.means(wanted)) result.add(Speech.found());
         if (kind == SERVICE && Certificates.means(wanted)) result.add(Certificates.found());
+        if (kind == SERVICE && Tabs.means(wanted) && Tabs.found() != null) result.add(Tabs.found());
         if (only == null || only.equals(mPackage.packageName)) find(mMain, kind, wanted, name, type, flags, result);
         if (mPackage.packageName.equals(only)) return result;
         for (Installed guest : Guests.all()) {

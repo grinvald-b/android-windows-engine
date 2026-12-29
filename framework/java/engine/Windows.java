@@ -325,6 +325,7 @@ final class Windows {
     static void activate(boolean active) {
         sActive = active;
         Front.active(active);
+        Tabs.active(active);
         focus();
         if (active) Look.refresh();
     }

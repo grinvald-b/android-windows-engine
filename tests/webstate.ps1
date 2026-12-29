@@ -62,6 +62,16 @@ try {
   $said = Wait-Told '^cookies' $at; Check 'the app has the cookies of its page' ($said -match 'who=dana') $said
   Close-All
 
+  # The app shows a page in the browser as androidx.browser does it (Custom Tabs).
+  $at = Get-Told; $p = Start-App '--window', "--intent=intent:#Intent;component=$app/.Pages;S.tab=$([uri]::EscapeDataString('https://login.test/tab'));end", $app
+  $said = Wait-Told '^tabs: ' $at 60; Check 'the browser has the service for tabs, and says what it has not' ($said -eq 'tabs: ready 1 session 1 message -1') $said
+  Check 'the page is in the browser' ((Wait-Told '^page https://login\.test/tab' $at 60) -ne '')
+  $said = Wait-Told '^tab event 5' $at; Check 'the app hears that it is shown' ($said -ne '') $said
+  Check 'and not that it is away' (@(Get-Content $told | Select-Object -Skip $at) -notcontains 'tab event 6')
+  $w = [W]::Started('AndroidEngineWindow', $p.Id); [void][W]::SetForegroundWindow($w)
+  $said = Wait-Told '^tab event 6' $at; Check 'back in the app, it hears that too' ($said -ne '') $said
+  Close-All
+
   # A person says who they are at one site, and that sends them back to another, which has an app.
   $script:number = 100
   function Test-Way([string]$What, [string]$Site, [string]$Page, [string]$Who) {

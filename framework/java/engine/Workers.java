@@ -240,6 +240,11 @@ final class Workers {
             connection.connected(Certificates.NAME, Services.of(android.security.IKeyChainService.class).asBinder(), null, false);
             return 1;
         }
+        if (Tabs.means(intent)) {
+            if (Tabs.found() == null) return 0;
+            connection.connected(Tabs.NAME, Tabs.service(), null, false);
+            return 1;
+        }
         String other = elsewhere(intent, type);
         if (other != null) {
             Door.bind(other, intent, type, connection, flags);
