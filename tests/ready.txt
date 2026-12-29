@@ -16,6 +16,7 @@
 ## שמירת נתונים
 קבצים, הגדרות ומסדי נתונים נשארים אחרי סגירה | phone: PASS files ;; phone: PASS database ;; phone: PASS preferences ;; upgrade: PASS  the stable version, once more: the app has all of it |
 מפתחות ואישורי כניסה מוצפנים נשארים | aot: PASS secret key: and the earlier key ;; person: PASS  a bank: the next time the finger is enough |
+כספת סיסמאות נסגרת, נפתחת בסיסמה, והרשומה שם | use: ######## com\.kunzisoft\.keepass\.libre: .*PASS ;; use: ######## com\.kunzisoft\.keepass\.libre, the second time: .*PASS |
 ציור, פתק, משימה ואיש קשר נשארים באפליקציות אמיתיות | use: ######## org\.fossify\.notes, the second time: .*it says ;; use: ######## org\.tasks, the second time: .*it says ;; use: ######## org\.fossify\.contacts, the second time: .*it says |
 
 ## כניסה וחשבונות
@@ -37,7 +38,9 @@ WhatsApp ו־Telegram עד ההרשמה | chats: ######## com\.whatsapp: .*PASS 
 נא לא להפריע, השתקה והיסטוריה | person: PASS  do not disturb begins by its hours ;; person: PASS  then all of its notifications are silent ;; person: PASS  the history has the notifications |
 תזכורות ועבודה ברקע כשהאפליקציה סגורה | install: PASS  the alarm comes while the app is closed ;; install: PASS  no window comes with it ;; install: PASS  a job is done while the app is closed |
 שעון מעורר שמצלצל כשהאפליקציה סגורה | install: PASS  the screen of an alarm clock comes by itself ;; install: PASS  the computer wakes up for an alarm clock ;; install: PASS  a real alarm clock rings while it is closed | התעוררות של מחשב ישן עוד לא נבדקה
-התראות דחיפה כשהאפליקציה סגורה | |
+דוא״ל חדש מגיע כשהחלון סגור, וגם כשהאפליקציה עצמה סגורה | use: PASS  the server tells an app that stays ;; use: PASS  the person is told of the letter by an app that was closed | נבדק עם שרת דוא״ל של הבדיקה
+אפליקציה שממתינה חוזרת לזה אחרי הדלקת המחשב | use: PASS  it begins with the computer ;; use: PASS  it waits for mail again, without a window ;; use: PASS  and the person is told of a letter | הכניסה ל־Windows מדומה, עוד לא נבדק בהדלקה אמיתית
+התראות דחיפה של Google כשהאפליקציה סגורה | |
 
 ## מצלמה, קול ווידאו
 צילום, סרט ומצלמה קדמית | phone: PASS camera: ;; phone: PASS camera film ;; phone: PASS front camera ;; camera: ######## net\.sourceforge\.opencamera: .*PASS | נבדק עם מצלמה מדומה של Windows, עוד לא עם מצלמה אמיתית
@@ -73,3 +76,5 @@ Aurora Store בכניסה אנונימית | |
 עומס של שעות בלי זליגת זיכרון | long: PASS  after all that the memory is as it was |
 מסך הבית במנוחה לא מעמיס על המעבד | person: PASS  the home screen at rest leaves the processor alone |
 אפליקציה לא מגיעה לקבצים של המחשב או של אפליקציה אחרת | apart: PASS  its own attempts ;; apart: PASS  its process is in an AppContainer |
+אפליקציה לא קוראת ולא משנה מסמך של אחרת בלי הרשאה, וביטול ההרשאה עוצר אותה | apart: PASS  before: all is as it was ;; apart: PASS  with the permission it can do all of it ;; apart: PASS  after: all is as it was | שמות הקבצים של אחרות נראים ברשימה
+שינוי או מחיקה של קובץ אחר רק אחרי שהאדם אישר | apart: PASS  question 1 about files comes from outside ;; apart: PASS  question 4 about files comes from outside |
