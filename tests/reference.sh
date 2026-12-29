@@ -29,7 +29,7 @@ run() {  # <seconds> [names]
   adb logcat -d -s System.out:I AndroidRuntime:E chromium:E | sed 's/^.*\(System.out\|AndroidRuntime\|chromium\): //' | cut -c1-600
   adb logcat -d -s System.out | grep -q "CHECKS " || echo "UNFINISHED: what comes after the last of these was not checked"
 }
-echo "######## pages"; run 180 "web page,web layers,web drawings,android itself,shared libraries"
+echo "######## pages"; run 180 "what it keeps,what a key is not for,web page,web layers,web drawings,android itself,shared libraries"
 echo "######## without a lock"; run 120 "who it is,for the eye only,performance hints,where it is,what a phone says"
 # The system of the emulator itself ends at times and starts again; until it is there again it knows no lock.
 there() {
