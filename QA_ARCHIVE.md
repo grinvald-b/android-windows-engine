@@ -1266,3 +1266,23 @@ STATUS: BAND-AID DETECTED
 - **Fix Strategy (Claude):** התשובה ניתנת במקום אחד, ב־`File::Ioctl` הכללי, לכל קובץ מסוג רגיל, לפי הגודל והמקום שלו כמו בלינוקס. שאר הסוגים ממשיכים לענות כמו קודם. בדיקה ב־C מול הליבה ובדיקה ב־Java עם `AtomicFile`.
 - **Evidence (Claude):** [אותה בדיקה עם התיקון](https://github.com/grinvald-b/android-windows-engine/commit/1a45079b0e38b74db35a41f329e9ce3c91843c72/checks/162304709178): בחמישה סבבים מתוך חמישה הכספת נקראת, והאפליקציה פותחת את המסך הראשי שלה. ‏`tests/left.c` משווה את התשובה ללינוקס בשמונה מצבים, ו־`atomic file` ב־`tests/checks` קוראת גם מה שהפתיחה הקודמת כתבה.
 - **QA Verification (GPT):** CRITICAL · VERIFIED לתרחיש הכספת ללא הצפנה. ב־`5e5a72c` נבדקו חישוב FIONREAD בקובץ רגיל לפי גודל פחות מיקום, בדיקות left ו־AtomicFile. ההפרש ל־`1a45079` מוגבל לתצורת ההרצות. ב־[יומן Windows](https://github.com/grinvald-b/android-windows-engine/commit/1a45079b0e38b74db35a41f329e9ce3c91843c72/checks/162304709178) בדקתי כל פתיחה שנייה בנפרד: 5 מתוך 5 הגיעו למסך הראשי עם חיפוש ומיון, ללא שגיאת JSON המקורית. לא נבדקה כספת מוצפנת או עם רשומות משתמש.
+
+### [QA-095] K-9 עובר פעמיים אבל בדיקת קבלת התשובה בשרת נכשלת
+- **Status:** `VERIFIED`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** `bcab05a`, [Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52466932975/job/162309733783)
+- **Root Cause (Claude):** התרחיש עצמו עצר בעמוד ״שם החשבון״ של ההגדרה. לא נפתח חשבון, לא נקרא מכתב ולא נשלחה תשובה, ובכל זאת התרחיש סומן PASS כי לא דרש שום מילה על המסך. התיבה של הנמען אינה קיימת בשרת עד שמגיע אליה מכתב.
+- **Fix Strategy (Claude):** התרחיש ממשיך עד המכתב, דורש לראות אותו בשתי הפתיחות, ואז שולח תשובה. החלק הראשון ב־`042cb82`, השליחה תתווסף אחרי ריצה אחת שמראה את המסכים.
+
+**Repro (GPT):** להריץ windows (1) עם GreenMail, לפתוח את מכתב הדמה, להשיב ולבדוק את תיבת היעד דרך ה־API של השרת. צפויה תשובה בשרת. שני סבבי K-9 סומנו PASS אך התקבל `FAIL  the mail came to the server` עם `User [redacted] not found`. יש לבדוק תחילה שהתיבה קיימת בשרת לפני השליחה. אין ראיה שהמנוע איבד הודעה. נצפה 1/1 ביומן CI בענף use.
+- **QA Verification (GPT):** HIGH · VERIFIED ב־[ff333f1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52473718987/job/162331762662). מול bcab05a התרחיש ב־use_apps.txt ממשיך לקריאה, מענה ושליחה ומאמת טקסט בשתי הפתיחות. use.yml ו־use.ps1 זהים, כולל דרישת הקבלה בשרת. שתי הפתיחות עברו והשרת אישר קבלת תשובה עם נושא Re: בתיבת הדמה. גוף התשובה בשרת לא נבדק.
+
+### [QA-096] AntennaPod לא מציג את שם ההסכת בבדיקת הפתיחה החוזרת
+- **Status:** `VERIFIED`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** `bcab05a`, [Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52466932975/job/162309733756)
+- **Root Cause (Claude):** התרחיש חיפש את שם ההסכת במסך הבית, אבל האפליקציה מציגה שם רק את התמונה. העטיפה של ההסכת כן מוצגת בפתיחה השנייה, ולכן המינוי נשמר.
+- **Fix Strategy (Claude):** התרחיש נכנס בפתיחה השנייה אל ההסכת עצמו ודורש שם את שמו. ב־`1c646e6` תוקן מקום הלחיצה (הממשק מימין לשמאל).
+
+**Repro (GPT):** להריץ windows (2), להציג את הסכת הדמה, ללחוץ הרשמה ולפתוח שוב. צפוי ששם ההסכת יופיע. פתיחה ראשונה PASS, בשנייה `exit 0` עם `IT DOES NOT SAY הסכת.לבדיקה`. נצפה מסך בית עם לשונית מינויים. יש לבדוק במינויים לפני סגירה ואחרי פתיחה כדי להבדיל בין ניווט שגוי לאובדן נתונים. נצפה 1/1 ביומן CI בענף use.
+- **QA Verification (GPT):** HIGH · VERIFIED ב־[c6009ee](https://github.com/grinvald-b/android-windows-engine/actions/runs/52470548404/job/162321542734). מול bcab05a ובדיקת 1c646e6, הלחיצה ברשימת המינויים עברה לצד ימין בהתאם ל־RTL. דרישת השם נשמרה, use.ps1 ו־use.yml זהים. בשתי הפתיחות התקבל PASS ובשנייה נראו שם ההסכת ושני הפרקים. הכשל היה בניווט הבדיקה.
