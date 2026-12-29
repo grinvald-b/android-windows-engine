@@ -176,11 +176,17 @@ public final class SettingsActivity extends Activity {
     }
 
     private void choice(LinearLayout card, CharSequence words, boolean chosen, Runnable click) {
+        line(card, Ui.item(this, radio(chosen), words, null, null, v -> click.run()));
+    }
+
+    private RadioButton radio(boolean chosen) {
         RadioButton button = new RadioButton(this);
+        button.setButtonTintList(new android.content.res.ColorStateList(new int[][] {{android.R.attr.state_checked}, {}},
+                new int[] {Tones.of(this, R.color.accent), Tones.of(this, R.color.soft)}));
         button.setChecked(chosen);
-        button.setClickable(false);
+        button.setClickable(false);  // the whole line is the button
         button.setFocusable(false);
-        line(card, Ui.item(this, button, words, null, null, v -> click.run()));
+        return button;
     }
 
     // ---------------------------------------------------------------- the pages
@@ -1110,11 +1116,7 @@ public final class SettingsActivity extends Activity {
     }
 
     private void language(LinearLayout card, CharSequence name, boolean chosen, android.os.LocaleList languages) {
-        RadioButton button = new RadioButton(this);
-        button.setChecked(chosen);
-        button.setClickable(false);
-        button.setFocusable(false);
-        line(card, Ui.item(this, button, name, null, null, v -> {
+        line(card, Ui.item(this, radio(chosen), name, null, null, v -> {
             Phone.languages(this, mApp, languages);
             fill();
         }));

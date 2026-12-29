@@ -11,8 +11,8 @@ final class Device {
     /** IAccessibilityManager: how a reader of the screen marks things, as every phone answers, and whether words have a strong contrast. */
     static final class Marks {
         private static final int STRONG_WORDS = 4;  // AccessibilityManager's STATE_FLAG_HIGH_TEXT_CONTRAST_ENABLED
-        private static final java.util.Set<android.view.accessibility.IAccessibilityManagerClient> sClients = new java.util.HashSet<>();
-        private static int sTold;
+        /** And what each of them was told last. */
+        private static final java.util.Map<android.view.accessibility.IAccessibilityManagerClient, Integer> sClients = new java.util.HashMap<>();
 
         private static int state() {
             return "1".equals(Store.get("secure", CONTRAST)) ? STRONG_WORDS : 0;
@@ -21,30 +21,32 @@ final class Device {
         /** The state in the upper half; the lower one is for the events that a reader of the screen wants, and there is none. */
         long addClient(android.view.accessibility.IAccessibilityManagerClient client, int user) {
             synchronized (sClients) {
-                sClients.add(client);
-                sTold = state();
-                return (long) sTold << 32;
+                int state = state();
+                sClients.put(client, state);
+                Main.step("how words look: " + state);
+                return (long) state << 32;
             }
         }
 
         boolean removeClient(android.view.accessibility.IAccessibilityManagerClient client, int user) {
             synchronized (sClients) {
-                return sClients.remove(client);
+                return sClients.remove(client) != null;
             }
         }
 
         static void changed() {
             synchronized (sClients) {
                 int state = state();
-                if (state == sTold) return;
-                sTold = state;
-                for (android.view.accessibility.IAccessibilityManagerClient client : sClients) {
+                sClients.replaceAll((client, told) -> {
+                    if (told == state) return told;
+                    Main.step("how words look now: " + state);
                     try {
                         client.setState(state);
                     } catch (Exception e) {
                         throw new IllegalStateException(e);
                     }
-                }
+                    return state;
+                });
             }
         }
 

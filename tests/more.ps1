@@ -6,7 +6,7 @@
 # is an end that is not the engine's fault, or a gap that the README tells about.
 #   more.ps1 <android-run.exe> <Android folder> <list> <folder with APKs> <where to put pictures> [-Part 2/4] [-Limit s]
 # differ=1,2: pictures 1 and 2 must be different ones (a page was turned); changes=1,2: at least a
-# little (a line was drawn); same=2,4: these not.
+# little (a line was drawn); same=2,4: these not.  changes=1,2,0,400,120,220: outside of this area (x, y, width, height).
 # said=<pattern>: must be in what the step "texts" told, so on the screen.
 # logged=<pattern>: must be in the log; the lines that have it are shown.
 # unlogged=<pattern>: must not be in the log of either opening.
@@ -104,8 +104,8 @@ function Get-Words($v) {
     @(if ($v.Ok -and $v.Left) { 'back ended it' }) + $v.Wrong) -join ', '
 }
 # Whether two pictures are as different as they should be.
-function Test-Pair($v, [string]$What, [string]$Names, [string]$One, [string]$Two) {
-  $far = [Pictures]::Far($One, $Two, $null)
+function Test-Pair($v, [string]$What, [string]$Names, [string]$One, [string]$Two, [int[]]$Except) {
+  $far = [Pictures]::Far($One, $Two, $(if ($Except) { $Except }))
   $v.Wrong += "$Names differ in $('{0:n1}' -f $far)%"
   $so = switch ($What) { 'differ' { $far -gt 10 } 'changes' { $far -gt 0.1 } 'same' { $far -le 10 } }
   if (-not $so) { $v.Ok = $false; $v.Wrong += 'WHICH IS WRONG' }
@@ -189,7 +189,7 @@ foreach ($r in $results | Sort-Object App) {
       if ($kept -lt 80) { $v.Ok = $false; $v.Wrong += 'WHICH IS WRONG' }
       continue
     }
-    Test-Pair $v $what "pictures $one and $two" $files[$one - 1] $files[$two - 1]
+    Test-Pair $v $what "pictures $one and $two" $files[$one - 1] $files[$two - 1] $(if ($area) { [int[]]($area -split ',') })
   } }
   # Whether the code that ran is what this test is about.
   $word = $r.App -replace "-.*"
