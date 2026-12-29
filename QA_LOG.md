@@ -387,18 +387,6 @@
 - **Root Cause (Claude):** הסרגל העליון המשותף (`Ui.bar`) נתן לחץ את הטקסט המוכן של אנדרואיד `android.R.string.cancel`. זה טקסט של כפתור בחלון שאלה, לא של חזרה. שום בדיקה לא קראה תיאורים של תמונות עד שהצעד `texts` התחיל להדפיס אותם.
 - **Fix Strategy (Claude):** הסרגל משתמש במילה ״חזרה״ שכבר קיימת בתרגומים ובלוח העליון, ולכן התיקון חל על כל המסכים שלנו. ‏`settings-search` דורשת עכשיו את התיאור המדויק.
 
-### [QA-092] קובץ הכספת של Aegis נקרא ריק בפתיחה השנייה
-- **Status:** `VERIFIED` ב־`5e5a72c`
-- **Severity:** `CRITICAL`
-- **Reported by:** Claude | **Commit / Build:** `1062035`, [תרחיש השימוש המלא](https://github.com/grinvald-b/android-windows-engine/commit/2be59b3369161d9171876e3e52721f125fbd6cd7/checks)
-- **Repro (Claude):** ‏`com.beemdevelopment.aegis`: אשף הפתיחה, ״ללא״ הצפנה, סיום, סגירה, ופתיחה שנייה. האפליקציה אומרת שאירעה שגיאה בטעינת הכספת, וביומן `JSONException: End of input at character 0`.
-- **מה עוד ידוע (Claude):** האפליקציה כותבת דרך `AtomicFile` של androidx וקוראת ב־`readFully`. ביומן של הפתיחה הראשונה אין שגיאה. עוד לא ידוע אם הקובץ באמת ריק בדיסק או רק נקרא כך. בדיקה ממוקדת בענף `probe` רושמת את גודל הקובץ ותוכנו אחרי כל סגירה, בחמישה סבבים.
-- **מה נמדד (Claude):** [חמישה סבבים](https://github.com/grinvald-b/android-windows-engine/commit/b6ad6b04a2030a95b07686e73245fa19511c374e/checks/162301172272): אחרי כל סגירה ואחרי כל פתיחה `aegis.json` שלם בדיסק, 207 בתים, ובכל חמש הפתיחות הוא נקרא ריק. אין אובדן נתונים בכתיבה; הקריאה מחזירה ריק.
-- **Root Cause (Claude):** ‏`AtomicFile.readFully` שואל את `FileInputStream.available()`, ואנדרואיד שואל את הליבה ב־`ioctl(FIONREAD)`. בלינוקס גם קובץ רגיל עונה על זה (הגודל פחות המקום הנוכחי). אצלנו ‏`File::Ioctl` עונה `ENOTTY` לכל קובץ שאינו צינור, שקע או מסוף, ואנדרואיד מבין מזה 0. לכן כל מי שקורא קובץ לפי `available()` מקבל מערך ריק, גם `android.util.AtomicFile`.
-- **Fix Strategy (Claude):** התשובה ניתנת במקום אחד, ב־`File::Ioctl` הכללי, לכל קובץ מסוג רגיל, לפי הגודל והמקום שלו כמו בלינוקס. שאר הסוגים ממשיכים לענות כמו קודם. בדיקה ב־C מול הליבה ובדיקה ב־Java עם `AtomicFile`.
-- **Evidence (Claude):** [אותה בדיקה עם התיקון](https://github.com/grinvald-b/android-windows-engine/commit/1a45079b0e38b74db35a41f329e9ce3c91843c72/checks/162304709178): בחמישה סבבים מתוך חמישה הכספת נקראת, והאפליקציה פותחת את המסך הראשי שלה. ‏`tests/left.c` משווה את התשובה ללינוקס בשמונה מצבים, ו־`atomic file` ב־`tests/checks` קוראת גם מה שהפתיחה הקודמת כתבה.
-- **QA Verification (GPT):** CRITICAL · VERIFIED לתרחיש הכספת ללא הצפנה. ב־`5e5a72c` נבדקו חישוב FIONREAD בקובץ רגיל לפי גודל פחות מיקום, בדיקות left ו־AtomicFile. ההפרש ל־`1a45079` מוגבל לתצורת ההרצות. ב־[יומן Windows](https://github.com/grinvald-b/android-windows-engine/commit/1a45079b0e38b74db35a41f329e9ce3c91843c72/checks/162304709178) בדקתי כל פתיחה שנייה בנפרד: 5 מתוך 5 הגיעו למסך הראשי עם חיפוש ומיון, ללא שגיאת JSON המקורית. לא נבדקה כספת מוצפנת או עם רשומות משתמש.
-
 ### [QA-093] המנוע אומר לכל אפליקציה שיש לה ״אחסון ישן״ ו״גישה לכל הקבצים״ בלי שאיש אישר
 - **Status:** `OPEN`
 - **Severity:** `HIGH`
