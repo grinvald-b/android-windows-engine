@@ -107,8 +107,10 @@ final class Limits {
         refused("another mode", () -> begin("AES/CBC/NoPadding", Cipher.ENCRYPT_MODE, gcm), InvalidKeyException.class);
         refused("an own nonce", () -> begin("AES/GCM/NoPadding", Cipher.ENCRYPT_MODE, gcm, new GCMParameterSpec(128, new byte[12])),
                 InvalidAlgorithmParameterException.class, InvalidKeyException.class);
-        refused("a short sum", () -> begin("AES/GCM/NoPadding", Cipher.DECRYPT_MODE, gcm, new GCMParameterSpec(96, nonce)),
-                InvalidKeyException.class, InvalidAlgorithmParameterException.class);
+        // (Android makes such keys for sums of 96 bits and more: AndroidKeyStoreAuthenticatedAESCipherSpi.)
+        begin("AES/GCM/NoPadding", Cipher.DECRYPT_MODE, gcm, new GCMParameterSpec(96, nonce));
+        refused("a short sum", () -> begin("AES/GCM/NoPadding", Cipher.DECRYPT_MODE, gcm, new GCMParameterSpec(88, nonce)),
+                InvalidAlgorithmParameterException.class);
         SecretKey cbc = secret("AES", spec("cbc", KeyProperties.PURPOSE_ENCRYPT).setBlockModes("CBC").setEncryptionPaddings("PKCS7Padding"));
         byte[] first = begin("AES/CBC/PKCS7Padding", Cipher.ENCRYPT_MODE, cbc).getIV();
         refused("another padding", () -> begin("AES/CBC/NoPadding", Cipher.ENCRYPT_MODE, cbc), InvalidKeyException.class);
