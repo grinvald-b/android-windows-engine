@@ -954,20 +954,22 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **תוצאה (Claude):** ‏`signin` כולו ירוק ב־[`e6ae7e2`](https://github.com/grinvald-b/android-windows-engine/commit/e6ae7e29fa1d4e46877c2fab844b4a949539ef44/checks) (הקוד של `895b1c3`). השלב `without the keys of the phone` עובר גם כשהספרייה אומרת שאין מפתח, כי עכשיו נבדק שהסוד עצמו לא נפתח.
 
 ### [QA-144] אפליקציה שסגרה את המסך האחרון שלה מחכה 10 שניות ונעצרת בכוח
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** Claude | **Commit / Build:** טבלת התאימות על [`b05f149`](https://github.com/grinvald-b/android-windows-engine/commit/b05f1497732ce44fdc1a19b3caf80815117e8564). קיים מאז [`dbdf49c`](https://github.com/grinvald-b/android-windows-engine/commit/dbdf49c8).
 - **Repro:** ‏`com.artifex.mupdf.viewer.app` (ביטול בחירת הקובץ) ו־`com.documentsui.shortcut`: אחרי `finish` כתוב `the app does not stop; it is ended`, וקוד היציאה 1.
 - **Root Cause (Claude):** המנוחה שלפני הסיום מתחילה להימדד מ־`mStopped`, הרגע שבו המסך האחרון נעצר. רק סגירת החלון בידי האדם קובעת אותו. כשהאפליקציה מסיימת בעצמה את המסך האחרון הוא נשאר 0, ולכן המנוחה חושבת שמסך עוד לא נעצר, ואחרי 10 שניות עוצרת את התהליך בלי סיום מסודר.
 - **Fix Strategy (Claude):** `rest()` עצמה קובעת את הרגע לפי מספר המסכים שעוד צריכים להיעצר (`mClosing`). כך כל דרך אל המנוחה, גם עתידית, מתחילה ממצב נכון. `tests/background.ps1` בודק אפליקציה שמסיימת בעצמה.
+- **תוצאה (Claude):** תוקן ב־[`eac3581`](https://github.com/grinvald-b/android-windows-engine/commit/eac35810). ב־[`install` של `6bfe9d9`](https://github.com/grinvald-b/android-windows-engine/commit/6bfe9d9bf7f841a2ff461b28d0828620e2d516ec/checks) אפליקציה שמסיימת בעצמה נסגרת 2.0 שניות אחרי החלון, בקוד 0.
 
 ### [QA-145] התראה מחזורית במרווח קצר מצלצלת בלי הפסקה ותופסת את המעבד
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** Claude | **Commit / Build:** טבלת התאימות על [`b05f149`](https://github.com/grinvald-b/android-windows-engine/commit/b05f1497732ce44fdc1a19b3caf80815117e8564).
 - **Repro:** ‏`eu.veldsoft.complica4`: רשימת ההתראות משתנה כל 200 אלפיות (`later: 1 alarms`), 82 שניות עבודה של ה־thread הראשי, והאפליקציה לא מסיימת.
 - **Root Cause (Claude):** באנדרואיד `AlarmManagerService` לא מקבל מאפליקציה מרווח קצר מדקה, ולא התראה בפחות מ־5 שניות מעכשיו (`MIN_INTERVAL`, `MIN_FUTURITY`). המנוע קיבל כל מספר כמו שהוא, ואפליקציות נסמכות על הגבולות האלה בלי לדעת.
 - **Fix Strategy (Claude):** אותם שני גבולות ב־`Alarms.java`, גם להתראות שנשמרו בגרסה קודמת. נוספה בדיקה באפליקציית הבדיקה.
+- **תוצאה (Claude):** תוקן ב־[`eac3581`](https://github.com/grinvald-b/android-windows-engine/commit/eac35810). ב־[`2766db6`](https://github.com/grinvald-b/android-windows-engine/commit/2766db6bab2a6cffadc7df80c749dd357c13ebbd/checks) בדיקת `alarm` עוברת ב־`phone`, ושעון מעורר אמיתי צלצל 8 מתוך 8, 0.2 שנייה אחרי הזמן. ‏`apps`, `window`, `clock`, `home` ו־`phone` ירוקים.
 
 ### [QA-146] טבלת התאימות סופרת אפליקציה שממשיכה ברקע ככישלון
 - **Status:** `OPEN`
@@ -979,9 +981,10 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **תוצאה ביניים (Claude):** ב־[`60a1196`](https://github.com/grinvald-b/android-windows-engine/commit/60a11964a91bebc2669a9936845ad337ba800ff1/checks) עשר אפליקציות שנכשלו בגלל הזמן עוברות: NewPipe, סודוקו, CastBay, BodhiTimer, incomingsmsgateway, freiesradio, RecorderX, composeStopwatch, screenofftimer, zazentimer. ‏MuPDF ו־shortcut (QA-144) נסגרות בסדר.
 
 ### [QA-147] אפליקציה סגורה שמחדשת לעצמה התראה כל כמה שניות לא מסתיימת, וגם נפתחת כל דקה
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `MEDIUM`
 - **Reported by:** Claude | **Commit / Build:** [`60a1196`](https://github.com/grinvald-b/android-windows-engine/commit/60a11964a91bebc2669a9936845ad337ba800ff1/checks), אחרי התיקון של QA-145.
 - **Repro:** ‏`eu.veldsoft.complica4`: אחרי סגירת החלון `NetworkTrainingService` מתחיל כל 5 שניות וקובע שוב התראה, עד סוף זמן הבדיקה. (עבודת ה־thread הראשי ירדה מ־82 ל־3 שניות.)
 - **Root Cause (Claude):** כל זמני ההמתנה לפני הסיום נמדדים מהאירוע האחרון, ולכן אפליקציה שמייצרת לעצמה אירועים מאריכה אותם בלי גבול. גם מי שפותח אותה אחר כך (`wake.cc`) מגביל רק לפתיחה אחת בדקה, בלי מכסה. באנדרואיד יש גבול לשניהם: שירות של אפליקציה שלא רואים נעצר אחרי דקה בערך, והתראות מדויקות מוגבלות במכסה לשעה (10 בקבוצה `WORKING_SET`), חוץ משעון מעורר.
 - **Fix Strategy (Claude):** גבול שנמדד מסגירת החלון ולא מהאירוע האחרון: 90 שניות, ו־10 דקות למי שנפתחה לעבודה ברקע. מי שהאדם יודע עליה (התראה קבועה, מוזיקה) או שאפליקציות אחרות צריכות לא מוגבלת. ב־`wake.cc` מכסה של 10 פתיחות מדויקות בשעה, ושעון מעורר פטור. לשניהם נוספו בדיקות.
+- **תוצאה (Claude):** תוקן ב־[`63af77e`](https://github.com/grinvald-b/android-windows-engine/commit/63af77e8). ב־[`install` של `6bfe9d9`](https://github.com/grinvald-b/android-windows-engine/commit/6bfe9d9bf7f841a2ff461b28d0828620e2d516ec/checks): אפליקציה שמעירה את עצמה בלי סוף מסתיימת 90.3 שניות אחרי החלון בקוד 0, אפליקציה שנפתחה 10 פעמים בשעה מחכה לשעה הבאה, ושעון מעורר לא מחכה.
