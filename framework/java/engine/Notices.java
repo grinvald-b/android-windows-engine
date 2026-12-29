@@ -57,9 +57,11 @@ final class Notices {
         Shown shown = sNotices.get(key);
         boolean known = shown != null;
         if (!known) sNotices.put(key, shown = new Shown(tag, id, ++sLast));
+        String before = known ? text(shown.notice, Notification.EXTRA_TITLE) + '\n' + words(shown.notice) : null;
         shown.notice = notice;
         changed();
         String title = text(notice, Notification.EXTRA_TITLE), text = words(notice);
+        if (!(title + '\n' + text).equals(before)) remember(notice, title, text);
         Main.step("notification " + title);
         NotificationChannel channel = sChannels.get(String.valueOf(notice.getChannelId()));
         boolean quiet = channel != null && channel.getImportance() < 3  // less than "default": without a sound
@@ -75,6 +77,24 @@ final class Notices {
             }
         }
         Desktop.post(shown.number, quiet ? 1 : 0, words.toString());
+    }
+
+    /** The history of a new phone, which the person switches on: the words of the last ones, only on this computer. */
+    private static void remember(Notification notice, String title, String text) {
+        if (!"1".equals(Store.get("secure", "notification_history_enabled")) || title.isEmpty() && text.isEmpty()
+                || (notice.flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_FOREGROUND_SERVICE)) != 0
+                || (notice.flags & Notification.FLAG_GROUP_SUMMARY) != 0 && notice.getGroup() != null) return;
+        java.nio.file.Path file = Shell.own(PAST).toPath();
+        try {
+            List<String> all = new ArrayList<>();
+            if (java.nio.file.Files.exists(file)) for (String line : java.nio.file.Files.readAllLines(file)) {
+                if (System.currentTimeMillis() - new org.json.JSONObject(line).getLong("time") < 86_400_000) all.add(line);
+            }
+            all.add(new org.json.JSONObject().put("time", System.currentTimeMillis()).put("title", title).put("text", text).toString());
+            java.nio.file.Files.write(file, all.subList(Math.max(0, all.size() - 50), all.size()));
+        } catch (Exception e) {  // (as in write())
+            System.err.println("engine: a notification is not remembered: " + e);
+        }
     }
 
     /** "Do not disturb" is on: the person switched it on, or it is one of the hours that they chose for it. */
@@ -123,7 +143,7 @@ final class Notices {
     }
 
     // ---------------------------------------------------------------- the list of the home screen
-    private static final String FILE = "notices.json";
+    private static final String FILE = "notices.json", PAST = "past.txt";  // PAST: a line for each, the newest last
     private static final java.io.File BOXES = new java.io.File("/data/system/boxes");
     private static boolean sWrites;
 

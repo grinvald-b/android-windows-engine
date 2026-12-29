@@ -98,12 +98,29 @@ final class Process {
         return Permissions.check(permission);
     }
 
+    private void onlySystem() {
+        if (!Installed.get(mPackages.mApp.packageName).system) throw new SecurityException("not a part of the system");
+    }
+
+    /** "Force stop" in the settings. */
+    void forceStopPackage(String name, int user) {
+        onlySystem();
+        if (Shell.running(name) && !Shell.end(name)) throw new IllegalStateException(name + " goes on");
+    }
+
+    /** Whether an app is open: for the settings. */
+    int getPackageProcessState(String name, String caller) {
+        onlySystem();
+        return Shell.running(name) ? ActivityManager.PROCESS_STATE_TOP : ActivityManager.PROCESS_STATE_NONEXISTENT;
+    }
+
     /** An app deletes all its own data, or the settings do it for the person. */
     boolean clearApplicationUserData(String name, boolean keep, IPackageDataObserver observer, int user) {
         boolean own = mPackages.mApp.packageName.equals(name);
         if (!own && !Installed.get(mPackages.mApp.packageName).system) {
             throw new SecurityException("not a part of the system");
         }
+        if (!own && Shell.running(name) && !Shell.end(name)) System.err.println("engine: " + name + " goes on while its data is deleted");
         boolean done = Installer.clear(name);
         try {
             if (observer != null) observer.onRemoveCompleted(name, done);

@@ -113,6 +113,7 @@ public final class SettingsActivity extends Activity {
             case "privacy": privacy(); break;
             case "storage": storage(); break;
             case "screen": screen(); break;
+            case "past": past(); break;
             case "time": time(); break;
             case "about": about(); break;
             case "accounts": accounts(); break;
@@ -214,6 +215,7 @@ public final class SettingsActivity extends Activity {
             {R.string.notifications, R.string.find_sound, R.drawable.bell, 0xFFD64C8B, "notifications"},
             {R.string.app_list, R.string.find_apps, R.drawable.apps, 0xFF0F9D77, "apps"},
             {R.string.screen, R.string.find_screen, R.drawable.lamp, 0xFF8A5CE0, "screen"},
+            {R.string.past, R.string.find_past, R.drawable.clock, 0xFFD64C8B, "past"},
             {R.string.battery, R.string.find_battery, R.drawable.battery, 0xFF1E8E5A, "battery"},
             {R.string.battery_saver, R.string.find_battery, R.drawable.battery, 0xFF55607A, "ms-settings:batterysaver"},
             {R.string.storage, R.string.find_storage, R.drawable.storage, 0xFFB9791B, "storage"},
@@ -418,6 +420,7 @@ public final class SettingsActivity extends Activity {
     private void notifications() {
         page(R.string.notifications);
         quiet(card());
+        go(card(), R.drawable.clock, 0xFFD64C8B, R.string.past, getText(R.string.past_short), "past");
         PackageManager packages = getPackageManager();
         Map<String, ApplicationInfo> sorted = new TreeMap<>(Collator.getInstance());
         for (ApplicationInfo app : installed()) sorted.put(app.loadLabel(packages) + "\0" + app.packageName, app);
@@ -667,20 +670,67 @@ public final class SettingsActivity extends Activity {
         Map<ApplicationInfo, Map<String, Long>> all = new java.util.LinkedHashMap<>();
         for (ApplicationInfo app : getPackageManager().getInstalledApplications(0)) {  // (also the browser and the files)
             if (app.packageName.equals(getPackageName())) continue;
-            File file = new File("/data/system/boxes/" + app.packageName, "front.txt");
-            if (!file.exists()) continue;
-            Map<String, Long> days = new java.util.HashMap<>();
-            try {
-                for (String line : java.nio.file.Files.readAllLines(file.toPath())) {
-                    String[] parts = line.split(" ");
-                    days.put(parts[0], Long.parseLong(parts[1]));
-                }
-            } catch (java.io.IOException | RuntimeException e) {
-                android.util.Log.w("settings", "the times of " + app.packageName, e);
-            }
-            all.put(app, days);
+            Map<String, Long> days = front(app.packageName);
+            if (days != null) all.put(app, days);
         }
         return all;
+    }
+
+    /** Null: it was never there. */
+    private static Map<String, Long> front(String app) {
+        File file = new File("/data/system/boxes/" + app, "front.txt");
+        if (!file.exists()) return null;
+        Map<String, Long> days = new java.util.HashMap<>();
+        try {
+            for (String line : java.nio.file.Files.readAllLines(file.toPath())) {
+                String[] parts = line.split(" ");
+                days.put(parts[0], Long.parseLong(parts[1]));
+            }
+        } catch (java.io.IOException | RuntimeException e) {
+            android.util.Log.w("settings", "the times of " + app, e);
+        }
+        return days;
+    }
+
+    /** The notifications of the last day that each app wrote down (framework/java/engine/Notices.java), the newest first. */
+    private void past() {
+        page(R.string.past);
+        String name = "notification_history_enabled";
+        boolean on = Settings.Secure.getInt(getContentResolver(), name, 0) == 1;
+        List<ApplicationInfo> apps = installed();
+        line(card(), Ui.item(this, Ui.tile(this, R.drawable.clock, 0xFFD64C8B, 38), getText(R.string.past_keep), getText(R.string.past_note), toggle(on), v -> {
+            Settings.Secure.putInt(getContentResolver(), name, on ? 0 : 1);
+            if (on) for (ApplicationInfo app : apps) new File("/data/system/boxes/" + app.packageName, "past.txt").delete();
+            fill();
+        }));
+        if (!on) return;
+        List<Object[]> all = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        for (ApplicationInfo app : apps) {
+            File file = new File("/data/system/boxes/" + app.packageName, "past.txt");
+            if (!file.exists()) continue;
+            try {
+                for (String line : java.nio.file.Files.readAllLines(file.toPath())) {
+                    org.json.JSONObject one = new org.json.JSONObject(line);
+                    if (now - one.getLong("time") < 86_400_000) all.add(new Object[] {one.getLong("time"), app, one.getString("title"), one.getString("text")});
+                }
+            } catch (java.io.IOException | org.json.JSONException e) {
+                android.util.Log.w("settings", "the notifications of " + app.packageName, e);
+            }
+        }
+        if (all.isEmpty()) {
+            note(getText(R.string.past_none));
+            return;
+        }
+        java.util.Collections.reverse(all);  // (each app wrote the newest last)
+        all.sort((x, y) -> Long.compare((long) y[0], (long) x[0]));
+        LinearLayout list = card();
+        for (Object[] one : all) {
+            ApplicationInfo app = (ApplicationInfo) one[1];
+            String label = app.loadLabel(getPackageManager()).toString();
+            line(list, Ui.item(this, picture(app), "\u2068" + one[2] + "\u2069", "\u2068" + one[3] + "\u2069\n\u2068" + label + "\u2069 · "
+                    + android.text.format.DateUtils.getRelativeTimeSpanString((long) one[0], now, 60000), null, null));
+        }
     }
 
     private CharSequence time(long time) {
@@ -935,7 +985,33 @@ public final class SettingsActivity extends Activity {
             buttons.addView(Ui.button(this, R.string.remove, false, v -> startActivity(new Intent(Intent.ACTION_DELETE,
                     Uri.fromParts("package", mApp, null)))), Ui.margin(Ui.rest(), this, 10, 0, 0, 0));
         }
+        if (!mApp.equals(getPackageName()) && Phone.runs(this, mApp)) {
+            buttons.addView(Ui.button(this, R.string.stop, false, v -> {
+                v.setEnabled(false);
+                new Thread(() -> {
+                    String wrong = null;
+                    try {
+                        Phone.stop(this, mApp);
+                    } catch (RuntimeException e) {
+                        wrong = String.valueOf(e.getMessage());
+                    }
+                    String said = wrong;
+                    runOnUiThread(() -> {
+                        if (isDestroyed()) return;
+                        if (said != null) Ui.message(this, said);
+                        fill();
+                    });
+                }, "stop").start();
+            }), Ui.margin(Ui.rest(), this, 10, 0, 0, 0));
+        }
         mBody.addView(buttons, Ui.wide());
+
+        Map<String, Long> days = front(mApp);
+        if (days != null) {
+            line(card(), Ui.item(this, null, getText(R.string.screen), getString(R.string.screen_today,
+                    time(days.getOrDefault(java.time.LocalDate.now().toString(), 0L))), null,
+                    v -> startActivity(new Intent(this, SettingsActivity.class).putExtra(PAGE, "screen"))));
+        }
 
         mBody.addView(Ui.heading(this, getText(R.string.privacy)));
         LinearLayout card = card();
@@ -970,15 +1046,37 @@ public final class SettingsActivity extends Activity {
         Ui.pad(kept, 16, 14, 16, 14);
         kept.setLineSpacing(0, 1.25f);
         line(data, kept);
+        File[] caches = {new File(info.applicationInfo.dataDir, "cache"), new File(info.applicationInfo.dataDir, "code_cache"),
+                new File(Environment.getExternalStorageDirectory(), "Android/data/" + mApp + "/cache")};
+        line(data, Ui.item(this, null, getText(R.string.clear_cache), getText(R.string.clear_cache_note), null, v -> new Thread(() -> {
+            for (File cache : caches) empty(cache);
+            runOnUiThread(() -> {
+                if (!isDestroyed()) fill();
+            });
+        }, "cache").start()));
         if (!own) line(data, Ui.item(this, null, getText(R.string.clear), null, null, v -> askClear(label)));
         line(data, Ui.item(this, null, getText(R.string.save_apk), null, null, v -> HomeActivity.save(this, mApp)));
         String place = new File(info.applicationInfo.sourceDir).getParent(), folder = info.applicationInfo.dataDir;
         new Thread(() -> {
             long code = measure(new File(place)), used = measure(new File(folder))
                     + measure(new File(Environment.getExternalStorageDirectory(), "Android/data/" + mApp));
-            runOnUiThread(() -> kept.setText(getString(R.string.size, Ui.size(code)) + "\n"
-                    + getString(R.string.data, Ui.size(used))));
+            long cached = 0;
+            for (File cache : caches) cached += measure(cache);
+            String words = getString(R.string.size, Ui.size(code)) + "\n" + getString(R.string.data, Ui.size(Math.max(0, used - cached)))
+                    + "\n" + getString(R.string.cache, Ui.size(cached));
+            runOnUiThread(() -> kept.setText(words));
         }, "measure").start();
+    }
+
+    /** Deletes what is in a folder, and not what a link in it points to.  What the app holds open now stays. */
+    private static void empty(File folder) {
+        if (java.nio.file.Files.isSymbolicLink(folder.toPath())) return;
+        File[] all = folder.listFiles();
+        if (all == null) return;
+        for (File one : all) {
+            empty(one);
+            one.delete();
+        }
     }
 
     /** The languages that the app says it has, or null. */

@@ -31,9 +31,19 @@ final class Phone {
         }
     }
 
-    private static void call(Class<?> type, Object target, String name, Class<?>[] types, Object... values) {
+    /** Ends an app at once.  It takes up to some seconds. */
+    static void stop(Context c, String app) {
+        call(ActivityManager.class, c.getSystemService(ActivityManager.class), "forceStopPackage", new Class<?>[] {String.class}, app);
+    }
+
+    static boolean runs(Context c, String app) {
+        return (int) call(ActivityManager.class, c.getSystemService(ActivityManager.class), "getPackageImportance",
+                new Class<?>[] {String.class}, app) < ActivityManager.RunningAppProcessInfo.IMPORTANCE_GONE;
+    }
+
+    private static Object call(Class<?> type, Object target, String name, Class<?>[] types, Object... values) {
         try {
-            type.getMethod(name, types).invoke(target, values);
+            return type.getMethod(name, types).invoke(target, values);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e.getCause() == null ? e : e.getCause());
         }

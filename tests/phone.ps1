@@ -135,6 +135,7 @@ try {
   # The notifications of an app are in the panel of the home screen: a button of one, one that opens the app, and all away.
   $may = "$Root/data/system/permissions/org.example.checks"; $before_may = if (Test-Path $may) { [IO.File]::ReadAllText($may) }
   'notifications=true' | Out-File $may
+  [IO.File]::AppendAllText("$Root/data/system/settings.txt", "secure`tnotification_history_enabled`t1`n")
   $app = Start-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=notices;end', 'org.example.checks'; $mine += $app.Id
   $posts = $said.Count - 1
   $a = Wait-For 30 { @($app) + (Get-Others) | ForEach-Object { Get-Window $_.Id } | Select-Object -First 1 }
@@ -174,10 +175,27 @@ try {
   $mine += $phone.Id; [void]$phone.WaitForExit(30000); if (-not $phone.HasExited) { $phone.Kill() }
   $times = @([string]$said[-1].Result -split "`n" -match '^texts at')[0]; $kept = Get-Content "$Root/data/system/boxes/org.example.checks/front.txt" -ErrorAction Ignore | Select-Object -Last 1
   Check 'the time in front is kept and shown' ($kept -match '^\d{4}-\d\d-\d\d (\d+)$' -and [int]$Matches[1] -gt 3000 -and $times -match 'היום.*Checks.*(דק|פחות מדקה)') "$kept; $times"
+  # The history has what was cleared, and not what only goes on.
+  $phone = Start-App '--window', '--intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=past;end', 'engine.home', 'wait=2500', 'shot=/data/n9.png', 'texts', 'press=לשמור_היסטוריה', 'wait=1500', 'texts', 'quit'
+  $mine += $phone.Id; [void]$phone.WaitForExit(30000); if (-not $phone.HasExited) { $phone.Kill() }
+  $past = @([string]$said[-1].Result -split "`n" -match '^texts at')
+  Check 'the history has the notifications that are gone' ($past.Count -eq 2 -and $past[0] -match 'סבתא.*משלוח 2.*משלוח 1' -and $past[0] -notmatch 'הורדה של תמונות') $past[0]
+  Check 'and forgets them when it is switched off' ($past.Count -eq 2 -and $past[1] -notmatch 'סבתא|משלוח' -and -not (Test-Path "$Root/data/system/boxes/org.example.checks/past.txt")) $past[1]
+  # "Force stop" and "clear the cache" on the page of an app that is open.
+  $app = Start-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=notices;end', 'org.example.checks'; $mine += $app.Id
+  $a = Wait-For 30 { @($app) + (Get-Others) | ForEach-Object { Get-Window $_.Id } | Select-Object -First 1 }; Start-Sleep -Seconds 3
+  $old = "$Root/data/user/0/org.example.checks/cache/old.bin"; New-Item -ItemType Directory -Force (Split-Path $old) | Out-Null; [IO.File]::WriteAllBytes($old, [byte[]]::new(3MB))
+  $phone = Start-App '--window', '--intent=intent:package:org.example.checks#Intent;action=android.settings.APPLICATION_DETAILS_SETTINGS;component=engine.home/.SettingsActivity;end', 'engine.home', 'wait=3500', 'shot=/data/n10.png', 'texts',
+    'press=עצירה', 'wait=3500', 'texts', 'press=ניקוי_המטמון', 'wait=2500', 'texts', 'quit'
+  $mine += $phone.Id; $ended = $app.WaitForExit(25000); [void]$phone.WaitForExit(30000); if (-not $phone.HasExited) { $phone.Kill() }
+  $pages = @([string]$said[-1].Result -split "`n" -match '^texts at')
+  Check 'the settings stop an app that is open' ($ended -and $app.ExitCode -eq 0 -and $pages.Count -eq 3 -and $pages[0] -match '\| עצירה \|' -and $pages[1] -notmatch '\| עצירה \|') "exit code $(if ($ended) { $app.ExitCode }); $($pages[1])"
+  Check 'and clear its cache' ($pages[0] -match 'מטמון: .?[3-9]\.' -and $pages[2] -match 'מטמון: .?0\.' -and -not (Test-Path $old)) "$($pages[2])"
+  if (-not $ended) { $app.Kill($true) }
   $looks = @($told -split "`n" -match '^LOOK' | ForEach-Object Trim)
   Check 'an open app hears at once of bold and larger text' (($looks -join ', ') -match 'weight 300 size 1\.0.*weight 0 size 1\.0.*weight 0 size 1\.2.*weight 0 size 1\.0') ($looks -join ', ')
   foreach ($what in 'answered: עוד.שעה', 'read', 'opened', 'gone 2', 'gone 3') { Check "the app hears of it: $what" ($told -match "NOTICE $what") }
-  Get-ChildItem "$Root/data" -Filter 'n?.png' | ForEach-Object { Move-Item -Force $_.FullName $Out }
+  Get-ChildItem "$Root/data" -Filter 'n*.png' | ForEach-Object { Move-Item -Force $_.FullName $Out }
   if ($null -eq $before_may) { Remove-Item $may } else { [IO.File]::WriteAllText($may, $before_may) }
 
   # A person comes into a bank: the app opens a site in the browser, they say yes there, and are in the app again.

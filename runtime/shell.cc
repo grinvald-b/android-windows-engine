@@ -100,17 +100,43 @@ bool Forward(HANDLE memory, const std::string& intent) {
   return true;
 }
 
-// The person chose a notification of an app in the list of the home screen: its window hears it
-// as if it had been chosen next to the clock.  notice <package> <number> <what>
-int64_t ChooseNotice(const std::vector<std::string>& request) {
-  const HANDLE memory = OpenFileMappingW(FILE_MAP_READ, FALSE, PlaceName(request[1]).c_str());
-  if (!memory) return -kENOENT;
+// The window of an app that is open, and its process; null if it has none now.
+HWND WindowOf(const std::string& app, DWORD* process) {
+  const HANDLE memory = OpenFileMappingW(FILE_MAP_READ, FALSE, PlaceName(app).c_str());
+  if (!memory) return nullptr;
   const void* view = MapViewOfFile(memory, FILE_MAP_READ, 0, 0, 8);
   HWND window = view ? reinterpret_cast<HWND>(*static_cast<const LONG64 volatile*>(view)) : nullptr;
   if (view) UnmapViewOfFile(view);
   CloseHandle(memory);
+  return window && GetWindowThreadProcessId(window, process) ? window : nullptr;
+}
+
+// The person stops an app, as the settings of a phone do it.  It is not asked, and has no time to say anything.
+int64_t EndApp(const std::string& app) {
   DWORD process = 0;
-  if (!window || !GetWindowThreadProcessId(window, &process)) return -kENOENT;
+  HWND window = WindowOf(app, &process);
+  // (The app itself wrote down which window it has, so this looks whether it is one of ours.)
+  wchar_t kind[32] = L"";
+  if (!window || !GetClassNameW(window, kind, 32) || wcscmp(kind, L"AndroidEngineWindow") != 0 || process == GetCurrentProcessId()) return -kENOENT;
+  const HANDLE its = OpenProcess(SYNCHRONIZE | PROCESS_TERMINATE, FALSE, process);
+  if (!its) return -kEPERM;
+  PostMessageW(window, kEndNow, 0, 0);
+  DWORD ended = WaitForSingleObject(its, 2000);
+  if (ended != WAIT_OBJECT_0) {
+    Log("%s does not end by itself", app.c_str());
+    TerminateProcess(its, 0);
+    ended = WaitForSingleObject(its, 3000);
+  }
+  CloseHandle(its);
+  return ended == WAIT_OBJECT_0 ? 0 : -kEIO;
+}
+
+// The person chose a notification of an app in the list of the home screen: its window hears it
+// as if it had been chosen next to the clock.  notice <package> <number> <what>
+int64_t ChooseNotice(const std::vector<std::string>& request) {
+  DWORD process = 0;
+  HWND window = WindowOf(request[1], &process);
+  if (!window) return -kENOENT;
   AllowSetForegroundWindow(process);  // (it may want to come to the front: the person sees this app now)
   int32_t chosen[2] = {atoi(request[2].c_str()), atoi(request[3].c_str())};
   COPYDATASTRUCT data = {kNoticeChosen, sizeof chosen, chosen};
@@ -501,6 +527,10 @@ class Shell : public File {
     }
     // Only the home screen, which has no box, asks for these.
     if (request[0] == "notice" && request.size() == 4 && !Boxed()) result = ChooseNotice(request);
+    if (request[0] == "end" && request.size() == 2 && !Boxed()) {
+      Waits waits;
+      result = EndApp(request[1]);
+    }
     if (request[0] == "changed" && !Boxed()) {
       for (HWND one = nullptr; (one = FindWindowExW(nullptr, one, L"AndroidEngineWindow", nullptr));) PostMessageW(one, kSettingsChanged, 0, 0);
       result = 0;

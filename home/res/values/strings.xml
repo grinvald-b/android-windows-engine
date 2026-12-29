@@ -294,4 +294,15 @@
   <string name="quiet_hours_note">Every day, by itself</string>
   <string name="quiet_from">Begins at</string>
   <string name="quiet_until">Ends at</string>
+  <string name="stop">Stop</string>
+  <string name="clear_cache">Clear the cache</string>
+  <string name="clear_cache_note">Only copies that the app can make again</string>
+  <string name="cache">Cache: %1$s</string>
+  <string name="screen_today">Today: %1$s</string>
+  <string name="past">Notification history</string>
+  <string name="past_short">What came in the last day</string>
+  <string name="past_keep">Keep a history</string>
+  <string name="past_note">The words of notifications are kept for a day, only on this computer</string>
+  <string name="past_none">No notification came since it is on.</string>
+  <string name="find_past">notifications history old gone cleared</string>
 </resources>

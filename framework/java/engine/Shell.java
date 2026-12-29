@@ -226,6 +226,11 @@ final class Shell {
         return send("notice", app, String.valueOf(number), String.valueOf(what));
     }
 
+    /** Ends another app at once, whatever it does.  From a part of the system only. */
+    static boolean end(String app) {
+        return send("end", app);
+    }
+
     /** Opens this app in a new process, as this one ends. */
     static void again(String name, Intent intent) {
         send("again", name, "--intent=" + intent.toUri(Intent.URI_INTENT_SCHEME));

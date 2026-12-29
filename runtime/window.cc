@@ -656,6 +656,14 @@ class Window : public File {
       case WM_QUERYENDSESSION: Tell(kClose, 1); return TRUE;
 
       case kSettingsChanged: Tell(kChanged); return 0;
+      case kEndNow:  // (the app is not asked: it may be the reason)
+        Log("the person stopped the app");
+        if (in_tray_) {
+          NOTIFYICONDATAW tray = Tray();
+          TrayIcon(NIM_DELETE, &tray);
+        }
+        TerminateProcess(GetCurrentProcess(), 0);
+        return 0;
       case kHide:
         KillTimer(window_, kCloseTimer);
         ShowWindow(window_, SW_HIDE);

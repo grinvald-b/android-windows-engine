@@ -294,4 +294,15 @@
   <string name="quiet_hours_note">כל יום, מעצמו</string>
   <string name="quiet_from">מתחיל ב</string>
   <string name="quiet_until">נגמר ב</string>
+  <string name="stop">עצירה</string>
+  <string name="clear_cache">ניקוי המטמון</string>
+  <string name="clear_cache_note">רק עותקים שהאפליקציה יכולה ליצור שוב</string>
+  <string name="cache">מטמון: %1$s</string>
+  <string name="screen_today">היום: %1$s</string>
+  <string name="past">היסטוריית ההתראות</string>
+  <string name="past_short">מה הגיע ביממה האחרונה</string>
+  <string name="past_keep">לשמור היסטוריה</string>
+  <string name="past_note">מילות ההתראות נשמרות ליממה, רק במחשב הזה</string>
+  <string name="past_none">מאז ההפעלה לא הגיעו התראות.</string>
+  <string name="find_past">התראות ישנות שנמחקו נעלמו קודמות היסטוריה</string>
 </resources>

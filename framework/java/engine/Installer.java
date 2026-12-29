@@ -159,7 +159,7 @@ final class Installer {
         Installed app = Installed.get(name);
         if (app == null || app.system) throw new Installed.Refused(PackageManager.INSTALL_FAILED_DUPLICATE_PACKAGE,
                 name + " cannot be removed");
-        if (Shell.running(name)) throw new Installed.Refused(PackageManager.INSTALL_FAILED_INTERNAL_ERROR,
+        if (Shell.running(name) && !Shell.end(name)) throw new Installed.Refused(PackageManager.INSTALL_FAILED_INTERNAL_ERROR,
                 name + " is open");
         File home = new File(Installed.APPS, name), current = new File(home, "current");
         if (!current.delete() && current.exists()) throw new IOException("cannot change " + home);
