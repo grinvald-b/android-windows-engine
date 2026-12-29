@@ -488,9 +488,9 @@ final class Door extends Binder {
             parts |= one == null || Permissions.check(app, one) == PackageManager.PERMISSION_GRANTED;
         }
         if (!info.exported || !parts) throw new SecurityException(name + " is not for " + app);
-        IContentProvider provider = ActivityThread.currentActivityThread().acquireExistingProvider(ActivityThread.currentApplication(), name, 0, true);
-        if (provider == null) throw new IllegalStateException(name + " is not there yet");
-        return provider.asBinder();
+        IContentProvider provider = Activities.sThis.published(name);
+        if (provider == null) System.err.println("engine: " + app + " asks for " + name + ", which is not there");
+        return provider == null ? null : provider.asBinder();
     }
 
     private static Intent intent(Parcel in) {

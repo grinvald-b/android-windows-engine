@@ -234,7 +234,7 @@ final class Shell {
                 Os.close(shell);
             }
         } catch (Exception e) {
-            Main.step(words[0] + (words.length > 1 ? " " + words[1] : "") + ": " + e.getMessage());
+            if (!words[0].equals("boxed")) Main.step(words[0] + (words.length > 1 ? " " + words[1] : "") + ": " + e.getMessage());
             return false;
         }
     }
