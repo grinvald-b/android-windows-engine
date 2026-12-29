@@ -83,8 +83,8 @@ try {
   # An alarm clock that another process of the app takes back, and one that rings.
   Set-Later 'clock' 3600
   Check 'the computer wakes up for an alarm clock' ((Get-Task).Settings.WakeToRun)
-  $page = '--verbose', '--window', '--intent=intent:package:org.example.checks#Intent;action=android.settings.APPLICATION_DETAILS_SETTINGS;component=engine.home/.SettingsActivity;end', 'engine.home', 'until=פעילות_כשהיא_סגורה', 'press=פעילות_כשהיא_סגורה', 'wait=1500'
-  $phone = Start-Engine ($page + 'shot=/data/closed.png' + 'wait=20000' + 'quit')
+  $page = '--verbose', '--window', '--intent=intent:package:org.example.checks#Intent;action=android.settings.APPLICATION_DETAILS_SETTINGS;component=engine.home/.SettingsActivity;end', 'engine.home', 'wait=4000', 'swipe=200,600,200,150', 'wait=1500', 'shot=/data/closed.png', 'until=פעילות_כשהיא_סגורה', 'press=פעילות_כשהיא_סגורה', 'wait=1500'
+  $phone = Start-Engine ($page + 'shot=/data/closed.png' + 'wait=15000' + 'quit')
   Check 'the person switches it off in the settings, at once' (Wait-For { -not (Get-Task) } 40)
   [void]$phone.Process.WaitForExit(40000)
   $phone = Start-Engine ($page + 'quit'); [void]$phone.Process.WaitForExit(60000)
