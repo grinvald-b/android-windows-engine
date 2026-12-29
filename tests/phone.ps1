@@ -182,8 +182,20 @@ try {
   $past = @([string]$said[-1].Result -split "`n" -match '^texts at')
   Check 'the history has the notifications that are gone' ($past.Count -eq 2 -and $past[0] -match 'סבתא.*משלוח 2.*משלוח 1' -and $past[0] -notmatch 'הורדה של תמונות') $past[0]
   Check 'and forgets them when it is switched off' ($past.Count -eq 2 -and $past[1] -notmatch 'סבתא|משלוח' -and -not (Test-Path "$Root/data/system/boxes/org.example.checks/past.txt")) $past[1]
-  # "Force stop" and "clear the cache" on the page of an app that is open.
+  # A long press on a notification: from now on this app has no sound.  (Without it only the work that goes on has none.)
   $app = Start-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=notices;end', 'org.example.checks'; $mine += $app.Id
+  $loud = $logs.Count - 1
+  $a = Wait-For 30 { @($app) + (Get-Others) | ForEach-Object { Get-Window $_.Id } | Select-Object -First 1 }; Start-Sleep -Seconds 3
+  $phone = Start-App '--window', 'engine.home', 'wait=5000', 'swipe=200,8,200,520', 'wait=2500', ($grandma -replace '^press', 'long'), 'wait=1200', 'shot=/data/n13.png', 'texts',
+    'press=בשקט,_רק_כאן_בלוח', 'wait=1200', 'quit'
+  $mine += $phone.Id; [void]$phone.WaitForExit(40000); if (-not $phone.HasExited) { $phone.Kill() }
+  $ways = @([string]$said[-1].Result -split "`n" -match '^texts at')[0]
+  [void][W]::PostMessage($a, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); if (-not $app.WaitForExit(15000)) { $app.Kill($true) }
+  $loud = ([string]$logs[$loud].Result -split "`n" -match 'it comes without a sound').Count
+  Check 'a long press asks how an app may tell' ($ways -match 'עם צליל וחלון קופץ.*בשקט, רק כאן בלוח.*כיבוי ההתראות' -and
+    [IO.File]::ReadAllText($settings) -match 'engine_silent_apps\torg\.example\.checks') $ways
+  # "Force stop" and "clear the cache" on the page of an app that is open.
+  $app = Start-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=notices;end', 'org.example.checks'; $mine += $app.Id; $still = $logs.Count - 1
   $a = Wait-For 30 { @($app) + (Get-Others) | ForEach-Object { Get-Window $_.Id } | Select-Object -First 1 }; Start-Sleep -Seconds 3
   $old = "$Root/data/user/0/org.example.checks/cache/old.bin"; New-Item -ItemType Directory -Force (Split-Path $old) | Out-Null; [IO.File]::WriteAllBytes($old, [byte[]]::new(3MB))
   $phone = Start-App '--window', '--intent=intent:package:org.example.checks#Intent;action=android.settings.APPLICATION_DETAILS_SETTINGS;component=engine.home/.SettingsActivity;end', 'engine.home', 'wait=3500', 'shot=/data/n10.png', 'texts',
@@ -193,6 +205,9 @@ try {
   Check 'the settings stop an app that is open' ($ended -and $app.ExitCode -eq 0 -and $pages.Count -eq 3 -and $pages[0] -match '\| עצירה \|' -and $pages[1] -notmatch '\| עצירה \|') "exit code $(if ($ended) { $app.ExitCode }); $($pages[1])"
   Check 'and clear its cache' ($pages[0] -match 'מטמון: .?[3-9]\.' -and $pages[2] -match 'מטמון: .?0\.' -and -not (Test-Path $old)) "$($pages[2])"
   if (-not $ended) { $app.Kill($true) }
+  $still = ([string]$logs[$still].Result -split "`n" -match 'it comes without a sound').Count
+  Check 'then all of its notifications are silent' ($loud -eq 1 -and $still -eq 4 -and $pages[0] -match 'התראות בשקט') "$loud before, $still now"
+  [IO.File]::WriteAllLines($settings, @(Get-Content $settings -Encoding utf8 | Where-Object { $_ -notmatch '\tengine_silent_apps\t' }))
   $looks = @($told -split "`n" -match '^LOOK' | ForEach-Object Trim)
   Check 'an open app hears at once of bold and larger text' (($looks -join ', ') -match 'weight 300 size 1\.0.*weight 0 size 1\.0.*weight 0 size 1\.2.*weight 0 size 1\.0') ($looks -join ', ')
   Check 'and of words with a high contrast' (($looks -join ', ') -match 'strong words true.*strong words false') ($looks -join ', ')

@@ -68,7 +68,7 @@ final class Notices {
                 || known && (notice.flags & (Notification.FLAG_ONLY_ALERT_ONCE | Notification.FLAG_ONGOING_EVENT
                         | Notification.FLAG_FOREGROUND_SERVICE)) != 0
                 || (notice.flags & Notification.FLAG_GROUP_SUMMARY) != 0 && notice.getGroup() != null
-                || disturbs(notice);
+                || disturbs(notice) || silent();
         if (channel != null && channel.getImportance() == 0) return;
         StringBuilder words = new StringBuilder(title.replace('\0', ' ')).append('\0').append(text.replace('\0', ' '));
         if (notice.actions != null) {
@@ -76,6 +76,7 @@ final class Notices {
                 words.append('\0').append(String.valueOf(action.title).replace('\0', ' '));
             }
         }
+        if (quiet) Main.step("it comes without a sound");
         Desktop.post(shown.number, quiet ? 1 : 0, words.toString());
     }
 
@@ -95,6 +96,12 @@ final class Notices {
         } catch (Exception e) {  // (as in write())
             System.err.println("engine: a notification is not remembered: " + e);
         }
+    }
+
+    /** The person wants this app without a sound and without a window. */
+    private static boolean silent() {
+        String all = Store.get("global", "engine_silent_apps");
+        return all != null && List.of(all.split(" ")).contains(Packages.sThis.mPackage.packageName);
     }
 
     /** "Do not disturb" is on: the person switched it on, or it is one of the hours that they chose for it. */
@@ -179,7 +186,7 @@ final class Notices {
                             .put("text", words(n)).put("big", text(n, Notification.EXTRA_BIG_TEXT))
                             .put("progress", n.extras.getInt(Notification.EXTRA_PROGRESS)).put("most", n.extras.getInt(Notification.EXTRA_PROGRESS_MAX))
                             .put("moves", n.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE))
-                            .put("silent", channel != null && channel.getImportance() < 3).put("buttons", buttons).put("answers", answers).put("picture", picture(n)));
+                            .put("silent", channel != null && channel.getImportance() < 3 || silent()).put("buttons", buttons).put("answers", answers).put("picture", picture(n)));
                 }
             }
             if (all.length() == 0) {

@@ -387,6 +387,20 @@ public final class SettingsActivity extends Activity {
         Settings.Global.putString(a.getContentResolver(), "engine_quiet_off", on ? null : String.valueOf(System.currentTimeMillis()));
     }
 
+    /** Whether the notifications of an app come without a sound and without a window. */
+    static boolean silent(Activity a, String app) {
+        String all = Settings.Global.getString(a.getContentResolver(), "engine_silent_apps");
+        return all != null && List.of(all.split(" ")).contains(app);
+    }
+
+    static void silent(Activity a, String app, boolean yes) {
+        String all = Settings.Global.getString(a.getContentResolver(), "engine_silent_apps");
+        java.util.TreeSet<String> now = new java.util.TreeSet<>(all == null ? List.of() : List.of(all.split(" ")));
+        if (yes) now.add(app);
+        else now.remove(app);
+        Settings.Global.putString(a.getContentResolver(), "engine_silent_apps", now.isEmpty() ? null : String.join(" ", now));
+    }
+
     /** The hours of "do not disturb", in minutes of the day, or null. */
     private int[] hours() {
         String kept = Settings.Global.getString(getContentResolver(), "engine_quiet_hours");
@@ -1044,6 +1058,13 @@ public final class SettingsActivity extends Activity {
             }));
         }
         if (card.getChildCount() == 0) line(card, Ui.item(this, null, getText(R.string.not_asked), null, null, null));
+        if (groups.get("notifications") != null) {
+            boolean silent = silent(this, mApp);
+            line(card, Ui.item(this, null, getText(R.string.notices_quiet), getText(R.string.notices_quiet_note), toggle(silent), v -> {
+                silent(this, mApp, !silent);
+                fill();
+            }));
+        }
 
         if (languages() != null) {
             android.os.LocaleList chosen = getSystemService(android.app.LocaleManager.class).getApplicationLocales(mApp);

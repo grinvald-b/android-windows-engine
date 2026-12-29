@@ -337,8 +337,9 @@ final class Notes extends LinearLayout {
             tell(one, OPENED);
             mOpened.run();
         });
+        String label = name.toString();
         card.setOnLongClickListener(v -> {
-            a.startActivity(new Intent(a, SettingsActivity.class).setData(Uri.fromParts("package", one.getPackageName(), null)));
+            choose(one.getPackageName(), label);
             return true;
         });
         swipe(card, stays, () -> {
@@ -346,6 +347,25 @@ final class Notes extends LinearLayout {
             gone(one);
         });
         return card;
+    }
+
+    /** How the person wants the notifications of this app from now on. */
+    private void choose(String app, String label) {
+        Activity a = mActivity;
+        CharSequence[] ways = {a.getText(R.string.notices_loud), a.getText(R.string.notices_silent), a.getText(R.string.notices_none)};
+        Ui.dialog(a).setTitle("\u2068" + label + "\u2069").setSingleChoiceItems(ways, SettingsActivity.silent(a, app) ? 1 : 0, (dialog, which) -> {
+            if (which < 2) {
+                SettingsActivity.silent(a, app, which == 1);
+            } else {
+                try {
+                    Phone.permission(a, app, android.Manifest.permission.POST_NOTIFICATIONS, false);
+                } catch (RuntimeException e) {
+                    Ui.message(a, String.valueOf(e.getMessage()));
+                }
+            }
+            dialog.dismiss();
+        }).setPositiveButton(R.string.details, (dialog, which) ->
+                a.startActivity(new Intent(a, SettingsActivity.class).setData(Uri.fromParts("package", app, null)))).show();
     }
 
     /** To the side with it: away.  One that stays comes back. */

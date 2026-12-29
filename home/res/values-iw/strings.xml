@@ -309,4 +309,9 @@
   <string name="tile_cast">שיקוף מסך</string>
   <string name="windows_cannot">‏Windows לא יכול לפתוח את זה כאן</string>
   <string name="just_now">עכשיו</string>
+  <string name="notices_loud">עם צליל וחלון קופץ</string>
+  <string name="notices_none">כיבוי ההתראות</string>
+  <string name="notices_silent">בשקט, רק כאן בלוח</string>
+  <string name="notices_quiet">התראות בשקט</string>
+  <string name="notices_quiet_note">בלי צליל ובלי חלון קופץ</string>
 </resources>

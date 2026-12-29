@@ -309,4 +309,9 @@
   <string name="tile_cast">Cast the screen</string>
   <string name="windows_cannot">Windows cannot open this here</string>
   <string name="just_now">now</string>
+  <string name="notices_loud">With a sound and a window</string>
+  <string name="notices_none">Off</string>
+  <string name="notices_silent">Silent, only here in the panel</string>
+  <string name="notices_quiet">Silent notifications</string>
+  <string name="notices_quiet_note">Without a sound and without a window</string>
 </resources>
