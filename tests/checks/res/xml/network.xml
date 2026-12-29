@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the site of the tests, on this machine, may come without encryption. -->
+<!-- Only the sites of the tests, on this machine, may come without encryption. -->
 <network-security-config>
-  <domain-config cleartextTrafficPermitted="true"><domain>localhost</domain></domain-config>
+  <domain-config cleartextTrafficPermitted="true">
+    <domain>localhost</domain>
+    <domain>only.proxy.test</domain>
+    <domain>not.direct.test</domain>
+  </domain-config>
 </network-security-config>
