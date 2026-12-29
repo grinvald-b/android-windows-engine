@@ -113,6 +113,9 @@ final class Explore {
         for (String one : names.subList(0, Math.min(14, names.size()))) {
             all.append("\n  ").append(one).append(' ').append(sizes.get(one)).append(" KB, more by ").append(sizes.get(one) - mSizes.getOrDefault(one, 0L));
         }
+        names.sort(java.util.Comparator.comparingLong(one -> -sizes.get(one)));
+        all.append("\n  largest:");
+        for (String one : names.subList(0, Math.min(16, names.size()))) all.append(' ').append(one).append(' ').append(sizes.get(one)).append(';');
         all.append("\n  objects: layers ").append(Layers.count());
         sizes.forEach((one, count) -> {
             if (one.startsWith("#")) all.append(' ').append(one.substring(1)).append(' ').append(count).append(" (").append(count - mSizes.getOrDefault(one, 0L)).append(')');
@@ -139,7 +142,13 @@ final class Explore {
             }
             java.util.regex.Matcher piece = java.util.regex.Pattern.compile("<alloc size=\"(\\d+)\" count=\"(\\d+)\"")
                     .matcher(new String(java.nio.file.Files.readAllBytes(file.toPath()), java.nio.charset.StandardCharsets.UTF_8));
-            while (piece.find()) sizes.put("(pieces of " + piece.group(1) + " bytes)", Long.parseLong(piece.group(1)) * Long.parseLong(piece.group(2)) >> 10);
+            long all = 0;
+            while (piece.find()) {
+                long part = Long.parseLong(piece.group(1)) * Long.parseLong(piece.group(2));
+                all += part;
+                sizes.put("(pieces of " + piece.group(1) + " bytes)", part >> 10);
+            }
+            sizes.put("(pieces of all sizes)", all >> 10);
         } catch (java.io.IOException e) {
             throw new IllegalStateException(e);
         } finally {

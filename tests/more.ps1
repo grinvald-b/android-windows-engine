@@ -232,7 +232,7 @@ foreach ($r in $results | Sort-Object App) {
   if (-not $ok -and -not $known) { $bad++ }
   '######## {0}: exit {1}  {2:n1} s  {3}' -f $r.App, $r.Code, $r.Seconds, (Get-Words $v)
   $shown
-  ($r.Said -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch 'not done' } | ForEach-Object { $_.Substring(0, [Math]::Min($(if ($_ -match '^(texts at|before|  (animator|queue|draws)) ') { 700 } else { 300 }), $_.Length)) } | Select-Object -First $Lines) -join "`n"
+  ($r.Said -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch 'not done' } | ForEach-Object { $_.Substring(0, [Math]::Min($(if ($_ -match '^(texts at|before|  (animator|queue|draws|largest:)) ') { 700 } else { 300 }), $_.Length)) } | Select-Object -First $Lines) -join "`n"
   '==== log'
   # A crash is told at the end, and the reason before it.
   $log = @($r.Log -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^[VDI][/ ]|hiddenapi|engine: \S+ explore|setting boot class path|not done|RippleDrawable|Aconfig|PackageParser: Unknown|FeatureFlagsImplExport|OverlayConfig|ServiceSingleton|registerForNotif' } |
