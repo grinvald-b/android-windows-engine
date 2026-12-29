@@ -31,7 +31,7 @@ function Run-Check([string]$Name, [string]$Until = '^(PASS|FAIL) ', [int]$More =
   }
   if ($More) { Start-Sleep -Milliseconds $More }
   $p.Kill($true); $p.WaitForExit()
-  if (-not $found) { $script:said | Select-Object -Last 40 | Out-Host; ($log.Result -split "`n" | Select-Object -Last 60) | Out-Host }
+  if (-not $found -or $found -match '^FAIL') { $script:said | Select-Object -Last 40 | Out-Host; ($log.Result -split "`n" | Select-Object -Last 60) | Out-Host }
   $found
 }
 # Every file, as letters of one byte each.
@@ -49,6 +49,9 @@ $number = 0; foreach ($file in $files) { $number++; Copy-Item $file.Path ("$fold
 $line = Run-Check 'keys there'; Check 'two of one name are one key' ($line -match '^PASS') $line
 $line = Run-Check 'keys made'; Check 'they can be deleted and made again' ($line -match '^PASS') $line
 $count = $files.Count; $files = @(Get-Files); Check 'and nothing is left of the older ones' ($files.Count -eq $count) "$count files, then $($files.Count)"
+# One process makes a key anew 3000 times while another one reads it.  (What goes wrong between two is rare.)
+$bad = @(1..10 | ForEach-Object { $line = Run-Check 'keys of two processes'; if ($line -notmatch '^PASS') { $line } })
+Check 'ten times a key was always there while another process made it anew' (-not $bad.Count) "$($bad.Count) failed: $($bad[0])"
 $known = 'these 32 bytes are in no file!!!'
 Check 'the secret of a key is not in its file' (-not @($files | Where-Object { $latin.GetString($_.Bytes).Contains($known) }).Count)
 # (What keys.cc of a phone calls PKCS8: the beginning of a private key that is open.)

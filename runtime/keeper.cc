@@ -392,6 +392,7 @@ class Turn {
     mutex_ = CreateMutexW(nullptr, FALSE, name.c_str());
     const DWORD said = mutex_ ? WaitForSingleObject(mutex_, 20'000) : WAIT_FAILED;
     mine_ = said == WAIT_OBJECT_0 || said == WAIT_ABANDONED;
+    if (!mine_) Log("the keys of %s are held by another: %lu, error %lu", app.c_str(), said, GetLastError());
   }
   ~Turn() {
     if (mine_) ReleaseMutex(mutex_);
@@ -416,12 +417,16 @@ bool ReadWhole(const std::wstring& place, std::string* all, bool* gone) {
     Sleep(25);
   }
   *gone = h == INVALID_HANDLE_VALUE && (GetLastError() == ERROR_FILE_NOT_FOUND || GetLastError() == ERROR_PATH_NOT_FOUND);
-  if (h == INVALID_HANDLE_VALUE) return false;
+  if (h == INVALID_HANDLE_VALUE) {
+    if (!*gone) Log("%ls was not opened: error %lu", place.c_str(), GetLastError());
+    return false;
+  }
   LARGE_INTEGER size;
   bool good = GetFileSizeEx(h, &size) && size.QuadPart < 1 << 24;
   DWORD n = 0;
   if (good) all->resize(static_cast<size_t>(size.QuadPart));
   good = good && ReadFile(h, all->data(), static_cast<DWORD>(all->size()), &n, nullptr) && n == all->size();
+  if (!good) Log("%ls was not read: %lu of %lld bytes, error %lu", place.c_str(), n, size.QuadPart, GetLastError());
   CloseHandle(h);
   return good;
 }
@@ -527,7 +532,10 @@ std::shared_ptr<const Names> NamesOf(const std::string& app) {
   std::map<std::string, std::pair<int64_t, uint64_t>> newest;
   WIN32_FIND_DATAW data;
   const HANDLE find = FindFirstFileW((folder + L"\\*").c_str(), &data);
-  if (find == INVALID_HANDLE_VALUE && GetLastError() != ERROR_FILE_NOT_FOUND && GetLastError() != ERROR_PATH_NOT_FOUND) names.unread = true;
+  if (find == INVALID_HANDLE_VALUE && GetLastError() != ERROR_FILE_NOT_FOUND && GetLastError() != ERROR_PATH_NOT_FOUND) {
+    Log("the keys of %s were not listed: error %lu", app.c_str(), GetLastError());
+    names.unread = true;
+  }
   std::vector<uint64_t> ids;
   if (find != INVALID_HANDLE_VALUE) {
     do {
@@ -542,7 +550,10 @@ std::shared_ptr<const Names> NamesOf(const std::string& app) {
         DeleteFileW((folder + L"\\" + name).c_str());
       }
     } while (FindNextFileW(find, &data));
-    if (GetLastError() != ERROR_NO_MORE_FILES) names.unread = true;
+    if (GetLastError() != ERROR_NO_MORE_FILES) {
+      Log("the keys of %s were not listed to the end: error %lu", app.c_str(), GetLastError());
+      names.unread = true;
+    }
     FindClose(find);
   }
   std::map<uint64_t, Seen> before;
@@ -666,6 +677,7 @@ Said Find(const std::string& app, const Which& which, Key* key) {
     if (!alone) alone = std::make_unique<Turn>(app);
     if (!*alone) return kSystemError;
   }
+  Log("a key of %s is in the list each time, and its file is not there", app.c_str());
   return kSystemError;
 }
 
