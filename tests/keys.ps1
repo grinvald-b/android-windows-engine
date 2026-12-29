@@ -44,6 +44,11 @@ Check 'the app is installed' ($info.ExitCode -eq 0) "exit $($info.ExitCode)"
 if (-not $Only) {
 $line = Run-Check 'keys made'; Check 'keys are made' ($line -match '^PASS') $line
 $files = @(Get-Files); Check 'each has a file' ($files.Count -ge 4) "$($files.Count) files"
+# As if the app had been ended each time after a key was made anew, and before the one it replaces was away.
+$number = 0; foreach ($file in $files) { $number++; Copy-Item $file.Path ("$folder/{0:x}" -f $number) }
+$line = Run-Check 'keys there'; Check 'two of one name are one key' ($line -match '^PASS') $line
+$line = Run-Check 'keys made'; Check 'they can be deleted and made again' ($line -match '^PASS') $line
+$count = $files.Count; $files = @(Get-Files); Check 'and nothing is left of the older ones' ($files.Count -eq $count) "$count files, then $($files.Count)"
 $known = 'these 32 bytes are in no file!!!'
 Check 'the secret of a key is not in its file' (-not @($files | Where-Object { $latin.GetString($_.Bytes).Contains($known) }).Count)
 # (What keys.cc of a phone calls PKCS8: the beginning of a private key that is open.)

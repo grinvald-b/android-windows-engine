@@ -328,6 +328,7 @@ struct Names {  // what a folder has
   bool unread = false;
   std::vector<std::pair<std::string, uint64_t>> all;
   std::map<uint64_t, int64_t> when;
+  std::vector<std::pair<std::string, uint64_t>> replaced;  // a later one has their name, and they were not deleted yet
   std::map<std::string, uint64_t> damaged;  // that still say whose they were
   std::vector<uint64_t> older;
 };
@@ -491,7 +492,9 @@ Said Write(const std::string& app, uint64_t id, const std::string& all) {
 }
 
 bool Delete(const std::string& app, uint64_t id) {
-  return DeleteFileW(FileOf(app, id).c_str()) || GetLastError() == ERROR_FILE_NOT_FOUND || GetLastError() == ERROR_PATH_NOT_FOUND;
+  if (DeleteFileW(FileOf(app, id).c_str()) || GetLastError() == ERROR_FILE_NOT_FOUND || GetLastError() == ERROR_PATH_NOT_FOUND) return true;
+  Log("a key of %s was not deleted: error %lu", app.c_str(), GetLastError());
+  return false;
 }
 
 void PutAside(const std::string& app, uint64_t id) {
@@ -557,12 +560,13 @@ std::shared_ptr<const Names> NamesOf(const std::string& app) {
     if (state == State::kWhole || state == State::kDamaged) seen[id] = {state, key.alias, key.when};
     switch (state) {
       case State::kWhole: {
-        // Two of one name: the process was ended after the new one was there, and before the old one was away.
+        // Two of one name: another process just makes it anew, or was ended after the new one was there and before the
+        // old one was away.  (Who only looks deletes nothing: two that delete one file at once hinder each other.)
         const auto [other, first] = newest.try_emplace(key.alias, key.when, id);
         if (first) break;
         const uint64_t old = other->second.first <= key.when ? other->second.second : id;
         if (old != id) other->second = {key.when, id};
-        if (!Delete(app, old)) Log("an older key of %s is still there", app.c_str());
+        names.replaced.emplace_back(key.alias, old);
         break;
       }
       case State::kDamaged:
@@ -629,6 +633,14 @@ struct Which {
   explicit Which(In* in) : by_id(in->Number() != 0), id(in->Long()), alias(in->Bytes()) {}
 };
 
+// (In a Turn.)
+bool DeleteReplaced(const std::string& app, const std::string& name) {
+  const std::shared_ptr<const Names> list = NamesOf(app);
+  bool good = true;
+  for (const auto& [alias, old] : list->replaced) if (alias == name) good = Delete(app, old) && good;
+  return good;
+}
+
 Said Find(const std::string& app, const Which& which, Key* key) {
   std::unique_ptr<Turn> alone;
   for (int again = 0; again < 4; again++) {
@@ -650,7 +662,9 @@ Said Find(const std::string& app, const Which& which, Key* key) {
     if (how == State::kWhole) return kGood;
     if (how == State::kDamaged) Forget(app, found->second);
     if (how != State::kGone) return how == State::kDamaged ? kCorrupted : kSystemError;
-    // It was deleted, or another took its place, just now.
+    // It was deleted, or another took its place, just now.  Nobody does that in a Turn.
+    if (!alone) alone = std::make_unique<Turn>(app);
+    if (!*alone) return kSystemError;
   }
   return kSystemError;
 }
@@ -666,6 +680,7 @@ Said Put(const std::string& app, Key* key) {
   key->when = Now();
   for (const auto& [alias, old] : names.all) if (alias == key->alias) key->when = std::max(key->when, names.when.at(old) + 1);
   if (const Said s = Save(app, *key)) return s;
+  for (const auto& [alias, old] : names.replaced) if (alias == key->alias && !Delete(app, old)) return kSystemError;
   for (const auto& [alias, old] : names.all) if (alias == key->alias && !Delete(app, old)) return kSystemError;
   if (const auto bad = names.damaged.find(key->alias); bad != names.damaged.end()) PutAside(app, bad->second);
   return kGood;
@@ -1305,7 +1320,7 @@ Said Count(const std::string& app, uint64_t id) {
   const State how = Load(app, id, &key);
   if (how == State::kGone) return kInvalidKey;  // another use was the last one
   if (how != State::kWhole) return kSystemError;
-  if (key.left <= 1) return Delete(app, id) ? kGood : kSystemError;
+  if (key.left <= 1) return DeleteReplaced(app, key.alias) && Delete(app, id) ? kGood : kSystemError;
   key.left--;
   return Save(app, key);
 }
@@ -1484,7 +1499,8 @@ Said Answer(const std::string& app, In* in, Out* out) {
         return kGood;
       }
       if (found) return found;
-      return Delete(app, key.id) ? kGood : kSystemError;
+      // (The older one first: else it would be there again if this process were ended between them.)
+      return DeleteReplaced(app, key.alias) && Delete(app, key.id) ? kGood : kSystemError;
     }
     case kCertify: {
       const Which which(in);
