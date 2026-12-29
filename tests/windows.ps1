@@ -105,6 +105,15 @@ function Click([IntPtr]$Window, [int]$X, [int]$Y) {
   [W]::Move($c.L + $X, $c.T + $Y); Start-Sleep -Milliseconds 60
   [W]::Button($true); Start-Sleep -Milliseconds 80; [W]::Button($false)
 }
+# Brings a window to the front.  (Windows may refuse it to a program that the person does not work with, and then a click
+# goes to what is above.)
+function Set-Front([IntPtr]$Window) {
+  foreach ($i in 1..20) {
+    if ([W]::GetForegroundWindow() -eq $Window) { return $true }
+    [void][W]::SetForegroundWindow($Window); Start-Sleep -Milliseconds 250
+  }
+  [W]::GetForegroundWindow() -eq $Window
+}
 function Test-Inside([IntPtr]$Window) {
   $r = [W]::Seen($Window); $w = [W]::Work()
   $r.L -ge $w.L -and $r.T -ge $w.T -and $r.R -le $w.R -and $r.B -le $w.B

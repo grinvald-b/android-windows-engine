@@ -86,7 +86,8 @@ try {
     Save (Get-Picture $a) 'h3'; Save-Screen 'h4'
     Check 'its window is inside the screen' (Test-Inside $a) ([W]::Seen($a))
     Check 'its window has its name' ([W]::Title($a) -match 'Checks') ([W]::Title($a))
-    [void][W]::SetForegroundWindow($w); Start-Sleep -Milliseconds 700
+    Check 'the home screen is in front again' (Set-Front $w) "in front: $([W]::Title([W]::GetForegroundWindow()))"
+    Start-Sleep -Milliseconds 700
     Click $w ([int]($width * 0.862)) ([int]($height * 0.374)); Start-Sleep -Seconds 3
     $open = @(Get-Others | Where-Object { Get-Window $_.Id })  # (an app is two processes: box.cc)
     Check 'the second time the same window comes' ($open.Count -eq 1 -and [W]::GetForegroundWindow() -eq $a) "$($open.Count) apps"
