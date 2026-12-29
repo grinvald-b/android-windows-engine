@@ -61,7 +61,7 @@ final class Tabs extends Binder {
         return sThis;
     }
 
-    @Override protected boolean onTransact(int code, Parcel in, Parcel out, int flags) throws RemoteException {
+    @Override protected boolean onTransact(int code, Parcel in, Parcel out, int flags) {
         int call = code - FIRST_CALL_TRANSACTION;
         if (code == INTERFACE_TRANSACTION) {
             out.writeString(SERVICE);
