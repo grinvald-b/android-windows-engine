@@ -185,46 +185,81 @@ JNI(jdouble, work)(JNIEnv*, jclass, jint rounds) {
   return sum;
 }
 
-// Numbers as words, in the ways of C and of C++, on four threads at once: every one has to be the same number again
-// when it is read.  (An app that wrote "3.J" stopped by that.)
-JNI(jstring, words)(JNIEnv* env, jclass, jint milliseconds) {
-  static std::atomic<int64_t> count;
-  static std::mutex lock;
-  static std::string wrong;
-  static int most;
-  count = 0, wrong.clear(), most = milliseconds;
-  pthread_t all[4];
-  for (intptr_t n = 0; n < 4; n++) {
-    pthread_create(&all[n], nullptr, [](void* which) -> void* {
-      timespec start, now;
-      clock_gettime(CLOCK_MONOTONIC, &start);
-      uint64_t x = 88172645463325252ull + reinterpret_cast<intptr_t>(which);
-      auto look = [](const char* how, const char* text, double value) {
-        char* end;
-        const double again = strtod(text, &end);
-        if (again == value && !*end && text[strspn(text, "0123456789.e+-")] == 0) return;
-        std::lock_guard<std::mutex> hold(lock);
-        if (wrong.size() < 600) wrong += std::string(", ") + how + " " + text;
-      };
-      for (;;) {
-        for (int i = 0; i < 500; i++) {
-          x ^= x << 13, x ^= x >> 7, x ^= x << 17;
-          // Tenths, as a part of a hundred is written; parts of one; and any at all.
-          const double value = i % 3 == 0 ? double(x % 3600) / 10 : i % 3 == 1 ? double(x >> 11) / 9007199254740992.0 : double(int64_t(x)) * 1e-9;
-          char text[64];
-          snprintf(text, sizeof text, "%.17g", value);
-          look("printf", text, value);
-          *std::to_chars(text, text + 63, value).ptr = 0;
-          look("to_chars", text, value);
-          count++;
-        }
-        clock_gettime(CLOCK_MONOTONIC, &now);
-        if ((now.tv_sec - start.tv_sec) * 1000 + (now.tv_nsec - start.tv_nsec) / 1000000 >= most) return nullptr;
-      }
-    }, reinterpret_cast<void*>(n));
+// Numbers as words, in the ways of C and of C++, on several threads at once: every one has to be the same number again
+// when it is read, and nothing may stand still.  (An app that wrote "3.J" stopped by that.)
+struct Writer {
+  std::atomic<int64_t> count{0};
+  std::atomic<const char*> does{"starts"};
+  std::atomic<double> value{0};
+  std::atomic<bool> ended{false};
+  int number;
+};
+static std::atomic<bool> g_stop;
+static std::mutex g_wrong_lock;
+static std::string g_wrong;
+
+static void Look(const char* how, const char* text, double value) {
+  char* end;
+  const double again = strtod(text, &end);
+  if (again == value && !*end && text[strspn(text, "0123456789.e+-")] == 0) return;
+  std::lock_guard<std::mutex> hold(g_wrong_lock);
+  if (g_wrong.size() < 600) g_wrong += std::string(", ") + how + " " + text;
+}
+
+static void* Write(void* which) {
+  Writer& w = *static_cast<Writer*>(which);
+  uint64_t x = 88172645463325252ull + w.number;
+  while (!g_stop) {
+    x ^= x << 13, x ^= x >> 7, x ^= x << 17;
+    // Tenths, as a part of a hundred is written; parts of one; and any at all.
+    const int kind = w.count % 3;
+    const double value = kind == 0 ? double(x % 3600) / 10 : kind == 1 ? double(x >> 11) / 9007199254740992.0 : double(int64_t(x)) * 1e-9;
+    w.value = value;
+    char text[64];
+    w.does = "printf";
+    snprintf(text, sizeof text, "%.17g", value);
+    w.does = "strtod";
+    Look("printf", text, value);
+    w.does = "to_chars";
+    *std::to_chars(text, text + 63, value).ptr = 0;
+    w.does = "strtod after to_chars";
+    Look("to_chars", text, value);
+    // Digit by digit, as many programs do it themselves.
+    w.does = "digits";
+    uint32_t left = static_cast<uint32_t>(x >> 40);
+    snprintf(text, sizeof text, "%u", left);
+    char own[16], *p = own + 15;
+    for (*p = 0; left || !*p; left /= 10) *--p = static_cast<char>('0' + left % 10);
+    if (strcmp(p, text) != 0) Look("digits", (std::string(p) + "!=" + text).c_str(), 0);
+    w.count++;
   }
-  for (auto& t : all) pthread_join(t, nullptr);
-  return env->NewStringUTF(((count > 1000 ? "right" : "too few") + wrong).c_str());
+  w.ended = true;
+  return nullptr;
+}
+
+JNI(jstring, words)(JNIEnv* env, jclass, jint milliseconds, jint threads) {
+  static Writer all[4];
+  g_stop = false, g_wrong.clear();
+  for (int n = 0; n < threads; n++) {
+    all[n].number = n, all[n].count = 0, all[n].ended = false;
+    pthread_t t;
+    pthread_create(&t, nullptr, Write, &all[n]);
+    pthread_detach(t);
+  }
+  usleep(milliseconds * 1000);
+  g_stop = true;
+  std::string said;
+  int64_t count = 0;
+  for (int n = 0; n < threads; n++) {
+    for (int i = 0; i < 300 && !all[n].ended; i++) usleep(10000);
+    count += all[n].count;
+    if (all[n].ended) continue;
+    char line[200];
+    snprintf(line, sizeof line, ", thread %d stands still after %lld at %s of %a", n, static_cast<long long>(all[n].count), all[n].does.load(), all[n].value.load());
+    said += line;
+  }
+  std::lock_guard<std::mutex> hold(g_wrong_lock);
+  return env->NewStringUTF(((count > 1000 ? "right" : "too few: " + std::to_string(count)) + said + g_wrong).c_str());
 }
 
 // How many processors /proc/cpuinfo tells of, and whether it has every ability that the system tells the program of

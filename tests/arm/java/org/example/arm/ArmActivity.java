@@ -27,7 +27,7 @@ public class ArmActivity extends Activity {
     static native void reverse(int[] array);
     static native float neon();
     static native long threads();
-    static native String words(int milliseconds);
+    static native String words(int milliseconds, int threads);
     static native int attached();
     static native long fault();
     static native void complain(String why);
@@ -77,12 +77,14 @@ public class ArmActivity extends Activity {
         });
         check("NEON", 4208f, ArmActivity::neon);
         check("threads and atomics", 400004L, ArmActivity::threads);
-        check("numbers as words", "right", () -> {
+        check("numbers as words", "right", () -> words(1000, 1));
+        check("numbers as words, four at once", "right", () -> words(2000, 4));
+        check("numbers as words, while Java cleans", "right", () -> {
             // (All the time the threads are stopped where they are, so that Java can clean its memory.)
             Thread cleans = new Thread(() -> { while (!Thread.interrupted()) System.gc(); });
             cleans.start();
             try {
-                return words(4000);
+                return words(3000, 4);
             } finally {
                 cleans.interrupt();
                 cleans.join();
