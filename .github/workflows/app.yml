@@ -340,6 +340,10 @@ jobs:
               'com.google.android.gms wait=1 shot', 'com.android.vending wait=1', 'org.example.checks intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=files;end wait=1', 'app.example.signin wait=1 shot' | Out-File first.txt
               ./tests/more.ps1 @run first.txt more pictures/google; $bad += $LASTEXITCODE
               ./tests/more.ps1 @run tests/google.txt more pictures/google -Lines 90 -Together 1; $bad += $LASTEXITCODE
+              # Google's screens are those of another app, which needs the window of this one.
+              New-Item -ItemType Directory notes | Out-Null; $env:ANDROID_RUN_NOTES = "$PWD/notes"; $env:ANDROID_RUN_VERBOSE = '1'
+              ./tests/signin.ps1 @run more pictures/google; $bad += $LASTEXITCODE
+              $env:ANDROID_RUN_NOTES = $null
               # The store that shows Google Play without an account: as far as its shelves.
               # (After its first screens it starts itself again, so the first line only installs it.)
               Get-Content tests/aurora.txt -First 1 | Out-File one.txt -Encoding ascii; python tests/fetch_apps.py one.txt aurora
