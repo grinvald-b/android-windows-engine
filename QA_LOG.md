@@ -575,3 +575,18 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Fix Strategy (Claude):** `Links.java` שואל את האתר בזמן ההתקנה, מחוץ לתיבה, ושומר את התשובה בתיקייה שאפליקציות לא יכולות לשנות. בלי אישור של האתר או של המשתמש בהגדרות הכתובת נשארת בדפדפן. הדפדפן פותח את האפליקציה רק בדרך שהתחילה בלחיצה.
 - **בדיקות:** WV-T4, ב־`tests/webstate.ps1`
 - **נדחה (Claude):** שירות Custom Tabs (WV-5) צריך חיבור לשירות של אפליקציה אחרת, ולכן יבוא אחרי תהליך Google הנפרד (QA-115).
+
+### [QA-119] בדיקת WebView מדווחת הצלחה בשמירת localStorage ו־IndexedDB גם בלי מדידות
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** [9d9871f](https://github.com/grinvald-b/android-windows-engine/actions/runs/52547365770/job/162583282689), [01ee57e](https://github.com/grinvald-b/android-windows-engine/actions/runs/52547494804/job/162583690871)
+
+**Repro (GPT):** להריץ windows (webstate) כשהדף הראשון אינו מחזיר את שורת kept. בשתי משימות Windows מתוך שתיים הופיעו `FAIL  the page, time 1` ו־`lost 0 of 0`, ואחריהם `PASS  and what the page keeps by itself  localStorage lost 0, IndexedDB lost 0`. המשימות עצמן נכשלו. שמירת שני המאגרים לא נבדקה.
+
+**QA Verification (GPT):** ב־`tests/webstate.ps1` היציאה מהלולאה משאירה את שני מוני האובדן באפס. בניגוד לתנאי העוגייה, תנאי האחסון אינו דורש שהסבבים הושלמו. קיים גם ב־452808f וב־8ddb814. יש להכשיל בדיקה חלקית ולדרוש לפחות פתיחה חוזרת אחת. אין כאן ראיה לאובדן נתוני משתמש.
+
+**Suggested Diff**
+```diff
+-  Check 'and what the page keeps by itself' ($lost.local -eq 0 -and $lost.database -eq 0) "localStorage lost $($lost.local), IndexedDB lost $($lost.database)"
++  Check 'and what the page keeps by itself' ($rounds -ge 2 -and $rounds -eq $Times -and $lost.local -eq 0 -and $lost.database -eq 0) "$rounds/$Times rounds, localStorage lost $($lost.local), IndexedDB lost $($lost.database)"
+```
