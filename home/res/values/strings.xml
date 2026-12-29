@@ -102,6 +102,11 @@
   <string name="allowed">Allowed</string>
   <string name="not_allowed">Not allowed</string>
   <string name="not_asked">The app asks for no permissions</string>
+  <string name="all_files">Access to all files</string>
+  <string name="all_files_allow">See, change and delete all files</string>
+  <string name="all_files_list">Which apps manage the files of the phone</string>
+  <string name="all_files_note">The app can see, change and delete all files in the shared storage, also those of other apps, without asking again. Files that an app keeps for itself stay closed.</string>
+  <string name="all_files_not_asked">This app does not ask for access to all files.</string>
   <string name="storage">Storage</string>
   <string name="storage_free">%1$s free on the disk</string>
   <string name="storage_open">Storage in Windows</string>

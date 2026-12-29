@@ -59,8 +59,10 @@ final class Permissions {
             "notifications", new String[] {"לשלוח התראות", "send you notifications"},
             "nearby", new String[] {"למצוא מכשירים קרובים ולהתחבר אליהם", "find and connect to nearby devices"},
             "body", new String[] {"לקבל נתונים על הפעילות הגופנית", "access your physical activity"});
-    /** Not for apps, or given on a page of the settings. */
-    private static final Set<String> sNever = Set.of("MANAGE_EXTERNAL_STORAGE", "SYSTEM_ALERT_WINDOW",
+    /** No app can ask for these; the person gives them on a page of the settings.  Their names in the file of answers. */
+    private static final Map<String, String> sPages = Map.of("MANAGE_EXTERNAL_STORAGE", "allfiles");
+    /** Not for apps. */
+    private static final Set<String> sNever = Set.of("SYSTEM_ALERT_WINDOW",
             "WRITE_SETTINGS", "WRITE_SECURE_SETTINGS", "REQUEST_INSTALL_PACKAGES", "INSTALL_PACKAGES",
             "DELETE_PACKAGES", "PACKAGE_USAGE_STATS", "SCHEDULE_EXACT_ALARM", "READ_LOGS", "DUMP",
             "INTERACT_ACROSS_USERS", "INTERACT_ACROSS_USERS_FULL", "MANAGE_USERS", "READ_PRIVILEGED_PHONE_STATE",
@@ -153,6 +155,10 @@ final class Permissions {
         return null;
     }
 
+    private static String page(String permission) {
+        return permission.startsWith(ANDROID) ? sPages.get(permission.substring(ANDROID.length())) : null;
+    }
+
     /** Set while the engine itself asks a part of the app that only the system may ask. */
     static final ThreadLocal<Boolean> sSystem = new ThreadLocal<>();
 
@@ -198,6 +204,7 @@ final class Permissions {
         if (!app.pkg.requestedPermissions.contains(permission)) return PackageManager.PERMISSION_DENIED;
         if (!permission.startsWith(ANDROID) && kept(app, permission)) return PackageManager.PERMISSION_DENIED;
         String group = group(permission);
+        if (group == null) group = page(permission);
         boolean yes = group != null ? app.said.getOrDefault(group, false)
                 : !permission.startsWith(ANDROID) || !sNever.contains(permission.substring(ANDROID.length()));
         return yes ? PackageManager.PERMISSION_GRANTED : PackageManager.PERMISSION_DENIED;
@@ -307,13 +314,14 @@ final class Permissions {
         info.packageName = "android";
         if (group(permission) != null) info.group = "android.permission-group." + group(permission);
         info.protectionLevel = group(permission) != null ? PermissionInfo.PROTECTION_DANGEROUS
+                : page(permission) != null ? PermissionInfo.PROTECTION_SIGNATURE | PermissionInfo.PROTECTION_FLAG_APPOP
                 : PermissionInfo.PROTECTION_NORMAL;
         return info;
     }
 
     /** The settings of the phone change what other apps may do; other apps cannot. */
     private static void change(String name, String permission, boolean yes) {
-        String group = group(permission);
+        String group = group(permission) != null ? group(permission) : page(permission);
         Answers app = of(name);
         if (group == null || app == null) throw new IllegalArgumentException(name + " " + permission);
         if (!Installed.get(sOwn.pkg.packageName).system) throw new SecurityException("not a part of the system");

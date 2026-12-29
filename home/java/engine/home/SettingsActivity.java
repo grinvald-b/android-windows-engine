@@ -55,16 +55,18 @@ public final class SettingsActivity extends Activity {
         actions("battery", "BATTERY_SAVER_SETTINGS");
         actions("apps", "APPLICATION_SETTINGS", "MANAGE_APPLICATIONS_SETTINGS", "MANAGE_ALL_APPLICATIONS_SETTINGS",
                 "MANAGE_DEFAULT_APPS_SETTINGS",
-                "MANAGE_ALL_FILES_ACCESS_PERMISSION", "MANAGE_UNKNOWN_APP_SOURCES", "action.MANAGE_OVERLAY_PERMISSION",
+                "MANAGE_UNKNOWN_APP_SOURCES", "action.MANAGE_OVERLAY_PERMISSION",
                 "action.MANAGE_WRITE_SETTINGS", "REQUEST_SCHEDULE_EXACT_ALARM", "IGNORE_BATTERY_OPTIMIZATION_SETTINGS");
         actions("privacy", "PRIVACY_SETTINGS", "LOCATION_SOURCE_SETTINGS", "SECURITY_SETTINGS");
         actions("storage", "INTERNAL_STORAGE_SETTINGS", "MEMORY_CARD_SETTINGS");
         actions("time", "DATE_SETTINGS", "LOCALE_SETTINGS", "INPUT_METHOD_SETTINGS", "HARD_KEYBOARD_SETTINGS");
         actions("language", "APP_LOCALE_SETTINGS");
+        actions("files", "MANAGE_ALL_FILES_ACCESS_PERMISSION", "MANAGE_APP_ALL_FILES_ACCESS_PERMISSION");
         actions("about", "DEVICE_INFO_SETTINGS");
         actions("accounts", "SYNC_SETTINGS", "ADD_ACCOUNT_SETTINGS");
     }
 
+    private static final String ALL_FILES = "android.permission.MANAGE_EXTERNAL_STORAGE";
     /** The groups of permissions: the name in the engine, words and a colour. */
     private static final Object[][] GROUPS = {
             {"camera", R.string.camera, 0xFF0F9D77}, {"microphone", R.string.microphone, 0xFFE8505B},
@@ -85,7 +87,8 @@ public final class SettingsActivity extends Activity {
         String page = intent.getStringExtra(PAGE);
         String asked = ACTIONS.get(String.valueOf(intent.getAction()));
         if ("language".equals(asked) && mApp == null) asked = "apps";
-        mPage = page != null ? page : mApp != null && !"language".equals(asked) ? "app" : asked != null ? asked : "main";
+        boolean ofApp = "language".equals(asked) || "files".equals(asked);  // (pages that one app has too)
+        mPage = page != null ? page : mApp != null && !ofApp ? "app" : asked != null ? asked : "main";
         // (Another app asks to remove it.  The person decides in the question that comes.)
         if (state == null && mApp != null && intent.getBooleanExtra("engine.remove", false)) {
             startActivity(new Intent(Intent.ACTION_DELETE, Uri.fromParts("package", mApp, null)));
@@ -110,6 +113,7 @@ public final class SettingsActivity extends Activity {
             case "apps": apps(); break;
             case "app": app(); break;
             case "language": language(); break;
+            case "files": files(); break;
             case "privacy": privacy(); break;
             case "storage": storage(); break;
             case "screen": screen(); break;
@@ -1057,6 +1061,7 @@ public final class SettingsActivity extends Activity {
                 }
             }));
         }
+        if (asks(info, ALL_FILES)) files(card, null, getText(R.string.all_files), mApp);
         if (card.getChildCount() == 0) line(card, Ui.item(this, null, getText(R.string.not_asked), null, null, null));
         if (groups.get("notifications") != null) {
             boolean silent = silent(this, mApp);
@@ -1140,6 +1145,63 @@ public final class SettingsActivity extends Activity {
         Map<String, java.util.Locale> sorted = new TreeMap<>(Collator.getInstance());
         for (int i = 0; i < all.size(); i++) sorted.put(name(all.get(i)), all.get(i));
         sorted.forEach((name, one) -> language(card, name, !chosen.isEmpty() && one.equals(chosen.get(0)), new android.os.LocaleList(one)));
+    }
+
+    // ---------------------------------------------------------------- all files, which no app can ask for by itself
+    private static boolean asks(PackageInfo app, String permission) {
+        return app.requestedPermissions != null && java.util.Arrays.asList(app.requestedPermissions).contains(permission);
+    }
+
+    private boolean seesAll(String app) {
+        return getPackageManager().checkPermission(ALL_FILES, app) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** A line that leads to the page of one app. */
+    private void files(LinearLayout card, View icon, CharSequence words, String app) {
+        line(card, Ui.item(this, icon, words, getText(seesAll(app) ? R.string.allowed : R.string.not_allowed), null,
+                v -> startActivity(new Intent(this, SettingsActivity.class).putExtra(PAGE, "files")
+                        .setData(Uri.fromParts("package", app, null)))));
+    }
+
+    /** One app and one switch, or all the apps that want this. */
+    private void files() {
+        page(R.string.all_files);
+        PackageManager packages = getPackageManager();
+        Map<String, ApplicationInfo> sorted = new TreeMap<>(Collator.getInstance());
+        for (ApplicationInfo app : installed()) {
+            try {
+                if ((mApp == null || mApp.equals(app.packageName)) && asks(packages.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS), ALL_FILES)) {
+                    sorted.put(app.loadLabel(packages) + "\0" + app.packageName, app);
+                }
+            } catch (PackageManager.NameNotFoundException e) {
+                // It was removed right now.
+            }
+        }
+        if (sorted.isEmpty()) {
+            note(getText(mApp == null ? R.string.no_app : R.string.all_files_not_asked));
+            return;
+        }
+        LinearLayout card = card();
+        sorted.forEach((label, app) -> {
+            ImageView icon = new ImageView(this);
+            icon.setImageDrawable(HomeActivity.icon(this, app.loadIcon(packages), 38));
+            icon.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 38), Ui.dp(this, 38)));
+            CharSequence name = label.substring(0, label.indexOf('\0'));
+            if (mApp == null) {
+                files(card, icon, name, app.packageName);
+                return;
+            }
+            boolean on = seesAll(mApp);
+            line(card, Ui.item(this, icon, name, getText(R.string.all_files_allow), toggle(on), v -> {
+                try {
+                    Phone.permission(this, mApp, ALL_FILES, !on);
+                    fill();
+                } catch (RuntimeException e) {
+                    Ui.message(this, String.valueOf(e.getMessage()));
+                }
+            }));
+        });
+        note(getText(R.string.all_files_note));
     }
 
     private void language(LinearLayout card, CharSequence name, boolean chosen, android.os.LocaleList languages) {
@@ -1245,6 +1307,8 @@ public final class SettingsActivity extends Activity {
                 v -> openWindows(this, "signinoptions")));
         mBody.addView(Ui.heading(this, getText(R.string.app_list)));
         apps(card());
+        line(card(), Ui.item(this, null, getText(R.string.all_files), getText(R.string.all_files_list), null,
+                v -> startActivity(new Intent(this, SettingsActivity.class).putExtra(PAGE, "files"))));
     }
 
     /** Each group, and which apps have it. */

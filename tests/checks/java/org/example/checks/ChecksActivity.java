@@ -689,6 +689,10 @@ public final class ChecksActivity extends Activity {
     }
 
     private String shared() throws Exception {
+        // An app of today has no storage as of old, and sees all files only when the person said so in the settings.
+        must(!Environment.isExternalStorageLegacy(), "storage as before Android 10");
+        boolean may = checkSelfPermission("android.permission.MANAGE_EXTERNAL_STORAGE") == PackageManager.PERMISSION_GRANTED;
+        must(Environment.isExternalStorageManager() == may, "all files: " + !may + ", and its permission: " + may);
         File own = getExternalFilesDir(null);
         must(own != null && (own.isDirectory() || own.mkdirs()), "no folder: " + own);
         Files.write(new File(own, "a").toPath(), new byte[9]);

@@ -102,6 +102,11 @@
   <string name="allowed">מותר</string>
   <string name="not_allowed">לא מותר</string>
   <string name="not_asked">האפליקציה לא מבקשת הרשאות</string>
+  <string name="all_files">גישה לכל הקבצים</string>
+  <string name="all_files_allow">לראות, לשנות ולמחוק את כל הקבצים</string>
+  <string name="all_files_list">אילו אפליקציות מנהלות את הקבצים בטלפון</string>
+  <string name="all_files_note">האפליקציה תוכל לראות, לשנות ולמחוק את כל הקבצים באחסון המשותף, גם של אפליקציות אחרות, בלי לשאול שוב. קבצים שאפליקציה שומרת לעצמה נשארים סגורים.</string>
+  <string name="all_files_not_asked">האפליקציה הזאת לא מבקשת גישה לכל הקבצים.</string>
   <string name="storage">אחסון</string>
   <string name="storage_free">%1$s פנויים בדיסק</string>
   <string name="storage_open">אחסון ב־Windows</string>

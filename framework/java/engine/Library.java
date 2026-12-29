@@ -431,9 +431,14 @@ final class Library extends ContentProvider {
         return Permissions.check("android.permission." + permission) == PackageManager.PERMISSION_GRANTED;
     }
 
+    /** The person let this app see and change all files, on the page of the settings for that. */
+    private static boolean manages() {
+        return may("MANAGE_EXTERNAL_STORAGE");
+    }
+
     /** What of the table the app may see. */
     private String visible() {
-        boolean all = may("READ_EXTERNAL_STORAGE") || mTarget < 30 && may("WRITE_EXTERNAL_STORAGE");
+        boolean all = manages() || may("READ_EXTERNAL_STORAGE") || mTarget < 30 && may("WRITE_EXTERNAL_STORAGE");
         StringBuilder kinds = new StringBuilder("-1");
         if (all || may("READ_MEDIA_IMAGES")) kinds.append(",1");
         if (all || may("READ_MEDIA_AUDIO")) kinds.append(",2,4");
@@ -470,7 +475,7 @@ final class Library extends ContentProvider {
 
     /** Without this the app would change something that the person made elsewhere. */
     private void mustChange(long id, String path) {
-        if (mOwn.contains(path) || mAllowed.contains(id) || mTarget < 30 && may("WRITE_EXTERNAL_STORAGE")) return;
+        if (mOwn.contains(path) || mAllowed.contains(id) || manages() || mTarget < 30 && may("WRITE_EXTERNAL_STORAGE")) return;
         String words = mApp + " has no access to content://media/external/file/" + id;
         if (mTarget < 29) throw new SecurityException(words);
         ArrayList<Uri> one = new ArrayList<>(List.of(Uri.parse("content://media/external/file/" + id)));
@@ -561,7 +566,7 @@ final class Library extends ContentProvider {
             boolean pending = place.id >= 0 || "1".equals(uri.getQueryParameter("includePending"));
             where += " AND " + visible() + " AND " + match("is_pending", match(args, "pending", pending ? 1 : 2))
                     + " AND " + match("is_trashed", match(args, "trashed", place.id >= 0 ? 1 : 2));
-        } else if (!may("READ_EXTERNAL_STORAGE") && !may("READ_MEDIA_AUDIO")) {
+        } else if (!manages() && !may("READ_EXTERNAL_STORAGE") && !may("READ_MEDIA_AUDIO")) {
             where = "0";
         }
         query.appendWhere(where);
