@@ -284,13 +284,13 @@ public final class StoreActivity extends Activity implements Downloads.Watcher {
                 Ui.pad(line, 10, 10, 10, 10);
                 Row row = new Row();
                 row.icon = new ImageView(a);
-                row.icon.setBackground(Ui.round(a, Tones.of(this, R.color.card), 15));
+                row.icon.setBackground(Ui.round(a, Tones.of(a, R.color.card), 15));
                 row.icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 Ui.corners(row.icon, 15);
                 line.addView(row.icon, new LinearLayout.LayoutParams(Ui.dp(a, 54), Ui.dp(a, 54)));
                 LinearLayout words = Ui.column(a);
                 row.title = Ui.line(Ui.title(a, "", 16), 1);
-                row.summary = Ui.line(Ui.text(a, "", 13, Tones.of(this, R.color.soft)), 2);
+                row.summary = Ui.line(Ui.text(a, "", 13, Tones.of(a, R.color.soft)), 2);
                 words.addView(row.title);
                 words.addView(row.summary, Ui.margin(Ui.wide(), a, 0, 2, 0, 0));
                 line.addView(words, Ui.margin(Ui.rest(), a, 14, 0, 10, 0));
