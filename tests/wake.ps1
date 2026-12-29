@@ -50,10 +50,8 @@ function Set-Later([string]$What, [int]$Seconds) {
 New-Item -ItemType Directory -Force "$Root/data/system/permissions" | Out-Null
 'notifications=true' | Out-File "$Root/data/system/permissions/org.example.checks" -Encoding ascii
 if (-not (Test-Path "$Root/data/app/org.example.checks")) {  # (Windows opens apps by their name, so it has to be installed)
-  $app = Start-Engine '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=seen;end', '/data/checks.apk'
-  [void](Wait-For { Test-Path "$files/seen.txt" } 60); Start-Sleep 1
-  [void][W]::PostMessage([W]::FindWindow('AndroidEngineWindow', $null), 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
-  [void]$app.Process.WaitForExit(25000)
+  $app = Start-Engine '--verbose', '--install', '/data/checks.apk'
+  Check 'the app is installed' ($app.Process.WaitForExit(120000) -and (Test-Path "$Root/data/app/org.example.checks")) "exit code $($app.Process.ExitCode)"
 }
 try {
   # A reminder at a time.

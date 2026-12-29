@@ -89,6 +89,7 @@ final class Activities {
             Kin.arrived(app);
             return;
         }
+        if (!Main.sWoken) Alarms.used();
         if (Main.sIntent != null) {
             if (start(null, Main.sIntent, null, null, null, -1) >= 0) return;
             System.err.println("engine: the app does not open " + Main.sIntent);
@@ -100,7 +101,6 @@ final class Activities {
             rest(false);
             return;
         }
-        Alarms.used();
         first();
     }
 
