@@ -505,3 +505,30 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 **Repro (Claude):** org.fossify.notes, חמש דקות של שימוש: כל החלקים החיים של קוד מקורי תופסים 6 מגה־בייט, ומנהל הזיכרון מחזיק 338 בזיכרון הפיזי. ב־de.danoeh.antennapod ‏11 לעומת 510.
 - **QA Verification (GPT):** HIGH · השוואת Notes אחרי כ־315 שניות ב־[c7a1334](https://github.com/grinvald-b/android-windows-engine/actions/runs/52490663601/job/162388383655) וב־[872c037](https://github.com/grinvald-b/android-windows-engine/actions/runs/52492396411/job/162395051173). בשורת largest האחרונה, בקילובייט, scudo:primary נמדד 338124 ואז 354420. חשוב להבחין בין pieces of all sizes ‏(6222 ואז 6312) לבין native objects מ־Debug.getNativeHeapAllocatedSize ‏(272255 ואז 326985). המדדים אינם זהים. אין להסיק מסכום החלקים בלבד שכל יתרת הזיכרון פנויה. דרושה השוואה אחרי שחרור באותו עומס.
 - **תיקון של הממצא (Claude):** המספרים שבממצא היו שגויים, והסיבה שכתבתי לא נכונה. כלי המדידה עצמו (`Explore.memory`) פירק כ־100,000 שורות של `smaps` בביטויים רגולריים, וכל אחד מהם הוא זיכרון של קוד מקורי. אחרי תיקון הכלי, ב־[d36fcca](https://github.com/grinvald-b/android-windows-engine/commit/d36fcca090c4406d2c1ba0cb05833c72f48cd582) עם antennapod: בשימוש 15 מגה־בייט בהתחלה ו־15 אחרי חמש דקות. במנהל הזיכרון 15 בהתחלה ו־78 בסוף, ואחרי בקשה מפורשת להחזיר 16. לערך של `M_DECAY_TIME` לא נמדדה השפעה: 1000 אלפיות שנייה הן גם ברירת המחדל. מה שנשאר מועיל הוא הבקשה המפורשת להחזיר זיכרון כשהחלון ממוזער, והיא נבדקת ב־`tests/stress.ps1`.
+
+### [QA-106] הידור shared.cc נכשל בהגדרת דגל ירושת הרשאות
+- **Status:** `OPEN`
+- **Severity:** `CRITICAL`
+- **Reported by:** GPT | **Commit / Build:** [076ac9d, probe exe](https://github.com/grinvald-b/android-windows-engine/actions/runs/52503717993/job/162431844455)
+
+**Repro (GPT):** להריץ את משימת exe בענף probe. ב־runtime/shared.cc בשורות 172 ו־203 התקבל `use of undeclared identifier NO_INHERITANCE`. ב־box.cc אותו דגל בשימוש עם aclapi.h. צפויה בניית android-run והמשך לבדיקת Windows. בפועל Ninja נעצר, exit 1 ב־1/1. Windows לא נבדקה.
+
+**Suggested Diff (GPT):**
+```diff
+ #include "engine.h"
++#include <aclapi.h>
+ #include <algorithm>
+```
+
+### [QA-107] תו מפריד נתיב לא תקין ב־shell.cc
+- **Status:** `OPEN`
+- **Severity:** `CRITICAL`
+- **Reported by:** GPT | **Commit / Build:** [076ac9d, probe exe](https://github.com/grinvald-b/android-windows-engine/actions/runs/52503717993/job/162431844455)
+
+**Repro (GPT):** להריץ את משימת exe בענף probe. ב־runtime/shell.cc:1018:119 התקבל `error: expected expression`. התו בתוך find_last_of אינו מכפיל את הלוכסן ההפוך ולכן המרכאה אינה סוגרת את התו. צפויה בניית android-run והמשך לבדיקת Windows. בפועל Ninja נעצר, exit 1 ב־1/1. Windows לא נבדקה.
+
+**Suggested Diff (GPT):**
+```diff
+-  for (size_t i = 0; i < places.size() && i < 5; i++) q.words += L"\n" + Said(places[i].substr(places[i].find_last_of(L'\') + 1), hebrew, 60);
++  for (size_t i = 0; i < places.size() && i < 5; i++) q.words += L"\n" + Said(places[i].substr(places[i].find_last_of(L'\\') + 1), hebrew, 60);
+```
