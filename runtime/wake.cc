@@ -155,10 +155,12 @@ std::wstring Escaped(const std::wstring& s) {
 
 struct Task {
   int64_t when;  // 0: there is nothing to wait for
+  int64_t number, before;  // of this task, and of the last one
   bool rings;
   HRESULT result;
 };
 
+// What all names begin with.
 std::wstring TaskName() {
   uint64_t hash = 14695981039346656037ull;  // of the folder: another copy of the engine is another phone
   for (wchar_t c : HostRoot()) hash = (hash ^ towlower(c)) * 1099511628211ull;
@@ -175,6 +177,47 @@ std::wstring Opener() {
   return own + std::wstring(L"Android.exe");
 }
 
+// Each time has a task of its own.  Windows may keep the trigger of a task that was changed as it ran, also when the task
+// is deleted; a new task with that name then has no trigger that works.
+std::wstring NameOf(int64_t number) { return TaskName() + L" " + std::to_wstring(number); }
+
+HRESULT DeleteTask(ITaskFolder* folder, const std::wstring& name) {
+  BSTR text = SysAllocString(name.c_str());
+  const HRESULT r = folder->DeleteTask(text, 0);
+  SysFreeString(text);
+  return r == HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND) ? S_OK : r;
+}
+
+// Deletes all tasks of this folder but one.  (Older versions of the engine had one without a number.)
+HRESULT DeleteTasks(ITaskFolder* folder, const std::wstring& but, const std::wstring& before) {
+  std::vector<std::wstring> names = {before};  // (Windows does not list a task whose trigger it did not take)
+  IRegisteredTaskCollection* all = nullptr;
+  HRESULT r = folder->GetTasks(TASK_ENUM_HIDDEN, &all);
+  if (SUCCEEDED(r)) {
+    LONG count = 0;
+    r = all->get_Count(&count);
+    for (LONG i = 1; i <= count; i++) {
+      VARIANT index;
+      VariantInit(&index);
+      index.vt = VT_I4;
+      index.lVal = i;
+      IRegisteredTask* one = nullptr;
+      BSTR name = nullptr;
+      if (FAILED(all->get_Item(index, &one))) continue;  // (somebody else's, and gone since)
+      if (SUCCEEDED(one->get_Name(&name)) && wcsncmp(name, TaskName().c_str(), TaskName().size()) == 0) names.push_back(name);
+      SysFreeString(name);
+      one->Release();
+    }
+    all->Release();
+  }
+  for (const std::wstring& name : names) {
+    if (name == but) continue;
+    const HRESULT e = DeleteTask(folder, name);
+    if (SUCCEEDED(r)) r = e;
+  }
+  return r;
+}
+
 HRESULT SetTask(const Task& task) {
   ITaskService* service = nullptr;
   HRESULT r = CoCreateInstance(CLSID_TaskScheduler, nullptr, CLSCTX_INPROC_SERVER, IID_ITaskService, reinterpret_cast<void**>(&service));
@@ -182,12 +225,11 @@ HRESULT SetTask(const Task& task) {
   VARIANT none;
   VariantInit(&none);
   ITaskFolder* folder = nullptr;
-  BSTR top = SysAllocString(L"\\"), name = SysAllocString(TaskName().c_str());
+  BSTR top = SysAllocString(L"\\"), name = SysAllocString(NameOf(task.number).c_str());
   r = service->Connect(none, none, none, none);
   if (SUCCEEDED(r)) r = service->GetFolder(top, &folder);
   if (SUCCEEDED(r) && task.when == 0) {
-    r = folder->DeleteTask(name, 0);
-    if (r == HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND)) r = S_OK;
+    r = DeleteTasks(folder, L"", NameOf(task.before));
   } else if (SUCCEEDED(r)) {
     const uint64_t ticks = static_cast<uint64_t>(task.when + 11644473600000) * 10000;
     const FILETIME t = {static_cast<DWORD>(ticks), static_cast<DWORD>(ticks >> 32)};
@@ -211,6 +253,13 @@ HRESULT SetTask(const Task& task) {
     r = folder->RegisterTask(name, text, TASK_CREATE_OR_UPDATE, none, none, TASK_LOGON_INTERACTIVE_TOKEN, none, &made);
     if (made) made->Release();
     SysFreeString(text);
+    if (r == S_OK) {  // (SCHED_S_SOME_TRIGGERS_FAILED is no error for Windows, and nothing would ever begin)
+      // An old one that stays only looks what there is to do, and finds nothing.
+      const HRESULT e = DeleteTasks(folder, name, NameOf(task.before));
+      if (FAILED(e)) Log("an old task of Windows stays: 0x%08lx", static_cast<unsigned long>(e));
+    } else {
+      DeleteTask(folder, name);
+    }
   }
   SysFreeString(top);
   SysFreeString(name);
@@ -229,8 +278,8 @@ DWORD WINAPI SetTaskThread(void* data) {
 }
 
 // (A thread of its own: whoever asks may be a thread of the app, or have COM in another way.)
-HRESULT SetTaskOf(int64_t when, bool rings) {
-  Task task = {when, rings, E_FAIL};
+HRESULT SetTaskOf(int64_t when, bool rings, int64_t number, int64_t before) {
+  Task task = {when, number, before, rings, E_FAIL};
   HANDLE thread = CreateThread(nullptr, 1 << 20, SetTaskThread, &task, 0, nullptr);
   if (!thread) return HRESULT_FROM_WIN32(GetLastError());
   WaitForSingleObject(thread, INFINITE);
@@ -298,13 +347,15 @@ int64_t Plan(std::map<std::string, int64_t>* notes, int64_t now) {
   auto& before = (*notes)["task"];
   auto& before_rings = (*notes)["rings"];
   if (when == before && rings == (before_rings != 0)) return 0;
-  const HRESULT r = SetTaskOf(when, rings);
-  if (FAILED(r)) {
+  const int64_t number = Now();
+  const HRESULT r = SetTaskOf(when, rings, number, (*notes)["number"]);
+  if (r != S_OK) {
     Log("Windows does not take the time of what apps do later: 0x%08lx", static_cast<unsigned long>(r));
     return -kEIO;
   }
   before = when;
   before_rings = rings;
+  (*notes)["number"] = number;
   if (g_verbose) Log("the next app is opened in %lld s", static_cast<long long>(when ? (when - now) / kSecond : -1));
   return WriteNumbers(Notes(), *notes) ? 0 : -kEIO;
 }
@@ -320,9 +371,10 @@ int64_t PlanWakes() {
 
 int ForgetWakes() {
   OneAtATime one;
+  const int64_t before = ReadNumbers(Notes())["number"];
   DeleteFileW(Notes().c_str());
   if (const LSTATUS e = SetBegins(false)) Log("Android stays among the programs that begin with the computer: error %ld", static_cast<long>(e));
-  const HRESULT r = SetTaskOf(0, false);
+  const HRESULT r = SetTaskOf(0, false, 0, before);
   if (FAILED(r)) Log("the task of Windows stays: 0x%08lx", static_cast<unsigned long>(r));
   return FAILED(r);
 }
