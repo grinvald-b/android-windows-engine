@@ -114,14 +114,14 @@ $rows = foreach ($r in $results | Sort-Object App) {
     $touched = @(Get-ChildItem "$at-x*.png" -ErrorAction Ignore | ForEach-Object FullName)
     $v = Get-Verdict $r.One @("$at-1.png") $touched $true ''
     $w = Get-Verdict $r.Two @("$at-again.png") @(Get-ChildItem "$at-again-x*.png" -ErrorAction Ignore | ForEach-Object FullName) $true ''
-    $shown = @(@("$at-1.png") + $touched | Where-Object { (Test-Path $_) -and -not [Pictures]::Empty($_) }).Count -gt 0
+    $shown = @(@("$at-1.png") + $touched | Where-Object { (Test-Picture $_) -and -not [Pictures]::Empty($_) }).Count -gt 0
     $row.opened = $shown; $row.used = [bool]($v.Ok -and -not $r.One.Crash); $row.again = [bool]($w.Ok -and -not $r.Two.Crash)
     $closed = -not $row.used -and $shown -and $r.One.Code -eq 0 -and -not $r.One.Crash -and $r.One.Said -notmatch '(?m)^explored: '
     # Some apps start themselves again once they are set up.  That is no fault, but the test does not see
     # what becomes of it: the second opening shows whether it works, and a person has to look.
     $starts = "(?m)^engine: \d+ open again $([regex]::Escape($r.App)) "
     $restarted = -not $row.used -and $shown -and -not $r.One.Crash -and $r.One.Log -match $starts
-    if (-not $row.again -and -not $r.Two.Crash -and $r.Two.Log -match $starts -and (Test-Path "$at-again.png") -and -not [Pictures]::Empty("$at-again.png")) {
+    if (-not $row.again -and -not $r.Two.Crash -and $r.Two.Log -match $starts -and (Test-Picture "$at-again.png") -and -not [Pictures]::Empty("$at-again.png")) {
       $row.again = $restarted = $true
     }
     if ($restarted) { $row.used = $row.again }

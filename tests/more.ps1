@@ -150,7 +150,12 @@ $itself += ([Pictures]::Kept($some[0], $some[1], $some[1], $null) -eq 100), ([Pi
 # (The line is at 5 to 24, 5 to 7; the third one also has a button at 30, 30.)
 $itself += ([Pictures]::Kept($some[0], $some[2], $some[1], $null) -lt 60), ([Pictures]::Kept($some[0], $some[2], $some[1], @(0, 0, 28, 28)) -eq 100),
   ([Pictures]::Kept($some[0], $some[2], $some[0], @(0, 0, 28, 28)) -eq 0), ([Pictures]::Kept($some[0], $some[2], $some[1], @(0, 10, 28, 18)) -eq 0)
-Remove-Item $some
+# A picture that is there, one that ends in the middle, one that is not there.
+[IO.File]::WriteAllBytes("$Out/itself-half.png", [IO.File]::ReadAllBytes($some[0])[0..60])
+$itself += (Test-Picture $some[0]), (-not (Test-Picture "$Out/itself-half.png")), (-not (Test-Picture "$Out/itself-none.png"))
+$half = Get-Verdict ([pscustomobject]@{ Code = 0; Said = ''; Log = '' }) @("$Out/itself-half.png") @() $false ''
+$itself += (-not $half.Ok), ($half.Missing -eq 1), ("$($half.Wrong)" -match '1 PICTURES ARE NOT WHOLE')
+Remove-Item $some, "$Out/itself-half.png"
 # One that hardly changes, whatever the number of touches; too short to tell; one that changes.
 $itself += ((Get-Doubt @() 'explored: 32 touches, 4 things, 2 screens in 20 seconds') -eq 'STILL'), (-not (Get-Doubt @() 'explored: 9 touches, 4 things, 1 screens in 5 seconds')),
   (-not (Get-Doubt @() 'explored: 50 touches, 40 things, 3 screens in 20 seconds'))
@@ -184,7 +189,7 @@ foreach ($r in $results | Sort-Object App) {
     $what, $one, $two, $area = $pair -split '[=,]', 4
     if ($what -eq 'kept') {
       $last = "$Root/data/apps/$($r.App)-again.png"
-      $kept = if (Test-Path $last) { [Pictures]::Kept($files[$one - 1], $files[$two - 1], $last, $(if ($area) { [int[]]($area -split ',') })) } else { 0 }
+      $kept = if (Test-Picture $last) { [Pictures]::Kept($files[$one - 1], $files[$two - 1], $last, $(if ($area) { [int[]]($area -split ',') })) } else { 0 }
       $v.Wrong += "$('{0:n0}' -f $kept)% of what was made is there after opening it again"
       if ($kept -lt 80) { $v.Ok = $false; $v.Wrong += 'WHICH IS WRONG' }
       continue

@@ -2,9 +2,15 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # How an opening of an app went, for more.ps1 and table.ps1.  (It needs pictures.ps1.)
+# Whether a picture is there as a whole: it is not if the app ended while it was written.  Every PNG ends with IEND.
+function Test-Picture([string]$File) {
+  if (-not (Test-Path $File)) { return $false }
+  $bytes = [IO.File]::ReadAllBytes((Resolve-Path $File).ProviderPath)
+  $bytes.Count -gt 20 -and [Text.Encoding]::ASCII.GetString($bytes, $bytes.Count - 8, 4) -ceq 'IEND'
+}
 # What pictures and touches say about an app that did not stop by itself: nothing, or what is wrong.
 function Get-Doubt([string[]]$Pictures, [string]$Said) {
-  $there = @($Pictures | Where-Object { Test-Path $_ })
+  $there = @($Pictures | Where-Object { Test-Picture $_ })
   if ($there.Count -and -not @($there | Where-Object { -not [Pictures]::Empty($_) }).Count) { return 'EMPTY' }
   # (By the time that it had, not by the touches: how many those are depends on the pace of Explore.java.)
   if ($Said -match '(?m)^explored: \d+ touches, \d+ things, (\d+) screens in (\d+) seconds' -and [int]$Matches[2] -ge 15 -and [int]$Matches[1] -le 2) { return 'STILL' }
@@ -23,7 +29,8 @@ function Test-Text([string]$Text, [string]$Pattern) { $Text -match $Pattern }
 # How one opening of an app went, the first as the second: all that has to be true is here.
 #   $Files: pictures that must be there; $Touched: those that were taken while it was touched
 function Get-Verdict($Run, [string[]]$Files, [string[]]$Touched, [bool]$Explores, [string]$Known) {
-  $missing = @($Files | Where-Object { -not (Test-Path $_) }).Count
+  $missing = @($Files | Where-Object { -not (Test-Picture $_) }).Count
+  $broken = @(@($Files) + @($Touched) | Where-Object { $_ -and (Test-Path $_) -and -not (Test-Picture $_) }).Count
   # Games end their own process when "back" leaves their last screen, as System.exit does in others.  That is
   # an end like others only if they were used until then: before each "back" it is told what was done (Explore.java).
   $acts = @($Run.Log -split "`n" | Where-Object { $_ -match 'engine: \S+ explore: ' }); $backs = @($acts -match 'explore: back').Count
@@ -35,7 +42,8 @@ function Get-Verdict($Run, [string[]]$Files, [string[]]$Touched, [bool]$Explores
   $doubt = Get-Doubt @(@($Files) + @($Touched) | Where-Object { $_ }) $Run.Said
   $ok = ($Run.Code -eq 0 -or $left) -and -not $missing -and "$($Run.Said)`n$($Run.Log)" -notmatch '(?m)^FAIL ' -and $Run.Log -notmatch 'shows nothing to touch' -and
     (-not $Explores -or $left -or $Run.Said -match '(?m)^explored: ') -and $doubt -ne 'EMPTY'
-  $wrong = @(if ($doubt -eq 'EMPTY') { 'ITS PICTURES ARE EMPTY' } elseif ($ok -and $doubt -eq 'STILL') { 'BUT IT HARDLY CHANGES: LOOK AT IT' })
+  $wrong = @(if ($doubt -eq 'EMPTY') { 'ITS PICTURES ARE EMPTY' } elseif ($ok -and $doubt -eq 'STILL') { 'BUT IT HARDLY CHANGES: LOOK AT IT' }
+    if ($broken) { "$broken PICTURES ARE NOT WHOLE" })
   [pscustomobject]@{ Ok = $ok; Missing = $missing; Left = $left; Wrong = $wrong; Known = -not $ok -and $Known -and $Run.Log -match $Known; Pattern = $Known
     Error = $Run.Said -match '(?m)^shows an error: ' }
 }
