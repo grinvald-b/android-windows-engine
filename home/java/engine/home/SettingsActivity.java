@@ -1068,9 +1068,9 @@ public final class SettingsActivity extends Activity {
                     + measure(new File(Environment.getExternalStorageDirectory(), "Android/data/" + mApp));
             long cached = 0;
             for (File cache : caches) cached += measure(cache);
-            String words = getString(R.string.size, Ui.size(code)) + "\n" + getString(R.string.data, Ui.size(Math.max(0, used - cached)))
+            String sizes = getString(R.string.size, Ui.size(code)) + "\n" + getString(R.string.data, Ui.size(Math.max(0, used - cached)))
                     + "\n" + getString(R.string.cache, Ui.size(cached));
-            runOnUiThread(() -> kept.setText(words));
+            runOnUiThread(() -> kept.setText(sizes));
         }, "measure").start();
     }
 
