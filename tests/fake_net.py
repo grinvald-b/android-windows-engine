@@ -1,15 +1,17 @@
 # Copyright 2026 The android-windows-engine authors
 # SPDX-License-Identifier: Apache-2.0
 """A podcast that there is not, at port 8140 of this computer, for the test of real apps: a feed with two
-episodes of a minute each.  Prints what is asked for."""
+episodes of a minute each.  Prints what is asked for.
+fake_net.py --music <folder>   only writes the two sounds there."""
 import io
 import math
+import os
 import struct
 import sys
 import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-if len(sys.argv) > 1:
+if len(sys.argv) == 2:
     sys.stdout = open(sys.argv[1], "w", encoding="utf-8", buffering=1)
 
 
@@ -22,6 +24,11 @@ def tone(hertz, seconds=60, rate=22050):
 
 
 SOUNDS = {"/1.wav": tone(330), "/2.wav": tone(440)}
+if sys.argv[1:2] == ["--music"]:
+    for name, sound in zip(("one.wav", "two.wav"), SOUNDS.values()):
+        with open(os.path.join(sys.argv[2], name), "wb") as out:
+            out.write(sound)
+    sys.exit()
 HERE = "http://localhost:8140"
 FEED = ('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">'
         "<channel><title>הסכת לבדיקה</title><link>" + HERE + "/</link><description>שני פרקים</description><language>he</language>"

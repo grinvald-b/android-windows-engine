@@ -78,6 +78,15 @@ def read(path):
     return areas
 
 
+def whole(logs):
+    """The parts of one test, use-1 and use-2, are also read as one: use."""
+    for name in sorted(logs):
+        part = re.fullmatch(r'(.+)-\d+', name)
+        if part:
+            logs[part[1]] = logs.get(part[1], '') + logs[name] + '\n'
+    return logs
+
+
 def judge(proofs, missing, logs):
     if not proofs:
         return NOT, missing
@@ -95,6 +104,7 @@ def main():
         return fetch(sys.argv[2])
     logs = {name[:-4]: open(os.path.join(sys.argv[2], name), encoding='utf-8').read()
             for name in os.listdir(sys.argv[2]) if name.endswith('.txt')}
+    whole(logs)
     count, report = {FULL: 0, PART: 0, NOT: 0, FAILED: 0}, []
     for area, things in read(sys.argv[1]):
         report += ['', '## ' + area, '', '| מה | מצב | מה חסר |', '| --- | --- | --- |']
@@ -121,6 +131,7 @@ def itself():
     assert judge([('c', 'PASS  one')], '', logs)[0] == NOT
     assert judge([('c', 'PASS  one'), ('b', 'PASS  two')], '', logs)[0] == FAILED
     assert judge([], '', logs) == (NOT, '')
+    assert whole({'use-1': 'a', 'use-2': 'b', 'more1': 'c'}) == {'use-1': 'a', 'use-2': 'b', 'more1': 'c', 'use': 'a\nb\n'}
     assert short('windows (phone)') == 'phone' and short('setup') == 'setup'
 
 

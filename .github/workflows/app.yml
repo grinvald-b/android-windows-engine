@@ -2,7 +2,7 @@ name: app
 on:
   push:
     branches-ignore: [table, arm64, reference, apps]  # (they test the same commit in ways of their own)
-    paths: ['setup/**', 'framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/*.ps1', 'tests/*_apps.txt', 'tests/home.txt', 'tests/panel.txt', 'tests/fake_devices.py', 'tests/checks/**', 'tests/speed/**', 'tests/apart/**', 'tests/arm/**', 'home/**', 'browser/**', 'devices/**', 'files/**', 'compat/utf8.*', '.github/workflows/app.yml']
+    paths: ['setup/**', 'framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/*.ps1', 'tests/*_apps.txt', 'tests/home.txt', 'tests/panel.txt', 'tests/fake_*.py', 'tests/ready*', 'tests/checks/**', 'tests/speed/**', 'tests/apart/**', 'tests/arm/**', 'home/**', 'browser/**', 'devices/**', 'files/**', 'compat/utf8.*', '.github/workflows/app.yml']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -149,11 +149,11 @@ jobs:
   windows:
     needs: [exe, linux]
     runs-on: windows-2025
-    timeout-minutes: ${{ (startsWith(matrix.what, 'hard') || matrix.what == 'long') && 90 || 20 }}
+    timeout-minutes: ${{ (startsWith(matrix.what, 'hard') || matrix.what == 'long') && 90 || startsWith(matrix.what, 'use') && 60 || 20 }}
     strategy:
       fail-fast: false
       matrix:
-        what: [apps, phone, window, browser, install, home, person, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, web1, web2, web3, print, camera, aot, stress, speed, apart, long]
+        what: [apps, phone, window, browser, install, home, person, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, web1, web2, web3, print, camera, aot, stress, speed, apart, use-1, use-2, use-3, long]
     env:
       MSYS_NO_PATHCONV: 1
       MSYS2_ARG_CONV_EXCL: '*'
@@ -190,10 +190,10 @@ jobs:
           enableCrossOsArchive: true
           fail-on-cache-miss: true
       - uses: actions/cache@v6
-        if: startsWith(matrix.what, 'more') || startsWith(matrix.what, 'hard') || matrix.what == 'chats' || matrix.what == 'google' || matrix.what == 'camera'
+        if: startsWith(matrix.what, 'more') || startsWith(matrix.what, 'use') || startsWith(matrix.what, 'hard') || matrix.what == 'chats' || matrix.what == 'google' || matrix.what == 'camera'
         with:
           path: more
-          key: windows-${{ matrix.what }}-${{ hashFiles(matrix.what == 'camera' && 'tests/camera_apps.txt' || startsWith(matrix.what, 'hard') && 'tests/hard_apps.txt' || matrix.what == 'google' && 'tests/google.txt' || 'tests/more_apps.txt', 'tests/fetch_*.py') }}
+          key: windows-${{ matrix.what }}-${{ hashFiles(startsWith(matrix.what, 'use') && 'tests/use_apps.txt' || matrix.what == 'camera' && 'tests/camera_apps.txt' || startsWith(matrix.what, 'hard') && 'tests/hard_apps.txt' || matrix.what == 'google' && 'tests/google.txt' || 'tests/more_apps.txt', 'tests/fetch_*.py') }}
       - uses: gradle/actions/setup-gradle@v5
         if: matrix.what == 'google'
         with: {gradle-version: '8.13'}
@@ -211,7 +211,7 @@ jobs:
           $run = 'תיקייה שלי/android-run.exe', 'תיקייה שלי/root'; $bad = 0
           Start-Transcript told.txt -UseMinimalHeader | Out-Null
           # As the setup leaves a phone: the framework compiled for this PC.
-          if ($env:WHAT -match 'phone|browser|home|person|more|chats|hard|google|web|print|camera|stress|speed|long') { ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 8; $bad += $LASTEXITCODE }
+          if ($env:WHAT -match 'phone|browser|home|person|more|chats|hard|google|web|print|camera|stress|speed|long|use') { ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 8; $bad += $LASTEXITCODE }
           switch -Regex ($env:WHAT) {
             'apps' {
               ./tests/app.ps1 @run expected pictures; $bad += $LASTEXITCODE
@@ -229,6 +229,7 @@ jobs:
               $said = ./tests/more.ps1 @run known.txt nothing pictures/nothing; $told = $LASTEXITCODE -eq 1 -and "$said" -cmatch '#+ engine\.home-known: exit \d+ +[\d.]+ s +FAIL,.*ITS LOG HAS engine'
               $said; "$(if ($told) { 'PASS' } else { 'FAIL'; $bad++ })  a known failure does not hide another one"
             }
+            'use-(\d)' { ./tests/use.ps1 @run pictures/use -Part "$($Matches[1])/3"; $bad += $LASTEXITCODE }
             'speed' { ./tests/speed.ps1 @run apps pictures/speed; $bad += $LASTEXITCODE }
             'apart' {
               ./tests/apart.ps1 @run "$($run[1])/data/apart.apk"; $bad += $LASTEXITCODE
