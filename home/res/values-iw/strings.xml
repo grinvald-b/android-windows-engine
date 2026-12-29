@@ -305,4 +305,7 @@
   <string name="past_note">מילות ההתראות נשמרות ליממה, רק במחשב הזה</string>
   <string name="past_none">מאז ההפעלה לא הגיעו התראות.</string>
   <string name="find_past">התראות ישנות שנמחקו נעלמו קודמות היסטוריה</string>
+  <string name="tile_shot">צילום מסך</string>
+  <string name="tile_cast">שיקוף מסך</string>
+  <string name="windows_cannot">‏Windows לא יכול לפתוח את זה כאן</string>
 </resources>

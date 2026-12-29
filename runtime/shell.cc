@@ -216,7 +216,7 @@ int64_t OpenAddress(const std::string& address) {
   // Only what a web browser, a mail program or the settings of Windows open: never
   // a program or a file.
   bool good = false;
-  for (const char* scheme : {"http://", "https://", "mailto:", "ms-settings:"}) {
+  for (const char* scheme : {"http://", "https://", "mailto:", "ms-settings:", "ms-settings-connectabledevices:", "ms-screenclip:"}) {
     good |= _strnicmp(address.c_str(), scheme, strlen(scheme)) == 0;
   }
   for (unsigned char c : address) good &= c > ' ' && c != '"';

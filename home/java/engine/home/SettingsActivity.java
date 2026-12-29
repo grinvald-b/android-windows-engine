@@ -156,10 +156,16 @@ public final class SettingsActivity extends Activity {
     }
 
     static void openWindows(Activity a, String page) {
+        open(a, "ms-settings:" + page);
+    }
+
+    /** Something that Windows itself shows. */
+    static void open(Activity a, String address) {
         try {
-            a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("ms-settings:" + page)));
+            a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(address)));
         } catch (RuntimeException e) {
-            android.util.Log.w("settings", "no page " + page, e);
+            android.util.Log.w("settings", "Windows does not open " + address, e);
+            Ui.message(a, a.getText(R.string.windows_cannot));
         }
     }
 

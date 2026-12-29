@@ -305,4 +305,7 @@
   <string name="past_note">The words of notifications are kept for a day, only on this computer</string>
   <string name="past_none">No notification came since it is on.</string>
   <string name="find_past">notifications history old gone cleared</string>
+  <string name="tile_shot">Screenshot</string>
+  <string name="tile_cast">Cast the screen</string>
+  <string name="windows_cannot">Windows cannot open this here</string>
 </resources>

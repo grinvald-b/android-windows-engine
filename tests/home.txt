@@ -26,6 +26,7 @@ engine.home:shade swipe=200,8,200,560 wait=2500 shot texts said=אין.התרא�
 engine.home:shade-wifi swipe=200,8,200,560 wait=2500 press=Wi‑Fi wait=2500 shot texts said=בית....מחובר press=⁨קפה_פינתי⁩ wait=1000 shot type=password press=התחברות wait=3000 shot texts said=קפה.פינתי....מחובר
 engine.home:shade-devices swipe=200,8,200,560 wait=2500 press=Bluetooth,_הפעלה wait=1500 press=Bluetooth wait=2500 shot texts said=האוזניות.שלי....מחובר press=חזרה wait=800 press=Bluetooth,_כיבוי wait=1500
 engine.home:shade-dark swipe=200,8,200,560 wait=2500 shot press=עיצוב_כהה wait=3000 shot differ=1,2 press=עיצוב_כהה wait=3000 shot
+engine.home:shade-tiles swipe=200,8,200,560 wait=2500 press=הכפתורים_בלוח wait=1000 shot press=צילום_מסך wait=300 press=שיקוף_מסך wait=300 press=שמירה wait=1000 shot texts said=צילום.מסך.*שיקוף.מסך changes=1,2
 engine.home:shade-wide size=1000x700 wait=1000 swipe=500,8,500,600 wait=2500 shot
 engine.home:settings-wifi intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=wifi;end wait=2000 shot texts said=Wi.Fi.*קפה.פינתי....מחובר
 engine.home:settings-bluetooth intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=bluetooth;end wait=2000 shot texts said=הפעילו.כדי.להשתמש tap=200,104 wait=1500 shot texts said=האוזניות.שלי....מחובר tap=200,104 wait=1500

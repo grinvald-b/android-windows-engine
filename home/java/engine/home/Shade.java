@@ -324,7 +324,8 @@ final class Shade extends FrameLayout {
         return SettingsActivity.quiet(mActivity);
     }
 
-    private static final String[] ALL = {"wifi", "bluetooth", "quiet", "dark", "flight", "place", "devices", "files"};
+    private static final String[] ALL = {"wifi", "bluetooth", "quiet", "dark", "flight", "place", "devices", "files",
+            "shot", "cast", "hotspot", "night"};
 
     private Tile tile(String id) {
         Activity a = mActivity;
@@ -366,6 +367,21 @@ final class Shade extends FrameLayout {
                 Intent to = a.getPackageManager().getLaunchIntentForPackage("engine.files");
                 return to == null ? null : new Tile(id, R.drawable.folder, text(R.string.storage_files), null, false, () -> leave(to), null);
             }
+            // These Windows does; it is asked, and shows what comes of it.
+            case "shot":
+                return new Tile(id, R.drawable.shot, text(R.string.tile_shot), null, false, () -> {
+                    settle(false);
+                    postDelayed(() -> SettingsActivity.open(a, "ms-screenclip:"), 600);  // (without the panel in the picture)
+                }, null);
+            case "cast":
+                return new Tile(id, R.drawable.cast, text(R.string.tile_cast), null, false, () -> {
+                    SettingsActivity.open(a, "ms-settings-connectabledevices:devicediscovery");
+                    settle(false);
+                }, null);
+            case "hotspot":
+                return new Tile(id, R.drawable.hotspot, text(R.string.hotspot), null, false, () -> windows("network-mobilehotspot"), null);
+            case "night":
+                return new Tile(id, R.drawable.sun, text(R.string.night_light), null, false, () -> windows("nightlight"), null);
             default:
                 return null;
         }
@@ -401,7 +417,8 @@ final class Shade extends FrameLayout {
 
     private void choose() {
         CharSequence[] names = {text(R.string.internet), text(R.string.bluetooth_short), text(R.string.quiet), text(R.string.dark),
-                text(R.string.flight), text(R.string.location), text(R.string.devices), text(R.string.storage_files)};
+                text(R.string.flight), text(R.string.location), text(R.string.devices), text(R.string.storage_files),
+                text(R.string.tile_shot), text(R.string.tile_cast), text(R.string.hotspot), text(R.string.night_light)};
         boolean[] on = new boolean[ALL.length];
         for (int i = 0; i < ALL.length; i++) on[i] = chosen().contains(ALL[i]);
         Ui.dialog(mActivity).setTitle(R.string.tiles_choose).setMultiChoiceItems(names, on, (dialog, which, yes) -> on[which] = yes)
