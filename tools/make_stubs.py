@@ -105,7 +105,7 @@ def class_file(c, inner):
         return add((7, name), b"\7" + struct.pack(">H", utf(name)))
 
     is_interface = c["flags"] & 0x200
-    body = struct.pack(">HHH", c["flags"] & 0x7610 | 1 | (0 if is_interface else 0x20), cls(c["name"]),
+    body = struct.pack(">HHH", c["flags"] & 0x7611 | (0 if is_interface else 0x20), cls(c["name"]),
                        cls(c["super"] or b"Ljava/lang/Object;"))
     body += struct.pack(">H", len(c["interfaces"])) + b"".join(struct.pack(">H", cls(i)) for i in c["interfaces"])
     for members in ("fields", "methods"):
@@ -137,7 +137,7 @@ def main():
     for name in classes:
         outer, _, simple = name[1:-1].rpartition(b"$")
         if outer and simple and not simple[:1].isdigit() and b"L" + outer + b";" in classes:
-            flags = classes[name]["flags"] & 0x7600 | 9
+            flags = classes[name]["flags"] & 0x7601 | 8
             children[name] = (name, b"L" + outer + b";", simple, flags)
     inner = {}
     for name, entry in children.items():
