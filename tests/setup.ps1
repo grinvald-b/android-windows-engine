@@ -113,6 +113,7 @@ $code = $LASTEXITCODE
 $right = [regex]::Match($said, '(?m)^ARM64 \d+ passed, 0 failed')
 $last = "$($said -split '\r?\n' -match '^(PASS|FAIL|ARM64|SPEED|ABILITIES) ' | Select-Object -Last 1)"
 Check 'an app for ARM64 runs' ($right.Success -and $code -eq 0) "exit $code, the last line: $last"
+$said -split '\r?\n' -match '^(ABILITIES|SPEED) '
 if (-not $right.Success -or $code) { $said }
 Remove-Item "$folder/root/data/arm.apk"
 
