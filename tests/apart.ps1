@@ -16,10 +16,8 @@ foreach ($place in $places) { foreach ($other in $others) {
 } }
 New-Item -ItemType Directory -Force "$Root/data/system/accounts" | Out-Null
 [IO.File]::WriteAllText("$Root/data/system/accounts/accounts.json", '[]')  # (of an older engine)
-# The numbers of apps: one of an app that was here before, to be found as it was.
-$numbers = "$Root/data/system/users.txt"
-$before = if (Test-Path $numbers) { [IO.File]::ReadAllText($numbers) } else { '' }
-if ($before -notmatch '(?m)^org\.example\.other ') { $before += "org.example.other 15000`n"; [IO.File]::WriteAllText($numbers, $before) }
+. "$PSScriptRoot/numbers.ps1"
+$before = Set-Numbers $Root
 $boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
 $image = if (Test-Path "$Root/data/boot/x86_64/boot.art") { '/data/boot/boot.art' } else { '/none' }
 $info = [Diagnostics.ProcessStartInfo]::new($Exe)
@@ -39,13 +37,7 @@ if (-not ($said -match '^APART [1-9]\d* passed, 0 failed$')) {
   $bad++; 'FAIL  the attempts'
   $b.Result -split "`n" | Where-Object { $_ -notmatch 'not done|Aconfig|^[VDI]/' } | Select-Object -Last 120
 }
-$after = [IO.File]::ReadAllText($numbers); $lines = $after.TrimEnd("`n") -split "`n"
-$good = -not @($before.TrimEnd("`n") -split "`n" | Where-Object { $lines -cnotcontains $_ }).Count
-if (-not $good) { $bad++ }; "$(if ($good) { 'PASS' } else { 'FAIL' })  every number that an app had is still its own"
-$new = @($lines | Where-Object { ($before -split "`n") -cnotcontains $_ })
-$good = -not @($new | Where-Object { $_ -cnotmatch '^(org\.example\.apart|engine\.[a-z.]+) 1\d{4}$' }).Count -and
-  @($lines | ForEach-Object { ($_ -split ' ')[1] } | Select-Object -Unique).Count -eq $lines.Count
-if (-not $good) { $bad++ }; "$(if ($good) { 'PASS' } else { 'FAIL' })  new ones are only of apps that are here, and no two are the same  $($new -join ', ')"
+$numbers = Test-Numbers $Root $before 'org.example.apart'; $numbers; $bad += @($numbers -match '^FAIL').Count
 foreach ($place in $places) { foreach ($other in $others) {
   $folder = "$Root/$place/$other"; $all = @(Get-ChildItem $folder -Recurse -ErrorAction Ignore)
   $good = $all.Count -eq 1 -and (Get-Content "$folder/secret.txt" -Raw) -eq 'a secret'

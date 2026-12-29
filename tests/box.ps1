@@ -55,6 +55,8 @@ $Exe = Resolve-Path $Exe; $Root = "$(Resolve-Path $Root)"
 New-Item -ItemType Directory -Force $Out, "$Root/data/apps" | Out-Null; $Out = Resolve-Path $Out
 $app = 'org.example.apart'; Copy-Item $Apk "$Root/data/apps/$app.apk"
 $places = 'data/user/0', 'data/user_de/0', 'data/system/keys', 'data/system/boxes', 'storage/emulated/0/Android/data', 'storage/emulated/0/Android/obb'
+. "$PSScriptRoot/numbers.ps1"
+$numbers = Set-Numbers $Root
 foreach ($place in $places) {
   New-Item -ItemType Directory -Force "$Root/$place/org.example.other" | Out-Null
   [IO.File]::WriteAllText("$Root/$place/org.example.other/secret.txt", 'a secret')
@@ -144,6 +146,7 @@ try {
   $end = "$(@($a.Said) -match '^APART ')"
   @($a.Said) -match '^FAIL'
   Check 'its own attempts' ($end -match '^APART [1-9]\d* passed, 0 failed$') $end
+  foreach ($line in Test-Numbers $Root $numbers $app) { Check "the numbers of apps: $($line.Substring(6))" ($line -match '^PASS') }
   Save (Get-Picture $window) 'box'
   [void][W]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
   Check 'closing it ends both processes' ($a.Process.WaitForExit(20000) -and -not (Get-Process -Id $id -ErrorAction Ignore)) "exit code $(if ($a.Process.HasExited) { $a.Process.ExitCode })"
