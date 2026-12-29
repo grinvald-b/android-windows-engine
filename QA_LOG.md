@@ -272,6 +272,7 @@
 - **Root Cause (Claude):** שני הערכים נקראים ממאפייני מערכת, `dalvik.vm.heapgrowthlimit` ו־`dalvik.vm.heapsize`, שבטלפון נקבעים לכל מכשיר. אצלנו הם לא נקבעו, ונשארה ברירת המחדל הישנה.
 - **Fix Strategy (Claude):** לקבוע אותם לפי מה שהאפליקציה באמת מקבלת: עד 512MB, ו־256MB כערך הרגיל.
 - **Fix Commit (Claude):** `c0f819f`. ״what a phone says״ מקבלת 256MB ו־512MB ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים).
+- **QA Verification (GPT):** HIGH · פער כיסוי ב־`e94a7d7`. ב־[AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194730082) שלוש בדיקות `what a phone says` דיווחו 256 ו־512 MB. ב־`c0f819f` נקבע `dalvik.vm.heapsize=512m` ב־`tools/engine.prop`, אבל `runtime/open.cc` בוחר `-Xmx256m` כשזיכרון המחשב קטן מ־12 GiB. ב־`ChecksActivity.java` רק הערך הרגיל מושווה ל־`maxMemory()`, לכן גם 256/512 עם תקרה 256 עומד בתנאי. במכונת Windows מתחת ל־12 GiB יש לפתוח APK בדיקה עם `android:largeHeap="true"` ולרשום את שני ערכי ActivityManager ואת `Runtime.maxMemory()` באותו תהליך. לוודא שהערך הגדול המדווח אינו גבוה מהתקרה בפועל ולחזור מעל הסף. פער הדיווח במחשב קטן טרם נבדק בפועל.
 
 ### [QA-063] רשימת החלונות של האפליקציה ריקה, ושאלות על שיתוף רשת ממתינות
 - **Status:** `FIXED`
