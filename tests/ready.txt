@@ -37,7 +37,7 @@ WhatsApp ו־Telegram עד ההרשמה | chats: ######## com\.whatsapp: .*PASS 
 תשובה, קריאה ומחיקה מתוך לוח ההתראות | person: PASS  the app hears of it: answered ;; person: PASS  the app hears of it: read ;; person: PASS  after "clear all" only what goes on is there |
 נא לא להפריע, השתקה והיסטוריה | person: PASS  do not disturb begins by its hours ;; person: PASS  then all of its notifications are silent ;; person: PASS  the history has the notifications |
 תזכורות ועבודה ברקע כשהאפליקציה סגורה | install: PASS  the alarm comes while the app is closed ;; install: PASS  no window comes with it ;; install: PASS  a job is done while the app is closed |
-שעון מעורר שמצלצל כשהאפליקציה סגורה | install: PASS  the screen of an alarm clock comes by itself ;; install: PASS  the computer wakes up for an alarm clock ;; install: PASS  a real alarm clock rings while it is closed | התעוררות של מחשב ישן עוד לא נבדקה
+שעון מעורר שמצלצל כשהאפליקציה סגורה | install: PASS  the screen of an alarm clock comes by itself ;; install: PASS  the computer wakes up for an alarm clock ;; install: PASS  a real alarm clock rings while it is closed ;; clock: PASS  it rang each time | התעוררות של מחשב ישן עוד לא נבדקה
 דוא״ל חדש מגיע כשהחלון סגור, וגם כשהאפליקציה עצמה סגורה | use: PASS  the server tells an app that stays ;; use: PASS  the person is told of the letter by an app that was closed | נבדק עם שרת דוא״ל של הבדיקה
 אפליקציה שממתינה חוזרת לזה אחרי הדלקת המחשב | use: PASS  it begins with the computer ;; use: PASS  it waits for mail again, without a window ;; use: PASS  and the person is told of a letter | הכניסה ל־Windows מדומה, עוד לא נבדק בהדלקה אמיתית
 התראות דחיפה של Google כשהאפליקציה סגורה | |

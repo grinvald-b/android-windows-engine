@@ -43,6 +43,7 @@ try {
   $one = Start-Engine '--install', '/data/clock.apk'
   Check 'the alarm clock is installed' ($one.Process.WaitForExit(120000) -and (Test-Path "$Root/data/app/$app"))
   'notifications=true' | Out-File "$Root/data/system/permissions/$app" -Encoding ascii
+  $rings = 0
   foreach ($i in 1..$Times) {
     # Each time as the first time.
     Remove-Item "$Root/data/user/0/$app", $box -Recurse -Force -ErrorAction Ignore
@@ -65,8 +66,10 @@ try {
       Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 1, 2; StartTime = $began } -ErrorAction Ignore | ForEach-Object { "$($_.TimeCreated.ToString('HH:mm:ss.f')) $($_.ProviderName) $(($_.Message -split "`n")[0..3] -join ' ')" }
       "notices: $(Get-Content "$box/notices.json" -ErrorAction Ignore)"
     }
+    if ($good) { $rings++ }
     Get-Engines | Stop-Process -Force; Start-Sleep 1
   }
+  Check 'it rang each time' ($rings -eq $Times) "$rings of $Times"
 } finally {
   Get-Engines | Stop-Process -Force
   & $Exe $Root --forget-boxes

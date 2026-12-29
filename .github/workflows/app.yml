@@ -153,7 +153,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [apps, phone, window, browser, install, home, person, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, web1, web2, web3, print, camera, aot, stress, speed, apart, use-1, use-2, use-3, long]
+        what: [apps, phone, window, browser, install, home, person, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, web1, web2, web3, print, camera, aot, stress, speed, apart, clock, use-1, use-2, use-3, long]
     env:
       MSYS_NO_PATHCONV: 1
       MSYS2_ARG_CONV_EXCL: '*'
@@ -211,7 +211,7 @@ jobs:
           $run = 'תיקייה שלי/android-run.exe', 'תיקייה שלי/root'; $bad = 0
           Start-Transcript told.txt -UseMinimalHeader | Out-Null
           # As the setup leaves a phone: the framework compiled for this PC.
-          if ($env:WHAT -match 'phone|browser|home|person|more|chats|hard|google|web|print|camera|stress|speed|long|use') { ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 8; $bad += $LASTEXITCODE }
+          if ($env:WHAT -match 'phone|browser|home|person|more|chats|hard|google|web|print|camera|stress|speed|long|use|clock') { ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 8; $bad += $LASTEXITCODE }
           switch -Regex ($env:WHAT) {
             'apps' {
               ./tests/app.ps1 @run expected pictures; $bad += $LASTEXITCODE
@@ -241,6 +241,10 @@ jobs:
               ./tests/long.ps1 @run day 60; $bad += $LASTEXITCODE
             }
             'aot' { ./tests/aot.ps1 @run pictures/aot; $bad += $LASTEXITCODE }
+            'clock' {
+              'org.fossify.clock' | Out-File clock.txt -Encoding ascii; python tests/fetch_apps.py clock.txt clock
+              ./tests/clock.ps1 @run pictures/clock clock/org.fossify.clock.apk 8; $bad += $LASTEXITCODE
+            }
             'phone' {
               # The disk of the app is the one that Windows has, and so is what is free on it: Windows is asked all
               # the time, and one of its answers must be near (16 MB) to what the app was told.
