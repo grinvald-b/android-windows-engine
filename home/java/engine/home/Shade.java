@@ -523,9 +523,14 @@ final class Shade extends FrameLayout {
 
     private void look() {
         removeCallbacks(mLook);
-        if (mOpen == 0 || !isAttachedToWindow()) return;
+        if (mOpen == 0 || !isAttachedToWindow() || getWindowVisibility() != VISIBLE) return;
         if (mPage.isEmpty()) notes();
         postDelayed(mLook, OFTEN);
+    }
+
+    @Override protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        look();
     }
 
     /** It is about to be seen. */

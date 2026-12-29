@@ -54,9 +54,14 @@ final class Nets extends LinearLayout {
         addView(more, Ui.margin(Ui.wide(), a, 0, 2, 0, 8));
     }
 
-    @Override protected void onAttachedToWindow() {
-        super.onAttachedToWindow();
+    /** (Also when the window is made small, or another screen covers this one.) */
+    @Override protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
         look();
+    }
+
+    private boolean seen() {
+        return isAttachedToWindow() && getWindowVisibility() == VISIBLE;
     }
 
     @Override protected void onDetachedFromWindow() {
@@ -80,7 +85,7 @@ final class Nets extends LinearLayout {
 
     private void look() {
         removeCallbacks(mLook);
-        if (!isAttachedToWindow()) return;
+        if (!seen()) return;
         Computer.ask(mActivity, mWifi ? "wifi" : "bluetooth", null, radio -> {
             int on = Computer.number(radio);
             if (on != 1) {
@@ -98,7 +103,7 @@ final class Nets extends LinearLayout {
 
     private void again() {
         removeCallbacks(mLook);
-        if (isAttachedToWindow()) postDelayed(mLook, OFTEN);
+        if (seen()) postDelayed(mLook, OFTEN);
     }
 
     private void show(int on, String list) {
