@@ -28,7 +28,7 @@
 כניסה דרך הדפדפן וחזרה לאפליקציה, כמו בבנקים ובהזדהות | person: PASS  a bank: the person is in ;; person: PASS  a bank with a form: the person is in ;; person: PASS  and nobody is in | נבדק עם בנק לדוגמה ואתר לדוגמה בלבד
 זיהוי האדם לפני פתיחת מפתח | phone: PASS who it is: keys open only after the person ;; person: PASS  who says no to Windows is not in | החלון האמיתי של Windows Hello עוד לא נבדק
 חשבון דוא״ל: כניסה, קבלה ושליחה | use: ######## com\.fsck\.k9: .*PASS ;; use: PASS  the mail came to the server |
-כניסה עם חשבון Google | google: ######## com\.google\.android\.gms-login: .*PASS ;; google: ######## app\.example\.signin-button: .*PASS | נבדק עד מסך הכניסה של Google; כניסה מלאה תלויה במשתמש
+כניסה עם חשבון Google | google: ######## com\.google\.android\.gms-login: .*PASS ;; signin: PASS  button: the screen of Google comes ;; signin: PASS  button: it asks for an account | נבדק עד מסך הכניסה של Google; כניסה מלאה תלויה במשתמש
 חשבון Google אחד לכל האפליקציות, שאף אחת מהן לא יכולה לקרוא | signin: PASS  org\.example\.tokens: the account cannot be reached \(REACH\) ;; signin: PASS  and two tokens ;; signin: PASS  the account of an older engine goes to the services of Google | נבדק עם חשבון ושרת של הבדיקה
 אפליקציה בלי שירותי Google, או עם שירות שאין כאן, מקבלת שגיאה תקינה וממשיכה | signin: PASS  without them: the app goes on ;; signin: PASS  with them: integrity has a proper error ;; signin: PASS  with them: the app goes on |
 כניסה לאפליקציות של בנקים, השקעות והזדהות לאומית | |
