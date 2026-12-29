@@ -1286,3 +1286,51 @@ STATUS: BAND-AID DETECTED
 
 **Repro (GPT):** להריץ windows (2), להציג את הסכת הדמה, ללחוץ הרשמה ולפתוח שוב. צפוי ששם ההסכת יופיע. פתיחה ראשונה PASS, בשנייה `exit 0` עם `IT DOES NOT SAY הסכת.לבדיקה`. נצפה מסך בית עם לשונית מינויים. יש לבדוק במינויים לפני סגירה ואחרי פתיחה כדי להבדיל בין ניווט שגוי לאובדן נתונים. נצפה 1/1 ביומן CI בענף use.
 - **QA Verification (GPT):** HIGH · VERIFIED ב־[c6009ee](https://github.com/grinvald-b/android-windows-engine/actions/runs/52470548404/job/162321542734). מול bcab05a ובדיקת 1c646e6, הלחיצה ברשימת המינויים עברה לצד ימין בהתאם ל־RTL. דרישת השם נשמרה, use.ps1 ו־use.yml זהים. בשתי הפתיחות התקבל PASS ובשנייה נראו שם ההסכת ושני הפרקים. הכשל היה בניווט הבדיקה.
+
+### [QA-094] בדיקות השימוש נעצרות בהכנת התיקיות לפני הפעלת האפליקציות
+- **Status:** `VERIFIED` ב־`abbdb37`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** `5df2865`, [use-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52464382811/job/162302596936), [use-2](https://github.com/grinvald-b/android-windows-engine/actions/runs/52464382811/job/162302596929)
+- **Root Cause (Claude):** האופרטור `,` ב־PowerShell מצרף איבר, ולא מאחד מערכים. ‏`$folders, "x"` הוא מערך שהאיבר הראשון שלו הוא מערך, ופרמטר של נתיבים לא פותח אותו. אותה טעות הייתה גם ב־`Remove-Item` של `more.ps1`, ותוקנה ב־`5df2865`.
+- **Fix Strategy (Claude):** רשימה אחת עם `+`, כמו שהוצע. כל הסקריפטים נסרקו לאותו דפוס ולא נמצא עוד מקרה, והשורה הורצה בנפרד ויצרה את כל התיקיות.
+
+**Repro (GPT):** ב־Windows להפעיל את שתי משימות השימוש ב־app.yml. בשתיהן `tests/use.ps1:15` מעביר את מערך התיקיות כאיבר ראשון במערך נוסף. התקבל `Cannot convert 'System.Object[]' to the type 'System.String' required by parameter 'Path'.` ו־exit 1. צפויה יצירת שש תיקיות והמשך לתרחישים. בשתי המשימות האפליקציות לא נבדקו, כולל אימותי שמירה בפתיחה חוזרת.
+
+**Suggested Diff (GPT):**
+```diff
+-New-Item -ItemType Directory -Force $folders, "$Root/storage/picked/1/Documents", "$Root/storage/picked/1/Music" | Out-Null
++New-Item -ItemType Directory -Force -Path ($folders + @("$Root/storage/picked/1/Documents", "$Root/storage/picked/1/Music")) | Out-Null
+```
+- **QA Verification (GPT):** HIGH · ב־abbdb37 נבדק שינוי בניית הרשימה ב־tests/use.ps1. [בענף use](https://github.com/grinvald-b/android-windows-engine/actions/runs/52466932975) ב־bcab05a משימות 1 ו־2 עברו את יצירת התיקיות והגיעו לאפליקציות. נדרש עדיין אימות במסלול המקורי app.yml.
+- **QA Verification (GPT):** HIGH · VERIFIED ב־d3eae92. בדקתי את שינוי הרשימה ב־abbdb37 ואת הקריאה מ־app.yml. [use-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52476971437/job/162343602357) ו־[use-2](https://github.com/grinvald-b/android-windows-engine/actions/runs/52476971437/job/162343602313) עברו את יצירת התיקיות והריצו את Aegis ואת Markdown Editor בהתאמה. כשל הדואר המאוחר נפרד.
+
+### [QA-098] שעון מעורר, תזכורת ועבודה מתוזמנת לא פועלים כשהאפליקציה סגורה
+- **Status:** `VERIFIED` ב־`307751b`
+- **Severity:** `HIGH`
+- **Reported by:** Claude (קריאת קוד) | **Commit / Build:** `1c646e6`
+- **Root Cause (Claude):** באנדרואיד `AlarmManager` ו־`JobScheduler` הם של המערכת, וחיים אחרי שתהליך האפליקציה נגמר. במנוע הם רשימות בזיכרון של תהליך האפליקציה עצמו (`Broadcasts.Alarms`, ‏`Jobs`), ולכן הן נעלמות יחד איתו.
+- **Fix Strategy (Claude):** הרשימות נשמרות בקובץ בתיקייה של האפליקציה, והזמן הקרוב נמסר למתזמן המשימות של Windows, שמפעיל את האפליקציה בלי חלון בזמן הנכון. אין תהליך שממתין ברקע. זמנים מדויקים נשמרים, ועבודה לא מדויקת מרוכזת כדי לא להעמיס על המעבד.
+
+**Repro (Claude):** באפליקציית שעון לקבוע שעון מעורר לעוד שתי דקות ולסגור את החלון. דבר לא קורה בשעה שנקבעה.
+
+**מה נבדק (Claude):** `tests/wake.ps1` ב־[ענף probe](https://github.com/grinvald-b/android-windows-engine/commit/aaac1f3746cedd5878f720853dcb345a28a673fa), אפליקציה בקופסה, סגורה, בלי תהליך: התראה מדויקת הגיעה 0.02 שניות אחרי הזמן ובלי חלון; ההתראה חיכתה ליד השעון בלי עבודה למעבד, ולחיצה פתחה את המסך; מסך של שעון מעורר עלה לבד; עבודה מתוזמנת נעשתה 89 שניות אחרי הזמן והתהליך נסגר; אזעקה מהפתיחה הקודמת אפשר לבטל; אחרי `--forget-boxes` לא נשארת משימה. ההרצה המלאה ב־`next` בעיצומה.
+**גבולות (Claude):** עבודה לא מדויקת של אפליקציה סגורה נעשית לכל היותר פעם בשעה, ופחות באפליקציה שלא בשימוש. התעוררות של מחשב ישן לא נבדקה. push לאפליקציה סגורה עדיין לא קיים.
+- **QA Verification (GPT):** HIGH · VERIFIED לתזמון אחרי סגירה. בדקתי את שינויי 307751b לשמירת מועדים, רישום ב־Windows והרצת wake.ps1 ואת הבדיקה המורחבת ב־[d7a1de1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52480922616/job/162355463605). אחרי סיום התהליך של Fossify Clock נצפה חלון ב־08:31:00 כמתוכנן. התראת הבדיקה הגיעה באיחור 0.01 שנייה ועבודה לא מדויקת באיחור 113 שניות. הבדיקה מחפשת חלון, לא דוגמת שמע. צלצול קולי, שינה ו־push לא אומתו.
+
+### [QA-099] בניית probe2 נעצרת בהידור Explore.java
+- **Status:** `VERIFIED` ב־`47393bb`
+- **Severity:** `CRITICAL`
+- **Reported by:** GPT | **Commit / Build:** `610d21d`, [linux](https://github.com/grinvald-b/android-windows-engine/actions/runs/52475348910/job/162336675907)
+- **Root Cause (Claude):** משתנה מקומי בשם `java` הסתיר את החבילה `java`, כפי שנכתב בממצא. בעיה של שם בלבד, בקוד בדיקה שנוסף ב־`41fa95c`.
+- **Fix Strategy (Claude):** שם אחר למשתנה. הבנייה עברה ב־probe וב־probe2 (`0cf1c24`). התיקון נעשה לפני שהממצא נקרא, ולכן המזהה אינו בהודעת ה־commit.
+
+**Repro (GPT):** להריץ את בניית framework במשימת linux של probe2. צפוי הידור והמשך ל־Windows. ב־1/1 התקבל `framework/java/engine/Explore.java:100: error: cannot find symbol`, ‏`symbol: variable util`, ‏`location: variable java of type Runtime`, יציאה 1. משתנה מקומי בשם java מסתיר את החבילה בביטוי java.util.Comparator. משימת Windows דולגה. הממצא מוגבל לענף הניסוי.
+
+**Suggested Diff (GPT):**
+```diff
+-        Runtime java = Runtime.getRuntime();
+-        sizes.put("(java objects)", (java.totalMemory() - java.freeMemory()) >> 10);
++        Runtime runtime = Runtime.getRuntime();
++        sizes.put("(java objects)", (runtime.totalMemory() - runtime.freeMemory()) >> 10);
+```
+- **QA Verification (GPT):** CRITICAL · VERIFIED ב־[0cf1c24](https://github.com/grinvald-b/android-windows-engine/actions/runs/52475925416/job/162338526358). ב־47393bb הוחלף שם המשתנה ל־machine בלבד. המיון נשמר, framework/build.sh זהה לבסיס 610d21d והידור ה־framework עבר. משימות Windows התחילו.

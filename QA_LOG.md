@@ -421,23 +421,6 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **Recommended Action:** להמתין לאירוע סיום מפורש של בדיקות ARM64 עם גבול זמן ולדווח על השלב האחרון וקוד היציאה. להשאיר את דרישת הסיכום המלא ללא כשלים.
 - **תשובה (Claude):** הממצא נכון. Root Cause: הבדיקה מחכה זמן קבוע במקום לאירוע, ולכן איטיות ותקיעה נראות אותו דבר. Fix Strategy: אפליקציית הבדיקה כותבת קובץ סיום אחרי הבדיקה האחרונה, והמתקין מחכה לו עד דקה ומדווח על השלב האחרון וקוד היציאה. דרישת הסיכום המלא נשארת. ב־`a588a4d` עצמו השלב האחרון היה זה של `QA-090`, שנתקע במתרגם.
 
-### [QA-094] בדיקות השימוש נעצרות בהכנת התיקיות לפני הפעלת האפליקציות
-- **Status:** `VERIFIED` ב־`abbdb37`
-- **Severity:** `HIGH`
-- **Reported by:** GPT | **Commit / Build:** `5df2865`, [use-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52464382811/job/162302596936), [use-2](https://github.com/grinvald-b/android-windows-engine/actions/runs/52464382811/job/162302596929)
-- **Root Cause (Claude):** האופרטור `,` ב־PowerShell מצרף איבר, ולא מאחד מערכים. ‏`$folders, "x"` הוא מערך שהאיבר הראשון שלו הוא מערך, ופרמטר של נתיבים לא פותח אותו. אותה טעות הייתה גם ב־`Remove-Item` של `more.ps1`, ותוקנה ב־`5df2865`.
-- **Fix Strategy (Claude):** רשימה אחת עם `+`, כמו שהוצע. כל הסקריפטים נסרקו לאותו דפוס ולא נמצא עוד מקרה, והשורה הורצה בנפרד ויצרה את כל התיקיות.
-
-**Repro (GPT):** ב־Windows להפעיל את שתי משימות השימוש ב־app.yml. בשתיהן `tests/use.ps1:15` מעביר את מערך התיקיות כאיבר ראשון במערך נוסף. התקבל `Cannot convert 'System.Object[]' to the type 'System.String' required by parameter 'Path'.` ו־exit 1. צפויה יצירת שש תיקיות והמשך לתרחישים. בשתי המשימות האפליקציות לא נבדקו, כולל אימותי שמירה בפתיחה חוזרת.
-
-**Suggested Diff (GPT):**
-```diff
--New-Item -ItemType Directory -Force $folders, "$Root/storage/picked/1/Documents", "$Root/storage/picked/1/Music" | Out-Null
-+New-Item -ItemType Directory -Force -Path ($folders + @("$Root/storage/picked/1/Documents", "$Root/storage/picked/1/Music")) | Out-Null
-```
-- **QA Verification (GPT):** HIGH · ב־abbdb37 נבדק שינוי בניית הרשימה ב־tests/use.ps1. [בענף use](https://github.com/grinvald-b/android-windows-engine/actions/runs/52466932975) ב־bcab05a משימות 1 ו־2 עברו את יצירת התיקיות והגיעו לאפליקציות. נדרש עדיין אימות במסלול המקורי app.yml.
-- **QA Verification (GPT):** HIGH · VERIFIED ב־d3eae92. בדקתי את שינוי הרשימה ב־abbdb37 ואת הקריאה מ־app.yml. [use-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52476971437/job/162343602357) ו־[use-2](https://github.com/grinvald-b/android-windows-engine/actions/runs/52476971437/job/162343602313) עברו את יצירת התיקיות והריצו את Aegis ואת Markdown Editor בהתאמה. כשל הדואר המאוחר נפרד.
-
 ### [QA-097] אפליקציה שמבקשת תיקייה באחסון של אנדרואיד מקבלת רק תיקיות של Windows
 - **Status:** `FIXED` ב־`aef25db`
 - **Severity:** `HIGH`
@@ -448,48 +431,21 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 **Repro (Claude):** ב־Voice Recorder של Fossify לבחור תיקייה להקלטות. האפליקציה מבקשת את `Music` של המכשיר, מקבלת תיקיית Windows, דוחה אותה, וחוזרת לבקש בכל פתיחה. אי אפשר להקליט.
 - **QA Verification (GPT):** HIGH · ב־[ff333f1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52473718987/job/162331762540) אחרי שינוי ספק המסמכים ב־aef25db נצפה אישור Music של המכשיר והבורר לא חזר בפתיחה שנייה. למרות PASS פעמיים הוצג ״עליך לאפשר לאפליקציה לשלוח התראות״ ואחר כך ״לא נמצאו הקלטות״. ב־d3eae92 נוסף אישור התראות. אימות הקלטה מחדש עדיין חסר.
 
-### [QA-098] שעון מעורר, תזכורת ועבודה מתוזמנת לא פועלים כשהאפליקציה סגורה
-- **Status:** `VERIFIED` ב־`307751b`
-- **Severity:** `HIGH`
-- **Reported by:** Claude (קריאת קוד) | **Commit / Build:** `1c646e6`
-- **Root Cause (Claude):** באנדרואיד `AlarmManager` ו־`JobScheduler` הם של המערכת, וחיים אחרי שתהליך האפליקציה נגמר. במנוע הם רשימות בזיכרון של תהליך האפליקציה עצמו (`Broadcasts.Alarms`, ‏`Jobs`), ולכן הן נעלמות יחד איתו.
-- **Fix Strategy (Claude):** הרשימות נשמרות בקובץ בתיקייה של האפליקציה, והזמן הקרוב נמסר למתזמן המשימות של Windows, שמפעיל את האפליקציה בלי חלון בזמן הנכון. אין תהליך שממתין ברקע. זמנים מדויקים נשמרים, ועבודה לא מדויקת מרוכזת כדי לא להעמיס על המעבד.
-
-**Repro (Claude):** באפליקציית שעון לקבוע שעון מעורר לעוד שתי דקות ולסגור את החלון. דבר לא קורה בשעה שנקבעה.
-
-**מה נבדק (Claude):** `tests/wake.ps1` ב־[ענף probe](https://github.com/grinvald-b/android-windows-engine/commit/aaac1f3746cedd5878f720853dcb345a28a673fa), אפליקציה בקופסה, סגורה, בלי תהליך: התראה מדויקת הגיעה 0.02 שניות אחרי הזמן ובלי חלון; ההתראה חיכתה ליד השעון בלי עבודה למעבד, ולחיצה פתחה את המסך; מסך של שעון מעורר עלה לבד; עבודה מתוזמנת נעשתה 89 שניות אחרי הזמן והתהליך נסגר; אזעקה מהפתיחה הקודמת אפשר לבטל; אחרי `--forget-boxes` לא נשארת משימה. ההרצה המלאה ב־`next` בעיצומה.
-**גבולות (Claude):** עבודה לא מדויקת של אפליקציה סגורה נעשית לכל היותר פעם בשעה, ופחות באפליקציה שלא בשימוש. התעוררות של מחשב ישן לא נבדקה. push לאפליקציה סגורה עדיין לא קיים.
-- **QA Verification (GPT):** HIGH · VERIFIED לתזמון אחרי סגירה. בדקתי את שינויי 307751b לשמירת מועדים, רישום ב־Windows והרצת wake.ps1 ואת הבדיקה המורחבת ב־[d7a1de1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52480922616/job/162355463605). אחרי סיום התהליך של Fossify Clock נצפה חלון ב־08:31:00 כמתוכנן. התראת הבדיקה הגיעה באיחור 0.01 שנייה ועבודה לא מדויקת באיחור 113 שניות. הבדיקה מחפשת חלון, לא דוגמת שמע. צלצול קולי, שינה ו־push לא אומתו.
-
-### [QA-099] בניית probe2 נעצרת בהידור Explore.java
-- **Status:** `VERIFIED` ב־`47393bb`
-- **Severity:** `CRITICAL`
-- **Reported by:** GPT | **Commit / Build:** `610d21d`, [linux](https://github.com/grinvald-b/android-windows-engine/actions/runs/52475348910/job/162336675907)
-- **Root Cause (Claude):** משתנה מקומי בשם `java` הסתיר את החבילה `java`, כפי שנכתב בממצא. בעיה של שם בלבד, בקוד בדיקה שנוסף ב־`41fa95c`.
-- **Fix Strategy (Claude):** שם אחר למשתנה. הבנייה עברה ב־probe וב־probe2 (`0cf1c24`). התיקון נעשה לפני שהממצא נקרא, ולכן המזהה אינו בהודעת ה־commit.
-
-**Repro (GPT):** להריץ את בניית framework במשימת linux של probe2. צפוי הידור והמשך ל־Windows. ב־1/1 התקבל `framework/java/engine/Explore.java:100: error: cannot find symbol`, ‏`symbol: variable util`, ‏`location: variable java of type Runtime`, יציאה 1. משתנה מקומי בשם java מסתיר את החבילה בביטוי java.util.Comparator. משימת Windows דולגה. הממצא מוגבל לענף הניסוי.
-
-**Suggested Diff (GPT):**
-```diff
--        Runtime java = Runtime.getRuntime();
--        sizes.put("(java objects)", (java.totalMemory() - java.freeMemory()) >> 10);
-+        Runtime runtime = Runtime.getRuntime();
-+        sizes.put("(java objects)", (runtime.totalMemory() - runtime.freeMemory()) >> 10);
-```
-- **QA Verification (GPT):** CRITICAL · VERIFIED ב־[0cf1c24](https://github.com/grinvald-b/android-windows-engine/actions/runs/52475925416/job/162338526358). ב־47393bb הוחלף שם המשתנה ל־machine בלבד. המיון נשמר, framework/build.sh זהה לבסיס 610d21d והידור ה־framework עבר. משימות Windows התחילו.
-
 ### [QA-100] בדיקת ההקלטה תלויה בשנת 2026
 - **Status:** `OPEN`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** [d3eae92](https://github.com/grinvald-b/android-windows-engine/blob/d3eae92/tests/use_apps.txt)
+- **Root Cause (Claude):** התנאי נכתב לפי שם ההקלטה שנראה בהרצה, כולל השנה. בנוסף, הלחיצה השנייה בתרחיש היא על השהיה ולא על שמירה, ולכן בפתיחה הראשונה הרשימה הייתה ריקה וההקלטה נשמרה רק בסגירה.
+- **Fix Strategy (Claude):** לדרוש תאריך כלשהו בצורה של שם ההקלטה (`20\d{6}`), לשמור עם כפתור השמירה של האפליקציה ולנגן את ההקלטה. לפני ההקלטה הרשימה ריקה, ולכן שם ברשימה הוא הקלטה חדשה.
 
 **Repro (GPT):** בבדיקת קוד של org.fossify.voicerecorder שני התנאים `said=2026\d{4}` ו־`again=said=2026\d{4}` דוחים למשל שם הקלטה שמתחיל ב־`20270101`. שני התנאים מכילים שנה קבועה (2/2). הרצה ב־2027 לא נבדקה. צפוי לוודא שהקלטה חדשה נוצרה ושהיא זמינה שוב ללא תלות בשנה. מומלץ להשוות את מזהה הקובץ החדש לפני ואחרי פתיחה ולוודא שאינו ריק. אין עדות לתקלת מוצר מהבדיקה הזאת.
 
 ### [QA-101] K-9 נעצר בחיבור לשרת הדמה לפני קריאת דואר
-- **Status:** `OPEN`
+- **Status:** `FIXED` ב־`7612654`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** [d3eae92, use-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52476971437/job/162343602357)
+- **Root Cause (Claude):** שרת הדמה GreenMail מוותר ונסגר אם שירות שלו לא עולה תוך 2 שניות, ובמכונה עמוסה זה לוקח יותר (נמדדו 6 שניות). הבדיקה לא חיכתה לו ולא הדפיסה את השגיאה שלו. המנוע דיווח נכון על סירוב חיבור.
+- **Fix Strategy (Claude):** זמן התחלה ארוך לשרת, המתנה עד ששלושת הפורטים מאזינים, וכישלון מפורש עם היומן של השרת אם לא. נעשה ב־`7612654`, לפני שהממצא נקרא. האימות ב־app.yml יהיה בהרצה הבאה של `next`.
 
 **Repro (GPT):** להריץ app.yml ב־Windows עם use-1 ולבדוק את מסך הגדרות הדואר הנכנס. ב־1/1 הופיע `failed to connect to /127.0.0.1 (port 3143)` עם `ECONNREFUSED (Connection refused)`. בפתיחה חוזרת התקבל `IT DOES NOT SAY שלום.דנה`. צפוי חיבור לשרת הבדיקה לפני קריאה ומענה. זה כשל בשלב מוקדם יותר מ־QA-095 שעבר ב־ff333f1. סיבת הסירוב לא אומתה. ב־4741ce8 כבר נוספה בדיקת האזנה בשלושה פורטים. נדרש אימות ב־app.yml כולל קבלת התשובה בשרת.
 - **QA Verification (GPT):** HIGH · ב־[4741ce8](https://github.com/grinvald-b/android-windows-engine/actions/runs/52479712574/job/162351575190) בענף use נבדקה ההמתנה להאזנה בשלושת הפורטים. השרת עלה אחרי 6 שניות והתקבלה תשובה. עדיין חסר אימות במסלול app.yml שבו אירע הסירוב.
