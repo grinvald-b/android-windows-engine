@@ -361,6 +361,34 @@ final class Explore {
         return found;
     }
 
+    /** What wants to be called for the next picture. */
+    static String moves() {
+        StringBuilder all = new StringBuilder();
+        try {
+            for (Object one : (List<?>) Native.field(android.animation.AnimationHandler.class, "mAnimationCallbacks")
+                    .get(android.animation.AnimationHandler.getInstance())) {
+                all.append("\n  animator ").append(one);
+                if (one instanceof android.animation.ObjectAnimator) all.append(" of ").append(((android.animation.ObjectAnimator) one).getTarget());
+            }
+            Object[] queues = (Object[]) Native.field(android.view.Choreographer.class, "mCallbackQueues").get(android.view.Choreographer.getInstance());
+            for (int i = 0; i < queues.length; i++) {
+                Object record = Native.field(queues[i].getClass(), "mHead").get(queues[i]);
+                for (; record != null; record = Native.field(record.getClass(), "next").get(record)) {
+                    all.append("\n  queue ").append(i).append(" ").append(Native.field(record.getClass(), "action").get(record));
+                }
+            }
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
+        for (View v : windows()) dirty(v, all);
+        return all.toString();
+    }
+
+    private static void dirty(View v, StringBuilder all) {
+        if (v.isDirty() || v.isLayoutRequested()) all.append("\n  ").append(v.isDirty() ? "draws " : "is placed ").append(v);
+        for (int i = 0; v instanceof ViewGroup && i < ((ViewGroup) v).getChildCount(); i++) dirty(((ViewGroup) v).getChildAt(i), all);
+    }
+
     /** The middle of a field for text in the window in front, counted from 1 as they are on the screen, or null. */
     static int[] field(int number) {
         View top = null;

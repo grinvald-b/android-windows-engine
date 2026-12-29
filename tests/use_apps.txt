@@ -6,11 +6,11 @@ org.fossify.clock telling press=טיימר wait=700 shot press=טיימר_חדש
 org.fossify.voicerecorder pick=/storage/emulated/0/Recordings telling press=אישור wait=800 press=בסדר wait=2500 shot texts wait=1000 texts again=--pick=/storage/emulated/0/Recordings again=texts
 com.fsck.k9 telling press=התחילו wait=1000 press=Add_an_email_account wait=2000 shot texts field=1 type=dana@mail.test shot texts again=texts
 com.ichi2.anki telling press=Get_started wait=1500 press=המשך wait=2500 shot texts press=אישור wait=3000 shot texts wait=1000 texts again=wait=3000 again=texts
-com.kunzisoft.keepass.libre pick=/storage/emulated/0/Documents/סודות.kdbx telling press=צור_כספת_חדשה wait=3000 shot texts field=1 type=Abc12345 field=2 type=Abc12345 wait=800 shot texts press=אישור wait=6000 shot texts again=wait=1500 again=texts
+com.kunzisoft.keepass.libre pick=/storage/emulated/0/Documents/סודות.kdbx telling moves press=צור_כספת_חדשה wait=3000 shot texts field=1 type=Abc12345 field=2 type=Abc12345 wait=800 shot texts press=אישור wait=6000 shot texts again=wait=1500 again=texts
 com.beemdevelopment.aegis telling tap=53,678 wait=1000 shot texts tap=53,678 wait=1000 shot texts again=texts
 de.danoeh.antennapod telling press=מינויים press=הוספת_הסכת press=הוספת_הסכת_לפי_כתובת_RSS wait=1200 shot texts again=texts
-org.oxycblt.auxio pick=/storage/emulated/0/Music telling press=תיקיות_מוזיקה wait=1000 press=Add_folder wait=2500 shot texts press=שמירה wait=5000 shot texts again=wait=2000 again=texts
+org.oxycblt.auxio pick=/storage/emulated/0/Music telling moves press=תיקיות_מוזיקה wait=1000 press=Add_folder wait=2500 shot texts press=שמירה wait=5000 shot texts again=wait=2000 again=texts
 org.totschnig.myexpenses telling press=קדימה,_מתחילים wait=1500 press=הבא wait=1500 shot texts wait=500 press=הבא wait=2500 shot texts again=wait=1500 again=texts
 com.adeeteya.markdown_editor telling shot tap=205,300 wait=1000 type=שלום%עולם wait=1000 shot again=wait=1500 again=shot
-com.flux pick=/storage/emulated/0/Documents telling press=אישור wait=1500 press=Select_Folder wait=4000 shot texts wait=1000 texts again=--pick=/storage/emulated/0/Documents again=wait=1500 again=texts
+com.flux pick=/storage/emulated/0/Documents telling moves press=אישור wait=1500 press=Select_Folder wait=4000 shot texts wait=1000 texts again=--pick=/storage/emulated/0/Documents again=wait=1500 again=texts
 de.jeanlucmakiola.agendula telling press=Get_started wait=1200 press=Not_now wait=1200 shot texts wait=500 press=Not_now wait=1200 shot texts wait=500 press=Continue wait=1500 shot texts again=texts

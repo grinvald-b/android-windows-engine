@@ -257,7 +257,7 @@ foreach ($r in $results | Sort-Object App) {
     foreach ($one in $r.LaterMust) { if ($r.Two.Said -notmatch $one) { $w.Ok = $false; $w.Wrong += "IT DOES NOT SAY $one" } else { $w.Wrong += "it says $one" } }
     if ($kind) { Test-Code $w $kind $word $r.Two.Log }
     "######## $($r.App), the second time: exit $($r.Two.Code)  $('{0:n1}' -f $r.Two.Seconds) s  $(Get-Words $w)"
-    $r.Two.Said -split "`n" | Where-Object { $_ -match '^((explored|shows an error): |FAIL |the film plays |texts at |before )' } | ForEach-Object { $_.Substring(0, [Math]::Min(700, $_.Length)) }
+    $r.Two.Said -split "`n" | Where-Object { $_ -match '^((explored|shows an error): |FAIL |the film plays |texts at |before |moves: |  (animator|queue|draws|is placed) )' } | ForEach-Object { $_.Substring(0, [Math]::Min(700, $_.Length)) }
     if (-not $w.Ok -and -not $w.Known) {
       if ($ok -or $known) { $bad++ }
       @($r.Two.Log -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^[VDI][/ ]|hiddenapi|not done|setting boot class path' } | ForEach-Object { $_.Substring(0, [Math]::Min(260, $_.Length)) }) | Select-Object -Last 90

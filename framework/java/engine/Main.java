@@ -458,6 +458,13 @@ public final class Main {
                     case "web":  // what the web pages of the app hold
                         Explore.web();
                         break;
+                    case "moves":  // who draws again and again, though nobody touches anything
+                        final int frames = Screen.sFrames;
+                        sHandler.postDelayed(() -> {
+                            OUT.println("moves: " + (Screen.sFrames - frames) + " pictures in a second" + Explore.moves());
+                            next();
+                        }, 1000);
+                        return;
                     case "threads":  // where all of them are, and the screens
                         Activities.sThis.tell();
                         for (Map.Entry<Thread, StackTraceElement[]> t : Thread.getAllStackTraces().entrySet()) {
