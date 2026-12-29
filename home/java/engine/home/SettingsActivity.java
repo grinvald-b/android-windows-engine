@@ -278,7 +278,7 @@ public final class SettingsActivity extends Activity {
         go(card, R.drawable.bluetooth, 0xFF2A9BB5, R.string.bluetooth_short, getText(R.string.bluetooth_note), "bluetooth");
         go(card, R.drawable.globe, 0xFF1E8E5A, R.string.network, getText(R.string.network_more), "network");
         card = card();
-        go(card, R.drawable.bell, 0xFFD64C8B, R.string.notifications, getText(quiet() ? R.string.quiet_on : R.string.notifications_note), "notifications");
+        go(card, R.drawable.bell, 0xFFD64C8B, R.string.notifications, getText(quiet(this) ? R.string.quiet_on : R.string.notifications_note), "notifications");
         go(card, R.drawable.volume, 0xFFEE7B30, R.string.sound, getText(R.string.sound_note), "sound");
         go(card, R.drawable.palette, 0xFF8A5CE0, R.string.display, getText(R.string.display_more), "display");
         card = card();
@@ -362,14 +362,57 @@ public final class SettingsActivity extends Activity {
         note(getText(R.string.battery_note));
     }
 
-    private boolean quiet() {
-        return Settings.Global.getInt(getContentResolver(), "zen_mode", 0) != 0;
+    /** "Do not disturb", by hand or by its hours. */
+    static boolean quiet(Activity a) {
+        return a.getSystemService(android.app.NotificationManager.class).getCurrentInterruptionFilter()
+                != android.app.NotificationManager.INTERRUPTION_FILTER_ALL;
+    }
+
+    static void quiet(Activity a, boolean on) {
+        Settings.Global.putString(a.getContentResolver(), "zen_mode", on ? "1" : "0");
+        Settings.Global.putString(a.getContentResolver(), "engine_quiet_off", on ? null : String.valueOf(System.currentTimeMillis()));
+    }
+
+    /** The hours of "do not disturb", in minutes of the day, or null. */
+    private int[] hours() {
+        String kept = Settings.Global.getString(getContentResolver(), "engine_quiet_hours");
+        if (kept == null) return null;
+        String[] parts = kept.split("-");
+        return new int[] {Integer.parseInt(parts[0]), Integer.parseInt(parts[1])};
+    }
+
+    private void hours(int[] hours) {
+        Settings.Global.putString(getContentResolver(), "engine_quiet_off", null);
+        put("engine_quiet_hours", hours == null ? null : hours[0] + "-" + hours[1]);
+    }
+
+    private String clock(int minutes) {
+        java.util.Calendar time = java.util.Calendar.getInstance();
+        time.set(java.util.Calendar.HOUR_OF_DAY, minutes / 60);
+        time.set(java.util.Calendar.MINUTE, minutes % 60);
+        return "\u2066" + android.text.format.DateFormat.getTimeFormat(this).format(time.getTime()) + "\u2069";
+    }
+
+    private void hour(LinearLayout card, int words, int[] hours, int which) {
+        line(card, Ui.item(this, null, getText(words), clock(hours[which]), null, v -> new android.app.TimePickerDialog(this, (picker, hour, minute) -> {
+            hours[which] = hour * 60 + minute;
+            hours(hours);
+        }, hours[which] / 60, hours[which] % 60, android.text.format.DateFormat.is24HourFormat(this)).show()));
     }
 
     private void quiet(LinearLayout card) {
-        boolean on = quiet();
+        boolean on = quiet(this);
         line(card, Ui.item(this, Ui.tile(this, R.drawable.quiet, 0xFFD64C8B, 38), getText(R.string.quiet), getText(R.string.quiet_note), toggle(on),
-                v -> put("zen_mode", on ? "0" : "1")));
+                v -> {
+                    quiet(this, !on);
+                    fill();
+                }));
+        int[] hours = hours();
+        line(card, Ui.item(this, null, getText(R.string.quiet_hours), getText(R.string.quiet_hours_note), toggle(hours != null),
+                v -> hours(hours == null ? new int[] {22 * 60, 7 * 60} : null)));
+        if (hours == null) return;
+        hour(card, R.string.quiet_from, hours, 0);
+        hour(card, R.string.quiet_until, hours, 1);
     }
 
     private void notifications() {

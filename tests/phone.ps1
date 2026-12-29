@@ -162,6 +162,14 @@ try {
   $mine += $phone.Id; [void]$phone.WaitForExit(40000); if (-not $phone.HasExited) { $phone.Kill() }
   [void][W]::PostMessage($a, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); if (-not $app.WaitForExit(15000)) { $app.Kill($true) }
   $told = [string]$said[$posts].Result
+  # "Do not disturb" by hours that began a while ago: it is on by itself, and off by hand until they begin again.
+  $settings = "$Root/data/system/settings.txt"; $minute = [int](Get-Date).TimeOfDay.TotalMinutes
+  [IO.File]::AppendAllText($settings, "global`tengine_quiet_hours`t$(($minute + 1380) % 1440)-$(($minute + 60) % 1440)`n")
+  $phone = Start-App '--window', 'engine.home', 'wait=5000', 'swipe=200,8,200,520', 'wait=2500', 'texts', 'press=נא_לא_להפריע', 'wait=1500', 'texts', 'quit'
+  $mine += $phone.Id; [void]$phone.WaitForExit(40000); if (-not $phone.HasExited) { $phone.Kill() }
+  $hours = @([string]$said[-1].Result -split "`n" -match '^texts at')
+  Check 'do not disturb begins by its hours, and ends by hand' ($hours.Count -eq 2 -and $hours[0] -match 'נא לא להפריע \| פועל' -and $hours[1] -match 'נא לא להפריע \| כבוי') ($hours -join ' // ')
+  [IO.File]::WriteAllLines($settings, @(Get-Content $settings -Encoding utf8 | Where-Object { $_ -notmatch '\tengine_quiet_' }))
   $phone = Start-App '--window', '--intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=screen;end', 'engine.home', 'wait=2500', 'shot=/data/n8.png', 'texts', 'quit'
   $mine += $phone.Id; [void]$phone.WaitForExit(30000); if (-not $phone.HasExited) { $phone.Kill() }
   $times = @([string]$said[-1].Result -split "`n" -match '^texts at')[0]; $kept = Get-Content "$Root/data/system/boxes/org.example.checks/front.txt" -ErrorAction Ignore | Select-Object -Last 1

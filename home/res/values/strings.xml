@@ -290,4 +290,8 @@
   <string name="screen_less">Less than a minute</string>
   <string name="today">Today</string>
   <string name="screen_how">Counted while the window of the app is in front on the computer. It is kept only here, for four weeks.</string>
+  <string name="quiet_hours">By hours</string>
+  <string name="quiet_hours_note">Every day, by itself</string>
+  <string name="quiet_from">Begins at</string>
+  <string name="quiet_until">Ends at</string>
 </resources>

@@ -321,7 +321,7 @@ final class Shade extends FrameLayout {
     }
 
     private boolean quiet() {
-        return Settings.Global.getInt(mActivity.getContentResolver(), "zen_mode", 0) != 0;
+        return SettingsActivity.quiet(mActivity);
     }
 
     private static final String[] ALL = {"wifi", "bluetooth", "quiet", "dark", "flight", "place", "devices", "files"};
@@ -346,7 +346,7 @@ final class Shade extends FrameLayout {
             case "quiet": {
                 boolean on = quiet();
                 return new Tile(id, R.drawable.quiet, text(R.string.quiet), text(on ? R.string.on : R.string.off), on, () -> {
-                    Settings.Global.putInt(a.getContentResolver(), "zen_mode", on ? 0 : 1);
+                    SettingsActivity.quiet(a, !on);
                     tiles();
                 }, null);
             }

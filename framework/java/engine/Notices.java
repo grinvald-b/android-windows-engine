@@ -77,10 +77,25 @@ final class Notices {
         Desktop.post(shown.number, quiet ? 1 : 0, words.toString());
     }
 
+    /** "Do not disturb" is on: the person switched it on, or it is one of the hours that they chose for it. */
+    private static boolean quiet() {
+        String on = Store.get("global", "zen_mode"), hours = Store.get("global", "engine_quiet_hours");
+        if (on != null && !on.equals("0")) return true;
+        if (hours == null) return false;
+        String[] parts = hours.split("-");  // (in minutes of the day; the end may be on the next one)
+        int from = Integer.parseInt(parts[0]), until = Integer.parseInt(parts[1]);
+        java.time.LocalTime time = java.time.LocalTime.now();
+        int since = Math.floorMod(time.getHour() * 60 + time.getMinute() - from, 1440);
+        if (since >= Math.floorMod(until - from, 1440)) return false;
+        // Switched off by hand, it stays off until the hours begin again.
+        long now = System.currentTimeMillis(), began = now - now % 60000 - since * 60000L;
+        String off = Store.get("global", "engine_quiet_off");
+        return off == null || Long.parseLong(off) < began;
+    }
+
     /** Whether "do not disturb" keeps it silent.  Alarms and calls are heard, as on a new phone. */
     private static boolean disturbs(Notification notice) {
-        String on = Store.get("global", "zen_mode");
-        return on != null && !on.equals("0") && !Notification.CATEGORY_ALARM.equals(notice.category)
+        return quiet() && !Notification.CATEGORY_ALARM.equals(notice.category)
                 && !Notification.CATEGORY_CALL.equals(notice.category);
     }
 
@@ -339,7 +354,7 @@ final class Notices {
 
     /** Whether "do not disturb" is on: 0, or 1 for only what is important. */
     int getZenMode() {
-        return "1".equals(Store.get("global", "zen_mode")) ? 1 : 0;
+        return quiet() ? 1 : 0;
     }
 
     /** What may be heard while "do not disturb" is on: what a new phone has. */

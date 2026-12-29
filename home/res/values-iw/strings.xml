@@ -290,4 +290,8 @@
   <string name="screen_less">פחות מדקה</string>
   <string name="today">היום</string>
   <string name="screen_how">נספר בזמן שהחלון של האפליקציה בחזית במחשב. נשמר רק כאן, לארבעה שבועות.</string>
+  <string name="quiet_hours">לפי שעות</string>
+  <string name="quiet_hours_note">כל יום, מעצמו</string>
+  <string name="quiet_from">מתחיל ב</string>
+  <string name="quiet_until">נגמר ב</string>
 </resources>
