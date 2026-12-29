@@ -365,12 +365,16 @@ final class Explore {
     static void moves(java.util.function.Consumer<String> done) {
         final android.view.Choreographer clock = android.view.Choreographer.getInstance();
         final Map<View, int[]> moved = new java.util.IdentityHashMap<>();
+        final Map<String, int[]> why = new java.util.TreeMap<>();
         final long end = android.os.SystemClock.uptimeMillis() + 1000;
         clock.postCallback(android.view.Choreographer.CALLBACK_INSETS_ANIMATION, new Runnable() {  // (after what moves, before the drawing)
              public void run() {
                 Set<View> drawn = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>()), placed
                         = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-                for (View v : windows()) waiting(v, drawn, placed);
+                for (View v : windows()) {
+                    waiting(v, drawn, placed);
+                    for (String one : why(v)) why.computeIfAbsent(one, x -> new int[1])[0]++;
+                }
                 Main.post(() -> {  // what still waits after the picture is hidden, and moves nothing
                     // (Some views ask for the next picture while they are drawn: they wait again, but in sight.)
                     drawn.removeIf(v -> v.isDirty() && !v.isShown());
@@ -384,8 +388,30 @@ final class Explore {
         Main.handler().postDelayed(() -> {
             StringBuilder all = new StringBuilder();
             moved.forEach((v, times) -> all.append("\n  drawn ").append(times[0]).append(" and placed ").append(times[1]).append(" times: ").append(v));
+            why.forEach((what, times) -> all.append("\n  ").append(what).append(' ').append(times[0]).append(" times"));
             done.accept(all + moves());
         }, 1100);
+    }
+
+    /** What a window itself wants from its next picture, and views in it that are not in sight and wait. */
+    private static List<String> why(View window) {
+        List<String> all = new ArrayList<>();
+        try {
+            Object root = window.getParent();
+            if (root == null) return all;
+            for (String one : new String[] {"mLayoutRequested", "mFullRedrawNeeded", "mApplyInsetsRequested", "mIsAnimating", "mReportNextDraw",
+                    "mForceNextWindowRelayout", "mPendingDragResizing", "mWindowAttributesChanged", "mInvalidateRootRequested"}) {
+                java.lang.reflect.Field field = Native.field(root.getClass(), one);
+                if (field.getBoolean(root)) all.add("the window: " + one);
+            }
+            if (!((Rect) Native.field(root.getClass(), "mDirty").get(root)).isEmpty()) all.add("the window: mDirty");
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
+        Set<View> drawn = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        waiting(window, drawn, drawn);
+        for (View v : drawn) if (!v.isShown() && innermost(v, drawn)) all.add("hidden: " + v);
+        return all;
     }
 
     private static void waiting(View v, Set<View> drawn, Set<View> placed) {
