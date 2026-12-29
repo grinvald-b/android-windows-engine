@@ -480,6 +480,7 @@ public final class ChecksActivity extends Activity {
         check(only, "accounts", this::accounts);
         check(only, "google", this::google);
         check(only, "alarm", this::alarm);
+        check(only, "work on a change", this::watcher);
         check(only, "clipboard", this::clipboard);
         check(only, "notification", this::notification);
         check(only, "power", this::power);
@@ -1322,6 +1323,35 @@ public final class ChecksActivity extends Activity {
                 SystemClock.elapsedRealtime() + 400, "a", rang::countDown, null);
         must(rang.await(10, TimeUnit.SECONDS), "it did not ring");
         return "ok";
+    }
+
+    /** Work that waits until something changes does not run before, and hears what it was. */
+    private String watcher() throws Exception {
+        android.app.job.JobScheduler jobs = getSystemService(android.app.job.JobScheduler.class);
+        android.content.ContentResolver all = getContentResolver();
+        java.util.concurrent.BlockingQueue<String> runs = Parts.Watcher.sRuns;
+        Uri shelf = Parts.Watcher.SHELF;
+        try {
+            Parts.Watcher.watch(this, 0);
+            all.notifyChange(Uri.parse("content://org.example.checks.shelf/other/1"), null);
+            String run = runs.poll(2, TimeUnit.SECONDS);
+            must(run == null, "it ran before anything changed: " + run + ", and " + runs.size() + " times more");
+            all.notifyChange(Uri.withAppendedPath(shelf, "1"), null);
+            all.notifyChange(Uri.withAppendedPath(shelf, "2"), null);
+            run = runs.poll(20, TimeUnit.SECONDS);
+            must("[org.example.checks.shelf] [1, 2]".equals(run), "it heard " + run);
+            run = runs.poll(2, TimeUnit.SECONDS);
+            must(run == null, "it ran again, and nothing had changed: " + run);
+            all.notifyChange(Uri.withAppendedPath(shelf, "3"), null);
+            run = runs.poll(20, TimeUnit.SECONDS);
+            must("[org.example.checks.shelf] [3]".equals(run), "the next time it heard " + run);
+            Parts.Watcher.watch(this, 1000);
+            run = runs.poll(20, TimeUnit.SECONDS);
+            must("null [] late".equals(run), "at the latest time it heard " + run);
+        } finally {
+            jobs.cancel(6);
+        }
+        return "it ran 3 times";
     }
 
     private String clipboard() throws Exception {

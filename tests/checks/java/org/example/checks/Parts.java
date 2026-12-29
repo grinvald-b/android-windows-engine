@@ -97,6 +97,33 @@ public final class Parts {
         }
     }
 
+    /** Runs when something on the shelf changes, and then waits for the next change, as galleries do. */
+    public static final class Watcher extends JobService {
+        static final Uri SHELF = Uri.parse("content://org.example.checks.shelf/watched");
+        static final java.util.concurrent.LinkedBlockingQueue<String> sRuns = new java.util.concurrent.LinkedBlockingQueue<>();
+
+        static void watch(Context context, long latest) {
+            android.app.job.JobInfo.Builder job = new android.app.job.JobInfo.Builder(6, new android.content.ComponentName(context, Watcher.class))
+                    .addTriggerContentUri(new android.app.job.JobInfo.TriggerContentUri(SHELF,
+                            android.app.job.JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS))
+                    .setTriggerContentUpdateDelay(500).setTriggerContentMaxDelay(3000);
+            if (latest > 0) job.setOverrideDeadline(latest);
+            context.getSystemService(android.app.job.JobScheduler.class).schedule(job.build());
+        }
+
+        @Override public boolean onStartJob(JobParameters what) {
+            java.util.TreeSet<String> changed = new java.util.TreeSet<>();
+            if (what.getTriggeredContentUris() != null) for (Uri one : what.getTriggeredContentUris()) changed.add(one.getLastPathSegment());
+            sRuns.add(java.util.Arrays.toString(what.getTriggeredContentAuthorities()) + " " + changed + (what.isOverrideDeadlineExpired() ? " late" : ""));
+            if (!what.isOverrideDeadlineExpired()) watch(this, 0);
+            return false;
+        }
+
+        @Override public boolean onStopJob(JobParameters what) {
+            return false;
+        }
+    }
+
     public static final class Shelf extends ContentProvider {
         @Override public boolean onCreate() {
             return true;
