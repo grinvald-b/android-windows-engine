@@ -397,6 +397,9 @@
 - **Repro (Claude):** ‏`com.ichi2.anki` עם ‎-Twice. בפתיחה השנייה: ״אנדרואיד הסירה את ההרשאה WRITE_EXTERNAL_STORAGE״, ובקשת אחסון שאי אפשר לאשר.
 - **Root Cause (Claude):** ‏`Operations.java` עונה `MODE_ALLOWED` לכל פעולה חוץ משינוי הגדרות. לכן `Environment.isExternalStorageLegacy()` ו־`isExternalStorageManager()` מחזירים אמת, בעוד שההרשאות עצמן אומרות לא. AnkiDroid רואה ״אחסון ישן״, בוחרת במסלול של אנדרואיד 10 ומבקשת הרשאה שאין לה במניפסט לגרסה הזאת. בטלפון עם אנדרואיד 11 ומעלה אין אחסון ישן לאפליקציה שמכוונת ל־30 ומעלה.
 - **Fix Strategy (Claude):** התשובות נגזרות ממקור אחד, כמו באנדרואיד: אחסון ישן רק לפי גרסת היעד והמניפסט, ו״גישה לכל הקבצים״ לפי תשובת האדם. לתשובה הזאת יש דף בהגדרות (`MANAGE_APP_ALL_FILES_ACCESS_PERMISSION`), עם מתג אחד כמו בטלפון, ורשימה של כל האפליקציות שמבקשות אותה.
+- **התיקון הראשון היה חלקי (Claude):** בדיקה עם AnkiDroid אחרי `e2f5217` הראתה שאנדרואיד עדיין עונה ״אחסון ישן״. ‏`Environment.isExternalStorageLegacy` שואל גם על `NO_ISOLATED_STORAGE`, פעולה שברירת המחדל שלה באנדרואיד היא סירוב, ואצלנו כל פעולה שלא נרשמה נענתה ב״מותר״.
+- **Root Cause (Claude, מעודכן):** ‏`Operations.java` המציא ברירת מחדל אחת לכל הפעולות, ורק חריגים תוקנו אחד אחד. ‏`noteOperation` ו־`startOperation` לא נענו כלל.
+- **Fix Strategy (Claude, מעודכן):** התשובה באה מ־`AppOpsManager.opToDefaultMode`, ולפעולה של הרשאה שהאדם נותן — מההרשאה עצמה. אותה תשובה בכל דרכי השאלה. הבדיקות `operations`, ‏`shared storage` ו־`all files` ב־`tests/checks` מכסות זאת.
 - **פער שנשאר (Claude):** התיקייה `/storage` עצמה פתוחה לשינוי לכל תא (`kShared` ב־`runtime/box.cc`), גם לאפליקציה בלי הרשאת קבצים. התיקון הזה מיישר את התשובות, לא את האכיפה.
 
 ## ביקורת 7 — סף 70 אימותים
