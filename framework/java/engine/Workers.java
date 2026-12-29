@@ -289,6 +289,7 @@ final class Workers {
         Worker worker = byToken(token);
         if (worker == null) return;
         worker.known = id != 0;
+        Alarms.changed();
         if (id != 0) {
             worker.notice = id;
             if (notice != null) Notices.post(null, id, notice);
@@ -297,6 +298,15 @@ final class Workers {
         if ((flags & 1) != 0 && worker.notice != 0) Notices.remove(null, worker.notice);  // STOP_FOREGROUND_REMOVE
         if ((flags & 3) != 0) worker.notice = 0;  // (or STOP_FOREGROUND_DETACH: it stays, on its own)
         Activities.idle();
+    }
+
+    /** Is there one that the person knows of, in an app that asks to hear when the phone has started? */
+    synchronized boolean boots() {
+        String app = mPackages.mApp.packageName;
+        boolean any = false;
+        for (Worker w : mWorkers.values()) any |= w.known && w.name.getPackageName().equals(app);
+        return any && mPackages.mPackage.requestedPermissions.contains("android.permission.RECEIVE_BOOT_COMPLETED")
+                && !mPackages.find(Packages.RECEIVER, new Intent(Intent.ACTION_BOOT_COMPLETED).setPackage(app), null, 0).isEmpty();
     }
 
     /** An app sees only its own, as on a phone. */

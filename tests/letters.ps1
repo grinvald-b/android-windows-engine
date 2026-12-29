@@ -84,6 +84,22 @@ try {
     Get-CimInstance Win32_Process -Filter "ParentProcessId=$($p.Id) AND Name='android-run.exe'" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
     $ended = $p.WaitForExit(20000)
     Check 'its process has ended' $ended
+
+    # The computer is turned off and on: Windows forgets a key of this person, and starts what begins with the computer.
+    $begins = (Get-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').Property | Where-Object { $_ -like 'Android Engine *' }
+    $line = if ($begins) { Get-ItemPropertyValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' $begins }
+    Check 'it begins with the computer, as it waits for mail' ([bool]($line -match '^"(.+\\Android\.exe)" --wake$')) "$line; $(Get-Content "$Root/data/system/boxes/$app/due.txt" -ErrorAction Ignore)"
+    if ($line -match '^"(.+)" (--wake)$') {
+      Remove-Item "HKCU:\Volatile Environment\$begins" -ErrorAction Ignore
+      Remove-Item "$Root/data/system/boxes/$app/notices.json" -ErrorAction Ignore
+      Start-Process $Matches[1] $Matches[2]
+      Check 'it waits for mail again, without a window' ((Wait-For { @(Get-Notices).Count -gt 0 } 60) -and -not (Get-Shown)) "$((Get-Notices) -join '; ')"
+      Send-Letter 'מכתב אחרי הדלקה'
+      $told = Test-Told 120
+      Check 'and the person is told of a letter' ($told -and -not $shown) "told $told, window $shown; $((Get-Notices) -join '; ')"
+      Get-Process android-run -ErrorAction Ignore | Stop-Process -Force
+      Check 'it ends again' (Wait-For { -not (Get-Process android-run -ErrorAction Ignore) } 20)
+    }
   }
 
   Check 'Windows has a task for it' ([bool](Get-Task)) "$((Get-Task).Triggers.StartBoundary); $(Get-Content "$Root/data/system/boxes/$app/due.txt" -ErrorAction Ignore)"
@@ -120,6 +136,7 @@ try {
   }
   Get-Process android-run -ErrorAction Ignore | Stop-Process -Force
   Get-Task | Unregister-ScheduledTask -Confirm:$false
+  Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' 'Android Engine *' -ErrorAction Ignore
   foreach ($one in $boxes) { CheckNetIsolation.exe LoopbackExempt -d "-n=$one" | Out-Null }
   Set-Date ($began + $real.Elapsed) | Out-Null
   $clocks | Start-Service -ErrorAction Ignore

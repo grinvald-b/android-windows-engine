@@ -25,6 +25,9 @@ import java.util.Map;
  * process of the app ends.  Here they are in files of the app, and it takes them up again at its next
  * start.  When that has to be is in one more file: runtime/wake.cc has Windows open the app then.
  *
+ * An app that waits for something in the background, and says so in a notification, wants to go on after the computer was
+ * off.  That is there too ("boots").
+ *
  * What only this process understands (a listener, an intent with an object in it) ends with it, as on a phone.
  */
 @Kin.Shared
@@ -172,7 +175,8 @@ final class Alarms {
         try {
             write(ALARMS, alarms);
             write(JOBS, jobs);
-            write(DUE, List.of("exact " + exact, "rings " + rings, "later " + later, "used " + sUsed));
+            write(DUE, List.of("exact " + exact, "rings " + rings, "later " + later, "used " + sUsed,
+                    "boots " + (Workers.sThis.boots() ? 1 : 0)));
         } catch (IOException e) {
             System.err.println("engine: what the app does later is not kept: " + e);
             return;

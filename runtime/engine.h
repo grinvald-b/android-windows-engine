@@ -525,7 +525,7 @@ bool ShellAsked(const COPYDATASTRUCT* data);     // another process sent an inte
 void ShellEnds();                                 // before the process ends
 void ShellCrashed();                              // tells the person
 HWND WindowOfApp(const std::string& app, DWORD* process);  // null: it is not open
-int64_t OpenAppWithoutWindow(const std::string& app);
+int64_t OpenAppWithoutWindow(const std::string& app, bool booted);
 
 // wake.cc: apps that are closed, and want to work later.
 int64_t PlanWakes();                     // reads what all of them want

@@ -98,6 +98,7 @@ final class Activities {
             Main.step("opened for what it does later");
             mWoken = true;
             mStopped = SystemClock.uptimeMillis();
+            if (Main.sBooted) Broadcasts.sThis.tell(new Intent(Intent.ACTION_BOOT_COMPLETED).setPackage(mPackages.mApp.packageName));
             rest(false);
             return;
         }

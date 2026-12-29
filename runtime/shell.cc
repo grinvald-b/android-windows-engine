@@ -875,7 +875,9 @@ static void AskToOpenAgain(const std::string& app, const std::string& title, con
 void ShellServes(const std::string& app) { g_app = app; }
 
 HWND WindowOfApp(const std::string& app, DWORD* process) { return WindowOf(app, process); }
-int64_t OpenAppWithoutWindow(const std::string& app) { return StartApp({"app", app, "--woken"}); }
+int64_t OpenAppWithoutWindow(const std::string& app, bool booted) {
+  return booted ? StartApp({"app", app, "--woken", "--booted"}) : StartApp({"app", app, "--woken"});
+}
 
 bool ShellAsksWithoutBox(const std::string& app) {
   const bool hebrew = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_HEBREW;

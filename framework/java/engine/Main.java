@@ -22,6 +22,8 @@ public final class Main {
     static android.content.Intent sIntent;
     /** Windows opened the app for what it does later (runtime/wake.cc), and nobody sees it. */
     static boolean sWoken;
+    /** And it is the first time since the person came to the computer: the app hears what it hears when a phone has started. */
+    static boolean sBooted;
     private static Handler sHandler;
 
     static Handler handler() {
@@ -57,6 +59,7 @@ public final class Main {
                     sIntent = android.content.Intent.parseUri(option[1], android.content.Intent.URI_INTENT_SCHEME);
                     break;
                 case "woken": sWoken = true; break;
+                case "booted": sBooted = true; break;
                 case "pick": Pick.sAnswer = option[1]; break;
                 case "process": Kin.sName = option[1]; break;
                 case "install": install = true; break;  // and nothing more: the app has not run yet

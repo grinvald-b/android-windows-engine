@@ -6,6 +6,10 @@
 // down when it wants to work again (Alarms.java), and Windows has one task, for the earliest of
 // them all: it starts Android.exe --wake, which opens the apps whose time has come, without a window.
 //
+// An app that waited in the background when the computer was turned off, with a notification that says so, goes on when
+// the person is there again: Windows opens Android.exe --wake then too, as long as there is such an app.  It is one of
+// the programs that Windows shows as beginning with the computer, where the person can turn it off.
+//
 // An exact time is kept to the second.  The rest waits for others, and the longer the person did
 // not use an app the longer: every app that is opened costs the processor some seconds.
 #include <windows.h>
@@ -92,6 +96,7 @@ struct Due {
   std::string app;
   int64_t exact, later;  // when it may work
   bool rings;            // the exact one is an alarm clock: the computer wakes up for it
+  bool boots;            // it goes on when the person comes back to the computer
 };
 
 bool IsRunning(const std::string& app) {
@@ -115,7 +120,7 @@ std::vector<Due> ReadAll(const std::map<std::string, int64_t>& notes, int64_t no
     std::map<std::string, int64_t> said = ReadNumbers(Folder() + d.cFileName + L"\\due.txt");
     const auto last = notes.find(app);
     const int64_t before = last == notes.end() ? 0 : std::min(last->second, now), used = std::min(said["used"], now);
-    Due due = {app, kNever, kNever, false};
+    Due due = {app, kNever, kNever, false, said["boots"] == 1};
     // (An app that was opened for a time, and still waits for it, came to its end before: it is not tried every minute.)
     if (said["exact"] > before) {
       due.exact = std::max(said["exact"], before + kMinute);
@@ -128,7 +133,8 @@ std::vector<Due> ReadAll(const std::map<std::string, int64_t>& notes, int64_t no
       due.later = (std::max(said["later"], before + rest) + kTogether - 1) / kTogether * kTogether;
     }
     // (Some libraries have an alarm in ten years, only to see whether it is still there.)
-    if (std::min(due.exact, due.later) < now + 366 * kDay) all.push_back(due);
+    if (std::min(due.exact, due.later) >= now + 366 * kDay) due.exact = due.later = kNever;
+    if (due.exact != kNever || due.later != kNever || due.boots) all.push_back(due);
   } while (FindNextFileW(h, &d));
   FindClose(h);
   return all;
@@ -232,6 +238,35 @@ HRESULT SetTaskOf(int64_t when, bool rings) {
   return task.result;
 }
 
+// The programs that begin with the computer, for this person.
+constexpr wchar_t kBegins[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+
+LSTATUS SetBegins(bool on) {
+  const std::wstring name = TaskName(), line = L"\"" + Opener() + L"\" --wake";
+  if (!on) {
+    const LSTATUS e = RegDeleteKeyValueW(HKEY_CURRENT_USER, kBegins, name.c_str());
+    return e == ERROR_FILE_NOT_FOUND ? ERROR_SUCCESS : e;
+  }
+  wchar_t now[32768];
+  DWORD size = sizeof now;
+  if (RegGetValueW(HKEY_CURRENT_USER, kBegins, name.c_str(), RRF_RT_REG_SZ, nullptr, now, &size) == ERROR_SUCCESS && line == now) return ERROR_SUCCESS;
+  return RegSetKeyValueW(HKEY_CURRENT_USER, kBegins, name.c_str(), REG_SZ, line.c_str(), static_cast<DWORD>((line.size() + 1) * sizeof(wchar_t)));
+}
+
+// Is it the first time since the person came to the computer?  Windows forgets this key when they leave.  (How long the
+// computer is on does not say it: when it is turned off, Windows usually keeps its core for the next time.)
+bool FirstSinceLogon() {
+  HKEY key;
+  DWORD how = 0;
+  const LSTATUS e = RegCreateKeyExW(HKEY_CURRENT_USER, (L"Volatile Environment\\" + TaskName()).c_str(), 0, nullptr, REG_OPTION_VOLATILE, KEY_READ, nullptr, &key, &how);
+  if (e != ERROR_SUCCESS) {
+    Log("whether the computer was off is not known: error %ld", static_cast<long>(e));
+    return false;
+  }
+  RegCloseKey(key);
+  return how == REG_CREATED_NEW_KEY;
+}
+
 class OneAtATime {
  public:
   OneAtATime() : mutex_(CreateMutexW(nullptr, FALSE, (L"Local\\" + TaskName()).c_str())) { WaitForSingleObject(mutex_, 60000); }
@@ -247,9 +282,11 @@ class OneAtATime {
 // Sets the task for the earliest time.  Apps that are open and late do it themselves.
 int64_t Plan(std::map<std::string, int64_t>* notes, int64_t now) {
   int64_t when = 0;
-  bool rings = false;
+  bool rings = false, boots = false;
   for (const Due& due : ReadAll(*notes, now)) {
+    boots |= due.boots;
     const int64_t exact = due.exact == kNever ? kNever : due.exact - kEarly, first = std::min(exact, due.later);
+    if (first == kNever) continue;
     if (first <= now && IsRunning(due.app)) continue;
     if (when == 0 || first < when) {
       when = first;
@@ -257,6 +294,7 @@ int64_t Plan(std::map<std::string, int64_t>* notes, int64_t now) {
     }
   }
   if (when != 0) when = std::max(when, now + 3 * kSecond);  // (Windows takes a time that has passed for one that was missed, and waits minutes)
+  if (const LSTATUS e = SetBegins(boots)) Log("Windows does not open the apps that wait when the computer starts: error %ld", static_cast<long>(e));
   auto& before = (*notes)["task"];
   auto& before_rings = (*notes)["rings"];
   if (when == before && rings == (before_rings != 0)) return 0;
@@ -283,6 +321,7 @@ int64_t PlanWakes() {
 int ForgetWakes() {
   OneAtATime one;
   DeleteFileW(Notes().c_str());
+  if (const LSTATUS e = SetBegins(false)) Log("Android stays among the programs that begin with the computer: error %ld", static_cast<long>(e));
   const HRESULT r = SetTaskOf(0, false);
   if (FAILED(r)) Log("the task of Windows stays: 0x%08lx", static_cast<unsigned long>(r));
   return FAILED(r);
@@ -296,13 +335,15 @@ int Wake() {
   std::vector<Due> all = ReadAll(notes, now);
   // First those that have a time.
   std::sort(all.begin(), all.end(), [](const Due& a, const Due& b) { return a.exact != b.exact ? a.exact < b.exact : a.later < b.later; });
+  const bool first = FirstSinceLogon();
   int opened = 0;
   for (const Due& due : all) {
+    const bool boots = first && due.boots;  // (all of them: nothing else would open them)
     const bool exact = due.exact <= now + kEarly + 2 * kSecond, later = due.later <= now + 2 * kSecond;
-    if (!exact && (!later || opened >= kMostAtOnce) || IsRunning(due.app)) continue;
+    if (!exact && !boots && (!later || opened >= kMostAtOnce) || IsRunning(due.app)) continue;
     if (!exact && opened > 0) Sleep(3000);  // (one after the other: the person may work on something)
-    const int64_t r = OpenAppWithoutWindow(due.app);
-    Log("%s is opened for what it does later: %lld", due.app.c_str(), static_cast<long long>(r));
+    const int64_t r = OpenAppWithoutWindow(due.app, boots);
+    Log("%s is opened %s: %lld", due.app.c_str(), boots ? "as it waited when the computer was turned off" : "for what it does later", static_cast<long long>(r));
     notes[due.app] = now;
     opened++;
   }

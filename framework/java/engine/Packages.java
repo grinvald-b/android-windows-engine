@@ -59,6 +59,13 @@ final class Packages {
         prepare(main);
         mMain = main;
         mApp = getApplicationInfo(app.packageName, EVERYTHING, 0);
+        File kept = Shell.own(PARTS);
+        if (kept.exists()) {
+            for (String line : Files.readAllLines(kept.toPath())) {
+                int space = line.lastIndexOf(' ');
+                if (space > 0) mSwitched.put(line.substring(0, space), Integer.parseInt(line.substring(space + 1)));
+            }
+        }
     }
 
     /** What an app needs before its code runs in this process. */
@@ -142,7 +149,8 @@ final class Packages {
 
     // ---------------------------------------------------------------- the parts of the app
     static final int ACTIVITY = 0, RECEIVER = 1, SERVICE = 2, PROVIDER = 3;
-    /** Parts that the app itself switched on or off. */
+    private static final String PARTS = "parts.txt";
+    /** Parts that the app itself switched on or off.  The system keeps that: what listens for the start of the phone is often one of them. */
     private final Map<String, Integer> mSwitched = new HashMap<>();
 
     private static List<? extends PackageParser.Component> parts(Installed app, int kind) {
@@ -459,7 +467,18 @@ final class Packages {
     }
 
     synchronized void setComponentEnabledSetting(ComponentName name, int state, int flags, int user, String caller) {
-        mSwitched.put(name.getClassName(), state);
+        Integer before = state == 0 ? mSwitched.remove(name.getClassName()) : mSwitched.put(name.getClassName(), state);
+        if (before == null ? state == 0 : before == state) return;
+        List<String> lines = new ArrayList<>();
+        mSwitched.forEach((part, now) -> lines.add(part + " " + now));
+        File file = Shell.own(PARTS), next = Shell.own(PARTS + ".new");
+        try {
+            Files.write(next.toPath(), lines);
+            if (!next.renameTo(file)) throw new IOException("rename " + PARTS);
+        } catch (IOException e) {
+            throw new IllegalStateException("which parts of the app are on is not kept", e);
+        }
+        Alarms.changed();
     }
 
     synchronized int getComponentEnabledSetting(ComponentName name, int user) {
