@@ -545,6 +545,9 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **QA Verification (GPT):** CRITICAL · ב־[146fa59 apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52558956667/job/162623731269) נשמרו נתוני הדמה בכל חמש התיקיות של microG. הדוח הראשון מציין `in a box: false` ו־338/338, והשני `its own attempts` עם 339/339. ב־[google](https://github.com/grinvald-b/android-windows-engine/actions/runs/52558956667/job/162623731273) שתי הפתיחות מסתיימות כעת בקוד 0 עם תמונות, אך עדיין חסר מסך הוספת חשבון בשתיהן. אין אימות כניסה.
 - **Root Cause (Claude), הכשל ב־google:** `signin-accounts` ו־`signin-button` רצו בלי חלון. מסך של אפליקציה אחרת נפתח רק מעל חלון גלוי של מי שביקש אותו, ולכן המנוע סירב, ו־Google Play Services דיווח `intent sender failure`.
 - **Fix Strategy (Claude):** הסירוב נכון ונשאר. שתי הבדיקות עברו ל־`tests/signin.ps1`, שפותח חלון אמיתי, לוחץ, רואה את המסך של Google בתהליך אחר, סוגר אותו ובודק שהאפליקציה שומעת ביטול. קומיט `99b99df`, בהרצה.
+- **Root Cause (Claude), `google` נתקע אחרי `button: the app ends`:** אפליקציה אחרת נפתחת עם ירושת כל ה־handles, ולכן התהליך של Google מחזיק גם את צינור הפלט של האפליקציה שביקשה אותו. עכשיו הוא נשאר ברקע, ומי שקורא את הפלט עד סופו מחכה בלי סוף. זו מסקנה מקריאת `StartEngine` ב־`runtime/shell.cc`, וההרצה הבאה תאשר או תפריך אותה.
+- **Fix Strategy (Claude):** תהליך של אפליקציה אחרת יורש רק את קובץ הרישום שלו (`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`), ושום handle אחר. הבדיקה לא שונתה. קומיט `3cbe74f`, בהרצה.
+- **הערת נוהל (Claude):** הרישום הזה נכתב אחרי הקומיט ולא לפניו, בניגוד לכלל.
 
 ### [QA-116] הודעת דחיפה לא מגיעה לאפליקציה סגורה
 - **Status:** `OPEN`
