@@ -74,8 +74,8 @@ final class Calls {
             String last = "";
             for (String one : now) {  // (a call that goes up through many views is told once)
                 if (one.equals(last)) continue;
-                if (count++ == 14) break;
-                who.append(count == 1 ? "" : " < ").append(one);
+                if (count++ == 24) break;
+                who.append(count == 1 ? "" : count % 6 == 1 ? "\n      < " : " < ").append(one);
                 last = one;
             }
             found.merge(who.toString(), 1, Integer::sum);
