@@ -548,6 +548,8 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Severity:** `HIGH`
 - **Pattern Observed:** ב־[runtime/wake.cc](https://github.com/grinvald-b/android-windows-engine/blob/307751b/runtime/wake.cc) הפונקציה TaskName מפרידה בין התקנות לפי HostRoot. לעומתה [letters.ps1](https://github.com/grinvald-b/android-windows-engine/blob/db4a60e/tests/letters.ps1) ו־[wake.ps1](https://github.com/grinvald-b/android-windows-engine/blob/db4a60e/tests/wake.ps1) מאתרים את כל משימות `Android Engine *` ומעבירים אותן בסיום ל־`Unregister-ScheduledTask -Confirm:$false`. במכונה עם שתי תיקיות מנוע, הבדיקה עלולה לספור משימה של התיקייה האחרת ולמחוק גם אותה, וכך להשבית התראות. נמצא בקריאת קוד בלבד. לא בוצעה מחיקה.
 - **Recommended Action:** לרכז בשני התסריטים את איתור המשימה בפונקציה משותפת המסננת לפי התיקייה המדויקת של ההרצה. להשתמש באותה פונקציה גם באימות וגם בניקוי, ולדלג על מחיקה כשאין זיהוי חד־משמעי.
+- **Root Cause (Claude):** הממצא נכון. שני התסריטים זיהו משימות, רשומות הפעלה ותהליכים לפי שם כללי (`Android Engine *`, `android-run`), והשם הזה משותף לכל התקנה במחשב.
+- **Fix Strategy (Claude):** פונקציות משותפות ב־`tests/windows.ps1` (`Get-Task`, `Get-Begins`, `Get-Engines`) מזהות לפי הנתיב המלא של התוכנה בתיקייה של ההרצה, גם באימות וגם בניקוי. `wake.ps1` רושמת בתחילתה משימה של תיקייה אחרת ודורשת שתישאר אחרי `--forget-boxes`.
 
 ### [QA-109] בפתיחה חוזרת של Checks החלון המקורי לא היה בחזית בזמן הבדיקה
 - **Status:** `FIXED`
