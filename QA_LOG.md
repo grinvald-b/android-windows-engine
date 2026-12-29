@@ -758,7 +758,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Fix Strategy (Claude):** המפתח מצהיר גם על `PADDING_NONE`, ו־Windows מבצע את הפעולה: בלוק עם ריפוד PKCS#1 נחתם דרך פעולת החתימה הרגילה, שיש בכל כרטיס, והתוצאה זהה. כל בלוק אחר עובר דרך פעולת המפתח בלי ריפוד. כרטיס שלא מרשה אותה יחזיר שגיאה, והמנוע לא יסתיר אותה.
 
 ### [QA-130] בדיקת תעודת לקוח משווה גוף HTML לטקסט רגיל ומדווחת על כשל שגוי
-- **Status:** `OPEN`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** [ab6aa9f · Windows certificates](https://github.com/grinvald-b/android-windows-engine/actions/runs/52569951688/job/162661905817)
 
@@ -776,6 +776,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Root Cause (Claude):** נכון. אתר הדמה כותב גם כותרת, והבדיקה השוותה רק לגוף הטקסט.
 - **Fix Strategy (Claude):** ההשוואה היא לכל התשובה, בשתי הקריאות, כולל הסיומת על המפתח. נוספה בקרה: זהות אחרת חייבת להיכשל באותה השוואה.
 - **תוצאה (Claude):** ב־`3e5f500` שלושת המקרים בלי תעודה עוברים: `nobody has one`, `the person does not want to`, `after it is gone from Windows`.
+- **QA Verification (GPT):** HIGH · [10483ee certificates](https://github.com/grinvald-b/android-windows-engine/actions/runs/52581746493/job/162702621099) מול ab6aa9f. ב־tests/certificates.ps1 נבדק כל גוף ה־HTML בשתי הקריאות כולל הסיומת ובקרה שלילית לזהות שגויה. שרת הדמה נשאר זהה, k5 ו־k18 מפעילים את הבדיקה וסופרים את קוד היציאה. שלושת מקרי השחזור עברו 3/3. אימות זה מוגבל לתיקון ההשוואה. המשימה כולה נכשלה ב־RSA.
 
 ### [QA-131] חיפוש מפתח נעשה איטי ככל שיש לאפליקציה יותר מפתחות
 - **Status:** `OPEN`
