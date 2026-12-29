@@ -741,7 +741,7 @@ final class Activities {
                 quiet = given == seen && now - work < WORK && !serves ? quiet + 1 : 0;
                 work = now;
                 seen = given;
-                if (!mHurry && Desktop.there() && (Workers.sThis.known() || waits && quiet >= 2)) {  // it began something that the person knows of
+                if (!mHurry && Desktop.there() && (Workers.sThis.known() || waits && quiet >= 2 || after > 2000 && Messages.stay())) {  // it began something that the person knows of
                     Main.step("goes on without a window");
                     mRest = null;
                     return;
@@ -827,7 +827,7 @@ final class Activities {
     }
 
     private static final Runnable sEnd = () -> {
-        if (sThis.mAway && !Workers.sThis.known() && !(sThis.mWoken && Notices.waits())) sThis.close(true);
+        if (sThis.mAway && !Workers.sThis.known() && !Messages.stay() && !(sThis.mWoken && Notices.waits())) sThis.close(true);
     };
 
     /** The window is minimized, or back. */

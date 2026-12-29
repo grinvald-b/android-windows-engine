@@ -155,7 +155,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [apps, phone, window, browser, install, home, person, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, web1, web2, web3, print, camera, aot, stress, speed, apart, keys, webstate, clock, use-1, use-2, use-3, long]
+        what: [apps, phone, window, browser, install, home, person, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, web1, web2, web3, print, camera, aot, stress, speed, apart, keys, webstate, push, clock, use-1, use-2, use-3, long]
     env:
       MSYS_NO_PATHCONV: 1
       MSYS2_ARG_CONV_EXCL: '*'
@@ -192,15 +192,15 @@ jobs:
           enableCrossOsArchive: true
           fail-on-cache-miss: true
       - uses: actions/cache@v6
-        if: startsWith(matrix.what, 'more') || startsWith(matrix.what, 'use') || startsWith(matrix.what, 'hard') || matrix.what == 'chats' || matrix.what == 'google' || matrix.what == 'camera'
+        if: startsWith(matrix.what, 'more') || startsWith(matrix.what, 'use') || startsWith(matrix.what, 'hard') || matrix.what == 'chats' || matrix.what == 'google' || matrix.what == 'push' || matrix.what == 'camera'
         with:
           path: more
-          key: windows-${{ matrix.what }}-${{ hashFiles(startsWith(matrix.what, 'use') && 'tests/use_apps.txt' || matrix.what == 'camera' && 'tests/camera_apps.txt' || startsWith(matrix.what, 'hard') && 'tests/hard_apps.txt' || matrix.what == 'google' && 'tests/google.txt' || 'tests/more_apps.txt', 'tests/fetch_*.py') }}
+          key: windows-${{ matrix.what == 'push' && 'google' || matrix.what }}-${{ hashFiles(startsWith(matrix.what, 'use') && 'tests/use_apps.txt' || matrix.what == 'camera' && 'tests/camera_apps.txt' || startsWith(matrix.what, 'hard') && 'tests/hard_apps.txt' || (matrix.what == 'google' || matrix.what == 'push') && 'tests/google.txt' || 'tests/more_apps.txt', 'tests/fetch_*.py') }}
       - uses: gradle/actions/setup-gradle@v5
-        if: matrix.what == 'google'
+        if: matrix.what == 'google' || matrix.what == 'push'
         with: {gradle-version: '8.13'}
       - name: An app with the libraries of Google
-        if: matrix.what == 'google'
+        if: matrix.what == 'google' || matrix.what == 'push'
         run: |
           JAVA_HOME="$JAVA_HOME_17_X64" gradle -p tests/signin --console=plain -q assembleDebug
           cp tests/signin/build/outputs/apk/debug/signin-debug.apk signin.apk; ls -l signin.apk
@@ -242,6 +242,12 @@ jobs:
               ./tests/keys.ps1 @run 100; $bad += $LASTEXITCODE
             }
             'webstate' { ./tests/webstate.ps1 @run pictures/webstate; $bad += $LASTEXITCODE }
+            'push' {
+              if (-not (Test-Path more)) { python tests/fetch_official.py more google }
+              New-Item -ItemType Directory notes | Out-Null; $env:ANDROID_RUN_NOTES = "$PWD/notes"; $env:ANDROID_RUN_VERBOSE = '1'  # (what the apps say that the phone opens)
+              Copy-Item signin.apk more/app.example.signin.apk
+              ./tests/push.ps1 @run more pictures/push; $bad += $LASTEXITCODE
+            }
             'stress' { ./tests/stress.ps1 @run; $bad += $LASTEXITCODE }
             'long' {
               python tests/fetch_apps.py tests/long_apps.txt day

@@ -11,58 +11,15 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 . "$PSScriptRoot/windows.ps1"
 $Exe = Resolve-Path $Exe; $Root = "$(Resolve-Path $Root)"; $app = 'org.example.checks'
+. "$PSScriptRoot/sites.ps1"
 New-Item -ItemType Directory -Force $Out | Out-Null; $Out = Resolve-Path $Out
 $work = New-Item -ItemType Directory -Force "$(if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP })/sites"
 $told = "$work/told.txt"; $links = "$work/assetlinks.json"; Remove-Item $told, $links -ErrorAction Ignore
 
-$key = @{ CertStoreLocation = 'Cert:\LocalMachine\My'; NotAfter = (Get-Date).AddDays(2); KeyExportPolicy = 'Exportable' }
-$ca = New-SelfSignedCertificate @key -Subject 'CN=Test sites' -KeyUsage CertSign, CRLSign -Type Custom -TextExtension '2.5.29.19={critical}{text}ca=1'
-$site = New-SelfSignedCertificate @key -Subject 'CN=bank.test' -DnsName bank.test, login.test, shady.test -Signer $ca
-Export-Certificate -Cert $ca -FilePath "$work/ca.cer" | Out-Null
-Import-Certificate -FilePath "$work/ca.cer" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
-$both = [Security.Cryptography.X509Certificates.X509Certificate2]::new($site.Export('Pfx', 'x'), 'x', 'Exportable')
-$secret = [Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($both)
-# (Windows gives such a key only when it is closed with a password.)
-$open = [Security.Cryptography.RSA]::Create()
-$open.ImportEncryptedPkcs8PrivateKey('x', $secret.ExportEncryptedPkcs8PrivateKey('x', [Security.Cryptography.PbeParameters]::new('Aes256Cbc', 'SHA256', 1000)), [ref]0)
-[IO.File]::WriteAllText("$work/site.pem", $site.ExportCertificatePem()); [IO.File]::WriteAllText("$work/key.pem", $open.ExportPkcs8PrivateKeyPem())
-Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" "`n127.0.0.1 bank.test`n127.0.0.1 login.test`n127.0.0.1 shady.test"
+New-Sites $work 'bank.test', 'login.test', 'shady.test'
 $server = Start-Process python -ArgumentList '-u', "`"$PSScriptRoot/fake_sites.py`"", "`"$work/site.pem`"", "`"$work/key.pem`"", "`"$links`"", "`"$told`"" -PassThru -NoNewWindow -RedirectStandardError "$work/server.txt"
 
-$boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
-$image = if (Test-Path "$Root/data/boot/x86_64/boot.art") { '/data/boot/boot.art' } else { '/none' }
-function Start-App([string[]]$Words) {
-  $info = [Diagnostics.ProcessStartInfo]::new($Exe)
-  @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false',
-    "-Ximage:$image", '-Xmx512m', 'engine.Main', '--verbose') + $Words | ForEach-Object { $info.ArgumentList.Add($_) }
-  $info.RedirectStandardError = $true; $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false); $info.Environment['ANDROID_RUN_LOG'] = '1'
-  $p = [Diagnostics.Process]::Start($info); $script:log = $p.StandardError.ReadToEndAsync(); $p
-}
-# The first line that pages say after so many others.
-function Wait-Told([string]$Pattern, [int]$After, [int]$Seconds = 30) {
-  $timer = [Diagnostics.Stopwatch]::StartNew()
-  while ($timer.Elapsed.TotalSeconds -lt $Seconds) {
-    $found = @(Get-Content $told -ErrorAction Ignore | Select-Object -Skip $After) -match $Pattern | Select-Object -First 1
-    if ($found) { return $found }
-    Start-Sleep -Milliseconds 50
-  }
-  ''
-}
-function Get-Told { @(Get-Content $told -ErrorAction Ignore).Count }
 function Show-Page([string]$Page) { Start-App '--window', "--intent=intent:#Intent;component=$app/.Pages;S.page=$([uri]::EscapeDataString($Page));end", $app }
-function Close-All {
-  foreach ($i in 1..60) {
-    $w = [W]::FindWindow('AndroidEngineWindow', $null)
-    if ($w -ne [IntPtr]::Zero) { [void][W]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
-    elseif (-not (Get-Process android-run -ErrorAction Ignore)) { return }
-    Start-Sleep -Milliseconds 500
-  }
-  Get-Process android-run -ErrorAction Ignore | Stop-Process -Force
-}
-# Windows keeps a box from the servers of its own computer, and these sites are there.
-function Set-Free {
-  foreach ($one in Get-ChildItem "$env:LOCALAPPDATA\Packages\androidEngine.*") { CheckNetIsolation.exe LoopbackExempt -a "-n=$($one.Name)" | Out-Null }
-}
 # The home screen asks the sites again once a week: here the last time was eight days ago.  Whether it asked, and wrote what they said.
 function Ask-Again {
   $file = "$Root/data/system/links/$app"; $at = Get-Told; $old = (Get-Date).AddDays(-8); (Get-Item $file).LastWriteTime = $old
@@ -73,16 +30,10 @@ function Ask-Again {
   if (-not $asked) { $log.Result -split "`n" | Select-Object -Last 40 | Write-Host }
   $asked -and (Get-Item $file).LastWriteTime -gt $old.AddDays(1)
 }
-function Install { $p = Start-App '--install', '/data/checks.apk'; [void]$p.WaitForExit(120000); $p.ExitCode }
 
 try {
-  $timer = [Diagnostics.Stopwatch]::StartNew(); $up = $false
-  while (-not $up -and $timer.Elapsed.TotalSeconds -lt 60) {
-    $try = [Net.Sockets.TcpClient]::new()
-    try { $try.Connect('127.0.0.1', 443); $up = $true } catch [Net.Sockets.SocketException] { Start-Sleep -Milliseconds 200 } finally { $try.Dispose() }
-  }
-  Check 'the sites are there' $up "after $([int]$timer.Elapsed.TotalSeconds) s"
-  Check 'the app is installed' ((Install) -eq 0)
+  Wait-Sites
+  Check 'the app is installed' ((Install '/data/checks.apk') -eq 0)
   Check 'its sites are asked, and say nothing of it' ((Get-Content "$Root/data/system/links/$app" -ErrorAction Ignore | Select-Object -Skip 1) -join ', ' -eq 'no bank.test, no shady.test') "$(Get-Content "$Root/data/system/links/$app" -ErrorAction Ignore)"
   foreach ($one in $app, 'engine.browser') {
     $p = if ($one -eq $app) { Show-Page 'about:blank' } else { Start-App '--window', $one }; [void](Wait-Window 'AndroidEngineWindow' 30); Start-Sleep 2; Close-All

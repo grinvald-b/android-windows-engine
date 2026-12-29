@@ -176,7 +176,7 @@ final class Alarms {
             write(ALARMS, alarms);
             write(JOBS, jobs);
             write(DUE, List.of("exact " + exact, "rings " + rings, "later " + later, "used " + sUsed,
-                    "boots " + (Workers.sThis.boots() ? 1 : 0)));
+                    "boots " + (Workers.sThis.boots() || Messages.stay() ? 1 : 0)));
         } catch (IOException e) {
             System.err.println("engine: what the app does later is not kept: " + e);
             return;

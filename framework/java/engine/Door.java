@@ -388,6 +388,14 @@ final class Door extends Binder {
         });
     }
 
+    /** The same, and when it returns the app has heard it. */
+    static void tellNow(String app, Intent intent, String type) throws RemoteException {
+        other(app).ask(BROADCAST, in -> {
+            in.writeTypedObject(intent, 0);
+            in.writeString(type);
+        });
+    }
+
     /** The accounts that another app makes. */
     static IAccountManager accounts(String app) throws RemoteException {
         return other(app).accounts();

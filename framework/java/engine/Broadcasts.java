@@ -96,7 +96,8 @@ final class Broadcasts {
             for (String one : permissions == null ? new String[0] : permissions) {
                 if (Permissions.check(whom, one) != PackageManager.PERMISSION_GRANTED) return;
             }
-            Door.tell(whom, intent, type);
+            if (Messages.is(intent)) Messages.take(whom, intent, type);
+            else Door.tell(whom, intent, type);
             if (last != null) finish(from, last, intent, code, data, extras, mPackages.mApp.uid, mPackages.mApp.packageName);
             return;
         }
@@ -115,6 +116,14 @@ final class Broadcasts {
     /** What another app says to this one. */
     void hear(String app, Intent intent, String type) throws RemoteException {
         send(intent, type, null, null, 0, null, null, app);
+        // Those of the main process hear it on its main thread, so now it is at its end when this has its turn.
+        java.util.concurrent.CountDownLatch heard = new java.util.concurrent.CountDownLatch(1);
+        Main.post(heard::countDown);
+        try {
+            if (!heard.await(60, java.util.concurrent.TimeUnit.SECONDS)) throw new IllegalStateException("the app does not listen");
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static boolean may(String by, boolean exported, String permission) {
