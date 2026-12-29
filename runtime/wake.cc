@@ -91,7 +91,10 @@ bool WriteNumbers(const std::wstring& path, const std::map<std::string, int64_t>
   DWORD n = 0;
   const bool good = WriteFile(h, text.data(), static_cast<DWORD>(text.size()), &n, nullptr) && n == text.size() && FlushFileBuffers(h);
   CloseHandle(h);
-  return good && MoveFileExW(part.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+  // (Others may read the old one at this very moment; they keep it.)
+  if (good && MoveAs(part, path, MOVEFILE_WRITE_THROUGH)) return true;
+  Log("a table of numbers is not written: error %lu", GetLastError());
+  return false;
 }
 
 namespace {

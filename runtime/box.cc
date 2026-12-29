@@ -366,7 +366,8 @@ bool Given(const std::wstring& place, bool there) {
 bool MoveAs(const std::wstring& from, const std::wstring& to, DWORD more) {
   constexpr DWORD kReplace = 1, kPosix = 2, kAlsoReadOnly = 0x40;
   const HANDLE h = CreateFileW(from.c_str(), DELETE | SYNCHRONIZE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
-                               OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+                               OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT |
+                                                  (more & MOVEFILE_WRITE_THROUGH ? FILE_FLAG_WRITE_THROUGH : 0), nullptr);
   if (h != INVALID_HANDLE_VALUE) {
     const DWORD bytes = static_cast<DWORD>(to.size() * sizeof(wchar_t));
     std::vector<uint64_t> room((sizeof(FILE_RENAME_INFO) + bytes) / 8 + 1);
