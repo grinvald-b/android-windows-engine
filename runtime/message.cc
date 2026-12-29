@@ -137,7 +137,10 @@ void Choose(int number, int what, const std::string& words) {
   }
 }
 
-class Hears final : public IUnknown {  // (no virtual destructor: Windows expects Invoke right after Release)
+struct Handler : IUnknown {  // (it has no destructor of its own here: Windows expects Invoke right after Release)
+  virtual HRESULT STDMETHODCALLTYPE Invoke(Message* message, IInspectable* what) = 0;
+};
+class Hears final : public Handler {
  public:
   Hears(const IID& kind, int number) : kind_(kind), number_(number) {}
 
@@ -153,7 +156,7 @@ class Hears final : public IUnknown {  // (no virtual destructor: Windows expect
     if (left == 0) delete this;
     return left;
   }
-  virtual HRESULT STDMETHODCALLTYPE Invoke(Message*, IInspectable* what) {
+  HRESULT STDMETHODCALLTYPE Invoke(Message*, IInspectable* what) override {
     if (IsEqualIID(kind_, kHearsFailed)) {
       Held<Failure> failure;
       HRESULT why = E_FAIL;
@@ -257,7 +260,11 @@ HRESULT SavePicture(HWND window, const std::wstring& place) {
   return hr;
 }
 
-std::wstring PictureOf(const std::wstring& id) { return HostRoot() + L"\\data\\system\\messages\\" + id + L".png"; }
+// (Windows shows no picture whose path begins with \\?\.)
+std::wstring PictureOf(const std::wstring& id) {
+  const std::wstring& root = HostRoot();
+  return root.substr(root.compare(0, 4, L"\\\\?\\") == 0 ? 4 : 0) + L"\\data\\system\\messages\\" + id + L".png";
+}
 
 // Windows shall know whose messages these are.  (The window may get its picture a little after its first message.)
 HRESULT SetName(const std::wstring& id, HWND window) {

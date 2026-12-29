@@ -69,10 +69,10 @@ $names = 'HKCU:\Software\Classes\AppUserModelId'
 try {
   # A new person of Windows is not disturbed for the first hour, and that is what a machine of GitHub has.  It is switched off
   # in the list of messages, as a person does.  Never on a computer of somebody.
-  if ($env:GITHUB_ACTIONS -and [Quiet]::Now() -eq 6) {
+  if ($env:GITHUB_ACTIONS) {
     $bell = Get-Parts ([Windows.Automation.AutomationElement]::RootElement) | Where-Object { $_.Current.Name -match '^Notifications .*disturb' } | Select-Object -First 1
     if ($bell) { Invoke-Part $bell; Start-Sleep 3; Save-Screen 'list'; [W]::Key(0x20); Start-Sleep 1; Save-Screen 'list2'; [W]::Key(0x1B); Start-Sleep 1 }
-    "   do not disturb: the bell says '$(try { $bell.Current.Name } catch {})', the state is $([Quiet]::Now())"
+    else { '   the bell does not say that nobody is disturbed' }
   }
   $one = Use-Message 'answer' {
     param($parts)
@@ -89,9 +89,8 @@ try {
   $size = if ($picture -and (Test-Path $picture)) { $image = [Drawing.Image]::FromFile($picture); "$($image.Width)x$($image.Height)"; $image.Dispose() }
   Check 'and its picture' ([bool]$size) "$picture, $size"
   Check 'nothing of it stays when the app ends' ($one.Ended -and @(Get-Messages).Count -eq 0) "$(Get-Messages)"
-  if ([Quiet]::Now() -eq 6) {
+  if (-not $env:GITHUB_ACTIONS -and [Quiet]::Now() -eq 6) {  # (there it says 6 also when all of it is switched off)
     '   Windows does not disturb now, so nothing comes up: the rest is not looked at'
-    if ($env:GITHUB_ACTIONS) { Check 'messages come up on this machine' $false 'do not disturb is still on' }
   } else {
     Check 'the message comes up on the screen' ([bool]$one.Message)
     Check 'the app gets what the person wrote in it' ($one.Said -match 'NOTICE answered: עוד שעה, "אמן" & <3') (@($one.Said -split "`n" -match '^NOTICE') -join ' ')
