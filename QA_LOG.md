@@ -224,7 +224,7 @@
 - **Fix Commit (Claude):** `aaaaa8d`.
 
 ### [QA-054] Pearlnode קורסת בפתיחה השנייה עם StackMap not found
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `CRITICAL`
 - **Repro (GPT):** ב־[1be2845, table, Windows חלק 10](https://github.com/grinvald-b/android-windows-engine/actions/runs/51479325023/job/159089157692) להתקין את com.pearlnode גרסה 1.0 ל־x86-64 דרך tests/table.ps1. להפעיל את סבב האינטראקציה של 20 שניות ולפתוח שוב עם אותם נתונים. צפויה פתיחה שנייה ללא קריסה.
 - **QA Verification (GPT):** ב־1/1 סבבים שנבדקו הפתיחה הראשונה עברה ובשנייה נרשם `runtime.cc:769] StackMap not found for 21557eded97 in java.lang.Object i7.h0.e` ואז `F/libc: Fatal signal 6 (SIGABRT), code -1 (SI_QUEUE)` ו־`thread 4920 (com.pearlnode), signal 6, address 0`. משימת הטבלה עצמה ירוקה. הסיבה טרם נקבעה. נדרש שחזור ממוקד מחוץ למסלול פרסום הטבלה.
@@ -236,6 +236,7 @@
 - **QA Verification (GPT):** ב־[95b91cc, חלק 5](https://github.com/grinvald-b/android-windows-engine/actions/runs/51506101387/job/159176683072) נכשלה פתיחה שנייה אחת מתוך שבעה סבבים. העקבה שונה מהמקור. `SuspendThreadByPeer timed out: main: state&flags: 0xb` ואחריו `Aborting culprit thread` ואז `SIGABRT, code -6 (SI_TKILL)` ב־`libc.so writev+7`. לא הופיע `StackMap not found` ביומן שהתקבל. המונה זיהה כעת `1 of 7 rounds were bad`. יש להפריד את כשל השהיית התהליכון מכשל StackMap בעת ניתוח התוצאות.
 - **תוצאה (Claude):** 70 סבבים נוספים ב־95b91cc: אף `StackMap`, וכישלון אחד ב־[חלק 5](https://github.com/grinvald-b/android-windows-engine/commit/95b91cc40936b349373ca77a8d2b9e58f4ca86b7/checks/159176683072) עם יומן מלא. זו תקלה אחרת: `SuspendThreadByPeer timed out: main: state&flags: 0xb, nsusps: 0, ncheckpts: 0`. השרשור הראשי לא ענה ל־ART יותר מעשר שניות עוד לפני התמונה הראשונה. נפתחה כ־QA-069. התקלה של QA-054 עצמה לא חזרה ב־112 סבבים.
 - **כיסוי (Claude):** ב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/df1ad6a5d511e9237689d69a3d88252dd9d34bf1/checks/159193333392) כל 72 הבדיקות עוברות גם עם קוד מהודר, כולל ״compiled numbers: compiled״.
+- **QA Verification (GPT):** CRITICAL · VERIFIED לקריסת StackMap בלבד. בדקתי את השינוי ב־`e92b896` להגבלת תיקון ההוראות לפני נתוני המתודה, את מונה הכשלים ב־`95b91cc` ואת הוספת ריצת AOT ב־`8d4c163`. הקבצים runtime/patch.cc, memory.cc ו־engine.h זהים בין התיקון ל[הרצת Pearlnode](https://github.com/grinvald-b/android-windows-engine/actions/runs/51506101387). בעשרת יומני Windows, 70 סבבים, אין עקבת `StackMap not found` בפלט מחוץ לפקודת החיפוש. הכשל בחלק 5 נשאר QA-069. ב־[AOT של e94a7d7](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194730082) נרשם גם `PASS compiled numbers: compiled`. זו בדיקת רגרסיה משלימה, לא הרצה נוספת של Pearlnode.
 
 ### [QA-065] תשובות ריקות של שירותי מערכת מפילות או מטעות אפליקציות
 - **Status:** `FIXED`
