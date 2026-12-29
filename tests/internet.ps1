@@ -66,8 +66,8 @@ $leaves = @()
 $key = @{ CertStoreLocation = 'Cert:\LocalMachine\My'; NotAfter = (Get-Date).AddDays(2) }
 $ca = New-SelfSignedCertificate @key -Subject 'CN=Test filter' -KeyUsage CertSign, CRLSign -Type Custom `
   -TextExtension '2.5.29.19={critical}{text}ca=1'
-$site = New-SelfSignedCertificate @key -Subject 'CN=filter.test' -DnsName filter.test -Signer $ca
-Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" "`n127.0.0.1 filter.test"
+$site = New-SelfSignedCertificate @key -Subject 'CN=filter.test' -DnsName filter.test, pinned.filter.test -Signer $ca
+Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" "`n127.0.0.1 filter.test`n127.0.0.1 pinned.filter.test"
 $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $listener.Start()
 $port = $listener.LocalEndpoint.Port
 $server = Start-ThreadJob -ArgumentList $listener, $site {
@@ -97,6 +97,10 @@ try {
   Watch-Roots { if (@(@(Get-Pages $pages) -match ' 200 True$').Count -ne 4) { $script:failed++; 'FAIL' } else { 'PASS' } }
   '--- also for an app that is made for Android 17'
   if (@(@(Get-Pages "https://filter.test:$port/", 'https://github.com/robots.txt' 'checks37') -match ' 200 True$').Count -ne 2) { $script:failed++; 'FAIL' } else { 'PASS' }
+  '--- an app that says which keys a site may have: the site itself, and a filter, which a phone refuses there too'
+  if (@(@(Get-Pages 'https://letsencrypt.org/robots.txt') -match ' 200 True$').Count -ne 1) { $script:failed++; 'FAIL  the site itself' } else { 'PASS  the site itself' }
+  $said = @(Get-Pages "https://pinned.filter.test:$port/")
+  if ($said.Count -eq 1 -and $said[0] -match 'SSLHandshakeException.*Pin verification failed') { 'PASS  another key' } else { $script:failed++; 'FAIL  another key had to be refused for its pin' }
   $leaves = @(Get-Content "$folder/../windows-roots" | Select-Object -Skip 1 | Where-Object { $_ -notin $before })
   $ca, $site | ForEach-Object { Remove-Item "Cert:\LocalMachine\Root\$($_.Thumbprint)" -ErrorAction Ignore }
   '--- and when Windows no longer does'

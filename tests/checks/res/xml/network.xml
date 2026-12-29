@@ -1,9 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the sites of the tests, on this machine, may come without encryption. -->
+<!-- Only the sites of the tests, on this machine, may come without encryption.  Two sites may only have the keys said here:
+     one is real, with the two roots of its maker (ISRG X1 and X2), and the other one shows a key that is none of them. -->
 <network-security-config>
   <domain-config cleartextTrafficPermitted="true">
     <domain>localhost</domain>
     <domain>only.proxy.test</domain>
     <domain>not.direct.test</domain>
+  </domain-config>
+  <domain-config>
+    <domain>letsencrypt.org</domain>
+    <domain>pinned.filter.test</domain>
+    <pin-set>
+      <pin digest="SHA-256">C5+lpZ7tcVwmwQIMcRtPbsQtWLABXhQzejna0wHFr8M=</pin>
+      <pin digest="SHA-256">diGVwiVYbubAI3RW4hB9xU8e/CH2GnkuvVFZE8zmgzI=</pin>
+    </pin-set>
   </domain-config>
 </network-security-config>

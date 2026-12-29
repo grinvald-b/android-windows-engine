@@ -280,6 +280,7 @@ jobs:
               if (-not (Test-Path more)) { python tests/fetch_official.py more google }
               Copy-Item signin.apk more/app.example.signin.apk
               New-Item -ItemType Directory notes | Out-Null; $env:ANDROID_RUN_NOTES = "$PWD/notes"; $env:ANDROID_RUN_VERBOSE = '1'
+              ./tests/vault.ps1 @run more; $bad += $LASTEXITCODE
               ./tests/services.ps1 @run more; $bad += $LASTEXITCODE
               # Google's screens are those of another app, which needs the window of this one.
               ./tests/signin.ps1 @run more pictures/signin; $bad += $LASTEXITCODE

@@ -500,6 +500,7 @@ public final class ChecksActivity extends Activity {
         check(only, "a key in a wrap", () -> Kept.wrapped());
         check(only, "keys quickly", () -> Kept.quickly());
         check(only, "key pair", this::keyPair);
+        check(only, "all kinds of keys", Kinds::check);
         check(only, "local network", this::localNetwork);
         check(only, "internet", this::internet);
         check(only, "vibration", this::vibration);
