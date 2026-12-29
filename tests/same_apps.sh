@@ -16,10 +16,11 @@ echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n same
 avd="$ANDROID_AVD_HOME/same.avd/config.ini"
 sed -i '/^hw.lcd\|^hw.ramSize\|^disk.dataPartition/d' "$avd"
 printf 'hw.lcd.width=400\nhw.lcd.height=720\nhw.lcd.density=160\nhw.ramSize=4096\ndisk.dataPartition.size=6G\n' >> "$avd"
-emulator -avd same -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+emulator -avd same -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -feature -ReadColorBufferDma > emulator.log 2>&1 &
 timeout 600 adb wait-for-device
 for _ in $(seq 120); do [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && break; sleep 5; done
 [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || { tail -20 emulator.log; echo "it did not start"; exit 1; }
+# (With "ReadColorBufferDma" the system of this image stops as soon as it keeps a picture of an app that leaves the front.)
 adb shell 'getprop ro.product.cpu.abilist; settings put global window_animation_scale 0; input keyevent 82'
 mkdir -p shots
 while read -r app _ <&3; do
