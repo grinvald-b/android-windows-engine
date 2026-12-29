@@ -373,6 +373,9 @@ jobs:
               ./tests/more.ps1 @run tests/web.txt more pictures/web -Together 1 -Part "$($env:WHAT[-1])/3"; $bad += $LASTEXITCODE
               if ($env:WHAT -eq 'web1') { ./tests/internet.ps1 @run; $bad += $LASTEXITCODE }
             }
+            'proxy' { ./tests/proxy.ps1 @run; $bad += $LASTEXITCODE }
+            'roots' { ./tests/internet.ps1 @run; $bad += $LASTEXITCODE
+            }
             'hard' {  # those that try the engine most, in their order; also the ARM64 code of those that have both
               $list = 'tests/hard_apps.txt'
               if ($env:WHAT -eq 'hardarm') {

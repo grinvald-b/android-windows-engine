@@ -181,8 +181,26 @@ public final class ChecksActivity extends Activity {
         }
         String pages = getIntent().getStringExtra("pages");
         if (pages != null) {  // (tests/internet.ps1)
+            java.util.concurrent.LinkedBlockingQueue<String> changes = new java.util.concurrent.LinkedBlockingQueue<>();
+            registerReceiver(new android.content.BroadcastReceiver() {
+                @Override public void onReceive(android.content.Context c, Intent told) {
+                    changes.add(String.valueOf(told.getParcelableExtra(android.net.Proxy.EXTRA_PROXY_INFO, android.net.ProxyInfo.class)));
+                }
+            }, new android.content.IntentFilter(android.net.Proxy.PROXY_CHANGE_ACTION));
             new Thread(() -> {
-                for (String page : pages.split(",")) System.out.println("PAGE " + page + " " + read(page));
+                for (int times = getIntent().getIntExtra("times", 1); times > 0; times--) {
+                    System.out.println("PROXY " + getSystemService(ConnectivityManager.class).getDefaultProxy());
+                    for (String page : pages.split(",")) System.out.println("PAGE " + page + " " + read(page));
+                    if (getIntent().getBooleanExtra("web", false)) for (String page : pages.split(",")) System.out.println("WEB " + page + " " + title(page));
+                    if (times == 1) break;
+                    System.out.println("PAGES wait");
+                    System.out.flush();
+                    try {
+                        System.out.println("CHANGE " + changes.poll(60, TimeUnit.SECONDS));
+                    } catch (InterruptedException e) {
+                        throw new IllegalStateException(e);
+                    }
+                }
                 System.out.println("PAGES end");
                 System.out.flush();
             }, "pages").start();
@@ -243,6 +261,32 @@ public final class ChecksActivity extends Activity {
     }
 
     /** What comes of a page: the names, the certificates and the way there must all work. */
+    /** What a WebView shows of it. */
+    private String title(String page) {
+        java.util.concurrent.LinkedBlockingQueue<String> said = new java.util.concurrent.LinkedBlockingQueue<>();
+        runOnUiThread(() -> {
+            android.webkit.WebView web = new android.webkit.WebView(this);
+            web.setWebViewClient(new android.webkit.WebViewClient() {
+                private String mWrong;
+
+                @Override public void onReceivedError(android.webkit.WebView v, android.webkit.WebResourceRequest request, android.webkit.WebResourceError error) {
+                    if (request.isForMainFrame()) mWrong = "error " + error.getErrorCode() + " " + error.getDescription();
+                }
+
+                @Override public void onPageFinished(android.webkit.WebView v, String url) {
+                    said.add(mWrong != null ? mWrong : "title " + v.getTitle());
+                    v.destroy();
+                }
+            });
+            web.loadUrl(page);
+        });
+        try {
+            return said.poll(60, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private static String read(String page) {
         try {
             java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(page).openConnection();

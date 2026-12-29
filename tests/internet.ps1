@@ -43,6 +43,26 @@ function Test-Refused([string]$Page) {
   $said = @(Get-Pages $Page)
   if ($said.Count -eq 1 -and $said[0] -match 'SSLHandshakeException.*(CertPathValidatorException|Trust anchor)') { 'PASS' } else { $script:failed++; 'FAIL: it had to be refused for its certificate' }
 }
+# Apps that are open read the certificates while an app that opens brings the list up to date.  One that was trusted before
+# and still is may not be missing for a moment.
+Add-Type -TypeDefinition @'
+using System.Collections.Generic; using System.IO; using System.Threading;
+public class Eye {
+  public long Rounds; public readonly SortedSet<string> Missed = new(); volatile bool ends; readonly Thread thread;
+  public Eye(string[] files) { thread = new Thread(() => { while (!ends) { foreach (var f in files) if (!File.Exists(f)) Missed.Add(Path.GetFileName(f)); Rounds++; } }) { IsBackground = true }; thread.Start(); }
+  public void End() { ends = true; thread.Join(); }
+}
+'@
+$folder = "$Root/apex/com.android.conscrypt/cacerts"
+function Watch-Roots([scriptblock]$What) {
+  $names = @(Get-Content "$folder/../windows-roots" | Select-Object -Skip 1 | Where-Object { $_ -and $_ -notin $script:leaves })
+  $eye = [Eye]::new([string[]]@($names | ForEach-Object { "$folder/$_" }))
+  try { & $What } finally { $eye.End() }
+  $good = $names.Count -gt 0 -and $eye.Rounds -gt 100 -and $eye.Missed.Count -eq 0
+  if (-not $good) { $script:failed++ }
+  "$(if ($good) { 'PASS' } else { 'FAIL' })  no certificate was missing meanwhile: $($names.Count) seen $($eye.Rounds) times, missing: $($eye.Missed.Count)"
+}
+$leaves = @()
 $key = @{ CertStoreLocation = 'Cert:\LocalMachine\My'; NotAfter = (Get-Date).AddDays(2) }
 $ca = New-SelfSignedCertificate @key -Subject 'CN=Test filter' -KeyUsage CertSign, CRLSign -Type Custom `
   -TextExtension '2.5.29.19={critical}{text}ca=1'
@@ -72,10 +92,14 @@ try {
   Import-Certificate -FilePath $file -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
   '--- the same filter, after Windows trusts it, and the internet'
   $pages = "https://filter.test:$port/", 'https://f-droid.org/robots.txt', 'https://github.com/robots.txt', 'https://example.com/'
-  if (@(@(Get-Pages $pages) -match ' 200 True$').Count -ne 4) { $failed++; 'FAIL' } else { 'PASS' }
+  $before = @(Get-Content "$folder/../windows-roots" | Select-Object -Skip 1)
+  Watch-Roots { if (@(@(Get-Pages $pages) -match ' 200 True$').Count -ne 4) { $script:failed++; 'FAIL' } else { 'PASS' } }
+  $leaves = @(Get-Content "$folder/../windows-roots" | Select-Object -Skip 1 | Where-Object { $_ -notin $before })
   $ca, $site | ForEach-Object { Remove-Item "Cert:\LocalMachine\Root\$($_.Thumbprint)" -ErrorAction Ignore }
   '--- and when Windows no longer does'
-  Test-Refused "https://filter.test:$port/"
+  Watch-Roots { Test-Refused "https://filter.test:$port/" }
+  $left = @(Get-Content "$folder/../windows-roots" | Select-Object -Skip 1)
+  if ((Compare-Object $before $left) -or ($leaves | Where-Object { Test-Path "$folder/$_" })) { $failed++; 'FAIL  the list is not as it was' } else { "PASS  the list is as it was: $($left.Count) certificates" }
 } finally {
   # PowerShell waits for its other threads before it ends, also after an error, and this one waits for a next visitor.
   $listener.Stop(); Remove-Job $server -Force
