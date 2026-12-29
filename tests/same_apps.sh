@@ -25,17 +25,18 @@ mkdir -p shots
 while read -r app _ <&3; do
   echo "######## $app"
   [ -f "$2/$app.apk" ] || { echo "not downloaded"; continue; }
-  adb install -g "$2/$app.apk" 2>&1 < /dev/null | tail -1
+  said=$(adb install -g "$2/$app.apk" 2>&1 < /dev/null) || { echo "not installed: $(grep -oE "INSTALL_[A-Z_]+" <<< "$said" | head -1)"; continue; }
   adb logcat -b all -c < /dev/null || true
   for n in 1 2; do
     adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "$app" < /dev/null | tail -1 | tr -d '\r' > what
     grep -q / what || { echo "no screen of its own: $(cat what)"; break; }
     adb shell am start -W -n "$(cat what)" < /dev/null 2>&1 | grep -E 'Status|TotalTime|Error' | tr -d '\r' | paste -sd' ' || true
-    sleep 9; adb exec-out screencap -p < /dev/null > "shots/$app-$n.png"
+    sleep 9; # (its own "screencap" stops with an assertion about this kind of picture; the emulator itself takes it)
+    rm -rf one; mkdir one; adb emu screenrecord screenshot "$PWD/one" < /dev/null > /dev/null || true; sleep 1; mv one/*.png "shots/$app-$n.png" 2> /dev/null || echo "no picture"
     echo "in front: $(adb shell dumpsys activity activities < /dev/null | grep -m1 -oE 'topResumedActivity=.*' | grep -oE '[a-zA-Z0-9_.]+/[a-zA-Z0-9_.$]+' | head -1 || true)"
     adb shell am force-stop "$app" < /dev/null
   done
-  adb logcat -b crash -d < /dev/null | grep -vE '^-+ beginning' | cut -c1-260 | head -14 || true
+  adb logcat -b crash -d < /dev/null | grep -vE '^-+ beginning' | cut -c1-260 | sed -n 1,14p || true
   python3 - "$app" <<'PY' || true
 import base64, io, os, sys
 from PIL import Image
