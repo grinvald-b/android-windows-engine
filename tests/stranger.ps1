@@ -29,9 +29,13 @@ public static class Stranger {
 "@
 [Stranger]::Live()
 '@
-  $p = Start-Process "$place/android-run.exe" -ArgumentList '-NoProfile', '-EncodedCommand', ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))) -PassThru -WindowStyle Hidden
+  # Without a console, but not "hidden": Windows would hide its first window too.
+  $start = [Diagnostics.ProcessStartInfo]::new("$(Resolve-Path "$place/android-run.exe")", "-NoProfile -EncodedCommand $([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script)))")
+  $start.UseShellExecute = $false; $start.CreateNoWindow = $true
+  $p = [Diagnostics.Process]::Start($start)
   $watch = [Diagnostics.Stopwatch]::StartNew()
   while ($watch.Elapsed.TotalSeconds -lt 30 -and -not $p.HasExited -and [W]::Own('AndroidEngineWindow', $p.Id) -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 100 }
+  Check 'an engine of another folder has a window' ([W]::Own('AndroidEngineWindow', $p.Id) -ne [IntPtr]::Zero) "after $([int]$watch.Elapsed.TotalSeconds) s, ended: $($p.HasExited)" | Write-Host
   $p
 }
 # At the end of a test, also of one that failed.
