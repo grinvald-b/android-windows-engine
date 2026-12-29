@@ -117,6 +117,17 @@ function Set-Front([IntPtr]$Window) {
   }
   [W]::GetForegroundWindow() -eq $Window
 }
+# What the engine of this test ($opener, $Exe) left in Windows, and its processes: that of another folder is another phone.
+function Get-Task {
+  $path = [IO.Path]::GetFullPath($opener)
+  Get-ScheduledTask 'Android Engine *' -ErrorAction Ignore | Where-Object { "$($_.Actions[0].Execute)".Trim('"') -eq $path }
+}
+function Get-Engines { @(Get-Process android-run -ErrorAction Ignore | Where-Object Path -eq $Exe) }
+$beginsKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+function Get-Begins {
+  $path = [IO.Path]::GetFullPath($opener); $key = Get-Item $beginsKey
+  $key.Property | Where-Object { $_ -like 'Android Engine *' -and $key.GetValue($_) -eq "`"$path`" --wake" }
+}
 function Test-Inside([IntPtr]$Window) {
   $r = [W]::Seen($Window); $w = [W]::Work()
   $r.L -ge $w.L -and $r.T -ge $w.T -and $r.R -le $w.R -and $r.B -le $w.B

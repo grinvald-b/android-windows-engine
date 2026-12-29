@@ -21,7 +21,6 @@ function Wait-For([scriptblock]$What, [double]$Seconds) {
   $false
 }
 function Get-Shown { $w = [W]::FindWindow('AndroidEngineWindow', [NullString]::Value); $w -ne [IntPtr]::Zero -and [W]::IsWindowVisible($w) }
-function Get-Task { Get-ScheduledTask 'Android Engine *' -ErrorAction Ignore }
 # What the notifications of the app say now.
 function Get-Notices {
   $file = "$Root/data/system/boxes/$app/notices.json"
@@ -66,7 +65,7 @@ try {
     Where-Object { $_.Moniker -like 'androidEngine.*' -and $_.DisplayName -eq $app } | ForEach-Object Moniker)
   Check 'the app of mail has a box' ($boxes.Count -eq 1) "$($boxes.Count)"
   foreach ($one in $boxes) { CheckNetIsolation.exe LoopbackExempt -a "-n=$one" | Out-Null; if ($LASTEXITCODE) { "CheckNetIsolation: $LASTEXITCODE" } }
-  Get-Process android-run -ErrorAction Ignore | Stop-Process -Force; [void]$p.WaitForExit(20000)
+  Get-Engines | Stop-Process -Force; [void]$p.WaitForExit(20000)
 
   $p = Open-Mail 'wait=5000', 'quit'
   [void](Wait-For { Get-Shown } 60)
@@ -86,8 +85,8 @@ try {
     Check 'its process has ended' $ended
 
     # The computer is turned off and on: Windows forgets a key of this person, and starts what begins with the computer.
-    $begins = (Get-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').Property | Where-Object { $_ -like 'Android Engine *' }
-    $line = if ($begins) { Get-ItemPropertyValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' $begins }
+    $begins = Get-Begins
+    $line = if ($begins) { Get-ItemPropertyValue $beginsKey $begins }
     Check 'it begins with the computer, as it waits for mail' ([bool]($line -match '^"(.+\\Android\.exe)" --wake$')) "$line; $(Get-Content "$Root/data/system/boxes/$app/due.txt" -ErrorAction Ignore)"
     if ($line -match '^"(.+)" (--wake)$') {
       Remove-Item "HKCU:\Volatile Environment\$begins" -ErrorAction Ignore
@@ -97,8 +96,8 @@ try {
       Send-Letter 'מכתב אחרי הדלקה'
       $told = Test-Told 120
       Check 'and the person is told of a letter' ($told -and -not $shown) "told $told, window $shown; $((Get-Notices) -join '; ')"
-      Get-Process android-run -ErrorAction Ignore | Stop-Process -Force
-      Check 'it ends again' (Wait-For { -not (Get-Process android-run -ErrorAction Ignore) } 20)
+      Get-Engines | Stop-Process -Force
+      Check 'it ends again' (Wait-For { -not (Get-Engines) } 20)
     }
   }
 
@@ -120,7 +119,7 @@ try {
       $before = Get-Opened; $looks++
       if ($told = Test-Told 60) { break }
       if ($looks -ge 2) { break }
-      Check 'after looking its process ends again' (Wait-For { -not (Get-Process android-run -ErrorAction Ignore) } 90)
+      Check 'after looking its process ends again' (Wait-For { -not (Get-Engines) } 90)
     }
     Start-Sleep 15
   }
@@ -134,9 +133,9 @@ try {
     '==== what the app did'; Get-Content "$Out/letters.txt" -ErrorAction Ignore | Where-Object { $_ -match '^engine: \d|Exception|^\s+at com.fsck' -and $_ -notmatch 'not done' } | Select-Object -Last 60
     '==== what the server did'; Get-Content mail.txt -Tail 60 -ErrorAction Ignore | ForEach-Object { $_.Substring(0, [Math]::Min(200, $_.Length)) }
   }
-  Get-Process android-run -ErrorAction Ignore | Stop-Process -Force
+  Get-Engines | Stop-Process -Force
   Get-Task | Unregister-ScheduledTask -Confirm:$false
-  Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' 'Android Engine *' -ErrorAction Ignore
+  Get-Begins | ForEach-Object { Remove-ItemProperty $beginsKey $_ }
   foreach ($one in $boxes) { CheckNetIsolation.exe LoopbackExempt -d "-n=$one" | Out-Null }
   Set-Date ($began + $real.Elapsed) | Out-Null
   $clocks | Start-Service -ErrorAction Ignore
