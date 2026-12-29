@@ -287,3 +287,30 @@ JNI(jstring, processors)(JNIEnv* env, jclass) {
   }
   return env->NewStringUTF((std::to_string(count) + " processors" + wrong).c_str());
 }
+
+// Every ability that one of the two knows, and which of them: what the program is told when it starts (getauxval),
+// and the line Features of /proc/cpuinfo.
+JNI(jstring, abilities)(JNIEnv* env, jclass) {
+  std::string result;
+#ifdef __aarch64__
+  // The bits of AT_HWCAP in the order of Linux (arch/arm64/include/uapi/asm/hwcap.h).
+  static const char* const kNames[] = {"fp", "asimd", "evtstrm", "aes", "pmull", "sha1", "sha2", "crc32", "atomics", "fphp",
+      "asimdhp", "cpuid", "asimdrdm", "jscvt", "fcma", "lrcpc", "dcpop", "sha3", "sm3", "sm4", "asimddp", "sha512", "sve",
+      "asimdfhm", "dit", "uscat", "ilrcpc", "flagm", "ssbs", "sb", "paca", "pacg"};
+  std::string features;
+  std::ifstream file("/proc/cpuinfo");
+  for (std::string line; features.empty() && std::getline(file, line);) {
+    if (line.compare(0, 8, "Features") == 0) features = line.substr(line.find(':') + 1) + " ";
+  }
+  std::string both, told, said;
+  for (int i = 0; i < 32; i++) {
+    const std::string name = std::string(" ") + kNames[i] + " ";
+    const size_t at = features.find(name);
+    const bool has = getauxval(AT_HWCAP) >> i & 1;
+    if (at != std::string::npos) features.erase(at, name.size() - 1);
+    if (has || at != std::string::npos) (has && at != std::string::npos ? both : has ? told : said) += std::string(" ") + kNames[i];
+  }
+  result = "both:" + both + "; only getauxval:" + told + "; only cpuinfo:" + said + "; names not known here:" + features;
+#endif
+  return env->NewStringUTF(result.c_str());
+}
