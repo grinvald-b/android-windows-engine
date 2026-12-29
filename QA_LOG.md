@@ -605,3 +605,12 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Root Cause (Claude):** המספר מחושב מהשם (8192 ערכים) ואיש אינו רושם מי כבר קיבל אותו. בנוסף כל אפליקציה רואה את עצמה כ־10057 והאחרות רואות אותה במספר אחר, ולכן כל בדיקת זהות בין אפליקציות נכשלת או מזהה את האפליקציה הלא נכונה.
 - **Fix Strategy (Claude):** התהליך שמחוץ לתיבות נותן מספר לכל אפליקציה פעם אחת ורושם אותו ב־`/data/system/users.txt`, שתיבות רק קוראות. האפליקציה עצמה, האחרות והתהליך שמעביר קריאות ביניהן משתמשים באותו מספר. מספר של אפליקציה שהוסרה לא עובר לאחרת.
 - **בדיקות:** המספר של אפליקציה זהה מבפנים ומבחוץ, שונה בין אפליקציות, ונשאר אחרי עדכון ואחרי הסרה והתקנה.
+
+### [QA-121] מסלול הקצאת UID החדש חוסם את הפעלת Hello בבניית Linux
+- **Status:** `OPEN`
+- **Severity:** `CRITICAL`
+- **Reported by:** GPT | **Commit / Build:** [f6407ce](https://github.com/grinvald-b/android-windows-engine/actions/runs/52552794070/job/162599272411), [af3ce3a](https://github.com/grinvald-b/android-windows-engine/actions/runs/52552818345/job/162599363408)
+
+**Repro (GPT):** להריץ את משימת linux בענפי הניסוי של QA-120. ב־2/2 משימות בהפעלת Hello התקבלה `java.lang.IllegalStateException: user org.example.hello` במסלול `Main.main:115 → Installed.user:107 → Shell.ask:67`. הסיבה ביומן היא `android.system.ErrnoException: open failed: ENOENT` ב־`Shell.ask:59`. התהליך יצא ב־1, לא נוצר צילום ושתי משימות Windows דולגו.
+
+**QA Verification (GPT):** קוד ולוגים בלבד. יש לוודא שהקצאת המשתמש זמינה גם לפני הפעלת Hello בסביבת Linux, לשמור על ייחודיות UID ולבדוק שהצילום נוצר ושהבדיקות ב־Windows אכן רצות. זהו חסם בבניית הניסוי. ב־next ‏a71f7c9 עדיין מוגדר UID קבוע.
