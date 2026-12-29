@@ -184,7 +184,7 @@ public final class ChecksActivity extends Activity {
             java.util.concurrent.LinkedBlockingQueue<String> changes = new java.util.concurrent.LinkedBlockingQueue<>();
             registerReceiver(new android.content.BroadcastReceiver() {
                 @Override public void onReceive(android.content.Context c, Intent told) {
-                    changes.add(String.valueOf(told.getParcelableExtra(android.net.Proxy.EXTRA_PROXY_INFO, android.net.ProxyInfo.class)));
+                    changes.add(String.valueOf(told.getParcelableExtra("android.intent.extra.PROXY_INFO", android.net.ProxyInfo.class)));
                 }
             }, new android.content.IntentFilter(android.net.Proxy.PROXY_CHANGE_ACTION));
             new Thread(() -> {
