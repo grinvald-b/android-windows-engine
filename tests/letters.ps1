@@ -21,6 +21,7 @@ function Wait-For([scriptblock]$What, [double]$Seconds) {
 function Get-Shown { $w = [W]::FindWindow('AndroidEngineWindow', [NullString]::Value); $w -ne [IntPtr]::Zero -and [W]::IsWindowVisible($w) }
 function Get-Task { Get-ScheduledTask 'Android Engine *' -ErrorAction Ignore }
 function Get-Opened { "$(Get-Content "$Root/data/system/wake.txt" -ErrorAction Ignore | Where-Object { $_ -like "$app *" })" }
+$env:ANDROID_RUN_LOG = '1'
 # The hour until it looks again goes by at once: the clock of this computer is moved, and set right at the end.
 $began = Get-Date; $real = [Diagnostics.Stopwatch]::StartNew()
 $clocks = @(Get-Service w32time, vmictimesync -ErrorAction Ignore | Where-Object Status -eq 'Running')
@@ -29,7 +30,7 @@ try {
   New-Item -ItemType Directory -Force (Split-Path $allowed) | Out-Null
   @(Get-Content $allowed -ErrorAction Ignore | Where-Object { $_ -notlike 'notifications=*' }) + 'notifications=true' | Out-File $allowed -Encoding ascii
   $p = Start-Process $Exe -PassThru -NoNewWindow -RedirectStandardError "$Out/letters.txt" -ArgumentList (@("$Root", '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot",
-    "-Xbootclasspath-locations:$boot", '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', '-Ximage:/data/boot/boot.art', '-Xmx512m', 'engine.Main', '--verbose', $app, 'wait=5000', 'quit') | ForEach-Object { "`"$_`"" })
+    "-Xbootclasspath-locations:$boot", '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', '-Ximage:/data/boot/boot.art', '-Xmx512m', 'engine.Main', '--verbose', '--window', $app, 'wait=5000', 'quit') | ForEach-Object { "`"$_`"" })
   $ended = $p.WaitForExit(90000)
   Check 'the app of mail is closed, and Windows has a task' ($ended -and (Get-Task)) "$((Get-Task).Triggers.StartBoundary); $(Get-Content "$Root/data/system/boxes/$app/due.txt" -ErrorAction Ignore)"
 

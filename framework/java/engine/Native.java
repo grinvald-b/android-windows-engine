@@ -159,6 +159,9 @@ final class Native {
 
     static native android.view.Surface toSurface(long window);
 
+    /** Free memory of native code goes back to the system now. */
+    static native void giveBack();
+
     static native void replace(Class<?> where, String name, String signature, String function);
 
     /** Gives every native method of a class new code: by name, or else "Zero". */

@@ -79,6 +79,18 @@ Check 'their memory' ($memory -lt 4GB) "$([int]($memory / 1MB)) MB together, $([
 $closed = 0; foreach ($app in $apps) { if (Close-App $app 30) { $closed++ } else { Show-Log $app } }
 Check 'all of them close' ($closed -eq 5) $closed
 
+'==== nobody looks at it'
+$app = Start-App 'engine.browser'; [void](Wait-Shown $app); Start-Sleep -Seconds 6
+$app.Process.Refresh(); $before = [int]($app.Process.WorkingSet64 / 1MB)
+[void][W]::ShowWindow($app.Window, 6); Start-Sleep -Seconds 40
+$app.Process.Refresh(); $small = [int]($app.Process.WorkingSet64 / 1MB); $used = $app.Process.TotalProcessorTime
+Start-Sleep -Seconds 5; $app.Process.Refresh(); $work = ($app.Process.TotalProcessorTime - $used).TotalSeconds
+Check 'a minimized app gives memory back' ($small -lt $before) "$before MB, then $small MB"
+Check 'and does not work' ($work -lt 0.3) ('{0:n2} s in 5 s' -f $work)
+[void][W]::ShowWindow($app.Window, 9); Start-Sleep -Seconds 1
+Check 'and is back at once' ((Wait-Quiet $app.Window).Width -gt 300 -and -not $app.Process.HasExited)
+Check 'and closes' (Close-App $app)
+
 '==== sizes'
 $app = Start-App 'engine.home'; [void](Wait-Shown $app); Start-Sleep -Seconds 3
 $app.Process.Refresh(); $before = $app.Process.PrivateMemorySize64

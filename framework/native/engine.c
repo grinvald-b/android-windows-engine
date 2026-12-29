@@ -13,6 +13,7 @@
 #include <fcntl.h>
 #include <jni.h>
 #include <link.h>
+#include <malloc.h>
 #include <pthread.h>
 #include <signal.h>
 #include <media/NdkImage.h>
@@ -824,7 +825,14 @@ static int MakeJavaThread(ThreadWork work, void* data, const char* name, int32_t
   return made;
 }
 
+JNIEXPORT void JNICALL Java_engine_Native_giveBack(JNIEnv* env, jclass c) {
+  if (!mallopt(M_PURGE_ALL, 0) && !mallopt(M_PURGE, 0)) LOGE("free memory stays with the app");
+}
+
 JNIEXPORT jint JNICALL Java_engine_Native_start(JNIEnv* env, jclass c) {
+  // As in every process of an app on a phone (PreApplicationInit of its Zygote): what is free goes back to the
+  // system from time to time.  Without it the allocator keeps all that was ever used.
+  if (!mallopt(M_DECAY_TIME, 1)) LOGE("free memory stays with the app");
   g_hooks = (*env)->NewGlobalRef(env, (*env)->FindClass(env, "engine/Hooks"));
   g_layers = (*env)->NewGlobalRef(env, (*env)->FindClass(env, "engine/Layers"));
   KnowJava(env);

@@ -735,6 +735,7 @@ final class Activities {
             mRest = null;
             Alarms.used();
         }
+        for (Runnable one : sTrims) Main.handler().removeCallbacks(one);
         if (mClosing > 0) return;  // (activityStopped() goes on)
         Record front = top();
         if (front == null) {
@@ -749,6 +750,27 @@ final class Activities {
             if (r.stopped || r.finishing) continue;
             r.stopped = true;
             send(new StopActivityItem(r.token));
+        }
+        Main.handler().postDelayed(sTrims[0], 1000);
+        Main.handler().postDelayed(sTrims[1], 30_000);
+    }
+
+    /** What a phone tells an app that nobody sees any more, and one that nobody saw for a while. */
+    private static final Runnable[] sTrims = {() -> trim(android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN),
+            () -> trim(android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)};
+
+    private static void trim(int level) {
+        try {
+            sThis.mApp.scheduleTrimMemory(level);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);  // the app is in this process
+        }
+        if (level == android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            Main.handler().postDelayed(() -> new Thread(() -> {  // (what the app let go of just now)
+                System.gc();
+                System.runFinalization();
+                Native.giveBack();
+            }, "engine-memory").start(), 1000);
         }
     }
 
