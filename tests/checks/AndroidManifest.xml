@@ -41,6 +41,15 @@
         <data android:scheme="org.example.checks.bank" />
       </intent-filter>
     </activity>
+    <activity android:name=".Pages" android:exported="true" android:launchMode="singleTask">
+      <intent-filter android:autoVerify="true">
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="https" android:host="bank.test" />
+        <data android:scheme="https" android:host="shady.test" />
+      </intent-filter>
+    </activity>
     <service android:name=".Parts$Helper" />
     <service android:name=".Parts$Steady" />
     <service android:name=".Far" android:process=":far" />

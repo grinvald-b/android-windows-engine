@@ -155,7 +155,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [apps, phone, window, browser, install, home, person, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, web1, web2, web3, print, camera, aot, stress, speed, apart, keys, clock, use-1, use-2, use-3, long]
+        what: [apps, phone, window, browser, install, home, person, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, web1, web2, web3, print, camera, aot, stress, speed, apart, keys, webstate, clock, use-1, use-2, use-3, long]
     env:
       MSYS_NO_PATHCONV: 1
       MSYS2_ARG_CONV_EXCL: '*'
@@ -241,6 +241,7 @@ jobs:
               ./tests/disk.ps1 @run; $bad += $LASTEXITCODE
               ./tests/keys.ps1 @run 100; $bad += $LASTEXITCODE
             }
+            'webstate' { ./tests/webstate.ps1 @run pictures/webstate; $bad += $LASTEXITCODE }
             'stress' { ./tests/stress.ps1 @run; $bad += $LASTEXITCODE }
             'long' {
               python tests/fetch_apps.py tests/long_apps.txt day
@@ -353,7 +354,7 @@ jobs:
               ./tests/more.ps1 @run tests/camera_apps.txt more pictures/camera -Lines 120; $bad += $LASTEXITCODE
             }
             'print' { ./tests/print.ps1 @run 'תיקייה שלי/root/data/checks.apk' pictures/print; $bad += $LASTEXITCODE }
-            'web' {
+            '^web\d' {
               ./tests/more.ps1 @run tests/web.txt more pictures/web -Together 1 -Part "$($env:WHAT[-1])/3"; $bad += $LASTEXITCODE
               if ($env:WHAT -eq 'web1') { ./tests/internet.ps1 @run; $bad += $LASTEXITCODE }
             }
