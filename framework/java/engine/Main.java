@@ -384,10 +384,12 @@ public final class Main {
                         sMoving = true;
                         break;
                     case "press":  // what says these words, with "_" for a space
+                    case "field":  // the first, second... place for text on the screen
                     case "tap":
-                        int[] there = step[0].equals("tap") ? null : Explore.find(step[1].replace('_', ' '));
-                        if (there == null && step[0].equals("press")) {
-                            OUT.println("FAIL press: nothing says " + step[1]);
+                        int[] there = step[0].equals("tap") ? null : step[0].equals("field") ? Explore.field(Integer.parseInt(step[1]))
+                                : Explore.find(step[1].replace('_', ' '));
+                        if (there == null && !step[0].equals("tap")) {
+                            OUT.println("FAIL " + step[0] + ": nothing " + (step[0].equals("press") ? "says " : "to write in is number ") + step[1]);
                             break;
                         }
                         String[] place = step[1].split(",");

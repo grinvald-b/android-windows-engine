@@ -280,7 +280,17 @@ final class Explore {
     private static void texts(View v, StringBuilder all) {
         if (!v.isShown()) return;
         if (v instanceof TextView && ((TextView) v).getText().length() > 0) all.append(((TextView) v).getText()).append(" | ");
+        AccessibilityNodeProvider nodes = nodes(v);
+        if (nodes != null) texts(nodes, AccessibilityNodeProvider.HOST_VIEW_ID, all, new HashSet<>());
         for (int i = 0; v instanceof ViewGroup && i < ((ViewGroup) v).getChildCount(); i++) texts(((ViewGroup) v).getChildAt(i), all);
+    }
+
+    private static void texts(AccessibilityNodeProvider nodes, int id, StringBuilder all, Set<Integer> known) {
+        AccessibilityNodeInfo node = known.size() > 3000 || !known.add(id) ? null : nodes.createAccessibilityNodeInfo(id);
+        if (node == null) return;
+        if (node.getText() != null && node.getText().length() > 0) all.append(node.getText()).append(" | ");
+        if (node.getContentDescription() != null) all.append('[').append(node.getContentDescription()).append("] | ");
+        for (int i = 0; i < node.getChildCount(); i++) texts(nodes, (int) (node.getChildId(i) >> 32), all, known);
     }
 
     /** The middle of what says just this in the window in front, or null. */
@@ -311,11 +321,54 @@ final class Explore {
                 return new int[] {at[0] + v.getWidth() / 2, at[1] + v.getHeight() / 2};
             }
         }
-        int[] found = null;
+        AccessibilityNodeProvider nodes = nodes(v);
+        int[] found = nodes == null ? null : find(nodes, AccessibilityNodeProvider.HOST_VIEW_ID, words, button, false, new HashSet<>());
         for (int i = 0; v instanceof ViewGroup && found == null && i < ((ViewGroup) v).getChildCount(); i++) {
             found = find(((ViewGroup) v).getChildAt(i), words, button);
         }
         return found;
+    }
+
+    /** What draws itself but tells a screen reader of its parts (Compose, Flutter), or null. */
+    private static AccessibilityNodeProvider nodes(View v) {
+        if (!(v instanceof ViewGroup) || v instanceof android.widget.AdapterView || v instanceof WebView) return null;
+        try {
+            return v.getAccessibilityNodeProvider();
+        } catch (RuntimeException e) {
+            Main.step("explore: compose says " + e);
+            return null;
+        }
+    }
+
+    private static int[] find(AccessibilityNodeProvider nodes, int id, String words, boolean button, boolean inButton, Set<Integer> known) {
+        AccessibilityNodeInfo node = known.size() > 3000 || !known.add(id) ? null : nodes.createAccessibilityNodeInfo(id);
+        if (node == null) return null;
+        inButton |= node.isClickable();
+        boolean says = node.getText() != null && words.contentEquals(node.getText())
+                || node.getContentDescription() != null && words.contentEquals(node.getContentDescription());
+        if (says && (inButton || !button)) {
+            Rect place = new Rect();
+            node.getBoundsInScreen(place);
+            if (!place.isEmpty() && new Rect(0, 0, Screen.sWidth, Screen.sHeight).contains(place.centerX(), place.centerY())) {
+                return new int[] {place.centerX(), place.centerY()};
+            }
+        }
+        int[] found = null;
+        for (int i = 0; found == null && i < node.getChildCount(); i++) {
+            found = find(nodes, (int) (node.getChildId(i) >> 32), words, button, inButton, known);
+        }
+        return found;
+    }
+
+    /** The middle of a field for text in the window in front, counted from 1 as they are on the screen, or null. */
+    static int[] field(int number) {
+        View top = null;
+        for (View v : windows()) if (v.isShown() && v.getWidth() > 0) top = v;
+        List<Target> all = new ArrayList<>();
+        if (top != null) collect(top, "", all, 0);
+        all.removeIf(t -> !t.text);
+        all.sort(java.util.Comparator.<Target>comparingDouble(t -> t.y).thenComparingDouble(t -> t.x));
+        return all.size() < number ? null : new int[] {(int) all.get(number - 1).x, (int) all.get(number - 1).y};
     }
 
     private static CharSequence words(View v, int depth) {
