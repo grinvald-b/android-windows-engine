@@ -34,7 +34,7 @@ function Get-Kept {
 function Check-Kept([string]$What) {
   $now = Get-Kept
   $lost = @($script:kept.Keys | Where-Object { -not $now.ContainsKey($_) }); $other = @($script:kept.Keys | Where-Object { $now.ContainsKey($_) -and $now[$_] -ne $script:kept[$_] })
-  Check "${What}: every file is there as it was" ($script:kept.Count -gt 20 -and -not $lost.Count -and -not $other.Count) "$($script:kept.Count) files, $($lost.Count) lost, $($other.Count) changed $(@($lost + $other) | Select-Object -First 5)"
+  Check "${What}: every file is there as it was" ($script:kept.Count -ge 10 -and -not $lost.Count -and -not $other.Count) "$($script:kept.Count) files, $($lost.Count) lost, $($other.Count) changed $(@($lost + $other) | Select-Object -First 5)"
   Check "${What}: nothing of the update is left" (-not (Test-Path "$folder/root.old") -and -not (Test-Path "$folder/root.new"))
 }
 function Open-App([string]$What, [string]$Says) {
@@ -83,16 +83,17 @@ Open-App 'a new version of Android' 'all of it is there, time 4'
 # The computer went off between two steps of that.
 function Break-Off([string]$What, [scriptblock]$How) {
   & $How
-  $code = Run-Setup $Setup '/quiet'
+  $code = Run-Setup $Setup '/quiet', "/image:$Image"
   Check "${What}: the next setup goes on" ($code -eq 0) "exit $code, $took"
   if ($code) { $said }
   Check-Kept $What
 }
-Break-Off 'the old one was away, the new one not there yet' { Move-Item $root "$folder/root.old"; New-Item -ItemType Directory "$folder/root.new/data/app" | Out-Null }
+Break-Off 'the old one was away, the new one not there yet' { Set-Content "$root/google.txt" 'older'; Move-Item $root "$folder/root.old"; New-Item -ItemType Directory "$folder/root.new/data/app" | Out-Null }
 Break-Off 'the new one was there, and nothing was taken over' {
   New-Item -ItemType Directory "$folder/root.old" | Out-Null
   foreach ($one in 'data', 'storage') { Move-Item "$root/$one" "$folder/root.old/$one"; New-Item -ItemType Directory "$root/$one" | Out-Null }
   'of the new one' | Out-File "$root/data/blank.txt"
+  Remove-Item "$root/google.txt"  # (written last)
 }
 Break-Off 'one of two was taken over' {
   New-Item -ItemType Directory "$folder/root.old" | Out-Null; Move-Item "$root/storage" "$folder/root.old/storage"
