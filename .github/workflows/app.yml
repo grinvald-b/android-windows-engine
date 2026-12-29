@@ -239,7 +239,7 @@ jobs:
             }
             'keys' {
               ./tests/disk.ps1 @run; $bad += $LASTEXITCODE
-              ./tests/keys.ps1 @run; $bad += $LASTEXITCODE
+              ./tests/keys.ps1 @run 100; $bad += $LASTEXITCODE
             }
             'stress' { ./tests/stress.ps1 @run; $bad += $LASTEXITCODE }
             'long' {

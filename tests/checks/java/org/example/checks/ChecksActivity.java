@@ -393,6 +393,7 @@ public final class ChecksActivity extends Activity {
         check(only, "telephone", this::telephone);
         check(only, "secret key", this::secretKey);
         check(only, "what it keeps", this::whatItKeeps);
+        check(only, "what a key is not for", Limits::check);
         if (only != null) check(only, "keys made", () -> Kept.make(this));  // (tests/keys.ps1 looks at their files, and spoils them)
         if (only != null) check(only, "keys there", () -> Kept.there(this));
         if (only != null) check(only, "a damaged key", () -> Kept.damaged(this));
