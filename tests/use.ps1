@@ -43,6 +43,7 @@ try {
   if ($mail) {
     $there = try { @(Invoke-RestMethod 'http://127.0.0.1:8080/api/user/ron@mail.test/messages' -TimeoutSec 10) } catch { "$_" }
     if ("$($there.subject)" -match 'תשובה|שלום') { "PASS  the mail came to the server  $($there.subject)" } else { $bad++; "FAIL  the mail came to the server  $($there | Out-String)"; Get-Content mail.txt -Tail 15 }
+    & "$PSScriptRoot/letters.ps1" $Exe $Root $Out; $bad += $LASTEXITCODE
   }
 } finally {
   $net.Kill(); if ($mail) { $mail.Kill() }
