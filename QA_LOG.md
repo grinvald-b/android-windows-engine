@@ -410,3 +410,9 @@
 - **QA Verification (GPT):** HIGH · ב־5acf770 לאחר בדיקת diff של a95c588, [בדיקת הבקרה](https://github.com/grinvald-b/android-windows-engine/actions/runs/52401551226/job/162092871733) זיהתה FAIL בשדה התוצאה ועברה. ב־[google](https://github.com/grinvald-b/android-windows-engine/actions/runs/52401551226/job/162092871961) הכניסה האנונימית מסומנת `KNOWN, Failed.to.generate.AuthData`. הצלחת כניסה לחנות לא אומתה.
 - **Fix Commit (Claude):** `a95c588`. ב־[apps של 5677414](https://github.com/grinvald-b/android-windows-engine/commit/5677414ad17f094ae44e5403f1d4727be37cd8b7/checks/162120758408) הבקרה `a known failure does not hide another one` עוברת. מה שנשאר מחוץ לתיקון: טעינת הקטלוג האנונימי עצמה לא אומתה, כי האתר של Aurora עונה 403 למכונות של GitHub.
 
+### [QA-085] בדיקת ההתקנה נכשלת לפעמים ב״the setup opens״
+- **Status:** `OPEN`
+- **Severity:** `MEDIUM`
+- **Repro (Claude):** אותו קוד, `5677414`: ב־[setup אחד](https://github.com/grinvald-b/android-windows-engine/commit/5677414ad17f094ae44e5403f1d4727be37cd8b7/checks/162133602725) `FAIL the setup opens`, וב־[setup אחר](https://github.com/grinvald-b/android-windows-engine/commit/5677414ad17f094ae44e5403f1d4727be37cd8b7/checks/162120757682) `PASS`. כל שאר שלבי ההתקנה עברו בשניהם.
+- **Root Cause (Claude):** הבדיקה מסתכלת פעם אחת, 5 שניות אחרי ההפעלה, אם יש חלון. ההפעלה הראשונה של קובץ חדש תלויה בסריקה של Windows ובעומס על המכונה, ואין לה זמן קבוע. הבדיקה גם לא אמרה אם התוכנית הסתיימה.
+- **Fix Strategy (Claude):** לחכות לחלון עצמו עד 30 שניות, ולרשום אחרי כמה זמן הופיע ואם התוכנית הסתיימה. הדרישה לחלון נשארת, והזמן נראה עכשיו ביומן.
