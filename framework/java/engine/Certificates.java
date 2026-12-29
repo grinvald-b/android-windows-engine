@@ -42,10 +42,13 @@ final class Certificates {
         return found;
     }
 
+    /** KeyChain takes this off from what it is told of a key, and what is left is the number (GRANT_ALIAS_PREFIX there). */
+    private static final String PREFIX = "ks2_keychain_grant_id:";
+
     /** IKeyChainService.  The name of a certificate is the number of its key. */
     static final class Service {
         String requestPrivateKey(String alias) {
-            return get(alias) == null ? null : alias;
+            return get(alias) == null ? null : PREFIX + alias;
         }
 
         byte[] getCertificate(String alias) {
