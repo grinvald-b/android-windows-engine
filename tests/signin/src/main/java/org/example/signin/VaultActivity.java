@@ -13,7 +13,6 @@ import androidx.security.crypto.MasterKey;
 
 import com.google.crypto.tink.Aead;
 import com.google.crypto.tink.KeyTemplates;
-import com.google.crypto.tink.RegistryConfiguration;
 import com.google.crypto.tink.aead.AeadConfig;
 import com.google.crypto.tink.integration.android.AndroidKeysetManager;
 
@@ -89,7 +88,7 @@ public class VaultActivity extends Activity {
         AndroidKeysetManager keys = new AndroidKeysetManager.Builder().withSharedPref(this, "keys", "tink")
                 .withKeyTemplate(KeyTemplates.get("AES256_GCM")).withMasterKeyUri("android-keystore://tink_master").build();
         if (!keys.isUsingKeystore()) return "no key of the phone";
-        Aead aead = keys.getKeysetHandle().getPrimitive(RegistryConfiguration.get(), Aead.class);
+        Aead aead = keys.getKeysetHandle().getPrimitive(Aead.class);
         File place = new File(getFilesDir(), "tink.bin");
         if (write) Files.write(place.toPath(), aead.encrypt(SECRET.getBytes(), "for this".getBytes()));
         if (!SECRET.equals(new String(aead.decrypt(Files.readAllBytes(place.toPath()), "for this".getBytes())))) return "other things";
