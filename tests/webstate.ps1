@@ -93,8 +93,8 @@ try {
     if ([int]$Matches[2] -ne $n - 1) { $lost.local++ }
     if ([int]$Matches[3] -ne $n - 1) { $lost.database++ }
   }
-  Check "a cookie is there after each of $Times times" ($rounds -eq $Times -and $lost.cookie -eq 0) "lost $($lost.cookie) of $rounds"
-  Check 'and what the page keeps by itself' ($lost.local -eq 0 -and $lost.database -eq 0) "localStorage lost $($lost.local), IndexedDB lost $($lost.database)"
+  Check "a cookie is there after each of $Times times" ($rounds -gt 0 -and $rounds -eq $Times -and $lost.cookie -eq 0) "lost $($lost.cookie) of $rounds"
+  Check 'and what the page keeps by itself' ($rounds -gt 0 -and $rounds -eq $Times -and $lost.local -eq 0 -and $lost.database -eq 0) "localStorage lost $($lost.local), IndexedDB lost $($lost.database) of $rounds, $Times wanted"
 
   $at = Get-Told; $p = Show-Page 'https://bank.test/parts'
   $said = Wait-Told '^window' $at; Check 'a page opens a window, and hears from it' ($said -eq 'window other') $said

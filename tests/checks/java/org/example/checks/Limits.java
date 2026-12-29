@@ -40,15 +40,23 @@ final class Limits {
         if (!yes) throw new AssertionError(otherwise);
     }
 
+    private static final java.util.List<String> sWrong = new java.util.ArrayList<>();  // (all of them are told, and not only the first)
+    private static int sRefused;
+
     @SafeVarargs
     private static void refused(String what, Try use, Class<? extends Exception>... with) {
         try {
             use.run();
         } catch (Exception e) {
-            for (Class<?> one : with) if (one.isInstance(e)) return;
-            throw new AssertionError(what + ": " + e, e);
+            for (Class<?> one : with) {
+                if (!one.isInstance(e)) continue;
+                sRefused++;
+                return;
+            }
+            sWrong.add(what + ": " + e);
+            return;
         }
-        throw new AssertionError(what + " was allowed");
+        sWrong.add(what + " was allowed");
     }
 
     private static KeyGenParameterSpec.Builder spec(String name, int purposes) {
@@ -75,6 +83,18 @@ final class Limits {
     }
 
     static String check() throws Exception {
+        sWrong.clear();
+        sRefused = 0;
+        try {
+            all();
+        } catch (Exception | AssertionError e) {
+            throw sWrong.isEmpty() ? e : new AssertionError(sWrong + ", and then " + e, e);
+        }
+        must(sWrong.isEmpty(), String.valueOf(sWrong));
+        return sRefused + " uses refused";
+    }
+
+    private static void all() throws Exception {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
         store.load(null);
         int before = store.size();
@@ -154,7 +174,6 @@ final class Limits {
                 StrongBoxUnavailableException.class);
         for (String name : java.util.Collections.list(store.aliases())) if (name.startsWith("limits ")) store.deleteEntry(name);
         must(store.size() == before, "keys are left: " + java.util.Collections.list(store.aliases()));
-        return "20 uses refused";
     }
 
     private static Signature signer(String how, PrivateKey key) throws Exception {
