@@ -41,6 +41,7 @@ WhatsApp ו־Telegram עד ההרשמה | chats: ######## com\.whatsapp: .*PASS 
 
 ## התראות
 התראה ליד השעון, ולחיצה עליה פותחת את האפליקציה | person: PASS  a notification brings its app to the front ;; install: PASS  its notification is next to the clock |
+הודעה של אפליקציה כהודעה של Windows: השם, התמונה, הכפתורים, ותשובה שנכתבת בתוכה | install: PASS  the message comes up on the screen ;; install: PASS  the app gets what the person wrote in it ;; install: PASS  the app hears of a button ;; install: PASS  the message opens what the app wants ;; install: PASS  nothing of it stays when the app ends | נבדק עם אפליקציית בדיקה; עם WhatsApp צריך חשבון של אדם
 תשובה, קריאה ומחיקה מתוך לוח ההתראות | person: PASS  the app hears of it: answered ;; person: PASS  the app hears of it: read ;; person: PASS  after "clear all" only what goes on is there |
 נא לא להפריע, השתקה והיסטוריה | person: PASS  do not disturb begins by its hours ;; person: PASS  then all of its notifications are silent ;; person: PASS  the history has the notifications |
 תזכורות ועבודה ברקע כשהאפליקציה סגורה | install: PASS  the alarm comes while the app is closed ;; install: PASS  no window comes with it ;; install: PASS  a job is done while the app is closed ;; phone: PASS work on a change |

@@ -53,6 +53,15 @@ function Use-Message([string]$Name, [scriptblock]$What) {
   $message = Wait-For { Get-Message 'סבתא' } 60
   $listed = @(Get-Messages)
   Save-Screen $Name | Write-Host
+  if ($message) {  # (ChecksActivity draws it in one color, 0xFFE58A3C)
+    $at = $message.Current.BoundingRectangle; $screen = [Drawing.Bitmap]::FromFile("$Out/$Name.png"); $script:face = 0
+    for ($y = [Math]::Max(0, [int]$at.Top); $y -lt [Math]::Min($screen.Height, $at.Bottom); $y++) {
+      for ($x = [Math]::Max(0, [int]$at.Left); $x -lt [Math]::Min($screen.Width, $at.Right); $x++) {
+        $c = $screen.GetPixel($x, $y); if ([Math]::Abs($c.R - 0xE5) + [Math]::Abs($c.G - 0x8A) + [Math]::Abs($c.B - 0x3C) -lt 12) { $script:face++ }
+      }
+    }
+    $screen.Dispose()
+  }
   if ($message) {
     $parts = Get-Parts $message
     Write-Host "   $(($parts | ForEach-Object { "$($_.Current.ClassName) '$($_.Current.Name)' $($_.Current.AutomationId)" }) -join '; ')"
@@ -95,6 +104,7 @@ try {
     '   Windows does not disturb now, so nothing comes up: the rest is not looked at'
   } else {
     Check 'the message comes up on the screen' ([bool]$one.Message)
+    Check 'with the face of who writes' ($face -gt 200) "$face points of its color"
     Check 'the app gets what the person wrote in it' ($one.Said -match 'NOTICE answered: עוד שעה, "אמן" & <3') (@($one.Said -split "`n" -match '^NOTICE') -join ' ')
     $two = Use-Message 'button' { param($parts) $parts | Where-Object { $_.Current.Name -eq 'נקרא' -and $_.Current.ControlType -eq [Windows.Automation.ControlType]::Button } | Select-Object -First 1 | ForEach-Object { Invoke-Part $_ } }
     Check 'the app hears of a button' ($two.Said -match 'NOTICE read') (@($two.Said -split "`n" -match '^NOTICE') -join ' ')

@@ -333,7 +333,22 @@ void Drop(int number) {  // (with g_lock)
   }
 }
 
-HRESULT Show(int number, const std::vector<std::string>& words) {
+// The face of who writes, or the cover of what plays: the app wrote it down before it told (Notices.saveFace).
+std::wstring FaceOf(const std::string& app, int number) {
+  const std::wstring place = HostRoot() + L"\\data\\system\\boxes\\" + Wide(app) + L"\\face-" + std::to_wstring(number) + L".png";
+  if (GetFileAttributesW(place.c_str()) == INVALID_FILE_ATTRIBUTES) return L"";
+  std::wstring name = L"file:///";
+  for (wchar_t c : place.substr(place.compare(0, 4, L"\\\\?\\") == 0 ? 4 : 0)) {
+    if (c == L'%' || c == L'#' || c == L' ') {
+      name += c == L'%' ? L"%25" : c == L'#' ? L"%23" : L"%20";
+    } else {
+      name += c == L'\\' ? L'/' : c;
+    }
+  }
+  return name;
+}
+
+HRESULT Show(const std::string& app, int number, const std::vector<std::string>& words) {
   std::wstring fields, buttons;
   for (size_t i = 2; i < words.size() && i < 7; i++) {  // (Windows shows five)
     const bool asks = !words[i].empty() && words[i][0] == kAsksForWords;
@@ -343,6 +358,7 @@ HRESULT Show(int number, const std::vector<std::string>& words) {
   }
   std::wstring text = L"<toast launch=\"-1\"><visual><binding template=\"ToastGeneric\"><text>" + Escaped(Wide(words[0])) + L"</text>";
   if (!words[1].empty()) text += L"<text>" + Escaped(Wide(words[1])) + L"</text>";
+  if (const std::wstring face = FaceOf(app, number); !face.empty()) text += L"<image placement=\"appLogoOverride\" hint-crop=\"circle\" src=\"" + Escaped(face) + L"\"/>";
   text += L"</binding></visual>";
   if (!buttons.empty()) text += L"<actions>" + fields + buttons + L"</actions>";
   text += L"</toast>";
@@ -388,7 +404,7 @@ bool MessageShow(HWND window, const std::string& app, int number, const std::vec
   if (words.size() < 2 || !window || app.empty()) return false;
   Lock lock(&g_lock);
   HRESULT hr = Begin(NameOfBox(app), window);
-  if (SUCCEEDED(hr)) hr = Show(number, words);
+  if (SUCCEEDED(hr)) hr = Show(app, number, words);
   if (FAILED(hr)) Log("Windows does not take a message of %s: %lx", app.c_str(), static_cast<unsigned long>(hr));
   return SUCCEEDED(hr);
 }

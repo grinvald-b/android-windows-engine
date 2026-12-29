@@ -78,6 +78,7 @@ final class Notices {
             }
         }
         if (quiet) Main.step("it comes without a sound");
+        else saveFace(shown.number, notice);
         Desktop.post(shown.number, quiet ? 1 : 0, words.toString());
         // An alarm clock or a call: what a phone shows over its locked screen comes in the window, if nobody sees the app.
         if (!known && notice.fullScreenIntent != null && (Notification.CATEGORY_ALARM.equals(notice.category)
@@ -158,18 +159,21 @@ final class Notices {
         Shown shown = sNotices.remove(key);
         if (shown == null) return;
         Desktop.post(shown.number, 2, "");
+        Shell.own(FACE + shown.number + ".png").delete();
         changed();
         Activities.idle();
     }
 
     // ---------------------------------------------------------------- the list of the home screen
-    private static final String FILE = "notices.json", PAST = "past.txt";  // PAST: a line for each, the newest last
+    private static final String FILE = "notices.json", PAST = "past.txt", FACE = "face-";  // PAST: a line for each, the newest last
     private static final java.io.File BOXES = new java.io.File("/data/system/boxes");
     private static boolean sWrites;
 
     /** The app has just begun: what its last process wrote is old. */
     static void begin() {
         Shell.own(FILE).delete();
+        java.io.File[] faces = Shell.own(FILE).getParentFile().listFiles((folder, name) -> name.startsWith(FACE));
+        if (faces != null) for (java.io.File face : faces) face.delete();
     }
 
     /** Each app writes down what it shows now, and the home screen reads the files of all that are open. */
@@ -215,6 +219,23 @@ final class Notices {
 
     /** The face or the cover next to it, small, or null. */
     private static String picture(Notification notice) {
+        byte[] png = face(notice);
+        return png == null ? null : android.util.Base64.encodeToString(png, android.util.Base64.NO_WRAP);
+    }
+
+    /** The same for a message of Windows, which wants it as a file (runtime/message.cc). */
+    private static void saveFace(int number, Notification notice) {
+        java.io.File file = Shell.own(FACE + number + ".png");
+        byte[] png = face(notice);
+        try {
+            if (png == null) file.delete();
+            else java.nio.file.Files.write(file.toPath(), png);
+        } catch (java.io.IOException e) {
+            System.err.println("engine: the message comes without its picture: " + e);
+        }
+    }
+
+    private static byte[] face(Notification notice) {
         android.graphics.drawable.Icon icon = notice.getLargeIcon();
         if (icon == null || icon.getType() != android.graphics.drawable.Icon.TYPE_BITMAP) return null;
         android.graphics.Bitmap all = icon.getBitmap();
@@ -227,7 +248,7 @@ final class Notices {
         }
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         soft.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
-        return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
+        return out.toByteArray();
     }
 
     /** For the home screen: the notifications of all apps that are open. */
