@@ -1,16 +1,16 @@
-org.fossify.notes telling field=1 type=חלב,לחם%ו־3%ביצים wait=1500 shot press=יצירת_פתק_חדש wait=1000 texts shot again=texts again=said=לחם
-org.tasks telling press=להמשיך_ללא_סנכרון wait=2000 shot press=יצירת_משימה_חדשה wait=1500 field=1 type=לקנות%חלב shot texts again=texts
-org.fossify.calendar telling press=אירוע_חדש wait=1500 shot texts press=אירוע wait=1500 shot texts again=texts
-org.fossify.contacts telling press=אישור press=אישור press=יצירת_איש_קשר_חדש wait=1500 shot texts field=1 type=דנה shot texts again=texts
-org.fossify.clock telling press=טיימר shot press=שעון_עצר shot press=התראה shot texts again=texts
-org.fossify.voicerecorder telling press=אישור wait=1000 texts shot again=texts
-com.fsck.k9 telling press=התחילו wait=1500 shot texts field=1 type=dana@mail.test shot texts press=הבא wait=5000 shot texts
-com.ichi2.anki telling press=Get_started wait=3000 shot texts press=הוסף wait=1500 shot texts again=texts
-com.kunzisoft.keepass.libre telling threads press=צור_כספת_חדשה wait=2000 shot texts again=texts
-com.beemdevelopment.aegis telling press=הבא wait=700 shot texts press=הבא wait=700 shot texts again=texts
-de.danoeh.antennapod telling press=מינויים wait=1000 shot texts press=הוספת_הסכת wait=1000 shot texts again=texts
-org.oxycblt.auxio telling threads press=תיקיות_מוזיקה wait=1000 shot texts again=texts
-org.totschnig.myexpenses telling press=קדימה,_מתחילים wait=2000 shot texts again=texts
-com.adeeteya.markdown_editor telling field=1 type=שלום%עולם shot texts again=texts
-com.flux telling press=אישור wait=2000 shot texts threads wait=2000 shot again=texts
-de.jeanlucmakiola.agendula telling press=Get_started wait=1500 shot texts press=Continue wait=1500 shot texts press=Continue wait=1500 shot texts again=texts
+org.fossify.notes telling field=1 type=חלב,לחם%ו־3%ביצים press=צור_הערה_חדש wait=800 field=1 type=רשימה%שנייה shot press=אישור wait=1200 texts shot again=wait=1000 again=texts again=said=לחם|רשימה.שנייה
+org.tasks telling press=להמשיך_ללא_סנכרון press=יצירת_משימה_חדשה wait=1200 field=1 type=לקנות%חלב shot press=שמירה wait=1500 shot texts said=לקנות.חלב again=wait=1500 again=texts again=said=לקנות.חלב
+org.fossify.calendar telling press=אירוע_חדש wait=800 press=אירוע wait=1500 field=1 type=פגישה%עם%רון shot press=שמור wait=1500 texts shot again=press=חיפוש again=wait=700 again=type=פגישה again=wait=1500 again=shot again=texts again=said=פגישה.עם.רון
+org.fossify.contacts telling press=אישור press=צור_איש_קשר_חדש wait=1500 shot texts field=1 type=דנה wait=500 press=שמור wait=1500 shot texts said=דנה again=wait=1000 again=texts again=said=דנה
+org.fossify.clock telling press=טיימר wait=700 shot press=טיימר_חדש wait=1200 shot texts key=4 wait=700 press=שעון_עצר wait=700 shot texts press=התראה wait=700 shot texts again=texts
+org.fossify.voicerecorder pick=/storage/emulated/0/Recordings telling press=אישור wait=800 press=בסדר wait=2500 shot texts wait=1000 texts again=--pick=/storage/emulated/0/Recordings again=texts
+com.fsck.k9 telling press=התחילו wait=1000 press=Add_an_email_account wait=2000 shot texts field=1 type=dana@mail.test shot texts again=texts
+com.ichi2.anki telling press=Get_started wait=1500 press=המשך wait=2500 shot texts press=אישור wait=3000 shot texts wait=1000 texts again=wait=3000 again=texts
+com.kunzisoft.keepass.libre pick=/storage/emulated/0/Documents/סודות.kdbx telling press=צור_כספת_חדשה wait=3000 shot texts field=1 type=Abc12345 field=2 type=Abc12345 wait=800 shot texts press=אישור wait=6000 shot texts again=wait=1500 again=texts
+com.beemdevelopment.aegis telling tap=53,678 wait=1000 shot texts tap=53,678 wait=1000 shot texts again=texts
+de.danoeh.antennapod telling press=מינויים press=הוספת_הסכת press=הוספת_הסכת_לפי_כתובת_RSS wait=1200 shot texts again=texts
+org.oxycblt.auxio pick=/storage/emulated/0/Music telling press=תיקיות_מוזיקה wait=1000 press=Add_folder wait=2500 shot texts press=שמירה wait=5000 shot texts again=wait=2000 again=texts
+org.totschnig.myexpenses telling press=קדימה,_מתחילים wait=1500 press=הבא wait=1500 shot texts wait=500 press=הבא wait=2500 shot texts again=wait=1500 again=texts
+com.adeeteya.markdown_editor telling shot tap=205,300 wait=1000 type=שלום%עולם wait=1000 shot again=wait=1500 again=shot
+com.flux pick=/storage/emulated/0/Documents telling press=אישור wait=1500 press=Select_Folder wait=4000 shot texts wait=1000 texts again=--pick=/storage/emulated/0/Documents again=wait=1500 again=texts
+de.jeanlucmakiola.agendula telling press=Get_started wait=1200 press=Not_now wait=1200 shot texts wait=500 press=Not_now wait=1200 shot texts wait=500 press=Continue wait=1500 shot texts again=texts
