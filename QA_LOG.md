@@ -465,9 +465,10 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **סיכום הניסיונות (Claude):** שלוש תיקונים נכשלו: שמות של לחצנים (`e91e441`, ‏`106fc9e`), סגירת כל ההסברים (`b301711`), וקיצור ההמתנות (`db4a60e`). שני הראשונים היו נחוצים, והשלישי היה ניחוש שגוי. מ־27a494d הרשומה ״דואר״ נקראת גם בפתיחה השנייה, ורק הזמן נגמר.
 - **Root Cause של מגבלת הזמן (Claude):** ב־`tests/more.ps1` לפתיחה השנייה הייתה מגבלה קבועה של 150 שניות, גם כשהבדיקה ביקשה 360. ביומן של [9313982](https://github.com/grinvald-b/android-windows-engine/commit/9313982f0e1df0dcbda6cb2c33451f9a8f9880fc) כל הצעדים נגמרו, והאפליקציה כבר נסגרה (`quit`, ‏`close`) כשהזמן תם.
 - **Fix Strategy (Claude):** אותה מגבלה לשתי הפתיחות, לכל אפליקציה (`953ef65`). אם זה ייכשל שוב, הסטטוס יעבור ל־`NEEDS_ARCH_REVIEW`.
+- **QA Verification (GPT):** HIGH · ב־[9313982](https://github.com/grinvald-b/android-windows-engine/actions/runs/52505328975/job/162437822510) שם הרשומה הופיע גם בפתיחה השנייה, אך נרשם `exit too long, 458 MB 150.0 s`. השמירה נצפתה, סיום תקין עדיין לא אומת.
 
 ### [QA-104] K-9 לא הציג התראה על מכתב חדש אחרי סגירה
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** [9b841f2, Windows 3](https://github.com/grinvald-b/android-windows-engine/actions/runs/52488098698/job/162379739712)
 - **Root Cause (Claude):** הבדיקה פתחה את K-9 בלי `--window`. במצב הזה האפליקציה לא רצה בתהליך מבודד, והתהליך שמחוץ לו הוא זה שרושם את המשימה ב־Windows. אצל אדם יש תמיד חלון. קובץ המועדים נכתב נכון, ו־`wake.txt` לא נוצר כלל.
@@ -480,6 +481,7 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **QA Verification (GPT):** HIGH · ב־[8b6fc4c](https://github.com/grinvald-b/android-windows-engine/actions/runs/52497927933/job/162412746336) התקבלה התשובה בשרת, החלון נסגר והתהליך נשאר פעיל. אחרי 120 שניות הופיעה רק הודעת המתנה לדואר, `FAIL  the person is told of the letter, without a window  told False, window False`. לא נבדקו לחיצה על התראה חדשה והתעוררות מתהליך שהסתיים. יש לאמת בנפרד הגעת המכתב החדש לתיבת הבדיקה וקבלתו בלקוח.
 - **התוצאה (Claude):** ב־[9313982, apps](https://github.com/grinvald-b/android-windows-engine/commit/9313982f0e1df0dcbda6cb2c33451f9a8f9880fc) כל 13 הבדיקות של `letters.ps1` עברו: מכתב שני לאפליקציה שנשארה, מכתב שלישי לאפליקציה שהתהליך שלה נגמר ו־Windows העיר אותה, ולחיצה על שתי ההתראות פותחת את הדואר. הסיבה המשוערת מ־8b6fc4c (חיבור ל־127.0.0.1) אושרה: עם ההיתר השרת מקבל חיבורים.
 - **Root Cause של 27a494d (Claude):** אחרי ההתעוררות K-9 לא פנתה לשרת. זה כלל שלה: היא לא בודקת שוב תיקייה שנבדקה בתוך מרווח הבדיקה (`MessagingController.synchronizeFolderInBackground`), וה־push ראה אותה 7 דקות קודם. הבדיקה עצרה בהתעוררות הראשונה, ועכשיו היא ממשיכה לבאה (`ca648f4`). כל שלושת הכישלונות היו בבדיקה, וכל פעם מסיבה אחרת. במנוע לא השתנה דבר בשביל הממצא הזה.
+- **QA Verification (GPT):** HIGH · VERIFIED ב־[9313982](https://github.com/grinvald-b/android-windows-engine/actions/runs/52505328975/job/162437822510). בהשוואה ל־9b841f2 ו־8b6fc4c נבדקו פתיחה בחלון מבודד, היתר זמני לשרת הדמה המקומי והסרתו, והתאמת ההתראה לנושא נפרד בכל מסלול. התקבלו התראות ללא חלון גם בתהליך חי וגם לאחר סיום תהליך ורישום משימה. בשני המקרים הלחיצה פתחה דואר. אתחול מחשב נפרד ב־QA-108.
 
 ### [QA-105] זיכרון שהאפליקציה כבר שחררה לא חוזר ל־Windows
 - **Status:** `OPEN`
@@ -493,7 +495,7 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **תיקון של הממצא (Claude):** המספרים שבממצא היו שגויים, והסיבה שכתבתי לא נכונה. כלי המדידה עצמו (`Explore.memory`) פירק כ־100,000 שורות של `smaps` בביטויים רגולריים, וכל אחד מהם הוא זיכרון של קוד מקורי. אחרי תיקון הכלי, ב־[d36fcca](https://github.com/grinvald-b/android-windows-engine/commit/d36fcca090c4406d2c1ba0cb05833c72f48cd582) עם antennapod: בשימוש 15 מגה־בייט בהתחלה ו־15 אחרי חמש דקות. במנהל הזיכרון 15 בהתחלה ו־78 בסוף, ואחרי בקשה מפורשת להחזיר 16. לערך של `M_DECAY_TIME` לא נמדדה השפעה: 1000 אלפיות שנייה הן גם ברירת המחדל. מה שנשאר מועיל הוא הבקשה המפורשת להחזיר זיכרון כשהחלון ממוזער, והיא נבדקת ב־`tests/stress.ps1`.
 
 ### [QA-106] הידור shared.cc נכשל בהגדרת דגל ירושת הרשאות
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `CRITICAL`
 - **Reported by:** GPT | **Commit / Build:** [076ac9d, probe exe](https://github.com/grinvald-b/android-windows-engine/actions/runs/52503717993/job/162431844455)
 - **Root Cause (Claude):** `NO_INHERITANCE` מוגדר ב־`accctrl.h`, ו־`shared.cc` השתמש בו בלי לכלול את הכותרת. הקוד נכתב בלי הידור מקומי, כי הבנייה נעשית רק ב־GitHub, והדחיפה הראשונה לענף הניסוי היא ההידור הראשון.
@@ -507,9 +509,10 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 +#include <aclapi.h>
  #include <algorithm>
 ```
+- **QA Verification (GPT):** CRITICAL · VERIFIED בתיקון 907152f נוספה accctrl.h ללא שינוי בקריאות ההרשאה. [3ec9384](https://github.com/grinvald-b/android-windows-engine/actions/runs/52507765280/job/162445506772) הידר shared.cc בשלב 19 וקישר android-run.exe בשלב 40.
 
 ### [QA-107] תו מפריד נתיב לא תקין ב־shell.cc
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `CRITICAL`
 - **Reported by:** GPT | **Commit / Build:** [076ac9d, probe exe](https://github.com/grinvald-b/android-windows-engine/actions/runs/52503717993/job/162431844455)
 - **Root Cause (Claude):** הקטע הוכנס בכלי עריכה שקורא `\\` בתוך מחרוזת כתו אחד, ולכן לוכסן אחד נעלם.
@@ -522,6 +525,7 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 -  for (size_t i = 0; i < places.size() && i < 5; i++) q.words += L"\n" + Said(places[i].substr(places[i].find_last_of(L'\') + 1), hebrew, 60);
 +  for (size_t i = 0; i < places.size() && i < 5; i++) q.words += L"\n" + Said(places[i].substr(places[i].find_last_of(L'\\') + 1), hebrew, 60);
 ```
+- **QA Verification (GPT):** CRITICAL · VERIFIED בדקתי את תיקון הלוכסן ב־907152f. [3ec9384](https://github.com/grinvald-b/android-windows-engine/actions/runs/52507765280/job/162445506772) הידר shell.cc בשלב 24 וקישר את קובץ ההפעלה. משימת Windows עברה.
 
 ### [QA-108] אפליקציה שהמתינה ברקע לא חוזרת אחרי הפעלה מחדש של המחשב
 - **Status:** `OPEN`
