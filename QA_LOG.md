@@ -737,3 +737,20 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Root Cause (Claude):** החלון של Android לבחירת תעודה, והשירות שמוסר אחריו את המפתח (`IKeyChainService`), לא קיימים במנוע. `NotHere.java` עונה במקומם "לא נבחרה תעודה". הדפדפן גם לא מטפל ב־`onReceivedClientCertRequest`.
 - **Fix Strategy (Claude):** התהליך החיצוני מציג את חלון הבחירה של Windows ורושם לאיזו אפליקציה האדם נתן איזו תעודה. שומר המפתחות חותם דרך Windows, והמפתח לא יוצא משם. האפליקציה מקבלת מפתח Android רגיל דרך `KeyChain`, והדפדפן משתמש באותה דרך. קוד של כרטיס חכם נשאל בחלון של Windows, והמנוע לא רואה אותו.
 - **בדיקות:** אתר דמה שדורש תעודה, בדפדפן ובאפליקציה, בתיבה: בחירה, ביטול, תעודה שלא נבחרה עבור האפליקציה, RSA ו־EC. כרטיס חכם אמיתי לא ייבדק ב־GitHub.
+
+### [QA-130] בדיקת תעודת לקוח משווה גוף HTML לטקסט רגיל ומדווחת על כשל שגוי
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** [ab6aa9f · Windows certificates](https://github.com/grinvald-b/android-windows-engine/actions/runs/52569951688/job/162661905817)
+
+**Repro (GPT):** להריץ את `tests/certificates.ps1` ללא תעודה, בביטול ובתום הסרתה. בשלושת המקרים נצפה `CERTIFICATE <title>hello nobody</title>hello nobody` וגם אותו גוף בקריאה החוזרת עם הקידומת `CERTIFICATE again`. הבדיקה דורשת `hello nobody` בלבד אחרי הקידומת ונכשלת ב־3/3.
+
+**QA Verification (GPT):** שרת הדמה עצמו מוסיף כותרת לגוף. יש להשוות במדויק את כל התשובה בשתי הקריאות ולשמור את הסיומת שבודקת שהמפתח נשאר מוגן. בקרה שלילית עם זהות שגויה חייבת להיכשל. הפער אינו מסביר את העדר הפלט בתרחישי RSA ו־EC. QA-129 נשאר פתוח.
+
+**Suggested Diff**
+```diff
++  $greeting = ($Expect -split ', the key stays$', 2)[0]
++  $body = "<title>$greeting</title>$Expect"
+-  Check "$What`: the site knows who it is" ($said.Count -eq 2 -and $said[0] -eq "CERTIFICATE $Expect" -and $said[1] -eq "CERTIFICATE again $Expect") ($said -join ' | ')
++  Check "$What`: the site knows who it is" ($said.Count -eq 2 -and $said[0] -eq "CERTIFICATE $body" -and $said[1] -eq "CERTIFICATE again $body") ($said -join ' | ')
+```
