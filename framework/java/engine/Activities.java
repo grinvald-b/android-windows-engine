@@ -363,6 +363,13 @@ final class Activities {
             return Shell.running(to) && Shell.app(to, intent) ? ActivityManager.START_SUCCESS : ActivityManager.START_INTENT_NOT_RESOLVED;
         }
         if (action.equals(Notices.CHOSEN) && mPackages.mPackage.packageName.equals("engine.home")) {
+            if (intent.hasExtra("answer")) {
+                try {
+                    Notices.write(intent.getPackage(), intent.getStringExtra("answer"));
+                } catch (java.io.IOException e) {
+                    throw new IllegalStateException("the answer cannot be given: " + e);
+                }
+            }
             return Shell.notice(intent.getPackage(), intent.getIntExtra("number", 0), intent.getIntExtra("what", Notices.OPENED))
                     ? ActivityManager.START_SUCCESS : ActivityManager.START_INTENT_NOT_RESOLVED;
         }

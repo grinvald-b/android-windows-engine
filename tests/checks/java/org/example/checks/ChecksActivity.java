@@ -165,7 +165,8 @@ public final class ChecksActivity extends Activity {
     private void notices() {
         registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, Intent told) {
-                System.out.println("NOTICE " + told.getStringExtra("what"));
+                android.os.Bundle words = android.app.RemoteInput.getResultsFromIntent(told);
+                System.out.println("NOTICE " + told.getStringExtra("what") + (words == null ? "" : ": " + words.getCharSequence("words")));
                 System.out.flush();
             }
         }, new android.content.IntentFilter("org.example.checks.NOTICE"), RECEIVER_NOT_EXPORTED);
@@ -182,7 +183,9 @@ public final class ChecksActivity extends Activity {
         new android.graphics.Canvas(face).drawColor(0xFFE58A3C);
         n.notify(4, new Notification.Builder(this, "talk").setSmallIcon(android.R.drawable.ic_dialog_email).setContentTitle("סבתא").setLargeIcon(face)
                 .setContentText("מתי אתם מגיעים?").setStyle(new Notification.BigTextStyle().bigText("מתי אתם מגיעים?\nהכנתי עוגה, והילדים כבר מחכים בחצר."))
-                .addAction(new Notification.Action.Builder(null, "לענות", told("answered")).build())
+                .addAction(new Notification.Action.Builder(null, "לענות", PendingIntent.getBroadcast(this, 77,
+                        new Intent("org.example.checks.NOTICE").setPackage(getPackageName()).putExtra("what", "answered"), PendingIntent.FLAG_MUTABLE))
+                        .addRemoteInput(new android.app.RemoteInput.Builder("words").build()).build())
                 .addAction(new Notification.Action.Builder(null, "נקרא", told("read")).build())
                 .setContentIntent(told("opened")).setAutoCancel(true).build());
         System.out.println("NOTICES " + n.getActiveNotifications().length);

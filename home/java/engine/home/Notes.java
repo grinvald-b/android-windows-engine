@@ -41,7 +41,8 @@ final class Notes extends LinearLayout {
     private final Activity mActivity;
     private final Runnable mOpened;
     private final Set<String> mWide = new HashSet<>();  // those that show all their words
-    private String mSeen = "";
+    private String mSeen = "", mWords = "", mAnswers;  // the words so far, and the notification that is answered
+    private int mButton;
     private List<StatusBarNotification> mAll = new ArrayList<>();
 
     /** opened: an app comes to the front, so the panel can close. */
@@ -98,6 +99,11 @@ final class Notes extends LinearLayout {
     }
 
     void set(List<StatusBarNotification> all) {
+        if (mAnswers != null) {
+            for (StatusBarNotification one : all) if (mAnswers.equals(one.getPackageName() + one.getId())) return;  // (nothing moves while a person writes)
+            mAnswers = null;
+            mWords = "";
+        }
         StringBuilder seen = new StringBuilder().append(System.currentTimeMillis() / 60000);  // (they say how old they are)
         for (StatusBarNotification one : all) {
             Notification n = one.getNotification();
@@ -123,11 +129,75 @@ final class Notes extends LinearLayout {
     }
 
     private void tell(StatusBarNotification one, int what) {
+        tell(one, what, null);
+    }
+
+    /** Whether the app heard it. */
+    private boolean tell(StatusBarNotification one, int what, String answer) {
+        Intent to = new Intent("engine.NOTICE").setPackage(one.getPackageName()).putExtra("number", one.getId()).putExtra("what", what);
+        if (answer != null) to.putExtra("answer", answer);
         try {
-            mActivity.startActivity(new Intent("engine.NOTICE").setPackage(one.getPackageName()).putExtra("number", one.getId()).putExtra("what", what));
+            mActivity.startActivity(to);
+            return true;
         } catch (RuntimeException e) {
             android.util.Log.w("home", "the app has ended: " + e);
+            return false;
         }
+    }
+
+    /** A place to write an answer, below the notification. */
+    private View answer(StatusBarNotification one, int what) {
+        Activity a = mActivity;
+        LinearLayout row = Ui.row(a);
+        row.setBackground(Ui.round(a, Tones.of(a, R.color.shade), 22));
+        Ui.pad(row, 16, 0, 4, 0);
+        android.widget.EditText field = new android.widget.EditText(a);
+        field.setBackground(null);
+        field.setHint(R.string.answer);
+        field.setTextSize(15);
+        field.setTextColor(Tones.of(a, R.color.text));
+        field.setHintTextColor(Tones.of(a, R.color.soft));
+        field.setMaxLines(4);
+        field.setText(mWords);
+        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND);
+        field.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+            @Override public void afterTextChanged(android.text.Editable now) {
+                mWords = now.toString();
+            }
+        });
+        Runnable send = () -> {
+            if (mWords.isBlank()) return;
+            if (!tell(one, what, mWords.trim())) {
+                Ui.message(a, a.getText(R.string.answer_failed));
+                return;
+            }
+            mAnswers = null;
+            mWords = "";
+            fill();
+        };
+        field.setOnEditorActionListener((v, action, event) -> {
+            if (event != null && event.getAction() != android.view.KeyEvent.ACTION_DOWN) return true;
+            send.run();
+            return true;
+        });
+        row.addView(field, Ui.rest());
+        ImageView go = new ImageView(a);
+        go.setImageResource(R.drawable.send);
+        go.setImageTintList(android.content.res.ColorStateList.valueOf(Tones.of(a, R.color.accent)));
+        go.setBackground(Ui.touch(a, 0, 20));
+        int inside = Ui.dp(a, 9);
+        go.setPadding(inside, inside, inside, inside);
+        go.setContentDescription(a.getText(R.string.send));
+        go.setFocusable(true);
+        go.setOnClickListener(v -> send.run());
+        row.addView(go, new LayoutParams(Ui.dp(a, 40), Ui.dp(a, 40)));
+        field.post(field::requestFocus);
+        return row;
     }
 
     private void gone(StatusBarNotification one) {
@@ -230,11 +300,20 @@ final class Notes extends LinearLayout {
                 button.setBackground(Ui.touch(a, Tones.of(a, R.color.accent_soft), 16));
                 Ui.pad(button, 14, 8, 14, 8);
                 button.setFocusable(true);
-                button.setOnClickListener(v -> tell(one, what));
+                button.setOnClickListener(v -> {
+                    if (n.actions[what].getRemoteInputs() == null) {
+                        tell(one, what);
+                        return;
+                    }
+                    mAnswers = key;
+                    mButton = what;
+                    fill();
+                });
                 line.addView(button, Ui.margin(new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT), a, i == 0 ? 0 : 8, 0, 0, 0));
             }
             card.addView(line, Ui.margin(Ui.wide(), a, 48, 10, 0, 0));
         }
+        if (key.equals(mAnswers)) card.addView(answer(one, mButton), Ui.margin(Ui.wide(), a, 0, 10, 0, 0));
         card.setFocusable(true);
         card.setOnClickListener(v -> {
             tell(one, OPENED);

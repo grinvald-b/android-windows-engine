@@ -264,4 +264,7 @@
   <string name="about_window">חלון</string>
   <string name="about_up">זמן מאז הפעלת המחשב</string>
   <string name="about_windows">על Windows</string>
+  <string name="answer">תשובה</string>
+  <string name="send">שליחה</string>
+  <string name="answer_failed">האפליקציה כבר לא פתוחה, ולכן התשובה לא נשלחה.</string>
 </resources>

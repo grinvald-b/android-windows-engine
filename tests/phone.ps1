@@ -141,7 +141,7 @@ try {
   Start-Sleep -Seconds 4
   $grandma = "press=$([char]0x2068)סבתא$([char]0x2069)"
   $phone = Start-App '--window', 'engine.home', 'wait=6000', 'shot=/data/n1.png', 'swipe=200,8,200,520', 'wait=3000', 'shot=/data/n2.png', 'texts', 'press=להציג_עוד', 'wait=800',
-    'shot=/data/n3.png', 'texts', 'press=לענות', 'wait=1500', $grandma, 'wait=4000', 'texts', 'swipe=200,8,200,520', 'wait=2500', 'press=ניקוי_הכול', 'wait=2500', 'shot=/data/n4.png', 'texts',
+    'shot=/data/n3.png', 'texts', 'press=לענות', 'wait=800', 'type=עוד_שעה', 'wait=500', 'shot=/data/n6.png', 'press=שליחה', 'wait=800', 'press=נקרא', 'wait=1500', $grandma, 'wait=4000', 'texts', 'swipe=200,8,200,520', 'wait=2500', 'press=ניקוי_הכול', 'wait=2500', 'shot=/data/n4.png', 'texts',
     'key=4', 'wait=1500', 'shot=/data/n5.png', 'wait=16000', 'quit'
   $mine += $phone.Id; $w = Wait-For 20 { Get-Window $phone.Id }
   $front = Wait-For 40 { [W]::GetForegroundWindow() -eq $a -and $phone.TotalProcessorTime.TotalSeconds -gt 0 }
@@ -158,7 +158,7 @@ try {
   Check 'after "clear all" only what goes on is there' ($seen[3] -match 'הורדה של תמונות' -and $seen[3] -notmatch 'סבתא|משלוח') $seen[3]
   [void][W]::PostMessage($a, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); if (-not $app.WaitForExit(15000)) { $app.Kill($true) }
   $told = [string]$said[$posts].Result
-  foreach ($what in 'answered', 'opened', 'gone 2', 'gone 3') { Check "the app hears of it: $what" ($told -match "NOTICE $what") }
+  foreach ($what in 'answered: עוד.שעה', 'read', 'opened', 'gone 2', 'gone 3') { Check "the app hears of it: $what" ($told -match "NOTICE $what") }
   Get-ChildItem "$Root/data" -Filter 'n?.png' | ForEach-Object { Move-Item -Force $_.FullName $Out }
   if ($null -eq $before_may) { Remove-Item $may } else { [IO.File]::WriteAllText($may, $before_may) }
 

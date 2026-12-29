@@ -134,14 +134,17 @@ final class Notices {
                     Notification n = shown.notice;
                     NotificationChannel channel = sChannels.get(String.valueOf(n.getChannelId()));
                     if (channel != null && channel.getImportance() == 0) continue;
-                    org.json.JSONArray buttons = new org.json.JSONArray();
-                    if (n.actions != null) for (Notification.Action action : n.actions) buttons.put(String.valueOf(action.title));
+                    org.json.JSONArray buttons = new org.json.JSONArray(), answers = new org.json.JSONArray();
+                    if (n.actions != null) for (Notification.Action action : n.actions) {
+                        buttons.put(String.valueOf(action.title));
+                        answers.put(answer(action) != null);
+                    }
                     all.put(new org.json.JSONObject().put("number", shown.number).put("time", n.when > 0 ? n.when : shown.time)
                             .put("flags", n.flags).put("group", n.getGroup()).put("title", text(n, Notification.EXTRA_TITLE))
                             .put("text", words(n)).put("big", text(n, Notification.EXTRA_BIG_TEXT))
                             .put("progress", n.extras.getInt(Notification.EXTRA_PROGRESS)).put("most", n.extras.getInt(Notification.EXTRA_PROGRESS_MAX))
                             .put("moves", n.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE))
-                            .put("silent", channel != null && channel.getImportance() < 3).put("buttons", buttons).put("picture", picture(n)));
+                            .put("silent", channel != null && channel.getImportance() < 3).put("buttons", buttons).put("answers", answers).put("picture", picture(n)));
                 }
             }
             if (all.length() == 0) {
@@ -204,10 +207,12 @@ final class Notices {
         n.extras.putInt(Notification.EXTRA_PROGRESS_MAX, from.getInt("most"));
         n.extras.putBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, from.getBoolean("moves"));
         n.extras.putBoolean("engine.silent", from.getBoolean("silent"));
-        org.json.JSONArray buttons = from.getJSONArray("buttons");
+        org.json.JSONArray buttons = from.getJSONArray("buttons"), answers = from.getJSONArray("answers");
         n.actions = new Notification.Action[buttons.length()];
         for (int i = 0; i < n.actions.length; i++) {
-            n.actions[i] = new Notification.Action.Builder((android.graphics.drawable.Icon) null, buttons.getString(i), null).build();
+            Notification.Action.Builder one = new Notification.Action.Builder((android.graphics.drawable.Icon) null, buttons.getString(i), null);
+            if (answers.getBoolean(i)) one.addRemoteInput(new android.app.RemoteInput.Builder("engine").build());
+            n.actions[i] = one.build();
         }
         if (from.has("picture")) {
             byte[] picture = android.util.Base64.decode(from.getString("picture"), 0);
@@ -228,6 +233,33 @@ final class Notices {
         return channel == null || channel.getImportance() != 0;
     }
 
+    /** The field for words of the person that a button wants, or null. */
+    private static android.app.RemoteInput answer(Notification.Action action) {
+        if (action.getRemoteInputs() != null) for (android.app.RemoteInput one : action.getRemoteInputs()) if (one.getAllowFreeFormInput()) return one;
+        return null;
+    }
+
+    private static final String ANSWER = "answer.txt";
+
+    /** On the side of the home screen: what the person wrote waits for the app, which takes it when it hears of the button. */
+    static void write(String app, String words) throws java.io.IOException {
+        java.io.File file = new java.io.File(new java.io.File(BOXES, app), ANSWER);
+        java.nio.file.Files.write(file.toPath(), words.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    private static String written() {
+        java.io.File file = Shell.own(ANSWER);
+        if (!file.exists()) return null;
+        try {
+            return new String(java.nio.file.Files.readAllBytes(file.toPath()), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException e) {
+            System.err.println("engine: the answer cannot be read: " + e);
+            return null;
+        } finally {
+            file.delete();
+        }
+    }
+
     /** The person chose a notification, one of its buttons, or to clear it or all of them. */
     static void chosen(int number, int what) {
         Main.step("the person chose " + what + " of notification " + number);
@@ -236,18 +268,31 @@ final class Notices {
         synchronized (Notices.class) {
             for (Shown shown : sNotices.values()) if (what == ALL_GONE || shown.number == number) chosen.add(shown);
         }
+        String words = what >= 0 ? written() : null;
         for (Shown shown : chosen) {
             Notification notice = shown.notice;
+            Notification.Action action = what >= 0 && notice.actions != null && what < notice.actions.length ? notice.actions[what] : null;
+            android.app.RemoteInput field = action == null ? null : answer(action);
             boolean stays = (notice.flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_NO_CLEAR
                     | Notification.FLAG_FOREGROUND_SERVICE)) != 0;
             PendingIntent intent = what == OPENED ? notice.contentIntent : clears ? notice.deleteIntent
-                    : what >= 0 && notice.actions != null && what < notice.actions.length ? notice.actions[what].actionIntent : null;
+                    : field != null && words == null ? notice.contentIntent  // (the list next to the clock has no place to write)
+                    : action != null ? action.actionIntent : null;
             if (clears && stays) continue;
             if (clears || what == OPENED && (notice.flags & Notification.FLAG_AUTO_CANCEL) != 0) {
                 remove(shown.tag + '|' + shown.id);
             }
             try {
-                if (intent != null) intent.send();
+                if (intent != null && field != null && words != null) {
+                    android.os.Bundle results = new android.os.Bundle();
+                    results.putCharSequence(field.getResultKey(), words);
+                    android.content.Intent more = new android.content.Intent();
+                    android.app.RemoteInput.addResultsToIntent(action.getRemoteInputs(), more, results);
+                    android.app.RemoteInput.setResultsSource(more, android.app.RemoteInput.SOURCE_FREE_FORM_INPUT);
+                    intent.send(android.app.ActivityThread.currentApplication(), 0, more);
+                } else if (intent != null) {
+                    intent.send();
+                }
             } catch (Exception e) {
                 System.err.println("engine: an old notification");
             }

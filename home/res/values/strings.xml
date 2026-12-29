@@ -264,4 +264,7 @@
   <string name="about_window">Window</string>
   <string name="about_up">Since the computer started</string>
   <string name="about_windows">About Windows</string>
+  <string name="answer">Answer</string>
+  <string name="send">Send</string>
+  <string name="answer_failed">The app is not open any more, so the answer was not sent.</string>
 </resources>
