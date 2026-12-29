@@ -103,6 +103,16 @@ try {
   [void][W]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
   [void](Wait-For { (Get-Engines).Count -eq 0 } 25)
 
+  # One that was opened ten times in this hour waits for the next; an alarm clock does not.
+  [IO.File]::AppendAllText("$Root/data/system/wake.txt", "hour:org.example.checks $([datetimeoffset]::Now.ToUnixTimeMilliseconds())`ntimes:org.example.checks 10`n")
+  Set-Later 'alarm' 120
+  $next = Get-Next
+  Check 'an app that is opened very often waits' (($next - [datetimeoffset]::Now).TotalMinutes -gt 45) $next
+  Set-Later 'clock' 180
+  $next = Get-Next
+  Check 'but not an alarm clock' (($next - [datetimeoffset]::Now).TotalMinutes -lt 4) $next
+  Set-Later 'cancelled' 1
+
   # A job: not at once, and not again and again.
   Remove-Item "$Root/data/system/wake.txt" -ErrorAction Ignore
   Set-Later 'job' 30

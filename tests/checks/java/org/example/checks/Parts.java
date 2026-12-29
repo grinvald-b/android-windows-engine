@@ -59,8 +59,15 @@ public final class Parts {
     public static final class Listener extends BroadcastReceiver {
         @Override public void onReceive(Context context, Intent intent) {
             if ("hear".equals(intent.getAction())) HEARD.countDown();
+            if ("again".equals(intent.getAction())) again(context);
             if ("ring".equals(intent.getAction())) rang(context, intent.getStringExtra("file"), intent.getBooleanExtra("screen", false));
         }
+    }
+
+    /** It calls itself again at once, for ever (tests/background.ps1). */
+    static void again(Context context) {
+        PendingIntent next = PendingIntent.getBroadcast(context, 6, new Intent(context, Listener.class).setAction("again"), PendingIntent.FLAG_IMMUTABLE);
+        context.getSystemService(android.app.AlarmManager.class).setExact(android.app.AlarmManager.RTC_WAKEUP, System.currentTimeMillis(), next);
     }
 
     /** What the app does at a time when it may be closed (tests/wake.ps1). */

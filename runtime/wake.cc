@@ -32,6 +32,7 @@ constexpr int64_t kNever = INT64_MAX, kSecond = 1000, kMinute = 60 * kSecond, kH
 constexpr int64_t kTogether = 5 * kMinute;  // what is not exact begins at the same minutes for all apps
 constexpr int64_t kEarly = 8 * kSecond;      // an app needs some seconds to begin; then it waits for its exact time (Alarms.java)
 constexpr int kMostAtOnce = 4;              // of those; the others are next
+constexpr int kMostAnHour = 10;             // so often one app is opened for an exact time, as on a phone (WORKING_SET); alarm clocks always
 
 int64_t Now() {  // as in Android: milliseconds since 1970
   FILETIME t;
@@ -132,6 +133,10 @@ std::vector<Due> ReadAll(const std::map<std::string, int64_t>& notes, int64_t no
     if (said["exact"] > before) {
       due.exact = std::max(said["exact"], before + kMinute);
       due.rings = said["rings"] == said["exact"];
+      const auto hour = notes.find("hour:" + app), times = notes.find("times:" + app);
+      if (!due.rings && hour != notes.end() && times != notes.end() && times->second >= kMostAnHour && hour->second <= now && now - hour->second < kHour) {
+        due.exact = std::max(due.exact, hour->second + kHour);
+      }
     } else if (said["exact"] > 0) {
       said["later"] = said["exact"];
     }
@@ -404,6 +409,11 @@ int Wake() {
     const int64_t r = OpenAppWithoutWindow(due.app, boots);
     Log("%s is opened %s: %lld", due.app.c_str(), boots ? "as it waited when the computer was turned off" : "for what it does later", static_cast<long long>(r));
     notes[due.app] = now;
+    if (exact && !due.rings) {
+      int64_t &hour = notes["hour:" + due.app], &times = notes["times:" + due.app];
+      if (now - hour >= kHour || hour > now) hour = now, times = 0;
+      times++;
+    }
     opened++;
   }
   WriteNumbers(Notes(), notes);

@@ -160,6 +160,11 @@ public final class ChecksActivity extends Activity {
             say("PASS saves late: when it is closed", Color.BLACK);
             return;
         }
+        if ("again".equals(only)) {  // (tests/background.ps1)
+            Parts.again(this);
+            say("PASS again: and again", Color.BLACK);
+            return;
+        }
         if ("finishes".equals(only)) {  // (tests/background.ps1)
             say("PASS finishes: by itself", Color.BLACK);
             mList.postDelayed(this::finish, 1500);

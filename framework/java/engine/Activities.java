@@ -727,7 +727,7 @@ final class Activities {
     private void rest(boolean hurry) {
         mAway = true;
         mStopped = mClosing == 0 ? SystemClock.uptimeMillis() : 0;  // (else activityStopped() says it)
-        mRest = new Rest(hurry);
+        mRest = new Rest(hurry, SystemClock.uptimeMillis());
         mRest.start();
         Desktop.hide();
     }
@@ -740,15 +740,25 @@ final class Activities {
         private static final int LOOK = 500, WORK = 40;  // less work than this in so many milliseconds is none
         private static final int PAGES = 6500;  // Chromium writes what pages keep (localStorage) 5 seconds after they said it
         private final boolean mHurry;
+        private final long mSince;
 
-        Rest(boolean hurry) {
+        Rest(boolean hurry, long since) {
             super("engine rest");
             mHurry = hurry;
+            mSince = since;
             setDaemon(true);
         }
 
+        /**
+         * An app may call itself again and again, with alarms for example.  Android stops what an app does that nobody sees
+         * and that says nothing of it.  (The alarms come all the same: runtime/wake.cc.)
+         */
+        private boolean tooLong() {
+            return !mHurry && !opens() && SystemClock.uptimeMillis() - mSince > (mWoken ? 600_000 : 90_000);
+        }
+
         @Override public void run() {
-            final long since = SystemClock.uptimeMillis();
+            final long since = mSince;
             long work = android.os.Process.getElapsedCpuTime(), seen = sGiven;
             int quiet = 0;
             while (true) {
@@ -771,6 +781,7 @@ final class Activities {
                     return;
                 }
                 if (!mHurry && Workers.sThis.serves()) continue;  // (another app needs it)
+                if (tooLong()) break;
                 if (!mHurry && Alarms.soon()) continue;  // (it would be opened again at once)
                 if (quiet >= 2 && after >= (mHurry ? 2 * LOOK : Web.used() ? PAGES : opens() ? 30_000 : mWoken ? 4000 : 2000) || (mHurry ? gone > 4000 : after > (serves ? mWoken ? 600_000 : 60_000 : mWoken ? 30_000 : 10_000))) break;
             }
@@ -779,11 +790,11 @@ final class Activities {
             Web.keep(mHurry ? 1500 : 5000);
             Main.post(() -> {
                 if (mRest != this) return;
-                if (mHurry || sGiven == last) {
+                if (mHurry || sGiven == last || tooLong()) {
                     exit();
                     return;
                 }
-                mRest = new Rest(false);  // (an alarm came on this thread since the other one looked)
+                mRest = new Rest(false, mSince);  // (an alarm came on this thread since the other one looked)
                 mRest.start();
             });
             SystemClock.sleep(5000);

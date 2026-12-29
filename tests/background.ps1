@@ -111,6 +111,21 @@ try {
   if (-not $process.HasExited) { $process.Kill() }
   $app.Said.Result -split "`n" | Where-Object { $_ -match 'engine|Exception|close|rest' -and $_ -notmatch 'not done|hiddenapi' } | Select-Object -Last 30
 }
+# One that calls itself every few seconds, and tells the person nothing of it, does not go on for ever.
+$app = Start-App '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=again;end', 'org.example.checks'
+$process = $app.Process; $script:w = [IntPtr]::Zero
+try {
+  [void](Wait-For { $script:w = [W]::FindWindow('AndroidEngineWindow', [NullString]::Value); $script:w -ne [IntPtr]::Zero } 15)
+  [void](Wait-For { [W]::Title($w) -eq 'Checks' } 25); Start-Sleep -Seconds 2
+  $since = [Diagnostics.Stopwatch]::StartNew()
+  [void][W]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+  $ended = $process.WaitForExit(120000); $took = $since.Elapsed.TotalSeconds
+  Check 'an app that calls itself again and again ends too' ($ended -and $process.ExitCode -eq 0 -and $took -gt 60) ('{0:n1} s after its window, exit code {1}' -f $took, $(if ($ended) { $process.ExitCode }))
+} finally {
+  if (-not $process.HasExited) { $process.Kill() }
+  $app.Said.Result -split "`n" | Where-Object { $_ -match 'engine|Exception|close|rest' -and $_ -notmatch 'not done|hiddenapi' } | Select-Object -Last 20
+  Remove-Item "$Root/data/system/boxes/org.example.checks/alarms.txt", "$Root/data/system/boxes/org.example.checks/due.txt" -ErrorAction Ignore
+}
 "$failed failed"
 if ($failed) { exit 1 }
 exit 0
