@@ -298,7 +298,7 @@ namespace Engine.Setup {
           Fetch(Path.Combine(work, "base.apk"), say, stop);
           Remove(place);
           Directory.CreateDirectory(all);
-          Directory.Move(@"\?\" + work, @"\?\" + place);  // (all of it at once)
+          Directory.Move(@"\\?\" + work, @"\\?\" + place);  // (all of it at once)
         } catch (Exception e) when (e is WebException || e is IOException || e is InvalidDataException || e is UnauthorizedAccessException) {
           Remove(work);
           say(Words.Get("מנוע הדפדפן החדש לא ירד, ונשאר זה של Google: ", "The newer browser engine did not arrive, and Google's stays: ") + e.Message, 0.9);
