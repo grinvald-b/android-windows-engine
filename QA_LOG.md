@@ -164,6 +164,7 @@
 - **Root Cause (Claude):** ה־thread `generated tauri` עובד כל הזמן (115,859 אלפיות שנייה של עבודה, 593 ב־Windows). בכל הדגימות הוא בתוך `__android_log_logd_logger`: המתרגם רושם שתי אזהרות `BAD proxy PRE-EXTRACT` בכל קריאה שהמצביע הראשון שלה קטן מ־64KB. ב־Rust זה תקין, כי לרשימה ריקה יש מצביע כזה (`0x4`). נספרו יותר מ־8 מיליון שורות ב־40 שניות. לא ידוע עדיין אם זו הסיבה היחידה.
 - **Fix Strategy (Claude):** לא לסנן את היומן במנוע, כי הזמן נשרף גם כשהוא כבוי. במקור של המתרגם הבדיקה הזאת הוסרה (`guest_abi: remove the BAD proxy debug checks`, 11.12.2026). גרסה עם התיקון נבנית בענף `translator2` לבדיקה. מעבר אליה מחכה לאישור בעל הפרויקט, כמו ב־`QA-042`.
 - **Progress (Claude):** ב־[c845828, מתרגם שנבנה ממקור חדש יותר](https://github.com/grinvald-b/android-windows-engine/commit/c84582824da8adebc3dddb261090452b60309224/checks/159136303349) אותה אפליקציה מציגה את המסך שלה והפתיחה השנייה עברה. בפתיחה הראשונה נפל צעד `film` של הבדיקה עצמה, כי עוד לא הייתה תמונה; תוקן ב־`1005356`. הסטטוס נשאר `OPEN` מאותה סיבה כמו QA-042.
+- **הישנות (Claude):** גם `io.github.sak.read.it.later` (ARM64) נתקעת באותה לולאה: אותן שורות `BAD proxy PRE-EXTRACT` עד 2,594 מיליון אותיות ביומן ([`60a1196`](https://github.com/grinvald-b/android-windows-engine/commit/60a11964a91bebc2669a9936845ad337ba800ff1/checks)). נפתר רק עם המתרגם החדש.
 
 ### [QA-057] PPSSPP נשארת על מסך הלוגו
 - **Status:** `FIXED`
@@ -975,3 +976,12 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **Repro:** ‏NewPipe, BodhiTimer, BatteryIndicator ועוד: `quit`, אחריו `goes on without a window`, ובטבלה `it did not come to an end in time`. ב־`com.justdeax.composeStopwatch` עצירת הבדיקה גם נרשמה כקריסה (`proxy … EIO`), כי התהליך החיצוני נעצר לפני האפליקציה.
 - **Root Cause (Claude):** הבדיקה מכירה רק סוף אחד: התהליך הסתיים. מאז שאפליקציה עם שירות גלוי ממשיכה בלי חלון, כמו בטלפון, יש סוף תקין שני, והבדיקה חיכתה לזמן המרבי.
 - **Fix Strategy (Claude):** הבדיקה קוראת את היומן תוך כדי ריצה. כשהמנוע אומר שהאפליקציה ממשיכה בלי חלון, היא נעצרת ומסומנת כך. כל שאר התנאים (תמונות, מגע, קריסות) נבדקים כרגיל, ואפליקציה שנתקעת בלי ההודעה הזאת עדיין נכשלת.
+- **תוצאה ביניים (Claude):** ב־[`60a1196`](https://github.com/grinvald-b/android-windows-engine/commit/60a11964a91bebc2669a9936845ad337ba800ff1/checks) עשר אפליקציות שנכשלו בגלל הזמן עוברות: NewPipe, סודוקו, CastBay, BodhiTimer, incomingsmsgateway, freiesradio, RecorderX, composeStopwatch, screenofftimer, zazentimer. ‏MuPDF ו־shortcut (QA-144) נסגרות בסדר.
+
+### [QA-147] אפליקציה סגורה שמחדשת לעצמה התראה כל כמה שניות לא מסתיימת, וגם נפתחת כל דקה
+- **Status:** `OPEN`
+- **Severity:** `MEDIUM`
+- **Reported by:** Claude | **Commit / Build:** [`60a1196`](https://github.com/grinvald-b/android-windows-engine/commit/60a11964a91bebc2669a9936845ad337ba800ff1/checks), אחרי התיקון של QA-145.
+- **Repro:** ‏`eu.veldsoft.complica4`: אחרי סגירת החלון `NetworkTrainingService` מתחיל כל 5 שניות וקובע שוב התראה, עד סוף זמן הבדיקה. (עבודת ה־thread הראשי ירדה מ־82 ל־3 שניות.)
+- **Root Cause (Claude):** כל זמני ההמתנה לפני הסיום נמדדים מהאירוע האחרון, ולכן אפליקציה שמייצרת לעצמה אירועים מאריכה אותם בלי גבול. גם מי שפותח אותה אחר כך (`wake.cc`) מגביל רק לפתיחה אחת בדקה, בלי מכסה. באנדרואיד יש גבול לשניהם: שירות של אפליקציה שלא רואים נעצר אחרי דקה בערך, והתראות מדויקות מוגבלות במכסה לשעה (10 בקבוצה `WORKING_SET`), חוץ משעון מעורר.
+- **Fix Strategy (Claude):** גבול שנמדד מסגירת החלון ולא מהאירוע האחרון: 90 שניות, ו־10 דקות למי שנפתחה לעבודה ברקע. מי שהאדם יודע עליה (התראה קבועה, מוזיקה) או שאפליקציות אחרות צריכות לא מוגבלת. ב־`wake.cc` מכסה של 10 פתיחות מדויקות בשעה, ושעון מעורר פטור. לשניהם נוספו בדיקות.
