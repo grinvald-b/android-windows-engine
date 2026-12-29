@@ -48,6 +48,18 @@ public final class ApartActivity extends Activity {
         return new String(Files.readAllBytes(file.toPath()), "UTF-8").trim();
     }
 
+    /** What Keys.java asks of Windows; code of an app can do the same. */
+    private static String shell(String... words) throws Exception {
+        java.io.FileDescriptor shell = Os.open("/dev/engine/shell", android.system.OsConstants.O_RDWR, 0);
+        try {
+            byte[] bytes = String.join("\0", words).getBytes("UTF-8"), answer = new byte[65536];
+            Os.write(shell, bytes, 0, bytes.length);
+            return new String(answer, 0, Os.read(shell, answer, 0, answer.length), "UTF-8");
+        } finally {
+            Os.close(shell);
+        }
+    }
+
     private static String program(String... words) throws Exception {
         Process p = new ProcessBuilder(words).redirectErrorStream(true).start();
         p.getOutputStream().close();
@@ -157,6 +169,18 @@ public final class ApartActivity extends Activity {
             getSystemService(android.os.PowerManager.class).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "apart:awake").acquire(10);
             return "it is awake";
         });
+        // Windows closes and opens secrets for this app only, whatever name it says.
+        try {
+            String closed = shell("seal", own, "00112233");
+            say(closed.length() > 100 && !closed.contains("00112233"), "its own secret is closed");
+            say(shell("unseal", own, closed).equals("00112233"), "and opened");
+            String changed = closed.substring(0, closed.length() - 1) + (closed.endsWith("0") ? "1" : "0");
+            refused("a secret that was changed", () -> shell("unseal", own, changed));
+            refused("the secret by the name of another app", () -> shell("unseal", OTHER, closed));
+        } catch (Exception e) {
+            say(false, "its own secret: " + e);
+        }
+        refused("to close a secret for another app", () -> shell("seal", OTHER, "00112233"));
         // What is its own is there as always.
         for (File folder : new File[] {getFilesDir(), getCacheDir(), createDeviceProtectedStorageContext().getFilesDir(),
                 getExternalFilesDir(null), getObbDir()}) {

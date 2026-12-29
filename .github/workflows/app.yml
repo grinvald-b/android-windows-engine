@@ -2,7 +2,7 @@ name: app
 on:
   push:
     branches-ignore: [table, arm64, reference, apps]  # (they test the same commit in ways of their own)
-    paths: ['setup/**', 'framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/*.ps1', 'tests/*_apps.txt', 'tests/home.txt', 'tests/panel.txt', 'tests/fake_*.py', 'tests/ready*', 'tests/checks/**', 'tests/speed/**', 'tests/apart/**', 'tests/arm/**', 'home/**', 'browser/**', 'devices/**', 'files/**', 'compat/utf8.*', '.github/workflows/app.yml']
+    paths: ['setup/**', 'framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/*.ps1', 'tests/*_apps.txt', 'tests/home.txt', 'tests/panel.txt', 'tests/fake_*.py', 'tests/ready*', 'tests/checks/**', 'tests/speed/**', 'tests/apart/**', 'tests/arm/**', 'tests/sync.c', 'home/**', 'browser/**', 'devices/**', 'files/**', 'compat/utf8.*', '.github/workflows/app.yml']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -105,6 +105,8 @@ jobs:
           bash tests/app/build.sh overlay/data/checks.apk tests/checks
           bash tests/app/build.sh overlay/data/speed.apk tests/speed
           bash tests/app/build.sh overlay/data/apart.apk tests/apart
+          ndk=$(ls -d "$ANDROID_HOME"/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin | sort -V | tail -1)
+          "$ndk/x86_64-linux-android34-clang" -O2 -Wall -Werror -o overlay/data/sync tests/sync.c
           bash tests/arm/build.sh overlay/data/arm.apk
           mkdir -p overlay/system/etc; cp tools/media_profiles.xml overlay/system/etc/media_profiles_V1_0.xml
           bash tools/fetch_translator.sh overlay
@@ -153,7 +155,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [apps, phone, window, browser, install, home, person, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, web1, web2, web3, print, camera, aot, stress, speed, apart, clock, use-1, use-2, use-3, long]
+        what: [apps, phone, window, browser, install, home, person, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, web1, web2, web3, print, camera, aot, stress, speed, apart, keys, clock, use-1, use-2, use-3, long]
     env:
       MSYS_NO_PATHCONV: 1
       MSYS2_ARG_CONV_EXCL: '*'
@@ -234,6 +236,10 @@ jobs:
             'apart' {
               ./tests/apart.ps1 @run "$($run[1])/data/apart.apk"; $bad += $LASTEXITCODE
               ./tests/box.ps1 @run "$($run[1])/data/apart.apk" pictures/box; $bad += $LASTEXITCODE
+            }
+            'keys' {
+              ./tests/disk.ps1 @run; $bad += $LASTEXITCODE
+              ./tests/keys.ps1 @run; $bad += $LASTEXITCODE
             }
             'stress' { ./tests/stress.ps1 @run; $bad += $LASTEXITCODE }
             'long' {
