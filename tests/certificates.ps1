@@ -48,6 +48,14 @@ function Wait-Asked([int]$Seconds) {
   }
   [IntPtr]::Zero
 }
+# Presses the button of that window that says OK, or none of these: what it has is told then.
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+function Press-Ok([IntPtr]$Window) {
+  $a = [Windows.Automation.AutomationElement]; $all = @([Windows.Automation.AutomationElement]::FromHandle($Window).FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition))
+  $ok = $all | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and ($_.Current.Name -eq 'OK' -or $_.Current.AutomationId -match '^Ok') } | Select-Object -First 1
+  if ($ok -and $ok.Current.IsEnabled) { $ok.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); return }
+  "FAIL  the window has no OK that can be pressed: $(($all | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName) '$($_.Current.Name)' $($_.Current.AutomationId) $($_.Current.IsEnabled)" }) -join '; ')" | Out-Host; $script:failed++
+}
 function Test-App([string]$What, [string]$Expect, [byte]$Key, [string]$Kind) {
   $door.Kind = $Kind; $one = ''; while ($door.Seen.TryDequeue([ref]$one)) { }
   $info = [Diagnostics.ProcessStartInfo]::new($Exe)
@@ -57,7 +65,7 @@ function Test-App([string]$What, [string]$Expect, [byte]$Key, [string]$Kind) {
   $p = [Diagnostics.Process]::Start($info); $log = $p.StandardError.ReadToEndAsync(); $lines = @(); $timer = [Diagnostics.Stopwatch]::StartNew()
   if ($Key) {
     $w = Wait-Asked 60; Check "$What`: Windows asks" ($w -ne [IntPtr]::Zero) "$([W]::Title($w))"
-    if ($w -ne [IntPtr]::Zero) { (Get-Picture $w).Save("$Out/$($What -replace '\W', '-').png"); [W]::Key($Key) }
+    if ($w -ne [IntPtr]::Zero) { (Get-Picture $w).Save("$Out/$($What -replace '\W', '-').png"); if ($Key -eq 0x0D) { Press-Ok $w } else { [W]::Key($Key) } }
   }
   while (-not ($lines -match '^OTHER')) {
     $next = $p.StandardOutput.ReadLineAsync()
@@ -66,7 +74,10 @@ function Test-App([string]$What, [string]$Expect, [byte]$Key, [string]$Kind) {
   }
   Close-All; if (-not $p.HasExited) { $p.Kill($true) }
   $said = @($lines -match '^CERTIFICATE')
-  Check "$What`: the site knows who it is" ($said.Count -eq 2 -and $said[0] -eq "CERTIFICATE $Expect" -and $said[1] -eq "CERTIFICATE again $Expect") ($said -join ' | ')
+  # (The site says it in the title as well.  Another name would not be the same.)
+  $body = { param($of) "<title>$(($of -split ', ')[0])</title>$of" }
+  $same = { param($of) $said.Count -eq 2 -and $said[0] -ceq "CERTIFICATE $(& $body $of)" -and $said[1] -ceq "CERTIFICATE again $(& $body $of)" }
+  Check "$What`: the site knows who it is" ((& $same $Expect) -and -not (& $same 'hello Somebody')) ($said -join ' | ')
   Check "$What`: by the right kind" ("$($door.Seen.ToArray() | Select-Object -Last 1)" -match "$Kind`$") "$($door.Seen.ToArray() -join ', ')"
   Check "$What`: and no other certificate can be had" ($lines -contains 'OTHER false false')
   if ($failed) { $log.Result -split "`n" | Select-String 'ertificate|key error|KeyChain|Exception|\[engine' | Select-Object -Last 40 }
@@ -84,7 +95,7 @@ try {
   $door.Kind = 'Tls13'; $one = ''; while ($door.Seen.TryDequeue([ref]$one)) { }
   $p = Start-App '--window', '--intent=intent://who.test/#Intent;scheme=https;action=android.intent.action.VIEW;end', 'engine.browser'
   $w = Wait-Asked 60; Check 'the browser: Windows asks' ($w -ne [IntPtr]::Zero)
-  if ($w -ne [IntPtr]::Zero) { [W]::Key(0x0D) }
+  if ($w -ne [IntPtr]::Zero) { Press-Ok $w }
   $timer = [Diagnostics.Stopwatch]::StartNew(); while (-not ("$($door.Seen.ToArray())" -match 'Dana') -and $timer.Elapsed.TotalSeconds -lt 30) { Start-Sleep -Milliseconds 100 }
   Check 'the browser: the site knows who it is' ("$($door.Seen.ToArray())" -match 'Dana') "$($door.Seen.ToArray() -join ', ')"
   $w = [W]::FindWindow('AndroidEngineWindow', $null); if ($w -ne [IntPtr]::Zero) { Save (Wait-Quiet $w) 'browser' }
