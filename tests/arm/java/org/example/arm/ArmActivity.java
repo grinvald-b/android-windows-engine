@@ -27,6 +27,7 @@ public class ArmActivity extends Activity {
     static native void reverse(int[] array);
     static native float neon();
     static native long threads();
+    static native String words(int milliseconds);
     static native int attached();
     static native long fault();
     static native void complain(String why);
@@ -76,6 +77,17 @@ public class ArmActivity extends Activity {
         });
         check("NEON", 4208f, ArmActivity::neon);
         check("threads and atomics", 400004L, ArmActivity::threads);
+        check("numbers as words", "right", () -> {
+            // (All the time the threads are stopped where they are, so that Java can clean its memory.)
+            Thread cleans = new Thread(() -> { while (!Thread.interrupted()) System.gc(); });
+            cleans.start();
+            try {
+                return words(4000);
+            } finally {
+                cleans.interrupt();
+                cleans.join();
+            }
+        });
         check("a native thread calls Java", 144, ArmActivity::attached);
         check("a caught signal", 0x1230L, ArmActivity::fault);
         check("a Java exception", "java.lang.IllegalStateException: סיבה", () -> {

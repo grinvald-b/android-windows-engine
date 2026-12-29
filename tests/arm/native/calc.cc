@@ -15,13 +15,16 @@ constexpr char kKind[] = "x86-64 code, ";
 #include <setjmp.h>
 #include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/auxv.h>
 #include <sys/utsname.h>
 #include <unistd.h>
 
 #include <atomic>
+#include <charconv>
 #include <fstream>
+#include <mutex>
 #include <string>
 
 #include "base.h"
@@ -180,6 +183,48 @@ JNI(jdouble, work)(JNIEnv*, jclass, jint rounds) {
     sum += table[(x >> 10) & 1023] * 1e-6;
   }
   return sum;
+}
+
+// Numbers as words, in the ways of C and of C++, on four threads at once: every one has to be the same number again
+// when it is read.  (An app that wrote "3.J" stopped by that.)
+JNI(jstring, words)(JNIEnv* env, jclass, jint milliseconds) {
+  static std::atomic<int64_t> count;
+  static std::mutex lock;
+  static std::string wrong;
+  static int most;
+  count = 0, wrong.clear(), most = milliseconds;
+  pthread_t all[4];
+  for (intptr_t n = 0; n < 4; n++) {
+    pthread_create(&all[n], nullptr, [](void* which) -> void* {
+      timespec start, now;
+      clock_gettime(CLOCK_MONOTONIC, &start);
+      uint64_t x = 88172645463325252ull + reinterpret_cast<intptr_t>(which);
+      auto look = [](const char* how, const char* text, double value) {
+        char* end;
+        const double again = strtod(text, &end);
+        if (again == value && !*end && text[strspn(text, "0123456789.e+-")] == 0) return;
+        std::lock_guard<std::mutex> hold(lock);
+        if (wrong.size() < 600) wrong += std::string(", ") + how + " " + text;
+      };
+      for (;;) {
+        for (int i = 0; i < 500; i++) {
+          x ^= x << 13, x ^= x >> 7, x ^= x << 17;
+          // Tenths, as a part of a hundred is written; parts of one; and any at all.
+          const double value = i % 3 == 0 ? double(x % 3600) / 10 : i % 3 == 1 ? double(x >> 11) / 9007199254740992.0 : double(int64_t(x)) * 1e-9;
+          char text[64];
+          snprintf(text, sizeof text, "%.17g", value);
+          look("printf", text, value);
+          *std::to_chars(text, text + 63, value).ptr = 0;
+          look("to_chars", text, value);
+          count++;
+        }
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        if ((now.tv_sec - start.tv_sec) * 1000 + (now.tv_nsec - start.tv_nsec) / 1000000 >= most) return nullptr;
+      }
+    }, reinterpret_cast<void*>(n));
+  }
+  for (auto& t : all) pthread_join(t, nullptr);
+  return env->NewStringUTF(((count > 1000 ? "right" : "too few") + wrong).c_str());
 }
 
 // How many processors /proc/cpuinfo tells of, and whether it has every ability that the system tells the program of
