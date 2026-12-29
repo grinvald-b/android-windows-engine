@@ -165,7 +165,7 @@ public final class Main {
         Services.add("android.permission.IPermissionManager", new Permissions());
         Services.add("com.android.internal.app.IAppOpsService", new Operations());
         Services.add("android.app.IActivityClientController", activities);
-        Services.add("android.system.keystore2.IKeystoreService", new Keys(own));
+        Services.add("android.system.keystore2.IKeystoreService", new Keys());
         Services.add("android.app.IUriGrantsManager", new Documents.Grants(app.app.packageName));
         Services.add("android.os.IThermalService", new Device.Thermal());
         Services.add("android.view.accessibility.IAccessibilityManager", new Device.Marks());

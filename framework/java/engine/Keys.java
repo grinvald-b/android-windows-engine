@@ -240,32 +240,32 @@ final class Keys {
     }
 
     // ---------------------------------------------------------------- what is known of a key
+    private static KeyParameterValue of(int kind, long n, byte[] bytes) {
+        switch (kind) {
+            case 5:
+            case 10: return KeyParameterValue.longInteger(n);
+            case 6: return KeyParameterValue.dateTime(n);
+            case 7: return KeyParameterValue.boolValue(true);
+            case 8:
+            case 9: return KeyParameterValue.blob(bytes);
+            default: return KeyParameterValue.integer((int) n);
+        }
+    }
+
     private static KeyParameter parameter(int tag, byte[] bytes) {
         long n = bytes.length == 8 ? ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getLong() : 0;
         int small = (int) n;
         KeyParameter p = new KeyParameter();
         p.tag = tag;
-        switch (tag) {
-            case KeymasterDefs.KM_TAG_PURPOSE: p.value = KeyParameterValue.keyPurpose(small); break;
-            case KeymasterDefs.KM_TAG_ALGORITHM: p.value = KeyParameterValue.algorithm(small); break;
-            case KeymasterDefs.KM_TAG_BLOCK_MODE: p.value = KeyParameterValue.blockMode(small); break;
-            case KeymasterDefs.KM_TAG_DIGEST:
-            case KeymasterDefs.KM_TAG_RSA_OAEP_MGF_DIGEST: p.value = KeyParameterValue.digest(small); break;
-            case KeymasterDefs.KM_TAG_PADDING: p.value = KeyParameterValue.paddingMode(small); break;
-            case KeymasterDefs.KM_TAG_EC_CURVE: p.value = KeyParameterValue.ecCurve(small); break;
-            case KeymasterDefs.KM_TAG_ORIGIN: p.value = KeyParameterValue.origin(small); break;
-            case KeymasterDefs.KM_TAG_USER_AUTH_TYPE: p.value = KeyParameterValue.hardwareAuthenticatorType(small); break;
-            default:
-                switch (tag >>> 28) {  // the kind of value
-                    case 5:
-                    case 10: p.value = KeyParameterValue.longInteger(n); break;
-                    case 6: p.value = KeyParameterValue.dateTime(n); break;
-                    case 7: p.value = KeyParameterValue.boolValue(true); break;
-                    case 8:
-                    case 9: p.value = KeyParameterValue.blob(bytes); break;
-                    default: p.value = KeyParameterValue.integer(small);
-                }
-        }
+        if (tag == KeymasterDefs.KM_TAG_PURPOSE) p.value = KeyParameterValue.keyPurpose(small);
+        else if (tag == KeymasterDefs.KM_TAG_ALGORITHM) p.value = KeyParameterValue.algorithm(small);
+        else if (tag == KeymasterDefs.KM_TAG_BLOCK_MODE) p.value = KeyParameterValue.blockMode(small);
+        else if (tag == KeymasterDefs.KM_TAG_DIGEST || tag == KeymasterDefs.KM_TAG_RSA_OAEP_MGF_DIGEST) p.value = KeyParameterValue.digest(small);
+        else if (tag == KeymasterDefs.KM_TAG_PADDING) p.value = KeyParameterValue.paddingMode(small);
+        else if (tag == KeymasterDefs.KM_TAG_EC_CURVE) p.value = KeyParameterValue.ecCurve(small);
+        else if (tag == KeymasterDefs.KM_TAG_ORIGIN) p.value = KeyParameterValue.origin(small);
+        else if (tag == KeymasterDefs.KM_TAG_USER_AUTH_TYPE) p.value = KeyParameterValue.hardwareAuthenticatorType(small);
+        else p.value = of(tag >>> 28, n, bytes);
         return p;
     }
 
