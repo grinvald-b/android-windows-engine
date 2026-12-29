@@ -372,8 +372,9 @@ final class Explore {
                         = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
                 for (View v : windows()) waiting(v, drawn, placed);
                 Main.post(() -> {  // what still waits after the picture is hidden, and moves nothing
-                    drawn.removeIf(View::isDirty);
-                    placed.removeIf(View::isLayoutRequested);
+                    // (Some views ask for the next picture while they are drawn: they wait again, but in sight.)
+                    drawn.removeIf(v -> v.isDirty() && !v.isShown());
+                    placed.removeIf(v -> v.isLayoutRequested() && !v.isShown());
                     for (View v : drawn) if (innermost(v, drawn)) moved.computeIfAbsent(v, one -> new int[2])[0]++;
                     for (View v : placed) if (innermost(v, placed)) moved.computeIfAbsent(v, one -> new int[2])[1]++;
                 });

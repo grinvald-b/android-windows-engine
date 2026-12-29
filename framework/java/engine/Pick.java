@@ -125,6 +125,15 @@ final class Pick {
             }
             ends.append(ends.length() == 0 ? "" : ";").append(more);
         }
+        File here = folder ? Documents.asked(intent.getParcelableExtra(DocumentsContract.EXTRA_INITIAL_URI)) : null;
+        if (here != null) {
+            askHere(here, () -> {
+                Intent data = new Intent().addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                        | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+                result.give(Activity.RESULT_OK, data.setData(Documents.give(here)));
+            }, () -> result.give(Activity.RESULT_CANCELED, null));
+            return;
+        }
         List<File> files = ask(folder ? "folder" : save ? "save" : many ? "many" : "open", name, save ? "" : ends.toString());
         if (files.isEmpty()) {
             result.give(Activity.RESULT_CANCELED, null);
@@ -144,6 +153,15 @@ final class Pick {
             if (files.size() > 1) data.setData(null);
         }
         result.give(Activity.RESULT_OK, data);
+    }
+
+    /** The app wants one folder of the phone itself, which no window of Windows shows. */
+    private static void askHere(File folder, Runnable agreed, Runnable refused) {
+        Application app = ActivityThread.currentApplication();
+        boolean he = Installer.hebrew();
+        String name = "\u2068" + app.getApplicationInfo().loadLabel(app.getPackageManager()) + "\u2069", where = "\u2068" + folder.getName() + "\u2069";
+        Installer.ask(he ? "לתת לאפליקציה " + name + " לקרוא, לשנות ולמחוק את כל מה שיש בתיקייה " + where + " של המכשיר?"
+                : "Let " + name + " read, change and delete everything in this device's folder " + where + "?", he ? "שימוש בתיקייה" : "Use this folder", agreed, refused);
     }
 
     /** Shows the window of Windows, and waits. */

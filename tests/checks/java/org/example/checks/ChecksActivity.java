@@ -354,6 +354,7 @@ public final class ChecksActivity extends Activity {
         check(only, "shared storage", this::shared);
         if (only != null) check(only, "all files", this::allFiles);  // the person has allowed it in the settings
         check(only, "operations", this::operations);
+        check(only, "given folder", this::givenFolder);
         check(only, "media library", this::library);
         check(only, "choreographer", this::frames);
         check(only, "processor", this::processor);
@@ -869,17 +870,7 @@ public final class ChecksActivity extends Activity {
         must(getPackageManager().resolveActivity(pick, 0) == null, "it says that there are contacts");
         mGiven = new java.util.concurrent.CompletableFuture<>();
         runOnUiThread(() -> startActivityForResult(pick, 77));
-        for (int i = 0; i < 40 && !mGiven.isDone(); i++) {
-            SystemClock.sleep(250);
-            // The person presses the only button.
-            onScreen(() -> {
-                for (android.view.View root : android.view.inspector.WindowInspector.getGlobalWindowViews()) {
-                    android.view.View ok = root.findViewById(android.R.id.button1);
-                    if (ok != null && ok.isShown()) ok.performClick();
-                }
-                return null;
-            });
-        }
+        agree(mGiven);
         int code = get(mGiven, "an answer");
         must(code == RESULT_CANCELED, "the answer is " + code);
         Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
@@ -888,10 +879,68 @@ public final class ChecksActivity extends Activity {
         return "ok";
     }
 
+    /** The person presses the first button of each question until there is an answer. */
+    private void agree(java.util.concurrent.CompletableFuture<?> answer) throws Exception {
+        for (int i = 0; i < 40 && !answer.isDone(); i++) {
+            SystemClock.sleep(250);
+            onScreen(() -> {
+                for (android.view.View root : android.view.inspector.WindowInspector.getGlobalWindowViews()) {
+                    android.view.View ok = root.findViewById(android.R.id.button1);
+                    if (ok != null && ok.isShown()) ok.performClick();
+                }
+                return null;
+            });
+        }
+    }
+
+    /** An app asks for one folder of the shared storage, as recorders and galleries do, gets this one and no other. */
+    private String givenFolder() throws Exception {
+        String storage = "com.android.externalstorage.documents";
+        android.net.Uri all = android.provider.DocumentsContract.buildTreeDocumentUri(storage, "primary:"),
+                music = android.provider.DocumentsContract.buildTreeDocumentUri(storage, "primary:Music");
+        mFolder = new java.util.concurrent.CompletableFuture<>();
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI,
+                android.provider.DocumentsContract.buildDocumentUriUsingTree(all, "primary:Music"));
+        runOnUiThread(() -> startActivityForResult(pick, 78));
+        agree(mFolder);
+        Intent given = get(mFolder, "a folder");
+        must(given != null && music.equals(given.getData()), "the folder is " + given);
+        android.content.ContentResolver files = getContentResolver();
+        files.takePersistableUriPermission(music, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        must(files.getPersistedUriPermissions().stream().anyMatch(one -> one.getUri().equals(music) && one.isWritePermission()), "it was not kept");
+        android.net.Uri folder = android.provider.DocumentsContract.buildDocumentUriUsingTree(music, "primary:Music");
+        must(android.provider.DocumentsContract.isDocumentUri(this, folder), "it is no document");
+        android.net.Uri made = android.provider.DocumentsContract.createDocument(files, folder, "text/plain", "given.txt");
+        try (java.io.OutputStream out = files.openOutputStream(made)) {
+            out.write(65);
+        }
+        java.io.File file = new java.io.File(android.os.Environment.getExternalStoragePublicDirectory("Music"), "given.txt");
+        must(file.length() == 1, "the file has " + file.length() + " bytes");
+        int seen = 0;
+        try (android.database.Cursor c = files.query(android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(music, "primary:Music"),
+                new String[] {"document_id"}, null, null, null)) {
+            while (c.moveToNext()) if (c.getString(0).equals("primary:Music/given.txt")) seen++;
+        }
+        must(seen == 1, "the list has it " + seen + " times");
+        must(android.provider.DocumentsContract.deleteDocument(files, made) && !file.exists(), "it was not deleted");
+        for (String other : new String[] {"primary:Movies", "primary:Music2", "primary:", "primary:Music/../Movies"}) {
+            try (android.database.Cursor c = files.query(android.provider.DocumentsContract.buildDocumentUriUsingTree(
+                    android.provider.DocumentsContract.buildTreeDocumentUri(storage, other), other), null, null, null, null)) {
+                throw new AssertionError("nobody gave " + other + ", and it is open");
+            } catch (SecurityException e) {
+                // As on a phone.
+            }
+        }
+        files.releasePersistableUriPermission(music, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        return "Music, and nothing else";
+    }
+
     private java.util.concurrent.CompletableFuture<Integer> mGiven;
+    private java.util.concurrent.CompletableFuture<Intent> mFolder;
 
     @Override protected void onActivityResult(int request, int code, Intent data) {
         if (request == Person.REQUEST) Person.answered(code);
+        else if (request == 78) mFolder.complete(code == RESULT_OK ? data : null);
         else if (request == 77) mGiven.complete(code); else super.onActivityResult(request, code, data);
     }
 

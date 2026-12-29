@@ -4,6 +4,7 @@ package engine;
 
 import android.app.Application;
 import android.content.UriPermission;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.ParceledListSlice;
 import android.content.pm.ProviderInfo;
 import android.content.res.AssetFileDescriptor;
@@ -23,35 +24,93 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Files that the person gave the app: chosen in a window of Windows (they are
  * then at /storage/picked, see runtime/shell.cc), or sent by another app.  The id
  * of a document is its path below one of these folders.
+ *
+ * The phone's own shared storage is a provider of documents too, with the name and the ids
+ * that it has on every phone.  There an app may touch only what the person gave it.
  */
 final class Documents extends DocumentsProvider {
     static final String AUTHORITY = "engine.documents";
+    static final String SHARED = "com.android.externalstorage.documents";
     static final String PICKED = "/storage/picked/", SENT = "/data/sent/";
+    private static final String STORAGE = "/storage/emulated/0", PRIMARY = "primary:";
     private static final String[] DOCUMENT = {"document_id", "_display_name", "mime_type", "_size", "last_modified", "flags"};
-    private static Documents sThis;
+    private static final Map<String, Documents> sAll = new HashMap<>();
+    /** The folders of the shared storage that the person gave since the app was started. */
+    private static final Set<String> sGiven = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static Grants sGrants;
 
-    /** Made at the first use, since it needs the app. */
-    static synchronized Documents get(Application app) {
-        if (sThis != null) return sThis;
+    static boolean serves(String authority) {
+        return AUTHORITY.equals(authority) || SHARED.equals(authority);
+    }
+
+    /** What PackageManager tells of a provider. */
+    static ProviderInfo info(String authority, ApplicationInfo app) {
         ProviderInfo info = new ProviderInfo();
-        info.authority = AUTHORITY;
+        info.authority = authority;
         info.packageName = "android";
         info.name = Documents.class.getName();
-        info.applicationInfo = app.getApplicationInfo();
+        info.applicationInfo = app;
         info.exported = info.grantUriPermissions = true;
         info.readPermission = info.writePermission = "android.permission.MANAGE_DOCUMENTS";
-        Documents made = new Documents();
-        made.attachInfo(app, info);
-        return sThis = made;
+        return info;
+    }
+
+    /** Made at the first use, since it needs the app. */
+    static synchronized Documents get(Application app, String authority) {
+        return sAll.computeIfAbsent(authority, name -> {
+            Documents made = new Documents();
+            made.attachInfo(app, info(name, app.getApplicationInfo()));
+            return made;
+        });
+    }
+
+    // ---------------------------------------------------------------- the phone's own shared storage
+    /**
+     * The folder that an app asks for, or null: the window for folders would open in it.  As on a phone
+     * nobody can give all of the storage, all downloads, or what belongs to other apps.
+     */
+    static File asked(Uri uri) {
+        if (uri == null || !SHARED.equals(uri.getAuthority())) return null;
+        String id;
+        try {
+            id = DocumentsContract.isTreeUri(uri) && uri.getPathSegments().size() < 4 ? DocumentsContract.getTreeDocumentId(uri)
+                    : DocumentsContract.getDocumentId(uri);
+        } catch (IllegalArgumentException e) {
+            return null;  // (a root, not a folder)
+        }
+        String below = below(id);
+        if (below == null || below.isEmpty() || below.equalsIgnoreCase("Download") || (below + "/").toLowerCase(Locale.ROOT).startsWith("android/")) return null;
+        File folder = new File(STORAGE, below);
+        return folder.isDirectory() ? folder : null;
+    }
+
+    /** The person gives the app a folder. */
+    static Uri give(File folder) {
+        sGiven.add(id(folder));
+        return DocumentsContract.buildTreeDocumentUri(SHARED, id(folder));
+    }
+
+    /** The path in the shared storage that an id means, or null. */
+    private static String below(String id) {
+        if (id == null || !id.startsWith(PRIMARY)) return null;
+        String path = id.substring(PRIMARY.length());
+        return path.startsWith("/") || ("/" + path + "/").contains("/../") ? null : path;
+    }
+
+    private static boolean given(String id) {
+        for (String folder : sGiven) if (id.equals(folder) || id.startsWith(folder + "/")) return true;
+        return sGrants != null && sGrants.keeps(id);
     }
 
     /** Android's classes have no "throws" here (tools/make_stubs.py), but callers know this one. */
@@ -65,6 +124,11 @@ final class Documents extends DocumentsProvider {
     }
 
     static File file(String id) {
+        String below = below(id);
+        if (below != null) {
+            if (!given(id)) throw new SecurityException("Permission Denial: nobody gave this app " + id + "; it can ask with ACTION_OPEN_DOCUMENT_TREE");
+            return new File(STORAGE, below);
+        }
         if (id == null || ("/" + id + "/").contains("/../") || id.startsWith("/")) throw missing(id);
         if (id.startsWith("sent/")) return new File(SENT + id.substring(5));
         return new File(PICKED + id);
@@ -73,12 +137,14 @@ final class Documents extends DocumentsProvider {
     static String id(File file) {
         String path = file.getPath();
         if (path.startsWith(SENT)) return "sent/" + path.substring(SENT.length());
+        if (path.startsWith(STORAGE + "/")) return PRIMARY + path.substring(STORAGE.length() + 1);
         if (!path.startsWith(PICKED)) throw new IllegalArgumentException("nobody chose " + path);
         return path.substring(PICKED.length());
     }
 
     static Uri uri(File file) {
-        return DocumentsContract.buildDocumentUri(AUTHORITY, id(file));
+        String id = id(file);
+        return DocumentsContract.buildDocumentUri(id.startsWith(PRIMARY) ? SHARED : AUTHORITY, id);
     }
 
     static String type(File file) {
@@ -104,7 +170,7 @@ final class Documents extends DocumentsProvider {
     private static void add(MatrixCursor table, File file) {
         MatrixCursor.RowBuilder row = table.newRow();
         boolean folder = file.isDirectory(), write = file.canWrite();
-        int flags = write ? folder ? 8 | 4 | 64 : 2 | 4 | 64 : 0;  // create or write, delete, rename
+        int flags = write ? (folder ? 8 : 2) | 4 | 64 | 256 : 0;  // create or write, delete, rename, move
         if (!folder && type(file).startsWith("image/")) flags |= 1;  // a small picture
         row.add("document_id", id(file));
         row.add("_display_name", file.getName());
@@ -202,30 +268,56 @@ final class Documents extends DocumentsProvider {
         return id(to);
     }
 
+    @Override public String moveDocument(String id, String from, String to) {
+        File file = file(id), there = new File(file(to), file.getName());
+        if (there.exists() || !file.renameTo(there)) throw missing(id);
+        return id(there);
+    }
+
     @Override public void deleteDocument(String id) {
         File file = file(id);
-        // Never a folder with something in it: this is the person's own folder of Windows.
-        if (!file.delete()) throw missing(id);
+        // Never a folder with something in it from Windows: that one is the person's own.
+        if (below(id) == null ? !file.delete() : !android.os.FileUtils.deleteContentsAndDir(file)) throw missing(id);
     }
 
     // ---------------------------------------------------------------- what the app may keep
     /** IUriGrantsManager. */
     static final class Grants {
-        private final File mFile;
+        private final File mFile, mBefore;
         private final Map<String, Integer> mKept = new LinkedHashMap<>();
 
         Grants(String app) {
-            File folder = new File("/data/system/boxes", app), before = new File("/data/system/grants/" + app + ".txt");
+            File folder = new File("/data/system/boxes", app);
+            mBefore = new File("/data/system/grants/" + app + ".txt");
             folder.mkdirs();
             mFile = new File(folder, "grants.txt");
+            read();
+            sGrants = this;
+        }
+
+        private void read() {
             try {
-                for (String line : Files.readAllLines((mFile.exists() ? mFile : before).toPath())) {
+                for (String line : Files.readAllLines((mFile.exists() ? mFile : mBefore).toPath())) {
                     int tab = line.indexOf('\t');
                     if (tab > 0) mKept.put(line.substring(tab + 1), Integer.parseInt(line.substring(0, tab)));
                 }
             } catch (IOException | NumberFormatException e) {
                 // None yet.
             }
+        }
+
+        /** Whether the app kept a folder with this document.  Another process of the app may have written it just now. */
+        synchronized boolean keeps(String id) {
+            for (int time = 0; time < 2; time++) {
+                for (String one : mKept.keySet()) {
+                    Uri uri = Uri.parse(one);
+                    if (!SHARED.equals(uri.getAuthority())) continue;
+                    String folder = DocumentsContract.getTreeDocumentId(uri);
+                    if (id.equals(folder) || id.startsWith(folder + "/")) return true;
+                }
+                if (time == 0) read();
+            }
+            return false;
         }
 
         private void save() {
@@ -240,7 +332,8 @@ final class Documents extends DocumentsProvider {
         }
 
         synchronized void takePersistableUriPermission(Uri uri, int flags, String to, int user) {
-            if (!AUTHORITY.equals(uri.getAuthority())) throw new SecurityException("No persistable permission grants found for " + uri);
+            boolean shared = SHARED.equals(uri.getAuthority()) && DocumentsContract.isTreeUri(uri) && given(DocumentsContract.getTreeDocumentId(uri));
+            if (!shared && !AUTHORITY.equals(uri.getAuthority())) throw new SecurityException("No persistable permission grants found for " + uri);
             mKept.merge(uri.toString(), flags & 3, (a, b) -> a | b);
             save();
         }

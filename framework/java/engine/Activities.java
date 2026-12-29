@@ -115,8 +115,8 @@ final class Activities {
     ContentProviderHolder getContentProvider(IApplicationThread app, String caller, String name, int user,
             boolean stable) throws android.os.RemoteException {
         IContentProvider provider = mProviders.get(name);
-        if (Documents.AUTHORITY.equals(name) && ActivityThread.currentApplication() != null) {
-            provider = Documents.get(ActivityThread.currentApplication()).getIContentProvider();
+        if (Documents.serves(name) && ActivityThread.currentApplication() != null) {
+            provider = Documents.get(ActivityThread.currentApplication(), name).getIContentProvider();
         }
         if (Library.AUTHORITY.equals(name) && ActivityThread.currentApplication() != null) {
             provider = Library.get(ActivityThread.currentApplication()).getIContentProvider();
