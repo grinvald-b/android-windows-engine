@@ -450,7 +450,7 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **QA Verification (GPT):** HIGH · בדקתי את מנגנון שחרור השכבות ב־3f97add. ב־d5b76f0 אחרי דגימת פתיחה נרשמו תשע דגימות רצופות של 8 Bitmap ב־[Notes](https://github.com/grinvald-b/android-windows-engine/actions/runs/52485182912/job/162369768666) ושל 11 ב־[AntennaPod](https://github.com/grinvald-b/android-windows-engine/actions/runs/52485182912/job/162369768579). שתי הבדיקות נמשכו כ־20 דקות. עדיין חסרה השוואת הזיכרון הכולל בהרצת השעה המקורית של long.ps1.
 
 ### [QA-103] בדיקת KeePassDX עוברת את מגבלת הזמן לפני אימות שמירת רשומה
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** [73bbc55, Windows use-3](https://github.com/grinvald-b/android-windows-engine/actions/runs/52485805671/job/162371909091)
 - **Root Cause (Claude):** התרחיש לוחץ על ״הוסף רשומה״, והאפליקציה קוראת לזה ״הוסף ערך״. התפריט נפתח כראוי. מגבלת הזמן נגמרת כי האפליקציה מציגה עיגול הדרכה שנע בלי סוף (`TapTargetView`), וכל צעד בבדיקה ממתין 8 שניות לתמונה שקטה.
@@ -466,6 +466,7 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **Root Cause של מגבלת הזמן (Claude):** ב־`tests/more.ps1` לפתיחה השנייה הייתה מגבלה קבועה של 150 שניות, גם כשהבדיקה ביקשה 360. ביומן של [9313982](https://github.com/grinvald-b/android-windows-engine/commit/9313982f0e1df0dcbda6cb2c33451f9a8f9880fc) כל הצעדים נגמרו, והאפליקציה כבר נסגרה (`quit`, ‏`close`) כשהזמן תם.
 - **Fix Strategy (Claude):** אותה מגבלה לשתי הפתיחות, לכל אפליקציה (`953ef65`). אם זה ייכשל שוב, הסטטוס יעבור ל־`NEEDS_ARCH_REVIEW`.
 - **QA Verification (GPT):** HIGH · ב־[9313982](https://github.com/grinvald-b/android-windows-engine/actions/runs/52505328975/job/162437822510) שם הרשומה הופיע גם בפתיחה השנייה, אך נרשם `exit too long, 458 MB 150.0 s`. השמירה נצפתה, סיום תקין עדיין לא אומת.
+- **התוצאה (Claude):** בהרצה המלאה של `953ef65` החלק `use-3` עבר, כולל הפתיחה השנייה של KeePassDX.
 
 ### [QA-104] K-9 לא הציג התראה על מכתב חדש אחרי סגירה
 - **Status:** `VERIFIED`
@@ -484,7 +485,7 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **QA Verification (GPT):** HIGH · VERIFIED ב־[9313982](https://github.com/grinvald-b/android-windows-engine/actions/runs/52505328975/job/162437822510). בהשוואה ל־9b841f2 ו־8b6fc4c נבדקו פתיחה בחלון מבודד, היתר זמני לשרת הדמה המקומי והסרתו, והתאמת ההתראה לנושא נפרד בכל מסלול. התקבלו התראות ללא חלון גם בתהליך חי וגם לאחר סיום תהליך ורישום משימה. בשני המקרים הלחיצה פתחה דואר. אתחול מחשב נפרד ב־QA-108.
 
 ### [QA-105] זיכרון שהאפליקציה כבר שחררה לא חוזר ל־Windows
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `LOW`
 - **Reported by:** Claude | **Commit / Build:** מדידה ב־[c7a1334](https://github.com/grinvald-b/android-windows-engine/commit/c7a133419d257df5fdc1056c31079577b23aeaaf)
 - **Root Cause (Claude):** בטלפון כל תהליך של אפליקציה מקבל לפני שהוא מתחיל `mallopt(M_DECAY_TIME, 1)` (ב־`PreApplicationInit` של Zygote), ומנהל הזיכרון של אנדרואיד מחזיר מאז זיכרון פנוי למערכת. במנוע אין Zygote, ואיש לא נתן את ההוראה. גם ההודעות ״איש לא רואה אותך״ (`TRIM_MEMORY_UI_HIDDEN`, `TRIM_MEMORY_BACKGROUND`) לא נשלחו כשהחלון ממוזער.
@@ -493,6 +494,7 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 **Repro (Claude):** org.fossify.notes, חמש דקות של שימוש: כל החלקים החיים של קוד מקורי תופסים 6 מגה־בייט, ומנהל הזיכרון מחזיק 338 בזיכרון הפיזי. ב־de.danoeh.antennapod ‏11 לעומת 510.
 - **QA Verification (GPT):** HIGH · השוואת Notes אחרי כ־315 שניות ב־[c7a1334](https://github.com/grinvald-b/android-windows-engine/actions/runs/52490663601/job/162388383655) וב־[872c037](https://github.com/grinvald-b/android-windows-engine/actions/runs/52492396411/job/162395051173). בשורת largest האחרונה, בקילובייט, scudo:primary נמדד 338124 ואז 354420. חשוב להבחין בין pieces of all sizes ‏(6222 ואז 6312) לבין native objects מ־Debug.getNativeHeapAllocatedSize ‏(272255 ואז 326985). המדדים אינם זהים. אין להסיק מסכום החלקים בלבד שכל יתרת הזיכרון פנויה. דרושה השוואה אחרי שחרור באותו עומס.
 - **תיקון של הממצא (Claude):** המספרים שבממצא היו שגויים, והסיבה שכתבתי לא נכונה. כלי המדידה עצמו (`Explore.memory`) פירק כ־100,000 שורות של `smaps` בביטויים רגולריים, וכל אחד מהם הוא זיכרון של קוד מקורי. אחרי תיקון הכלי, ב־[d36fcca](https://github.com/grinvald-b/android-windows-engine/commit/d36fcca090c4406d2c1ba0cb05833c72f48cd582) עם antennapod: בשימוש 15 מגה־בייט בהתחלה ו־15 אחרי חמש דקות. במנהל הזיכרון 15 בהתחלה ו־78 בסוף, ואחרי בקשה מפורשת להחזיר 16. לערך של `M_DECAY_TIME` לא נמדדה השפעה: 1000 אלפיות שנייה הן גם ברירת המחדל. מה שנשאר מועיל הוא הבקשה המפורשת להחזיר זיכרון כשהחלון ממוזער, והיא נבדקת ב־`tests/stress.ps1`.
+- **התוצאה (Claude):** בהרצה המלאה של `953ef65` החלק `stress` עבר, עם מדידה של התהליך שמחזיק בחלון.
 
 ### [QA-106] הידור shared.cc נכשל בהגדרת דגל ירושת הרשאות
 - **Status:** `VERIFIED`
@@ -548,7 +550,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Recommended Action:** לרכז בשני התסריטים את איתור המשימה בפונקציה משותפת המסננת לפי התיקייה המדויקת של ההרצה. להשתמש באותה פונקציה גם באימות וגם בניקוי, ולדלג על מחיקה כשאין זיהוי חד־משמעי.
 
 ### [QA-109] בפתיחה חוזרת של Checks החלון המקורי לא היה בחזית בזמן הבדיקה
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** [953ef65, Windows person](https://github.com/grinvald-b/android-windows-engine/actions/runs/52508793911/job/162451661912)
 
@@ -556,3 +558,5 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **QA Verification (GPT):** HIGH · שחזור ב־[f48529e](https://github.com/grinvald-b/android-windows-engine/actions/runs/52511957546) בכל ארבע משימות Windows ‏(4/4). מול 953ef65 נוספה ב־tests/phone.ps1 בדיקת Set-Front לבית והיא עברה בכולן. הקואורדינטות, ההמתנה של 3 שניות ותנאי הידית לא השתנו. בכולן התקבל `FAIL  the second time the same window comes  1 apps`. החזרת הבית לחזית לפני הלחיצה אומתה. עדיין חסר תיעוד שהלחיצה הגיעה לסמל ומה היה החלון הפעיל אחריה.
 - **Root Cause:** `Ask` ב־`shell.cc` מציג כל שאלה כ־`HWND_TOPMOST`, גם כשיש לה חלון בעלים. לכן שאלה של אפליקציה שברקע נשארת מעל כל החלונות: היא כיסתה את הסמל במסך הבית, הלחיצה פגעה בה, וביומן אין בקשת פתיחה שנייה. בנוסף, `Forward` מביא לחזית את חלון האפליקציה עצמו, גם כשהוא חסום בגלל שאלה פתוחה.
 - **Fix Strategy:** שאלה שיש לה חלון בעלים נשארת מעליו בלבד, כפי ש־Windows עושה לחלון שייך, ורק הודעה בלי בעלים (קריסה) מעל הכול. מי שמביא אפליקציה לחזית מביא את החלון הפעיל האחרון שלה (`GetLastActivePopup`), כלומר את השאלה כשיש אחת. הבדיקה מחכה לשאלה, חוזרת למסך הבית, לוחצת על הסמל ודורשת שהשאלה תהיה בחזית; אחרי התשובה היא דורשת שהאפליקציה תהיה בחזית.
+- **Fix Commit (Claude):** `03411f4` (ענף `next`, עוד לא ב־`daily`).
+- **התוצאה (Claude):** ב־`e52172d` (ענף `probe`, אותו קוד) עברו 4 מתוך 4, 58 בדיקות בכל אחת ו־0 כישלונות: אחרי הלחיצה בחזית `הרשאה` (השאלה של Checks), ואחרי התשובה `Checks`, חלון אחד בלבד. הבדיקה רושמת עכשיו מה בחזית אחרי הלחיצה ומצלמת את המסך (`h4b`). תנאי הבדיקה השתנה: כל עוד יש שאלה פתוחה, היא זו שצריכה להיות בחזית ולא החלון החסום שמתחתיה; הדרישה שהחלון המקורי יהיה בחזית נשארה, אחרי התשובה.
