@@ -72,7 +72,9 @@ final class Documents extends DocumentsProvider {
 
     static String id(File file) {
         String path = file.getPath();
-        return path.startsWith(SENT) ? "sent/" + path.substring(SENT.length()) : path.substring(PICKED.length());
+        if (path.startsWith(SENT)) return "sent/" + path.substring(SENT.length());
+        if (!path.startsWith(PICKED)) throw new IllegalArgumentException("nobody chose " + path);
+        return path.substring(PICKED.length());
     }
 
     static Uri uri(File file) {
