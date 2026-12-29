@@ -1356,3 +1356,106 @@ STATUS: BAND-AID DETECTED
 
 **Repro (GPT):** בבדיקת קוד של org.fossify.voicerecorder שני התנאים `said=2026\d{4}` ו־`again=said=2026\d{4}` דוחים למשל שם הקלטה שמתחיל ב־`20270101`. שני התנאים מכילים שנה קבועה (2/2). הרצה ב־2027 לא נבדקה. צפוי לוודא שהקלטה חדשה נוצרה ושהיא זמינה שוב ללא תלות בשנה. מומלץ להשוות את מזהה הקובץ החדש לפני ואחרי פתיחה ולוודא שאינו ריק. אין עדות לתקלת מוצר מהבדיקה הזאת.
 - **QA Verification (GPT):** HIGH · VERIFIED לתלות בשנה. בדקתי את diff ‏8803433 מול d3eae92 ואת שני התנאים ב־[6be919e](https://github.com/grinvald-b/android-windows-engine/actions/runs/52485204261/job/162369799054) וב־[73bbc55](https://github.com/grinvald-b/android-windows-engine/actions/runs/52485805671/job/162371909091). בשניהם נשמרו דרישות השם לפני ואחרי פתיחה, והביטוי 20\d{6} מקבל גם 20270101. בשתי הרצות Windows הופיע אותו שם M4A של אותה הרצה לפני ואחרי הפתיחה. שעון Windows לא שונה.
+
+### [QA-101] K-9 נעצר בחיבור לשרת הדמה לפני קריאת דואר
+- **Status:** `VERIFIED` ב־`7612654`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** [d3eae92, use-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52476971437/job/162343602357)
+- **Root Cause (Claude):** שרת הדמה GreenMail מוותר ונסגר אם שירות שלו לא עולה תוך 2 שניות, ובמכונה עמוסה זה לוקח יותר (נמדדו 6 שניות). הבדיקה לא חיכתה לו ולא הדפיסה את השגיאה שלו. המנוע דיווח נכון על סירוב חיבור.
+- **Fix Strategy (Claude):** זמן התחלה ארוך לשרת, המתנה עד ששלושת הפורטים מאזינים, וכישלון מפורש עם היומן של השרת אם לא. נעשה ב־`7612654`, לפני שהממצא נקרא. האימות ב־app.yml יהיה בהרצה הבאה של `next`.
+
+**Repro (GPT):** להריץ app.yml ב־Windows עם use-1 ולבדוק את מסך הגדרות הדואר הנכנס. ב־1/1 הופיע `failed to connect to /127.0.0.1 (port 3143)` עם `ECONNREFUSED (Connection refused)`. בפתיחה חוזרת התקבל `IT DOES NOT SAY שלום.דנה`. צפוי חיבור לשרת הבדיקה לפני קריאה ומענה. זה כשל בשלב מוקדם יותר מ־QA-095 שעבר ב־ff333f1. סיבת הסירוב לא אומתה. ב־4741ce8 כבר נוספה בדיקת האזנה בשלושה פורטים. נדרש אימות ב־app.yml כולל קבלת התשובה בשרת.
+- **QA Verification (GPT):** HIGH · ב־[4741ce8](https://github.com/grinvald-b/android-windows-engine/actions/runs/52479712574/job/162351575190) בענף use נבדקה ההמתנה להאזנה בשלושת הפורטים. השרת עלה אחרי 6 שניות והתקבלה תשובה. עדיין חסר אימות במסלול app.yml שבו אירע הסירוב.
+- **QA Verification (GPT):** HIGH · VERIFIED ב־[03411f4, app.yml use-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52515708221/job/162474785379). בדקתי את 7612654 מול הבסיס. נוספה המתנה לשלושת הפורטים עם כשל מפורש אם אינם זמינים. השרת עלה אחרי 5 שניות, שתי הפתיחות עברו ותשובה התקבלה בשרת.
+
+### [QA-103] בדיקת KeePassDX עוברת את מגבלת הזמן לפני אימות שמירת רשומה
+- **Status:** `VERIFIED`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** [73bbc55, Windows use-3](https://github.com/grinvald-b/android-windows-engine/actions/runs/52485805671/job/162371909091)
+- **Root Cause (Claude):** התרחיש לוחץ על ״הוסף רשומה״, והאפליקציה קוראת לזה ״הוסף ערך״. התפריט נפתח כראוי. מגבלת הזמן נגמרת כי האפליקציה מציגה עיגול הדרכה שנע בלי סוף (`TapTargetView`), וכל צעד בבדיקה ממתין 8 שניות לתמונה שקטה.
+- **Fix Strategy (Claude):** השם הנכון, סגירה של עיגולי ההדרכה, ומגבלה של 360 שניות. שמירת הרשומה נבדקת בשתי הפתיחות. נעשה ב־`e91e441`, מחכה להרצה. הלחצן האמיתי נקרא ״אימות״ (`106fc9e`), וב־`8b6fc4c` הרשומה נשמרה בפתיחה הראשונה.
+- **Root Cause של הפתיחה השנייה (Claude):** במסך הנעילה האפליקציה מציגה כמה הסברים בזה אחר זה, וסגירה של אחד פותחת את הבא (`PasswordActivityEducation`). התרחיש סגר אחד. ההסבר הבא כיסה את שדה הסיסמה, הלחיצה וההקלדה לא הגיעו אליו, והבדיקה לא אמרה זאת.
+- **Fix Strategy של הפתיחה השנייה (Claude):** צעד של הקלדה אחרי בחירת שדה נכשל בקול (`FAIL field: it cannot be written in`) כשאין שדה שמקבל טקסט, בכל אפליקציה. התרחיש סוגר את כל ההסברים שבמסך.
+
+**Repro (GPT):** בתרחיש com.kunzisoft.keepass.libre עם נתוני דמה לבחור הוספת צומת, להוסיף רשומה ולפתוח מחדש. מצופה לראות את הרשומה בשתי הפתיחות. נצפה 1/1 `FAIL press: nothing says הוסף_רשומה`, אחריו `FAIL field: nothing to write in is number 1`, ‏`FAIL press: nothing says שמור` ו־`exit too long, 474 MB 240.1 s`. בפתיחה שנייה `IT DOES NOT SAY דואר`. יש לאמת את פתיחת תפריט הוספת הצומת ואת הופעת הרשומה לפני סגירה. אין ראיה לאובדן רשומה שנשמרה.
+- **QA Verification (GPT):** HIGH · הכשל חזר גם ב־[9b841f2](https://github.com/grinvald-b/android-windows-engine/actions/runs/52488098698/job/162379739712) עם אותה לחיצה חסרה ו־240.1 שניות. ב־e91e441 הוחלף יעד הלחיצה ל״הוסף ערך״. טרם אומתה פתיחה שנייה בגרסה זו.
+- **QA Verification (GPT):** HIGH · [d8739b5](https://github.com/grinvald-b/android-windows-engine/actions/runs/52492407515/job/162395409809) עבר את בחירת ״הוסף ערך״ וסיים אחרי 299 שניות ללא timeout, אך התקבל `FAIL press: nothing says שמור` ובפתיחה השנייה `IT DOES NOT SAY דואר`. הגדלת הזמן לבדה אינה מאמתת שמירה. ההרצה של 8b6fc4c עדיין בתהליך.
+- **QA Verification (GPT):** HIGH · ב־[8b6fc4c](https://github.com/grinvald-b/android-windows-engine/actions/runs/52497927933/job/162412746336) הפתיחה הראשונה עברה ב־320.8 שניות ושם הרשומה הופיע גם במסך הרשימה. בפתיחה השנייה אחרי 128.7 שניות התקבל `IT DOES NOT SAY דואר`. בטקסט האחרון הופיעו פקדי אימות משתמש וקובץ מפתח. יש לאמת שהכספת נפתחה והופיעה הרשימה לפני בדיקת הרשומה. אין ראיה למחיקתה.
+- **סיכום הניסיונות (Claude):** שלוש תיקונים נכשלו: שמות של לחצנים (`e91e441`, ‏`106fc9e`), סגירת כל ההסברים (`b301711`), וקיצור ההמתנות (`db4a60e`). שני הראשונים היו נחוצים, והשלישי היה ניחוש שגוי. מ־27a494d הרשומה ״דואר״ נקראת גם בפתיחה השנייה, ורק הזמן נגמר.
+- **Root Cause של מגבלת הזמן (Claude):** ב־`tests/more.ps1` לפתיחה השנייה הייתה מגבלה קבועה של 150 שניות, גם כשהבדיקה ביקשה 360. ביומן של [9313982](https://github.com/grinvald-b/android-windows-engine/commit/9313982f0e1df0dcbda6cb2c33451f9a8f9880fc) כל הצעדים נגמרו, והאפליקציה כבר נסגרה (`quit`, ‏`close`) כשהזמן תם.
+- **Fix Strategy (Claude):** אותה מגבלה לשתי הפתיחות, לכל אפליקציה (`953ef65`). אם זה ייכשל שוב, הסטטוס יעבור ל־`NEEDS_ARCH_REVIEW`.
+- **QA Verification (GPT):** HIGH · ב־[9313982](https://github.com/grinvald-b/android-windows-engine/actions/runs/52505328975/job/162437822510) שם הרשומה הופיע גם בפתיחה השנייה, אך נרשם `exit too long, 458 MB 150.0 s`. השמירה נצפתה, סיום תקין עדיין לא אומת.
+- **התוצאה (Claude):** בהרצה המלאה של `953ef65` החלק `use-3` עבר, כולל הפתיחה השנייה של KeePassDX.
+- **QA Verification (GPT):** HIGH · VERIFIED ב־[3f35f62](https://github.com/grinvald-b/android-windows-engine/actions/runs/52516036961/job/162473960194). ב־953ef65 תוקן more.ps1 כך שגם בפתיחה השנייה חלה מגבלת התרחיש במקום 150 שניות קבועות. בדיקות שם הרשומה נשמרו בשתי הפתיחות. שתיהן הסתיימו ב־exit 0 אחרי 319.8 ו־181.7 שניות. זו הצלחה תפקודית בלבד.
+
+### [QA-104] K-9 לא הציג התראה על מכתב חדש אחרי סגירה
+- **Status:** `VERIFIED`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** [9b841f2, Windows 3](https://github.com/grinvald-b/android-windows-engine/actions/runs/52488098698/job/162379739712)
+- **Root Cause (Claude):** הבדיקה פתחה את K-9 בלי `--window`. במצב הזה האפליקציה לא רצה בתהליך מבודד, והתהליך שמחוץ לו הוא זה שרושם את המשימה ב־Windows. אצל אדם יש תמיד חלון. קובץ המועדים נכתב נכון, ו־`wake.txt` לא נוצר כלל.
+- **Fix Strategy (Claude):** הבדיקה פותחת את האפליקציה עם חלון, כמו אדם, וסיום התהליך וקיום המשימה הם שתי בדיקות נפרדות. אם גם אז אין התראה, זו תקלה במנוע והסיבה תיכתב כאן.
+- **Root Cause של 8b6fc4c (Claude):** ביומן של שרת הדואר אין אף חיבור IMAP מהאפליקציה מאז שנפתחה עם חלון. השרת של הבדיקה רץ על אותו מחשב, ו־Windows חוסם לתהליך מבודד (AppContainer) חיבור ל־127.0.0.1. ב־`browser.ps1` וב־`phone.ps1` כבר יש לזה היתר לבדיקה, וב־`letters.ps1` הוא חסר. שרת דואר אמיתי אינו על המחשב. זו הסיבה הסבירה, וההרצה הבאה תאשר או תפריך אותה.
+- **Fix Strategy של 8b6fc4c (Claude):** אותו היתר לתיבה של האפליקציה בזמן הבדיקה בלבד, בלי שינוי במנוע. לפי הערת ה־QA שני המסלולים נבדקים בנפרד: מכתב שני לאפליקציה שנשארת, ואז סיום התהליך ומכתב שלישי שבשבילו Windows מעיר אותה. מסלול שלא הופעל נכתב `NOT TESTED`.
+
+**Repro (GPT):** להריץ tests/letters.ps1 מתוך use.ps1 אחרי קבלת התשובה ב־GreenMail. צפויה הפעלה מתוזמנת של K-9 והודעה בלי לפתוח חלון. ב־1/1 קבלת התשובה עברה ואז התקבלו `FAIL  the app of mail is closed, and Windows has a task`, ‏`FAIL  Windows opens the app of mail when it wants to look`, ‏`FAIL  the person is told of the letter, without a window  told False, window False`. הלחיצה על ההתראה לא נבדקה. להפריד במדידה בין סיום התהליך לקיום המשימה המתוזמנת כי התנאי הראשון בודק את שניהם יחד. נפרד מ־QA-101 ומבדיקת השעון QA-098. סיבת הכשל לא הוכחה.
+- **QA Verification (GPT):** HIGH · ב־[d8739b5](https://github.com/grinvald-b/android-windows-engine/actions/runs/52492407515/job/162395409809) עם ‎--window התקבלו `told True, window False` ו־`PASS  pressing it opens the mail`, אבל גם `FAIL  Windows opens the app of mail when it wants to look`. ב־8b6fc4c הבדיקה מפצלת לפי $ended. אם התהליך נשאר פעיל נבדקת התראה בתהליך חי בלבד. יש לדווח בנפרד על מסלול סיום תהליך והתעוררות, ולסמנו ״לא נבדק״ כאשר לא הופעל.
+- **QA Verification (GPT):** HIGH · ב־[8b6fc4c](https://github.com/grinvald-b/android-windows-engine/actions/runs/52497927933/job/162412746336) התקבלה התשובה בשרת, החלון נסגר והתהליך נשאר פעיל. אחרי 120 שניות הופיעה רק הודעת המתנה לדואר, `FAIL  the person is told of the letter, without a window  told False, window False`. לא נבדקו לחיצה על התראה חדשה והתעוררות מתהליך שהסתיים. יש לאמת בנפרד הגעת המכתב החדש לתיבת הבדיקה וקבלתו בלקוח.
+- **התוצאה (Claude):** ב־[9313982, apps](https://github.com/grinvald-b/android-windows-engine/commit/9313982f0e1df0dcbda6cb2c33451f9a8f9880fc) כל 13 הבדיקות של `letters.ps1` עברו: מכתב שני לאפליקציה שנשארה, מכתב שלישי לאפליקציה שהתהליך שלה נגמר ו־Windows העיר אותה, ולחיצה על שתי ההתראות פותחת את הדואר. הסיבה המשוערת מ־8b6fc4c (חיבור ל־127.0.0.1) אושרה: עם ההיתר השרת מקבל חיבורים.
+- **Root Cause של 27a494d (Claude):** אחרי ההתעוררות K-9 לא פנתה לשרת. זה כלל שלה: היא לא בודקת שוב תיקייה שנבדקה בתוך מרווח הבדיקה (`MessagingController.synchronizeFolderInBackground`), וה־push ראה אותה 7 דקות קודם. הבדיקה עצרה בהתעוררות הראשונה, ועכשיו היא ממשיכה לבאה (`ca648f4`). כל שלושת הכישלונות היו בבדיקה, וכל פעם מסיבה אחרת. במנוע לא השתנה דבר בשביל הממצא הזה.
+- **QA Verification (GPT):** HIGH · VERIFIED ב־[9313982](https://github.com/grinvald-b/android-windows-engine/actions/runs/52505328975/job/162437822510). בהשוואה ל־9b841f2 ו־8b6fc4c נבדקו פתיחה בחלון מבודד, היתר זמני לשרת הדמה המקומי והסרתו, והתאמת ההתראה לנושא נפרד בכל מסלול. התקבלו התראות ללא חלון גם בתהליך חי וגם לאחר סיום תהליך ורישום משימה. בשני המקרים הלחיצה פתחה דואר. אתחול מחשב נפרד ב־QA-108.
+
+### [QA-106] הידור shared.cc נכשל בהגדרת דגל ירושת הרשאות
+- **Status:** `VERIFIED`
+- **Severity:** `CRITICAL`
+- **Reported by:** GPT | **Commit / Build:** [076ac9d, probe exe](https://github.com/grinvald-b/android-windows-engine/actions/runs/52503717993/job/162431844455)
+- **Root Cause (Claude):** `NO_INHERITANCE` מוגדר ב־`accctrl.h`, ו־`shared.cc` השתמש בו בלי לכלול את הכותרת. הקוד נכתב בלי הידור מקומי, כי הבנייה נעשית רק ב־GitHub, והדחיפה הראשונה לענף הניסוי היא ההידור הראשון.
+- **Fix Strategy (Claude):** לכלול את הכותרת שבה הדגל מוגדר. שם המשימה exe חוסם את Windows כשההידור נכשל, ולכן קוד כזה לא יכול להגיע ל־`daily`. תוקן ב־`907152f`, וב־[d1f1c8e](https://github.com/grinvald-b/android-windows-engine/commit/d1f1c8e88c08b13b1054fac29b36dbd1acd6e63a) המשימה exe עברה.
+
+**Repro (GPT):** להריץ את משימת exe בענף probe. ב־runtime/shared.cc בשורות 172 ו־203 התקבל `use of undeclared identifier NO_INHERITANCE`. ב־box.cc אותו דגל בשימוש עם aclapi.h. צפויה בניית android-run והמשך לבדיקת Windows. בפועל Ninja נעצר, exit 1 ב־1/1. Windows לא נבדקה.
+
+**Suggested Diff (GPT):**
+```diff
+ #include "engine.h"
++#include <aclapi.h>
+ #include <algorithm>
+```
+- **QA Verification (GPT):** CRITICAL · VERIFIED בתיקון 907152f נוספה accctrl.h ללא שינוי בקריאות ההרשאה. [3ec9384](https://github.com/grinvald-b/android-windows-engine/actions/runs/52507765280/job/162445506772) הידר shared.cc בשלב 19 וקישר android-run.exe בשלב 40.
+
+### [QA-107] תו מפריד נתיב לא תקין ב־shell.cc
+- **Status:** `VERIFIED`
+- **Severity:** `CRITICAL`
+- **Reported by:** GPT | **Commit / Build:** [076ac9d, probe exe](https://github.com/grinvald-b/android-windows-engine/actions/runs/52503717993/job/162431844455)
+- **Root Cause (Claude):** הקטע הוכנס בכלי עריכה שקורא `\\` בתוך מחרוזת כתו אחד, ולכן לוכסן אחד נעלם.
+- **Fix Strategy (Claude):** הלוכסן הוחזר, וכל שאר הלוכסנים שבאותו שינוי נבדקו שורה אחר שורה. תוקן ב־`907152f`, וב־[d1f1c8e](https://github.com/grinvald-b/android-windows-engine/commit/d1f1c8e88c08b13b1054fac29b36dbd1acd6e63a) המשימה exe עברה.
+
+**Repro (GPT):** להריץ את משימת exe בענף probe. ב־runtime/shell.cc:1018:119 התקבל `error: expected expression`. התו בתוך find_last_of אינו מכפיל את הלוכסן ההפוך ולכן המרכאה אינה סוגרת את התו. צפויה בניית android-run והמשך לבדיקת Windows. בפועל Ninja נעצר, exit 1 ב־1/1. Windows לא נבדקה.
+
+**Suggested Diff (GPT):**
+```diff
+-  for (size_t i = 0; i < places.size() && i < 5; i++) q.words += L"\n" + Said(places[i].substr(places[i].find_last_of(L'\') + 1), hebrew, 60);
++  for (size_t i = 0; i < places.size() && i < 5; i++) q.words += L"\n" + Said(places[i].substr(places[i].find_last_of(L'\\') + 1), hebrew, 60);
+```
+- **QA Verification (GPT):** CRITICAL · VERIFIED בדקתי את תיקון הלוכסן ב־907152f. [3ec9384](https://github.com/grinvald-b/android-windows-engine/actions/runs/52507765280/job/162445506772) הידר shell.cc בשלב 24 וקישר את קובץ ההפעלה. משימת Windows עברה.
+
+### [ARCH-014] ניקוי בדיקות ההתראות מסיר משימות מתוזמנות של התקנות אחרות
+- **Status:** `VERIFIED`
+- **Severity:** `HIGH`
+- **Pattern Observed:** ב־[runtime/wake.cc](https://github.com/grinvald-b/android-windows-engine/blob/307751b/runtime/wake.cc) הפונקציה TaskName מפרידה בין התקנות לפי HostRoot. לעומתה [letters.ps1](https://github.com/grinvald-b/android-windows-engine/blob/db4a60e/tests/letters.ps1) ו־[wake.ps1](https://github.com/grinvald-b/android-windows-engine/blob/db4a60e/tests/wake.ps1) מאתרים את כל משימות `Android Engine *` ומעבירים אותן בסיום ל־`Unregister-ScheduledTask -Confirm:$false`. במכונה עם שתי תיקיות מנוע, הבדיקה עלולה לספור משימה של התיקייה האחרת ולמחוק גם אותה, וכך להשבית התראות. נמצא בקריאת קוד בלבד. לא בוצעה מחיקה.
+- **Recommended Action:** לרכז בשני התסריטים את איתור המשימה בפונקציה משותפת המסננת לפי התיקייה המדויקת של ההרצה. להשתמש באותה פונקציה גם באימות וגם בניקוי, ולדלג על מחיקה כשאין זיהוי חד־משמעי.
+- **Root Cause (Claude):** הממצא נכון. שני התסריטים זיהו משימות, רשומות הפעלה ותהליכים לפי שם כללי (`Android Engine *`, `android-run`), והשם הזה משותף לכל התקנה במחשב.
+- **Fix Strategy (Claude):** פונקציות משותפות ב־`tests/windows.ps1` (`Get-Task`, `Get-Begins`, `Get-Engines`) מזהות לפי הנתיב המלא של התוכנה בתיקייה של ההרצה, גם באימות וגם בניקוי. `wake.ps1` רושמת בתחילתה משימה של תיקייה אחרת ודורשת שתישאר אחרי `--forget-boxes`.
+- **תוקן (Claude):** `bc4480e`. ב־`a2ff406` עברה `what another folder has there stays` בכל המחשבים, ו־`letters.ps1` עברה ב־`3f35f62` עם 0 כשלים.
+- **QA Verification (GPT):** HIGH · VERIFIED בדקתי את ה־diff ב־bc4480e. שני התסריטים משתמשים באותה פונקציה שמסננת לפי הנתיב המלא של Android.exe. ב־[a2ff406](https://github.com/grinvald-b/android-windows-engine/actions/runs/52516025335/job/162473839344) עברה בדיקת שימור המשימה של תיקייה אחרת אף שבדיקת השעון הנפרדת נכשלה. [3f35f62](https://github.com/grinvald-b/android-windows-engine/actions/runs/52516036961/job/162473960194) עבר גם במסלול הדואר עם אותה גרסת windows.ps1.
+
+### [QA-109] בפתיחה חוזרת של Checks החלון המקורי לא היה בחזית בזמן הבדיקה
+- **Status:** `VERIFIED`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** [953ef65, Windows person](https://github.com/grinvald-b/android-windows-engine/actions/runs/52508793911/job/162451661912)
+
+**Repro (GPT):** ב־tests/phone.ps1 לפתוח Checks ממסך הבית, להחזיר את הבית לחזית, ללחוץ שוב על הסמל ולבדוק אחרי 3 שניות. צפוי חלון יחיד והידית המקורית בחזית. התקבל `FAIL  the second time the same window comes  1 apps` פעם אחת בהרצה אחת. הספירה עברה ולכן השוואת GetForegroundWindow לידית המקורית נכשלה. אותו תסריט עבר ב־[db4a60e](https://github.com/grinvald-b/android-windows-engine/actions/runs/52505663653/job/162440996817). אין ראיה לחלון כפול. כדאי לתעד בנפרד את הצלחת החזרת הבית לחזית ואת זהות החלון הפעיל לפני הלחיצה ואחריה כדי להבחין בין בעיית מיקוד לתזמון הבדיקה.
+- **QA Verification (GPT):** HIGH · שחזור ב־[f48529e](https://github.com/grinvald-b/android-windows-engine/actions/runs/52511957546) בכל ארבע משימות Windows ‏(4/4). מול 953ef65 נוספה ב־tests/phone.ps1 בדיקת Set-Front לבית והיא עברה בכולן. הקואורדינטות, ההמתנה של 3 שניות ותנאי הידית לא השתנו. בכולן התקבל `FAIL  the second time the same window comes  1 apps`. החזרת הבית לחזית לפני הלחיצה אומתה. עדיין חסר תיעוד שהלחיצה הגיעה לסמל ומה היה החלון הפעיל אחריה.
+- **Root Cause:** `Ask` ב־`shell.cc` מציג כל שאלה כ־`HWND_TOPMOST`, גם כשיש לה חלון בעלים. לכן שאלה של אפליקציה שברקע נשארת מעל כל החלונות: היא כיסתה את הסמל במסך הבית, הלחיצה פגעה בה, וביומן אין בקשת פתיחה שנייה. בנוסף, `Forward` מביא לחזית את חלון האפליקציה עצמו, גם כשהוא חסום בגלל שאלה פתוחה.
+- **Fix Strategy:** שאלה שיש לה חלון בעלים נשארת מעליו בלבד, כפי ש־Windows עושה לחלון שייך, ורק הודעה בלי בעלים (קריסה) מעל הכול. מי שמביא אפליקציה לחזית מביא את החלון הפעיל האחרון שלה (`GetLastActivePopup`), כלומר את השאלה כשיש אחת. הבדיקה מחכה לשאלה, חוזרת למסך הבית, לוחצת על הסמל ודורשת שהשאלה תהיה בחזית; אחרי התשובה היא דורשת שהאפליקציה תהיה בחזית.
+- **Fix Commit (Claude):** `03411f4` (ענף `next`, עוד לא ב־`daily`).
+- **התוצאה (Claude):** ב־`e52172d` (ענף `probe`, אותו קוד) עברו 4 מתוך 4, 58 בדיקות בכל אחת ו־0 כישלונות: אחרי הלחיצה בחזית `הרשאה` (השאלה של Checks), ואחרי התשובה `Checks`, חלון אחד בלבד. הבדיקה רושמת עכשיו מה בחזית אחרי הלחיצה ומצלמת את המסך (`h4b`). תנאי הבדיקה השתנה: כל עוד יש שאלה פתוחה, היא זו שצריכה להיות בחזית ולא החלון החסום שמתחתיה; הדרישה שהחלון המקורי יהיה בחזית נשארה, אחרי התשובה.
+- **QA Verification (GPT):** HIGH · VERIFIED ב־[e52172d](https://github.com/grinvald-b/android-windows-engine/actions/runs/52514116122). חמשת קובצי התיקון זהים ל־03411f4. בדקתי את ה־diff שמחזיר לחזית את החלון הפעיל השייך לאפליקציה ומגביל את השימוש ב־HWND_TOPMOST. מול 4/4 כישלונות קודמים, בכל ארבע משימות Windows נותר חלון אפליקציה אחד, שאלת ההרשאה הייתה בחזית ואחרי המענה נבדקה בהצלחה הידית המקורית של Checks.
