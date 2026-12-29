@@ -77,13 +77,16 @@ function Get-Late($Flashes, $Beeps) {
   if ($all.Count) { [pscustomobject]@{ Count = $all.Count; Middle = [Math]::Round($all[[int][Math]::Floor($all.Count / 2)]); First = [Math]::Round($all[0]); Last = [Math]::Round($all[-1]) } }
 }
 Check 'the app is installed' ((Install '/data/checks.apk') -eq 0)
+# The person has allowed it to read files.
+New-Item -ItemType Directory -Force "$Root/data/system/permissions" | Out-Null; 'allfiles=true' | Out-File "$Root/data/system/permissions/$app" -Encoding ascii
 foreach ($texture in $false, $true) {
   $name = if ($texture) { 'in a view' } else { 'on a surface' }
   $p = Start-App '--window', "--intent=intent:#Intent;component=$app/.Film;S.film=$([uri]::EscapeDataString('/storage/emulated/0/Movies/sync.mp4'));B.texture=$("$texture".ToLower());end", $app
-  $w = Wait-Window 'AndroidEngineWindow' 60; Set-Front $w; $r = [W]::Client($w); $x = [int](($r.L + $r.R) / 2); $y = [int](($r.T + $r.B) / 2)
+  $w = Wait-Window 'AndroidEngineWindow' 60; [void](Set-Front $w); $r = [W]::Client($w); $x = [int](($r.L + $r.R) / 2); $y = [int](($r.T + $r.B) / 2)
   $here = [Senses]::new(); $here.Look($x, $y); $here.Listen([NullString]::Value)
   $there = [Senses]::new(); if ($cable) { $there.Listen('CABLE Output') }
   Start-Sleep 28
+  $seen = Get-Picture $w; Save $seen $(if ($texture) { 'view' } else { 'surface' })
   $here.Stop(); $there.Stop(); Close-All
   "$name, at $x,${y}: $($here.Looks) looks, $($here.Flashes.Count) flashes; $($here.Name): $($here.Heard) frames, $($here.Beeps.Count) beeps; $($there.Name): $($there.Heard) frames, $($there.Beeps.Count) beeps $($here.Error)$($there.Error)"
   foreach ($end in @{ Name = 'what Windows plays'; Late = Get-Late $here.Flashes $here.Beeps }, @{ Name = 'what comes out of the cable'; Late = Get-Late $here.Flashes $there.Beeps }) {
@@ -91,6 +94,6 @@ foreach ($texture in $false, $true) {
     $l = $end.Late
     Check "a film ${name}: $($end.Name) comes with the picture" ($l -and $l.Count -ge 8 -and $l.Middle -ge -45 -and $l.Middle -le 125) $(if ($l) { "$($l.Middle) ms after it, from $($l.First) to $($l.Last), $($l.Count) times" } else { 'nothing was seen or heard' })
   }
-  if ($here.Flashes.Count -lt 8 -or $here.Beeps.Count -lt 8) { ($log.Result -split "`n" | Where-Object { $_ -match 'engine|FATAL|Exception|sound|media' } | Select-Object -Last 40) -join "`n" }
+  if ($here.Flashes.Count -lt 8 -or $here.Beeps.Count -lt 8) { ($log.Result -split "`n" | Where-Object { $_ -notmatch 'the window goes|: close|stack\+|^\[engine|not supported yet|^\s*$' } | Select-Object -First 90) -join "`n" }
 }
 exit [int]($failed -ne 0)
