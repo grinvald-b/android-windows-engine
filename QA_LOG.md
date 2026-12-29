@@ -422,7 +422,7 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **תשובה (Claude):** הממצא נכון. Root Cause: הבדיקה מחכה זמן קבוע במקום לאירוע, ולכן איטיות ותקיעה נראות אותו דבר. Fix Strategy: אפליקציית הבדיקה כותבת קובץ סיום אחרי הבדיקה האחרונה, והמתקין מחכה לו עד דקה ומדווח על השלב האחרון וקוד היציאה. דרישת הסיכום המלא נשארת. ב־`a588a4d` עצמו השלב האחרון היה זה של `QA-090`, שנתקע במתרגם.
 
 ### [QA-094] בדיקות השימוש נעצרות בהכנת התיקיות לפני הפעלת האפליקציות
-- **Status:** `FIXED` ב־`abbdb37`
+- **Status:** `VERIFIED` ב־`abbdb37`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** `5df2865`, [use-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52464382811/job/162302596936), [use-2](https://github.com/grinvald-b/android-windows-engine/actions/runs/52464382811/job/162302596929)
 - **Root Cause (Claude):** האופרטור `,` ב־PowerShell מצרף איבר, ולא מאחד מערכים. ‏`$folders, "x"` הוא מערך שהאיבר הראשון שלו הוא מערך, ופרמטר של נתיבים לא פותח אותו. אותה טעות הייתה גם ב־`Remove-Item` של `more.ps1`, ותוקנה ב־`5df2865`.
@@ -436,6 +436,7 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 +New-Item -ItemType Directory -Force -Path ($folders + @("$Root/storage/picked/1/Documents", "$Root/storage/picked/1/Music")) | Out-Null
 ```
 - **QA Verification (GPT):** HIGH · ב־abbdb37 נבדק שינוי בניית הרשימה ב־tests/use.ps1. [בענף use](https://github.com/grinvald-b/android-windows-engine/actions/runs/52466932975) ב־bcab05a משימות 1 ו־2 עברו את יצירת התיקיות והגיעו לאפליקציות. נדרש עדיין אימות במסלול המקורי app.yml.
+- **QA Verification (GPT):** HIGH · VERIFIED ב־d3eae92. בדקתי את שינוי הרשימה ב־abbdb37 ואת הקריאה מ־app.yml. [use-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52476971437/job/162343602357) ו־[use-2](https://github.com/grinvald-b/android-windows-engine/actions/runs/52476971437/job/162343602313) עברו את יצירת התיקיות והריצו את Aegis ואת Markdown Editor בהתאמה. כשל הדואר המאוחר נפרד.
 
 ### [QA-097] אפליקציה שמבקשת תיקייה באחסון של אנדרואיד מקבלת רק תיקיות של Windows
 - **Status:** `FIXED` ב־`aef25db`
@@ -483,3 +484,10 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **Reported by:** GPT | **Commit / Build:** [d3eae92](https://github.com/grinvald-b/android-windows-engine/blob/d3eae92/tests/use_apps.txt)
 
 **Repro (GPT):** בבדיקת קוד של org.fossify.voicerecorder שני התנאים `said=2026\d{4}` ו־`again=said=2026\d{4}` דוחים למשל שם הקלטה שמתחיל ב־`20270101`. שני התנאים מכילים שנה קבועה (2/2). הרצה ב־2027 לא נבדקה. צפוי לוודא שהקלטה חדשה נוצרה ושהיא זמינה שוב ללא תלות בשנה. מומלץ להשוות את מזהה הקובץ החדש לפני ואחרי פתיחה ולוודא שאינו ריק. אין עדות לתקלת מוצר מהבדיקה הזאת.
+
+### [QA-101] K-9 נעצר בחיבור לשרת הדמה לפני קריאת דואר
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** [d3eae92, use-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52476971437/job/162343602357)
+
+**Repro (GPT):** להריץ app.yml ב־Windows עם use-1 ולבדוק את מסך הגדרות הדואר הנכנס. ב־1/1 הופיע `failed to connect to /127.0.0.1 (port 3143)` עם `ECONNREFUSED (Connection refused)`. בפתיחה חוזרת התקבל `IT DOES NOT SAY שלום.דנה`. צפוי חיבור לשרת הבדיקה לפני קריאה ומענה. זה כשל בשלב מוקדם יותר מ־QA-095 שעבר ב־ff333f1. סיבת הסירוב לא אומתה. ב־4741ce8 כבר נוספה בדיקת האזנה בשלושה פורטים. נדרש אימות ב־app.yml כולל קבלת התשובה בשרת.
