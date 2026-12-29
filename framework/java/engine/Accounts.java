@@ -341,9 +341,8 @@ final class Accounts implements Services.Elsewhere {
         long now = android.os.SystemClock.uptimeMillis();
         if (mMakers != null && now - mLooked < 5000) return mMakers;
         List<Maker> result = new ArrayList<>();
-        Context context = ActivityThread.currentApplication();
-        if (context == null) return result;
-        PackageManager packages = context.getPackageManager();
+        // (Other apps ask before this one has its Application, and that nobody makes accounts would be a wrong answer.)
+        PackageManager packages = ActivityThread.currentActivityThread().getSystemContext().getPackageManager();
         String action = AccountManager.ACTION_AUTHENTICATOR_INTENT;
         for (ResolveInfo found : mPackages.find(Packages.SERVICE, new Intent(action), null, PackageManager.GET_META_DATA | Packages.SYSTEM)) {
             ServiceInfo info = found.serviceInfo;

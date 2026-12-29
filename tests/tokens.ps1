@@ -41,7 +41,7 @@ try {
     Check "$name is installed" ((Install "/data/push/$name") -eq 0)
   }
   # An account as an older engine kept it, open to all.  The home screen gives it to Google's services.
-  Remove-Item $account -ErrorAction Ignore
+  Remove-Item $account -ErrorAction Ignore; $began = Get-Date
   New-Item -ItemType Directory -Force (Split-Path $before) | Out-Null
   [IO.File]::WriteAllText($before, '[{"name":"nobody@example.com","type":"com.google","password":"the-word-of-nobody"}]')
   $p = Start-App '--window', 'engine.home'; $timer = [Diagnostics.Stopwatch]::StartNew()
@@ -50,7 +50,10 @@ try {
   Close-All
   $text = "$(Get-Content $account -Raw -ErrorAction Ignore)"
   Check 'and is closed there' ($text.StartsWith('sealed:') -and $text -notmatch 'nobody')
-  if ($failed) { $log.Result -split "`n" | Select-String 'account|Exception' | Select-Object -Last 30 }
+  if ($failed) {
+    $log.Result -split "`n" | Select-String 'account|Exception' | Select-Object -Last 30
+    foreach ($n in Get-ChildItem $env:ANDROID_RUN_NOTES -ErrorAction Ignore | Where-Object LastWriteTime -gt $began) { "==== $($n.Name)"; Get-Content $n | Select-String 'engine: |phone:|account' | Select-Object -Last 40 }
+  }
   # (The boxes have to be there before Windows lets them reach this computer.)
   foreach ($one in $apps) { $p = Start-App '--window', $one; [void](Wait-Window 'AndroidEngineWindow' 60); Start-Sleep 2; Close-All }
   Set-Free
@@ -63,7 +66,7 @@ try {
     $tokens[$app] = "$($lines -match '^TOKEN ')" -replace '^TOKEN '; $signs[$app] = "$(($asked[0] -split ' ')[2])"
     Check "$app gets a token" ($tokens[$app] -match '^token-[0-9a-f]{40}$') $tokens[$app]
     Check "$app`: Google was asked for this app and for no other" ($asked.Count -gt 0 -and -not ($asked -notmatch "^auth $([regex]::Escape($app)) [0-9a-f]{40} good$")) ($asked -join ' | ')
-    Check "$app`: a lie gives the same token" ("$($lines -match '^LIE ')" -ceq "LIE $($tokens[$app])") "$($lines -match '^LIE ')"
+    Check "$app`: a lie gives the same token" ($tokens[$app] -match '^token-' -and "$($lines -match '^LIE ')" -ceq "LIE $($tokens[$app])") "$($lines -match '^LIE ')"
     foreach ($kind in 'REACH', 'PROGRAM') {
       $got = @($lines -match "^$kind ")
       Check "$app`: the account cannot be reached ($kind)" ($got.Count -eq 4 -and -not ($got -notmatch ' refused$')) (($got -notmatch ' refused$') -join ' | ')
