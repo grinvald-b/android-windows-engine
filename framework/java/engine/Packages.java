@@ -231,6 +231,10 @@ final class Packages {
         }
         // Whoever names more of the address is better: an app for one site, before the browsers for all of them.  Of the
         // browsers the one that the person chose.  (What an app says of its own priority counts only in itself.)
+        // (For an app of one site both have to say so, the site or the person too: Links.java.)
+        if (Links.means(wanted) && (flags & PackageManager.MATCH_ALL) == 0) {
+            others.removeIf(r -> r.filter != null && r.filter.countDataAuthorities() > 0 && !Links.opens(r.activityInfo.packageName, wanted.getData().getHost()));
+        }
         String browser = browser();
         others.sort((a, b) -> a.match != b.match ? b.match - a.match
                 : Boolean.compare(browser.equals(b.activityInfo.packageName), browser.equals(a.activityInfo.packageName)));

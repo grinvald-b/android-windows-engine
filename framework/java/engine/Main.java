@@ -117,6 +117,7 @@ public final class Main {
         Installed app = installer.find(words[at++]);
         if (install) {
             step("installed " + app.app.packageName);
+            Links.finish(10_000);
             Runtime.getRuntime().halt(0);
         }
         if (window && !named && !Shell.own(app.app.packageName, sIntent)) Runtime.getRuntime().halt(0);
@@ -128,6 +129,7 @@ public final class Main {
         if (first) new Thread(() -> {
             Pick.clean();
             if (!Shell.boxed()) Installer.tidy(own);
+            if (own.equals("engine.home")) Links.ask();
         }, "clean").start();
         step("package " + packages.mPackage.packageName);
         if (window) Shell.nameForCrash(own, own);
@@ -138,6 +140,7 @@ public final class Main {
         Services.add("android.content.pm.IPackageManager", packages);
         Services.add("android.content.pm.IPackageInstaller", installer);
         Services.add("android.webkit.IWebViewUpdateService", new Web(packages));
+        Services.add("android.content.pm.verify.domain.IDomainVerificationManager", new Links());
         Services.add("android.app.IActivityManager", activities);
         Services.add("android.app.IActivityManager", new Workers(packages));
         Services.add("android.app.IActivityManager", new Broadcasts(packages));

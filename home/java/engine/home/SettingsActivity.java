@@ -998,6 +998,15 @@ public final class SettingsActivity extends Activity {
         });
     }
 
+    /** The sites whose addresses this app can open, or null. */
+    private android.content.pm.verify.domain.DomainVerificationUserState sites() {
+        try {
+            return getSystemService(android.content.pm.verify.domain.DomainVerificationManager.class).getDomainVerificationUserState(mApp);
+        } catch (PackageManager.NameNotFoundException e) {
+            return null;
+        }
+    }
+
     private void app() {
         page(R.string.details);
         PackageManager packages = getPackageManager();
@@ -1086,6 +1095,19 @@ public final class SettingsActivity extends Activity {
             boolean asleep = isAmong(this, ASLEEP, mApp);
             line(card(), Ui.item(this, null, getText(R.string.works_closed), getText(R.string.works_closed_note), toggle(!asleep), v -> {
                 among(this, ASLEEP, mApp, !asleep);
+                fill();
+            }));
+        }
+
+        android.content.pm.verify.domain.DomainVerificationUserState sites = sites();
+        if (sites != null) {
+            boolean opens = sites.isLinkHandlingAllowed() && sites.getHostToStateMap().values().stream().anyMatch(one -> one > 0);
+            java.util.Set<String> hosts = sites.getHostToStateMap().keySet();
+            String all = hosts.stream().limit(3).collect(java.util.stream.Collectors.joining(", ")) + (hosts.size() > 3 ? "\u2026" : "");
+            line(card(), Ui.item(this, null, getText(R.string.links_app), "\u2068" + all + "\u2069", toggle(opens), v -> {
+                among(this, "engine_links_off", mApp, opens);
+                // (If the sites do not say so themselves, the person does.)
+                among(this, "engine_links_on", mApp, !opens && sites.getHostToStateMap().values().stream().noneMatch(one -> one == 2));
                 fill();
             }));
         }

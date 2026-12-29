@@ -67,6 +67,7 @@ public final class BrowserActivity extends Activity {
         String url, title;  // url null: the start page
         int progress = 100;
         boolean desktop, failed;
+        volatile boolean sent;  // an app opened it, and the person did nothing in it yet
         volatile boolean touched;  // whether the page that comes now was asked for by a touch
         android.graphics.Bitmap icon;  // of the site
         final java.util.Map<Object, android.app.AlertDialog> asks = new java.util.LinkedHashMap<>();  // what it asks the person, by what it is about
@@ -127,7 +128,9 @@ public final class BrowserActivity extends Activity {
                 return true;
             }
         }
-        show(add(url));
+        Tab tab = add(url);
+        tab.sent = true;
+        show(tab);
         return true;
     }
 
@@ -532,14 +535,19 @@ public final class BrowserActivity extends Activity {
 
         /** (Hears of forms that are sent too, which shouldOverrideUrlLoading does not.) */
         @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-            if (request.isForMainFrame() && !request.isRedirect()) mOf.touched = request.hasGesture();
+            if (request.isForMainFrame() && !request.isRedirect()) {
+                mOf.touched = request.hasGesture();
+                if (mOf.touched) mOf.sent = false;
+            }
             return null;
         }
 
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             String scheme = String.valueOf(request.getUrl().getScheme());
             switch (scheme) {
-                case "http": case "https": case "about": case "data": case "blob": case "javascript":
+                case "http": case "https":
+                    return belongs(mOf, view, request);
+                case "about": case "data": case "blob": case "javascript":
                     return false;
                 default:
                     // (Without a touch too: whoever says yes on the telephone touches nothing here, and then the page calls the app.
@@ -785,6 +793,32 @@ public final class BrowserActivity extends Activity {
     /** An address for another app. */
     private static final String OUTSIDE = "outside";  // whether it may open: a page has one question at a time
     private String mNoApps;  // the page that got "no" for an answer, and may not ask again by itself
+
+    /** The app that opens the addresses of this site (framework/java/engine/Links.java says which may), or null. */
+    private android.content.pm.ActivityInfo app(String url) {
+        android.content.pm.ResolveInfo found = url == null ? null : getPackageManager().resolveActivity(new Intent(Intent.ACTION_VIEW,
+                Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+        return found == null || found.filter == null || found.filter.countDataAuthorities() == 0
+                || found.activityInfo.packageName.equals(getPackageName()) ? null : found.activityInfo;
+    }
+
+    /**
+     * An address of a site that is also an app: that opens, as at the end of signing in.  Only on the way that the person
+     * began, by a touch here or in the app that sent them; and whoever is already at that site stays there.
+     */
+    private boolean belongs(Tab tab, WebView from, WebResourceRequest request) {
+        if (!request.isForMainFrame() || tab != mTab) return false;
+        if (!request.hasGesture() && !(request.isRedirect() && (tab.touched || tab.sent))) return false;
+        android.content.pm.ActivityInfo app = app(request.getUrl().toString());
+        if (app == null) return false;
+        String here = from.getUrl();
+        if (here != null && request.getUrl().getHost() != null && !here.equals(request.getUrl().toString())
+                && request.getUrl().getHost().equals(Uri.parse(here).getHost())) return false;
+        android.util.Log.i("browser", "an address of " + app.packageName + ": " + request.getUrl().getHost());
+        startActivity(new Intent(Intent.ACTION_VIEW, request.getUrl()).addCategory(Intent.CATEGORY_BROWSABLE)
+                .setClassName(app.packageName, app.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        return true;
+    }
 
     private void outside(Tab tab, WebView from, String url, boolean touched) {
         Intent intent;
