@@ -327,6 +327,7 @@ enum class State { kWhole, kDamaged, kOlder, kNewer, kGone, kUnread };
 struct Names {  // what a folder has
   bool unread = false;
   std::vector<std::pair<std::string, uint64_t>> all;
+  std::map<uint64_t, int64_t> when;
   std::map<std::string, uint64_t> damaged;  // that still say whose they were
   std::vector<uint64_t> older;
 };
@@ -581,7 +582,10 @@ std::shared_ptr<const Names> NamesOf(const std::string& app) {
         break;
     }
   }
-  for (const auto& [alias, one] : newest) names.all.emplace_back(alias, one.second);
+  for (const auto& [alias, one] : newest) {
+    names.all.emplace_back(alias, one.second);
+    names.when[one.second] = one.first;
+  }
   if (listed.changes && !names.unread) listed.names = made;
   return made;
 }
@@ -651,7 +655,8 @@ Said Find(const std::string& app, const Which& which, Key* key) {
   return kSystemError;
 }
 
-// Takes the place of whatever has this name.
+// Takes the place of whatever has this name.  It is always later than that one, also within one millisecond and when
+// the clock was set back: whoever sees both for a moment (NamesOf) keeps the later one.
 Said Put(const std::string& app, Key* key) {
   const std::shared_ptr<const Names> list = NamesOf(app);
   const Names& names = *list;
@@ -659,6 +664,7 @@ Said Put(const std::string& app, Key* key) {
   RAND_bytes(reinterpret_cast<uint8_t*>(&id), sizeof id);
   key->id = id >> 1;
   key->when = Now();
+  for (const auto& [alias, old] : names.all) if (alias == key->alias) key->when = std::max(key->when, names.when.at(old) + 1);
   if (const Said s = Save(app, *key)) return s;
   for (const auto& [alias, old] : names.all) if (alias == key->alias && !Delete(app, old)) return kSystemError;
   if (const auto bad = names.damaged.find(key->alias); bad != names.damaged.end()) PutAside(app, bad->second);
@@ -1411,6 +1417,9 @@ Said Answer(const std::string& app, In* in, Out* out) {
   const Verb verb = static_cast<Verb>(in->Number());
   switch (verb) {
     case kList: {
+      // (One that is made anew at this moment would be missing.)
+      const Turn turn(app);
+      if (!turn) return kSystemError;
       const std::shared_ptr<const Names> list = NamesOf(app);
       const Names& names = *list;
       if (!names.older.empty()) {
