@@ -21,9 +21,11 @@ function Run-Setup([string[]]$Words) {
 }
 
 # What a person sees.
-$p = Start-Process $Setup -PassThru
-Start-Sleep 5; $p.Refresh()
-Check 'the setup opens' ($p.MainWindowHandle -ne 0) $p.MainWindowTitle
+$p = Start-Process $Setup -PassThru; $watch = [Diagnostics.Stopwatch]::StartNew()
+# (Windows looks through a program that it sees for the first time, and a machine that is busy takes longer for that.)
+while (-not $p.HasExited -and $p.MainWindowHandle -eq 0 -and $watch.Elapsed.TotalSeconds -lt 30) { Start-Sleep -Milliseconds 200; $p.Refresh() }
+$after = [Math]::Round($watch.Elapsed.TotalSeconds, 1); Start-Sleep 1  # (it paints itself)
+Check 'the setup opens' ($p.MainWindowHandle -ne 0) "$($p.MainWindowTitle) after $after s$(if ($p.HasExited) { ", it ended with $($p.ExitCode)" })"
 if ($p.MainWindowHandle -ne 0) { Save (Get-Picture $p.MainWindowHandle) 'welcome'; Show 'welcome' }
 if (-not $p.HasExited) { $p.Kill() }
 
