@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<!-- What microG does before the person says something else in its settings: the file it reads on phones that come with it.
+     Whoever installs Google's services here wants their messages, and for these the device is made known to Google. -->
+<map>
+    <boolean name="checkin_enable_service" value="true" />
+    <boolean name="gcm_enable_mcs_service" value="true" />
+</map>

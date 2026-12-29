@@ -957,6 +957,16 @@ public final class SettingsActivity extends Activity {
             }));
         }
         part(card, SERVICES, "\u2068" + getString(R.string.google_services) + "\u2069");
+        if (there) {
+            line(card, Ui.item(this, Ui.tile(this, R.drawable.settings, 0xFF55607A, 38), getText(R.string.google_settings),
+                    getText(R.string.google_settings_note), null, v -> {
+                try {
+                    startActivity(new Intent().setClassName(SERVICES, "org.microg.gms.ui.MainSettingsActivity"));
+                } catch (RuntimeException e) {
+                    Ui.message(this, String.valueOf(e.getMessage()));
+                }
+            }));
+        }
         part(card, COMPANION, "\u2066microG Companion\u2069");
         note(getText(R.string.google_note));
     }

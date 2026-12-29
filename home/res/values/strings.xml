@@ -142,7 +142,9 @@
   <string name="account_remove">Remove %s from this phone? Apps that use the account will ask for it again.</string>
   <string name="google_services">Google services (microG)</string>
   <string name="google_get">Not installed. Get it in the store</string>
-  <string name="google_note">microG is free software in place of Google Play services. Apps on this phone are less apart from each other than on a real one, so a second Google account is better than your main one. Apps that ask Google whether the device is certified, such as many banking apps, may refuse to work.</string>
+  <string name="google_settings">Settings of the Google services</string>
+  <string name="google_settings_note">Registration of this device with Google, and messages for apps</string>
+  <string name="google_note">So that apps get their messages, this device is registered with Google as every phone is. This can be turned off in the settings of the services. microG is free software in place of Google Play services. Apps on this phone are less apart from each other than on a real one, so a second Google account is better than your main one. Apps that ask Google whether the device is certified, such as many banking apps, may refuse to work.</string>
   <string name="devices">Smart devices</string>
   <string name="devices_note">Plugs, switches and lamps in your Wi\u2011Fi network</string>
   <string name="shade">Notifications and quick settings</string>

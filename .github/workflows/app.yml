@@ -113,7 +113,7 @@ jobs:
           ndk=$(ls -d "$ANDROID_HOME"/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin | sort -V | tail -1)
           "$ndk/x86_64-linux-android34-clang" -O2 -Wall -Werror -o overlay/data/sync tests/sync.c
           bash tests/arm/build.sh overlay/data/arm.apk
-          mkdir -p overlay/system/etc; cp tools/media_profiles.xml overlay/system/etc/media_profiles_V1_0.xml
+          mkdir -p overlay/system/etc; cp tools/media_profiles.xml overlay/system/etc/media_profiles_V1_0.xml; cp tools/microg.xml overlay/system/etc/
           bash tools/fetch_translator.sh overlay
           bash tests/make_installs.sh overlay/data/installs
           # A film for the apps that play some: all of its picture changes all the time.
