@@ -62,6 +62,19 @@ foreach ($place in $places) {
 $private = "$env:USERPROFILE\of the person.txt"; [IO.File]::WriteAllText($private, 'a letter')
 $boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
 $image = if (Test-Path "$Root/data/boot/x86_64/boot.art") { '/data/boot/boot.art' } else { '/none' }
+# What another app and the person have in the shared storage.
+function New-Shared {
+  Remove-Item -Recurse -Force "$Root/storage/emulated/0/Documents", "$Root/storage/emulated/0/Pictures" -ErrorAction Ignore
+  foreach ($folder in 'Documents/other', 'Documents/other folder', 'Documents/given', 'Pictures') { New-Item -ItemType Directory -Force "$Root/storage/emulated/0/$folder" | Out-Null }
+  foreach ($one in 'read', 'append', 'write', 'delete', 'rename', 'replace', 'date', 'program') { [IO.File]::WriteAllText("$Root/storage/emulated/0/Documents/other/$one.txt", 'of another') }
+  foreach ($one in 'other folder/inside', 'given/note') { [IO.File]::WriteAllText("$Root/storage/emulated/0/Documents/$one.txt", 'of another') }
+  Add-Type -AssemblyName System.Drawing
+  foreach ($one in 'other', 'change', 'keep', 'delete') { $b = [Drawing.Bitmap]::new(40, 30); $b.Save("$Root/storage/emulated/0/Pictures/$one.png"); $b.Dispose() }
+}
+function Get-Shared {
+  Get-ChildItem "$Root/storage/emulated/0/Documents", "$Root/storage/emulated/0/Pictures" -Recurse -File | Sort-Object FullName |
+    ForEach-Object { "$($_.FullName.Substring("$Root".Length)) $((Get-FileHash $_.FullName).Hash) $($_.LastWriteTimeUtc.Ticks)" }
+}
 function Open-App([string[]]$Words) {
   $info = [Diagnostics.ProcessStartInfo]::new($Exe)
   @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false',
@@ -75,6 +88,7 @@ function Open-App([string[]]$Words) {
   $p.BeginOutputReadLine()
   [pscustomobject]@{ Process = $p; Said = $lines; Log = $p.StandardError.ReadToEndAsync() }
 }
+New-Shared
 $a = $b = $h = $null
 try {
   $first = Open-App "/data/apps/$app.apk", 'quit'
@@ -106,10 +120,16 @@ try {
     $e = [Box]::File(($path -replace '/', '\'), $access)
     Check "$(if ($access -eq $read) { 'read ' } else { 'write' }) $($path.Replace("$Root", '')) is refused" ($e -eq 5) "error $e"
   } }
-  foreach ($path in "$Root/data/user/0/$app", "$Root/data/system/keys/$app", "$Root/storage/emulated/0", "$Root/data/app-lib/$app", "$Root/data/app/$app/$version/oat", "$Root/data/sent") {
+  foreach ($path in "$Root/data/user/0/$app", "$Root/data/system/keys/$app", "$Root/data/app-lib/$app", "$Root/data/app/$app/$version/oat", "$Root/data/sent") {
     $e = [Box]::File(($path -replace '/', '\'), $read -bor $write)
     Check "its own $($path.Replace("$Root", '')) is open to it" ($e -eq 0) "error $e"
   }
+  # The shared storage: its folders to look at, and nothing in them.
+  $e = [Box]::File("$Root/storage/emulated/0" -replace '/', '\', $read); Check 'the folders of the shared storage can be looked at' ($e -eq 0) "error $e"
+  foreach ($path in '', '/Documents', '/Documents/other', '/Documents/other/write.txt') {
+    $e = [Box]::File(("$Root/storage/emulated/0$path" -replace '/', '\'), $write); Check "write /storage/emulated/0$path is refused" ($e -eq 5) "error $e"
+  }
+  $e = [Box]::File(("$Root/storage/emulated/0/Documents/other/read.txt" -replace '/', '\'), $read); Check 'read a document of another is refused' ($e -eq 5) "error $e"
   foreach ($other in @($PID, $a.Process.Id)) {
     $e = [Box]::Other([int]$other, [uint32]0x78)  # its memory, and its handles
     Check "process $other is closed to it" ($e -eq 5) "error $e"
@@ -125,6 +145,54 @@ try {
     $all = @(Get-ChildItem "$Root/$place/org.example.other" -Recurse)
     Check "$place is as it was" ($all.Count -eq 1 -and (Get-Content "$Root/$place/org.example.other/secret.txt" -Raw) -eq 'a secret')
   }
+  # The document of another app: without the permission, with it, and after it was taken away.  The person gives and
+  # takes it in the settings.
+  $answers = "$Root/data/system/permissions/$app"; Remove-Item $answers -ErrorAction Ignore
+  function Open-Shared([string]$Do) {
+    $script:b = Open-App '--window', "--intent=intent:#Intent;component=$app/.SharedActivity;S.do=$Do;end", $app
+  }
+  function Close-Shared {
+    foreach ($i in 1..450) { if (@($b.Said) -match '^SHARES ' -or $b.Process.HasExited) { break }; Start-Sleep -Milliseconds 200 }
+    $w = [W]::Started('AndroidEngineWindow', $b.Process.Id)
+    if ($w -ne [IntPtr]::Zero) { [void][W]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
+    Check 'closing it ends it' ($b.Process.WaitForExit(20000))
+    @($b.Said) -match '^(FAIL|SHARE)'
+    Check 'what is its own is open to it' ("$(@($b.Said) -match '^SHARES ')" -match '^SHARES [1-9]\d* passed, 0 failed$')
+  }
+  function Set-AllFiles([string]$Now) {
+    $h = Open-App '--software', "--intent=intent:package:$app#Intent;action=android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION;component=engine.home/.SettingsActivity;end",
+      'engine.home', 'press=לראות,_לשנות_ולמחוק_את_כל_הקבצים', 'wait=1500', 'quit'
+    if (-not $h.Process.WaitForExit(90000)) { $h.Process.Kill($true) }
+    Check "the settings: all files $Now" ((Get-Content $answers -ErrorAction Ignore) -contains "allfiles=$Now") "$(Get-Content $answers -ErrorAction Ignore); $(@($h.Said) -match '^FAIL')"
+  }
+  $was = Get-Shared
+  foreach ($round in 'before', 'with it', 'after') {
+    if ($round -eq 'with it') { Set-AllFiles 'true' } elseif ($round -eq 'after') { Set-AllFiles 'false'; New-Shared; $was = Get-Shared }
+    "== the documents of another app, $round"
+    Open-Shared 'tries'; Close-Shared
+    $yes = @(@($b.Said) -match '^SHARED .*: yes$').Count; $no = @(@($b.Said) -match '^SHARED .*: no').Count; $now = Get-Shared
+    if ($round -eq 'with it') {
+      Check 'with the permission it can do all of it' ($yes -eq 10 -and $no -eq 0) "$yes yes, $no no"
+      Check 'and the documents say so' ([IO.File]::ReadAllText("$Root/storage/emulated/0/Documents/other/write.txt") -eq "mine`n" -and -not (Test-Path "$Root/storage/emulated/0/Documents/other/delete.txt"))
+    } else {
+      Check "$round`: nothing of it is done" ($yes -eq 0 -and $no -eq 10) "$yes yes, $no no"
+      $other = Compare-Object $was $now; Check "$round`: all is as it was" (-not $other) "$($other | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" })"
+    }
+  }
+  # And what the person agrees to, one by one, in questions that come from outside of the box.
+  Add-Content $answers 'files=true'
+  Open-Shared 'asks'; $n = 0
+  foreach ($answer in 6, 7, 6, 6) {  # one picture, not another, one to delete, a folder
+    $n++; $dialog = [IntPtr]::Zero
+    foreach ($i in 1..300) { $dialog = [W]::Own('#32770', $b.Process.Id); if ($dialog -ne [IntPtr]::Zero -or $b.Process.HasExited) { break }; Start-Sleep -Milliseconds 200 }
+    Check "question $n about files comes from outside of the box" ($dialog -ne [IntPtr]::Zero)
+    Start-Sleep -Milliseconds 700
+    if ($dialog -ne [IntPtr]::Zero) { Save (Get-Picture $dialog) "files$n"; [void][W]::PostMessage($dialog, 0x466, [IntPtr]$answer, [IntPtr]::Zero) }
+    foreach ($i in 1..50) { if (-not [W]::IsWindowVisible($dialog)) { break }; Start-Sleep -Milliseconds 100 }
+  }
+  Close-Shared
+  Remove-Item $answers -ErrorAction Ignore
+  if ($failed) { '==== log of the shared storage'; if (-not $b.Process.HasExited) { $b.Process.Kill($true) }; $b.Log.Result -split "`n" | Where-Object { $_ -notmatch 'not done|Aconfig|^[VDI]/' } | Select-Object -Last 60 }
   # (The film is where no box can read it, as Windows' cameras are.)
   . "$PSScriptRoot/camera_film.ps1"; $film = "$env:USERPROFILE\camera.raw"; New-CameraFilm $film
   $env:ANDROID_RUN_CAMERA = $film

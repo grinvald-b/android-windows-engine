@@ -8,6 +8,7 @@ import android.app.AlertDialog;
 import android.app.Application;
 import android.content.Intent;
 import android.content.IntentSender;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.IPackageInstallerCallback;
 import android.content.pm.IPackageInstallerSession;
 import android.content.pm.PackageInstaller;
@@ -98,7 +99,9 @@ final class Installer {
             if (app.splitCodePaths != null) for (int i = 0; i < app.splitCodePaths.length; i++) {
                 copy(app.splitCodePaths[i], new File(place, "split_" + app.splitNames[i] + ".apk"));
             }
-            if (!Installed.read(place, true).packageName.equals(name)) throw new IOException("the file changed");
+            PackageParser.Package made = Installed.read(place, true);
+            if (!made.packageName.equals(name)) throw new IOException("the file changed");
+            mark(made.applicationInfo, place);
             File part = new File(home, "." + place.getName());
             Files.write(part.toPath(), place.getName().getBytes());
             for (int i = 0; !done && i < 20; i++) {
@@ -114,6 +117,12 @@ final class Installer {
         return name;
     }
 
+    /** The process outside of a box reads no manifests: what it has to know of one stands beside the app (runtime/shared.cc). */
+    private static void mark(ApplicationInfo app, File place) throws IOException {
+        File mark = new File(place, "old-storage");
+        if (Operations.oldStorage(app) && !mark.exists()) Files.write(mark.toPath(), new byte[0]);
+    }
+
     /**
      * What the home screen does at its start: apps cannot change the folders of their code.  Old
      * versions go away, and the libraries of Google's services, which run in other apps, are there.
@@ -125,6 +134,11 @@ final class Installer {
         }
         for (Installed app : Installed.all()) {
             clean(app.app.packageName, false);
+            try {
+                if (!app.system) mark(app.app, new File(app.pkg.codePath));  // (one that an older engine installed)
+            } catch (IOException e) {
+                System.err.println("engine: " + app.app.packageName + " gets no old storage: " + e);
+            }
             if (Guests.trusted(app)) ready(app.app.packageName);
         }
         File[] left = STAGING.listFiles();  // of an installation that did not end
@@ -165,7 +179,7 @@ final class Installer {
         if (!current.delete() && current.exists()) throw new IOException("cannot change " + home);
         remove(home);
         for (String folder : new String[] {"/data/user/0/", "/data/user_de/0/", "/data/app-lib/",
-                "/data/system/permissions/", "/data/system/boxes/", Keys.FOLDER, "/storage/emulated/0/Android/data/"}) {
+                "/data/system/permissions/", "/data/system/folders/", "/data/system/boxes/", Keys.FOLDER, "/storage/emulated/0/Android/data/"}) {
             remove(new File(folder + name));
         }
         Shell.forget(name);
@@ -176,7 +190,7 @@ final class Installer {
         if (Installed.get(name) == null) return false;
         boolean done = true;
         for (String folder : new String[] {"/data/user/0/", "/data/user_de/0/", "/storage/emulated/0/Android/data/",
-                "/data/system/permissions/", "/data/system/boxes/", Keys.FOLDER}) {
+                "/data/system/permissions/", "/data/system/folders/", "/data/system/boxes/", Keys.FOLDER}) {
             remove(new File(folder + name));
             done &= !new File(folder + name).exists();
         }

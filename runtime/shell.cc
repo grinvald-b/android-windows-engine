@@ -504,7 +504,7 @@ class Shell : public File {
   }
 
   int64_t Write(const void* data, uint64_t size, int64_t) override {
-    if (size > 65536) return -kEINVAL;
+    if (size > 1 << 19) return -kEINVAL;
     std::vector<std::string> request(1);
     for (uint64_t i = 0; i < size; i++) {
       const char c = static_cast<const char*>(data)[i];
@@ -546,7 +546,7 @@ class Shell : public File {
     }
     if (request[0] == "due") result = Boxed() ? AskOutside(request) : PlanWakes();
     if (request[0] == "boxed") result = Boxed() ? 0 : -kENOENT;
-    if ((request[0] == "allow" || request[0] == "setting") && Boxed()) {
+    if ((request[0] == "allow" || request[0] == "setting" || request[0] == "agree" || request[0] == "folder") && Boxed()) {
       AllowSetForegroundWindow(ASFW_ANY);
       Waits waits;
       result = AskOutside(request);
@@ -958,6 +958,100 @@ std::string Without(const std::string& text, const std::string& start) {
   return out;
 }
 
+// What an app says goes into a question of the engine: its own name, or that of a file.
+std::wstring Said(const std::wstring& words, bool hebrew, size_t most) {
+  std::wstring shown;
+  for (wchar_t c : words) {
+    if (c >= L' ' && !(c >= 0x200E && c <= 0x200F) && !(c >= 0x2028 && c <= 0x202E) && !(c >= 0x2066 && c <= 0x2069) && shown.size() < most) shown += c;
+  }
+  // (Windows shows the newer signs for the direction, U+2068, as boxes here.)
+  const wchar_t* side = hebrew ? L"\u200F" : L"\u200E";
+  return side + (L"\"" + (shown.empty() ? Wide(g_app) : shown)) + L"\"" + side;
+}
+
+// Shows a question over the window of the app and waits: 0 for yes, EPERM for no, or that nobody answered.
+int64_t AskPerson(CrashNote* q) {
+  {
+    Lock window(&g_lock);
+    q->owner = g_window;
+  }
+  if (!q->owner) return -6;  // ENXIO
+  q->answer = 0;
+  HANDLE thread = CreateThread(nullptr, 1 << 20, Ask, q, 0, nullptr);
+  if (!thread) return -kENOMEM;
+  WaitForSingleObject(thread, INFINITE);
+  CloseHandle(thread);
+  return q->answer == IDYES ? 0 : q->answer == IDNO ? -kEPERM : -kEAGAIN;
+}
+
+// An app wants to change files that it did not make (Library.java).  As on a phone the person is asked each time.
+int64_t AgreeFiles(const std::string& what, bool on, bool hebrew, const std::string& label, const std::string& lines) {
+  std::vector<std::string> paths;
+  for (size_t at = 0; at < lines.size();) {
+    const size_t end = std::min(lines.find('\n', at), lines.size());
+    if (end > at) paths.push_back(lines.substr(at, end - at));
+    at = end + 1;
+  }
+  std::vector<std::wstring> places;
+  if (paths.size() > 2000 || !SharedPlaces(paths, &places)) return -kEACCES;
+  static SRWLOCK one = SRWLOCK_INIT;  // question at a time
+  Lock lock(&one);
+  const std::wstring app = Said(Wide(label), hebrew, 60), n = std::to_wstring(places.size());
+  const std::wstring items = places.size() == 1 ? (hebrew ? L"קובץ אחד" : L"one file") : n + (hebrew ? L" קבצים" : L" files");
+  CrashNote q;
+  q.title = hebrew ? L"הרשאה" : L"Permission";
+  q.yes = hebrew ? L"אישור" : L"Allow";
+  q.no = hebrew ? L"לא" : L"Don't allow";
+  if (what == "delete") {
+    q.words = hebrew ? L"לאפשר לאפליקציה " + app + L" למחוק " + items + L"? אי אפשר לשחזר אותם." : L"Let " + app + L" delete " + items + L"? They cannot be restored.";
+    q.yes = hebrew ? L"מחיקה" : L"Delete";
+    q.first = IDNO;
+  } else if (what == "trash") {
+    q.words = on ? hebrew ? L"לאפשר לאפליקציה " + app + L" להעביר " + items + L" לאשפה?" : L"Let " + app + L" move " + items + L" to the trash?"
+                 : hebrew ? L"לאפשר לאפליקציה " + app + L" להוציא " + items + L" מהאשפה?" : L"Let " + app + L" restore " + items + L" from the trash?";
+  } else if (what == "write" || what == "favorite") {
+    q.words = hebrew ? L"לאפשר לאפליקציה " + app + L" לשנות " + items + L"?" : L"Let " + app + L" change " + items + L"?";
+  } else {
+    return -kEINVAL;
+  }
+  q.words += L"\n\n" + Wide(g_app);
+  for (size_t i = 0; i < places.size() && i < 5; i++) q.words += L"\n" + Said(places[i].substr(places[i].find_last_of(L'\') + 1), hebrew, 60);
+  if (places.size() > 5) q.words += L"\n\u2026";
+  if (const int64_t e = AskPerson(&q)) return e;
+  if (what == "favorite") return 0;  // (nothing in the file)
+  if (what != "delete") {
+    ShareAgreed(places);
+    return 0;
+  }
+  // What the person agreed to is done here, and is no leave to change them.
+  int64_t result = 0;
+  for (const std::wstring& place : places) {
+    if (!DeleteFileW(place.c_str())) {
+      Log("%ls is not deleted: error %lu", place.c_str(), GetLastError());
+      result = -kEIO;
+    }
+  }
+  return result;
+}
+
+// An app wants a folder of the shared storage, with all that is and will be in it (Pick.java).
+int64_t AgreeFolder(bool hebrew, const std::string& label, const std::string& path) {
+  std::wstring below;
+  if (!SharedFolder(path, &below)) return -kEACCES;
+  static SRWLOCK one = SRWLOCK_INIT;
+  Lock lock(&one);
+  const std::wstring app = Said(Wide(label), hebrew, 60), where = Said(below, hebrew, 200);
+  CrashNote q;
+  q.title = hebrew ? L"הרשאה" : L"Permission";
+  q.words = hebrew ? L"לתת לאפליקציה " + app + L" לקרוא, לשנות ולמחוק את כל מה שיש בתיקייה " + where + L" של המכשיר?"
+                   : L"Let " + app + L" read, change and delete everything in this device's folder " + where + L"?";
+  q.words += L"\n\n" + Wide(g_app);
+  q.yes = hebrew ? L"שימוש בתיקייה" : L"Use this folder";
+  q.no = hebrew ? L"לא" : L"Don't allow";
+  if (const int64_t e = AskPerson(&q)) return e;
+  return Replace("/data/system/folders/" + g_app, ShareFolder(below)) ? 0 : -kEIO;
+}
+
 int64_t Allow(const std::string& name, bool hebrew, const std::string& label) {
   const Group* group = std::find_if(std::begin(kGroups), std::end(kGroups), [&](const Group& g) { return name == g.name; });
   if (group == std::end(kGroups)) return -kEINVAL;
@@ -970,35 +1064,18 @@ int64_t Allow(const std::string& name, bool hebrew, const std::string& label) {
   if (said(name + "=true")) return 0;
   if (said(name + ".closed=true") || open[name] >= 3) return -kEPERM;
   CrashNote q;
-  {
-    Lock window(&g_lock);
-    q.owner = g_window;
-  }
-  if (!q.owner) return -6;  // ENXIO
   // The app says its own name, and so the name of its package is there too.
-  std::wstring shown;
-  for (wchar_t c : Wide(label)) {
-    if (c >= L' ' && !(c >= 0x200E && c <= 0x200F) && !(c >= 0x2028 && c <= 0x202E) && !(c >= 0x2066 && c <= 0x2069) && shown.size() < 60) shown += c;
-  }
-  // (Windows shows the newer signs for the direction, U+2068, as boxes here.)
-  const wchar_t* side = hebrew ? L"\u200F" : L"\u200E";
-  shown = side + (L"\"" + (shown.empty() ? Wide(g_app) : shown)) + L"\"" + side;
+  const std::wstring shown = Said(Wide(label), hebrew, 60);
   q.title = hebrew ? L"הרשאה" : L"Permission";
   q.words = hebrew ? L"לאפשר לאפליקציה " + shown + L" " + group->hebrew + L"?" : L"Allow " + shown + L" to " + group->english + L"?";
   q.words += L"\n\n" + Wide(g_app);
   q.yes = hebrew ? L"אישור" : L"Allow";
   q.no = hebrew ? L"לא" : L"Don't allow";
-  q.answer = 0;
-  HANDLE thread = CreateThread(nullptr, 1 << 20, Ask, &q, 0, nullptr);
-  if (!thread) return -kENOMEM;
-  WaitForSingleObject(thread, INFINITE);
-  CloseHandle(thread);
-  if (q.answer != IDYES && q.answer != IDNO) {
-    open[name]++;
-    return -kEAGAIN;
-  }
+  const int64_t answer = AskPerson(&q);
+  if (answer == -kEAGAIN) open[name]++;
+  if (answer != 0 && answer != -kEPERM) return answer;
   // The person said no twice: as on a phone, the app cannot ask any more, only the settings can.
-  const bool yes = q.answer == IDYES, closed = !yes && said(name + "=false");
+  const bool yes = answer == 0, closed = !yes && said(name + "=false");
   const std::string text = Without(Without(TextOf(path), name + "="), name + ".closed=") + name + (yes ? "=true\n" : "=false\n") +
                            (closed ? name + ".closed=true\n" : "");
   if (!Replace(path, text)) return -kEIO;
@@ -1098,6 +1175,8 @@ int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer)
     return 0;
   }
   if (what == "due" && words.size() == 1) return PlanWakes();
+  if (what == "agree" && words.size() == 6) return AgreeFiles(words[1], words[2] == "1", words[3] == "iw", words[4], words[5]);
+  if (what == "folder" && words.size() == 4) return AgreeFolder(words[1] == "iw", words[2], words[3]);
   if (what == "dark") return WindowsIsDark();
   if (what == "who" || what == "verify" || what == "verified" || what == "unverify") return Verify(words, answer);
   if (what == "printer" || what == "page" || what == "printed") return PrintAsks(g_app, words, answer);

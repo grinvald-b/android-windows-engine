@@ -16,6 +16,8 @@
 //   the Android folder, the program    to read, for all boxes: also the code of other apps, what the
 //                                      person allows, and the settings
 //   kShared                            to change, for all boxes; so apps share what they do on a phone
+//   the shared storage                 its folders to look at, for all boxes; a file to change, for the box
+//                                      of the app that made it; the rest shared.cc decides, outside
 //   kPrivate, a folder for each app    to change, for the box of that app only, and nobody else sees it
 //   /data/app-lib, and where the machine code of an app is kept (oat beside its APK)
 //                                      to change, for the box of that app only
@@ -33,9 +35,10 @@ namespace {
 // Folders with a folder for each app in it.
 const char* const kPrivate[] = {"/data/user/0", "/data/user_de/0", "/data/system/keys", "/data/system/boxes",
                                 "/storage/emulated/0/Android/data", "/storage/emulated/0/Android/obb"};
-const char* const kShared[] = {"/storage", "/data/sent", "/data/system/media", "/data/system/accounts"};
+const char* const kShared[] = {"/data/sent", "/data/system/media", "/data/system/accounts"};
+constexpr char kStorage[] = "/storage/emulated/0";  // shared.cc
 constexpr wchar_t kPipeVariable[] = L"ENGINE_BOX";
-constexpr char kForm[] = "2";  // of the access lists; another number and they are made anew
+constexpr char kForm[] = "3";  // of the access lists; another number and they are made anew
 
 std::wstring g_pipe;  // where the box asks; empty outside of one
 HANDLE g_job;
@@ -103,12 +106,18 @@ bool Identify(const std::string& app, Identities* out) {
 
 // ---------------------------------------------------------------- what they may touch
 constexpr DWORD kLook = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
-constexpr DWORD kChange = kLook | FILE_GENERIC_WRITE | DELETE | FILE_DELETE_CHILD;
 constexpr DWORD kBelow = SUB_CONTAINERS_AND_OBJECTS_INHERIT;
+}  // namespace
+
+DWORD SetAccess(const std::wstring& place, PACL list, bool alone) {
+  std::wstring path = place;
+  return SetNamedSecurityInfoW(path.data(), SE_FILE_OBJECT,
+                               DACL_SECURITY_INFORMATION | (alone ? PROTECTED_DACL_SECURITY_INFORMATION : 0u), nullptr, nullptr, list, nullptr);
+}
 
 // Adds one right to the list of a file or folder; alone: nothing comes from the folders above
 // any more but what the person, Windows and the administrators have.
-bool Allow(const std::wstring& place, PSID who, DWORD what, DWORD below, bool alone = false) {
+bool GiveAccess(const std::wstring& place, PSID who, DWORD what, DWORD below, bool alone) {
   PACL old = nullptr, now = nullptr;
   PSECURITY_DESCRIPTOR all = nullptr;
   std::wstring path = place;
@@ -143,11 +152,7 @@ bool Allow(const std::wstring& place, PSID who, DWORD what, DWORD below, bool al
     }
     add(who, what, below);
     if (e == 0) e = SetEntriesInAclW(static_cast<ULONG>(entries.size()), entries.data(), old, &now);
-    if (e == 0) {
-      e = SetNamedSecurityInfoW(path.data(), SE_FILE_OBJECT,
-                                DACL_SECURITY_INFORMATION | (alone ? PROTECTED_DACL_SECURITY_INFORMATION : 0u), nullptr, nullptr,
-                                now, nullptr);
-    }
+    if (e == 0) e = SetAccess(place, now, alone);
   }
   if (now) LocalFree(now);
   if (all) LocalFree(all);
@@ -157,7 +162,7 @@ bool Allow(const std::wstring& place, PSID who, DWORD what, DWORD below, bool al
 
 // Whether the list has a right for this one already, that did not come from the folders above.
 // (To write it goes through every file below.)
-bool Allowed(const std::wstring& place, PSID who) {
+bool HasAccess(const std::wstring& place, PSID who) {
   PACL list = nullptr;
   PSECURITY_DESCRIPTOR all = nullptr;
   if (GetNamedSecurityInfoW(place.c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, &list, nullptr, &all)) return false;
@@ -171,6 +176,8 @@ bool Allowed(const std::wstring& place, PSID who) {
   LocalFree(all);
   return found;
 }
+
+namespace {
 
 bool MakeFolder(const std::wstring& place) {
   return CreateDirectoryW(place.c_str(), nullptr) || GetLastError() == ERROR_ALREADY_EXISTS;
@@ -223,18 +230,21 @@ bool OpenFolders(const Identities& who) {
   MakeFolder(root + L"\\data\\system");
   MakeNumber();
   // (All boxes could change "data" once, so it needs its own list and not only that of the root.)
-  if (!Allow(ProgramFolder(), who.all, kLook, kBelow) || !Allow(root, who.all, kLook, kBelow) ||
-      !Allow(root + L"\\data", who.all, kLook, kBelow)) {
+  if (!GiveAccess(ProgramFolder(), who.all, kLook, kBelow) || !GiveAccess(root, who.all, kLook, kBelow) ||
+      !GiveAccess(root + L"\\data", who.all, kLook, kBelow)) {
     return false;
   }
   for (const char* one : kShared) {
     const std::wstring place = FolderOf(one);
-    if (!place.empty() && !Allow(place, who.all, kChange, kBelow)) return false;
+    if (!place.empty() && !GiveAccess(place, who.all, kChange, kBelow)) return false;
   }
-  for (const char* one : {"/data/app", "/data/app-lib", "/data/system/permissions"}) FolderOf(one);
+  // (All boxes could change all of "/storage" before.)
+  const std::wstring storage = FolderOf(kStorage);
+  if (!GiveAccess(PlaceOf("/storage"), who.all, kLook, kBelow) || storage.empty() || !ShareStorage(storage, who.all)) return false;
+  for (const char* one : {"/data/app", "/data/app-lib", "/data/system/permissions", "/data/system/folders"}) FolderOf(one);
   for (const char* one : kPrivate) {
     const std::wstring place = FolderOf(one);  // (or empty: a link to one of the others)
-    if (!place.empty() && !Allow(place, who.all, kLook, NO_INHERITANCE, true)) return false;
+    if (!place.empty() && !GiveAccess(place, who.all, kLook, NO_INHERITANCE, true)) return false;
   }
   h = CreateFileW(note.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
   if (h == INVALID_HANDLE_VALUE) return false;
@@ -250,12 +260,12 @@ bool OwnFolders(const Identities& who, const std::string& app) {
     Stat s;
     if (StatPath(-100, one, false, &s) == 0 && (s.mode & 0170000) == 0120000) continue;
     const std::wstring place = PlaceOf(one + ("/" + app));
-    if (!MakeFolder(place) || (!Allowed(place, who.app) && !Allow(place, who.app, kChange, kBelow))) return false;
+    if (!MakeFolder(place) || (!HasAccess(place, who.app) && !GiveAccess(place, who.app, kChange, kBelow))) return false;
     // microG works inside each app that asks it, and its folder is for all of them.
     for (const char* shared : {"/com.google.android.gms", "/com.android.vending"}) {
       const std::wstring theirs = PlaceOf(one + std::string(shared));
-      if (GetFileAttributesW(theirs.c_str()) != INVALID_FILE_ATTRIBUTES && !Allowed(theirs, who.all) &&
-          !Allow(theirs, who.all, kChange, kBelow)) {
+      if (GetFileAttributesW(theirs.c_str()) != INVALID_FILE_ATTRIBUTES && !HasAccess(theirs, who.all) &&
+          !GiveAccess(theirs, who.all, kChange, kBelow)) {
         return false;
       }
     }
@@ -269,7 +279,7 @@ bool OwnFolders(const Identities& who, const std::string& app) {
   }
   for (const std::string& one : code) {
     const std::wstring place = PlaceOf(one);
-    if (!MakeFolder(place) || (!Allowed(place, who.app) && !Allow(place, who.app, kChange, kBelow))) return false;
+    if (!MakeFolder(place) || (!HasAccess(place, who.app) && !GiveAccess(place, who.app, kChange, kBelow))) return false;
   }
   return true;
 }
@@ -305,21 +315,25 @@ std::wstring Letters(const std::string& s) {
   return w;
 }
 
+}  // namespace
+// The place itself, after links in Windows, as the disk writes it.
+bool RealPlace(const std::wstring& what, std::wstring* out) {
+  HANDLE h = CreateFileW(what.c_str(), FILE_READ_ATTRIBUTES, 7, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return false;
+  wchar_t text[32768];
+  const DWORD n = GetFinalPathNameByHandleW(h, text, 32768, 0);
+  CloseHandle(h);
+  if (n == 0 || n >= 32768) return false;
+  out->assign(text, n);
+  return true;
+}
+namespace {
+
 // Whether this lies in a folder that was given to the app, also after links in Windows.
 bool Given(const std::wstring& place, bool there) {
   const auto within = [](const std::wstring& what, const std::wstring& folder) {
     return what.size() >= folder.size() && _wcsnicmp(what.c_str(), folder.c_str(), folder.size()) == 0 &&
            (what.size() == folder.size() || folder.back() == L'\\' || what[folder.size()] == L'\\');
-  };
-  const auto real = [](const std::wstring& what, std::wstring* out) {
-    HANDLE h = CreateFileW(what.c_str(), FILE_READ_ATTRIBUTES, 7, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    wchar_t text[32768];
-    const DWORD n = GetFinalPathNameByHandleW(h, text, 32768, 0);
-    CloseHandle(h);
-    if (n == 0 || n >= 32768) return false;
-    out->assign(text, n);
-    return true;
   };
   if (place.find(L"\\..") != std::wstring::npos || place.find(L'/') != std::wstring::npos) return false;
   // (Another stream of a file is as the file.)
@@ -330,13 +344,14 @@ bool Given(const std::wstring& place, bool there) {
     if (!within(file, mount)) continue;
     // What was chosen to be saved may be gone; then only this one file may come again.
     if (!there && file.size() == mount.size()) return true;
-    return real(look, &here) && real(mount, &folder) && within(here, folder);
+    return RealPlace(look, &here) && RealPlace(mount, &folder) && within(here, folder);
   }
   return false;
 }
 
+}  // namespace
 // As in Linux: whoever has the old file open keeps it.  (Not every disk can do that.)
-bool Move(const std::wstring& from, const std::wstring& to, DWORD more) {
+bool MoveAs(const std::wstring& from, const std::wstring& to, DWORD more) {
   constexpr DWORD kReplace = 1, kPosix = 2, kAlsoReadOnly = 0x40;
   const HANDLE h = CreateFileW(from.c_str(), DELETE | SYNCHRONIZE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
                                OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
@@ -355,6 +370,7 @@ bool Move(const std::wstring& from, const std::wstring& to, DWORD more) {
   }
   return MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | more);
 }
+namespace {
 
 int64_t Files(const std::vector<std::string>& words, HANDLE* handle, std::string* answer) {
   const auto number = [&words](size_t i) { return i < words.size() ? static_cast<DWORD>(strtoul(words[i].c_str(), nullptr, 10)) : 0; };
@@ -362,10 +378,7 @@ int64_t Files(const std::vector<std::string>& words, HANDLE* handle, std::string
   const std::string& what = words[1];
   const std::wstring place = Letters(words[2]);
   const bool there = GetFileAttributesW(place.c_str()) != INVALID_FILE_ATTRIBUTES;
-  if (!Given(place, there)) {
-    SetLastError(ERROR_ACCESS_DENIED);
-    return 0;
-  }
+  if (!Given(place, there)) return SharedFile(words, place, words.size() > 3 ? Letters(words[3]) : L"", handle, answer);
   if (what == "open" && words.size() == 7) {
     constexpr DWORD kMay = GENERIC_READ | GENERIC_WRITE | FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES | DELETE;
     const DWORD flags = number(6) & (FILE_FLAG_BACKUP_SEMANTICS | 0xFFFF);
@@ -388,7 +401,7 @@ int64_t Files(const std::vector<std::string>& words, HANDLE* handle, std::string
       SetLastError(ERROR_ACCESS_DENIED);  // (as between two disks, a program copies then)
       return 0;
     }
-    return Move(place, to, MOVEFILE_COPY_ALLOWED);
+    return MoveAs(place, to, MOVEFILE_COPY_ALLOWED);
   }
   if (what == "space") {
     HostSpace s;
@@ -556,8 +569,18 @@ static bool Outside(const std::wstring& place) {
   return _wcsnicmp(place.c_str(), root.c_str(), root.size()) != 0;
 }
 
+// The shared storage: what Windows refuses this box the process outside may do, if the person allowed it.
+static bool InStorage(const std::wstring& place) {
+  static const std::wstring storage = PlaceOf(kStorage);
+  return _wcsnicmp(place.c_str(), storage.c_str(), storage.size()) == 0 && (place.size() == storage.size() || place[storage.size()] == L'\\');
+}
+static bool Refused(const std::wstring& place) { return Boxed() && GetLastError() == ERROR_ACCESS_DENIED && InStorage(place); }
+
 HANDLE OpenHost(const std::wstring& place, DWORD access, DWORD share, DWORD how, DWORD flags) {
-  if (!Outside(place)) return CreateFileW(place.c_str(), access, share, nullptr, how, flags, nullptr);
+  if (!Outside(place)) {
+    const HANDLE h = CreateFileW(place.c_str(), access, share, nullptr, how, flags, nullptr);
+    if (h != INVALID_HANDLE_VALUE || !Refused(place)) return h;
+  }
   HANDLE h = nullptr;
   const int64_t done = AskOutside({"files", "open", Bytes(place), std::to_string(access), std::to_string(share), std::to_string(how),
                                    std::to_string(flags)}, nullptr, &h);
@@ -570,22 +593,41 @@ DWORD HostAttributes(const std::wstring& place) {
                                                                       : INVALID_FILE_ATTRIBUTES;
 }
 bool SetHostAttributes(const std::wstring& place, DWORD attributes) {
-  return Outside(place) ? AskOutside({"files", "set", Bytes(place), std::to_string(attributes)}) == 1
-                        : SetFileAttributesW(place.c_str(), attributes);
+  if (!Outside(place)) {
+    const bool done = SetFileAttributesW(place.c_str(), attributes);
+    if (done || !Refused(place)) return done;
+  }
+  return AskOutside({"files", "set", Bytes(place), std::to_string(attributes)}) == 1;
 }
 bool DeleteHost(const std::wstring& place) {
-  return Outside(place) ? AskOutside({"files", "delete", Bytes(place)}) == 1 : DeleteFileW(place.c_str());
+  if (!Outside(place)) {
+    const bool done = DeleteFileW(place.c_str());
+    if (done || !Refused(place)) return done;
+  }
+  return AskOutside({"files", "delete", Bytes(place)}) == 1;
 }
 bool MakeHostFolder(const std::wstring& place) {
-  return Outside(place) ? AskOutside({"files", "folder", Bytes(place)}) == 1 : CreateDirectoryW(place.c_str(), nullptr);
+  if (!Outside(place)) {
+    const bool done = CreateDirectoryW(place.c_str(), nullptr);
+    if (done || !Refused(place)) return done;
+  }
+  return AskOutside({"files", "folder", Bytes(place)}) == 1;
 }
 bool RemoveHostFolder(const std::wstring& place) {
-  return Outside(place) ? AskOutside({"files", "away", Bytes(place)}) == 1 : RemoveDirectoryW(place.c_str());
+  if (!Outside(place)) {
+    const bool done = RemoveDirectoryW(place.c_str());
+    if (done || !Refused(place)) return done;
+  }
+  return AskOutside({"files", "away", Bytes(place)}) == 1;
 }
 bool MoveHost(const std::wstring& from, const std::wstring& to) {
   const bool a = Outside(from), b = Outside(to);
-  if (!a && !b) return Move(from, to, 0);
-  if (a != b) {
+  if (!a && !b) {
+    if (MoveAs(from, to, 0)) return true;
+    if (!Refused(from) && !Refused(to)) return false;
+  }
+  // (Also between the shared storage and what only the app has: they are two disks of a phone.)
+  if (a != b || (!a && InStorage(from) != InStorage(to))) {
     SetLastError(ERROR_NOT_SAME_DEVICE);  // the program copies then, as between two disks of a phone
     return false;
   }
@@ -774,6 +816,7 @@ static bool StartInBox(const std::string& app, DWORD* code) {
   std::wstring line = GetCommandLineW();
   PROCESS_INFORMATION made = {};
   ShellServes(app);
+  ServeShared(app, who.app);
   const bool good = CreateProcessW(own, line.data(), RightsOfFamily(who.app), nullptr, !theirs.empty(),
                                    EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | CREATE_NO_WINDOW, nullptr, HostRoot().substr(HostRoot().compare(0, 8, L"\\\\?\\UNC\\") == 0 ? 0 : 4).c_str(),
                                    &info.StartupInfo, &made);

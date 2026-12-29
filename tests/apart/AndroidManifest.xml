@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="org.example.apart" android:versionCode="1" android:versionName="1.0">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
+  <!-- (Asked for, which gives nothing: that is what SharedActivity is about.) -->
+  <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+  <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
   <application android:label="@string/name" android:theme="@android:style/Theme.Material.Light">
     <activity android:name=".ApartActivity" android:exported="true">
       <intent-filter>
@@ -9,5 +12,6 @@
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
     </activity>
+    <activity android:name=".SharedActivity" android:exported="true" />
   </application>
 </manifest>

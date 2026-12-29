@@ -159,6 +159,19 @@ final class Shell {
         quiet("allow", group, hebrew ? "iw" : "en", label.replace('\0', ' '));
     }
 
+    /**
+     * From a box: the process outside asks the person whether the app may change files that it did not make: "write",
+     * "trash" or "favorite"; and for "delete" it deletes them too.  What native code of the app asks goes there as well.
+     */
+    static boolean agree(String what, boolean on, boolean hebrew, String label, List<String> paths) {
+        return quiet("agree", what, on ? "1" : "0", hebrew ? "iw" : "en", label.replace('\0', ' '), String.join("\n", paths));
+    }
+
+    /** And whether it may have a folder of the shared storage. */
+    static boolean folder(boolean hebrew, String label, String path) {
+        return quiet("folder", hebrew ? "iw" : "en", label.replace('\0', ' '), path);
+    }
+
     /** From a box: one of the few settings that every app may change. */
     static boolean setting(String table, String name, String value) {
         return send("setting", table, name, value == null ? "" : value);

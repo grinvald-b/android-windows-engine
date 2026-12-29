@@ -28,6 +28,8 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.CancellationSignal;
 import android.os.ParcelFileDescriptor;
+import android.system.Os;
+import android.system.OsConstants;
 import android.util.Size;
 
 import java.io.File;
@@ -229,6 +231,14 @@ final class Library extends ContentProvider {
 
     /** Looks for what is new, at most once in a second. */
     private void look(boolean now) {
+        // (What the person has allowed since can be read now.)
+        String visible = visible();
+        if (!mClosed.isEmpty() && !visible.equals(mVisible)) {
+            List<String> again = new ArrayList<>(mClosed);
+            mClosed.clear();
+            read(again);
+        }
+        mVisible = visible;
         if (!now && mLooked != 0 && System.nanoTime() - mLooked < 1_000_000_000L) return;
         for (Known known : mKnown.values()) known.seen = false;
         List<String> changed = new ArrayList<>(), gone = new ArrayList<>();
@@ -330,6 +340,10 @@ final class Library extends ContentProvider {
         row.put("album_id", album.toLowerCase(Locale.ROOT).hashCode() & 0x7FFFFFFFL);
     }
 
+    /** Files that this app may not read, and what it could see when that was found out. */
+    private final java.util.TreeSet<String> mClosed = new java.util.TreeSet<>();
+    private String mVisible = "";
+
     /** Then what the files themselves say, which takes longer. */
     private void read(List<String> paths) {
         if (paths.isEmpty()) return;
@@ -337,6 +351,15 @@ final class Library extends ContentProvider {
             boolean any = false;
             for (String path : paths) {
                 ContentValues more = new ContentValues();
+                try {
+                    Os.close(Os.open(path, OsConstants.O_RDONLY, 0));
+                } catch (Exception e) {
+                    // It belongs to another app, and the person has not allowed this one to read it: nobody sees it here.
+                    synchronized (this) {
+                        mClosed.add(path);
+                    }
+                    continue;
+                }
                 try {
                     String type = Documents.type(new File(path));
                     int kind = kind(type, path);
@@ -475,7 +498,8 @@ final class Library extends ContentProvider {
 
     /** Without this the app would change something that the person made elsewhere. */
     private void mustChange(long id, String path) {
-        if (mOwn.contains(path) || mAllowed.contains(id) || manages() || mTarget < 30 && may("WRITE_EXTERNAL_STORAGE")) return;
+        if (mOwn.contains(path) || mAllowed.contains(id) || manages()
+                || Operations.oldStorage(getContext().getApplicationInfo()) && may("WRITE_EXTERNAL_STORAGE")) return;
         String words = mApp + " has no access to content://media/external/file/" + id;
         if (mTarget < 29) throw new SecurityException(words);
         ArrayList<Uri> one = new ArrayList<>(List.of(Uri.parse("content://media/external/file/" + id)));
@@ -836,6 +860,26 @@ final class Library extends ContentProvider {
         String what = intent.getData().getSchemeSpecificPart().split("/")[1];
         ArrayList<Uri> all = (ArrayList<Uri>) (ArrayList) intent.getParcelableArrayListExtra("uris");
         boolean he = Installer.hebrew(), on = intent.getIntExtra("on", 1) != 0;
+        if (Shell.boxed()) {
+            // Code of the app runs here too: the process outside asks, and it is who keeps the files.
+            Application own = ActivityThread.currentApplication();
+            String label = String.valueOf(own.getApplicationInfo().loadLabel(own.getPackageManager()));
+            new Thread(() -> {
+                boolean yes = false;
+                try {
+                    Library me = get(own);
+                    java.util.TreeSet<String> paths = new java.util.TreeSet<>();
+                    for (Uri uri : all) paths.addAll(me.found(uri, null, null).values());
+                    yes = !paths.isEmpty() && Shell.agree(what, on, he, label, new ArrayList<>(paths));
+                    if (yes) for (Uri uri : all) me.agreed(uri, what, on);
+                } catch (RuntimeException e) {
+                    System.err.println("engine: media: " + e);
+                    yes = false;
+                }
+                result.accept(yes ? Activity.RESULT_OK : Activity.RESULT_CANCELED);
+            }, "media").start();
+            return true;
+        }
         int n = all == null ? 0 : all.size();
         String items = he ? n == 1 ? "קובץ אחד" : n + " קבצים" : n == 1 ? "one file" : n + " files", app;
         app = "\u2068" + ActivityThread.currentApplication().getApplicationInfo().loadLabel(

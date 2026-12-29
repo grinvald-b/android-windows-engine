@@ -479,6 +479,22 @@ struct HostSpace {
 };
 bool SpaceOfHost(const std::wstring& place, HostSpace* out);  // of its disk
 std::wstring TemporaryFolder();  // with a backslash at its end
+// The access lists of Windows, and files by their whole path there.
+constexpr DWORD kChange = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE | FILE_GENERIC_WRITE | DELETE | FILE_DELETE_CHILD;
+DWORD SetAccess(const std::wstring& place, PACL list, bool alone);
+bool GiveAccess(const std::wstring& place, PSID who, DWORD what, DWORD below, bool alone = false);
+bool HasAccess(const std::wstring& place, PSID who);
+bool RealPlace(const std::wstring& what, std::wstring* out);
+bool MoveAs(const std::wstring& from, const std::wstring& to, DWORD more);
+// shared.cc: outside, who may do what in the shared storage
+void ServeShared(const std::string& app, PSID who);
+bool ShareStorage(const std::wstring& place, PSID all);
+// What a box asks about files (box.cc); 1, or 0 with Windows' last error.
+int64_t SharedFile(const std::vector<std::string>& words, const std::wstring& place, const std::wstring& to, HANDLE* handle, std::string* answer);
+bool SharedPlaces(const std::vector<std::string>& paths, std::vector<std::wstring>* out);  // false: one of them is no such file
+void ShareAgreed(const std::vector<std::wstring>& places);  // the app may change these until it ends
+bool SharedFolder(const std::string& path, std::wstring* out);  // below the storage; false: nobody can give it
+std::string ShareFolder(const std::wstring& below);             // all that the app has now, a line for each
 // shell.cc
 void ShellServes(const std::string& app);         // outside: whom this process helps
 bool ShellAsksWithoutBox(const std::string& app);  // whether the person opens it although Windows makes no box for it

@@ -159,6 +159,11 @@ final class Pick {
     private static void askHere(File folder, Runnable agreed, Runnable refused) {
         Application app = ActivityThread.currentApplication();
         boolean he = Installer.hebrew();
+        if (Shell.boxed()) {  // (this is a thread of its own)
+            String label = String.valueOf(app.getApplicationInfo().loadLabel(app.getPackageManager()));
+            (Shell.folder(he, label, folder.getPath()) ? agreed : refused).run();
+            return;
+        }
         String name = "\u2068" + app.getApplicationInfo().loadLabel(app.getPackageManager()) + "\u2069", where = "\u2068" + folder.getName() + "\u2069";
         Installer.ask(he ? "לתת לאפליקציה " + name + " לקרוא, לשנות ולמחוק את כל מה שיש בתיקייה " + where + " של המכשיר?"
                 : "Let " + name + " read, change and delete everything in this device's folder " + where + "?", he ? "שימוש בתיקייה" : "Use this folder", agreed, refused);

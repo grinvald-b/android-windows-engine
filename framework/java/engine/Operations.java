@@ -35,7 +35,7 @@ final class Operations {
     }
 
     /** Whether the app sees the shared storage as before Android 10: for those made then, or for 10 with a word in the manifest. */
-    private static boolean oldStorage(ApplicationInfo app) {
+    static boolean oldStorage(ApplicationInfo app) {
         return app.targetSdkVersion < Build.VERSION_CODES.Q
                 || app.targetSdkVersion == Build.VERSION_CODES.Q && app.hasRequestedLegacyExternalStorage();
     }
