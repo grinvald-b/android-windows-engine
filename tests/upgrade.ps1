@@ -101,6 +101,19 @@ Break-Off 'as the stable version left it' {
   New-Item -ItemType Directory "$folder/root.new" | Out-Null
   foreach ($one in 'data', 'storage') { Move-Item "$root/$one" "$folder/root.new/$one" }
 }
+Break-Off 'as the stable version left it, between the two' {
+  New-Item -ItemType Directory "$folder/root.new" | Out-Null; Move-Item "$root/data" "$folder/root.new/data"
+}
+Break-Off 'as it left it, and the phone was opened since' {
+  New-Item -ItemType Directory "$folder/root.new" | Out-Null; Move-Item "$root/data" "$folder/root.new/data"
+  New-Item -ItemType Directory "$root/data/system" | Out-Null; 'x' | Out-File "$root/data/system/number"
+}
+Check 'nothing had to be put beside until now' (-not (Get-ChildItem $folder -Filter 'saved *'))
+Break-Off 'the phone was opened since, and got another app' {
+  New-Item -ItemType Directory "$folder/root.old" | Out-Null; Move-Item "$root/data" "$folder/root.old/data"
+  New-Item -ItemType Directory "$root/data/app/org.example.other" | Out-Null; 'mine' | Out-File "$root/data/app/org.example.other/base.txt"
+}
+Check 'and that one is put beside' ((Get-Content "$folder/saved */data/app/org.example.other/base.txt") -eq 'mine')
 Open-App 'after all that' 'all of it is there, time 5'
 # The same, and then the person removes the engine but keeps what the apps have.
 New-Item -ItemType Directory "$folder/root.old" | Out-Null; Move-Item "$root/data" "$folder/root.old/data"

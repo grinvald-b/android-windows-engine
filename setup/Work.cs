@@ -230,7 +230,7 @@ namespace Engine.Setup {
       // A setup until 0.8.0 put them into the new Android before it had the place of the old one.
       var fresh = root + ".new";
       if (Directory.Exists(root)) {
-        foreach (var kept in Kept) if (!Directory.Exists(Path.Combine(root, kept))) Take(fresh, root, kept);
+        foreach (var kept in Kept) if (!Directory.Exists(Path.Combine(root, kept)) || Used(fresh, kept)) Take(fresh, root, kept);
         Remove(fresh);  // (only half made, or nothing of the person is in it any more)
       } else if (Directory.Exists(Path.Combine(fresh, @"data\app")) && Directory.EnumerateDirectories(Path.Combine(fresh, @"data\app")).Any()) {
         Directory.CreateDirectory(root);
@@ -238,8 +238,20 @@ namespace Engine.Setup {
       }
     }
 
+    /// <summary>Whether a person has something there: apps, or files of their own.</summary>
+    static bool Used(string root, string name) {
+      var there = @"\?\" + Path.Combine(root, name == "data" ? @"data\app" : name);
+      return Directory.Exists(there) && (name == "data" ? Directory.EnumerateDirectories(there) : Directory.EnumerateFiles(there, "*", SearchOption.AllDirectories)).Any();
+    }
+
     static void Take(string from, string to, string name) {
       if (!Directory.Exists(Path.Combine(from, name))) return;
+      // (Somebody opened the phone after an update that was cut off, and began again in the new one: that stays too, beside.)
+      if (Used(to, name)) {
+        var beside = Path.Combine(Path.GetDirectoryName(to), "saved " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss"));
+        Directory.CreateDirectory(beside);
+        Directory.Move(@"\?\" + Path.Combine(to, name), @"\?\" + Path.Combine(beside, name));
+      }
       Remove(Path.Combine(to, name));
       Directory.Move(@"\\?\" + Path.Combine(from, name), @"\\?\" + Path.Combine(to, name));
     }
