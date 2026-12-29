@@ -158,6 +158,218 @@ final class Kept {
         return "nobody ended it";
     }
 
+    // ---- Two processes of the app: neither knows something else of the keys than the other.
+    /** In the process of Far.java. */
+    static int far(String what, String name, int times) {
+        try {
+            KeyStore store = store();
+            switch (what) {
+                case "uses": return uses(name, times);
+                case "there": return store.getKey(name, null) != null ? 1 : 0;
+                case "makes":
+                    KeyGenerator g = KeyGenerator.getInstance("AES", "AndroidKeyStore");
+                    for (int i = 0; i < times; i++) {
+                        g.init(aes(name));
+                        g.generateKey();
+                    }
+                    return times;
+                default: throw new IllegalArgumentException(what);
+            }
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** How many of so many uses succeed. */
+    private static int uses(String name, int times) throws Exception {
+        KeyStore store = store();
+        int good = 0;
+        for (int i = 0; i < times; i++) {
+            SecretKey key = (SecretKey) store.getKey(name, null);
+            if (key == null) continue;
+            try {
+                encrypt(key, new byte[7]);
+                good++;
+            } catch (java.security.GeneralSecurityException | IllegalStateException e) {
+                // it was used up
+            }
+        }
+        return good;
+    }
+
+    private interface Other {
+        int ask(String what, String name, int times) throws Exception;
+    }
+
+    private interface With {
+        String run(Other other) throws Exception;
+    }
+
+    private static String with(Activity app, With what) throws Exception {
+        java.util.concurrent.LinkedBlockingQueue<android.os.IBinder> found = new java.util.concurrent.LinkedBlockingQueue<>();
+        android.content.ServiceConnection link = new android.content.ServiceConnection() {
+            @Override public void onServiceConnected(android.content.ComponentName name, android.os.IBinder service) {
+                found.add(service);
+            }
+
+            @Override public void onServiceDisconnected(android.content.ComponentName name) {}
+        };
+        must(app.bindService(new android.content.Intent(app, Far.class), link, Activity.BIND_AUTO_CREATE), "no other process");
+        try {
+            android.os.IBinder far = found.poll(60, java.util.concurrent.TimeUnit.SECONDS);
+            must(far != null, "the other process did not come");
+            return what.run((verb, name, times) -> {
+                android.os.Parcel in = android.os.Parcel.obtain(), out = android.os.Parcel.obtain();
+                in.writeString(verb);
+                in.writeString(name);
+                in.writeInt(times);
+                must(far.transact(Far.KEY, in, out, 0), "no answer");
+                out.readException();
+                return out.readInt();
+            });
+        } finally {
+            app.unbindService(link);
+        }
+    }
+
+    static String both(Activity app) throws Exception {
+        return with(app, other -> {
+            KeyStore store = store();
+            store.deleteEntry("of both");
+            must(other.ask("there", "of both", 1) == 0, "it was deleted here, and is there");
+            other.ask("makes", "of both", 1);
+            must(store.containsAlias("of both") && store.getKey("of both", null) != null, "it was made there, and is not here");
+            // While one makes it anew again and again, it is always there for the other.
+            java.util.concurrent.FutureTask<Integer> makes = new java.util.concurrent.FutureTask<>(() -> other.ask("makes", "of both", 40));
+            new Thread(makes).start();
+            int seen = 0;
+            do {
+                must(store.getKey("of both", null) != null, "it was not there, after " + seen);
+                seen++;
+            } while (!makes.isDone());
+            must(makes.get() == 40, "not all were made");
+            must(Collections.frequency(Collections.list(store.aliases()), "of both") == 1, "aliases " + Collections.list(store.aliases()));
+            store.deleteEntry("of both");
+            must(other.ask("there", "of both", 1) == 0, "it was deleted here, and is there again");
+            return "seen " + seen + " times while it changed";
+        });
+    }
+
+    /** A key for five uses, of which one is before the app is ended. */
+    static String counted() throws Exception {
+        KeyGenerator g = KeyGenerator.getInstance("AES", "AndroidKeyStore");
+        g.init(new KeyGenParameterSpec.Builder("counted", KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes("GCM").setEncryptionPaddings("NoPadding").setMaxUsageCount(5).build());
+        g.generateKey();
+        must(uses("counted", 1) == 1, "the first use");
+        return "1 of 5";
+    }
+
+    /** Four threads in two processes want eight uses each, and together they have the four that are left. */
+    static String countedAgain(Activity app) throws Exception {
+        return with(app, other -> {
+            List<java.util.concurrent.FutureTask<Integer>> all = new java.util.ArrayList<>();
+            for (int i = 0; i < 4; i++) {
+                boolean far = i % 2 == 0;
+                all.add(new java.util.concurrent.FutureTask<>(() -> far ? other.ask("uses", "counted", 8) : uses("counted", 8)));
+            }
+            for (java.util.concurrent.FutureTask<Integer> one : all) new Thread(one).start();
+            int good = 0;
+            StringBuilder each = new StringBuilder();
+            for (java.util.concurrent.FutureTask<Integer> one : all) {
+                good += one.get();
+                each.append(' ').append(one.get());
+            }
+            must(good == 4, "uses after the first:" + each);
+            must(!store().containsAlias("counted") && other.ask("there", "counted", 1) == 0, "a key that was used up is still there");
+            return "4 of 5:" + each;
+        });
+    }
+
+    // ---- A key that a server closed for a key of this app (SecureKeyWrapper of KeyMint).
+    private static byte[] der(int tag, byte[]... parts) {
+        java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream(), out = new java.io.ByteArrayOutputStream();
+        for (byte[] part : parts) all.write(part, 0, part.length);
+        if (tag > 0xFFFF) out.write(tag >> 16);
+        if (tag > 0xFF) out.write(tag >> 8);
+        out.write(tag);
+        int size = all.size();
+        if (size > 0xFF) {
+            out.write(0x82);
+            out.write(size >> 8);
+        } else if (size > 0x7F) {
+            out.write(0x81);
+        }
+        out.write(size);
+        out.write(all.toByteArray(), 0, size);
+        return out.toByteArray();
+    }
+
+    private static byte[] number(int n) {
+        return der(2, java.math.BigInteger.valueOf(n).toByteArray());
+    }
+
+    static String wrapped() throws Exception {
+        KeyStore store = store();
+        KeyPairGenerator g = KeyPairGenerator.getInstance("RSA", "AndroidKeyStore");
+        g.initialize(new KeyGenParameterSpec.Builder("wraps", KeyProperties.PURPOSE_WRAP_KEY).setDigests("SHA-256")
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_OAEP).setBlockModes(KeyProperties.BLOCK_MODE_ECB).build());
+        java.security.PublicKey to = g.generateKeyPair().getPublic();
+        java.security.SecureRandom random = new java.security.SecureRandom();
+        byte[] key = new byte[32], way = new byte[32], nonce = new byte[12];
+        random.nextBytes(key);
+        random.nextBytes(way);
+        random.nextBytes(nonce);
+        byte[] about = der(0x30, number(3), der(0x30,  // raw bytes, and what the key is for
+                der(0xA1, der(0x31, number(0), number(1))), der(0xA2, number(32)), der(0xA3, number(256)), der(0xA4, der(0x31, number(32))),
+                der(0xA6, der(0x31, number(1))), der(0xA8, number(128)), der(0xBF8377, der(5))));
+        Cipher c = Cipher.getInstance("RSA/ECB/OAEPPadding");
+        c.init(Cipher.ENCRYPT_MODE, to, new javax.crypto.spec.OAEPParameterSpec("SHA-256", "MGF1", java.security.spec.MGF1ParameterSpec.SHA1,
+                javax.crypto.spec.PSource.PSpecified.DEFAULT));
+        byte[] closedWay = c.doFinal(way);
+        c = Cipher.getInstance("AES/GCM/NoPadding");
+        c.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(way, "AES"), new GCMParameterSpec(128, nonce));
+        c.updateAAD(about);
+        byte[] closed = c.doFinal(key);
+        for (boolean spoiled : new boolean[] {true, false}) {
+            byte[] sum = Arrays.copyOfRange(closed, 32, 48);
+            if (spoiled) sum[5] ^= 1;
+            byte[] all = der(0x30, number(0), der(4, closedWay), der(4, nonce), about, der(4, Arrays.copyOf(closed, 32)), der(4, sum));
+            KeyStore.Entry entry = new android.security.keystore.WrappedKeyEntry(all, "wraps", "RSA/ECB/OAEPPadding",
+                    new KeyGenParameterSpec.Builder("wraps", KeyProperties.PURPOSE_WRAP_KEY).setDigests("SHA-256").build());
+            try {
+                store.setEntry("from a server", entry, null);
+                must(!spoiled, "a spoiled one was taken");
+            } catch (java.security.KeyStoreException e) {
+                if (!spoiled) throw e;
+                must(!store.containsAlias("from a server"), "a spoiled one is there");
+            }
+        }
+        byte[] sealed = encrypt((SecretKey) store.getKey("from a server", null), "סוד".getBytes("UTF-8"));
+        must(new String(decrypt(new SecretKeySpec(key, "AES"), sealed), "UTF-8").equals("סוד"), "another key");
+        store.deleteEntry("from a server");
+        store.deleteEntry("wraps");
+        return "it works, and a spoiled one is refused";
+    }
+
+    /** Each use goes to another process and back. */
+    static String quickly() throws Exception {
+        KeyGenerator g = KeyGenerator.getInstance("AES", "AndroidKeyStore");
+        g.init(aes("quick"));
+        SecretKey key = g.generateKey();
+        encrypt(key, new byte[1000]);
+        long began = System.nanoTime();
+        for (int i = 0; i < 200; i++) encrypt(key, new byte[1000]);
+        double each = (System.nanoTime() - began) / 200e6;
+        began = System.nanoTime();
+        encrypt(key, new byte[4 << 20]);
+        double large = (System.nanoTime() - began) / 1e6;
+        store().deleteEntry("quick");
+        String said = String.format(java.util.Locale.ROOT, "1 KB in %.2f ms, 4 MB in %.0f ms", each, large);
+        must(each < 25 && large < 5000, said);
+        return said;
+    }
+
     private static void say(String words) {
         System.out.println(words);
         System.out.flush();

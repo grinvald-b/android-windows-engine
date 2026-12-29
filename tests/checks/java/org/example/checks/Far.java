@@ -34,6 +34,7 @@ public class Far extends Service {
     public static final class Alone extends Far {}
 
     private static final int WHO = 1, FILE = 2, BACK = 3, SHELF = 4, LISTEN = 5, INTENT = 6, WRITE = 7, REFUSE = 8, END = 9;
+    static final int KEY = 10;  // Kept.java
     private static final String FOR_FAR = "org.example.checks.FOR_FAR", FROM_FAR = "org.example.checks.FROM_FAR";
 
     @Override public IBinder onBind(Intent intent) {
@@ -92,6 +93,9 @@ public class Far extends Service {
                 return true;
             case WRITE:
                 Files.write(new File(getFilesDir(), "far.txt").toPath(), "of far".getBytes(StandardCharsets.UTF_8));
+                return true;
+            case KEY:
+                out.writeInt(Kept.far(in.readString(), in.readString(), in.readInt()));
                 return true;
             case REFUSE:
                 out.writeException(new SecurityException("לא"));

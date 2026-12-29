@@ -358,7 +358,7 @@ final class Keys {
 
         /** A key that a server closed for a key of this app: the app never sees it. */
         KeyMetadata importWrappedKey(KeyDescriptor key, KeyDescriptor wrapping, byte[] mask, KeyParameter[] wanted, Object[] authenticators) {
-            return about(ask(IMPORT_WRAPPED, new Words().text(name(key)).key(wrapping).bytes(mask).bytes(key.blob)));
+            return about(ask(IMPORT_WRAPPED, new Words().text(name(key)).key(wrapping).bytes(mask == null ? new byte[32] : mask).bytes(key.blob)));
         }
 
         void deleteKey(KeyDescriptor key) {

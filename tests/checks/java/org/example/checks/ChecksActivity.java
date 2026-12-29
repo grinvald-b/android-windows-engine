@@ -398,6 +398,14 @@ public final class ChecksActivity extends Activity {
         if (only != null) check(only, "keys there", () -> Kept.there(this));
         if (only != null) check(only, "a damaged key", () -> Kept.damaged(this));
         if (only != null) check(only, "many keys", () -> Kept.many(this));
+        if (only != null) check(only, "keys counted", () -> Kept.counted());
+        if (only != null) check(only, "keys counted again", () -> Kept.countedAgain(this));
+        if (only != null) check(only, "keys for the person", () -> Person.keysMade());
+        if (only != null) check(only, "keys after another finger", () -> Person.keysAfter(true));
+        if (only != null) check(only, "keys after another lock", () -> Person.keysAfter(false));
+        check(only, "keys of two processes", () -> Kept.both(this));
+        check(only, "a key in a wrap", () -> Kept.wrapped());
+        check(only, "keys quickly", () -> Kept.quickly());
         check(only, "key pair", this::keyPair);
         check(only, "local network", this::localNetwork);
         check(only, "internet", this::internet);

@@ -141,5 +141,31 @@ final class Person {
         return "keys open only after the person: " + has;
     }
 
+    // Three starts of the app; between them tests/keys.ps1 changes what Windows knows of the person.
+    static String keysMade() throws Exception {
+        cipher(key("of the body", 0, KeyProperties.AUTH_BIOMETRIC_STRONG));
+        cipher(key("of the lock", 0, KeyProperties.AUTH_DEVICE_CREDENTIAL));
+        return "2 keys";
+    }
+
+    /** What the body had to open is closed for good when it has another finger, and all is when the lock is another. */
+    static String keysAfter(boolean finger) throws Exception {
+        java.security.KeyStore store = java.security.KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        for (String name : new String[] {"of the body", "of the lock"}) {
+            SecretKey key = (SecretKey) store.getKey(name, null);
+            must(key != null, name + " is not there");
+            boolean works;
+            try {
+                cipher(key);
+                works = true;
+            } catch (android.security.keystore.KeyPermanentlyInvalidatedException e) {
+                works = false;
+            }
+            must(works == (finger && name.equals("of the lock")), "the key " + name + (works ? " works" : " does not work"));
+        }
+        return finger ? "only the key of the lock works" : "none works";
+    }
+
     private Person() {}
 }

@@ -18,7 +18,7 @@ target_compile_options(android-run PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wext
     -Wno-missing-field-initializers -g -fno-exceptions -mfsgsbase -mfxsr -mno-avx>)
 target_link_options(android-run PRIVATE -static)
 target_include_directories(android-run SYSTEM PRIVATE "${BORINGSSL}/include")
-target_link_libraries(android-run PRIVATE "${BORINGSSL}/libcrypto.a" advapi32 bcrypt wtsapi32 cfgmgr32 comdlg32 crypt32 dwmapi gdi32 iphlpapi mfuuid ole32 oleaut32 runtimeobject shell32 synchronization taskschd uuid user32 ws2_32)
+target_link_libraries(android-run PRIVATE "${BORINGSSL}/libcrypto.a" pthread advapi32 bcrypt wtsapi32 cfgmgr32 comdlg32 crypt32 dwmapi gdi32 iphlpapi mfuuid ole32 oleaut32 runtimeobject shell32 synchronization taskschd uuid user32 ws2_32)
 
 # What a person opens; it starts android-run without a console.
 # (icon.ico comes from setup/make_icon.py.)

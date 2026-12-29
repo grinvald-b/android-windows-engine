@@ -116,11 +116,17 @@ try {
   $version = [IO.File]::ReadAllText("$Root/data/app/$app/current")
   foreach ($place in 'data', 'data/app', "data/app/$app", "data/app/$app/current", "data/app/$app/$version/base.apk", 'data/app-lib', 'data/boot',
     'data/system', 'data/system/number', 'data/system/package_cache', 'data/system/permissions', "data/system/permissions/$app.test") { $refused["$Root/$place"] = @($write) }
+  # Its keys: the process outside has them (keeper.cc), and the app itself neither reads nor changes a file of them.
+  New-Item -ItemType Directory -Force "$Root/data/system/keys/$app" | Out-Null
+  foreach ($path in "$Root/data/system/keys/$app", "$Root/data/system/keys/$app/7") {
+    if ($path -like '*/7') { [IO.File]::WriteAllText("$path.damaged", 'what is left of a key'); $path += '.damaged' }
+    $refused[$path] = @($read, $write)
+  }
   foreach ($path in $refused.Keys | Sort-Object) { foreach ($access in $refused[$path]) {
     $e = [Box]::File(($path -replace '/', '\'), $access)
     Check "$(if ($access -eq $read) { 'read ' } else { 'write' }) $($path.Replace("$Root", '')) is refused" ($e -eq 5) "error $e"
   } }
-  foreach ($path in "$Root/data/user/0/$app", "$Root/data/system/keys/$app", "$Root/data/app-lib/$app", "$Root/data/app/$app/$version/oat", "$Root/data/sent") {
+  foreach ($path in "$Root/data/user/0/$app", "$Root/data/app-lib/$app", "$Root/data/app/$app/$version/oat", "$Root/data/sent") {
     $e = [Box]::File(($path -replace '/', '\'), $read -bor $write)
     Check "its own $($path.Replace("$Root", '')) is open to it" ($e -eq 0) "error $e"
   }
@@ -263,7 +269,7 @@ try {
   Check 'the app ends when its music has ended' ($b.Process.WaitForExit(60000) -and $b.Process.ExitCode -eq 0) "exit code $(if ($b.Process.HasExited) { $b.Process.ExitCode })"
   Check 'and nothing of it stays next to the clock' (-not [W]::Tray($window, 1))
   # When Windows gives no box (here a folder for it is missing), the person decides, and "no" is no.
-  Rename-Item "$Root/data/system/keys" 'keys.away'
+  Rename-Item "$Root/data/user_de/0" '0.away'
   try {
     $b = Open-App '--window', $app
     $dialog = [IntPtr]::Zero
@@ -278,7 +284,8 @@ try {
     Check 'after "no" it does not start' ($b.Process.WaitForExit(20000) -and $b.Process.ExitCode -eq 1 -and [W]::Own('AndroidEngineWindow', $b.Process.Id) -eq [IntPtr]::Zero) "exit code $(if ($b.Process.HasExited) { $b.Process.ExitCode })"
   } finally {
     if (-not $b.Process.HasExited) { $b.Process.Kill($true); $b.Process.WaitForExit() }
-    Rename-Item "$Root/data/system/keys.away" 'keys'
+    Remove-Item -Recurse "$Root/data/user_de/0" -ErrorAction Ignore
+    Rename-Item "$Root/data/user_de/0.away" '0'
   }
   $boxes = "$env:LOCALAPPDATA\Packages\androidEngine.*"
   $before = @(Get-Item $boxes -ErrorAction Ignore).Count

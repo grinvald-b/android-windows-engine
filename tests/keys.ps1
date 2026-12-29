@@ -55,9 +55,9 @@ foreach ($file in $files) {
   $at = $latin.GetString($file.Bytes).IndexOf($head, [StringComparison]::Ordinal)
   if ($at -lt 4) { continue }
   $closed = $file.Bytes[$at..($at + [BitConverter]::ToInt32($file.Bytes, $at - 4) - 1)]
-  $open = [Security.Cryptography.ProtectedData]::Unprotect($closed, [Text.Encoding]::UTF8.GetBytes("android-windows-engine: a key of $app"), 'CurrentUser')
-  if ($latin.GetString($open) -eq $known) { $opened++ }
-  foreach ($name in 'android-windows-engine: a key of org.example.other', '') {
+  $open = [Security.Cryptography.ProtectedData]::Unprotect($closed, [Text.Encoding]::UTF8.GetBytes("android-windows-engine: kept for $app"), 'CurrentUser')
+  if ($latin.GetString($open).EndsWith($known, [StringComparison]::Ordinal)) { $opened++ }
+  foreach ($name in 'android-windows-engine: kept for org.example.other', "android-windows-engine: a key of $app", '') {
     try { [Security.Cryptography.ProtectedData]::Unprotect($closed, [Text.Encoding]::UTF8.GetBytes($name), 'CurrentUser') | Out-Null; $others++ } catch [Security.Cryptography.CryptographicException] { }
   }
 }
@@ -65,8 +65,35 @@ Check 'Windows opens it with the name of the app' ($opened -eq 1) "$opened of 1"
 Check 'and with no other name' ($others -eq 0) "$others times"
 $line = Run-Check 'keys there'; Check 'the next time they work' ($line -match '^PASS') $line
 
-# A file of which a part is missing, or changed.  (Its name is in it, as Android writes text: two bytes for a letter.)
-$letters = -join ('known'.ToCharArray() | ForEach-Object { "$_`0" })
+# Somebody writes other rules into a file, and a new sum of it all.  (Sums of 88 bits instead of 96: every use here is allowed by both.)
+$letters = "`u{5}`0`0`0known"
+$file = Get-Files | Where-Object { $latin.GetString($_.Bytes).Contains($letters) } | Select-Object -First 1
+$whole = $file.Bytes.Clone(); $bytes = $file.Bytes
+$at = $latin.GetString($bytes).IndexOf($latin.GetString([byte[]](8, 0, 0, 0x30, 8, 0, 0, 0, 96)), [StringComparison]::Ordinal)
+Check 'the rules are in the file' ($at -gt 0) "at $at"
+if ($at -gt 0) {
+  $bytes[$at + 8] = 88
+  [Security.Cryptography.SHA256]::HashData([byte[]]$bytes[0..($bytes.Length - 33)]).CopyTo($bytes, $bytes.Length - 32)
+  [IO.File]::WriteAllBytes($file.Path, $bytes)
+  $line = Run-Check 'keys there'; Check 'a key with other rules does not work' ($line -match '^FAIL') $line
+  [IO.File]::WriteAllBytes($file.Path, $whole)
+  $line = Run-Check 'keys there'; Check 'and with its own it does' ($line -match '^PASS') $line
+}
+
+# How often a key may be used, however the app is ended and whichever process of it asks.
+$line = Run-Check 'keys counted'; Check 'a key for five uses' ($line -match '^PASS') $line
+$line = Run-Check 'keys counted again'; Check 'four are left for the next start' ($line -match '^PASS') $line
+
+# The person has another finger, and then another lock.
+$who = "$env:TEMP/keys-who.txt"; $env:ANDROID_RUN_WHO = $who
+try {
+  [IO.File]::WriteAllText($who, '0 8 0 1'); $line = Run-Check 'keys for the person'; Check 'keys that the person opens' ($line -match '^PASS') $line
+  [IO.File]::WriteAllText($who, '0 8 0 1 2'); $line = Run-Check 'keys after another finger'; Check 'another finger' ($line -match '^PASS') $line
+  [IO.File]::WriteAllText($who, '2 0 0'); $line = Run-Check 'keys after another lock'; Check 'no lock' ($line -match '^PASS') $line
+  [IO.File]::WriteAllText($who, '0 8 0 1 2'); $line = Run-Check 'keys after another lock'; Check 'another lock' ($line -match '^PASS') $line
+} finally { $env:ANDROID_RUN_WHO = $null; Remove-Item $who -ErrorAction Ignore }
+
+# A file of which a part is missing, or changed.
 foreach ($how in 'half of it', 'one byte', 'the end') {
   $line = Run-Check 'keys made'
   $file = Get-Files | Where-Object { $_.Name -notlike "*.damaged" -and $latin.GetString($_.Bytes).Contains($letters) } | Select-Object -First 1
