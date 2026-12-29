@@ -606,6 +606,7 @@ final class Activities {
     /** Ends a screen that is not in front. */
     private void drop(Record r) {
         if (r.finishing) return;
+        Main.step("away with " + r.info.name);
         r.finishing = true;
         if (r.far != null) r.far.give(Activity.RESULT_CANCELED, null);
         send(new DestroyActivityItem(r.token, true));
@@ -856,6 +857,7 @@ final class Activities {
 
     /** The window is minimized, or back. */
     void shown(boolean seen) {
+        Main.step("the person " + (seen ? "sees the window" : "does not see the window"));
         if (seen) {
             mAway = mWoken = false;
             mRest = null;

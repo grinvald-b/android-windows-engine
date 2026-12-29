@@ -142,12 +142,14 @@ final class Desktop {
     /** The window goes away and the app does not: its notifications bring the window back. */
     static void hide() {
         if (sWindow == null) return;
+        Main.step("the window goes");
         send(MINIMIZE, 1, 0, 0, null);
     }
 
     /** The window comes, also if the person did not ask for it: an alarm clock rings. */
     static void front() {
         if (sWindow == null) return;
+        Main.step("the window comes");
         send(MINIMIZE, 2, 0, 0, null);
     }
 

@@ -37,6 +37,7 @@ foreach ($way in 'button', 'accounts') {
   if ($good) {
     Start-Sleep 5
     $theirs = @(Get-Windows | Where-Object { $_ -ne $own })
+    Check "${way}: it stays until the person closes it" ($theirs.Count -gt 0)
     if ($theirs.Count) {
       Check "${way}: it is of another process" ([W]::Owner($theirs[0]) -ne [W]::Owner($own))
       $a = [W]::Seen($own); $b = [W]::Seen($theirs[0])
