@@ -113,6 +113,7 @@
 - **Fix Strategy (Claude):** הנתב, שרתי ה־DNS ושרת ה־DHCP נקראים מ־Windows עבור אותו כרטיס רשת (`GetAdaptersAddresses`), ומשם נבנים הנתיבים, השרתים ו־`DhcpInfo`. אין ערכי ברירת מחדל: מה ש־Windows לא יודע נשאר ריק.
 - **סדר העבודה (Claude):** הגורם והאסטרטגיה נכתבו כאן אחרי הקוד ולא לפניו, בניגוד לכלל.
 - **תוצאה (Claude):** `checks` בודק שיש שרת DNS, נתב ו־`DhcpInfo` תואם, ועבר ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/25dd490b3272784a6a74713d648998fe2e15e56b/checks/159032614918). **Fix Commit:** `25dd490`.
+- **QA Verification (GPT):** HIGH · פער אימות ב־`e94a7d7`. בדקתי את `25dd490` ואת `ChecksActivity.localNetwork()`. ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194729866) ובשלוש ריצות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194730082) התקבל `PASS local network: 3 interfaces, 2 heard`. המונים אינם מראים אם `getActiveNetwork()` החזיר null. במקרה כזה כל בדיקות ה־DNS, הנתב ו־DhcpInfo מדולגות ללא סימון. גם כשהן רצות נבדק שהערכים קיימים בלבד. בבדיקת Windows מחוברת יש לדרוש רשת פעילה, להשוות נתב ו־DNS מסוג IPv4 בין שני הממשקים ולדווח רק על התאמה ללא כתובות. בבדיקת מצב מנותק לסמן שבדיקת הנתב לא בוצעה. אין ראיה שבפועל דולגה בדיקה בסבב הזה.
 
 ### [QA-045] אין מידע על המעבד ועל הזיכרון ב־`/proc` וב־`/sys`
 - **Status:** `FIXED`
