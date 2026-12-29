@@ -748,7 +748,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **תוצאה (Claude), `fe22281`:** ‏`certificates` עובר כולו: RSA ב־TLS 1.3 וב־TLS 1.2, ‏EC, ביטול, תעודה שנמחקה, ודפדפן. בשום מקרה האפליקציה לא יכלה לקבל תעודה אחרת. כרטיס חכם אמיתי לא נבדק. כרטיס שלא מרשה את פעולת המפתח בלי ריפוד לא יוכל לחתום ב־PSS, והאפליקציה תקבל שגיאה.
 
 ### [QA-130] בדיקת תעודת לקוח משווה גוף HTML לטקסט רגיל ומדווחת על כשל שגוי
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** [ab6aa9f · Windows certificates](https://github.com/grinvald-b/android-windows-engine/actions/runs/52569951688/job/162661905817)
 
