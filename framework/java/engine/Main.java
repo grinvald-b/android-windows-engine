@@ -237,6 +237,7 @@ public final class Main {
     private static int sStep, sSeen = -1, sQuiet;
     private static long sSince;
     private static boolean sMoving;
+    private static boolean sTelling;
 
     /** How long an app may show nothing before its first picture is taken as it is. */
     private static final int LONGEST_START = 60000;
@@ -373,6 +374,9 @@ public final class Main {
             sSince = 0;
             String[] step = sSteps[sStep++].split("=", 2);
             step(step[0]);
+            if (sTelling && sWaits == 0 && step[0].matches("press|field|tap|long|key|quit")) {
+                OUT.println("before " + String.join("=", step) + " texts: " + Explore.texts());
+            }
             try {
                 switch (step[0]) {
                     case "shot":
@@ -383,15 +387,27 @@ public final class Main {
                     case "moving":  // a film: no step waits until the picture is quiet
                         sMoving = true;
                         break;
+                    case "telling":  // from now on it says before each touch and key what is on the screen
+                        sTelling = true;
+                        break;
                     case "press":  // what says these words, with "_" for a space
                     case "field":  // the first, second... place for text on the screen
                     case "tap":
                         int[] there = step[0].equals("tap") ? null : step[0].equals("field") ? Explore.field(Integer.parseInt(step[1]))
                                 : Explore.find(step[1].replace('_', ' '));
                         if (there == null && !step[0].equals("tap")) {
+                            // (A person waits too until it comes: a page that is read from a disk or another computer.)
+                            if (sWaits == 0) sWaits = SystemClock.uptimeMillis();
+                            if (SystemClock.uptimeMillis() - sWaits < 8000) {
+                                sStep--;
+                                sHandler.postDelayed(Main::next, 250);
+                                return;
+                            }
+                            sWaits = 0;
                             OUT.println("FAIL " + step[0] + ": nothing " + (step[0].equals("press") ? "says " : "to write in is number ") + step[1]);
                             break;
                         }
+                        sWaits = 0;
                         String[] place = step[1].split(",");
                         float x = there != null ? there[0] : Float.parseFloat(place[0]);
                         float y = there != null ? there[1] : Float.parseFloat(place[1]);

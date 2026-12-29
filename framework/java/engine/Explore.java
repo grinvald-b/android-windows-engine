@@ -280,6 +280,7 @@ final class Explore {
     private static void texts(View v, StringBuilder all) {
         if (!v.isShown()) return;
         if (v instanceof TextView && ((TextView) v).getText().length() > 0) all.append(((TextView) v).getText()).append(" | ");
+        else if (v.isClickable() && v.getContentDescription() != null) all.append('[').append(v.getContentDescription()).append("] | ");
         AccessibilityNodeProvider nodes = nodes(v);
         if (nodes != null) texts(nodes, AccessibilityNodeProvider.HOST_VIEW_ID, all, new HashSet<>());
         for (int i = 0; v instanceof ViewGroup && i < ((ViewGroup) v).getChildCount(); i++) texts(((ViewGroup) v).getChildAt(i), all);

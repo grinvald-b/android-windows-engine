@@ -18,7 +18,7 @@
 # -Twice: each app is opened a second time, with what it kept from the first.
 # again=--pick=/data/sent/a.pdf: an option for that second time (here, what is chosen when it asks for a file).
 #   Without "--" it is a step before its picture (again=wait=45000); its own pictures are <app>-x-again<n>.png,
-#   and again=differ=1,2 is about those.
+#   and again=differ=1,2 is about those, and again=said=<pattern> about what it then tells to be on the screen.
 # kept=2,3: what came into the first opening between pictures 2 and 3 (a line was drawn) is in the last
 #   picture of the second one too, at the same place: it was saved.  kept=2,3,40,170,320,250: only what is in
 #   this area (x, y, width, height) is what the person made; buttons beside it show other things then.
@@ -44,7 +44,7 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $known = @($steps | Where-Object { $_ -like 'known=*' }) -replace '^known='
   $absent = "$(@($steps) -like 'nofile=*' -replace '^nofile=')"
   $later = @(@($steps) -like 'again=*' -replace '^again=')
-  $laterPairs = @($later -match '^(differ|changes|same)='); $later = @($later -notmatch '^(differ|changes|same)=')
+  $laterPairs = @($later -match '^(differ|changes|same)='); $laterMust = @($later -match '^said=') -replace '^said='; $later = @($later -notmatch '^(differ|changes|same|said)=')
   $first = @($later | Where-Object { $_ -notlike '--*' }); $later = @($later | Where-Object { $_ -like '--*' })
   $pairs = @(@($steps) -match '^(differ|changes|same|kept)='); $must = @(@($steps) -match '^said=') -replace '^said='; $logged = @(@($steps) -match '^logged=') -replace '^logged='; $never = @(@($steps) -match '^unlogged=') -replace '^unlogged='; $wrote = @(@($steps) -match '^file=') -replace '^file='
   $steps = @($steps | Where-Object { $_ -notmatch '^(known|differ|changes|same|kept|again|said|logged|unlogged|file)=' })
@@ -96,7 +96,7 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   })
   # An app that starts itself again after its first screens is seen in full only now.
   $two = if ($using:Twice) { & $open $later ($first + @("shot=/data/apps/$app-again.png", "explore=$(if ("$known" -match 'open.again') { 25 } else { 5 }):/data/apps/$app-again-x", 'quit')) 150 }
-  [pscustomobject]@{ App = $app; Known = "$known"; Pairs = $pairs; LaterPairs = $laterPairs; Must = $must; Logged = $logged; Never = $never; Wrote = $wrote; Shots = $n; Explores = [bool]($steps -like 'explore=*'); Code = $one.Code; Seconds = $one.Seconds; Said = $one.Said; Log = $one.Log; Two = $two }
+  [pscustomobject]@{ App = $app; Known = "$known"; Pairs = $pairs; LaterPairs = $laterPairs; LaterMust = $laterMust; Must = $must; Logged = $logged; Never = $never; Wrote = $wrote; Shots = $n; Explores = [bool]($steps -like 'explore=*'); Code = $one.Code; Seconds = $one.Seconds; Said = $one.Said; Log = $one.Log; Two = $two }
 }
 $bad = 0
 function Get-Words($v) {
@@ -221,7 +221,7 @@ foreach ($r in $results | Sort-Object App) {
   if (-not $ok -and -not $known) { $bad++ }
   '######## {0}: exit {1}  {2:n1} s  {3}' -f $r.App, $r.Code, $r.Seconds, (Get-Words $v)
   $shown
-  ($r.Said -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch 'not done' } | ForEach-Object { $_.Substring(0, [Math]::Min(300, $_.Length)) } | Select-Object -First $Lines) -join "`n"
+  ($r.Said -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch 'not done' } | ForEach-Object { $_.Substring(0, [Math]::Min($(if ($_ -match '^(texts at|before) ') { 700 } else { 300 }), $_.Length)) } | Select-Object -First $Lines) -join "`n"
   '==== log'
   # A crash is told at the end, and the reason before it.
   $log = @($r.Log -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^[VDI][/ ]|hiddenapi|engine: \S+ explore|setting boot class path|not done|RippleDrawable|Aconfig|PackageParser: Unknown|FeatureFlagsImplExport|OverlayConfig|ServiceSingleton|registerForNotif' } |
@@ -254,9 +254,10 @@ foreach ($r in $results | Sort-Object App) {
       if ((Test-Path $both[0]) -and (Test-Path $both[1])) { Test-Pair $w $what "its pictures $one and $two" $both[0] $both[1] }
       else { $w.Ok = $false; $w.Wrong += "ITS PICTURES $one AND $two ARE MISSING" }
     }
+    foreach ($one in $r.LaterMust) { if ($r.Two.Said -notmatch $one) { $w.Ok = $false; $w.Wrong += "IT DOES NOT SAY $one" } else { $w.Wrong += "it says $one" } }
     if ($kind) { Test-Code $w $kind $word $r.Two.Log }
     "######## $($r.App), the second time: exit $($r.Two.Code)  $('{0:n1}' -f $r.Two.Seconds) s  $(Get-Words $w)"
-    $r.Two.Said -split "`n" | Where-Object { $_ -match '^((explored|shows an error): |FAIL |the film plays )' }
+    $r.Two.Said -split "`n" | Where-Object { $_ -match '^((explored|shows an error): |FAIL |the film plays |texts at |before )' } | ForEach-Object { $_.Substring(0, [Math]::Min(700, $_.Length)) }
     if (-not $w.Ok -and -not $w.Known) {
       if ($ok -or $known) { $bad++ }
       @($r.Two.Log -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^[VDI][/ ]|hiddenapi|not done|setting boot class path' } | ForEach-Object { $_.Substring(0, [Math]::Min(260, $_.Length)) }) | Select-Object -Last 90
