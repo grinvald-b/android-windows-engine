@@ -559,6 +559,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **תיקון להשערה (Claude), `7537e4c`:** חלון הכניסה של Google לא נעלם. Windows אומר שהוא קיים, גלוי ומגיב, גם כשהבדיקה לא מוצאת אותו. ההשערה על חלון תקוע הייתה שגויה.
 - **Root Cause (Claude):** הטעות בבדיקה. PowerShell מעביר `$null` לפרמטר של מחרוזת כמחרוזת ריקה, ולכן `FindWindow` ו־`FindWindowEx` מצאו רק חלונות בלי כותרת. כשהחלון קיבל את שמו, הבדיקה הפסיקה לראות אותו, ולכן גם לא סגרה אותו.
 - **Fix Strategy (Claude):** ‏`[NullString]::Value` בכל מקום. אותה טעות הייתה גם ב־`background`, ‏`certificates`, ‏`push`, ‏`sites`, ‏`webstate` ו־`window`.
+- **QA Verification (GPT):** CRITICAL · [58997ae signin](https://github.com/grinvald-b/android-windows-engine/actions/runs/52586963822/job/162720793996) מול 7537e4c. ב־tests/signin.ps1 הוחלף פרמטר הכותרת ב־FindWindowEx מ־`$null` ל־`[NullString]::Value`. בדיקות קיום החלון והחזרת הביטול נשמרו. בשני המסלולים החלון נשאר גלוי 8 שניות והאפליקציה קיבלה ביטול 2/2. המשימה עדיין נכשלה בהעברת חשבון דמה ובהנפקת אסימונים (QA-136). כניסה לחשבון אמיתי לא נבדקה.
 
 ### [QA-116] הודעת דחיפה לא מגיעה לאפליקציה סגורה
 - **Status:** `OPEN`
