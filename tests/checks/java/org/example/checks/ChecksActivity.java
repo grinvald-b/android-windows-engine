@@ -355,6 +355,7 @@ public final class ChecksActivity extends Activity {
         check(only, "power", this::power);
         check(only, "telephone", this::telephone);
         check(only, "secret key", this::secretKey);
+        check(only, "what it keeps", this::whatItKeeps);
         check(only, "key pair", this::keyPair);
         check(only, "local network", this::localNetwork);
         check(only, "internet", this::internet);
@@ -1081,6 +1082,63 @@ public final class ChecksActivity extends Activity {
         must("".equals(t.getSimCountryIso()) && "".equals(t.getNetworkOperator()) && "".equals(t.getNetworkOperatorName())
                 && "".equals(t.getSimOperator()) && "".equals(t.getSimOperatorName()), "a network");
         return "none";
+    }
+
+    /**
+     * Each place where an app keeps something: the first time it is written, and every later time all of it has to be
+     * there as it was.  (upgrade.ps1 puts a new version of the engine between the two.)
+     */
+    private String whatItKeeps() throws Exception {
+        SharedPreferences words = getSharedPreferences("keeps", MODE_PRIVATE);
+        File file = new File(getFilesDir(), "תיקייה/פתק שלי.txt"), outside = new File(getExternalFilesDir(null), "photo.bin");
+        File database = getDatabasePath("keeps.db"), closed = new File(getFilesDir(), "closed");
+        byte[] photo = new byte[300_000];
+        new java.util.Random(7).nextBytes(photo);
+        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        // (Any one of them says that this is not the first time.  Then none may be missing.)
+        boolean[] there = {words.contains("name"), file.exists(), outside.exists(), database.exists(), closed.exists(), store.containsAlias("keeps")};
+        int found = 0;
+        for (boolean one : there) if (one) found++;
+        if (found == 0) {
+            must(words.edit().putString("name", "דנה").putInt("times", 1).commit(), "no words are kept");
+            file.getParentFile().mkdirs();
+            Files.write(file.toPath(), "חלב, לחם".getBytes("UTF-8"));
+            Files.write(outside.toPath(), photo);
+            try (SQLiteDatabase db = openOrCreateDatabase("keeps.db", MODE_PRIVATE, null)) {
+                db.execSQL("CREATE TABLE note (id INTEGER PRIMARY KEY, words TEXT)");
+                db.beginTransaction();
+                for (int i = 1; i <= 500; i++) db.execSQL("INSERT INTO note VALUES (?, ?)", new Object[] {i, "שורה " + i});
+                db.setTransactionSuccessful();
+                db.endTransaction();
+            }
+            KeyGenerator g = KeyGenerator.getInstance("AES", "AndroidKeyStore");
+            g.init(new KeyGenParameterSpec.Builder("keeps", KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes("GCM").setEncryptionPaddings("NoPadding").build());
+            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(Cipher.ENCRYPT_MODE, g.generateKey());
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            out.write(c.getIV());
+            out.write(c.doFinal("אישור כניסה".getBytes("UTF-8")));
+            Files.write(closed.toPath(), out.toByteArray());
+            return "written for the first time";
+        }
+        must(found == there.length, "only some of it is there: " + Arrays.toString(there));
+        must("דנה".equals(words.getString("name", "")), "the words are " + words.getAll());
+        must("חלב, לחם".equals(new String(Files.readAllBytes(file.toPath()), "UTF-8")), "the file is another one");
+        must(Arrays.equals(photo, Files.readAllBytes(outside.toPath())), "the picture is another one");
+        try (SQLiteDatabase db = openOrCreateDatabase("keeps.db", MODE_PRIVATE, null);
+                android.database.Cursor c = db.rawQuery("SELECT count(*), max(words = 'שורה 500') FROM note", null)) {
+            c.moveToFirst();
+            must(c.getInt(0) == 500 && c.getInt(1) == 1, c.getInt(0) + " lines are in the database");
+        }
+        byte[] all = Files.readAllBytes(closed.toPath());
+        Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+        c.init(Cipher.DECRYPT_MODE, store.getKey("keeps", null), new GCMParameterSpec(128, all, 0, 12));
+        must("אישור כניסה".equals(new String(c.doFinal(all, 12, all.length - 12), "UTF-8")), "another secret");
+        int times = words.getInt("times", 0) + 1;
+        must(words.edit().putInt("times", times).commit(), "no words are kept");
+        return "all of it is there, time " + times;
     }
 
     // ---------------------------------------------------------------- keys

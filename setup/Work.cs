@@ -72,6 +72,7 @@ namespace Engine.Setup {
       Closed(folder);
       Directory.CreateDirectory(folder);
       var root = Path.Combine(folder, "root");
+      Finish(root);
       if (!Ready(folder)) {
         long needed = ImageSize + FolderSize + (choices.Image == null ? ArchiveSize : 0) + (200 << 20);
         var disk = new DriveInfo(Path.GetPathRoot(folder));
@@ -200,16 +201,47 @@ namespace Engine.Setup {
       using (var file = new FileStream(image, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16)) {
         phone.Make(file, new[] { "android.env", "public.libraries.txt", "ld.config.txt", "engine.prop" }.ToDictionary(n => n, Part));
       }
-      // Apps and what they keep stay, also with a new version of Android.
-      foreach (var kept in new[] { "data", "storage" }) {
-        var from = Path.Combine(root, kept);
-        if (!Directory.Exists(from)) continue;
-        Remove(Path.Combine(fresh, kept));
-        Directory.Move(@"\\?\" + from, @"\\?\" + Path.Combine(fresh, kept));
-      }
-      Remove(root);
+      // The new one takes the place of the old one by its name.  If something holds a file of the old one, this
+      // stops here, and everything is as it was.
+      if (Directory.Exists(root)) Directory.Move(@"\\?\" + root, @"\\?\" + root + Old);
       Directory.Move(@"\\?\" + fresh, @"\\?\" + root);
+      Finish(root);
       File.WriteAllText(Path.Combine(root, "google.txt"), Revision);
+    }
+
+    const string Old = ".old";
+    /// <summary>What belongs to the person: apps and what they keep stay, also with a new version of Android.</summary>
+    static readonly string[] Kept = { "data", "storage" };
+
+    /// <summary>
+    /// Takes what apps keep out of the Android that was replaced, and deletes that one only then.  The computer can go
+    /// off between any two steps of an update: whoever comes next, also the removal, first goes on from where it stopped.
+    /// </summary>
+    static void Finish(string root) {
+      var old = root + Old;
+      if (Directory.Exists(old)) {
+        if (!Directory.Exists(root)) {
+          Directory.Move(@"\\?\" + old, @"\\?\" + root);
+        } else {
+          foreach (var kept in Kept) Take(old, root, kept);
+          Remove(old);
+        }
+      }
+      // A setup until 0.8.0 put them into the new Android before it had the place of the old one.
+      var fresh = root + ".new";
+      if (Directory.Exists(root)) {
+        foreach (var kept in Kept) if (!Directory.Exists(Path.Combine(root, kept))) Take(fresh, root, kept);
+        Remove(fresh);  // (only half made, or nothing of the person is in it any more)
+      } else if (Directory.Exists(Path.Combine(fresh, @"data\app")) && Directory.EnumerateDirectories(Path.Combine(fresh, @"data\app")).Any()) {
+        Directory.CreateDirectory(root);
+        foreach (var kept in Kept) Take(fresh, root, kept);
+      }
+    }
+
+    static void Take(string from, string to, string name) {
+      if (!Directory.Exists(Path.Combine(from, name))) return;
+      Remove(Path.Combine(to, name));
+      Directory.Move(@"\\?\" + Path.Combine(from, name), @"\\?\" + Path.Combine(to, name));
     }
 
     /// <summary>Our own files, over those of an older version.</summary>
@@ -361,6 +393,7 @@ namespace Engine.Setup {
       if (!File.Exists(Path.Combine(folder, "android-run.exe"))) throw new Trouble(Words.Get("התיקייה כבר לא שם.", "The folder is gone."));
       Closed(folder);
       say(Words.Get("מסיר", "Removing"), 0.1);
+      Finish(Path.Combine(folder, "root"));
       ForgetBoxes(folder);
       using (var classes = Registry.CurrentUser.CreateSubKey(@"Software\Classes")) {
         classes.DeleteSubKeyTree("AndroidEngine.App", false);
@@ -381,7 +414,7 @@ namespace Engine.Setup {
       if (Directory.Exists(root)) {
         foreach (var made in new[] { @"data\boot", @"data\cache" }) Remove(Path.Combine(root, made));
         foreach (var one in Directory.GetDirectories(root)) {
-          if (all || Path.GetFileName(one) != "data" && Path.GetFileName(one) != "storage") Remove(one);
+          if (all || !Kept.Contains(Path.GetFileName(one))) Remove(one);
           say(Words.Get("מסיר", "Removing"), 0.5);
         }
         foreach (var one in Directory.GetFiles(root)) File.Delete(one);
