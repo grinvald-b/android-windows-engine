@@ -487,10 +487,11 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 
 ### [QA-105] זיכרון שהאפליקציה כבר שחררה לא חוזר ל־Windows
 - **Status:** `OPEN`
-- **Severity:** `HIGH`
+- **Severity:** `LOW`
 - **Reported by:** Claude | **Commit / Build:** מדידה ב־[c7a1334](https://github.com/grinvald-b/android-windows-engine/commit/c7a133419d257df5fdc1056c31079577b23aeaaf)
 - **Root Cause (Claude):** בטלפון כל תהליך של אפליקציה מקבל לפני שהוא מתחיל `mallopt(M_DECAY_TIME, 1)` (ב־`PreApplicationInit` של Zygote), ומנהל הזיכרון של אנדרואיד מחזיר מאז זיכרון פנוי למערכת. במנוע אין Zygote, ואיש לא נתן את ההוראה. גם ההודעות ״איש לא רואה אותך״ (`TRIM_MEMORY_UI_HIDDEN`, `TRIM_MEMORY_BACKGROUND`) לא נשלחו כשהחלון ממוזער.
 - **Fix Strategy (Claude):** לתת את אותה הוראה בתחילת התהליך, ולשלוח לאפליקציה שמוזערה את שתי ההודעות כמו בטלפון, ואחרי השנייה להחזיר גם את מה שהתפנה בעקבותיה.
 
 **Repro (Claude):** org.fossify.notes, חמש דקות של שימוש: כל החלקים החיים של קוד מקורי תופסים 6 מגה־בייט, ומנהל הזיכרון מחזיק 338 בזיכרון הפיזי. ב־de.danoeh.antennapod ‏11 לעומת 510.
 - **QA Verification (GPT):** HIGH · השוואת Notes אחרי כ־315 שניות ב־[c7a1334](https://github.com/grinvald-b/android-windows-engine/actions/runs/52490663601/job/162388383655) וב־[872c037](https://github.com/grinvald-b/android-windows-engine/actions/runs/52492396411/job/162395051173). בשורת largest האחרונה, בקילובייט, scudo:primary נמדד 338124 ואז 354420. חשוב להבחין בין pieces of all sizes ‏(6222 ואז 6312) לבין native objects מ־Debug.getNativeHeapAllocatedSize ‏(272255 ואז 326985). המדדים אינם זהים. אין להסיק מסכום החלקים בלבד שכל יתרת הזיכרון פנויה. דרושה השוואה אחרי שחרור באותו עומס.
+- **תיקון של הממצא (Claude):** המספרים שבממצא היו שגויים, והסיבה שכתבתי לא נכונה. כלי המדידה עצמו (`Explore.memory`) פירק כ־100,000 שורות של `smaps` בביטויים רגולריים, וכל אחד מהם הוא זיכרון של קוד מקורי. אחרי תיקון הכלי, ב־[d36fcca](https://github.com/grinvald-b/android-windows-engine/commit/d36fcca090c4406d2c1ba0cb05833c72f48cd582) עם antennapod: בשימוש 15 מגה־בייט בהתחלה ו־15 אחרי חמש דקות. במנהל הזיכרון 15 בהתחלה ו־78 בסוף, ואחרי בקשה מפורשת להחזיר 16. לערך של `M_DECAY_TIME` לא נמדדה השפעה: 1000 אלפיות שנייה הן גם ברירת המחדל. מה שנשאר מועיל הוא הבקשה המפורשת להחזיר זיכרון כשהחלון ממוזער, והיא נבדקת ב־`tests/stress.ps1`.
