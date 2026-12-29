@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # A letter comes while the window of the app of mail is closed, and the person is told, without a window.
-# As on a phone there are two ways: the app stays, with a notification that says so, and the server tells it; or it
-# ends, and Windows opens it when it wants to look again.  After use.ps1, with the account and the server of it.
+# As on a phone there are two ways, and both are tested: the app stays, with a notification that says so, and the
+# server tells it; or its process has ended, and Windows opens it when it wants to look again.  After use.ps1, with
+# the account and the server of it.
 #   letters.ps1 <android-run.exe> <Android folder> <where to put pictures>
 param([string]$Exe, [string]$Root, [string]$Out)
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -27,7 +28,27 @@ function Get-Notices {
   if (-not (Test-Path $file)) { return @() }
   try { @([IO.File]::ReadAllText($file, [Text.Encoding]::UTF8) | ConvertFrom-Json | ForEach-Object { $_ } | ForEach-Object { "$($_.title) - $($_.text)" }) } catch { @() }  # (it is written at this moment)
 }
-function Get-Told { [bool](Get-Notices | Where-Object { $_ -match 'מכתב שני' }) }
+function Get-Told { [bool](Get-Notices | Where-Object { $_ -match $script:subject }) }
+function Send-Letter([string]$Subject) {
+  $script:subject = $Subject; $script:shown = $false
+  $letter = [Net.Mail.MailMessage]::new('ron@mail.test', 'dana@mail.test', $Subject, 'נתראה מחר בבוקר')
+  $letter.SubjectEncoding = $letter.BodyEncoding = [Text.Encoding]::UTF8
+  [Net.Mail.SmtpClient]::new('127.0.0.1', 3025).Send($letter)
+}
+function Open-Mail([string[]]$Steps = @()) {
+  Start-Process $Exe -PassThru -NoNewWindow -RedirectStandardError "$Out/letters.txt" -ArgumentList (@("$Root", '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot",
+    "-Xbootclasspath-locations:$boot", '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', '-Ximage:/data/boot/boot.art', '-Xmx512m', 'engine.Main', '--verbose', '--window', $app) + $Steps | ForEach-Object { "`"$_`"" })
+}
+# Where the picture next to the clock is, and pressing its message.
+function Test-Told([double]$Seconds) {
+  Wait-For { if (Get-Shown) { $script:shown = $true }; $w = [W]::FindWindow('AndroidEngineWindow', [NullString]::Value); $w -ne [IntPtr]::Zero -and [W]::Tray($w, 1) -and (Get-Told) } $Seconds
+}
+function Test-Press([string]$Name) {
+  $w = [W]::FindWindow('AndroidEngineWindow', [NullString]::Value)
+  [void][W]::PostMessage($w, 0x8003, [IntPtr]::Zero, [IntPtr]0x10405)
+  Check 'pressing it opens the mail' (Wait-For { Get-Shown } 20)
+  Start-Sleep 5; Save (Wait-Quiet $w) $Name; Show $Name
+}
 function Get-Opened { "$(Get-Content "$Root/data/system/wake.txt" -ErrorAction Ignore | Where-Object { $_ -like "$app *" })" }
 $env:ANDROID_RUN_LOG = '1'
 # The hour until it looks again goes by at once: the clock of this computer is moved, and set right at the end.
@@ -37,23 +58,37 @@ try {
   $allowed = "$Root/data/system/permissions/$app"
   New-Item -ItemType Directory -Force (Split-Path $allowed) | Out-Null
   @(Get-Content $allowed -ErrorAction Ignore | Where-Object { $_ -notlike 'notifications=*' }) + 'notifications=true' | Out-File $allowed -Encoding ascii
-  $p = Start-Process $Exe -PassThru -NoNewWindow -RedirectStandardError "$Out/letters.txt" -ArgumentList (@("$Root", '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot",
-    "-Xbootclasspath-locations:$boot", '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', '-Ximage:/data/boot/boot.art', '-Xmx512m', 'engine.Main', '--verbose', '--window', $app, 'wait=5000', 'quit') | ForEach-Object { "`"$_`"" })
+  # The server is on this computer, and Windows keeps boxes from it (as in browser.ps1): the app gets leave.  Its box
+  # is made at the first opening.
+  $p = Open-Mail
+  [void](Wait-For { Get-Shown } 60)
+  $boxes = @(Get-ItemProperty 'HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppContainer\Mappings\*' -ErrorAction Ignore |
+    Where-Object { $_.Moniker -like 'androidEngine.*' -and $_.DisplayName -eq $app } | ForEach-Object Moniker)
+  Check 'the app of mail has a box' ($boxes.Count -eq 1) "$($boxes.Count)"
+  foreach ($one in $boxes) { CheckNetIsolation.exe LoopbackExempt -a "-n=$one" | Out-Null; if ($LASTEXITCODE) { "CheckNetIsolation: $LASTEXITCODE" } }
+  Get-Process android-run -ErrorAction Ignore | Stop-Process -Force; [void]$p.WaitForExit(20000)
+
+  $p = Open-Mail 'wait=5000', 'quit'
   [void](Wait-For { Get-Shown } 60)
   Check 'its window is closed' (Wait-For { -not (Get-Shown) } 60)
   $ended = $p.WaitForExit(15000); $stays = Get-Notices
   "it $(if ($ended) { 'ended' } else { 'stays' }); its notifications: $($stays -join '; ')"
   Check 'it stays only if the person can see that it does' ($ended -or $stays.Count -gt 0)
-  if ($ended) { Check 'Windows has a task for it' ([bool](Get-Task)) "$((Get-Task).Triggers.StartBoundary); $(Get-Content "$Root/data/system/boxes/$app/due.txt" -ErrorAction Ignore)" }
 
-  $letter = [Net.Mail.MailMessage]::new('ron@mail.test', 'dana@mail.test', 'מכתב שני', 'נתראה מחר בבוקר')
-  $letter.SubjectEncoding = $letter.BodyEncoding = [Text.Encoding]::UTF8
-  [Net.Mail.SmtpClient]::new('127.0.0.1', 3025).Send($letter)
-  $before = Get-Opened; $script:shown = $false; $sent = [Diagnostics.Stopwatch]::StartNew()
-  if (-not $ended) {
-    [void](Wait-For { if (Get-Shown) { $script:shown = $true }; Get-Told } 120)
-    "the server told it, or not, in $([int]$sent.Elapsed.TotalSeconds) s"
-  } else {
+  if ($ended) { 'NOT TESTED  the server tells an app that stays' } else {
+    Send-Letter 'מכתב שני'; $sent = [Diagnostics.Stopwatch]::StartNew()
+    $told = Test-Told 120
+    Check 'the server tells an app that stays, and it the person, without a window' ($told -and -not $shown) "told $told in $([int]$sent.Elapsed.TotalSeconds) s, window $shown; $((Get-Notices) -join '; ')"
+    if ($told) { Test-Press 'letter' }
+    # Its process ends, as when a phone needs the memory.  The one outside stays until it has asked Windows for a task.
+    Get-CimInstance Win32_Process -Filter "ParentProcessId=$($p.Id) AND Name='android-run.exe'" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+    $ended = $p.WaitForExit(20000)
+    Check 'its process has ended' $ended
+  }
+
+  Check 'Windows has a task for it' ([bool](Get-Task)) "$((Get-Task).Triggers.StartBoundary); $(Get-Content "$Root/data/system/boxes/$app/due.txt" -ErrorAction Ignore)"
+  $before = Get-Opened
+  Send-Letter 'מכתב שלישי'
   $clocks | Stop-Service -Force -ErrorAction Ignore
   foreach ($round in 1..8) {  # (other apps have times too)
     if (-not (Get-Task)) { break }
@@ -66,15 +101,9 @@ try {
     Start-Sleep 15
   }
   Check 'Windows opens the app of mail when it wants to look' ((Get-Opened) -ne $before) (Get-Opened)
-  }
-  $told = Wait-For { if (Get-Shown) { $script:shown = $true }; $w = [W]::FindWindow('AndroidEngineWindow', [NullString]::Value); $w -ne [IntPtr]::Zero -and [W]::Tray($w, 1) -and (Get-Told) } 90
-  Check 'the person is told of the letter, without a window' ($told -and -not $shown) "told $told, window $shown; $((Get-Notices) -join '; ')"
-  if ($told) {
-    $w = [W]::FindWindow('AndroidEngineWindow', [NullString]::Value)
-    [void][W]::PostMessage($w, 0x8003, [IntPtr]::Zero, [IntPtr]0x10405)
-    Check 'pressing it opens the mail' (Wait-For { Get-Shown } 20)
-    Start-Sleep 5; Save (Wait-Quiet $w) 'letter'; Show 'letter'
-  }
+  $told = Test-Told 90
+  Check 'the person is told of the letter by an app that was closed, without a window' ($told -and -not $shown) "told $told, window $shown; $((Get-Notices) -join '; ')"
+  if ($told) { Test-Press 'letter2' }
 } finally {
   if ($failed) {
     Get-Content "$Root/data/system/boxes/$app/due.txt", "$Root/data/system/wake.txt" -ErrorAction Ignore
@@ -84,6 +113,7 @@ try {
   }
   Get-Process android-run -ErrorAction Ignore | Stop-Process -Force
   Get-Task | Unregister-ScheduledTask -Confirm:$false
+  foreach ($one in $boxes) { CheckNetIsolation.exe LoopbackExempt -d "-n=$one" | Out-Null }
   Set-Date ($began + $real.Elapsed) | Out-Null
   $clocks | Start-Service -ErrorAction Ignore
   if ($made) { Remove-Item $opener -ErrorAction Ignore }
