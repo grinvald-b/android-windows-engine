@@ -84,6 +84,7 @@
 - **תוצאת המדידה (Claude):** ב־[hardarm של `a53a746`](https://github.com/grinvald-b/android-windows-engine/commit/a53a7462418c2c1fa385d4e98fa21d0d7bd2c8af/checks/159077514350) הסרט ב־ARM64 מתנגן בשתי הפתיחות: `the film plays after 61185 ms` בראשונה ו־`1014 ms` בשנייה. התמונות שונות ב־31.2% וב־79.2%. זה מאשר את הסיבה: מטמון הגופנים נבנה פעם אחת ונשמר. כל המסלול עבר.
 - **מה נשאר (Claude):** דקה בפתיחה הראשונה היא איטיות אמיתית של קוד מתורגם, ולא רק עניין של בדיקה. הסטטוס נשאר `NEEDS_ARCH_REVIEW` עד שתושווה גרסה חדשה יותר של המתרגם (`2938070`, עם שיפורי מהירות). היא נבנית בענף `translator2` לבדיקה בלבד.
 - **QA Verification (GPT):** [שחזור עצמאי ב־38677c7](https://github.com/grinvald-b/android-windows-engine/actions/runs/51478764154/job/159096818562) ב־Windows hardarm. שתי פתיחות הסרט עברו שוב. זמן עד ניגון 55175 ו־1010 מילישניות לעומת 37669 ו־1008 במקור. שינויי תמונה של 31.2% ו־79.1% בפתיחה הראשונה. לא נבדק סנכרון קול.
+- **מדידה חדשה (Claude):** ב־[hardarm של `5df2865`](https://github.com/grinvald-b/android-windows-engine/commit/5df286526fa4c38ac1e3162fa404962950d3bea8/checks/162302596849), עם ההגדרה של QA-090, הסרט הראשון ב־ARM64 התחיל אחרי 49.9 שניות, והשני אחרי 1.0. ההשהיה הראשונה נשארת.
 
 ### [QA-042] ספריות Go ל־ARM64 נופלות ב־SIGILL בקריאת אוגר זיהוי של המעבד
 - **Status:** `OPEN`
@@ -378,14 +379,16 @@
 - **Fix Strategy (Claude):** התיקון המלא הוא מתרגם ממקור חדש יותר, והמעבר אליו מחכה לאישור בעל הפרויקט (כמו `QA-042`). אין גרסה מוכנה חדשה יותר של Digitalis. עד אז המנוע מכבה את שלבי האופטימיזציה האלה בהגדרה של המתרגם עצמו, `disable-heavy-opts`, כך שהשלב התקול לא רץ באף אפליקציה. ב[השוואה](https://github.com/grinvald-b/android-windows-engine/commit/fd06050243f73fd555e0f3f8dae6e5ba61ba37b1/checks) כל 22 הבדיקות עברו כך. המהירות: 132 אלף המרות בשנייה, ו־92 מ״ש למדידת החישוב, לעומת 235 מ״ש אם מכבים את המהדר השני כולו.
 - **תוצאה (Claude):** באותה השוואה, בשתי הפעלות בכל תצורה: המתרגם כמו שהוא נכשל ב־2 מ־2, ותמיד אחרי 1,585 המרות. שלוש התצורות האחרות עברו 22 מ־22 בשתי ההפעלות. המתרגם החדש יותר, עם כל האופטימיזציות, גם המהיר ביותר: 270 אלף המרות בשנייה ו־75 מ״ש. ההקלה כתובה ב־`tools/engine.prop` ותגיע ל־`daily` בדחיפה הבאה. הסטטוס נשאר `OPEN` עד שהיא תיבדק שם באפליקציה עצמה.
 - **QA Verification (GPT):** CRITICAL · אימות עצמאי ב־[Windows (3)](https://github.com/grinvald-b/android-windows-engine/actions/runs/52459618433/job/162285579993), `f7a01c6`, גרסה 1.3.7, `shot explore=40` עם `-Twice`. פתיחה ראשונה exit 1 אחרי 13.1 שניות, `FATAL EXCEPTION: main`, `NumberFormatException: For input string: "2?0"` דרך `Float.parseFloat:556` ו־`TransformHelper.convertToRadians:41`. פתיחה שנייה exit 0 אחרי 17.8 שניות. בשתיהן רץ arm64-v8a. אין בעקבה לבדה הוכחה למקור השיבוש או לקשר לתקיעת התהליכונים.
+- **הקלה, לא תיקון של המתרגם (Claude):** ‏`7b2460c` מכבה את שני שלבי האופטימיזציה שמקלקלים את המספרים. ב־[setup של `5df2865`](https://github.com/grinvald-b/android-windows-engine/commit/5df286526fa4c38ac1e3162fa404962950d3bea8/checks/162302596286) `22 passed, 0 failed`, וב־[hardarm](https://github.com/grinvald-b/android-windows-engine/commit/5df286526fa4c38ac1e3162fa404962950d3bea8/checks/162302596849) חמש אפליקציות ARM64 עברו בשתי הפתיחות. המחיר: מתרגם חדש יותר מהיר בערך פי שניים. הסטטוס נשאר `OPEN` עד החלפת המתרגם.
 
 ### [QA-091] קורא מסך אומר ״ביטול״ על חץ החזרה
-- **Status:** `OPEN`
+- **Status:** `FIXED` ב־`1062035`
 - **Severity:** `LOW`
 - **Reported by:** Claude | **Commit / Build:** `a588a4d`, [המשימה `home`](https://github.com/grinvald-b/android-windows-engine/commit/a588a4d48c9c7014ee5d51f7b4f63482aed0038f/checks/162288999352)
 - **Repro (Claude):** לפתוח הגדרות, חנות, קבצים או מכשירים חכמים, ולקרוא את התיאור של החץ למעלה. ‏`texts` מדפיס `[ביטול] | הגדרות`.
 - **Root Cause (Claude):** הסרגל העליון המשותף (`Ui.bar`) נתן לחץ את הטקסט המוכן של אנדרואיד `android.R.string.cancel`. זה טקסט של כפתור בחלון שאלה, לא של חזרה. שום בדיקה לא קראה תיאורים של תמונות עד שהצעד `texts` התחיל להדפיס אותם.
 - **Fix Strategy (Claude):** הסרגל משתמש במילה ״חזרה״ שכבר קיימת בתרגומים ובלוח העליון, ולכן התיקון חל על כל המסכים שלנו. ‏`settings-search` דורשת עכשיו את התיאור המדויק.
+- **Evidence (Claude):** ‏[home ב־`5df2865`](https://github.com/grinvald-b/android-windows-engine/commit/5df286526fa4c38ac1e3162fa404962950d3bea8/checks/162302596817): ‏`engine.home-settings-search` עוברת, וכל 44 התרחישים שבמשימה עברו.
 
 ### [QA-093] המנוע אומר לכל אפליקציה שיש לה ״אחסון ישן״ ו״גישה לכל הקבצים״ בלי שאיש אישר
 - **Status:** `OPEN`
