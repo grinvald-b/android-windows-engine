@@ -29,13 +29,17 @@ final class Content {
 
         /** As ContentService.ObserverNode: the thing itself, what holds it, and all that is in it. */
         boolean wants(Uri changed, int flags) {
-            if (!String.valueOf(uri.getAuthority()).equals(changed.getAuthority())) return false;
-            List<String> mine = uri.getPathSegments(), other = changed.getPathSegments();
-            int both = Math.min(mine.size(), other.size());
-            if (!mine.subList(0, both).equals(other.subList(0, both))) return false;
-            if (mine.size() < other.size()) return below;
-            return mine.size() > other.size() || !below || (flags & LEAF_ONLY) == 0;
+            return covers(uri, below, changed, flags);
         }
+    }
+
+    static boolean covers(Uri uri, boolean below, Uri changed, int flags) {
+        if (!String.valueOf(uri.getAuthority()).equals(changed.getAuthority())) return false;
+        List<String> mine = uri.getPathSegments(), other = changed.getPathSegments();
+        int both = Math.min(mine.size(), other.size());
+        if (!mine.subList(0, both).equals(other.subList(0, both))) return false;
+        if (mine.size() < other.size()) return below;
+        return mine.size() > other.size() || !below || (flags & LEAF_ONLY) == 0;
     }
 
     private final Map<IBinder, List<Wish>> mWishes = new LinkedHashMap<>();
@@ -67,6 +71,7 @@ final class Content {
                 }
             }
         }
+        Jobs.sThis.changed(uris, flags);
         told.forEach((binder, all) -> {
             try {
                 who.get(binder).onChangeEtc(binder == own, all.toArray(new Uri[0]), flags, 0);

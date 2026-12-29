@@ -13,6 +13,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ParceledListSlice;
+import android.net.Uri;
 import android.os.IBinder;
 import android.os.Parcel;
 import android.os.RemoteException;
@@ -27,12 +28,14 @@ import java.util.Map;
 
 /**
  * IJobScheduler: work that apps ask to be done later.  A computer has power, so
- * only the time and the network matter.  The list is kept when the app ends (Alarms.java).
+ * only the time, the network and changes of content matter.  The list is kept when the app ends (Alarms.java).
  */
 @Kin.Shared
 final class Jobs {
     private static final int MOST = 3;  // at a time; the others wait
     private static final int DONE = 1;  // RESULT_SUCCESS
+    private static final int MANY = 50;  // MAX_URIS_REPORTED: the app is not told of so many changes one by one
+    private static final long NEVER = Long.MAX_VALUE;  // it waits for a change, and not for a time
 
     private final class Job {
         final String space;
@@ -45,10 +48,23 @@ final class Jobs {
         JobParameters parameters;
         IJobService service;
         IServiceConnection connection;
+        /** What changed, for work that waits until something does; what the work that runs now was told of; since when. */
+        final java.util.Set<Uri> changed = new java.util.LinkedHashSet<>(), told = new java.util.LinkedHashSet<>();
+        long since;
 
         Job(String space, JobInfo info) {
             this.space = space;
             this.info = info;
+        }
+
+        boolean waits() {
+            return info.getTriggerContentUris() != null;
+        }
+
+        /** After a change: in a while, for there may be more; but not later than the longest time.  As JobStatus counts them. */
+        long ready(long now) {
+            long more = info.getTriggerContentUpdateDelay(), most = info.getTriggerContentMaxDelay();
+            return Math.min(now + (more < 0 ? 10000 : Math.max(more, 500)), since + (most < 0 ? 120000 : Math.max(most, 1000)));
         }
     }
 
@@ -81,13 +97,46 @@ final class Jobs {
         Alarms.changed();
     }
 
+    private void waitForChange(Job job) {
+        if (!job.changed.isEmpty()) {
+            job.since = SystemClock.uptimeMillis();
+            plan(job, job.ready(job.since) - job.since);
+        } else if (job.info.hasLateConstraint()) {
+            plan(job, job.info.getMaxExecutionDelayMillis());
+        } else {
+            job.time = NEVER;
+            Alarms.changed();
+        }
+    }
+
+    /** Something of a provider is not as it was. */
+    synchronized void changed(Uri[] uris, int flags) {
+        long now = SystemClock.uptimeMillis();
+        for (Job job : mJobs) {
+            if (!job.waits()) continue;
+            boolean first = job.changed.isEmpty(), more = false;
+            for (JobInfo.TriggerContentUri wish : job.info.getTriggerContentUris()) {
+                boolean below = (wish.getFlags() & JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS) != 0;
+                for (Uri uri : uris) {
+                    if (uri == null || !Content.covers(wish.getUri(), below, uri, flags)) continue;
+                    more = true;
+                    if (job.changed.size() < MANY) job.changed.add(uri);
+                }
+            }
+            if (!more) continue;
+            if (first) job.since = now;
+            // (While it runs this is for the next one of its number.)
+            if (job.connection == null) plan(job, job.ready(now) - now);
+        }
+    }
+
     private boolean mBegan;
 
     /** The app is there. */
     synchronized void begin() {
         mBegan = true;
         long now = SystemClock.uptimeMillis();
-        for (Job job : mJobs) Main.handler().postDelayed(this::look, Math.max(0, job.time - now));
+        for (Job job : mJobs) if (job.time != NEVER) Main.handler().postDelayed(this::look, Math.max(0, job.time - now));
     }
 
     // ---------------------------------------------------------------- the list, for the time without the app
@@ -95,6 +144,7 @@ final class Jobs {
     synchronized long next() {
         long first = 0;
         for (Job job : mJobs) {
+            if (job.time == NEVER) continue;
             long time = Alarms.clock(job.time);
             if (first == 0 || time < first) first = time;
         }
@@ -110,7 +160,7 @@ final class Jobs {
                 out.writeInt(job.failures);
                 job.info.writeToParcel(out, 0);
                 if (out.hasBinders() || out.hasFileDescriptors()) continue;  // (it means something of this process)
-                lines.add(Alarms.clock(job.time) + " " + Base64.encodeToString(out.marshall(), Base64.NO_WRAP));
+                lines.add((job.time == NEVER ? 0 : Alarms.clock(job.time)) + " " + Base64.encodeToString(out.marshall(), Base64.NO_WRAP));
             } finally {
                 out.recycle();
             }
@@ -129,7 +179,8 @@ final class Jobs {
             int failures = in.readInt();
             Job job = new Job(where, (JobInfo) JobInfo.CREATOR.createFromParcel(in));
             job.failures = failures;
-            job.time = SystemClock.uptimeMillis() + Math.max(0, Long.parseLong(line.substring(0, space)) - System.currentTimeMillis());
+            long time = Long.parseLong(line.substring(0, space));
+            job.time = time == 0 ? NEVER : SystemClock.uptimeMillis() + Math.max(0, time - System.currentTimeMillis());
             mJobs.add(job);
         } finally {
             in.recycle();
@@ -155,9 +206,17 @@ final class Jobs {
 
     private void start(Job job) {
         Callback callback = new Callback(job);
+        boolean late = job.waits() && job.changed.isEmpty();  // nothing changed until its latest time
+        job.told.clear();
+        job.told.addAll(job.changed);
+        job.changed.clear();
+        java.util.Set<String> whose = new java.util.TreeSet<>();
+        for (Uri uri : job.told) whose.add(uri.getAuthority());
         job.parameters = new JobParameters(callback, job.space, job.info.getId(), job.info.getExtras(),
-                job.info.getTransientExtras(), job.info.getClipData(), job.info.getClipGrantFlags(), false,
-                job.info.isExpedited(), job.info.isUserInitiated(), null, null, Connection.current());
+                job.info.getTransientExtras(), job.info.getClipData(), job.info.getClipGrantFlags(), late,
+                job.info.isExpedited(), job.info.isUserInitiated(),
+                whose.isEmpty() || job.told.size() >= MANY ? null : job.told.toArray(new Uri[0]),
+                whose.isEmpty() ? null : whose.toArray(new String[0]), Connection.current());
         job.connection = new IServiceConnection.Stub() {
             @Override public void connected(ComponentName name, IBinder service, android.app.IBinderSession session,
                     boolean dead) {
@@ -193,6 +252,7 @@ final class Jobs {
                 if (again || !job.work.isEmpty()) {
                     long wait = job.info.getInitialBackoffMillis();
                     job.failures++;
+                    job.changed.addAll(job.told);  // it is told again
                     plan(job, Math.min(job.info.getBackoffPolicy() == JobInfo.BACKOFF_POLICY_LINEAR
                             ? wait * job.failures : wait << Math.min(job.failures - 1, 20), 5 * 3600 * 1000L));
                 } else if (job.info.isPeriodic()) {
@@ -268,10 +328,15 @@ final class Jobs {
         if (mPackages.first(Packages.SERVICE, new Intent().setComponent(name), null, 0) == null) {
             throw new IllegalArgumentException("No such service " + name);
         }
+        Job before = find(space, info.getId()), job = new Job(space, info);
         cancel(space, info.getId());
-        Job job = new Job(space, info);
         mJobs.add(job);
-        plan(job, info.getMinLatencyMillis());
+        if (job.waits()) {
+            if (before != null) job.changed.addAll(before.changed);  // nobody has heard of these
+            waitForChange(job);
+        } else {
+            plan(job, info.getMinLatencyMillis());
+        }
         return DONE;
     }
 
