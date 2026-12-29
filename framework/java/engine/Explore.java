@@ -127,9 +127,15 @@ final class Explore {
         String name = "";
         try {
             for (String line : java.nio.file.Files.readAllLines(java.nio.file.Paths.get("/proc/self/smaps"))) {
-                String[] words = line.trim().split("\\s+");
-                if (words[0].contains("-") && words.length >= 5) name = words.length > 5 ? words[5] : "without a name";
-                if (words[0].equals("Private_Dirty:")) sizes.merge(name, Long.parseLong(words[1]), Long::sum);
+                // (no regular expression: each one is native memory of its own, and there are 100,000 lines)
+                java.util.StringTokenizer words = new java.util.StringTokenizer(line);
+                String first = words.nextToken();
+                if (first.equals("Private_Dirty:")) {
+                    sizes.merge(name, Long.parseLong(words.nextToken()), Long::sum);
+                } else if (first.contains("-")) {
+                    for (int i = 0; i < 4; i++) words.nextToken();
+                    name = words.hasMoreTokens() ? words.nextToken() : "without a name";
+                }
             }
         } catch (java.io.IOException e) {
             throw new IllegalStateException(e);
