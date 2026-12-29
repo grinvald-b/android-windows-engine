@@ -47,7 +47,7 @@ $used = foreach ($apk in Get-ChildItem $Apks -Filter *.apk) {
   Start-App $apk.BaseName "/data/apps/$($apk.Name)", "explore=$($seconds + 60)", 'quit'
 }
 $stay = @($home_) + $used
-$watch = [Diagnostics.Stopwatch]::StartNew(); $times = @{}; $bad = 0; $rounds = 0; $told = 0; $disk = 0
+$watch = [Diagnostics.Stopwatch]::StartNew(); $times = @{}; $bad = 0; $half = $null; $rounds = 0; $told = 0; $disk = 0
 $checks = '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=files,database,threads,film%20sound;end'
 while ($watch.Elapsed.TotalSeconds -lt $seconds) {
   foreach ($one in @{ Name = 'hello'; Words = @('/data/hello.apk') }, @{ Name = 'browser'; Words = @('engine.browser') }, @{ Name = 'checks'; Words = @($checks, '/data/checks.apk') }) {
@@ -59,7 +59,9 @@ while ($watch.Elapsed.TotalSeconds -lt $seconds) {
     else { Remove-Item "$($app.Said).*" -ErrorAction Ignore }
   }
   $rounds++
-  # (What is there after a sixth of the time is what they need; what is more at the end was not given back.)
+  # (What is there after a sixth of the time is what they need; what is more at the end was not given back.
+  # The memory is asked again at half of the time: caches are full by then, and what still grows would grow for ever.)
+  if ($null -eq $half -and $watch.Elapsed.TotalSeconds -gt $seconds / 2) { $half = @{}; foreach ($app in $stay) { if (-not $app.Process.HasExited) { $half[$app.Name] = (Get-Size $app).Memory } } }
   if (-not $home_.Early -and $watch.Elapsed.TotalSeconds -gt $seconds / 6) { foreach ($app in $stay) { if (-not $app.Process.HasExited) { $app.Early = Get-Size $app } }; $disk = Get-Disk }
   if ($watch.Elapsed.TotalMinutes -ge $told) {
     $told += 5
@@ -80,6 +82,9 @@ foreach ($app in $stay) {
   $now = Get-Size $app; $was = $app.Early
   $good = $now.Memory -lt $was.Memory * 1.25 + 60 -and $now.Handles -lt $was.Handles * 1.25 + 60 -and $now.Threads -lt $was.Threads * 1.25 + 10
   if (-not $good) { $larger++ }
+  $grown = $now.Memory - $half[$app.Name]
+  Check "$($app.Name) does not go on growing" ($null -ne $half[$app.Name] -and $grown -lt 60) "$grown MB in the second half"
+  if ($grown -ge 60) { $larger++ }
   Check "$($app.Name) is not larger than it was" $good "memory $($was.Memory), then $($now.Memory) MB; handles $($was.Handles), then $($now.Handles); threads $($was.Threads), then $($now.Threads)"
 }
 $more = (Get-Disk) - $disk
