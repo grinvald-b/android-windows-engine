@@ -16,6 +16,10 @@
 ## שמירת נתונים
 קבצים, הגדרות ומסדי נתונים נשארים אחרי סגירה | phone: PASS files ;; phone: PASS database ;; phone: PASS preferences ;; upgrade: PASS  the stable version, once more: the app has all of it |
 מפתחות ואישורי כניסה מוצפנים נשארים | aot: PASS secret key: and the earlier key ;; person: PASS  a bank: the next time the finger is enough |
+מפתחות נשארים גם כשהאפליקציה נסגרת באמצע, ומפתח פגום לא פוגע באחרים | keysmany: PASS  ended 100 times, and every key that was ready is there ;; keys: PASS  damaged, half of it ;; keys: PASS  the secret of a key is not in its file |
+הגבלות של מפתח נאכפות, וכל סוגי המפתחות עובדים | phone: PASS what a key is not for ;; phone: PASS all kinds of keys ;; keys: PASS  four are left for the next start ;; keys: PASS  another finger | רמת האבטחה היא "software", ואין אישור חומרה (attestation)
+סודות של אפליקציות עם הספריות של Google (Tink, ‏EncryptedSharedPreferences) | signin: PASS  start 3 after that: preferences ;; signin: PASS  start 3 after that: tink ;; signin: PASS  no file shows them |
+עוגייה וכניסה לאתר נשארות אחרי סגירה מיידית | webstate: PASS  and what the page keeps by itself ;; webstate: PASS  the app has the cookies of its page |
 כספת סיסמאות נסגרת, נפתחת בסיסמה, והרשומה שם | use: ######## com\.kunzisoft\.keepass\.libre: .*PASS ;; use: ######## com\.kunzisoft\.keepass\.libre, the second time: .*PASS |
 מה שהוקלד רגע לפני סגירת החלון נשמר | use: ######## org\.fossify\.notes-closed, the second time: .*it says |
 ציור, פתק, משימה ואיש קשר נשארים באפליקציות אמיתיות | use: ######## org\.fossify\.notes, the second time: .*it says ;; use: ######## org\.tasks, the second time: .*it says ;; use: ######## org\.fossify\.contacts, the second time: .*it says |
@@ -25,6 +29,8 @@
 זיהוי האדם לפני פתיחת מפתח | phone: PASS who it is: keys open only after the person ;; person: PASS  who says no to Windows is not in | החלון האמיתי של Windows Hello עוד לא נבדק
 חשבון דוא״ל: כניסה, קבלה ושליחה | use: ######## com\.fsck\.k9: .*PASS ;; use: PASS  the mail came to the server |
 כניסה עם חשבון Google | google: ######## com\.google\.android\.gms-login: .*PASS ;; google: ######## app\.example\.signin-button: .*PASS | נבדק עד מסך הכניסה של Google; כניסה מלאה תלויה במשתמש
+חשבון Google אחד לכל האפליקציות, שאף אחת מהן לא יכולה לקרוא | signin: PASS  org\.example\.tokens: the account cannot be reached \(REACH\) ;; signin: PASS  and two tokens ;; signin: PASS  the account of an older engine goes to the services of Google | נבדק עם חשבון ושרת של הבדיקה
+אפליקציה בלי שירותי Google, או עם שירות שאין כאן, מקבלת שגיאה תקינה וממשיכה | signin: PASS  without them: the app goes on ;; signin: PASS  with them: integrity has a proper error ;; signin: PASS  with them: the app goes on |
 כניסה לאפליקציות של בנקים, השקעות והזדהות לאומית | |
 WhatsApp ו־Telegram עד ההרשמה | chats: ######## com\.whatsapp: .*PASS ;; chats: ######## org\.telegram\.messenger\.web: .*PASS | ההרשמה עצמה דורשת מספר טלפון של המשתמש
 
@@ -41,7 +47,7 @@ WhatsApp ו־Telegram עד ההרשמה | chats: ######## com\.whatsapp: .*PASS 
 שעון מעורר שמצלצל כשהאפליקציה סגורה | install: PASS  the screen of an alarm clock comes by itself ;; install: PASS  the computer wakes up for an alarm clock ;; install: PASS  a real alarm clock rings while it is closed ;; clock: PASS  it rang each time | התעוררות של מחשב ישן עוד לא נבדקה
 דוא״ל חדש מגיע כשהחלון סגור, וגם כשהאפליקציה עצמה סגורה | use: PASS  the server tells an app that stays ;; use: PASS  the person is told of the letter by an app that was closed | נבדק עם שרת דוא״ל של הבדיקה
 אפליקציה שממתינה חוזרת לזה אחרי הדלקת המחשב | use: PASS  it begins with the computer ;; use: PASS  it waits for mail again, without a window ;; use: PASS  and the person is told of a letter | הכניסה ל־Windows מדומה, עוד לא נבדק בהדלקה אמיתית
-התראות דחיפה של Google כשהאפליקציה סגורה | |
+התראות דחיפה של Google כשהאפליקציה סגורה | push: PASS  a closed app is opened for its message ;; push: PASS  without a window ;; push: PASS  each came once, in order, and none that was too old ;; push: PASS  to wait costs less than a hundredth of a processor | נבדק עם שרת של הבדיקה, עוד לא עם השרתים של Google
 
 ## מצלמה, קול ווידאו
 צילום, סרט ומצלמה קדמית | phone: PASS camera: ;; phone: PASS camera film ;; phone: PASS front camera ;; camera: ######## net\.sourceforge\.opencamera: .*PASS | נבדק עם מצלמה מדומה של Windows, עוד לא עם מצלמה אמיתית
@@ -54,6 +60,8 @@ WhatsApp ו־Telegram עד ההרשמה | chats: ######## com\.whatsapp: .*PASS 
 ## אינטרנט, קבצים והדפסה
 דפדפן: לשוניות, הורדה, העלאה וסרט במסך מלא | browser: PASS  the page has the file ;; browser: PASS  a download is saved ;; browser: PASS  the whole window for a film ;; browser: PASS  the tabs are there after a new start |
 אתרי בנקים, קניות וממשלה נפתחים בדפדפן | web1: ######## engine\.browser-hapoalim: .*PASS ;; web1: ######## engine\.browser-gov-identity: .*PASS ;; web1: ######## engine\.browser-aliexpress: .*PASS | נבדק בלי כניסה לחשבון
+שרת התיווך של Windows, גם באפליקציה וגם בדפדפן | proxy: PASS  in a box: what the app reads comes through the proxy ;; proxy: PASS  in a box: and a web page ;; proxy: PASS  a script, in a box: and a web page |
+הזדהות באתר עם תעודה מ־Windows | certificates: PASS  RSA: the site knows who it is ;; certificates: PASS  EC: the site knows who it is ;; certificates: PASS  the browser: the site knows who it is | נבדק עם תעודה של הבדיקה, עוד לא עם כרטיס חכם
 קבצים מ־Windows ובחזרה | home: ######## engine\.files: .*PASS ;; home: ######## engine\.files-bring: .*PASS |
 הדפסה | print: PASS what was printed | נבדק עם מדפסת של קובץ, עוד לא עם מדפסת אמיתית
 
