@@ -388,7 +388,7 @@
 - **Fix Strategy (Claude):** הסרגל משתמש במילה ״חזרה״ שכבר קיימת בתרגומים ובלוח העליון, ולכן התיקון חל על כל המסכים שלנו. ‏`settings-search` דורשת עכשיו את התיאור המדויק.
 
 ### [QA-092] קובץ הכספת של Aegis נקרא ריק בפתיחה השנייה
-- **Status:** `OPEN`
+- **Status:** `FIXED` ב־`5e5a72c`
 - **Severity:** `CRITICAL`
 - **Reported by:** Claude | **Commit / Build:** `1062035`, [תרחיש השימוש המלא](https://github.com/grinvald-b/android-windows-engine/commit/2be59b3369161d9171876e3e52721f125fbd6cd7/checks)
 - **Repro (Claude):** ‏`com.beemdevelopment.aegis`: אשף הפתיחה, ״ללא״ הצפנה, סיום, סגירה, ופתיחה שנייה. האפליקציה אומרת שאירעה שגיאה בטעינת הכספת, וביומן `JSONException: End of input at character 0`.
@@ -396,6 +396,7 @@
 - **מה נמדד (Claude):** [חמישה סבבים](https://github.com/grinvald-b/android-windows-engine/commit/b6ad6b04a2030a95b07686e73245fa19511c374e/checks/162301172272): אחרי כל סגירה ואחרי כל פתיחה `aegis.json` שלם בדיסק, 207 בתים, ובכל חמש הפתיחות הוא נקרא ריק. אין אובדן נתונים בכתיבה; הקריאה מחזירה ריק.
 - **Root Cause (Claude):** ‏`AtomicFile.readFully` שואל את `FileInputStream.available()`, ואנדרואיד שואל את הליבה ב־`ioctl(FIONREAD)`. בלינוקס גם קובץ רגיל עונה על זה (הגודל פחות המקום הנוכחי). אצלנו ‏`File::Ioctl` עונה `ENOTTY` לכל קובץ שאינו צינור, שקע או מסוף, ואנדרואיד מבין מזה 0. לכן כל מי שקורא קובץ לפי `available()` מקבל מערך ריק, גם `android.util.AtomicFile`.
 - **Fix Strategy (Claude):** התשובה ניתנת במקום אחד, ב־`File::Ioctl` הכללי, לכל קובץ מסוג רגיל, לפי הגודל והמקום שלו כמו בלינוקס. שאר הסוגים ממשיכים לענות כמו קודם. בדיקה ב־C מול הליבה ובדיקה ב־Java עם `AtomicFile`.
+- **Evidence (Claude):** [אותה בדיקה עם התיקון](https://github.com/grinvald-b/android-windows-engine/commit/1a45079b0e38b74db35a41f329e9ce3c91843c72/checks/162304709178): בחמישה סבבים מתוך חמישה הכספת נקראת, והאפליקציה פותחת את המסך הראשי שלה. ‏`tests/left.c` משווה את התשובה ללינוקס בשמונה מצבים, ו־`atomic file` ב־`tests/checks` קוראת גם מה שהפתיחה הקודמת כתבה.
 
 ### [QA-093] המנוע אומר לכל אפליקציה שיש לה ״אחסון ישן״ ו״גישה לכל הקבצים״ בלי שאיש אישר
 - **Status:** `OPEN`
@@ -424,9 +425,11 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **תשובה (Claude):** הממצא נכון. Root Cause: הבדיקה מחכה זמן קבוע במקום לאירוע, ולכן איטיות ותקיעה נראות אותו דבר. Fix Strategy: אפליקציית הבדיקה כותבת קובץ סיום אחרי הבדיקה האחרונה, והמתקין מחכה לו עד דקה ומדווח על השלב האחרון וקוד היציאה. דרישת הסיכום המלא נשארת. ב־`a588a4d` עצמו השלב האחרון היה זה של `QA-090`, שנתקע במתרגם.
 
 ### [QA-094] בדיקות השימוש נעצרות בהכנת התיקיות לפני הפעלת האפליקציות
-- **Status:** `OPEN`
+- **Status:** `FIXED` ב־`abbdb37`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** `5df2865`, [use-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52464382811/job/162302596936), [use-2](https://github.com/grinvald-b/android-windows-engine/actions/runs/52464382811/job/162302596929)
+- **Root Cause (Claude):** האופרטור `,` ב־PowerShell מצרף איבר, ולא מאחד מערכים. ‏`$folders, "x"` הוא מערך שהאיבר הראשון שלו הוא מערך, ופרמטר של נתיבים לא פותח אותו. אותה טעות הייתה גם ב־`Remove-Item` של `more.ps1`, ותוקנה ב־`5df2865`.
+- **Fix Strategy (Claude):** רשימה אחת עם `+`, כמו שהוצע. כל הסקריפטים נסרקו לאותו דפוס ולא נמצא עוד מקרה, והשורה הורצה בנפרד ויצרה את כל התיקיות.
 
 **Repro (GPT):** ב־Windows להפעיל את שתי משימות השימוש ב־app.yml. בשתיהן `tests/use.ps1:15` מעביר את מערך התיקיות כאיבר ראשון במערך נוסף. התקבל `Cannot convert 'System.Object[]' to the type 'System.String' required by parameter 'Path'.` ו־exit 1. צפויה יצירת שש תיקיות והמשך לתרחישים. בשתי המשימות האפליקציות לא נבדקו, כולל אימותי שמירה בפתיחה חוזרת.
 
