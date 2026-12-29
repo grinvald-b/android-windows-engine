@@ -280,6 +280,9 @@ try {
   Get-Process android-run -ErrorAction Ignore | Where-Object { $_.Id -notin $before } | Stop-Process -Force
 }
 # How the browser and the bank called each other.
+# What a step could not press was not pressed: then what the test saw after it means nothing.
+$missed = @($said | ForEach-Object { "$($_.Result)" -split "`n" -match '^FAIL (press|long)' } | ForEach-Object Trim)
+Check 'every press found its button' ($missed.Count -eq 0) ($missed -join '; ')
 foreach ($log in $logs) { $log.Result -split "`n" -match 'a page calls |another app opens |nothing opens |open app (engine\.browser|org\.example\.checks) ' | ForEach-Object { 'MARK ' + $_.Substring(0, [Math]::Min(200, $_.Length)).Trim() } }
 if ($failed) {
   foreach ($log in $logs) {
