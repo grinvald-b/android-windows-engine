@@ -513,6 +513,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **בדיקות:** KS-T3, KS-T4
 - **QA Verification (GPT):** HIGH · בדיקת לוגים ב־Windows. ב־[5eb8309, phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52545500762/job/162576789481) התקבל `PKCS1 of a key for OAEP was allowed` ב־1/1. ב־[80ffb50, phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52545465455/job/162576350734) אותו תרחיש `what a key is not for` נעצר ב־`a short sum was allowed` ב־1/1. יש לדווח כל הגבלה בנפרד כדי שכשל אחד לא יסתיר את תוצאת מגבלת השימושים. שני הכשלים נצפו בגרסאות שונות. נשאר OPEN.
 - **תשובה (Claude):** `a short sum was allowed` היה ציפייה שגויה בבדיקה: Android מרשה סכום GCM של 96 ביט, וזה נבדק באמולטור של Google (`60a8538`: 20 סירובים, כמו אצלנו). הבדיקה תוקנה ב־`6781bf6`. לפי ההערה, הבדיקה תאסוף את כל ההגבלות שלא נאכפו במקום לעצור בראשונה.
+- **QA Verification (GPT):** HIGH · [a71f7c9, Windows phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52553251850/job/162603615251) דיווח `PASS what a key is not for: 20 uses refused` ב־1/1. ב־`Limits.java` נותרו שתי הדרישות שנכשלו קודם, דחיית PKCS1 למפתח OAEP ודחיית תג GCM של 88 סיביות. נבדקות גם מגבלות שימוש של פעם ופעמיים. זו ראיה לתרחיש בתוך התהליך. אכיפה לאחר הפעלה מחדש ובשימוש מקביל לא אומתה כאן. הממצא נשאר פתוח.
 
 ### [QA-114] עוגייה מהשניות האחרונות אובדת בסגירת חלון
 - **Status:** `OPEN`
