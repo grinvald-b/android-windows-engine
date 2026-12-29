@@ -73,8 +73,8 @@ try {
   $ids = @((Get-Running $google).ProcessId); if (-not $ids) { throw "Google's services do not run" }; Start-Sleep 5
   $sum = { $all = 0.0; foreach ($one in Get-Process -Id $ids -ErrorAction Ignore) { $all += $one.TotalProcessorTime.TotalMilliseconds }; $all }
   $a = & $sum; Start-Sleep 60; $b = & $sum
-  $memory = (Get-Process -Id $ids -ErrorAction Ignore | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB
-  Check 'to wait costs less than a hundredth of a processor' ((Get-Running $google).Count -gt 0 -and $b - $a -lt 600) ('{0:n0} ms in a minute, {1:n0} MB' -f ($b - $a), $memory)
+  $memory = Get-Process -Id $ids -ErrorAction Ignore | Measure-Object PrivateMemorySize64, WorkingSet64 -Sum | ForEach-Object { $_.Sum / 1MB }
+  Check 'to wait costs less than a hundredth of a processor' ((Get-Running $google).Count -gt 0 -and $b - $a -lt 600) ('{0:n0} ms in a minute, {1:n0} MB asked of Windows, {2:n0} MB in use' -f ($b - $a), $memory[0], $memory[1])
   Check 'the app sleeps' (-not (Get-Running $app) -and -not ((Get-Heard) -match 'message [3-6]'))
   Check 'they are on the disk, and a newer one has taken the place of an older' (@(Get-ChildItem $kept -ErrorAction Ignore).Count -eq 3) "$(@(Get-ChildItem $kept -ErrorAction Ignore).Count) files"
 
