@@ -439,8 +439,10 @@ public final class Main {
                         sHandler.postDelayed(Main::next, 700);
                         return;
                     case "key":
+                        boolean control = step[1].startsWith("ctrl+");  // key=ctrl+29 chooses all, as Ctrl+A
+                        int meta = control ? android.view.KeyEvent.META_CTRL_ON | android.view.KeyEvent.META_CTRL_LEFT_ON : 0;
                         for (int action = 0; action < 2; action++) {
-                            Windows.key(action, Integer.parseInt(step[1]), 0, 0, 0, SystemClock.uptimeMillis());
+                            Windows.key(action, Integer.parseInt(control ? step[1].substring(5) : step[1]), meta, 0, 0, SystemClock.uptimeMillis());
                         }
                         break;
                     case "compile":  // as it is done by itself in a window
