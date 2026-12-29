@@ -12,7 +12,7 @@ $apps | Out-File names.txt
 Get-Content "$PSScriptRoot/use_apps.txt" | Where-Object { ($_ -split '[ :]')[0] -in $apps } | Out-File mine.txt
 # What is on the phone of a person: folders, a folder of Windows that was chosen (/storage/picked), and music in it.
 $folders = 'Documents', 'Recordings', 'Music', 'Podcasts' | ForEach-Object { "$Root/storage/emulated/0/$_" }
-New-Item -ItemType Directory -Force $folders, "$Root/storage/picked/1/Documents", "$Root/storage/picked/1/Music" | Out-Null
+New-Item -ItemType Directory -Force ($folders + "$Root/storage/picked/1/Documents" + "$Root/storage/picked/1/Music") | Out-Null
 python "$PSScriptRoot/fake_net.py" --music "$Root/storage/picked/1/Music"
 if ($LASTEXITCODE) { 'FAIL  no music was made'; exit 1 }
 $env:FETCH_ABI = 'x86_64,arm64-v8a'
