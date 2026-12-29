@@ -31,7 +31,7 @@ public static class W {
   [DllImport("user32")] public static extern bool IsIconic(IntPtr w);
   [DllImport("user32")] public static extern IntPtr GetWindow(IntPtr w, uint which);
   [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr w);
-  [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr p, IntPtr after, string c, string t);
+  [DllImport("user32", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr after, string c, string t);
   [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr w, out int p);
   // A window of that process; other dialogs are asked to close: Windows has messages of its own on a new machine.
   [StructLayout(LayoutKind.Sequential)] struct About { public IntPtr Exit, Peb, Affinity, Priority, Id, Parent; }
