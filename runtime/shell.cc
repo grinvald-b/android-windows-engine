@@ -1005,7 +1005,7 @@ int64_t AgreeFiles(const std::string& what, bool on, bool hebrew, const std::str
   q.yes = hebrew ? L"אישור" : L"Allow";
   q.no = hebrew ? L"לא" : L"Don't allow";
   if (what == "delete") {
-    q.words = hebrew ? L"לאפשר לאפליקציה " + app + L" למחוק " + items + L"? אי אפשר לשחזר אותם." : L"Let " + app + L" delete " + items + L"? They cannot be restored.";
+    q.words = hebrew ? L"לאפשר לאפליקציה " + app + L" למחוק " + items + L"? אי אפשר לבטל מחיקה." : L"Let " + app + L" delete " + items + L"? This cannot be undone.";
     q.yes = hebrew ? L"מחיקה" : L"Delete";
     q.first = IDNO;
   } else if (what == "trash") {
