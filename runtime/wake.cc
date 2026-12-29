@@ -1,0 +1,292 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+//
+// What an app wants to do later goes on when it is closed, as on a phone: an alarm clock, a
+// reminder, the mail of the last hour.  Nothing waits in the background for it.  Each app writes
+// down when it wants to work again (Alarms.java), and Windows has one task, for the earliest of
+// them all: it starts Android.exe --wake, which opens the apps whose time has come, without a window.
+//
+// An exact time is kept to the second.  The rest waits for others, and the longer the person did
+// not use an app the longer: every app that is opened costs the processor some seconds.
+#include <windows.h>
+#include <taskschd.h>
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <algorithm>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "engine.h"
+
+namespace {
+
+constexpr int64_t kNever = INT64_MAX, kSecond = 1000, kMinute = 60 * kSecond, kHour = 60 * kMinute, kDay = 24 * kHour;
+constexpr int64_t kTogether = 5 * kMinute;  // what is not exact begins at the same minutes for all apps
+constexpr int64_t kEarly = 8 * kSecond;      // an app needs some seconds to begin; then it waits for its exact time (Alarms.java)
+constexpr int kMostAtOnce = 4;              // of those; the others are next
+
+int64_t Now() {  // as in Android: milliseconds since 1970
+  FILETIME t;
+  GetSystemTimePreciseAsFileTime(&t);
+  return static_cast<int64_t>((static_cast<uint64_t>(t.dwHighDateTime) << 32 | t.dwLowDateTime) / 10000) - 11644473600000;
+}
+
+std::wstring Folder() { return HostRoot() + L"\\data\\system\\boxes\\"; }
+std::wstring Notes() { return HostRoot() + L"\\data\\system\\wake.txt"; }
+
+// Lines with a word and a number.  An app may have written them, so nothing is believed but that.
+std::map<std::string, int64_t> ReadNumbers(const std::wstring& path) {
+  std::map<std::string, int64_t> all;
+  HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                         FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return all;
+  std::string text(65536, 0);
+  DWORD n = 0;
+  if (!ReadFile(h, text.data(), static_cast<DWORD>(text.size()), &n, nullptr)) n = 0;
+  CloseHandle(h);
+  text.resize(n);
+  for (size_t at = 0; at < text.size();) {
+    size_t end = text.find('\n', at);
+    if (end == std::string::npos) end = text.size();
+    const std::string line = text.substr(at, end - at);
+    const size_t space = line.find(' ');
+    if (space != std::string::npos) all[line.substr(0, space)] = strtoll(line.c_str() + space + 1, nullptr, 10);
+    at = end + 1;
+  }
+  return all;
+}
+
+bool WriteNumbers(const std::wstring& path, const std::map<std::string, int64_t>& all) {
+  std::string text;
+  for (const auto& one : all) text += one.first + " " + std::to_string(one.second) + "\n";
+  const std::wstring part = path + L".new";
+  HANDLE h = CreateFileW(part.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return false;
+  DWORD n = 0;
+  const bool good = WriteFile(h, text.data(), static_cast<DWORD>(text.size()), &n, nullptr) && n == text.size();
+  CloseHandle(h);
+  return good && MoveFileExW(part.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
+}
+
+struct Due {
+  std::string app;
+  int64_t exact, later;  // when it may work
+  bool rings;            // the exact one is an alarm clock: the computer wakes up for it
+};
+
+bool IsRunning(const std::string& app) {
+  DWORD process;
+  return WindowOfApp(app, &process) != nullptr;
+}
+
+// What all apps wait for.  `notes`: when each was opened for it the last time.
+std::vector<Due> ReadAll(const std::map<std::string, int64_t>& notes, int64_t now) {
+  std::vector<Due> all;
+  WIN32_FIND_DATAW d;
+  HANDLE h = FindFirstFileW((Folder() + L"*").c_str(), &d);
+  if (h == INVALID_HANDLE_VALUE) return all;
+  do {
+    if (!(d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || (d.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) || d.cFileName[0] == L'.') continue;
+    std::string app;
+    for (const wchar_t* c = d.cFileName; *c; c++) app += *c < 128 ? static_cast<char>(*c) : '?';
+    if (app.find('?') != std::string::npos) continue;  // (packages have only letters of English)
+    std::map<std::string, int64_t> said = ReadNumbers(Folder() + d.cFileName + L"\\due.txt");
+    const auto last = notes.find(app);
+    const int64_t before = last == notes.end() ? 0 : std::min(last->second, now), used = std::min(said["used"], now);
+    Due due = {app, kNever, kNever, false};
+    // (An app that was opened for a time, and still waits for it, came to its end before: it is not tried every minute.)
+    if (said["exact"] > before) {
+      due.exact = std::max(said["exact"], before + kMinute);
+      due.rings = said["rings"] == said["exact"];
+    } else if (said["exact"] > 0) {
+      said["later"] = said["exact"];
+    }
+    if (said["later"] > 0) {
+      const int64_t rest = now - used < kDay ? kHour : now - used < 7 * kDay ? 8 * kHour : kDay;
+      due.later = (std::max(said["later"], before + rest) + kTogether - 1) / kTogether * kTogether;
+    }
+    if (due.exact != kNever || due.later != kNever) all.push_back(due);
+  } while (FindNextFileW(h, &d));
+  FindClose(h);
+  return all;
+}
+
+// ---------------------------------------------------------------- the task of Windows
+std::wstring Escaped(const std::wstring& s) {
+  std::wstring out;
+  for (wchar_t c : s) {
+    if (c == L'&') out += L"&amp;";
+    else if (c == L'<') out += L"&lt;";
+    else if (c == L'>') out += L"&gt;";
+    else if (c == L'"') out += L"&quot;";
+    else out += c;
+  }
+  return out;
+}
+
+struct Task {
+  int64_t when;  // 0: there is nothing to wait for
+  bool rings;
+  HRESULT result;
+};
+
+std::wstring TaskName() {
+  uint64_t hash = 14695981039346656037ull;  // of the folder: another copy of the engine is another phone
+  for (wchar_t c : HostRoot()) hash = (hash ^ towlower(c)) * 1099511628211ull;
+  wchar_t name[64];
+  swprintf(name, 64, L"Android Engine %016llx", static_cast<unsigned long long>(hash));
+  return name;
+}
+
+// The program that a person opens has no console.  It is next to this one, and knows the folder "root" next to it.
+std::wstring Opener() {
+  wchar_t own[32768];
+  GetModuleFileNameW(nullptr, own, 32768);
+  *(wcsrchr(own, L'\\') + 1) = 0;
+  return own + std::wstring(L"Android.exe");
+}
+
+HRESULT SetTask(const Task& task) {
+  ITaskService* service = nullptr;
+  HRESULT r = CoCreateInstance(CLSID_TaskScheduler, nullptr, CLSCTX_INPROC_SERVER, IID_ITaskService, reinterpret_cast<void**>(&service));
+  if (FAILED(r)) return r;
+  VARIANT none;
+  VariantInit(&none);
+  ITaskFolder* folder = nullptr;
+  BSTR top = SysAllocString(L"\\"), name = SysAllocString(TaskName().c_str());
+  r = service->Connect(none, none, none, none);
+  if (SUCCEEDED(r)) r = service->GetFolder(top, &folder);
+  if (SUCCEEDED(r) && task.when == 0) {
+    r = folder->DeleteTask(name, 0);
+    if (r == HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND)) r = S_OK;
+  } else if (SUCCEEDED(r)) {
+    const uint64_t ticks = static_cast<uint64_t>(task.when + 11644473600000) * 10000;
+    const FILETIME t = {static_cast<DWORD>(ticks), static_cast<DWORD>(ticks >> 32)};
+    SYSTEMTIME s;
+    FileTimeToSystemTime(&t, &s);
+    wchar_t when[64];
+    swprintf(when, 64, L"%04d-%02d-%02dT%02d:%02d:%02dZ", s.wYear, s.wMonth, s.wDay, s.wHour, s.wMinute, s.wSecond);
+    const std::wstring program = Opener();
+    // (Priority 5 is that of a program that the person opens; without it all of this would have the one of the background.)
+    const std::wstring xml = L"<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\"><RegistrationInfo><Description>"
+        L"Alarm clocks, reminders and mail of Android apps that are closed.</Description></RegistrationInfo><Triggers><TimeTrigger><StartBoundary>" +
+        std::wstring(when) + L"</StartBoundary><Enabled>true</Enabled></TimeTrigger></Triggers><Principals><Principal id=\"Author\">"
+        L"<LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals><Settings>"
+        L"<MultipleInstancesPolicy>Parallel</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>"
+        L"<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>true</StartWhenAvailable><WakeToRun>" +
+        (task.rings ? L"true" : L"false") + L"</WakeToRun><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>5</Priority></Settings>"
+        L"<Actions Context=\"Author\"><Exec><Command>" + Escaped(program) + L"</Command><Arguments>--wake</Arguments><WorkingDirectory>" +
+        Escaped(program.substr(0, program.rfind(L'\\'))) + L"</WorkingDirectory></Exec></Actions></Task>";
+    BSTR text = SysAllocString(xml.c_str());
+    IRegisteredTask* made = nullptr;
+    r = folder->RegisterTask(name, text, TASK_CREATE_OR_UPDATE, none, none, TASK_LOGON_INTERACTIVE_TOKEN, none, &made);
+    if (made) made->Release();
+    SysFreeString(text);
+  }
+  SysFreeString(top);
+  SysFreeString(name);
+  if (folder) folder->Release();
+  service->Release();
+  return r;
+}
+
+DWORD WINAPI SetTaskThread(void* data) {
+  Task* task = static_cast<Task*>(data);
+  task->result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+  if (FAILED(task->result)) return 0;
+  task->result = SetTask(*task);
+  CoUninitialize();
+  return 0;
+}
+
+// (A thread of its own: whoever asks may be a thread of the app, or have COM in another way.)
+HRESULT SetTaskOf(int64_t when, bool rings) {
+  Task task = {when, rings, E_FAIL};
+  HANDLE thread = CreateThread(nullptr, 1 << 20, SetTaskThread, &task, 0, nullptr);
+  if (!thread) return HRESULT_FROM_WIN32(GetLastError());
+  WaitForSingleObject(thread, INFINITE);
+  CloseHandle(thread);
+  return task.result;
+}
+
+class OneAtATime {
+ public:
+  OneAtATime() : mutex_(CreateMutexW(nullptr, FALSE, (L"Local\\" + TaskName()).c_str())) { WaitForSingleObject(mutex_, 60000); }
+  ~OneAtATime() {
+    ReleaseMutex(mutex_);
+    CloseHandle(mutex_);
+  }
+
+ private:
+  HANDLE mutex_;
+};
+
+// Sets the task for the earliest time.  Apps that are open and late do it themselves.
+int64_t Plan(std::map<std::string, int64_t>* notes, int64_t now) {
+  int64_t when = 0;
+  bool rings = false;
+  for (const Due& due : ReadAll(*notes, now)) {
+    const int64_t exact = due.exact == kNever ? kNever : due.exact - kEarly, first = std::min(exact, due.later);
+    if (first <= now && IsRunning(due.app)) continue;
+    if (when == 0 || first < when) {
+      when = first;
+      rings = due.rings && first == exact;
+    }
+  }
+  if (when != 0) when = std::max(when, now + 3 * kSecond);  // (Windows takes a time that has passed for one that was missed, and waits minutes)
+  auto& before = (*notes)["task"];
+  auto& before_rings = (*notes)["rings"];
+  if (when == before && rings == (before_rings != 0)) return 0;
+  const HRESULT r = SetTaskOf(when, rings);
+  if (FAILED(r)) {
+    Log("Windows does not take the time of what apps do later: 0x%08lx", static_cast<unsigned long>(r));
+    return -kEIO;
+  }
+  before = when;
+  before_rings = rings;
+  if (g_verbose) Log("the next app is opened in %lld s", static_cast<long long>(when ? (when - now) / kSecond : -1));
+  return WriteNumbers(Notes(), *notes) ? 0 : -kEIO;
+}
+
+}  // namespace
+
+int64_t PlanWakes() {
+  if (GetFileAttributesW(Opener().c_str()) == INVALID_FILE_ATTRIBUTES) return -kENOENT;  // (a test, without what a person has)
+  OneAtATime one;
+  std::map<std::string, int64_t> notes = ReadNumbers(Notes());
+  return Plan(&notes, Now());
+}
+
+int ForgetWakes() {
+  OneAtATime one;
+  DeleteFileW(Notes().c_str());
+  const HRESULT r = SetTaskOf(0, false);
+  if (FAILED(r)) Log("the task of Windows stays: 0x%08lx", static_cast<unsigned long>(r));
+  return FAILED(r);
+}
+
+int Wake() {
+  OneAtATime one;
+  std::map<std::string, int64_t> notes = ReadNumbers(Notes());
+  const int64_t now = Now();
+  notes.erase("task");  // (it has begun, and does not come again)
+  std::vector<Due> all = ReadAll(notes, now);
+  // First those that have a time.
+  std::sort(all.begin(), all.end(), [](const Due& a, const Due& b) { return a.exact != b.exact ? a.exact < b.exact : a.later < b.later; });
+  int opened = 0;
+  for (const Due& due : all) {
+    const bool exact = due.exact <= now + kEarly + 2 * kSecond, later = due.later <= now + 2 * kSecond;
+    if (!exact && (!later || opened >= kMostAtOnce) || IsRunning(due.app)) continue;
+    if (!exact && opened > 0) Sleep(3000);  // (one after the other: the person may work on something)
+    const int64_t r = OpenAppWithoutWindow(due.app);
+    Log("%s is opened for what it does later: %lld", due.app.c_str(), static_cast<long long>(r));
+    notes[due.app] = now;
+    opened++;
+  }
+  WriteNumbers(Notes(), notes);
+  return Plan(&notes, Now()) == 0 ? 0 : 1;
+}

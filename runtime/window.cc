@@ -34,7 +34,7 @@ struct Message {
 };
 
 constexpr int kFirstWidth = 400, kFirstHeight = 720, kLeast = 200;  // for 96 dots per inch
-constexpr UINT kNewTitle = WM_APP, kNewIcon = WM_APP + 1, kNewNotice = WM_APP + 2, kTray = WM_APP + 3, kHide = WM_APP + 4;
+constexpr UINT kNewTitle = WM_APP, kNewIcon = WM_APP + 1, kNewNotice = WM_APP + 2, kTray = WM_APP + 3, kHide = WM_APP + 4, kFront = WM_APP + 5;
 constexpr UINT_PTR kCloseTimer = 1;
 
 // A notification of the app.  Message::width is its number; Message::height is one of kPost*;
@@ -120,7 +120,9 @@ class Window : public File {
       notice->words.resize(std::max<size_t>(notice->words.size(), 2));
       PostMessageW(window_, kNewNotice, 0, reinterpret_cast<LPARAM>(notice));
     } else if (m.kind == kMinimize) {
-      if (m.width) {
+      if (m.width == 2) {
+        PostMessageW(window_, kFront, 0, 0);  // an alarm clock rings
+      } else if (m.width) {
         PostMessageW(window_, kHide, 0, 0);  // the app goes on without a window, next to the clock
       } else {
         ShowWindowAsync(window_, SW_MINIMIZE);
@@ -667,6 +669,7 @@ class Window : public File {
         }
         TerminateProcess(GetCurrentProcess(), 0);
         return 0;
+      case kFront: ToFront(); return 0;
       case kHide:
         KillTimer(window_, kCloseTimer);
         ShowWindow(window_, SW_HIDE);
@@ -721,8 +724,15 @@ class Window : public File {
     ShellWindow(self->window_);
     AddClipboardFormatListener(self->window_);
     self->FirstPlace();
-    ShowWindow(self->window_, SW_SHOW);
-    SetForegroundWindow(self->window_);
+    // An app that Windows opened for what it does later (wake.cc) has no window until the person wants it.
+    int count = 0;
+    wchar_t** words = CommandLineToArgvW(GetCommandLineW(), &count);
+    for (int i = 0; words && i < count; i++) if (wcscmp(words[i], L"--woken") == 0) self->seen_ = false;
+    LocalFree(words);
+    if (self->seen_) {
+      ShowWindow(self->window_, SW_SHOW);
+      SetForegroundWindow(self->window_);
+    }
     self->KeepInside();  // now the borders are known
     self->placed_ = true;
     self->TellSize();

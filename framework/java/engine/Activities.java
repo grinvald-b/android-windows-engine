@@ -76,6 +76,7 @@ final class Activities {
     // IActivityManager
     void attachApplication(IApplicationThread app, long sequence) throws Exception {
         mApp = app;
+        if (Kin.sName == null) Main.post(Alarms::begin);  // (after the app has begun, which the next lines ask for)
         long now = SystemClock.elapsedRealtime();
         Configuration config = Screen.configuration();
         boolean first = Kin.sName == null;
@@ -92,6 +93,14 @@ final class Activities {
             if (start(null, Main.sIntent, null, null, null, -1) >= 0) return;
             System.err.println("engine: the app does not open " + Main.sIntent);
         }
+        if (Main.sWoken) {
+            Main.step("opened for what it does later");
+            mWoken = true;
+            mStopped = SystemClock.uptimeMillis();
+            rest(false);
+            return;
+        }
+        Alarms.used();
         first();
     }
 
@@ -325,6 +334,7 @@ final class Activities {
             sLast = null;
         }
         Front.done();
+        Alarms.write();
         if (Desktop.there()) Shell.leaves(sThis.mPackages.mPackage.packageName);
         System.exit(0);
     }
@@ -647,15 +657,16 @@ final class Activities {
                     continue;
                 }
                 final long after = SystemClock.uptimeMillis() - stopped;
-                final boolean serves = Workers.sThis.any() || Jobs.sThis.works();
+                final boolean serves = Workers.sThis.any() || Jobs.sThis.works(), waits = mWoken && Notices.waits();
                 quiet = now - work < WORK && !serves ? quiet + 1 : 0;
                 work = now;
-                if (!mHurry && Desktop.there() && Workers.sThis.known()) {  // it began something that the person knows of
+                if (!mHurry && Desktop.there() && (Workers.sThis.known() || waits && quiet >= 2)) {  // it began something that the person knows of
                     Main.step("goes on without a window");
                     mRest = null;
                     return;
                 }
-                if (quiet >= 2 && after >= (mHurry ? 2 * LOOK : 2000) || (mHurry ? gone > 4000 : after > (serves ? 60_000 : 10_000))) break;
+                if (!mHurry && Alarms.soon()) continue;  // (it would be opened again at once)
+                if (quiet >= 2 && after >= (mHurry ? 2 * LOOK : mWoken ? 4000 : 2000) || (mHurry ? gone > 4000 : after > (serves ? mWoken ? 600_000 : 60_000 : mWoken ? 30_000 : 10_000))) break;
             }
             Main.step("rested for " + (SystemClock.uptimeMillis() - since) + " ms");
             Main.post(() -> {
@@ -672,6 +683,13 @@ final class Activities {
     }
 
     private boolean mAway;  // there is no window, and a service goes on
+    private boolean mWoken;  // nobody has seen it since it was opened for what it does later
+
+    /** Does nobody see the app now? */
+    boolean unseen() {
+        Record front = top();
+        return mAway || front == null || front.stopped;
+    }
 
     /** An app that plays music, or does other work that the person knows of, goes on without a window. */
     private boolean away() {
@@ -680,6 +698,20 @@ final class Activities {
         mAway = true;
         Desktop.hide();
         return true;
+    }
+
+    /** The screen of an alarm clock or of a call. */
+    void ring(android.app.PendingIntent screen) {
+        if (!Desktop.there() || !unseen()) return;
+        Main.step("it rings");
+        mAway = false;
+        mRest = null;
+        Desktop.front();
+        try {
+            screen.send();
+        } catch (android.app.PendingIntent.CanceledException e) {
+            System.err.println("engine: the screen that rings is gone: " + e);
+        }
     }
 
     /** A service has ended, or no longer says what it does.  Without a window the app then ends too, a little later. */
@@ -693,14 +725,15 @@ final class Activities {
     }
 
     private static final Runnable sEnd = () -> {
-        if (sThis.mAway && !Workers.sThis.known()) sThis.close(true);
+        if (sThis.mAway && !Workers.sThis.known() && !(sThis.mWoken && Notices.waits())) sThis.close(true);
     };
 
     /** The window is minimized, or back. */
     void shown(boolean seen) {
         if (seen) {
-            mAway = false;
+            mAway = mWoken = false;
             mRest = null;
+            Alarms.used();
         }
         if (mClosing > 0) return;  // (activityStopped() goes on)
         Record front = top();

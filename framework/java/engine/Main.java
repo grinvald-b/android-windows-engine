@@ -20,6 +20,8 @@ public final class Main {
     private static int sUser = UID;
     /** What to open, if not the first screen. */
     static android.content.Intent sIntent;
+    /** Windows opened the app for what it does later (runtime/wake.cc), and nobody sees it. */
+    static boolean sWoken;
     private static Handler sHandler;
 
     static Handler handler() {
@@ -54,6 +56,7 @@ public final class Main {
                 case "intent":
                     sIntent = android.content.Intent.parseUri(option[1], android.content.Intent.URI_INTENT_SCHEME);
                     break;
+                case "woken": sWoken = true; break;
                 case "pick": Pick.sAnswer = option[1]; break;
                 case "process": Kin.sName = option[1]; break;
                 case "install": install = true; break;  // and nothing more: the app has not run yet
@@ -142,7 +145,7 @@ public final class Main {
         Services.add("android.app.IActivityTaskManager", activities);
         Services.add("android.app.IActivityTaskManager", new Process.Facts());
         Services.add("android.app.IUiModeManager", new Look());
-        Services.add("android.app.IAlarmManager", new Broadcasts.Alarms());
+        Services.add("android.app.IAlarmManager", new Alarms());
         Services.add("android.app.INotificationManager", new Notices());
         Services.add("android.net.IConnectivityManager", new Connection());
         Services.add("android.net.wifi.IWifiManager", new Wifi());

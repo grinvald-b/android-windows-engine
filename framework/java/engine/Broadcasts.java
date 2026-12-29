@@ -3,8 +3,6 @@
 package engine;
 
 import android.app.ActivityManager;
-import android.app.AlarmManager;
-import android.app.IAlarmListener;
 import android.app.IApplicationThread;
 import android.app.PendingIntent;
 import android.content.ComponentName;
@@ -16,9 +14,8 @@ import android.content.pm.ResolveInfo;
 import android.content.res.CompatibilityInfo;
 import android.os.Bundle;
 import android.os.IBinder;
+import android.os.Parcel;
 import android.os.RemoteException;
-import android.os.SystemClock;
-import android.os.WorkSource;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -258,47 +255,39 @@ final class Broadcasts {
         return 0;
     }
 
-    /** IAlarmManager, while the app runs. */
-    @Kin.Shared
-    static final class Alarms {
-        private final Map<IBinder, Runnable> mAlarms = new HashMap<>();
-
-        synchronized void set(String name, int kind, long when, long window, long every, int flags,
-                PendingIntent intent, IAlarmListener listener, String tag, WorkSource source,
-                AlarmManager.AlarmClockInfo clock) {
-            IBinder key = intent != null ? intent.getTarget().asBinder() : listener.asBinder();
-            Runnable before = mAlarms.remove(key);
-            if (before != null) Main.handler().removeCallbacks(before);
-            boolean wall = kind == AlarmManager.RTC || kind == AlarmManager.RTC_WAKEUP;
-            long wait = Math.max(0, when - (wall ? System.currentTimeMillis() : SystemClock.elapsedRealtime()));
-            Runnable alarm = new Runnable() {
-                @Override public void run() {
-                    try {
-                        if (every > 0) {
-                            Main.handler().postDelayed(this, every);
-                        } else {
-                            synchronized (Alarms.this) {
-                                mAlarms.remove(key, this);
-                            }
-                        }
-                        if (intent != null) intent.send();
-                        else listener.doAlarm(Services.make(android.app.IAlarmCompleteListener.class, new Object()));
-                    } catch (Exception e) {
-                        System.err.println("engine: alarm: " + e);
-                    }
-                }
-            };
-            mAlarms.put(key, alarm);
-            Main.handler().postDelayed(alarm, wait);
+    /** What an intent for later is, for a file: the list of the system outlives the process of the app.  Null: it means something of this process. */
+    synchronized byte[] keep(PendingIntent intent) {
+        Sender sender = mSenders.get(intent.getTarget().asBinder());
+        if (sender == null || sender.from != null || sender.intents == null) return null;
+        Parcel out = Parcel.obtain();
+        try {
+            out.writeInt(sender.kind);
+            out.writeInt(sender.request);
+            out.writeInt(sender.flags);
+            out.writeString(sender.owner);
+            out.writeString(sender.who);
+            out.writeTypedArray(sender.intents, 0);
+            out.writeStringArray(sender.types);
+            return out.hasBinders() || out.hasFileDescriptors() ? null : out.marshall();
+        } finally {
+            out.recycle();
         }
+    }
 
-        synchronized void remove(PendingIntent intent, IAlarmListener listener) {
-            Runnable alarm = mAlarms.remove(intent != null ? intent.getTarget().asBinder() : listener.asBinder());
-            if (alarm != null) Main.handler().removeCallbacks(alarm);
-        }
-
-        boolean canScheduleExactAlarms(String name) {
-            return true;
+    /** The same intent again: an app that makes it once more gets this one, and can cancel it. */
+    PendingIntent restore(byte[] kept) {
+        Parcel in = Parcel.obtain();
+        try {
+            in.unmarshall(kept, 0, kept.length);
+            in.setDataPosition(0);
+            int kind = in.readInt(), request = in.readInt(), flags = in.readInt();
+            String owner = in.readString(), who = in.readString();
+            Intent[] intents = in.createTypedArray(Intent.CREATOR);
+            String[] types = in.createStringArray();
+            flags &= ~(PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_CANCEL_CURRENT | PendingIntent.FLAG_UPDATE_CURRENT);
+            return new PendingIntent(getIntentSenderWithFeature(kind, owner, null, null, who, request, intents, types, flags, null, 0));
+        } finally {
+            in.recycle();
         }
     }
 }

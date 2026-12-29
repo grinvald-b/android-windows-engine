@@ -1,0 +1,126 @@
+# Copyright 2026 The android-windows-engine authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# An alarm, an alarm clock and a job of an app that is closed: Windows opens it at the time,
+# without a window, and nothing stays afterwards (runtime/wake.cc).
+#   wake.ps1 <android-run.exe> <Android folder> <where to put pictures>
+param([string]$Exe, [string]$Root, [string]$Out)
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+. "$PSScriptRoot/windows.ps1"
+$Exe = (Resolve-Path $Exe).Path; $Root = (Resolve-Path $Root).Path
+New-Item -ItemType Directory -Force $Out | Out-Null; $Out = (Resolve-Path $Out).Path
+$boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
+$folder = Split-Path $Exe
+$opener = "$folder/Android.exe"; $made = -not (Test-Path $opener)
+if ($made) { Copy-Item "$PSScriptRoot/../Android.exe" $opener }
+$files = "$Root/data/user/0/org.example.checks/files"
+$words = @("$Root", '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot",
+  '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', '-Ximage:/data/boot/boot.art', '-Xmx512m', 'engine.Main')
+$logs = @()
+function Start-Engine([string[]]$More) {
+  $info = [Diagnostics.ProcessStartInfo]::new($Exe)
+  $words + $More | ForEach-Object { $info.ArgumentList.Add($_) }
+  $info.RedirectStandardError = $true; $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
+  $info.Environment['ANDROID_RUN_LOG'] = '1'
+  $p = [Diagnostics.Process]::Start($info)
+  $one = [pscustomobject]@{ Process = $p; Said = $p.StandardError.ReadToEndAsync() }
+  $script:logs += $one
+  $one
+}
+function Wait-For([scriptblock]$What, [double]$Seconds) {
+  $watch = [Diagnostics.Stopwatch]::StartNew()
+  while ($watch.Elapsed.TotalSeconds -lt $Seconds) { if (& $What) { return $true }; Start-Sleep -Milliseconds 100 }
+  $false
+}
+function Get-Shown { $w = [W]::FindWindow('AndroidEngineWindow', $null); $w -ne [IntPtr]::Zero -and [W]::IsWindowVisible($w) }
+function Get-Engines { @(Get-Process android-run -ErrorAction Ignore).Count }
+function Get-Task { Get-ScheduledTask 'Android Engine *' -ErrorAction Ignore }
+function Read-Number([string]$Name) { [long]("$(Get-Content "$files/$Name" -ErrorAction Ignore)" -split ' ')[-1] }
+# The app says what it wants later, and the person closes it.
+function Set-Later([string]$What, [int]$Seconds) {
+  Remove-Item "$files/set.txt", "$files/$What.txt" -ErrorAction Ignore
+  $app = Start-Engine '--verbose', '--window', "--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=later;S.what=$What;S.seconds=$Seconds;end", 'org.example.checks'
+  $set = Wait-For { Test-Path "$files/set.txt" } 40
+  Start-Sleep -Seconds 1
+  $w = [W]::FindWindow('AndroidEngineWindow', $null)
+  [void][W]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+  $ended = $app.Process.WaitForExit(25000)
+  Check "$What`: the app is closed, and there is no process of it" ($set -and $ended -and (Get-Engines) -eq 0) "exit code $(if ($ended) { $app.Process.ExitCode }), $(Get-Engines) processes"
+}
+New-Item -ItemType Directory -Force "$Root/data/system/permissions" | Out-Null
+'notifications=true' | Out-File "$Root/data/system/permissions/org.example.checks" -Encoding ascii
+if (-not (Test-Path "$Root/data/app/org.example.checks")) {  # (Windows opens apps by their name, so it has to be installed)
+  $app = Start-Engine '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=seen;end', '/data/checks.apk'
+  [void](Wait-For { Test-Path "$files/seen.txt" } 60); Start-Sleep 1
+  [void][W]::PostMessage([W]::FindWindow('AndroidEngineWindow', $null), 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+  [void]$app.Process.WaitForExit(25000)
+}
+try {
+  # A reminder at a time.
+  Set-Later 'alarm' 60
+  $when = Read-Number 'set.txt'
+  $task = Get-Task
+  Check 'Windows has one task for it' (@($task).Count -eq 1) "$($task.TaskName): $($task.Triggers.StartBoundary), $($task.Actions.Execute) $($task.Actions.Arguments)"
+  $script:shown = $false
+  $rang = Wait-For { if (Get-Shown) { $script:shown = $true }; Test-Path "$files/alarm.txt" } 100
+  $late = ((Read-Number 'alarm.txt') - $when) / 1000
+  Check 'the alarm comes while the app is closed' ($rang -and $late -ge 0 -and $late -lt 3) ('{0:n2} s late' -f $late)
+  Check 'no window comes with it' (-not $shown -and -not (Get-Shown))
+  $w = [W]::FindWindow('AndroidEngineWindow', $null)
+  Check 'its notification is next to the clock' (Wait-For { [W]::Tray($w, 1) } 10) ([W]::Tray($w, 1))
+  Start-Sleep 12
+  Check 'and waits for the person' ([bool][W]::Tray($w, 1))
+  $before = (Get-Process android-run | Measure-Object CPU -Sum).Sum; Start-Sleep 5
+  $work = (Get-Process android-run | Measure-Object CPU -Sum).Sum - $before
+  Check 'without work for the processor' ($work -lt 0.15) ('{0:n2} s in 5 s' -f $work)
+  Remove-Item "$files/seen.txt" -ErrorAction Ignore
+  [void][W]::PostMessage($w, 0x8003, [IntPtr]::Zero, [IntPtr]0x10400)
+  Check 'pressing it opens its screen' ((Wait-For { Test-Path "$files/seen.txt" } 10) -and (Get-Shown))
+  Save (Wait-Quiet $w) 'opened'; Show 'opened'
+  [void][W]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+  Check 'and closed, it ends' (Wait-For { (Get-Engines) -eq 0 } 25)
+  Check 'there is no task any more' (Wait-For { -not (Get-Task) } 5) "$((Get-Task).TaskName)"
+
+  # An alarm clock that another process of the app takes back, and one that rings.
+  Set-Later 'clock' 3600
+  Check 'the computer wakes up for an alarm clock' ((Get-Task).Settings.WakeToRun)
+  Set-Later 'cancelled' 1
+  Check 'an alarm of the last time can be cancelled' (-not (Get-Task))
+  Remove-Item "$files/rings.txt" -ErrorAction Ignore
+  Set-Later 'clock' 45
+  Check 'the screen of an alarm clock comes by itself' ((Wait-For { Test-Path "$files/rings.txt" } 80) -and (Wait-For { Get-Shown } 5))
+  $w = [W]::FindWindow('AndroidEngineWindow', $null)
+  Save (Wait-Quiet $w) 'rings'; Show 'rings'
+  [void][W]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+  [void](Wait-For { (Get-Engines) -eq 0 } 25)
+
+  # A job: not at once, and not again and again.
+  Remove-Item "$Root/data/system/wake.txt" -ErrorAction Ignore
+  Set-Later 'job' 30
+  $done = Wait-For { if (Get-Shown) { $script:shown = $true }; Test-Path "$files/job.txt" } 400
+  Check 'a job is done while the app is closed' ($done -and -not $shown) ('{0:n0} s after its time' -f (((Read-Number 'job.txt') - (Read-Number 'set.txt')) / 1000))
+  Check 'and the app ends by itself' (Wait-For { (Get-Engines) -eq 0 } 40)
+  Set-Later 'job' 1000
+  $next = [datetimeoffset](Get-Task).Triggers.StartBoundary
+  Check 'the next one waits for an hour' (($next - [datetimeoffset]::Now).TotalMinutes -gt 45) $next
+
+  # What Setup does when it removes everything.
+  & $Exe $Root --forget-boxes
+  Check 'nothing stays in Windows' (-not (Get-Task))
+} finally {
+  if ($failed) {  # what the way of Windows does not show
+    "due: $(Get-Content "$Root/data/system/boxes/org.example.checks/due.txt" -ErrorAction Ignore)"; "wake: $(Get-Content "$Root/data/system/wake.txt" -ErrorAction Ignore)"
+    Get-Task | Get-ScheduledTaskInfo | Format-List LastRunTime, LastTaskResult, NextRunTime | Out-String
+    (Get-Task).Triggers | Format-List StartBoundary | Out-String
+  }
+  Get-Process android-run -ErrorAction Ignore | Stop-Process -Force
+  Get-Task | Unregister-ScheduledTask -Confirm:$false
+  if ($made) { Remove-Item $opener -ErrorAction Ignore }
+  foreach ($one in $logs) {
+    '--- log'
+    $one.Said.Result -split "`n" | Where-Object { $_ -match '^\s*\[|engine|Exception|^\s+at ' -and $_ -notmatch 'not done|hiddenapi' } | Select-Object -Last 25
+  }
+}
+"$failed failed"
+if ($failed) { exit 1 }
+exit 0

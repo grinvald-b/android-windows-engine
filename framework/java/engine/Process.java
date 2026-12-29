@@ -106,6 +106,7 @@ final class Process {
     void forceStopPackage(String name, int user) {
         onlySystem();
         if (Shell.running(name) && !Shell.end(name)) throw new IllegalStateException(name + " goes on");
+        Alarms.forget(name);
     }
 
     /** Whether an app is open: for the settings. */
@@ -122,6 +123,8 @@ final class Process {
         }
         if (!own && Shell.running(name) && !Shell.end(name)) System.err.println("engine: " + name + " goes on while its data is deleted");
         boolean done = Installer.clear(name);
+        if (own) Alarms.drop();
+        else Alarms.forget(name);
         try {
             if (observer != null) observer.onRemoveCompleted(name, done);
         } catch (Exception e) {

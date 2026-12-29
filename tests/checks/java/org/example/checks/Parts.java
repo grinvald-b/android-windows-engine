@@ -8,7 +8,10 @@ import android.accounts.AccountManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.Service;
+import android.app.job.JobParameters;
+import android.app.job.JobService;
 import android.content.BroadcastReceiver;
 import android.content.ContentProvider;
 import android.content.ContentValues;
@@ -56,6 +59,41 @@ public final class Parts {
     public static final class Listener extends BroadcastReceiver {
         @Override public void onReceive(Context context, Intent intent) {
             if ("hear".equals(intent.getAction())) HEARD.countDown();
+            if ("ring".equals(intent.getAction())) rang(context, intent.getStringExtra("file"), intent.getBooleanExtra("screen", false));
+        }
+    }
+
+    /** What the app does at a time when it may be closed (tests/wake.ps1). */
+    static void rang(Context context, String file, boolean screen) {
+        note(context, file);
+        NotificationManager all = context.getSystemService(NotificationManager.class);
+        all.createNotificationChannel(new NotificationChannel("later", "Later", NotificationManager.IMPORTANCE_HIGH));
+        Notification.Builder one = new Notification.Builder(context, "later").setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle(file).setAutoCancel(true)
+                .setContentIntent(PendingIntent.getActivity(context, 1, new Intent(context, ChecksActivity.class).putExtra("only", "seen"), PendingIntent.FLAG_IMMUTABLE));
+        if (screen) {
+            one.setCategory(Notification.CATEGORY_ALARM).setFullScreenIntent(PendingIntent.getActivity(context, 2,
+                    new Intent(context, ChecksActivity.class).putExtra("only", "rings"), PendingIntent.FLAG_IMMUTABLE), true);
+        }
+        all.notify(7, one.build());
+    }
+
+    static void note(Context context, String file) {
+        try {
+            java.nio.file.Files.writeString(new java.io.File(context.getFilesDir(), file).toPath(), String.valueOf(System.currentTimeMillis()));
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    public static final class Later extends JobService {
+         public boolean onStartJob(JobParameters what) {
+            note(this, "job.txt");
+            return false;
+        }
+
+         public boolean onStopJob(JobParameters what) {
+            return false;
         }
     }
 

@@ -271,6 +271,7 @@ jobs:
             'install' {
               ./tests/install.ps1 @run; $bad += $LASTEXITCODE
               ./tests/background.ps1 @run; $bad += $LASTEXITCODE
+              ./tests/wake.ps1 @run pictures/wake; $bad += $LASTEXITCODE
             }
             'home' {
               $fake = Start-Process python -ArgumentList '-u', 'tests/fake_devices.py', 'fake.txt' -PassThru -NoNewWindow

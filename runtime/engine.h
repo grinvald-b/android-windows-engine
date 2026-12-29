@@ -508,6 +508,13 @@ void ShellWindow(HWND window);                    // the window of this process
 bool ShellAsked(const COPYDATASTRUCT* data);     // another process sent an intent
 void ShellEnds();                                 // before the process ends
 void ShellCrashed();                              // tells the person
+HWND WindowOfApp(const std::string& app, DWORD* process);  // null: it is not open
+int64_t OpenAppWithoutWindow(const std::string& app);
+
+// wake.cc: apps that are closed, and want to work later.
+int64_t PlanWakes();                     // reads what all of them want
+int ForgetWakes();                       // an exit code
+int Wake();                              // opens those whose time has come; an exit code
 void SeeOnly(const std::string& app);            // from now on the private folders of other apps are not there
 const std::string& OnlyApp();
 const std::wstring& HostRoot();                  // the Android folder

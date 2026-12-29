@@ -3,7 +3,7 @@
 //
 // Android.exe: what a person opens.  Without words it opens the phone; with a
 // file it asks to install that app; with a link market://... it opens the store.
-//   Android.exe [app.apk | market://... | package]
+//   Android.exe [app.apk | market://... | package | --wake]
 // It starts android-run.exe, which has a console for tests, without one.
 #include <windows.h>
 #include <shellapi.h>
@@ -115,7 +115,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
   boot += L":/system/framework/engine.jar";
 
   std::wstring app = L"engine.home", intent;
-  if (word.compare(0, 9, L"market://") == 0) {
+  const bool wakes = word == L"--wake";  // Windows starts it at the time that an app asked for (wake.cc)
+  if (wakes) {
+    app = word;
+  } else if (word.compare(0, 9, L"market://") == 0) {
     intent = L"intent://" + word.substr(9) + L"#Intent;scheme=market;component=engine.home/.StoreActivity;end";
     for (wchar_t c : word) if (c <= L' ' || c == L'#' || c == L';' || c == L'"') return 1;
   } else if (EndsWith(word, L".apk") || EndsWith(word, L".apks") || EndsWith(word, L".xapk") || EndsWith(word, L".apkm")) {
@@ -156,6 +159,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                       folder.c_str(), &start, &process)) {
     Say(L"המנוע לא נפתח. התקנה מחדש יכולה לתקן את זה.", L"The engine did not start. Installing again may repair it.");
   }
+  if (wakes) return 0;
   AllowSetForegroundWindow(process.dwProcessId);
   // The pointer shows that something happens, until the window is there.
   WaitForInputIdle(process.hProcess, 8000);

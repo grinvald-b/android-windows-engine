@@ -145,6 +145,12 @@ final class Desktop {
         send(MINIMIZE, 1, 0, 0, null);
     }
 
+    /** The window comes, also if the person did not ask for it: an alarm clock rings. */
+    static void front() {
+        if (sWindow == null) return;
+        send(MINIMIZE, 2, 0, 0, null);
+    }
+
     /** The title of the window: the one of the screen, or else the app's name. */
     static void title(String words) {
         sTitle = words;

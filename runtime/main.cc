@@ -233,7 +233,8 @@ int main() {
   // (What runs in a box starts in the Android folder itself, wherever the one who asked for it was.)
   const bool whole = words[1][0] == L'\\' || words[1][0] == L'/' || (words[1][0] && words[1][1] == L':');
   FilesInit(!whole && GetEnvironmentVariableW(L"ENGINE_BOX", nullptr, 0) != 0 ? L"." : words[1]);
-  if (wcscmp(words[2], L"--forget-boxes") == 0) return ForgetBoxes();  // (Setup removes everything)
+  if (wcscmp(words[2], L"--forget-boxes") == 0) return ForgetBoxes() | ForgetWakes();  // (Setup removes everything)
+  if (wcscmp(words[count - 1], L"--wake") == 0) return Wake();
   DWORD code = 0;
   if (RunInBox(count, words, &code)) return static_cast<int>(code);
   if (!Boxed()) AddWindowsRoots();

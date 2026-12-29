@@ -66,6 +66,11 @@ final class Shell {
         }
     }
 
+    /** Alarms.java wrote down when the app wants to work again, for the time that it is closed. */
+    static void due() {
+        quiet("due");
+    }
+
     /** All apps that are open look at the settings again. */
     static void changed() {
         quiet("changed");

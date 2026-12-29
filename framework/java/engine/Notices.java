@@ -78,6 +78,17 @@ final class Notices {
         }
         if (quiet) Main.step("it comes without a sound");
         Desktop.post(shown.number, quiet ? 1 : 0, words.toString());
+        // An alarm clock or a call: what a phone shows over its locked screen comes in the window, if nobody sees the app.
+        if (!known && notice.fullScreenIntent != null && (Notification.CATEGORY_ALARM.equals(notice.category)
+                || Notification.CATEGORY_CALL.equals(notice.category))) Main.post(() -> Activities.sThis.ring(notice.fullScreenIntent));
+    }
+
+    /** Is there one that the person has not answered yet? */
+    static synchronized boolean waits() {
+        for (Shown shown : sNotices.values()) {
+            if ((shown.notice.flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_FOREGROUND_SERVICE)) == 0 && seen(shown.tag, shown.id)) return true;
+        }
+        return false;
     }
 
     /** The history of a new phone, which the person switches on: the words of the last ones, only on this computer. */
@@ -147,6 +158,7 @@ final class Notices {
         if (shown == null) return;
         Desktop.post(shown.number, 2, "");
         changed();
+        Activities.idle();
     }
 
     // ---------------------------------------------------------------- the list of the home screen

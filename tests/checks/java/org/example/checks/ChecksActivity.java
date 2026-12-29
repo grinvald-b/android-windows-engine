@@ -160,6 +160,15 @@ public final class ChecksActivity extends Activity {
             say("PASS saves late: when it is closed", Color.BLACK);
             return;
         }
+        if ("seen".equals(only) || "rings".equals(only)) {  // (tests/wake.ps1)
+            Parts.note(this, only + ".txt");
+            say("PASS " + only, Color.BLACK);
+            return;
+        }
+        if ("later".equals(only)) {  // (tests/wake.ps1 closes the app, and it has to do this all the same)
+            later(getIntent().getStringExtra("what"), Long.parseLong(getIntent().getStringExtra("seconds")));
+            return;
+        }
         if ("notices".equals(only)) {  // (tests/phone.ps1: the person finds them on the home screen)
             notices();
             return;
@@ -1165,6 +1174,30 @@ public final class ChecksActivity extends Activity {
         unbindService(link);
         must("com.google.android.gms.common.internal.IGmsServiceBroker".equals(broker), "it is " + broker);
         return services.versionName;
+    }
+
+    private void later(String what, long seconds) {
+        long when = System.currentTimeMillis() + seconds * 1000;
+        AlarmManager alarms = getSystemService(AlarmManager.class);
+        Intent ring = new Intent(this, Parts.Listener.class).setAction("ring").putExtra("file", what + ".txt").putExtra("screen", what.equals("clock"));
+        if (what.equals("job")) {
+            getSystemService(android.app.job.JobScheduler.class).schedule(new android.app.job.JobInfo.Builder(5,
+                    new android.content.ComponentName(this, Parts.Later.class)).setMinimumLatency(seconds * 1000).build());
+        } else if (what.equals("clock")) {
+            alarms.setAlarmClock(new AlarmManager.AlarmClockInfo(when, null), PendingIntent.getBroadcast(this, 3, ring, PendingIntent.FLAG_IMMUTABLE));
+        } else if (what.equals("cancelled")) {  // what another process of the app has set
+            PendingIntent old = PendingIntent.getBroadcast(this, 3, ring, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_NO_CREATE);
+            if (old != null) alarms.cancel(old);
+            say(old != null ? "PASS it is found again" : "FAIL the alarm is not known any more", Color.BLACK);
+            if (old == null) return;
+        } else {
+            alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when, PendingIntent.getBroadcast(this, 3, ring, PendingIntent.FLAG_IMMUTABLE));
+        }
+        try {
+            java.nio.file.Files.writeString(new java.io.File(getFilesDir(), "set.txt").toPath(), what + " " + when);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
     }
 
     private String alarm() throws Exception {

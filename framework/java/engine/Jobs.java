@@ -14,8 +14,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ParceledListSlice;
 import android.os.IBinder;
+import android.os.Parcel;
 import android.os.RemoteException;
 import android.os.SystemClock;
+import android.util.Base64;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -25,7 +27,7 @@ import java.util.Map;
 
 /**
  * IJobScheduler: work that apps ask to be done later.  A computer has power, so
- * only the time and the network matter.  Runs while the app does.
+ * only the time and the network matter.  The list is kept when the app ends (Alarms.java).
  */
 @Kin.Shared
 final class Jobs {
@@ -75,7 +77,63 @@ final class Jobs {
 
     private void plan(Job job, long delay) {
         job.time = SystemClock.uptimeMillis() + delay;
-        Main.handler().postDelayed(this::look, delay);
+        if (mBegan) Main.handler().postDelayed(this::look, delay);
+        Alarms.changed();
+    }
+
+    private boolean mBegan;
+
+    /** The app is there. */
+    synchronized void begin() {
+        mBegan = true;
+        long now = SystemClock.uptimeMillis();
+        for (Job job : mJobs) Main.handler().postDelayed(this::look, Math.max(0, job.time - now));
+    }
+
+    // ---------------------------------------------------------------- the list, for the time without the app
+    /** When the next one wants to begin, as a time of the clock, or 0. */
+    synchronized long next() {
+        long first = 0;
+        for (Job job : mJobs) {
+            long time = Alarms.clock(job.time);
+            if (first == 0 || time < first) first = time;
+        }
+        return first;
+    }
+
+    synchronized List<String> keep() {
+        List<String> lines = new ArrayList<>();
+        for (Job job : mJobs) {
+            Parcel out = Parcel.obtain();
+            try {
+                out.writeString(job.space);
+                out.writeInt(job.failures);
+                job.info.writeToParcel(out, 0);
+                if (out.hasBinders() || out.hasFileDescriptors()) continue;  // (it means something of this process)
+                lines.add(Alarms.clock(job.time) + " " + Base64.encodeToString(out.marshall(), Base64.NO_WRAP));
+            } finally {
+                out.recycle();
+            }
+        }
+        return lines;
+    }
+
+    synchronized void restore(String line) {
+        int space = line.indexOf(' ');
+        byte[] kept = Base64.decode(line.substring(space + 1), 0);
+        Parcel in = Parcel.obtain();
+        try {
+            in.unmarshall(kept, 0, kept.length);
+            in.setDataPosition(0);
+            String where = in.readString();
+            int failures = in.readInt();
+            Job job = new Job(where, JobInfo.CREATOR.createFromParcel(in));
+            job.failures = failures;
+            job.time = SystemClock.uptimeMillis() + Math.max(0, Long.parseLong(line.substring(0, space)) - System.currentTimeMillis());
+            mJobs.add(job);
+        } finally {
+            in.recycle();
+        }
     }
 
     /** Starts what is due. */
@@ -144,6 +202,7 @@ final class Jobs {
                     mJobs.remove(job);
                 }
             }
+            Alarms.changed();
         }
         Main.post(this::look);
     }
@@ -234,6 +293,7 @@ final class Jobs {
         if (job == null) return;
         job.gone = true;
         mJobs.remove(job);
+        Alarms.changed();
         if (job.service == null) return;
         job.service.stopJob(job.parameters);
     }

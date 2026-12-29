@@ -792,5 +792,6 @@ static bool StartInBox(const std::string& app, DWORD* code) {
   WaitForSingleObject(made.hProcess, INFINITE);
   GetExitCodeProcess(made.hProcess, code);
   ShellEnds();
+  PlanWakes();  // (also after a crash)
   return true;
 }

@@ -544,6 +544,7 @@ class Shell : public File {
       Waits waits;  // (a network may take many seconds)
       result = WindowsPanel(request, &answer_);
     }
+    if (request[0] == "due") result = Boxed() ? AskOutside(request) : PlanWakes();
     if (request[0] == "boxed") result = Boxed() ? 0 : -kENOENT;
     if ((request[0] == "allow" || request[0] == "setting") && Boxed()) {
       AllowSetForegroundWindow(ASFW_ANY);
@@ -873,6 +874,9 @@ static void AskToOpenAgain(const std::string& app, const std::string& title, con
 
 void ShellServes(const std::string& app) { g_app = app; }
 
+HWND WindowOfApp(const std::string& app, DWORD* process) { return WindowOf(app, process); }
+int64_t OpenAppWithoutWindow(const std::string& app) { return StartApp({"app", app, "--woken"}); }
+
 bool ShellAsksWithoutBox(const std::string& app) {
   const bool hebrew = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_HEBREW;
   CrashNote q;
@@ -1093,6 +1097,7 @@ int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer)
     *answer = WindowsAllows();
     return 0;
   }
+  if (what == "due" && words.size() == 1) return PlanWakes();
   if (what == "dark") return WindowsIsDark();
   if (what == "who" || what == "verify" || what == "verified" || what == "unverify") return Verify(words, answer);
   if (what == "printer" || what == "page" || what == "printed") return PrintAsks(g_app, words, answer);
