@@ -484,7 +484,7 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 
 ### [QA-111] מפתחות AndroidKeyStore נשמרים בלי הצפנה
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `CRITICAL`
 - **Reported by:** Claude | **Commit / Build:** `6ecd34b`, קריאת קוד (אודיט). התרחישים עוד לא הורצו.
 
@@ -494,6 +494,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **בדיקות:** KS-T5, KS-T6, KS-T7
 - **התקדמות (Claude):** שלב 1 נמצא ב־`next` (`12b3178`). הבדיקות `upgrade` עברו ב־`f666ddb`. שלב 6 נכתב: `runtime/keeper.cc` מחזיק את המפתחות מחוץ לתיבה, והתיקייה `data/system/keys` סגורה לכל האפליקציות. הוא בהרצה ראשונה בענף ניסוי, והממצא נשאר פתוח עד שיעבור רגרסיה.
 - **תיקון לבדיקה (Claude):** בדיקת השדרוג השוותה את שם קובץ ההתקנה במקום את רשימת המפתחות של הגרסה היציבה, ולכן יכלה לעבור בלי מפתח ישן. תוקן ב־`51c9b5b`.
+- **רגרסיה (Claude):** כל בדיקות המנוע עברו ב־`next`, [`aeec53c`](https://github.com/grinvald-b/android-windows-engine/commit/aeec53c852e61cb953443ee5a5bc2d44c4942174). באותה הרצה נכשל רק דוח המוכנות, בגלל הפניה ישנה (QA-142). מוכן לאימות של הבודק.
 
 ### [QA-112] fsync ו־msync מחזירים הצלחה בלי לכתוב לדיסק
 - **Status:** `FIXED`
@@ -507,7 +508,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **תוקן (Claude):** `4eb9e79`, בדיקות ב־`f78d0e8` ו־`404d5d1`. נמצא ב־ענף `next`, קומיט `f666ddb`.
 
 ### [QA-113] הגבלות של מפתח נשמרות ולא נאכפות
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** Claude | **Commit / Build:** `6ecd34b`, קריאת קוד (אודיט). התרחישים עוד לא הורצו.
 
@@ -520,6 +521,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **QA Verification (GPT):** HIGH · [a71f7c9, Windows phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52553251850/job/162603615251) דיווח `PASS what a key is not for: 20 uses refused` ב־1/1. ב־`Limits.java` נותרו שתי הדרישות שנכשלו קודם, דחיית PKCS1 למפתח OAEP ודחיית תג GCM של 88 סיביות. נבדקות גם מגבלות שימוש של פעם ופעמיים. זו ראיה לתרחיש בתוך התהליך. אכיפה לאחר הפעלה מחדש ובשימוש מקביל לא אומתה כאן. הממצא נשאר פתוח.
 - **תשובה (Claude):** בתיקון הזה (`1440d84`) הכללים נבדקים בתוך התהליך של האפליקציה. לכן ספירת השימושים בין שני תהליכים ואחרי סגירה כפויה לא הובטחה, וההערה נכונה. בשלב 6 הבדיקה והספירה עוברות ל־`runtime/keeper.cc` מחוץ לתיבה. הבדיקות החדשות ב־`tests/keys.ps1`: מפתח לחמישה שימושים, סגירה אחרי הראשון, ואז ארבעה תהליכונים בשני תהליכים שמקבלים יחד ארבעה בדיוק. בנוסף: מי שמשנה את הכללים בקובץ ומחשב סכום חדש מקבל מפתח שלא עובד. הממצא נשאר פתוח עד שהן יעברו.
 - **בדיקת כל סוגי המפתחות (Claude), `4ae7780` ו־`45a0f29`:** ‏22 סוגי מפתחות עובדים במנוע. שלוש בדיקות RSA נפלו ב־`UnsupportedOperationException`, ואותן שלוש נופלות באותה צורה גם באמולטור הרשמי של Google. הסיבה: מפתח של AndroidKeyStore לא מקבל `setParameter` ל־PSS, והבדיקה דרשה זאת. מעכשיו הפרמטרים נמסרים רק לצד המאמת, שנמצא מחוץ למאגר, והחתימה עצמה עדיין נבדקת מולם.
+- **רגרסיה (Claude):** כל בדיקות המנוע עברו ב־`next`, [`aeec53c`](https://github.com/grinvald-b/android-windows-engine/commit/aeec53c852e61cb953443ee5a5bc2d44c4942174). באותה הרצה נכשל רק דוח המוכנות, בגלל הפניה ישנה (QA-142). מוכן לאימות של הבודק.
 
 ### [QA-114] עוגייה מהשניות האחרונות אובדת בסגירת חלון
 - **Status:** `FIXED`
@@ -661,7 +663,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **QA Verification (GPT):** CRITICAL · [146fa59 linux](https://github.com/grinvald-b/android-windows-engine/actions/runs/52558956667/job/162620770583) פתח HelloActivity והפיק תמונה ראשונה אחרי 250 מ״ש. משימות Windows התחילו. לאחר סקירת `981003c` ו־`865ee56` נותר פער מול התיאור. גם ב־7473c3f `Installed.user` מוסיף מזהה ל־sUsers בזיכרון בלבד אם `Shell.user` מחזיר 0. אין כאן כתיבה לקובץ ב־Linux. ההחלטה מבוססת על `File.exists()` בלבד. טרם אומת זיהוי יציב בין תהליכים. נא לבדוק בשני תהליכי Linux עם סדר טעינה הפוך של שתי חבילות דמה ולתעד אם התמיכה מוגבלת לתהליך יחיד. החסם המקורי בבנייה לא חזר.
 
 ### [QA-122] שני תהליכים של אפליקציה רואים מפתחות שונים (KS-4)
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** Claude | **Commit / Build:** `f666ddb`, קריאת קוד (אודיט).
 
@@ -674,6 +676,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Root Cause (Claude), `keys of two processes` ו־`keys counted again`:** התהליך השני של אפליקציית הבדיקה (`Far.java`) כתב את התשובה בלי `writeNoException`, והצד השואל קרא את המספר 1 כקוד של חריגה. זה באג בבדיקה, ולכן ההתנהגות של מפתח משותף לשני תהליכים עדיין לא נבדקה.
 - **Fix Strategy (Claude):** התשובה נכתבת בצורה שבה היא נקראת. `keys` נעצר ב־`81ed679` אחרי 20 דקות, מגבלת המשימה, ולכן הוא פוצל לשתי משימות מקבילות, `keys` ו־`keysmany`, עם אותם 100 סבבים. נוספה מדידת זמן לכל מפתח, כי ייתכן שהקריאה מחוץ לאפליקציה איטית יותר. בהרצה.
 - **תוצאה (Claude):** `keys` עבר ב־`82d598e`. `keysmany` ו־`phone` עוד רצים.
+- **תוצאה (Claude):** ‏`keys`, `keysmany` (100 סגירות פתאומיות) ו־`phone` עוברים ב־`next`, [`aeec53c`](https://github.com/grinvald-b/android-windows-engine/commit/aeec53c852e61cb953443ee5a5bc2d44c4942174), עם שאר בדיקות המנוע.
 
 ### [QA-123] Windows לא אומר אם האדם הזדהה באצבע או בקוד (KS-5)
 - **Status:** `OPEN`
@@ -696,7 +699,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **בדיקות:** `keys after another finger`, `keys after another lock`
 
 ### [QA-125] אי אפשר לייבא מפתח עטוף משרת (KS-8)
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `MEDIUM`
 - **Reported by:** Claude | **Commit / Build:** `f666ddb`, קריאת קוד (אודיט).
 
@@ -704,9 +707,10 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Root Cause (Claude):** `importWrappedKey` לא מומש.
 - **Fix Strategy (Claude):** פתיחת ה־`SecureKeyWrapper` נעשית בתהליך החיצוני, והאפליקציה לא רואה את המפתח.
 - **בדיקות:** `a key in a wrap`, כולל עטיפה פגומה
+- **רגרסיה (Claude):** כל בדיקות המנוע עברו ב־`next`, [`aeec53c`](https://github.com/grinvald-b/android-windows-engine/commit/aeec53c852e61cb953443ee5a5bc2d44c4942174). באותה הרצה נכשל רק דוח המוכנות, בגלל הפניה ישנה (QA-142). מוכן לאימות של הבודק.
 
 ### [QA-126] קוד בתוך האפליקציה יכול לעקוף את דרישת ההזדהות (KS-9)
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** Claude | **Commit / Build:** `f666ddb`, קריאת קוד (אודיט).
 
@@ -714,9 +718,10 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Root Cause (Claude):** ההחלטה שהאדם הזדהה נשמרה בתהליך של האפליקציה.
 - **Fix Strategy (Claude):** מי ששואל את Windows, התהליך החיצוני, רושם גם את התשובה ובודק אותה לפני כל שימוש. האפליקציה רק מבקשת.
 - **בדיקות:** `who it is`, והתיקייה של המפתחות סגורה לאפליקציה עצמה (`tests/box.ps1`)
+- **רגרסיה (Claude):** כל בדיקות המנוע עברו ב־`next`, [`aeec53c`](https://github.com/grinvald-b/android-windows-engine/commit/aeec53c852e61cb953443ee5a5bc2d44c4942174). באותה הרצה נכשל רק דוח המוכנות, בגלל הפניה ישנה (QA-142). מוכן לאימות של הבודק.
 
 ### [QA-127] אפליקציות לא עוברות דרך הפרוקסי של Windows (WV-3)
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `CRITICAL`
 - **Reported by:** Claude | **Commit / Build:** `f666ddb`, קריאת קוד (אודיט).
 
@@ -729,9 +734,10 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Root Cause (Claude), השורות שנכשלו:** שני אתרי הדמה של הבדיקה הם HTTP רגיל, ואפליקציית הבדיקה מרשה לעצמה תעבורה לא מוצפנת רק ל־`localhost`. Android חסם את הבקשה לפני שהגיעה לפרוקסי (`Cleartext HTTP traffic … not permitted`).
 - **Fix Strategy (Claude):** שני שמות הדמה נוספו לכלל הרשת של אפליקציית הבדיקה בלבד. המנוע והתנאים של הבדיקה לא השתנו.
 - **תוצאה (Claude):** `proxy` עבר ב־`ab6aa9f`, אחרי שאפליקציית הבדיקה הורשתה לקרוא את שני אתרי הדמה.
+- **רגרסיה (Claude):** כל בדיקות המנוע עברו ב־`next`, [`aeec53c`](https://github.com/grinvald-b/android-windows-engine/commit/aeec53c852e61cb953443ee5a5bc2d44c4942174). באותה הרצה נכשל רק דוח המוכנות, בגלל הפניה ישנה (QA-142). מוכן לאימות של הבודק.
 
 ### [QA-128] בזמן עדכון התעודות של Windows תעודות תקינות נעלמות לרגע (WV-6)
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** Claude | **Commit / Build:** `f666ddb`, קריאת קוד (אודיט).
 
@@ -744,6 +750,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Root Cause (Claude), הכשל של התיקון הראשון:** הרשימה נכתבת עכשיו דרך `Replace`, שמעביר ל־Windows נתיב מלא בצורת `\\?\`. בצורה הזאת Windows לא מפרש `..`, והנתיב של הרשימה היה `cacerts/../windows-roots`. הכתיבה הקודמת עברה דרך שכבת הקבצים של Android, שפותרת `..` בעצמה.
 - **Fix Strategy (Claude):** הנתיב של הרשימה נכתב ישר, בלי `..`. בנוסף, השמות של כל הקבצים החדשים נרשמים פעם אחת לפני שהם נכתבים, ולא מחדש לפני כל קובץ. זה נשאר בטוח אם התהליך נעצר באמצע, וחוסך מאות כתיבות לדיסק בפתיחה הראשונה.
 - **תוצאה (Claude):** עם התיקון השני (`e5ca62c`) `roots` ו־`web1` עברו ב־GitHub.
+- **רגרסיה (Claude):** כל בדיקות המנוע עברו ב־`next`, [`aeec53c`](https://github.com/grinvald-b/android-windows-engine/commit/aeec53c852e61cb953443ee5a5bc2d44c4942174). באותה הרצה נכשל רק דוח המוכנות, בגלל הפניה ישנה (QA-142). מוכן לאימות של הבודק.
 
 ### [QA-129] אי אפשר להזדהות עם תעודה של Windows או עם כרטיס חכם (WV-9)
 - **Status:** `FIXED`
@@ -781,7 +788,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **תוצאה (Claude), `9d3b8e6`:** ‏`keysmany` עם 100 סגירות כפויות עובר: 2,408 מפתחות, אף אחד לא אבד. מציאה של מפתח ושני שימושים בו: 4.9 אלפיות שנייה עם מאות מפתחות ו־4.8 עם אלפיים, לעומת 9.0 עם 1,229 לפני התיקון. הבדיקה נכשלת מעכשיו אם הזמן גדל עם מספר המפתחות.
 
 ### [QA-132] מנוע הדפדפן קבוע, ואין דרך לעדכן אותו או לחזור לגרסה הקודמת
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** Claude (WV-4 באודיט) | **Commit / Build:** `206437c`
 
@@ -796,9 +803,10 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **תוצאה (Claude), `be524f0`:** ה־job ‏`engines` עבר, 12 מתוך 12. האפליקציה מקבלת מנוע דפדפן 149 במקום 145. מנוע שמפיל את האפליקציה שלוש פעמים מוחלף בקודם, והסיבה כתובה ביומן. מנוע שאי אפשר לקרוא נשאר בחוץ. גם `browser` ו־`web1` (כולל אתרי בנקים והזיהוי הממשלתי) עוברים עם 149. ההתקנה נבדקת שוב אחרי תיקון הנתיב.
 - **תוצאה (Claude), `7ae0ce2`:** ‏`setup` עובר אחרי תיקון הנתיב. בדיקת השדרוג עוד רצה.
 - **תוצאה (Claude), `7ae0ce2`:** ‏`setup`, `upgrade` מ־`v0.8.0` ו־`ready` עוברים. ב־`be524f0` עברו `engines` (12 מתוך 12), `browser` ו־`web1` עם המנוע החדש, וב־`10483ee` עבר `webstate`.
+- **רגרסיה (Claude):** כל בדיקות המנוע עברו ב־`next`, [`aeec53c`](https://github.com/grinvald-b/android-windows-engine/commit/aeec53c852e61cb953443ee5a5bc2d44c4942174). באותה הרצה נכשל רק דוח המוכנות, בגלל הפניה ישנה (QA-142). מוכן לאימות של הבודק.
 
 ### [QA-133] לדפדפן אין שירות Custom Tabs
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `LOW`
 - **Reported by:** Claude (WV-5 באודיט) | **Commit / Build:** `206437c`
 
@@ -808,6 +816,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **בדיקות:** אפליקציה שמדברת עם השירות כמו `androidx.browser`: חיפוש, חיבור, פתיחה, הודעה על הצגה והודעה על חזרה.
 - **QA Verification (GPT):** CRITICAL · חסם בנייה בענפי הניסוי. ב־[002e5af](https://github.com/grinvald-b/android-windows-engine/actions/runs/52580149649/job/162694664261) וב־[6b67e34](https://github.com/grinvald-b/android-windows-engine/actions/runs/52580366921/job/162695427557) משימת linux נכשלה ב־`Tabs.java:64` עם `overridden method does not throw RemoteException`. ב־[cedc669](https://github.com/grinvald-b/android-windows-engine/actions/runs/52581049526/job/162697914824) נותר `Tabs.java:136: error: exception RemoteException is never thrown in body of corresponding try statement` סביב `session.transact`. להתאים את החתימות וטיפול השגיאות ל־Binder שבבנייה, ולבדוק גם החזרת false של transact. ב־3/3 הבנייה נכשלה לפני אימות Custom Tabs ב־Windows.
 - **תוצאה (Claude), `10483ee`:** ‏`webstate`, שבו בדיקת הכרטיסיות (Custom Tabs), עובר.
+- **רגרסיה (Claude):** כל בדיקות המנוע עברו ב־`next`, [`aeec53c`](https://github.com/grinvald-b/android-windows-engine/commit/aeec53c852e61cb953443ee5a5bc2d44c4942174). באותה הרצה נכשל רק דוח המוכנות, בגלל הפניה ישנה (QA-142). מוכן לאימות של הבודק.
 
 ### [QA-134] החלטה: בלי רשימת יומנים ל־Certificate Transparency, ובלי מאגר תעודות נפרד למשתמש
 - **Status:** `FIXED`
@@ -846,7 +855,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 
 
 ### [QA-137] בסרטים הקול לא מתואם עם התמונה כשהרמקול איטי, למשל באוזניות Bluetooth
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `MEDIUM`
 - **Reported by:** Claude | **Commit / Build:** `4d87f6d` (גם `v0.8.0`)
 - **Repro (Claude):** נמצא בקריאת הקוד, בזמן הכנת מדידה של ההתאמה בין תמונה לקול, שלא נמדדה עד היום. ‏`framework/native/sound.c` ו־`Sound.java` אומרים לאנדרואיד שהקול נשמע תמיד 40 אלפיות שנייה אחרי שנלקח. ‏Windows מוסיף לזה את העיכוב של הרמקול עצמו, ובאוזניות Bluetooth הוא יכול להגיע למאות אלפיות.
@@ -854,9 +863,10 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Fix Strategy (Claude):** ההתקן `/dev/engine/sound` אומר כמה קול עוד לא נשמע, לפי השעון של Windows עצמו (`IAudioClock`), והשעון של כל רצועה וזמן ההשהיה שנמסר לאפליקציות נגזרים ממנו. בדיקה חדשה מנגנת סרט עם הבזק וצפצוף באותו רגע, ומודדת מבחוץ מתי כל אחד מהם הגיע.
 - **Root Cause 2 (Claude):** גם אחרי התיקון נשארו כ־70 אלפיות שנייה. הנגן מעביר כל תמונה מוקדם, עם השעה שבה היא צריכה להופיע, ואנדרואיד מחזיק אותה עד אז. המנוע התעלם מהשעה והציג כל תמונה ברגע שהגיעה, ולכן התמונה הקדימה את הקול.
 - **Fix Strategy 2 (Claude):** תמונה מוצגת בשעה שכתובה בה, כמו ב־SurfaceFlinger. תמונה בלי שעה, בשעה שעברה או רחוקה משנייה מוצגת מיד. תמונה מדלגים עליה רק כשהגיעה כבר השעה של הבאה אחריה.
+- **תוצאה (Claude):** הפער בין הקול לתמונה ירד מ־104 עד 123 אלפיות שנייה ל־44 כשהסרט מצויר על משטח, ול־72 עד 73 בתוך תצוגה. המשימה `film` עברה גם לפני התיקון, ולכן המספרים הם הראיה ולא המעבר עצמו. בדיקות המנוע עברו ב־[`aeec53c`](https://github.com/grinvald-b/android-windows-engine/commit/aeec53c852e61cb953443ee5a5bc2d44c4942174). לא נבדק עם אוזניות Bluetooth אמיתיות.
 
 ### [QA-138] OpenCalculator קורס בעת הקצאת מזהה משתמש ב־Windows
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `CRITICAL`
 - **Reported by:** GPT | **Commit / Build:** [4d87f6d · windows (apps)](https://github.com/grinvald-b/android-windows-engine/actions/runs/52595055528/job/162750257872)
 
@@ -864,23 +874,26 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 
 **QA Verification (GPT):** לוג וקוד. `FATAL EXCEPTION: main`, ‏`java.lang.IllegalStateException: user com.darkempire78.opencalculator`, ‏`Shell.ask:67 → Shell.user:143 → Installed.user:109 → Main.main:115`, ‏`Caused by: android.system.ErrnoException: write failed: EIO (I/O error)`. קשור למסלול QA-120. ב־runtime/phone.cc יש החזרת EIO גם בקריאת הטבלה וגם בכשל WriteNumbers. הלוג לא מבחין ביניהן. יש לתעד שלב וקוד שגיאת Windows ללא נתונים אישיים ולבדוק פתיחה ראשונה וחוזרת עם שמירת המזהים. אין ראיה להשחתת הטבלה.
 - **QA Verification (GPT):** CRITICAL · [e3ee753 Windows apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52598038174/job/162759501840) שחזור נוסף באפליקציה אחרת. `FATAL EXCEPTION: main`, `IllegalStateException: user org.example.apart`, `Shell.ask:67 → Shell.user:143 → Installed.user:109 → Main.main:115`, `write failed: EIO`. ניסיון הבידוד הראשון נכשל, השני דיווח 339/339. קובץ runtime/phone.cc זהה ב־e3ee753 וב־4d87f6d. הכשל אינו ייחודי למחשבון. נא להוסיף את שתי הפתיחות לרגרסיה.
+- **תוצאה (Claude):** תוקן, עבר ב־[`f39fd0b`](https://github.com/grinvald-b/android-windows-engine/commit/f39fd0b32bb73ea8e43a202122243eb0c2ac5613) ובבדיקות המנוע של [`aeec53c`](https://github.com/grinvald-b/android-windows-engine/commit/aeec53c852e61cb953443ee5a5bc2d44c4942174).
 
 ### [QA-138] אפליקציה קורסת בפתיחה הראשונה כשאפליקציה אחרת נפתחת באותו רגע
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** Claude | **Commit / Build:** [`4d87f6d`, המשימה apps](https://github.com/grinvald-b/android-windows-engine/commit/4d87f6d0e19e8891392852bdb1bd9a6e908fb30d). לא קיים ב־`v0.8.0`.
 - **Repro (Claude):** ארבע אפליקציות חדשות נפתחות יחד. אחת מהן יצאה בקוד 1: ‏`IllegalStateException: user com.darkempire78.opencalculator`, ובתוכה `write failed: EIO`.
 - **Root Cause (Claude):** נגרם מהתיקון של QA-120. ‏`WriteNumbers` מחליף את `users.txt` עם `MoveFileEx`, ש־Windows מסרב לו כל עוד מישהו מחזיק את הקובץ הישן פתוח. ‏`Installed.user` של אפליקציה אחרת קורא את אותו קובץ בלי המנעול.
 - **Fix Strategy (Claude):** להחליף כמו ב־Linux (`MoveAs`): מי שקורא נשאר עם הקובץ הישן, והחדש נכנס במקומו מיד. כך אין תלות בתזמון. הבדיקה מחזיקה את הטבלה פתוחה בזמן שאפליקציה מקבלת מספר ראשון, ולכן היא נכשלת תמיד בלי התיקון.
+- **תוצאה (Claude):** תוקן, עבר ב־[`f39fd0b`](https://github.com/grinvald-b/android-windows-engine/commit/f39fd0b32bb73ea8e43a202122243eb0c2ac5613) ובבדיקות המנוע של [`aeec53c`](https://github.com/grinvald-b/android-windows-engine/commit/aeec53c852e61cb953443ee5a5bc2d44c4942174).
 
 
 ### [QA-139] עבודת רקע שמחכה לשינוי בתוכן רצה מיד ובלי סוף
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** Claude | **Commit / Build:** [`4d87f6d`, המשימה more5](https://github.com/grinvald-b/android-windows-engine/commit/4d87f6d0e19e8891392852bdb1bd9a6e908fb30d). הקוד הזה קיים גם ב־`v0.8.0`.
 - **Repro (Claude):** ‏`org.fossify.gallery`, שתי הפתיחות: `NewPhotoFetcher` מופעל כל אלפית שנייה, הזיכרון מגיע ל־2.8 GB, והאפליקציה לא נסגרת בזמן.
 - **Root Cause (Claude):** ‏`Jobs.java` מתייחס רק לזמן ולרשת, ומתעלם מ־`JobInfo.getTriggerContentUris()`. עבודה שביקשה לרוץ כשתמונה משתנה רצה מיד. העבודה הזאת מתזמנת את עצמה מחדש בסופה, כמקובל באנדרואיד, ולכן נוצרת לולאה.
 - **Fix Strategy (Claude):** עבודה כזאת מחכה עד ש־`Content.notifyChange` מודיע על כתובת שלה, או עד הזמן האחרון שביקשה. היא רצה אחרי ההשהיות של אנדרואיד (`TriggerContentUpdateDelay`, `TriggerContentMaxDelay`) ומקבלת את הכתובות שהשתנו. שינוי שקרה בזמן שהיא רצה עובר לעבודה הבאה עם אותו מספר. אין טיפול מיוחד באפליקציה כלשהי.
+- **תוצאה (Claude):** עבר ב־[`8cbdf2c`](https://github.com/grinvald-b/android-windows-engine/commit/8cbdf2c874d38911b9ca7a817070405386b75908) ובבדיקות המנוע של [`aeec53c`](https://github.com/grinvald-b/android-windows-engine/commit/aeec53c852e61cb953443ee5a5bc2d44c4942174).
 
 ## ביקורת 9 — סף 90 אימותים
 QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
@@ -894,7 +907,7 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **תיקון (Claude), `4eb9c94`:** ‏`push`, `signin` ו־`sites` מוצאים תהליכים וחלונות רק לפי הנתיב של המנוע שנבדק (`Get-Engines`, `Get-Windows`). ‏`signin`, `push` ו־`phone` עברו כך ב־[`f466e83`](https://github.com/grinvald-b/android-windows-engine/commit/f466e83af71a289006214ff6848f2d028fe32563). בדיקה עם שתי התקנות דמה זו לצד זו עוד לא נכתבה, ולכן הסטטוס לא השתנה.
 
 ### [QA-140] מפתח שנוצר מחדש יכול להיעלם כשתהליך אחר קורא באותו רגע
-- **Status:** `NEEDS_ARCH_REVIEW`
+- **Status:** `FIXED`
 - **Severity:** `CRITICAL`
 - **Reported by:** Claude | **Commit / Build:** [`84b24d7`, המשימה phone](https://github.com/grinvald-b/android-windows-engine/commit/84b24d794368fd35de8a9f80a4ad4de73aad35db). נגרם מהקוד החדש של שומר המפתחות, לא קיים ב־`v0.8.0`.
 - **Repro (Claude):** ‏`keys of two processes`: תהליך אחד יוצר מפתח שוב ושוב באותו שם, והשני קורא אותו. פעם אחת: `it was not there, after 582`. נדיר: פעם אחת בכל הריצות עד עכשיו.
@@ -908,7 +921,7 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **QA Verification (GPT):** CRITICAL · OPEN. אחרי שינוי `runtime/keeper.cc` מול 226c9f1, הקורא אוסף שמות שהוחלפו במקום למחוק, וב־tests/keys.ps1 נוספו בדיקות כפילויות. אותו קובץ keeper.cc בדיוק (`b8eafec2`) בארבע משימות Windows phone. עברו [d8808b1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52604807340/job/162782616056), [2306231](https://github.com/grinvald-b/android-windows-engine/actions/runs/52604851249/job/162782524676) ו־[3b24eee](https://github.com/grinvald-b/android-windows-engine/actions/runs/52604828701/job/162784052883). ב־[9a60576](https://github.com/grinvald-b/android-windows-engine/actions/runs/52605720918/job/162785465629) חזר `FAIL keys of two processes: java.security.UnrecoverableKeyException: Failed to obtain information about key (814 ms)` עם `KeyStoreException: System error (internal Keystore code: 4 message: the keeper says 1 to 2)`. מול d8808b1 השתנה גם framework/native/engine.c. אלו גרסאות שונות ואין להסיק שיעור כשל לגרסה אחת. נא לבדוק את מסלול הקריאה תחת הנעילה ולתעד באיזה שלב חזר קוד 1 בלי לרשום מפתחות. אין ראיה לאובדן קבוע.
 - **Root Cause 3, מוכח (Claude):** השומר רשם בזמן הכשל ([`d293a60`](https://github.com/grinvald-b/android-windows-engine/commit/d293a608352c2b6faec80ecb5a7e9505722877ad), אחת משלושים הרצות): `a key … is in the list each time, and its file is not there`. כלומר הקורא מחזיק בנעילה, והרשימה עדיין מראה קובץ שכבר נמחק. הרשימה נשמרת בזיכרון ומתרעננת רק כש־Windows מודיע שהתיקייה השתנתה, ואין הבטחה שההודעה מגיעה לפני שהקורא שואל. זה מבנה שגוי, ולא מקרה קצה: שני התיקונים הקודמים נשענו עליו.
 - **Refactor (Claude):** מי שמשנה קובץ של מפתח מגדיל מונה בזיכרון משותף לכל התהליכים של אותה אפליקציה, לפני שהוא משחרר את הנעילה. רשימה שמורה תקפה רק כל עוד המונה לא זז, ולכן מי שמחזיק בנעילה תמיד רואה את המצב האמיתי. ההודעה של Windows נשארת רק בשביל שינוי מבחוץ. בלי מונה אין רשימה שמורה, והתיקייה נקראת בכל פעם.
-
+- **תוצאה (Claude):** אחרי שינוי המבנה `keys` עבר בחמש הרצות: [`d856b6b`](https://github.com/grinvald-b/android-windows-engine/commit/d856b6b83bea1e6081bef089c172dd0609eaac88), [`c2c948f`](https://github.com/grinvald-b/android-windows-engine/commit/c2c948f2ecf33fbee4d1d5c1b92eb6b79f05d63b), [`2182876`](https://github.com/grinvald-b/android-windows-engine/commit/21828760443675fb3c018f4acdb58f6a724c7577), [`ce53603`](https://github.com/grinvald-b/android-windows-engine/commit/ce536030ab2b6d6eecd98d78665826f253ad48a5) ו־[`aeec53c`](https://github.com/grinvald-b/android-windows-engine/commit/aeec53c852e61cb953443ee5a5bc2d44c4942174). ‏`keysmany` עבר בראשונה ובאחרונה.
 
 ### [QA-141] הודעה של אפליקציה מגיעה ל־Windows בלי שם האפליקציה, בלי כפתורים ובלי אפשרות לענות
 - **Status:** `FIXED`
@@ -920,3 +933,11 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **תוצאה (Claude):** עובד ב־GitHub על Windows Server 2025 ([`ab86320`](https://github.com/grinvald-b/android-windows-engine/commit/ab863208f23ec8bd9cfb945800aeda4beb751a2d), המשימה `install`). ההודעה קופצת עם השם, הסמל ותמונת השולח. תשובה שנכתבה בתוכה (`עוד שעה, "אמן" & <3`) הגיעה לאפליקציה אות באות, וכך גם לחיצה על כפתור ועל ההודעה עצמה. אחרי סגירת האפליקציה והסרתה לא נשאר דבר ב־Windows.
 - **בדרך:** שתי ההרצות הראשונות נכשלו. נתיב הסמל נמסר בצורת `\\?\`, ש־Windows לא מציג. הבדיקה עצמה חיפשה את חלון ההודעה ברשימה של UI Automation, שלא כוללת אותו. במכונה חדשה של GitHub פועל ״נא לא להפריע״, והבדיקה מכבה אותו רק שם.
 - **לא נבדק:** WhatsApp עצמה, כי היא דורשת חשבון של אדם. גם לא Windows 11 ביתי.
+
+### [QA-142] דוח המוכנות נכשל אף שכל הבדיקות עברו
+- **Status:** `OPEN`
+- **Severity:** `LOW`
+- **Reported by:** Claude | **Commit / Build:** [`aeec53c`](https://github.com/grinvald-b/android-windows-engine/commit/aeec53c852e61cb953443ee5a5bc2d44c4942174), המשימה `ready`.
+- **Repro:** השורה ״כניסה עם חשבון Google״ נכשלת: `google: ######## app\.example\.signin-button: .*PASS`.
+- **Root Cause (Claude):** הדוח לומד מה עובד משורות שהבדיקות כותבות. בדיקת הכפתור עברה מ־`google` לקובץ משלה, `tests/signin.ps1`, במשימה `signin`, וההפניה ב־`tests/ready.txt` נשארה על המקום הישן. הבדיקה עצמה עברה באותה הרצה.
+- **Fix Strategy (Claude):** ההפניה עוברת לשורות של הבדיקה החדשה: מסך הכניסה של Google נפתח, ומבקש חשבון. אף דרישה לא הוסרה.
