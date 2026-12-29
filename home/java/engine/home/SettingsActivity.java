@@ -741,7 +741,7 @@ public final class SettingsActivity extends Activity {
             ApplicationInfo app = (ApplicationInfo) one[1];
             String label = app.loadLabel(getPackageManager()).toString();
             line(list, Ui.item(this, picture(app), "\u2068" + one[2] + "\u2069", "\u2068" + one[3] + "\u2069\n\u2068" + label + "\u2069 · "
-                    + android.text.format.DateUtils.getRelativeTimeSpanString((long) one[0], now, 60000), null, null));
+                    + Notes.when(this, (long) one[0]), null, null));
         }
     }
 
@@ -1016,7 +1016,7 @@ public final class SettingsActivity extends Activity {
                 }, "stop").start();
             }), Ui.margin(Ui.rest(), this, 10, 0, 0, 0));
         }
-        mBody.addView(buttons, Ui.wide());
+        mBody.addView(buttons, Ui.margin(Ui.wide(), this, 0, 0, 0, 12));
 
         Map<String, Long> days = front(mApp);
         if (days != null) {

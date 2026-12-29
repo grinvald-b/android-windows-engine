@@ -85,6 +85,13 @@ final class Notes extends LinearLayout {
         });
     }
 
+    /** How long ago. */
+    static String when(Activity a, long time) {
+        long now = System.currentTimeMillis();
+        return Math.abs(now - time) < DateUtils.MINUTE_IN_MILLIS ? a.getString(R.string.just_now)
+                : DateUtils.getRelativeTimeSpanString(time, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString();
+    }
+
     private static String words(Notification n, String what) {
         CharSequence text = n.extras.getCharSequence(what);
         return text == null ? "" : text.toString().trim();
@@ -260,8 +267,7 @@ final class Notes extends LinearLayout {
         } catch (PackageManager.NameNotFoundException e) {
             android.util.Log.i("home", "removed right now: " + name);
         }
-        String when = DateUtils.getRelativeTimeSpanString(n.when, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS,
-                DateUtils.FORMAT_ABBREV_RELATIVE).toString();
+        String when = when(a, n.when);
         middle.addView(Ui.line(Ui.text(a, "\u2068" + name + "\u2069 · " + when, 12, Tones.of(a, R.color.soft)), 1), Ui.wide());
         if (!title.isEmpty()) middle.addView(Ui.line(Ui.title(a, "\u2068" + title + "\u2069", 15), wide ? 4 : 1), Ui.margin(Ui.wide(), a, 0, 1, 0, 0));
         if (!text.isEmpty()) {

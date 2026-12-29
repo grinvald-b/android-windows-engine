@@ -308,4 +308,5 @@
   <string name="tile_shot">צילום מסך</string>
   <string name="tile_cast">שיקוף מסך</string>
   <string name="windows_cannot">‏Windows לא יכול לפתוח את זה כאן</string>
+  <string name="just_now">עכשיו</string>
 </resources>

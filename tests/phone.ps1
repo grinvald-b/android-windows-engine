@@ -186,7 +186,7 @@ try {
   $a = Wait-For 30 { @($app) + (Get-Others) | ForEach-Object { Get-Window $_.Id } | Select-Object -First 1 }; Start-Sleep -Seconds 3
   $old = "$Root/data/user/0/org.example.checks/cache/old.bin"; New-Item -ItemType Directory -Force (Split-Path $old) | Out-Null; [IO.File]::WriteAllBytes($old, [byte[]]::new(3MB))
   $phone = Start-App '--window', '--intent=intent:package:org.example.checks#Intent;action=android.settings.APPLICATION_DETAILS_SETTINGS;component=engine.home/.SettingsActivity;end', 'engine.home', 'wait=3500', 'shot=/data/n10.png', 'texts',
-    'press=עצירה', 'wait=3500', 'texts', 'press=ניקוי_המטמון', 'wait=2500', 'texts', 'quit'
+    'press=עצירה', 'wait=3500', 'texts', 'swipe=200,600,200,100', 'wait=800', 'swipe=200,600,200,100', 'wait=1200', 'shot=/data/n11.png', 'press=ניקוי_המטמון', 'wait=2500', 'texts', 'quit'
   $mine += $phone.Id; $ended = $app.WaitForExit(25000); [void]$phone.WaitForExit(30000); if (-not $phone.HasExited) { $phone.Kill() }
   $pages = @([string]$said[-1].Result -split "`n" -match '^texts at')
   Check 'the settings stop an app that is open' ($ended -and $app.ExitCode -eq 0 -and $pages.Count -eq 3 -and $pages[0] -match '\| עצירה \|' -and $pages[1] -notmatch '\| עצירה \|') "exit code $(if ($ended) { $app.ExitCode }); $($pages[1])"
