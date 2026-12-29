@@ -893,7 +893,7 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 
 
 ### [QA-140] מפתח שנוצר מחדש יכול להיעלם כשתהליך אחר קורא באותו רגע
-- **Status:** `OPEN`
+- **Status:** `NEEDS_ARCH_REVIEW`
 - **Severity:** `CRITICAL`
 - **Reported by:** Claude | **Commit / Build:** [`84b24d7`, המשימה phone](https://github.com/grinvald-b/android-windows-engine/commit/84b24d794368fd35de8a9f80a4ad4de73aad35db). נגרם מהקוד החדש של שומר המפתחות, לא קיים ב־`v0.8.0`.
 - **Repro (Claude):** ‏`keys of two processes`: תהליך אחד יוצר מפתח שוב ושוב באותו שם, והשני קורא אותו. פעם אחת: `it was not there, after 582`. נדיר: פעם אחת בכל הריצות עד עכשיו.
@@ -902,3 +902,5 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **Result of the first fix (Claude):** לא הספיק. עם הבדיקה של 3,000 יצירות נכשלה `phone` גם בלי התיקון ([`7374b80`](https://github.com/grinvald-b/android-windows-engine/commit/7374b802e0391d0a422f6d5fc081088d52f8bddc): `the keeper says 1 to 2`) וגם איתו ([`226c9f1`](https://github.com/grinvald-b/android-windows-engine/commit/226c9f1caa0f9b4021204a4ca44a7ecc4b014418): `Keystore key generation failed`, וביומן `an older key … is still there`). זה כישלון אחד מתוך שניים שהכללים מרשים.
 - **Root Cause 2 (Claude):** מי שרק קורא את התיקייה משנה אותה: `NamesOf` מוחק את הקובץ הישן בלי הנעילה, באותו רגע שבו היוצר מוחק אותו. שתי מחיקות של אותו קובץ בבת אחת מתנגשות ב־Windows, ואז היוצר מקבל שגיאה והאפליקציה שומעת שהמפתח לא נוצר. בנוסף, קורא שהמפתח הוחלף לו ארבע פעמים ברצף מוותר עם שגיאת מערכת, במקום לשאול פעם אחת תחת הנעילה.
 - **Fix Strategy 2 (Claude):** קריאה לא משנה דבר. היא רק מתעלמת מהישן, ומי שמוחק אותו הוא מי שמחזיק בנעילה: יצירה, מחיקה או שימוש אחרון. קורא שלא מצא את המפתח, או שהקובץ נעלם לו, שואל שוב תחת הנעילה ומקבל תשובה אחת ודאית.
+- **Result of the second fix (Claude):** השגיאה ביצירה נעלמה, ושלוש ריצות של `phone` עברו, עם עד 68,951 קריאות בזמן שהמפתח התחלף. ריצה רביעית נכשלה בקריאה ([`9a60576`](https://github.com/grinvald-b/android-windows-engine/commit/9a605769c9a376c4fe4e39915d255b12981058e2): `the keeper says 1 to 2`). זה הכישלון השני, ולכן אין תיקון שלישי באותה דרך.
+- **Next (Claude):** הסיבה לכישלון שנשאר עוד לא ידועה. ניסוי שמחקה את הקורא על Windows לא שחזר אותה. קודם כול שומר המפתחות ירשום מה בדיוק Windows ענה, ו־`keys.ps1` יריץ את המצב הזה עשר פעמים. רק אחרי שהסיבה מוכחת ייבחר מבנה אחר לקריאה.
