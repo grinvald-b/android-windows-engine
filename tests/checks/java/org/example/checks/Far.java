@@ -95,7 +95,9 @@ public class Far extends Service {
                 Files.write(new File(getFilesDir(), "far.txt").toPath(), "of far".getBytes(StandardCharsets.UTF_8));
                 return true;
             case KEY:
-                out.writeInt(Kept.far(in.readString(), in.readString(), in.readInt()));
+                int said = Kept.far(in.readString(), in.readString(), in.readInt());
+                out.writeNoException();
+                out.writeInt(said);
                 return true;
             case REFUSE:
                 out.writeException(new SecurityException("לא"));

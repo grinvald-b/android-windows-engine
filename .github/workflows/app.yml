@@ -160,7 +160,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [apps, phone, window, browser, install, home, person, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, web1, web2, web3, print, camera, aot, stress, speed, apart, keys, webstate, push, clock, use-1, use-2, use-3, long]
+        what: [apps, phone, window, browser, install, home, person, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, web1, web2, web3, print, camera, aot, stress, speed, apart, keys, keysmany, webstate, push, proxy, certificates, clock, use-1, use-2, use-3, long]
     env:
       MSYS_NO_PATHCONV: 1
       MSYS2_ARG_CONV_EXCL: '*'
@@ -242,10 +242,11 @@ jobs:
               ./tests/apart.ps1 @run "$($run[1])/data/apart.apk"; $bad += $LASTEXITCODE
               ./tests/box.ps1 @run "$($run[1])/data/apart.apk" pictures/box; $bad += $LASTEXITCODE
             }
-            'keys' {
+            '^keys$' {
               ./tests/disk.ps1 @run; $bad += $LASTEXITCODE
-              ./tests/keys.ps1 @run 100; $bad += $LASTEXITCODE
+              ./tests/keys.ps1 @run -Times 0; $bad += $LASTEXITCODE
             }
+            'keysmany' { ./tests/keys.ps1 @run -Times 100 -Only; $bad += $LASTEXITCODE }
             'webstate' { ./tests/webstate.ps1 @run pictures/webstate; $bad += $LASTEXITCODE }
             'push' {
               if (-not (Test-Path more)) { python tests/fetch_official.py more google }

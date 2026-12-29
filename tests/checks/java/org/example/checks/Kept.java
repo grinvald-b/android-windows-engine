@@ -135,12 +135,13 @@ final class Kept {
         KeyStore store = store();
         File list = new File(app.getFilesDir(), "many");
         List<String> before = list.exists() ? Files.readAllLines(list.toPath()) : Collections.emptyList();
+        long began = SystemClock.uptimeMillis();
         for (String name : before) {
             SecretKey key = (SecretKey) store.getKey(name, null);
             must(key != null, name + " is not there, of " + before.size());
             must(decrypt(key, encrypt(key, new byte[7])).length == 7, name);
         }
-        say("MANY " + before.size() + " are there");
+        say("MANY " + before.size() + " are there, " + (SystemClock.uptimeMillis() - began) + " ms");
         KeyGenerator g = KeyGenerator.getInstance("AES", "AndroidKeyStore");
         try (FileOutputStream out = new FileOutputStream(list, true)) {
             long end = SystemClock.uptimeMillis() + 20_000;

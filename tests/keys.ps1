@@ -3,8 +3,8 @@
 #
 # The keys that apps keep in AndroidKeyStore: what is in their files, who can open them, and what is left of them
 # when a file is not whole or the app is ended while it writes.  The app runs in a box, as a person opens it.
-#   keys.ps1 <android-run.exe> <Android folder> [how often the app is ended]
-param([string]$Exe, [string]$Root, [int]$Times = 60)
+#   keys.ps1 <android-run.exe> <Android folder> [-Times <how often the app is ended while it makes keys; 0: only the rest>] [-Only]
+param([string]$Exe, [string]$Root, [int]$Times = 60, [switch]$Only)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 Add-Type -AssemblyName System.Security.Cryptography.ProtectedData
@@ -41,6 +41,7 @@ Remove-Item -Recurse -Force $folder -ErrorAction Ignore
 $info = Start-Process $Exe -PassThru -Wait -NoNewWindow -ArgumentList "`"$Root`"", '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false',
   "-Ximage:$image", '-Xmx512m', 'engine.Main', '/data/checks.apk', 'quit'
 Check 'the app is installed' ($info.ExitCode -eq 0) "exit $($info.ExitCode)"
+if (-not $Only) {
 $line = Run-Check 'keys made'; Check 'keys are made' ($line -match '^PASS') $line
 $files = @(Get-Files); Check 'each has a file' ($files.Count -ge 4) "$($files.Count) files"
 $known = 'these 32 bytes are in no file!!!'
@@ -107,18 +108,22 @@ foreach ($how in 'half of it', 'one byte', 'the end') {
   Check "and what is left of it is kept, $how" ((Test-Path $aside) -and (Get-Item $aside).Length -eq $bytes.Length) "$((Get-ChildItem $folder).Name)"
 }
 
+}
+
 # The app is ended at any moment while it makes keys.
+if ($Times) {
 Run-Check 'keys made' | Out-Null
-$random = [Random]::new(5); $most = 0; $lost = 0
+$random = [Random]::new(5); $most = 0; $lost = 0; $slowest = 0
 foreach ($time in 1..$Times) {
   $line = Run-Check 'many keys' '^(FAIL |MANY begins)' $random.Next(0, 400)
   $there = "$($said -match '^MANY \d+ are there')"
   if ($line -notmatch '^MANY begins') { $lost++; "FAIL  time ${time}: $line" }
-  elseif ($there -match '(\d+)') { $most = [int]$Matches[1] }
+  elseif ($there -match '(\d+) are there, (\d+)') { $most = [int]$Matches[1]; if ($most -ge 100) { $slowest = [Math]::Max($slowest, $Matches[2] / $most) } }
 }
-Check "ended $Times times, and every key that was ready is there" ($lost -eq 0 -and $most -ge $Times) "$most keys at the end"
+Check "ended $Times times, and every key that was ready is there" ($lost -eq 0 -and $most -ge $Times) "$most keys at the end, to find one and use it twice took up to $('{0:n1}' -f $slowest) ms"
 $line = Run-Check 'keys there'; Check 'the first ones work still' ($line -match '^PASS') $line
 $left = @(Get-ChildItem $folder -File | Where-Object { $_.Name -notmatch '^[0-9a-f]+(\.damaged)?$' })
 Check 'no more than one file is left half written each time' ($left.Count -le $Times) "$($left.Count) files"
+}
 if ($failed) { "$failed failed"; exit 1 }
 exit 0
