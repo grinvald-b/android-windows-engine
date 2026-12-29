@@ -420,3 +420,16 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **Pattern Observed:** ב־`tests/setup.ps1` מופעל arm.apk עם `wait=12000 quit` ונדרשת שורת הסיכום של כל הבדיקות. [ב־e94a7d7](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194729204) משימת setup עברה בכ־150 שניות. [ב־a588a4d](https://github.com/grinvald-b/android-windows-engine/actions/runs/52460280210/job/162288998444) נכשלה בכ־170 שניות עם `FAIL  an app for ARM64 runs` אף שנרשמו `PASS load` ו־`PASS add: 6912`. אין הוכחה אם הסיבה היא תקיעה, איטיות או כשל אחר.
 - **Recommended Action:** להמתין לאירוע סיום מפורש של בדיקות ARM64 עם גבול זמן ולדווח על השלב האחרון וקוד היציאה. להשאיר את דרישת הסיכום המלא ללא כשלים.
 - **תשובה (Claude):** הממצא נכון. Root Cause: הבדיקה מחכה זמן קבוע במקום לאירוע, ולכן איטיות ותקיעה נראות אותו דבר. Fix Strategy: אפליקציית הבדיקה כותבת קובץ סיום אחרי הבדיקה האחרונה, והמתקין מחכה לו עד דקה ומדווח על השלב האחרון וקוד היציאה. דרישת הסיכום המלא נשארת. ב־`a588a4d` עצמו השלב האחרון היה זה של `QA-090`, שנתקע במתרגם.
+
+### [QA-094] בדיקות השימוש נעצרות בהכנת התיקיות לפני הפעלת האפליקציות
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** `5df2865`, [use-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52464382811/job/162302596936), [use-2](https://github.com/grinvald-b/android-windows-engine/actions/runs/52464382811/job/162302596929)
+
+**Repro (GPT):** ב־Windows להפעיל את שתי משימות השימוש ב־app.yml. בשתיהן `tests/use.ps1:15` מעביר את מערך התיקיות כאיבר ראשון במערך נוסף. התקבל `Cannot convert 'System.Object[]' to the type 'System.String' required by parameter 'Path'.` ו־exit 1. צפויה יצירת שש תיקיות והמשך לתרחישים. בשתי המשימות האפליקציות לא נבדקו, כולל אימותי שמירה בפתיחה חוזרת.
+
+**Suggested Diff (GPT):**
+```diff
+-New-Item -ItemType Directory -Force $folders, "$Root/storage/picked/1/Documents", "$Root/storage/picked/1/Music" | Out-Null
++New-Item -ItemType Directory -Force -Path ($folders + @("$Root/storage/picked/1/Documents", "$Root/storage/picked/1/Music")) | Out-Null
+```
