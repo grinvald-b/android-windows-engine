@@ -37,20 +37,22 @@ function Save-Screen([string]$Name) {
 }
 $every = [Windows.Automation.Condition]::TrueCondition
 function Get-Parts($Of) { @($Of.FindAll('Descendants', $every)) }
-# The message that is at the edge of the screen now, if it has this text.
+# The message that is at the edge of the screen now, if it has this text.  (Its window is above all others, and not among
+# those that UI Automation lists.)
 function Get-Message([string]$Text) {
-  $walker = [Windows.Automation.TreeWalker]::ControlViewWalker
-  for ($one = $walker.GetFirstChild([Windows.Automation.AutomationElement]::RootElement); $one; $one = $walker.GetNextSibling($one)) {
-    if ($one.Current.ClassName -eq 'Windows.UI.Core.CoreWindow' -and @(Get-Parts $one | ForEach-Object { $_.Current.Name }) -match [regex]::Escape($Text)) { return $one }
+  for ($w = [IntPtr]::Zero; ($w = [W]::FindWindowEx([IntPtr]::Zero, $w, 'Windows.UI.Core.CoreWindow', [NullString]::Value)) -ne [IntPtr]::Zero;) {
+    if (-not [W]::IsWindowVisible($w)) { continue }
+    try { $one = [Windows.Automation.AutomationElement]::FromHandle($w); $says = @(Get-Parts $one | ForEach-Object { $_.Current.Name }) } catch [Windows.Automation.ElementNotAvailableException] { continue }
+    if ($says -match [regex]::Escape($Text)) { return $one }
   }
 }
 function Invoke-Part($Part) { $Part.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
 # What the person does with the message of grandma; it says what the app heard.
 function Use-Message([string]$Name, [scriptblock]$What) {
   $app = Start-Notices
-  $listed = Wait-For { $all = @(Get-Messages); if ($all.Count -ge 3) { $all } } 60
-  $message = Wait-For { Get-Message 'סבתא' } 30
-  Save-Screen $Name
+  $message = Wait-For { Get-Message 'סבתא' } 60
+  $listed = @(Get-Messages)
+  Save-Screen $Name | Write-Host
   if ($message) {
     $parts = Get-Parts $message
     Write-Host "   $(($parts | ForEach-Object { "$($_.Current.ClassName) '$($_.Current.Name)' $($_.Current.AutomationId)" }) -join '; ')"
@@ -78,7 +80,7 @@ try {
     param($parts)
     $field = $parts | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::Edit } | Select-Object -First 1
     $send = $parts | Where-Object { $_.Current.Name -eq 'לענות' -and $_.Current.ControlType -eq [Windows.Automation.ControlType]::Button } | Select-Object -First 1
-    if ($field -and $send) { $field.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('עוד שעה, "אמן" & <3'); Start-Sleep -Milliseconds 500; Save-Screen 'written'; Invoke-Part $send }
+    if ($field -and $send) { $field.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('עוד שעה, "אמן" & <3'); Start-Sleep -Milliseconds 500; Save-Screen 'written' | Write-Host; Invoke-Part $send }
   }
   $grandma = @($one.Listed) -match 'סבתא'
   Check 'Windows has the three messages, and not the work that goes on' ($one.Listed.Count -eq 3 -and $grandma.Count -eq 1 -and -not (@($one.Listed) -match 'הורדה')) "$($one.Listed)"
