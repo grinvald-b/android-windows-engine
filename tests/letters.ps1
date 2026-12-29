@@ -32,7 +32,8 @@ try {
   $p = Start-Process $Exe -PassThru -NoNewWindow -RedirectStandardError "$Out/letters.txt" -ArgumentList (@("$Root", '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot",
     "-Xbootclasspath-locations:$boot", '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', '-Ximage:/data/boot/boot.art', '-Xmx512m', 'engine.Main', '--verbose', '--window', $app, 'wait=5000', 'quit') | ForEach-Object { "`"$_`"" })
   $ended = $p.WaitForExit(90000)
-  Check 'the app of mail is closed, and Windows has a task' ($ended -and (Get-Task)) "$((Get-Task).Triggers.StartBoundary); $(Get-Content "$Root/data/system/boxes/$app/due.txt" -ErrorAction Ignore)"
+  Check 'the app of mail is closed' $ended
+  Check 'Windows has a task for it' ([bool](Get-Task)) "$((Get-Task).Triggers.StartBoundary); $(Get-Content "$Root/data/system/boxes/$app/due.txt" -ErrorAction Ignore)"
 
   $letter = [Net.Mail.MailMessage]::new('ron@mail.test', 'dana@mail.test', 'מכתב שני', 'נתראה מחר בבוקר')
   $letter.SubjectEncoding = $letter.BodyEncoding = [Text.Encoding]::UTF8
