@@ -475,7 +475,10 @@ int64_t UserOfApp(const std::string& app, const std::string& asks) {
   const std::wstring place = HostRoot() + L"\\data\\system\\users.txt", name(app.begin(), app.end());
   std::map<std::string, int64_t> all = ReadNumbers(place);
   int64_t user = -kENOENT;
-  if (const auto it = all.find(app); it != all.end()) {
+  if (all.empty() && GetFileAttributesW(place.c_str()) != INVALID_FILE_ATTRIBUTES) {
+    Log("the numbers of apps cannot be read");  // (new ones would give an app what is of another)
+    user = -kEIO;
+  } else if (const auto it = all.find(app); it != all.end()) {
     user = it->second;
   } else if (app == asks || GetFileAttributesW((HostRoot() + L"\\data\\app\\" + name).c_str()) != INVALID_FILE_ATTRIBUTES ||
              GetFileAttributesW((HostRoot() + L"\\system\\app\\" + name).c_str()) != INVALID_FILE_ATTRIBUTES) {
@@ -488,6 +491,8 @@ int64_t UserOfApp(const std::string& app, const std::string& asks) {
       user = -kENOSPC;
     } else {
       all[app] = user;
+      // (An app may be installed before any other has run: then the phone has no folder for that yet.)
+      for (const wchar_t* folder : {L"\\data", L"\\data\\system"}) CreateDirectoryW((HostRoot() + folder).c_str(), nullptr);
       if (!WriteNumbers(place, all)) user = -kEIO;
     }
   }
