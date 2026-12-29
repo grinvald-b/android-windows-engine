@@ -439,6 +439,8 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **Status:** `OPEN`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** `bcab05a`, [Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52466932975/job/162309733783)
+- **Root Cause (Claude):** התרחיש עצמו עצר בעמוד ״שם החשבון״ של ההגדרה. לא נפתח חשבון, לא נקרא מכתב ולא נשלחה תשובה, ובכל זאת התרחיש סומן PASS כי לא דרש שום מילה על המסך. התיבה של הנמען אינה קיימת בשרת עד שמגיע אליה מכתב.
+- **Fix Strategy (Claude):** התרחיש ממשיך עד המכתב, דורש לראות אותו בשתי הפתיחות, ואז שולח תשובה. החלק הראשון ב־`042cb82`, השליחה תתווסף אחרי ריצה אחת שמראה את המסכים.
 
 **Repro (GPT):** להריץ windows (1) עם GreenMail, לפתוח את מכתב הדמה, להשיב ולבדוק את תיבת היעד דרך ה־API של השרת. צפויה תשובה בשרת. שני סבבי K-9 סומנו PASS אך התקבל `FAIL  the mail came to the server` עם `User [redacted] not found`. יש לבדוק תחילה שהתיבה קיימת בשרת לפני השליחה. אין ראיה שהמנוע איבד הודעה. נצפה 1/1 ביומן CI בענף use.
 
@@ -446,5 +448,16 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **Status:** `OPEN`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** `bcab05a`, [Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52466932975/job/162309733756)
+- **Root Cause (Claude):** התרחיש חיפש את שם ההסכת במסך הבית, אבל האפליקציה מציגה שם רק את התמונה. העטיפה של ההסכת כן מוצגת בפתיחה השנייה, ולכן המינוי נשמר.
+- **Fix Strategy (Claude):** התרחיש נכנס בפתיחה השנייה אל ההסכת עצמו ודורש שם את שמו. ב־`1c646e6` תוקן מקום הלחיצה (הממשק מימין לשמאל).
 
 **Repro (GPT):** להריץ windows (2), להציג את הסכת הדמה, ללחוץ הרשמה ולפתוח שוב. צפוי ששם ההסכת יופיע. פתיחה ראשונה PASS, בשנייה `exit 0` עם `IT DOES NOT SAY הסכת.לבדיקה`. נצפה מסך בית עם לשונית מינויים. יש לבדוק במינויים לפני סגירה ואחרי פתיחה כדי להבדיל בין ניווט שגוי לאובדן נתונים. נצפה 1/1 ביומן CI בענף use.
+
+### [QA-097] אפליקציה שמבקשת תיקייה באחסון של אנדרואיד מקבלת רק תיקיות של Windows
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** Claude | **Commit / Build:** `bcab05a`, [Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52466932975/job/162309733758)
+- **Root Cause (Claude):** באנדרואיד האחסון המשותף הוא גם ספק מסמכים (`com.android.externalstorage.documents`), ואפליקציות מבקשות בו תיקייה מסוימת עם `EXTRA_INITIAL_URI`. במנוע יש רק ספק של תיקיות Windows שנבחרו, והבורר מתעלם מהבקשה. גם `DocumentsContract.isDocumentUri` עונה לא, כי אף ספק מסמכים לא מוצהר.
+- **Fix Strategy (Claude):** ספק מסמכים גם לאחסון המשותף, עם אותם כללים של אנדרואיד: האדם מאשר תיקייה אחת, לא את השורש, לא את Download ולא את Android, ומי שלא קיבל אישור מקבל `SecurityException`. שני הספקים מוצהרים.
+
+**Repro (Claude):** ב־Voice Recorder של Fossify לבחור תיקייה להקלטות. האפליקציה מבקשת את `Music` של המכשיר, מקבלת תיקיית Windows, דוחה אותה, וחוזרת לבקש בכל פתיחה. אי אפשר להקליט.
