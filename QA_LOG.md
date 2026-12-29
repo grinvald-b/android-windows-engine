@@ -546,3 +546,10 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Severity:** `HIGH`
 - **Pattern Observed:** ב־[runtime/wake.cc](https://github.com/grinvald-b/android-windows-engine/blob/307751b/runtime/wake.cc) הפונקציה TaskName מפרידה בין התקנות לפי HostRoot. לעומתה [letters.ps1](https://github.com/grinvald-b/android-windows-engine/blob/db4a60e/tests/letters.ps1) ו־[wake.ps1](https://github.com/grinvald-b/android-windows-engine/blob/db4a60e/tests/wake.ps1) מאתרים את כל משימות `Android Engine *` ומעבירים אותן בסיום ל־`Unregister-ScheduledTask -Confirm:$false`. במכונה עם שתי תיקיות מנוע, הבדיקה עלולה לספור משימה של התיקייה האחרת ולמחוק גם אותה, וכך להשבית התראות. נמצא בקריאת קוד בלבד. לא בוצעה מחיקה.
 - **Recommended Action:** לרכז בשני התסריטים את איתור המשימה בפונקציה משותפת המסננת לפי התיקייה המדויקת של ההרצה. להשתמש באותה פונקציה גם באימות וגם בניקוי, ולדלג על מחיקה כשאין זיהוי חד־משמעי.
+
+### [QA-109] בפתיחה חוזרת של Checks החלון המקורי לא היה בחזית בזמן הבדיקה
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** [953ef65, Windows person](https://github.com/grinvald-b/android-windows-engine/actions/runs/52508793911/job/162451661912)
+
+**Repro (GPT):** ב־tests/phone.ps1 לפתוח Checks ממסך הבית, להחזיר את הבית לחזית, ללחוץ שוב על הסמל ולבדוק אחרי 3 שניות. צפוי חלון יחיד והידית המקורית בחזית. התקבל `FAIL  the second time the same window comes  1 apps` פעם אחת בהרצה אחת. הספירה עברה ולכן השוואת GetForegroundWindow לידית המקורית נכשלה. אותו תסריט עבר ב־[db4a60e](https://github.com/grinvald-b/android-windows-engine/actions/runs/52505663653/job/162440996817). אין ראיה לחלון כפול. כדאי לתעד בנפרד את הצלחת החזרת הבית לחזית ואת זהות החלון הפעיל לפני הלחיצה ואחריה כדי להבחין בין בעיית מיקוד לתזמון הבדיקה.
