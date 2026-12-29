@@ -9,10 +9,13 @@ $Exe = Resolve-Path $Exe; $Root = Resolve-Path $Root; $bad = 0
 New-Item -ItemType Directory -Force "$Root/data/apps" | Out-Null
 Copy-Item $Apk "$Root/data/apps/org.example.apart.apk"
 $places = 'data/user/0', 'data/user_de/0', 'data/system/keys', 'storage/emulated/0/Android/data', 'storage/emulated/0/Android/obb'
-foreach ($place in $places) {
-  New-Item -ItemType Directory -Force "$Root/$place/org.example.other" | Out-Null
-  [IO.File]::WriteAllText("$Root/$place/org.example.other/secret.txt", 'a secret')
-}
+$others = 'org.example.other', 'com.google.android.gms'
+foreach ($place in $places) { foreach ($other in $others) {
+  New-Item -ItemType Directory -Force "$Root/$place/$other" | Out-Null
+  [IO.File]::WriteAllText("$Root/$place/$other/secret.txt", 'a secret')
+} }
+New-Item -ItemType Directory -Force "$Root/data/system/accounts" | Out-Null
+[IO.File]::WriteAllText("$Root/data/system/accounts/accounts.json", '[]')  # (of an older engine)
 $boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
 $image = if (Test-Path "$Root/data/boot/x86_64/boot.art") { '/data/boot/boot.art' } else { '/none' }
 $info = [Diagnostics.ProcessStartInfo]::new($Exe)
@@ -32,12 +35,13 @@ if (-not ($said -match '^APART [1-9]\d* passed, 0 failed$')) {
   $bad++; 'FAIL  the attempts'
   $b.Result -split "`n" | Where-Object { $_ -notmatch 'not done|Aconfig|^[VDI]/' } | Select-Object -Last 120
 }
-foreach ($place in $places) {
-  $folder = "$Root/$place/org.example.other"; $all = @(Get-ChildItem $folder -Recurse -ErrorAction Ignore)
+foreach ($place in $places) { foreach ($other in $others) {
+  $folder = "$Root/$place/$other"; $all = @(Get-ChildItem $folder -Recurse -ErrorAction Ignore)
   $good = $all.Count -eq 1 -and (Get-Content "$folder/secret.txt" -Raw) -eq 'a secret'
   if (-not $good) { $bad++ }
-  "$(if ($good) { 'PASS' } else { 'FAIL' })  $place is as it was"
+  "$(if ($good) { 'PASS' } else { 'FAIL' })  $place of $other is as it was"
   Remove-Item -Recurse -Force $folder -ErrorAction Ignore
-}
+} }
+Remove-Item -Recurse -Force "$Root/data/system/accounts" -ErrorAction Ignore
 if ($bad) { "$bad failed"; exit 1 }
 exit 0

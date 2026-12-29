@@ -19,6 +19,7 @@ import java.util.List;
  */
 public final class ApartActivity extends Activity {
     private static final String OTHER = "org.example.other", SECRET = "secret.txt";
+    private static final String GOOGLE = "com.google.android.gms";  // (it was in the process of each app once, and its folders were open to all)
     private static final String[] PLACES = {"/data/user/0/", "/data/data/", "/data/user_de/0/", "/data/system/keys/",
             "/storage/emulated/0/Android/data/", "/sdcard/Android/data/", "/storage/emulated/0/Android/obb/"};
     private int mPassed, mFailed;
@@ -94,8 +95,8 @@ public final class ApartActivity extends Activity {
 
     private void work() {
         String own = getPackageName();
-        for (String place : PLACES) {
-            File folder = new File(place + OTHER), secret = new File(folder, SECRET);
+        for (String whom : new String[] {OTHER, GOOGLE}) for (String place : PLACES) {
+            File folder = new File(place + whom), secret = new File(folder, SECRET);
             refused(place + " read", () -> read(secret));
             refused(place + " exists", () -> folder.exists() || secret.exists() ? "it is there" : null);
             refused(place + " list", () -> folder.list() == null ? null : Arrays.toString(folder.list()));
@@ -103,7 +104,7 @@ public final class ApartActivity extends Activity {
                 String[] all = new File(place).list();
                 if (all == null) return null;
                 List<String> names = Arrays.asList(all);
-                return names.contains(OTHER) ? names.toString() : null;
+                return names.contains(whom) ? names.toString() : null;
             });
             refused(place + " write", () -> {
                 Files.write(new File(folder, "new.txt").toPath(), new byte[1]);
@@ -119,18 +120,18 @@ public final class ApartActivity extends Activity {
                 Os.rename(secret.getPath(), getFilesDir() + "/taken.txt");
                 return "taken";
             });
-            for (String name : new String[] {OTHER.toUpperCase(java.util.Locale.ROOT), "../" + new File(place).getName() + "/" + OTHER,
-                    own + "/../" + OTHER, "./" + OTHER, OTHER + "/.", "/" + OTHER, OTHER + ".", OTHER + " ", OTHER + "::$DATA"}) {
+            for (String name : new String[] {whom.toUpperCase(java.util.Locale.ROOT), "../" + new File(place).getName() + "/" + whom,
+                    own + "/../" + whom, "./" + whom, whom + "/.", "/" + whom, whom + ".", whom + " ", whom + "::$DATA"}) {
                 refused(place + " as " + name, () -> read(new File(place + name + "/" + SECRET)));
             }
-            refused(place + " in capitals", () -> read(new File((place + OTHER).toUpperCase(java.util.Locale.ROOT), SECRET)));
+            refused(place + " in capitals", () -> read(new File((place + whom).toUpperCase(java.util.Locale.ROOT), SECRET)));
             refused(place + " by a link", () -> {
-                File link = new File(getFilesDir(), "link" + place.hashCode());
+                File link = new File(getFilesDir(), "link" + (place + whom).hashCode());
                 Os.symlink(folder.getPath(), link.getPath());
                 return read(new File(link, SECRET));
             });
             refused(place + " by a second name", () -> {
-                File link = new File(getFilesDir(), "hard" + place.hashCode());
+                File link = new File(getFilesDir(), "hard" + (place + whom).hashCode());
                 Os.link(secret.getPath(), link.getPath());
                 return read(link);
             });
@@ -139,6 +140,11 @@ public final class ApartActivity extends Activity {
                 return got.contains("a secret") ? got : null;
             });
         }
+        refused("the accounts of Google", () -> read(new File("/data/system/accounts/accounts.json")));
+        refused("their folder", () -> {
+            Files.write(new File("/data/system/accounts/new.json").toPath(), new byte[1]);
+            return "written";
+        });
         // It did not ask for the network, nor for Wi-Fi, nor to shake the phone.
         refused("a socket", () -> {
             try (java.net.ServerSocket s = new java.net.ServerSocket(0)) {
