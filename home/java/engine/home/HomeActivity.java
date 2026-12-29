@@ -14,11 +14,7 @@ import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.ColorFilter;
 import android.graphics.Paint;
-import android.graphics.PixelFormat;
-import android.graphics.RadialGradient;
-import android.graphics.Rect;
 import android.graphics.Shader;
 import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.drawable.BitmapDrawable;
@@ -72,14 +68,17 @@ public final class HomeActivity extends Activity {
     private View mSearchPlace;
     private GridView mGrid;
     private Shade mShade;
+    private String mWall;
     private boolean mRead;
     private String mSeen = "";
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         LinearLayout all = Ui.column(this);
-        all.setBackground(new Wallpaper(night()));
-        getWindow().getDecorView().setBackgroundColor(night() ? 0xFF15102B : 0xFF5B4BE0);
+        mWall = Wallpaper.now(this);
+        Tones.changed();
+        all.setBackground(new Wallpaper(this, Tones.kept(this)));
+        getWindow().getDecorView().setBackgroundColor(Wallpaper.ground(night(), Tones.hue(Tones.kept(this))));
 
         mClock = Ui.text(this, "", 58, Color.WHITE);
         mClock.setTypeface(android.graphics.Typeface.create("sans-serif-light", 0));
@@ -190,6 +189,10 @@ public final class HomeActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (!mWall.equals(Wallpaper.now(this))) {
+            recreate();  // (the settings gave it another wallpaper, so other colours)
+            return;
+        }
         mMain.removeCallbacks(mTick);
         mTick.run();
         mMain.post(mLook);
@@ -496,52 +499,6 @@ public final class HomeActivity extends Activity {
                 return true;
             });
             return cell;
-        }
-    }
-
-    /** Soft lights of a few colours.  Drawn once for each size. */
-    private static final class Wallpaper extends Drawable {
-        private final boolean mNight;
-        private Bitmap mPicture;
-
-        Wallpaper(boolean night) {
-            mNight = night;
-        }
-
-        @Override protected void onBoundsChange(Rect bounds) {
-            mPicture = null;
-        }
-
-        private static void light(Canvas c, Paint p, float x, float y, float size, int color) {
-            p.setShader(new RadialGradient(x, y, size, color, color & 0xFFFFFF, Shader.TileMode.CLAMP));
-            c.drawPaint(p);
-        }
-
-        @Override public void draw(Canvas canvas) {
-            Rect b = getBounds();
-            if (b.isEmpty()) return;
-            if (mPicture == null) {
-                // A small picture is enough for something this soft.
-                int w = Math.max(1, b.width() / 4), h = Math.max(1, b.height() / 4);
-                mPicture = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-                Canvas c = new Canvas(mPicture);
-                Paint p = new Paint(Paint.DITHER_FLAG);
-                float size = Math.max(w, h);
-                c.drawColor(mNight ? 0xFF15102B : 0xFF5B4BE0);
-                light(c, p, w * 0.95f, h * 0.05f, size * 0.75f, mNight ? 0xB03B2A8C : 0xE03D7BF0);
-                light(c, p, w * 0.05f, h * 0.35f, size * 0.70f, mNight ? 0x90551E6B : 0xC09A4FE8);
-                light(c, p, w * 0.85f, h * 0.85f, size * 0.65f, mNight ? 0x8A8A2A5C : 0xE0F2689A);
-                light(c, p, w * 0.10f, h * 1.02f, size * 0.55f, mNight ? 0x70A04A2C : 0xD0FF9D6B);
-            }
-            canvas.drawBitmap(mPicture, null, b, new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG));
-        }
-
-        @Override public void setAlpha(int alpha) {}
-
-        @Override public void setColorFilter(ColorFilter filter) {}
-
-        @Override public int getOpacity() {
-            return PixelFormat.OPAQUE;
         }
     }
 }

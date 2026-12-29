@@ -64,7 +64,7 @@ public final class InstallActivity extends Activity {
         mParts.clear();
         mName = null;
         mBody = Ui.page(this, getText(R.string.install));
-        mBody.addView(Ui.text(this, getText(R.string.reading_file), 16, getColor(R.color.soft)));
+        mBody.addView(Ui.text(this, getText(R.string.reading_file), 16, Tones.of(this, R.color.soft)));
         String path = String.valueOf(getIntent().getStringExtra("file"));
         mFile = new File(path);
         // Only what Android.exe put there.
@@ -95,7 +95,7 @@ public final class InstallActivity extends Activity {
                 mParts.addAll(parts);
                 mBody.removeAllViews();
                 if (found == null) {
-                    mBody.addView(Ui.text(this, getText(R.string.not_an_app), 16, getColor(R.color.text)));
+                    mBody.addView(Ui.text(this, getText(R.string.not_an_app), 16, Tones.of(this, R.color.text)));
                     mBody.addView(Ui.button(this, R.string.ok, true, v -> finish()), Ui.margin(Ui.wide(), this, 0, 20, 0, 0));
                 } else {
                     fill(found);
@@ -224,10 +224,10 @@ public final class InstallActivity extends Activity {
         long size = 0;
         for (File part : mParts) size += part.length();
         words.addView(Ui.text(this, "\u2068" + getString(R.string.version, "\u2068" + info.versionName + "\u2069")
-                + "\u2069 · " + Ui.size(size), 13, getColor(R.color.soft)), Ui.margin(Ui.wide(), this, 0, 3, 0, 0));
+                + "\u2069 · " + Ui.size(size), 13, Tones.of(this, R.color.soft)), Ui.margin(Ui.wide(), this, 0, 3, 0, 0));
         String from = getIntent().getStringExtra("name");
         if (mFor != null) from = getString(R.string.asked_by, "\u2068" + label(mFor) + "\u2069");
-        if (from != null) words.addView(Ui.line(Ui.text(this, "\u2068" + from + "\u2069", 13, getColor(R.color.soft)), 1),
+        if (from != null) words.addView(Ui.line(Ui.text(this, "\u2068" + from + "\u2069", 13, Tones.of(this, R.color.soft)), 1),
                 Ui.margin(Ui.wide(), this, 0, 2, 0, 0));
         head.addView(words, Ui.margin(Ui.rest(), this, 16, 0, 0, 0));
         mBody.addView(head, Ui.margin(Ui.wide(), this, 4, 6, 4, 18));
@@ -238,7 +238,7 @@ public final class InstallActivity extends Activity {
         mProgress.setIndeterminate(true);
         mProgress.setVisibility(View.GONE);
         mBody.addView(mProgress, Ui.margin(Ui.wide(), this, 4, 12, 4, 0));
-        mState = Ui.text(this, "", 15, getColor(R.color.text));
+        mState = Ui.text(this, "", 15, Tones.of(this, R.color.text));
         mBody.addView(mState, Ui.margin(Ui.wide(), this, 4, 8, 4, 0));
         boolean update = mUpdate = before != null;
         boolean same = update && before.getLongVersionCode() == info.getLongVersionCode();
@@ -258,7 +258,7 @@ public final class InstallActivity extends Activity {
         if (groups.isEmpty()) groups.add(getString(R.string.not_asked));
         for (String group : groups) card.addView(Ui.item(this, null, group, null, null, null));
         mBody.addView(card, Ui.wide());
-        mBody.addView(Ui.text(this, getText(R.string.unknown_author), 13, getColor(R.color.soft)),
+        mBody.addView(Ui.text(this, getText(R.string.unknown_author), 13, Tones.of(this, R.color.soft)),
                 Ui.margin(Ui.wide(), this, 6, 14, 6, 0));
     }
 
@@ -328,7 +328,7 @@ public final class InstallActivity extends Activity {
         mButtons.removeAllViews();
         mButtons.setVisibility(View.VISIBLE);
         mState.setText(wrong == null ? getText(R.string.is_installed) : wrong);
-        mState.setTextColor(getColor(wrong == null ? R.color.good : R.color.bad));
+        mState.setTextColor(Tones.of(this, wrong == null ? R.color.good : R.color.bad));
         if (wrong == null && getPackageManager().getLaunchIntentForPackage(name) != null) button(R.string.open, true, v -> open());
         button(R.string.close, wrong != null, v -> finish());
     }

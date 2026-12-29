@@ -44,13 +44,18 @@ public final class SettingsActivity extends Activity {
     }
 
     static {
-        actions("network", "WIFI_SETTINGS", "WIRELESS_SETTINGS", "AIRPLANE_MODE_SETTINGS", "DATA_ROAMING_SETTINGS", "DATA_USAGE_SETTINGS");
+        actions("wifi", "WIFI_SETTINGS", "panel.action.WIFI");
+        actions("bluetooth", "BLUETOOTH_SETTINGS");
+        actions("network", "WIRELESS_SETTINGS", "AIRPLANE_MODE_SETTINGS", "DATA_ROAMING_SETTINGS", "DATA_USAGE_SETTINGS",
+                "panel.action.INTERNET_CONNECTIVITY");
         actions("display", "DISPLAY_SETTINGS", "ACCESSIBILITY_SETTINGS");
-        actions("sound", "SOUND_SETTINGS");
+        actions("sound", "SOUND_SETTINGS", "panel.action.VOLUME");
+        actions("notifications", "ALL_APPS_NOTIFICATION_SETTINGS", "NOTIFICATION_SETTINGS", "ZEN_MODE_SETTINGS");
+        actions("battery", "BATTERY_SAVER_SETTINGS");
         actions("apps", "APPLICATION_SETTINGS", "MANAGE_APPLICATIONS_SETTINGS", "MANAGE_ALL_APPLICATIONS_SETTINGS",
-                "MANAGE_DEFAULT_APPS_SETTINGS", "ALL_APPS_NOTIFICATION_SETTINGS", "NOTIFICATION_SETTINGS",
+                "MANAGE_DEFAULT_APPS_SETTINGS",
                 "MANAGE_ALL_FILES_ACCESS_PERMISSION", "MANAGE_UNKNOWN_APP_SOURCES", "action.MANAGE_OVERLAY_PERMISSION",
-                "action.MANAGE_WRITE_SETTINGS", "REQUEST_SCHEDULE_EXACT_ALARM", "IGNORE_BATTERY_OPTIMIZATION_SETTINGS", "BATTERY_SAVER_SETTINGS");
+                "action.MANAGE_WRITE_SETTINGS", "REQUEST_SCHEDULE_EXACT_ALARM", "IGNORE_BATTERY_OPTIMIZATION_SETTINGS");
         actions("privacy", "PRIVACY_SETTINGS", "LOCATION_SOURCE_SETTINGS", "SECURITY_SETTINGS");
         actions("storage", "INTERNAL_STORAGE_SETTINGS", "MEMORY_CARD_SETTINGS");
         actions("time", "DATE_SETTINGS", "LOCALE_SETTINGS", "INPUT_METHOD_SETTINGS", "HARD_KEYBOARD_SETTINGS");
@@ -95,6 +100,9 @@ public final class SettingsActivity extends Activity {
         int scroll = mBody == null ? 0 : ((View) mBody.getParent().getParent()).getScrollY();
         switch (mPage) {
             case "network": network(); break;
+            case "wifi": case "bluetooth": radio(); break;
+            case "notifications": notifications(); break;
+            case "battery": battery(); break;
             case "display": display(); break;
             case "sound": sound(); break;
             case "apps": apps(); break;
@@ -117,23 +125,20 @@ public final class SettingsActivity extends Activity {
     }
 
     private LinearLayout card() {
-        LinearLayout card = Ui.card(this);
-        mBody.addView(card, Ui.margin(Ui.wide(), this, 0, 6, 0, 8));
+        LinearLayout card = Ui.column(this);
+        Ui.corners(card, 24);
+        mBody.addView(card, Ui.margin(Ui.wide(), this, 0, 6, 0, 10));
         return card;
     }
 
     private void line(LinearLayout card, View item) {
-        if (card.getChildCount() > 0) {
-            View line = new View(this);
-            line.setBackgroundColor(getColor(R.color.line));
-            card.addView(line, Ui.margin(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1),
-                    this, 16, 0, 16, 0));
-        }
-        card.addView(item, Ui.wide());
+        int color = Tones.of(this, R.color.card);
+        item.setBackground(item.hasOnClickListeners() ? Ui.touch(this, color, 5) : Ui.round(this, color, 5));
+        card.addView(item, Ui.margin(Ui.wide(), this, 0, card.getChildCount() > 0 ? 2 : 0, 0, 0));
     }
 
     private void note(CharSequence words) {
-        mBody.addView(Ui.text(this, words, 13, getColor(R.color.soft)), Ui.margin(Ui.wide(), this, 8, 4, 8, 8));
+        mBody.addView(Ui.text(this, words, 13, Tones.of(this, R.color.soft)), Ui.margin(Ui.wide(), this, 8, 4, 8, 8));
     }
 
     private void go(LinearLayout card, int icon, int color, int words, CharSequence more, String page) {
@@ -175,23 +180,209 @@ public final class SettingsActivity extends Activity {
     }
 
     // ---------------------------------------------------------------- the pages
+    /** All that can be found, by the words in it: a name, more words, a picture, a colour, and a page here or "ms-settings:" and one of Windows. */
+    private static final Object[][] FIND = {
+            {R.string.wifi, R.string.find_network, R.drawable.wifi, 0xFF2F74E8, "wifi"},
+            {R.string.bluetooth_short, R.string.find_bluetooth, R.drawable.bluetooth, 0xFF2A9BB5, "bluetooth"},
+            {R.string.network, R.string.find_network, R.drawable.globe, 0xFF1E8E5A, "network"},
+            {R.string.links, R.string.find_browser, R.drawable.globe, 0xFF1E8E5A, "network"},
+            {R.string.vpn, R.string.find_network, R.drawable.lock, 0xFF55607A, "ms-settings:network-vpn"},
+            {R.string.hotspot, R.string.find_network, R.drawable.wifi, 0xFF55607A, "ms-settings:network-mobilehotspot"},
+            {R.string.printers, R.string.find_none, R.drawable.settings, 0xFF55607A, "ms-settings:printers"},
+            {R.string.brightness, R.string.find_display, R.drawable.sun, 0xFF8A5CE0, "display"},
+            {R.string.theme, R.string.find_display, R.drawable.moon, 0xFF8A5CE0, "display"},
+            {R.string.wallpaper, R.string.find_display, R.drawable.palette, 0xFF8A5CE0, "display"},
+            {R.string.text_size, R.string.find_display, R.drawable.palette, 0xFF8A5CE0, "display"},
+            {R.string.moves, R.string.find_moves, R.drawable.palette, 0xFF8A5CE0, "display"},
+            {R.string.night_light, R.string.find_display, R.drawable.sun, 0xFF55607A, "ms-settings:nightlight"},
+            {R.string.volume, R.string.find_sound, R.drawable.volume, 0xFFEE7B30, "sound"},
+            {R.string.microphone, R.string.find_permission, R.drawable.lock, 0xFFE8505B, "privacy"},
+            {R.string.camera, R.string.find_permission, R.drawable.lock, 0xFFE8505B, "privacy"},
+            {R.string.location, R.string.find_permission, R.drawable.place, 0xFFE8505B, "privacy"},
+            {R.string.hello, R.string.find_permission, R.drawable.lock, 0xFFE8505B, "privacy"},
+            {R.string.quiet, R.string.find_sound, R.drawable.quiet, 0xFFD64C8B, "notifications"},
+            {R.string.notifications, R.string.find_sound, R.drawable.bell, 0xFFD64C8B, "notifications"},
+            {R.string.app_list, R.string.find_apps, R.drawable.apps, 0xFF0F9D77, "apps"},
+            {R.string.battery, R.string.find_battery, R.drawable.battery, 0xFF1E8E5A, "battery"},
+            {R.string.storage, R.string.find_storage, R.drawable.storage, 0xFFB9791B, "storage"},
+            {R.string.accounts, R.string.find_accounts, R.drawable.person, 0xFF2F74E8, "accounts"},
+            {R.string.time, R.string.find_time, R.drawable.clock, 0xFFD64C8B, "time"},
+            {R.string.hours, R.string.find_time, R.drawable.clock, 0xFFD64C8B, "time"},
+            {R.string.about_phone, R.string.find_about, R.drawable.info, 0xFF55607A, "about"}};
+
+    private String mFind = "";
+
     private void main() {
         page(R.string.settings);
+        LinearLayout search = Ui.row(this);
+        search.setBackground(Ui.round(this, Tones.of(this, R.color.card), 28));
+        Ui.pad(search, 18, 0, 14, 0);
+        ImageView glass = new ImageView(this);
+        glass.setImageResource(R.drawable.search);
+        glass.setImageTintList(android.content.res.ColorStateList.valueOf(Tones.of(this, R.color.soft)));
+        search.addView(glass, new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22)));
+        android.widget.EditText field = new android.widget.EditText(this);
+        field.setHint(R.string.find_settings);
+        field.setHintTextColor(Tones.of(this, R.color.soft));
+        field.setTextColor(Tones.of(this, R.color.text));
+        field.setTextSize(16);
+        field.setBackground(null);
+        field.setSingleLine();
+        field.setText(mFind);
+        search.addView(field, Ui.margin(Ui.rest(), this, 10, 0, 0, 0));
+        mBody.addView(search, Ui.margin(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 52)), this, 0, 2, 0, 8));
+        LinearLayout list = Ui.column(this);
+        mBody.addView(list, Ui.wide());
+        LinearLayout page = mBody;
+        Runnable show = () -> {
+            list.removeAllViews();
+            mBody = list;  // (where card() puts its cards)
+            if (mFind.isBlank()) all();
+            else found(mFind.trim());
+            mBody = page;
+        };
+        field.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+            @Override public void afterTextChanged(android.text.Editable now) {
+                mFind = now.toString();
+                show.run();
+            }
+        });
+        show.run();
+        mBody.setFocusableInTouchMode(true);
+        mBody.requestFocus();  // (the keyboard belongs to the field only once it is touched)
+    }
+
+    private void all() {
+        Account[] accounts = AccountManager.get(this).getAccounts();
         LinearLayout card = card();
-        go(card, R.drawable.wifi, 0xFF2F74E8, R.string.network, getText(online() ? R.string.network_on
-                : R.string.network_off), "network");
-        windows(card, R.drawable.apps, 0xFF2A9BB5, R.string.bluetooth, null, "bluetooth");
+        go(card, R.drawable.person, 0xFF2F74E8, R.string.accounts, accounts.length > 0 ? "\u2066" + accounts[0].name + "\u2069"
+                : getText(R.string.accounts_note), "accounts");
         card = card();
-        go(card, R.drawable.palette, 0xFF8A5CE0, R.string.display, getText(R.string.display_note), "display");
-        go(card, R.drawable.volume, 0xFFEE7B30, R.string.sound, null, "sound");
+        go(card, R.drawable.wifi, 0xFF2F74E8, R.string.wifi, getText(online() ? R.string.network_on : R.string.network_off), "wifi");
+        go(card, R.drawable.bluetooth, 0xFF2A9BB5, R.string.bluetooth_short, getText(R.string.bluetooth_note), "bluetooth");
+        go(card, R.drawable.globe, 0xFF1E8E5A, R.string.network, getText(R.string.network_more), "network");
+        card = card();
+        go(card, R.drawable.bell, 0xFFD64C8B, R.string.notifications, getText(quiet() ? R.string.quiet_on : R.string.notifications_note), "notifications");
+        go(card, R.drawable.volume, 0xFFEE7B30, R.string.sound, getText(R.string.sound_note), "sound");
+        go(card, R.drawable.palette, 0xFF8A5CE0, R.string.display, getText(R.string.display_more), "display");
         card = card();
         go(card, R.drawable.apps, 0xFF0F9D77, R.string.app_list, getString(R.string.app_count, installed().size()), "apps");
         go(card, R.drawable.lock, 0xFFE8505B, R.string.privacy, getText(R.string.privacy_note), "privacy");
         card = card();
-        go(card, R.drawable.person, 0xFF2F74E8, R.string.accounts, getText(R.string.accounts_note), "accounts");
         go(card, R.drawable.storage, 0xFFB9791B, R.string.storage, free(), "storage");
+        go(card, R.drawable.battery, 0xFF1E8E5A, R.string.battery, battery(power()), "battery");
+        card = card();
         go(card, R.drawable.clock, 0xFFD64C8B, R.string.time, null, "time");
-        go(card, R.drawable.info, 0xFF55607A, R.string.about_phone, null, "about");
+        go(card, R.drawable.info, 0xFF55607A, R.string.about_phone, "\u2066" + Build.MODEL + "\u2069", "about");
+    }
+
+    private void found(String words) {
+        String wanted = words.toLowerCase(java.util.Locale.ROOT).replace('\u2011', '-');
+        LinearLayout card = card();
+        for (Object[] one : FIND) {
+            String all = (getText((int) one[0]) + " " + getText((int) one[1])).toLowerCase(java.util.Locale.ROOT).replace('\u2011', '-');
+            if (!all.contains(wanted)) continue;
+            String page = (String) one[4];
+            if (page.startsWith("ms-settings:")) windows(card, (int) one[2], (int) one[3], (int) one[0], getText(R.string.in_windows), page.substring(12));
+            else go(card, (int) one[2], (int) one[3], (int) one[0], null, page);
+        }
+        PackageManager packages = getPackageManager();
+        for (ApplicationInfo app : installed()) {
+            String label = app.loadLabel(packages).toString();
+            if (label.toLowerCase(java.util.Locale.ROOT).contains(wanted)) app(card, app, label, null);
+        }
+        if (card.getChildCount() == 0) note(getString(R.string.nothing_found, "\u2068" + words + "\u2069"));
+    }
+
+    // ---------------------------------------------------------------- what comes from the computer
+    private void radio() {
+        boolean wifi = mPage.equals("wifi");
+        page(wifi ? R.string.wifi : R.string.bluetooth_short);
+        mBody.addView(new Nets(this, wifi), Ui.wide());
+    }
+
+    private Intent power() {
+        return registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+    }
+
+    private CharSequence battery(Intent now) {
+        if (now == null || !now.getBooleanExtra(android.os.BatteryManager.EXTRA_PRESENT, false)) return getText(R.string.battery_none);
+        int percent = now.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, 0) * 100 / Math.max(1, now.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100));
+        return getString(now.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) != 0 ? R.string.battery_plugged : R.string.battery_is, percent);
+    }
+
+    /** A bar that only shows how much of something there is. */
+    private View bar(int percent, int color) {
+        android.widget.ProgressBar bar = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        bar.setProgress(percent);
+        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(color));
+        bar.setLayoutParams(Ui.wide());
+        return bar;
+    }
+
+    private void battery() {
+        page(R.string.battery);
+        Intent now = power();
+        LinearLayout card = card(), column = Ui.column(this);
+        Ui.pad(column, 18, 18, 18, 18);
+        column.addView(Ui.title(this, battery(now), 22), Ui.wide());
+        if (now != null && now.getBooleanExtra(android.os.BatteryManager.EXTRA_PRESENT, false)) {
+            int percent = now.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, 0) * 100
+                    / Math.max(1, now.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100));
+            column.addView(bar(percent, Tones.of(this, percent <= 15 ? R.color.bad : R.color.good)), Ui.margin(Ui.wide(), this, 0, 12, 0, 0));
+            int status = now.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, 0);
+            column.addView(Ui.text(this, getText(status == android.os.BatteryManager.BATTERY_STATUS_CHARGING ? R.string.battery_charging
+                    : status == android.os.BatteryManager.BATTERY_STATUS_FULL ? R.string.battery_full
+                    : status == android.os.BatteryManager.BATTERY_STATUS_NOT_CHARGING ? R.string.battery_waits : R.string.battery_used), 14,
+                    Tones.of(this, R.color.soft)), Ui.margin(Ui.wide(), this, 0, 8, 0, 0));
+        }
+        line(card, column);
+        card = card();
+        windows(card, R.drawable.battery, 0xFF1E8E5A, R.string.battery_saver, getText(R.string.in_windows), "batterysaver");
+        windows(card, R.drawable.settings, 0xFF55607A, R.string.battery_sleep, getText(R.string.in_windows), "powersleep");
+        note(getText(R.string.battery_note));
+    }
+
+    private boolean quiet() {
+        return Settings.Global.getInt(getContentResolver(), "zen_mode", 0) != 0;
+    }
+
+    private void quiet(LinearLayout card) {
+        boolean on = quiet();
+        line(card, Ui.item(this, Ui.tile(this, R.drawable.quiet, 0xFFD64C8B, 38), getText(R.string.quiet), getText(R.string.quiet_note), toggle(on),
+                v -> put("zen_mode", on ? "0" : "1")));
+    }
+
+    private void notifications() {
+        page(R.string.notifications);
+        quiet(card());
+        PackageManager packages = getPackageManager();
+        Map<String, ApplicationInfo> sorted = new TreeMap<>(Collator.getInstance());
+        for (ApplicationInfo app : installed()) sorted.put(app.loadLabel(packages) + "\0" + app.packageName, app);
+        mBody.addView(Ui.heading(this, getText(R.string.notifications_apps)));
+        LinearLayout card = card();
+        sorted.forEach((label, app) -> {
+            List<String> names;
+            try {
+                names = groups(packages.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS)).get("notifications");
+            } catch (PackageManager.NameNotFoundException e) {
+                return;  // it was removed right now
+            }
+            if (names == null) return;
+            Switch toggle = toggle(packages.checkPermission(names.get(0), app.packageName) == PackageManager.PERMISSION_GRANTED);
+            line(card, Ui.item(this, picture(app), label.substring(0, label.indexOf('\0')), null, toggle, v -> {
+                boolean want = !toggle.isChecked();
+                Phone.permission(this, app.packageName, names.get(0), want);
+                toggle.setChecked(want);
+            }));
+        });
+        if (card.getChildCount() == 0) note(getText(R.string.notifications_none));
+        windows(card(), R.drawable.settings, 0xFF55607A, R.string.notifications_windows, null, "notifications");
     }
 
     private boolean online() {
@@ -209,6 +400,9 @@ public final class SettingsActivity extends Activity {
         line(card, Ui.item(this, Ui.tile(this, R.drawable.wifi, online() ? 0xFF1E8E5A : 0xFFC4314B, 38),
                 getText(online() ? R.string.network_on : R.string.network_off), getText(R.string.network_note), null, null));
         windows(card, R.drawable.settings, 0xFF2F74E8, R.string.network_open, null, "network");
+        windows(card, R.drawable.lock, 0xFF55607A, R.string.vpn, getText(R.string.in_windows), "network-vpn");
+        windows(card, R.drawable.wifi, 0xFF55607A, R.string.hotspot, getText(R.string.in_windows), "network-mobilehotspot");
+        windows(card, R.drawable.settings, 0xFF55607A, R.string.printers, getText(R.string.in_windows), "printers");
         Intent devices = getPackageManager().getLaunchIntentForPackage("engine.devices");
         if (devices != null) {
             line(card, Ui.item(this, Ui.tile(this, R.drawable.wifi, 0xFFF2A33A, 38), getText(R.string.devices),
@@ -241,6 +435,9 @@ public final class SettingsActivity extends Activity {
         UiModeManager modes = getSystemService(UiModeManager.class);
         // (The service tells what there is now; "as Windows is" is known only here.)
         int now = Settings.Secure.getInt(getContentResolver(), "ui_night_mode", UiModeManager.MODE_NIGHT_AUTO);
+        mBody.addView(new Loud(this, "brightness"), Ui.margin(Ui.wide(), this, 0, 6, 0, 0));
+        mBody.addView(Ui.heading(this, getText(R.string.wallpaper)));
+        walls(card());
         mBody.addView(Ui.heading(this, getText(R.string.theme)));
         LinearLayout card = card();
         choice(card, R.string.theme_auto, now == UiModeManager.MODE_NIGHT_AUTO,
@@ -261,14 +458,98 @@ public final class SettingsActivity extends Activity {
         }
         note(getText(R.string.text_example));
         card = card();
+        boolean moves = Settings.Global.getFloat(getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1) != 0;
+        line(card, Ui.item(this, Ui.tile(this, R.drawable.palette, 0xFF8A5CE0, 38), getText(R.string.moves),
+                getText(R.string.moves_note), toggle(moves), v -> put(Settings.Global.ANIMATOR_DURATION_SCALE, moves ? "0" : "1")));
         boolean fast = !"0".equals(Settings.Global.getString(getContentResolver(), "engine_graphics"));
         line(card, Ui.item(this, Ui.tile(this, R.drawable.palette, 0xFF2A9BB5, 38), getText(R.string.graphics),
                 getText(R.string.graphics_note), toggle(fast), v -> put("engine_graphics", fast ? "0" : "1")));
+        windows(card, R.drawable.sun, 0xFF55607A, R.string.night_light, getText(R.string.in_windows), "nightlight");
+    }
+
+    // (247 is the violet that the phone comes with.)
+    private static final int[] WALLS = {Tones.FIRST, 210, 165, 120, 25, 335};
+    private static final int[] WALL_NAMES = {R.string.wall_violet, R.string.wall_blue, R.string.wall_sea, R.string.wall_green,
+            R.string.wall_orange, R.string.wall_pink};
+
+    /** The wallpapers, side by side; the colours of all screens go by the one that is chosen. */
+    private void walls(LinearLayout card) {
+        String now = Tones.kept(this);
+        LinearLayout row = Ui.row(this);
+        Ui.pad(row, 12, 14, 12, 14);
+        for (int i = 0; i < WALLS.length; i++) {
+            int hue = WALLS[i];
+            boolean chosen = !now.startsWith("p") && Tones.hue(now) == hue;
+            ImageView one = new ImageView(this);
+            one.setImageDrawable(new Wallpaper(this, String.valueOf(hue)));
+            Ui.corners(one, chosen ? 14 : 24);  // (chosen, it has another shape too)
+            android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
+            int edge = Ui.dp(this, 4);
+            frame.setPadding(edge, edge, edge, edge);
+            frame.addView(one, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            if (chosen) frame.setBackground(Ui.round(this, Tones.of(this, R.color.accent), 18));
+            frame.setContentDescription(getText(WALL_NAMES[i]));
+            frame.setSelected(chosen);
+            frame.setFocusable(true);
+            frame.setOnClickListener(v -> wall(String.valueOf(hue)));
+            row.addView(frame, Ui.margin(new LinearLayout.LayoutParams(0, Ui.dp(this, 72), 1), this, 3, 0, 3, 0));
+        }
+        line(card, row);
+        line(card, Ui.item(this, Ui.tile(this, R.drawable.palette, 0xFF0F9D77, 38), getText(R.string.wall_own),
+                getText(now.startsWith("p") ? R.string.wall_own_now : R.string.wall_own_note), null,
+                v -> startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), PICTURE)));
+    }
+
+    private static final int PICTURE = 1;
+
+    private void wall(String kept) {
+        Settings.Global.putString(getContentResolver(), Tones.KEPT, kept);
+        Tones.changed();
+        fill();
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != PICTURE || result != RESULT_OK || data == null || data.getData() == null) return;
+        new Thread(() -> {
+            try {
+                String kept = Wallpaper.take(this, data.getData());
+                runOnUiThread(() -> wall(kept));
+            } catch (java.io.IOException | RuntimeException e) {
+                android.util.Log.w("settings", "no wallpaper of it", e);
+                runOnUiThread(() -> Ui.message(this, getText(R.string.wall_failed)));
+            }
+        }, "wallpaper").start();
+    }
+
+    /** How loud one kind of sound of the phone is, on top of the loudness of the computer. */
+    private void stream(LinearLayout card, int words, int stream) {
+        android.media.AudioManager audio = getSystemService(android.media.AudioManager.class);
+        int most = audio.getStreamMaxVolume(stream);
+        LinearLayout column = Ui.column(this);
+        Ui.pad(column, 18, 14, 18, 16);
+        column.addView(Ui.text(this, getText(words), 15, Tones.of(this, R.color.text)), Ui.margin(Ui.wide(), this, 0, 0, 0, 8));
+        Thick bar = new Thick(this, R.drawable.volume, R.drawable.mute, getText(words), value -> {
+            int wanted = Math.round(value * most / 100f);
+            if (wanted != audio.getStreamVolume(stream)) audio.setStreamVolume(stream, wanted, 0);
+        });
+        bar.set(audio.getStreamVolume(stream) * 100 / Math.max(1, most));
+        column.addView(bar, Ui.wide());
+        line(card, column);
     }
 
     private void sound() {
         page(R.string.sound);
-        windows(card(), R.drawable.volume, 0xFFEE7B30, R.string.sound_open, null, "sound");
+        mBody.addView(Ui.heading(this, getText(R.string.sound_computer)));
+        mBody.addView(new Loud(this, "volume"), Ui.margin(Ui.wide(), this, 0, 2, 0, 8));
+        mBody.addView(Ui.heading(this, getText(R.string.sound_phone)));
+        LinearLayout card = card();
+        stream(card, R.string.sound_media, android.media.AudioManager.STREAM_MUSIC);
+        stream(card, R.string.notifications, android.media.AudioManager.STREAM_NOTIFICATION);
+        stream(card, R.string.sound_ring, android.media.AudioManager.STREAM_RING);
+        stream(card, R.string.sound_alarm, android.media.AudioManager.STREAM_ALARM);
+        quiet(card());
+        windows(card(), R.drawable.settings, 0xFF55607A, R.string.sound_open, getText(R.string.sound_open_note), "sound");
     }
 
     private void time() {
@@ -279,14 +560,66 @@ public final class SettingsActivity extends Activity {
                 android.text.format.DateFormat.getTimeFormat(this).format(now),
                 android.text.format.DateFormat.getLongDateFormat(this).format(now) + "\n"
                         + java.util.TimeZone.getDefault().getDisplayName(), null, null));
-        windows(card, R.drawable.settings, 0xFF55607A, R.string.time_open, null, "dateandtime");
+        boolean all = android.text.format.DateFormat.is24HourFormat(this);
+        line(card, Ui.item(this, null, getText(R.string.hours), all ? "\u206613:00\u2069" : "\u20661:00 PM\u2069", toggle(all), v -> {
+            Settings.System.putString(getContentResolver(), Settings.System.TIME_12_24, all ? "12" : "24");
+            fill();
+        }));
+        card = card();
+        windows(card, R.drawable.clock, 0xFF55607A, R.string.time_open, null, "dateandtime");
+        windows(card, R.drawable.globe, 0xFF55607A, R.string.language_windows, getText(R.string.language_windows_note), "regionlanguage");
     }
 
     private void storage() {
         page(R.string.storage);
-        LinearLayout card = card();
-        line(card, Ui.item(this, Ui.tile(this, R.drawable.storage, 0xFFB9791B, 38), free(), null, null, null));
-        windows(card, R.drawable.settings, 0xFF55607A, R.string.storage_open, null, "storagesense");
+        LinearLayout card = card(), column = Ui.column(this);
+        Ui.pad(column, 18, 18, 18, 18);
+        File disk = Environment.getDataDirectory();
+        long total = Math.max(1, disk.getTotalSpace()), left = disk.getUsableSpace();
+        column.addView(Ui.title(this, free(), 22), Ui.wide());
+        column.addView(bar((int) (100 * (total - left) / total), Tones.of(this, R.color.accent)), Ui.margin(Ui.wide(), this, 0, 12, 0, 0));
+        column.addView(Ui.text(this, getString(R.string.storage_used, Ui.size(total - left), Ui.size(total)), 14, Tones.of(this, R.color.soft)),
+                Ui.margin(Ui.wide(), this, 0, 8, 0, 0));
+        line(card, column);
+        mBody.addView(Ui.heading(this, getText(R.string.storage_apps)));
+        LinearLayout list = card();
+        TextView waits = Ui.text(this, getText(R.string.storage_counts), 14, Tones.of(this, R.color.soft));
+        Ui.pad(waits, 18, 16, 18, 16);
+        line(list, waits);
+        windows(card(), R.drawable.settings, 0xFF55607A, R.string.storage_open, null, "storagesense");
+        List<ApplicationInfo> apps = installed();
+        new Thread(() -> {
+            Map<ApplicationInfo, Long> sizes = new java.util.HashMap<>();
+            for (ApplicationInfo app : apps) {
+                sizes.put(app, measure(new File(app.sourceDir).getParentFile()) + measure(new File(app.dataDir))
+                        + measure(new File(Environment.getExternalStorageDirectory(), "Android/data/" + app.packageName)));
+            }
+            apps.sort((x, y) -> Long.compare(sizes.get(y), sizes.get(x)));
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                list.removeAllViews();
+                for (ApplicationInfo app : apps) app(list, app, app.loadLabel(getPackageManager()).toString(), Ui.size(sizes.get(app)));
+                if (apps.isEmpty()) line(list, Ui.item(this, null, getText(R.string.empty_home), null, null, null));
+            });
+        }, "measure").start();
+    }
+
+    private View picture(ApplicationInfo app) {
+        ImageView icon = new ImageView(this);
+        icon.setImageDrawable(HomeActivity.icon(this, app.loadIcon(getPackageManager()), 38));
+        icon.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 38), Ui.dp(this, 38)));
+        return icon;
+    }
+
+    /** An app, whose page opens. */
+    private void app(LinearLayout card, ApplicationInfo app, String label, CharSequence more) {
+        line(card, Ui.item(this, picture(app), label, more, null, v -> startActivity(new Intent(this, SettingsActivity.class)
+                .setData(Uri.fromParts("package", app.packageName, null)))));
+    }
+
+    private void fact(LinearLayout card, int words, String what) {
+        if (what == null || what.isBlank()) return;
+        line(card, Ui.item(this, null, getText(words), "\u2066" + what + "\u2069", null, null));
     }
 
     private void about() {
@@ -295,6 +628,28 @@ public final class SettingsActivity extends Activity {
         line(card, Ui.item(this, Ui.tile(this, R.drawable.info, 0xFF55607A, 38),
                 getString(R.string.android, "\u2068" + Build.VERSION.RELEASE + "\u2069"),
                 "\u2066" + Build.DISPLAY + "\u2069", null, null));
+        fact(card, R.string.about_model, Build.MODEL);
+        fact(card, R.string.about_patch, Build.VERSION.SECURITY_PATCH);
+        fact(card, R.string.about_sdk, String.valueOf(Build.VERSION.SDK_INT));
+        fact(card, R.string.about_code, String.join(", ", Build.SUPPORTED_ABIS));
+        mBody.addView(Ui.heading(this, getText(R.string.about_computer)));
+        card = card();
+        String processor = null;
+        try {
+            for (String one : Files.readAllLines(new File("/proc/cpuinfo").toPath(), StandardCharsets.UTF_8)) {
+                if (one.startsWith("model name")) processor = one.substring(one.indexOf(':') + 1).trim();
+            }
+        } catch (java.io.IOException e) {
+            android.util.Log.w("settings", "the processor is not known: " + e);  // (its line is left out)
+        }
+        fact(card, R.string.about_processor, processor);
+        android.app.ActivityManager.MemoryInfo memory = new android.app.ActivityManager.MemoryInfo();
+        getSystemService(android.app.ActivityManager.class).getMemoryInfo(memory);
+        line(card, Ui.item(this, null, getText(R.string.about_memory), getString(R.string.about_memory_free, Ui.size(memory.availMem), Ui.size(memory.totalMem)), null, null));
+        android.util.DisplayMetrics screen = getResources().getDisplayMetrics();
+        fact(card, R.string.about_window, screen.widthPixels + " × " + screen.heightPixels + ", " + screen.densityDpi + " dpi");
+        fact(card, R.string.about_up, android.text.format.DateUtils.formatElapsedTime(android.os.SystemClock.elapsedRealtime() / 1000));
+        windows(card, R.drawable.settings, 0xFF55607A, R.string.about_windows, null, "about");
         note(getText(R.string.about_note));
     }
 
@@ -395,7 +750,7 @@ public final class SettingsActivity extends Activity {
         LinearLayout words = Ui.column(this);
         words.addView(Ui.line(Ui.title(this, label, 21), 2));
         words.addView(Ui.text(this, getString(R.string.version, "\u2068" + info.versionName + "\u2069"), 13,
-                getColor(R.color.soft)), Ui.margin(Ui.wide(), this, 0, 2, 0, 0));
+                Tones.of(this, R.color.soft)), Ui.margin(Ui.wide(), this, 0, 2, 0, 0));
         head.addView(words, Ui.margin(Ui.rest(), this, 16, 0, 0, 0));
         mBody.addView(head, Ui.margin(Ui.wide(), this, 6, 8, 6, 16));
         LinearLayout buttons = Ui.row(this);
@@ -435,7 +790,7 @@ public final class SettingsActivity extends Activity {
 
         mBody.addView(Ui.heading(this, getText(R.string.storage)));
         LinearLayout data = card();
-        TextView kept = Ui.text(this, "…", 15, getColor(R.color.text));
+        TextView kept = Ui.text(this, "…", 15, Tones.of(this, R.color.text));
         Ui.pad(kept, 16, 14, 16, 14);
         kept.setLineSpacing(0, 1.25f);
         line(data, kept);
@@ -573,14 +928,14 @@ public final class SettingsActivity extends Activity {
         for (String group : new String[] {"camera", "microphone", "location", "notifications"}) {
             Boolean yes = allows.get(group);
             TextView state = Ui.text(this, yes == null ? "" : getText(yes ? R.string.allowed : R.string.not_allowed), 14,
-                    getColor(yes == null || yes ? R.color.good : R.color.bad));
+                    Tones.of(this, yes == null || yes ? R.color.good : R.color.bad));
             state.setTypeface(Ui.MEDIUM);
             line(card, Ui.item(this, null, getText(words(group)), getText(R.string.open_windows), state,
                     v -> openWindows(this, windowsPage(group))));
         }
         note(getText(R.string.windows_allows_note));
         boolean set = getSystemService(android.app.KeyguardManager.class).isDeviceSecure();
-        TextView hello = Ui.text(this, getText(set ? R.string.hello_set : R.string.hello_not_set), 14, getColor(set ? R.color.good : R.color.soft));
+        TextView hello = Ui.text(this, getText(set ? R.string.hello_set : R.string.hello_not_set), 14, Tones.of(this, set ? R.color.good : R.color.soft));
         hello.setTypeface(Ui.MEDIUM);
         mBody.addView(Ui.heading(this, getText(R.string.hello)));
         line(card(), Ui.item(this, Ui.tile(this, R.drawable.lock, 0xFF2F74E8, 38), getText(R.string.hello_name), getText(R.string.hello_note), hello,

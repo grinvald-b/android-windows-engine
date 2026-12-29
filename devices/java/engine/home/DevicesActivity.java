@@ -59,7 +59,7 @@ public final class DevicesActivity extends Activity {
         body.addView(mBusy, Ui.wide());
         mList = Ui.column(this);
         body.addView(mList, Ui.wide());
-        body.addView(Ui.text(this, getText(R.string.which), 13, getColor(R.color.soft)), Ui.margin(Ui.wide(), this, 8, 12, 8, 8));
+        body.addView(Ui.text(this, getText(R.string.which), 13, Tones.of(this, R.color.soft)), Ui.margin(Ui.wide(), this, 8, 12, 8, 8));
         fill();
         String address = getIntent().getStringExtra("address");  // (more than one with spaces between them)
         if (address != null) for (String one : address.split(" ")) join(one, false);
@@ -213,7 +213,7 @@ public final class DevicesActivity extends Activity {
             mList.addView(card, Ui.margin(Ui.wide(), this, 0, 6, 0, 8));
         }
         if (mList.getChildCount() == 0) {
-            TextView none = Ui.text(this, getText(R.string.none), 16, getColor(R.color.soft));
+            TextView none = Ui.text(this, getText(R.string.none), 16, Tones.of(this, R.color.soft));
             none.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
             mList.addView(none, Ui.margin(Ui.wide(), this, 16, 40, 16, 40));
         }

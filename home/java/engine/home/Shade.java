@@ -108,7 +108,7 @@ final class Shade extends FrameLayout {
 
         // ---- the panel
         mPanel = new FrameLayout(a);
-        mPanel.setBackgroundColor(a.getColor(R.color.shade));
+        mPanel.setBackgroundColor(Tones.of(a, R.color.shade));
         mPanel.setVisibility(INVISIBLE);
         mPanel.setClickable(true);
         mScroll = new ScrollView(a);
@@ -122,10 +122,10 @@ final class Shade extends FrameLayout {
         mScroll.addView(middle, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         mPanel.addView(mScroll);
         View handle = new View(a);
-        handle.setBackground(Ui.round(a, a.getColor(R.color.soft), 3));
+        handle.setBackground(Ui.round(a, Tones.of(a, R.color.soft), 3));
         FrameLayout grip = new FrameLayout(a);
         grip.addView(handle, new LayoutParams(Ui.dp(a, 72), Ui.dp(a, 5), Gravity.CENTER));
-        grip.setBackgroundColor(a.getColor(R.color.shade));
+        grip.setBackgroundColor(Tones.of(a, R.color.shade));
         grip.setContentDescription(a.getText(R.string.close));
         grip.setFocusable(true);
         grip.setOnClickListener(v -> settle(false));
@@ -137,7 +137,7 @@ final class Shade extends FrameLayout {
         LinearLayout when = Ui.column(a);
         mClock = Ui.title(a, "", 34);
         mClock.setIncludeFontPadding(false);
-        mDate = Ui.text(a, "", 14, a.getColor(R.color.soft));
+        mDate = Ui.text(a, "", 14, Tones.of(a, R.color.soft));
         when.addView(mClock);
         when.addView(mDate, Ui.margin(Ui.wide(), a, 0, 2, 0, 0));
         head.addView(when, Ui.margin(Ui.rest(), a, 6, 0, 0, 0));
@@ -162,7 +162,7 @@ final class Shade extends FrameLayout {
         mHeading = clear;
         mMain.addView(heading, Ui.margin(Ui.wide(), a, 0, 20, 0, 0));
         mMain.addView(mNotes, Ui.wide());
-        mNone = Ui.text(a, a.getText(R.string.no_notifications), 14, a.getColor(R.color.soft));
+        mNone = Ui.text(a, a.getText(R.string.no_notifications), 14, Tones.of(a, R.color.soft));
         mNone.setTextAlignment(TEXT_ALIGNMENT_CENTER);
         Ui.pad(mNone, 0, 26, 0, 26);
         mMain.addView(mNone, Ui.wide());
@@ -193,8 +193,8 @@ final class Shade extends FrameLayout {
     private View round(int icon, int words, OnClickListener click) {
         ImageView v = new ImageView(mActivity);
         v.setImageResource(icon);
-        v.setImageTintList(ColorStateList.valueOf(mActivity.getColor(R.color.text)));
-        v.setBackground(Ui.touch(mActivity, mActivity.getColor(R.color.card), 22));
+        v.setImageTintList(ColorStateList.valueOf(Tones.of(mActivity, R.color.text)));
+        v.setBackground(Ui.touch(mActivity, Tones.of(mActivity, R.color.card), 22));
         int inside = Ui.dp(mActivity, 11);
         v.setPadding(inside, inside, inside, inside);
         v.setContentDescription(mActivity.getText(words));
@@ -431,17 +431,17 @@ final class Shade extends FrameLayout {
 
     private View view(Tile t) {
         Activity a = mActivity;
-        int ink = a.getColor(t.on ? R.color.on_accent : R.color.text), soft = t.on ? ink & 0xFFFFFF | 0xCC000000 : a.getColor(R.color.soft);
+        int ink = Tones.of(a, t.on ? R.color.on_accent : R.color.text), soft = t.on ? ink & 0xFFFFFF | 0xCC000000 : Tones.of(a, R.color.soft);
         LinearLayout tile = Ui.row(a);
         // One that is on is another colour and also another shape.
-        tile.setBackground(Ui.touch(a, a.getColor(t.on ? R.color.accent : R.color.card), t.on ? 20 : 34));
+        tile.setBackground(Ui.touch(a, Tones.of(a, t.on ? R.color.accent : R.color.card), t.on ? 20 : 34));
         ImageView icon = new ImageView(a);
         icon.setImageResource(t.icon);
         icon.setImageTintList(ColorStateList.valueOf(ink));
         int inside = Ui.dp(a, 11);
         icon.setPadding(inside, inside, inside, inside);
         if (t.open != null) {  // two parts: the picture switches, and the rest shows more
-            icon.setBackground(Ui.touch(a, t.on ? 0x33FFFFFF : a.getColor(R.color.accent_soft), t.on ? 14 : 23));
+            icon.setBackground(Ui.touch(a, t.on ? 0x33FFFFFF : Tones.of(a, R.color.accent_soft), t.on ? 14 : 23));
             icon.setContentDescription(t.title + ", " + text(t.on ? R.string.turn_off : R.string.turn_on));
             icon.setFocusable(true);
             icon.setOnClickListener(v -> t.act.run());

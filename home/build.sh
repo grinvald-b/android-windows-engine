@@ -34,7 +34,7 @@ app() {
 
 "$bt/aapt2" compile --dir "$all/home/res" -o "$tmp/home.zip"
 app engine.home home "$all/home/java"
-app engine.browser browser "$all/browser/java" "$all/home/java/engine/home/Ui.java"
-app engine.devices devices "$all/devices/java" "$all/home/java/engine/home/Ui.java"
-app engine.files files "$all/files/java" "$all/home/java/engine/home/Ui.java"
+app engine.browser browser "$all/browser/java" "$all/home/java/engine/home/Ui.java" "$all/home/java/engine/home/Tones.java"
+app engine.devices devices "$all/devices/java" "$all/home/java/engine/home/Ui.java" "$all/home/java/engine/home/Tones.java"
+app engine.files files "$all/files/java" "$all/home/java/engine/home/Ui.java" "$all/home/java/engine/home/Tones.java"
 rm -rf "$tmp"

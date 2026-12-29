@@ -31,10 +31,10 @@ final class Thick extends View {
         mIcon = c.getDrawable(icon).mutate();
         mNone = none == 0 ? mIcon : c.getDrawable(none).mutate();
         mMoved = moved;
-        mOn = c.getColor(R.color.accent);
-        mOff = c.getColor(R.color.accent_soft);
-        mInk = c.getColor(R.color.on_accent);
-        mSoft = c.getColor(R.color.accent);
+        mOn = Tones.of(c, R.color.accent);
+        mOff = Tones.of(c, R.color.accent_soft);
+        mInk = Tones.of(c, R.color.on_accent);
+        mSoft = Tones.of(c, R.color.accent);
         setContentDescription(words);
         setFocusable(true);
         setDefaultFocusHighlightEnabled(true);

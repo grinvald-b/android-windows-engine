@@ -90,7 +90,7 @@ public final class FilesActivity extends Activity {
         // The engine reads a file for the app that it is given to, which gets a copy: nobody needs the right to the place.
         StrictMode.setVmPolicy(StrictMode.VmPolicy.LAX);
         LinearLayout all = Ui.column(this), bar = Ui.bar(this, "");
-        all.setBackgroundColor(getColor(R.color.bg));
+        all.setBackgroundColor(Tones.of(this, R.color.bg));
         bar.getChildAt(0).setOnClickListener(v -> onBackPressed());
         mTitle = (TextView) bar.getChildAt(1);
         bar.addView(sign(R.drawable.plus, R.string.new_folder, v -> newFolder()));
@@ -99,7 +99,7 @@ public final class FilesActivity extends Activity {
 
         LinearLayout top = Ui.row(this);
         Ui.pad(top, 18, 2, 16, 10);
-        mSpace = Ui.text(this, "", 13, getColor(R.color.soft));
+        mSpace = Ui.text(this, "", 13, Tones.of(this, R.color.soft));
         top.addView(mSpace, Ui.rest());
         top.addView(Ui.button(this, R.string.from_windows, false, v -> bring()));
         all.addView(top);
@@ -109,7 +109,7 @@ public final class FilesActivity extends Activity {
         mList.setClipToPadding(false);
         mList.setAdapter(mRows);
         Ui.pad(mList, 12, 0, 12, 16);
-        mEmpty = Ui.text(this, "", 16, getColor(R.color.soft));
+        mEmpty = Ui.text(this, "", 16, Tones.of(this, R.color.soft));
         mEmpty.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         mEmpty.setVisibility(View.GONE);
         Ui.pad(mEmpty, 30, 60, 30, 0);
@@ -119,7 +119,7 @@ public final class FilesActivity extends Activity {
         all.addView(middle, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
         mPasteRow = Ui.row(this);
-        mPasteRow.setBackgroundColor(getColor(R.color.card));
+        mPasteRow.setBackgroundColor(Tones.of(this, R.color.card));
         mPasteRow.setVisibility(View.GONE);
         Ui.pad(mPasteRow, 16, 10, 16, 10);
         mPaste = Ui.line(Ui.button(this, R.string.paste, true, v -> paste()), 1);
@@ -135,7 +135,7 @@ public final class FilesActivity extends Activity {
     private ImageView sign(int icon, int words, View.OnClickListener click) {
         ImageView v = new ImageView(this);
         v.setImageResource(icon);
-        v.setImageTintList(ColorStateList.valueOf(getColor(R.color.text)));
+        v.setImageTintList(ColorStateList.valueOf(Tones.of(this, R.color.text)));
         v.setContentDescription(getText(words));
         v.setTooltipText(getText(words));
         v.setBackground(Ui.touch(this, Color.TRANSPARENT, 22));

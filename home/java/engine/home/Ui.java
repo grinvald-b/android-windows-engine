@@ -39,7 +39,7 @@ final class Ui {
 
     /** A background that shows a touch. */
     static Drawable touch(Context c, int color, float radius) {
-        int wave = Color.alpha(color) < 40 ? 0x22808080 : c.getColor(R.color.accent) & 0xFFFFFF | 0x30000000;
+        int wave = Color.alpha(color) < 40 ? 0x22808080 : Tones.of(c, R.color.accent) & 0xFFFFFF | 0x30000000;
         return new RippleDrawable(ColorStateList.valueOf(wave), round(c, color, radius), round(c, Color.WHITE, radius));
     }
 
@@ -70,7 +70,7 @@ final class Ui {
     }
 
     static TextView title(Context c, CharSequence words, float size) {
-        TextView t = text(c, words, size, c.getColor(R.color.text));
+        TextView t = text(c, words, size, Tones.of(c, R.color.text));
         t.setTypeface(MEDIUM);
         return t;
     }
@@ -117,11 +117,11 @@ final class Ui {
 
     /** A button with words. */
     static TextView button(Context c, int words, boolean strong, View.OnClickListener click) {
-        TextView t = text(c, c.getText(words), 15, c.getColor(strong ? R.color.on_accent : R.color.accent));
+        TextView t = text(c, c.getText(words), 15, Tones.of(c, strong ? R.color.on_accent : R.color.accent));
         t.setTypeface(MEDIUM);
         t.setGravity(Gravity.CENTER);
         t.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        t.setBackground(touch(c, c.getColor(strong ? R.color.accent : R.color.accent_soft), 14));
+        t.setBackground(touch(c, Tones.of(c, strong ? R.color.accent : R.color.accent_soft), 14));
         t.setMinHeight(dp(c, 44));
         pad(t, 18, 8, 18, 8);
         t.setFocusable(true);
@@ -163,7 +163,7 @@ final class Ui {
 
     static LinearLayout card(Context c) {
         LinearLayout l = column(c);
-        l.setBackground(round(c, c.getColor(R.color.card), 20));
+        l.setBackground(round(c, Tones.of(c, R.color.card), 20));
         corners(l, 20);
         return l;
     }
@@ -176,14 +176,14 @@ final class Ui {
         row.setMinimumHeight(dp(c, 60));
         if (picture != null) row.addView(picture);
         LinearLayout middle = column(c);
-        middle.addView(line(text(c, words, 16, c.getColor(R.color.text)), 2));
+        middle.addView(line(text(c, words, 16, Tones.of(c, R.color.text)), 2));
         if (more != null && more.length() > 0) {
-            middle.addView(text(c, more, 13, c.getColor(R.color.soft)), margin(wide(), c, 0, 2, 0, 0));
+            middle.addView(text(c, more, 13, Tones.of(c, R.color.soft)), margin(wide(), c, 0, 2, 0, 0));
         }
         row.addView(middle, margin(rest(), c, picture == null ? 0 : 14, 0, end == null ? 0 : 10, 0));
         if (end != null) row.addView(end);
         if (click != null) {
-            row.setBackground(touch(c, c.getColor(R.color.card), 0));
+            row.setBackground(touch(c, Tones.of(c, R.color.card), 0));
             row.setFocusable(true);
             row.setOnClickListener(click);
         }
@@ -196,7 +196,7 @@ final class Ui {
         pad(bar, 8, 10, 16, 6);
         ImageView back = new ImageView(a);
         back.setImageResource(R.drawable.back);
-        back.setImageTintList(ColorStateList.valueOf(a.getColor(R.color.text)));
+        back.setImageTintList(ColorStateList.valueOf(Tones.of(a, R.color.text)));
         back.setContentDescription(a.getText(android.R.string.cancel));
         back.setBackground(touch(a, Color.TRANSPARENT, 22));
         int inside = dp(a, 10);
@@ -211,7 +211,7 @@ final class Ui {
     /** A screen with a bar and a column that scrolls; not wider than is good to read. */
     static LinearLayout page(Activity a, CharSequence words) {
         LinearLayout all = column(a), body = column(a);
-        all.setBackgroundColor(a.getColor(R.color.bg));
+        all.setBackgroundColor(Tones.of(a, R.color.bg));
         all.addView(bar(a, words));
         ScrollView scroll = new ScrollView(a);
         scroll.setFillViewport(true);
@@ -240,7 +240,7 @@ final class Ui {
 
     static TextView heading(Context c, CharSequence words) {
         TextView t = title(c, words, 14);
-        t.setTextColor(c.getColor(R.color.accent));
+        t.setTextColor(Tones.of(c, R.color.accent));
         pad(t, 6, 20, 6, 8);
         t.setAccessibilityHeading(true);
         return t;

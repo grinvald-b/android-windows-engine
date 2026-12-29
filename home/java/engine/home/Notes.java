@@ -160,7 +160,7 @@ final class Notes extends LinearLayout {
         LinearLayout card = Ui.column(a);
         float top = Ui.dp(a, first ? 26 : 6), bottom = Ui.dp(a, last ? 26 : 6);
         android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
-        shape.setColor(a.getColor(R.color.card));
+        shape.setColor(Tones.of(a, R.color.card));
         shape.setCornerRadii(new float[] {top, top, top, top, bottom, bottom, bottom, bottom});
         card.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22808080), shape, null));
         Ui.pad(card, 14, 12, 14, 12);
@@ -180,10 +180,10 @@ final class Notes extends LinearLayout {
         }
         String when = DateUtils.getRelativeTimeSpanString(n.when, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS,
                 DateUtils.FORMAT_ABBREV_RELATIVE).toString();
-        middle.addView(Ui.line(Ui.text(a, "\u2068" + name + "\u2069 · " + when, 12, a.getColor(R.color.soft)), 1), Ui.wide());
+        middle.addView(Ui.line(Ui.text(a, "\u2068" + name + "\u2069 · " + when, 12, Tones.of(a, R.color.soft)), 1), Ui.wide());
         if (!title.isEmpty()) middle.addView(Ui.line(Ui.title(a, "\u2068" + title + "\u2069", 15), wide ? 4 : 1), Ui.margin(Ui.wide(), a, 0, 1, 0, 0));
         if (!text.isEmpty()) {
-            TextView words = Ui.text(a, text, 14, a.getColor(R.color.soft));
+            TextView words = Ui.text(a, text, 14, Tones.of(a, R.color.soft));
             words.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
             middle.addView(Ui.line(words, wide ? 14 : 2), Ui.margin(Ui.wide(), a, 0, 1, 0, 0));
         }
@@ -209,8 +209,8 @@ final class Notes extends LinearLayout {
         if (buttons > 0 || !big.isEmpty() || text.length() > 60) {
             ImageView more = new ImageView(a);
             more.setImageResource(R.drawable.expand);
-            more.setImageTintList(android.content.res.ColorStateList.valueOf(a.getColor(R.color.text)));
-            more.setBackground(Ui.touch(a, a.getColor(R.color.line), 12));
+            more.setImageTintList(android.content.res.ColorStateList.valueOf(Tones.of(a, R.color.text)));
+            more.setBackground(Ui.touch(a, Tones.of(a, R.color.line), 12));
             more.setRotation(wide ? 180 : 0);
             more.setContentDescription(a.getText(wide ? R.string.less : R.string.more));
             more.setFocusable(true);
@@ -225,9 +225,9 @@ final class Notes extends LinearLayout {
             LinearLayout line = Ui.row(a);
             for (int i = 0; i < buttons; i++) {
                 int what = i;
-                TextView button = Ui.line(Ui.text(a, n.actions[i].title, 14, a.getColor(R.color.accent)), 1);
+                TextView button = Ui.line(Ui.text(a, n.actions[i].title, 14, Tones.of(a, R.color.accent)), 1);
                 button.setTypeface(Ui.MEDIUM);
-                button.setBackground(Ui.touch(a, a.getColor(R.color.accent_soft), 16));
+                button.setBackground(Ui.touch(a, Tones.of(a, R.color.accent_soft), 16));
                 Ui.pad(button, 14, 8, 14, 8);
                 button.setFocusable(true);
                 button.setOnClickListener(v -> tell(one, what));

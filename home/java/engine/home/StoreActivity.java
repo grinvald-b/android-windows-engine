@@ -48,21 +48,21 @@ public final class StoreActivity extends Activity implements Downloads.Watcher {
         super.onCreate(state);
         if (state != null) mKind = state.getInt("kind", RECOMMENDED);
         LinearLayout all = Ui.column(this);
-        all.setBackgroundColor(getColor(R.color.bg));
+        all.setBackgroundColor(Tones.of(this, R.color.bg));
         all.addView(Ui.bar(this, getText(R.string.store)));
 
         LinearLayout search = Ui.row(this);
-        search.setBackground(Ui.round(this, getColor(R.color.card), 24));
+        search.setBackground(Ui.round(this, Tones.of(this, R.color.card), 24));
         Ui.pad(search, 16, 0, 8, 0);
         ImageView glass = new ImageView(this);
         glass.setImageResource(R.drawable.search);
-        glass.setImageTintList(ColorStateList.valueOf(getColor(R.color.soft)));
+        glass.setImageTintList(ColorStateList.valueOf(Tones.of(this, R.color.soft)));
         search.addView(glass, new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22)));
         mSearch = new EditText(this);
         mSearch.setHint(R.string.search_store);
         mSearch.setTextSize(16);
-        mSearch.setTextColor(getColor(R.color.text));
-        mSearch.setHintTextColor(getColor(R.color.soft));
+        mSearch.setTextColor(Tones.of(this, R.color.text));
+        mSearch.setHintTextColor(Tones.of(this, R.color.soft));
         mSearch.setBackground(null);
         mSearch.setSingleLine();
         mSearch.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
@@ -181,11 +181,11 @@ public final class StoreActivity extends Activity implements Downloads.Watcher {
         mMessage.setVisibility(words == 0 ? View.GONE : View.VISIBLE);
         if (words == 0) return;
         if (wait) mMessage.addView(new ProgressBar(this));
-        TextView text = Ui.text(this, getText(words), 16, getColor(R.color.soft));
+        TextView text = Ui.text(this, getText(words), 16, Tones.of(this, R.color.soft));
         text.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         mMessage.addView(text, Ui.margin(Ui.wide(), this, 0, 14, 0, 0));
         if (!again) return;
-        TextView why = Ui.text(this, getText(R.string.failed_net), 14, getColor(R.color.soft));
+        TextView why = Ui.text(this, getText(R.string.failed_net), 14, Tones.of(this, R.color.soft));
         why.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         mMessage.addView(why, Ui.margin(Ui.wide(), this, 0, 8, 0, 18));
         mMessage.addView(Ui.button(this, R.string.again, true, v -> load()), new LinearLayout.LayoutParams(
@@ -197,11 +197,11 @@ public final class StoreActivity extends Activity implements Downloads.Watcher {
         int updates = mCatalog.updates(this).size();
         if (updates == 0 && mKind == UPDATES) mKind = RECOMMENDED;
         mKinds.removeAllViews();
-        if (updates > 0) kind(UPDATES, getText(R.string.updates) + " (" + updates + ")", getColor(R.color.good));
-        kind(RECOMMENDED, getText(R.string.recommended), getColor(R.color.accent));
-        if (!mCatalog.official().isEmpty()) kind(OFFICIAL, getText(R.string.official), getColor(R.color.accent));
+        if (updates > 0) kind(UPDATES, getText(R.string.updates) + " (" + updates + ")", Tones.of(this, R.color.good));
+        kind(RECOMMENDED, getText(R.string.recommended), Tones.of(this, R.color.accent));
+        if (!mCatalog.official().isEmpty()) kind(OFFICIAL, getText(R.string.official), Tones.of(this, R.color.accent));
         for (Catalog.Group group : Catalog.Group.values()) kind(group.ordinal(), getText(group.title), group.color);
-        kind(ALL, getText(R.string.all), getColor(R.color.accent));
+        kind(ALL, getText(R.string.all), Tones.of(this, R.color.accent));
         // The strip was empty when it got its place, and so it stands at its left end, which in Hebrew is the last kind.
         mKinds.post(() -> {
             for (int i = 0; i < mKinds.getChildCount(); i++) {
@@ -213,11 +213,11 @@ public final class StoreActivity extends Activity implements Downloads.Watcher {
 
     private void kind(int kind, CharSequence words, int color) {
         boolean chosen = kind == mKind;
-        TextView chip = Ui.text(this, words, 14, chosen ? kind < 0 ? getColor(R.color.on_accent) : 0xFFFFFFFF
-                : getColor(R.color.text));
+        TextView chip = Ui.text(this, words, 14, chosen ? kind < 0 ? Tones.of(this, R.color.on_accent) : 0xFFFFFFFF
+                : Tones.of(this, R.color.text));
         chip.setTypeface(Ui.MEDIUM);
         chip.setGravity(Gravity.CENTER);
-        chip.setBackground(Ui.touch(this, chosen ? color : getColor(R.color.card), 18));
+        chip.setBackground(Ui.touch(this, chosen ? color : Tones.of(this, R.color.card), 18));
         chip.setMinHeight(Ui.dp(this, 36));
         Ui.pad(chip, 15, 6, 15, 6);
         chip.setSelected(chosen);
@@ -284,13 +284,13 @@ public final class StoreActivity extends Activity implements Downloads.Watcher {
                 Ui.pad(line, 10, 10, 10, 10);
                 Row row = new Row();
                 row.icon = new ImageView(a);
-                row.icon.setBackground(Ui.round(a, getColor(R.color.card), 15));
+                row.icon.setBackground(Ui.round(a, Tones.of(this, R.color.card), 15));
                 row.icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 Ui.corners(row.icon, 15);
                 line.addView(row.icon, new LinearLayout.LayoutParams(Ui.dp(a, 54), Ui.dp(a, 54)));
                 LinearLayout words = Ui.column(a);
                 row.title = Ui.line(Ui.title(a, "", 16), 1);
-                row.summary = Ui.line(Ui.text(a, "", 13, getColor(R.color.soft)), 2);
+                row.summary = Ui.line(Ui.text(a, "", 13, Tones.of(this, R.color.soft)), 2);
                 words.addView(row.title);
                 words.addView(row.summary, Ui.margin(Ui.wide(), a, 0, 2, 0, 0));
                 line.addView(words, Ui.margin(Ui.rest(), a, 14, 0, 10, 0));

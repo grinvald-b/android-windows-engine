@@ -42,7 +42,7 @@ final class Nets extends LinearLayout {
                 a.getText(wifi ? R.string.wifi : R.string.bluetooth_short), null, mSwitch, v -> change());
         card.addView(head, Ui.wide());
         addView(card, Ui.margin(Ui.wide(), a, 0, 6, 0, 8));
-        mState = Ui.text(a, "", 14, a.getColor(R.color.soft));
+        mState = Ui.text(a, "", 14, Tones.of(a, R.color.soft));
         Ui.pad(mState, 8, 4, 8, 8);
         addView(mState, Ui.wide());
         mList = Ui.card(a);
@@ -135,11 +135,11 @@ final class Nets extends LinearLayout {
     private void add(int icon, int alpha, String name, CharSequence more, boolean on, View end, OnClickListener click) {
         ImageView picture = new ImageView(mActivity);
         picture.setImageResource(icon);
-        picture.setImageTintList(android.content.res.ColorStateList.valueOf(mActivity.getColor(on ? R.color.accent : R.color.text)));
+        picture.setImageTintList(android.content.res.ColorStateList.valueOf(Tones.of(mActivity, on ? R.color.accent : R.color.text)));
         picture.setImageAlpha(alpha);
         picture.setLayoutParams(new LayoutParams(Ui.dp(mActivity, 24), Ui.dp(mActivity, 24)));
         LinearLayout row = Ui.item(mActivity, picture, "\u2068" + name + "\u2069", more, end, click);
-        if (on) row.setBackground(Ui.touch(mActivity, mActivity.getColor(R.color.accent_soft), 0));
+        if (on) row.setBackground(Ui.touch(mActivity, Tones.of(mActivity, R.color.accent_soft), 0));
         mList.addView(row, Ui.wide());
     }
 
@@ -151,7 +151,7 @@ final class Nets extends LinearLayout {
         if (lock > 0) {
             locked = new ImageView(mActivity);
             locked.setImageResource(R.drawable.lock);
-            locked.setImageTintList(android.content.res.ColorStateList.valueOf(mActivity.getColor(R.color.soft)));
+            locked.setImageTintList(android.content.res.ColorStateList.valueOf(Tones.of(mActivity, R.color.soft)));
             locked.setLayoutParams(new LayoutParams(Ui.dp(mActivity, 18), Ui.dp(mActivity, 18)));
         }
         CharSequence more = id.equals(mJoins) ? mActivity.getText(R.string.connecting) : on ? mActivity.getText(R.string.connected)

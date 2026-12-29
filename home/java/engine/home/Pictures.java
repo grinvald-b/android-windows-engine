@@ -51,7 +51,7 @@ final class Pictures {
 
     /** The letter must not be seen through an icon. */
     private static void plain(ImageView view) {
-        if (view.getBackground() instanceof Letter) view.setBackgroundColor(view.getContext().getColor(R.color.card));
+        if (view.getBackground() instanceof Letter) view.setBackgroundColor(Tones.of(view.getContext(), R.color.card));
     }
 
     /** The icon of an app, and until it is here, or if there is none, the first letter of its name. */

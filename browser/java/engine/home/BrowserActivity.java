@@ -139,7 +139,7 @@ public final class BrowserActivity extends Activity {
     private ImageView icon(int picture, int words, View.OnClickListener click) {
         ImageView v = new ImageView(this);
         v.setImageResource(picture);
-        v.setImageTintList(ColorStateList.valueOf(getColor(R.color.text)));
+        v.setImageTintList(ColorStateList.valueOf(Tones.of(this, R.color.text)));
         v.setBackground(Ui.touch(this, Color.TRANSPARENT, 20));
         int inside = Ui.dp(this, 9);
         v.setPadding(inside, inside, inside, inside);
@@ -153,7 +153,7 @@ public final class BrowserActivity extends Activity {
 
     private void build() {
         LinearLayout column = Ui.column(this);
-        column.setBackgroundColor(getColor(R.color.bg));
+        column.setBackgroundColor(Tones.of(this, R.color.bg));
         mAll = new FrameLayout(this);
         mPlace = new FrameLayout(this);
 
@@ -174,7 +174,7 @@ public final class BrowserActivity extends Activity {
         mTop.addView(mReload);
 
         LinearLayout box = Ui.row(this);
-        box.setBackground(Ui.round(this, getColor(R.color.card), 22));
+        box.setBackground(Ui.round(this, Tones.of(this, R.color.card), 22));
         Ui.pad(box, 6, 0, 6, 0);
         mLock = icon(R.drawable.lock, R.string.secure, v -> say(getString(safe() ? R.string.secure : R.string.not_secure)));
         box.addView(mLock, new LinearLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 36)));
@@ -182,8 +182,8 @@ public final class BrowserActivity extends Activity {
         mAddress.setBackground(null);
         mAddress.setSingleLine(true);
         mAddress.setTextSize(15);
-        mAddress.setTextColor(getColor(R.color.text));
-        mAddress.setHintTextColor(getColor(R.color.soft));
+        mAddress.setTextColor(Tones.of(this, R.color.text));
+        mAddress.setHintTextColor(Tones.of(this, R.color.soft));
         mAddress.setHint(R.string.address);
         mAddress.setSelectAllOnFocus(true);
         mAddress.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
@@ -214,7 +214,7 @@ public final class BrowserActivity extends Activity {
         mCount.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         android.graphics.drawable.GradientDrawable border = new android.graphics.drawable.GradientDrawable();
         border.setCornerRadius(Ui.dp(this, 7));
-        border.setStroke(Ui.dp(this, 2), getColor(R.color.text));
+        border.setStroke(Ui.dp(this, 2), Tones.of(this, R.color.text));
         mCount.setBackground(border);
         mCount.setTooltipText(getText(R.string.tabs));
         mCount.setFocusable(true);
@@ -224,8 +224,8 @@ public final class BrowserActivity extends Activity {
         column.addView(mTop, Ui.wide());
 
         mProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        mProgress.setProgressTintList(ColorStateList.valueOf(getColor(R.color.accent)));
-        mProgress.setProgressBackgroundTintList(ColorStateList.valueOf(getColor(R.color.line)));
+        mProgress.setProgressTintList(ColorStateList.valueOf(Tones.of(this, R.color.accent)));
+        mProgress.setProgressBackgroundTintList(ColorStateList.valueOf(Tones.of(this, R.color.line)));
         column.addView(mProgress, new LinearLayout.LayoutParams(FILL, Ui.dp(this, 3)));
 
         FrameLayout middle = new FrameLayout(this);
@@ -234,8 +234,8 @@ public final class BrowserActivity extends Activity {
         mSuggest.setVisibility(View.GONE);
         mSuggest.setElevation(Ui.dp(this, 6));
         middle.addView(mSuggest, new FrameLayout.LayoutParams(FILL, FIT));
-        mSay = Ui.text(this, "", 14, getColor(R.color.bg));
-        mSay.setBackground(Ui.round(this, getColor(R.color.text), 14));
+        mSay = Ui.text(this, "", 14, Tones.of(this, R.color.bg));
+        mSay.setBackground(Ui.round(this, Tones.of(this, R.color.text), 14));
         mSay.setVisibility(View.GONE);
         mSay.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         Ui.pad(mSay, 18, 12, 18, 12);
@@ -322,11 +322,11 @@ public final class BrowserActivity extends Activity {
             boolean now = tab == mTab;
             LinearLayout chip = Ui.row(this);
             Ui.pad(chip, 12, 0, 4, 0);
-            chip.setBackground(Ui.touch(this, now ? getColor(R.color.card) : Color.TRANSPARENT, 13));
+            chip.setBackground(Ui.touch(this, now ? Tones.of(this, R.color.card) : Color.TRANSPARENT, 13));
             chip.setFocusable(true);
             chip.setSelected(now);
             chip.setOnClickListener(v -> show(tab));
-            TextView name = Ui.line(Ui.text(this, title(tab), 13, getColor(now ? R.color.text : R.color.soft)), 1);
+            TextView name = Ui.line(Ui.text(this, title(tab), 13, Tones.of(this, now ? R.color.text : R.color.soft)), 1);
             if (now) name.setTypeface(Ui.MEDIUM);
             name.setTextDirection(View.TEXT_DIRECTION_ANY_RTL);
             chip.addView(name, new LinearLayout.LayoutParams(Ui.dp(this, 140), FIT));
@@ -972,8 +972,8 @@ public final class BrowserActivity extends Activity {
         LinearLayout.LayoutParams center = new LinearLayout.LayoutParams(Ui.dp(this, 72), Ui.dp(this, 72));
         center.gravity = Gravity.CENTER_HORIZONTAL;
         body.addView(globe, center);
-        TextView search = Ui.text(this, getText(R.string.address), 16, getColor(R.color.soft));
-        search.setBackground(Ui.touch(this, getColor(R.color.card), 26));
+        TextView search = Ui.text(this, getText(R.string.address), 16, Tones.of(this, R.color.soft));
+        search.setBackground(Ui.touch(this, Tones.of(this, R.color.card), 26));
         search.setGravity(Gravity.CENTER_VERTICAL);
         search.setMinHeight(Ui.dp(this, 52));
         Ui.pad(search, 22, 0, 22, 0);
@@ -1017,7 +1017,7 @@ public final class BrowserActivity extends Activity {
             cell.setBackground(Ui.touch(this, Color.TRANSPARENT, 16));
             Ui.pad(cell, 4, 10, 4, 10);
             cell.addView(letter(page.url, 48));
-            TextView name = Ui.line(Ui.text(this, page.title, 12, getColor(R.color.text)), 1);
+            TextView name = Ui.line(Ui.text(this, page.title, 12, Tones.of(this, R.color.text)), 1);
             name.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
             cell.addView(name, Ui.margin(Ui.wide(), this, 0, 6, 0, 0));
             cell.setFocusable(true);
@@ -1055,7 +1055,7 @@ public final class BrowserActivity extends Activity {
             return;
         }
         LinearLayout card = Ui.column(this);
-        card.setBackgroundColor(getColor(R.color.card));
+        card.setBackgroundColor(Tones.of(this, R.color.card));
         for (Visits.Page page : pages) card.addView(line(page, null), Ui.wide());
         mSuggest.addView(card);
         mSuggest.setVisibility(View.VISIBLE);
@@ -1065,7 +1065,7 @@ public final class BrowserActivity extends Activity {
     private LinearLayout panel(int words, View extra) {
         closePanel();
         LinearLayout all = Ui.column(this);
-        all.setBackgroundColor(getColor(R.color.bg));
+        all.setBackgroundColor(Tones.of(this, R.color.bg));
         all.setClickable(true);
         LinearLayout bar = Ui.row(this);
         Ui.pad(bar, 8, 10, 12, 6);
@@ -1097,7 +1097,7 @@ public final class BrowserActivity extends Activity {
     private void list(int words, Visits of) {
         LinearLayout body = panel(words, null);
         if (of.pages.isEmpty()) {
-            TextView none = Ui.text(this, getText(R.string.empty_list), 15, getColor(R.color.soft));
+            TextView none = Ui.text(this, getText(R.string.empty_list), 15, Tones.of(this, R.color.soft));
             Ui.pad(none, 6, 30, 6, 0);
             body.addView(none);
             return;
@@ -1131,7 +1131,7 @@ public final class BrowserActivity extends Activity {
         }));
         for (Tab tab : new ArrayList<>(mTabs)) {
             LinearLayout card = Ui.card(this);
-            if (tab == mTab) card.setBackground(Ui.round(this, getColor(R.color.accent_soft), 20));
+            if (tab == mTab) card.setBackground(Ui.round(this, Tones.of(this, R.color.accent_soft), 20));
             LinearLayout line = Ui.item(this, tab.url == null ? Ui.tile(this, R.drawable.plus, 0xFF55607A, 40) : letter(tab.url, 40), title(tab),
                     tab.url == null ? null : "\u2066" + Visits.host(tab.url) + "\u2069", icon(R.drawable.stop, R.string.close_tab, v -> {
                         close(tab);
@@ -1149,14 +1149,14 @@ public final class BrowserActivity extends Activity {
     // ---------------------------------------------------------------- finding words
     private void buildFind() {
         mFind = Ui.row(this);
-        mFind.setBackgroundColor(getColor(R.color.card));
+        mFind.setBackgroundColor(Tones.of(this, R.color.card));
         Ui.pad(mFind, 14, 4, 6, 4);
         mFindText = new EditText(this);
         mFindText.setBackground(null);
         mFindText.setSingleLine(true);
         mFindText.setTextSize(15);
-        mFindText.setTextColor(getColor(R.color.text));
-        mFindText.setHintTextColor(getColor(R.color.soft));
+        mFindText.setTextColor(Tones.of(this, R.color.text));
+        mFindText.setHintTextColor(Tones.of(this, R.color.soft));
         mFindText.setHint(R.string.find);
         mFindText.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_FULLSCREEN);
         mFindText.addTextChangedListener(new TextWatcher() {
@@ -1171,7 +1171,7 @@ public final class BrowserActivity extends Activity {
             return true;
         });
         mFind.addView(mFindText, new LinearLayout.LayoutParams(0, Ui.dp(this, 46), 1));
-        mFindCount = Ui.text(this, "", 13, getColor(R.color.soft));
+        mFindCount = Ui.text(this, "", 13, Tones.of(this, R.color.soft));
         mFind.addView(mFindCount, Ui.margin(new LinearLayout.LayoutParams(FIT, FIT), this, 6, 0, 6, 0));
         mFind.addView(icon(R.drawable.up, R.string.previous, v -> { if (mTab.web != null) mTab.web.findNext(false); }));
         mFind.addView(icon(R.drawable.down, R.string.next, v -> { if (mTab.web != null) mTab.web.findNext(true); }));

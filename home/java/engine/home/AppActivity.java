@@ -31,7 +31,7 @@ public final class AppActivity extends Activity implements Downloads.Watcher {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         mBody = Ui.page(this, getText(R.string.store));
-        mBody.addView(Ui.text(this, getText(R.string.loading), 16, getColor(R.color.soft)));
+        mBody.addView(Ui.text(this, getText(R.string.loading), 16, Tones.of(this, R.color.soft)));
         String name = String.valueOf(getIntent().getStringExtra("app"));
         Downloads.watch(this);
         new Thread(() -> {
@@ -48,7 +48,7 @@ public final class AppActivity extends Activity implements Downloads.Watcher {
                 if (isDestroyed()) return;
                 mBody.removeAllViews();
                 if (found == null) {
-                    mBody.addView(Ui.text(this, getText(words), 16, getColor(R.color.soft)));
+                    mBody.addView(Ui.text(this, getText(words), 16, Tones.of(this, R.color.soft)));
                 } else {
                     mApp = found;
                     fill();
@@ -84,7 +84,7 @@ public final class AppActivity extends Activity implements Downloads.Watcher {
     private void fill() {
         LinearLayout head = Ui.row(this);
         ImageView icon = new ImageView(this);
-        icon.setBackground(Ui.round(this, getColor(R.color.card), 22));
+        icon.setBackground(Ui.round(this, Tones.of(this, R.color.card), 22));
         Ui.corners(icon, 22);
         Pictures.icon(icon, mApp, Ui.dp(this, 80));
         head.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 80), Ui.dp(this, 80)));
@@ -92,11 +92,11 @@ public final class AppActivity extends Activity implements Downloads.Watcher {
         words.addView(Ui.line(Ui.title(this, mApp.title(), 23), 2));
         String author = mApp.get("author");
         if (!author.isEmpty()) {
-            words.addView(Ui.line(Ui.text(this, author, 14, getColor(R.color.accent)), 1),
+            words.addView(Ui.line(Ui.text(this, author, 14, Tones.of(this, R.color.accent)), 1),
                     Ui.margin(Ui.wide(), this, 0, 2, 0, 0));
         }
         words.addView(Ui.text(this, "\u2068" + getString(R.string.version, "\u2068" + mApp.get("version") + "\u2069")
-                + "\u2069 · " + Ui.size(mApp.number("size")), 13, getColor(R.color.soft)),
+                + "\u2069 · " + Ui.size(mApp.number("size")), 13, Tones.of(this, R.color.soft)),
                 Ui.margin(Ui.wide(), this, 0, 3, 0, 0));
         head.addView(words, Ui.margin(Ui.rest(), this, 16, 0, 0, 0));
         mBody.addView(head, Ui.margin(Ui.wide(), this, 4, 6, 4, 16));
@@ -105,7 +105,7 @@ public final class AppActivity extends Activity implements Downloads.Watcher {
         mBody.addView(mButtons, Ui.wide());
         mProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         mBody.addView(mProgress, Ui.margin(Ui.wide(), this, 4, 12, 4, 0));
-        mState = Ui.text(this, "", 14, getColor(R.color.soft));
+        mState = Ui.text(this, "", 14, Tones.of(this, R.color.soft));
         mBody.addView(mState, Ui.margin(Ui.wide(), this, 4, 4, 4, 0));
         buttons();
 
@@ -118,7 +118,7 @@ public final class AppActivity extends Activity implements Downloads.Watcher {
                 ImageView picture = new ImageView(this);
                 picture.setAdjustViewBounds(true);
                 picture.setMinimumWidth(Ui.dp(this, 120));
-                picture.setBackground(Ui.round(this, getColor(R.color.card), 14));
+                picture.setBackground(Ui.round(this, Tones.of(this, R.color.card), 14));
                 Ui.corners(picture, 14);
                 Pictures.show(picture, url, Ui.dp(this, 300));
                 row.addView(picture, Ui.margin(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -141,7 +141,7 @@ public final class AppActivity extends Activity implements Downloads.Watcher {
         mBody.addView(Ui.heading(this, getText(R.string.about)));
         LinearLayout card = Ui.card(this);
         Ui.pad(card, 18, 16, 18, 16);
-        TextView about = Ui.text(this, "…", 15, getColor(R.color.text));
+        TextView about = Ui.text(this, "…", 15, Tones.of(this, R.color.text));
         about.setLineSpacing(0, 1.2f);
         // The text may be in another language than the phone.
         about.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
@@ -156,7 +156,7 @@ public final class AppActivity extends Activity implements Downloads.Watcher {
         }
         String warnings = mApp.get("anti");
         if (!warnings.isEmpty()) more.append('\n').append(getString(R.string.warnings, "\u2068" + warnings.replace(",", ", ") + "\u2069"));
-        mBody.addView(Ui.text(this, more, 13, getColor(R.color.soft)), Ui.margin(Ui.wide(), this, 6, 14, 6, 0));
+        mBody.addView(Ui.text(this, more, 13, Tones.of(this, R.color.soft)), Ui.margin(Ui.wide(), this, 6, 14, 6, 0));
 
         String name = mApp.name, place = name.substring(0, Math.min(2, name.length()));
         new Thread(() -> {
