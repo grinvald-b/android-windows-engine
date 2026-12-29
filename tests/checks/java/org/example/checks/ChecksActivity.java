@@ -926,7 +926,7 @@ public final class ChecksActivity extends Activity {
         for (String other : new String[] {"primary:Movies", "primary:Music2", "primary:", "primary:Music/../Movies"}) {
             try (android.database.Cursor c = files.query(android.provider.DocumentsContract.buildDocumentUriUsingTree(
                     android.provider.DocumentsContract.buildTreeDocumentUri(storage, other), other), null, null, null, null)) {
-                throw new AssertionError("nobody gave " + other + ", and it is open");
+                must(c == null, "nobody gave " + other + ", and it is open");  // (null: there is no such document)
             } catch (SecurityException e) {
                 // As on a phone.
             }
