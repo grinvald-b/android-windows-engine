@@ -32,7 +32,8 @@ function Wait-For([scriptblock]$What, [double]$Seconds) {
   while ($watch.Elapsed.TotalSeconds -lt $Seconds) { if (& $What) { return $true }; Start-Sleep -Milliseconds 100 }
   $false
 }
-function Get-Shown { $w = [W]::FindWindow('AndroidEngineWindow', $null); $w -ne [IntPtr]::Zero -and [W]::IsWindowVisible($w) }
+# (An empty name would be that of a window without a title.)
+function Get-Shown { $w = [W]::FindWindow('AndroidEngineWindow', [NullString]::Value); $w -ne [IntPtr]::Zero -and [W]::IsWindowVisible($w) }
 function Get-Engines { @(Get-Process android-run -ErrorAction Ignore).Count }
 function Get-Task { Get-ScheduledTask 'Android Engine *' -ErrorAction Ignore }
 function Read-Number([string]$Name) { [long]("$(Get-Content "$files/$Name" -ErrorAction Ignore)" -split ' ')[-1] }
@@ -42,7 +43,7 @@ function Set-Later([string]$What, [int]$Seconds) {
   $app = Start-Engine '--verbose', '--window', "--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=later;S.what=$What;S.seconds=$Seconds;end", 'org.example.checks'
   $set = Wait-For { Test-Path "$files/set.txt" } 40
   Start-Sleep -Seconds 1
-  $w = [W]::FindWindow('AndroidEngineWindow', $null)
+  $w = [W]::FindWindow('AndroidEngineWindow', [NullString]::Value)
   [void][W]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
   $ended = $app.Process.WaitForExit(25000)
   Check "$What`: the app is closed, and there is no process of it" ($set -and $ended -and (Get-Engines) -eq 0) "exit code $(if ($ended) { $app.Process.ExitCode }), $(Get-Engines) processes"
@@ -64,7 +65,7 @@ try {
   $late = ((Read-Number 'alarm.txt') - $when) / 1000
   Check 'the alarm comes while the app is closed' ($rang -and $late -ge 0 -and $late -lt 3) ('{0:n2} s late' -f $late)
   Check 'no window comes with it' (-not $shown -and -not (Get-Shown))
-  $w = [W]::FindWindow('AndroidEngineWindow', $null)
+  $w = [W]::FindWindow('AndroidEngineWindow', [NullString]::Value)
   Check 'its notification is next to the clock' (Wait-For { [W]::Tray($w, 1) } 10) ([W]::Tray($w, 1))
   Start-Sleep 12
   Check 'and waits for the person' ([bool][W]::Tray($w, 1))
@@ -87,7 +88,7 @@ try {
   Remove-Item "$files/rings.txt" -ErrorAction Ignore
   Set-Later 'clock' 45
   Check 'the screen of an alarm clock comes by itself' ((Wait-For { Test-Path "$files/rings.txt" } 80) -and (Wait-For { Get-Shown } 5))
-  $w = [W]::FindWindow('AndroidEngineWindow', $null)
+  $w = [W]::FindWindow('AndroidEngineWindow', [NullString]::Value)
   Save (Wait-Quiet $w) 'rings'; Show 'rings'
   [void][W]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
   [void](Wait-For { (Get-Engines) -eq 0 } 25)
