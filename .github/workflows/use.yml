@@ -1,14 +1,13 @@
-name: table
-# The compatibility table: hundreds of apps of the store, each installed, opened in its box, used and
-# opened again.  It goes to the branch "compat", which has only the newest one.
+name: use
+# What a person does with real apps, step by step.
 on:
   push:
-    branches: [table]
+    branches: [use]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: table
+  group: use
   cancel-in-progress: true
 defaults:
   run:
@@ -45,21 +44,9 @@ jobs:
     timeout-minutes: 15
     outputs:
       key: ${{ steps.packed.outputs.cache-primary-key }}
-      parts: ${{ steps.parts.outputs.parts }}
-      count: ${{ steps.parts.outputs.count }}
     steps:
       - uses: actions/checkout@v7
       - run: bash tests/same_start.sh
-      - run: python3 tests/pick_apps.py 300 picked.txt
-      # As many parts as there is work for: at most 20, and none without an app.
-      - id: parts
-        run: |
-          apps=$(grep -c . picked.txt) || { echo "::error::there is no app to test"; exit 1; }
-          count=$((apps < 20 ? apps : 20)); echo "$apps apps in $count parts"
-          echo "count=$count" >> "$GITHUB_OUTPUT"
-          echo "parts=[$(seq -s, 1 $count)]" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v7
-        with: {name: picked, path: picked.txt, retention-days: 7}
       - id: cache
         uses: actions/cache/restore@v6
         with:
@@ -120,9 +107,8 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: 12
       matrix:
-        part: ${{ fromJSON(needs.linux.outputs.parts) }}
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache/restore@v6
@@ -135,52 +121,18 @@ jobs:
         with: {name: exe}
       - uses: actions/download-artifact@v8
         with: {name: overlay, path: overlay}
-      - uses: actions/download-artifact@v8
-        with: {name: picked}
       - name: Unpack
         run: |
           mkdir -p 'תיקייה שלי/root'
           time tar -C 'תיקייה שלי/root' -xzf packed/root.tar.gz 2> /dev/null || true
           cp -r overlay/. 'תיקייה שלי/root/'; cp -r android-run.exe angle 'תיקייה שלי/'
-          awk -v part=${{ matrix.part }} -v parts=${{ needs.linux.outputs.count }} 'NR % parts == part % parts { print $1 }' picked.txt > mine.txt; cat mine.txt
-          PYTHONUTF8=1 FETCH_ABI=x86_64,arm64-v8a python tests/fetch_apps.py mine.txt apps
       - name: Test
         shell: pwsh
+        env: {PYTHONUTF8: 1}
         run: |
           $run = 'תיקייה שלי/android-run.exe', 'תיקייה שלי/root'
           ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 4
-          ./tests/table.ps1 @run mine.txt apps "report-${{ matrix.part }}.jsonl" pictures/table
-          $code = $LASTEXITCODE
-          # What a person has to look at is in the log too.
-          Get-Content "report-${{ matrix.part }}.jsonl" | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.look -or -not $_.used -or -not $_.again } | ForEach-Object {
-            foreach ($file in Get-ChildItem "pictures/table/$($_.app)-*.png") { "PNG $($file.Name) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($file)) }
-          }
-          exit $code
-      - uses: actions/upload-artifact@v7
-        if: success() || failure()
-        with: {name: 'report-${{ matrix.part }}', path: '*.jsonl', retention-days: 14}
+          ./tests/use.ps1 @run pictures/use -Part ${{ matrix.part }}/3; exit $LASTEXITCODE
       - uses: actions/upload-artifact@v7
         if: success() || failure()
         with: {name: 'pictures-${{ matrix.part }}', path: pictures, retention-days: 14}
-  table:
-    needs: windows
-    if: success() || failure()
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with: {name: picked}
-      - uses: actions/download-artifact@v8
-        with: {pattern: 'report-*', path: reports}
-      - run: python3 tests/make_table.py picked.txt reports "$GITHUB_SHA" out
-      - name: Publish
-        if: hashFiles('tests/table_only.txt') == ''
-        run: |
-          cd out
-          git init -q -b compat .
-          git add .
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Compatibility table"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" compat
