@@ -511,6 +511,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Root Cause (Claude):** `Keys.operation` אינו משווה padding, digest, block mode ומספר שימושים למה שהותר ביצירה. ההשוואה נעשית היום רק בצד של האפליקציה.
 - **Fix Strategy (Claude):** בדיקת הרשאה אחת לפני כל פעולה, לפי כללי KeyMint ועם קודי השגיאה שלו.
 - **בדיקות:** KS-T3, KS-T4
+- **QA Verification (GPT):** HIGH · בדיקת לוגים ב־Windows. ב־[5eb8309, phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52545500762/job/162576789481) התקבל `PKCS1 of a key for OAEP was allowed` ב־1/1. ב־[80ffb50, phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52545465455/job/162576350734) אותו תרחיש `what a key is not for` נעצר ב־`a short sum was allowed` ב־1/1. יש לדווח כל הגבלה בנפרד כדי שכשל אחד לא יסתיר את תוצאת מגבלת השימושים. שני הכשלים נצפו בגרסאות שונות. נשאר OPEN.
 
 ### [QA-114] עוגייה מהשניות האחרונות אובדת בסגירת חלון
 - **Status:** `OPEN`
