@@ -91,6 +91,31 @@ final class Shell {
         }
     }
 
+    /** Asks the keeper of keys (runtime/keeper.cc).  Its answer comes after its length. */
+    static byte[] keys(byte[] asked) throws android.system.ErrnoException, IOException {
+        byte[] bytes = new byte[5 + asked.length], length = new byte[4];
+        System.arraycopy("keys\0".getBytes(StandardCharsets.US_ASCII), 0, bytes, 0, 5);
+        System.arraycopy(asked, 0, bytes, 5, asked.length);
+        FileDescriptor shell = Os.open("/dev/engine/shell", OsConstants.O_RDWR, 0);
+        try {
+            Os.write(shell, bytes, 0, bytes.length);
+            fill(shell, length);
+            byte[] answer = new byte[java.nio.ByteBuffer.wrap(length).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt()];
+            fill(shell, answer);
+            return answer;
+        } finally {
+            java.util.Arrays.fill(bytes, (byte) 0);
+            Os.close(shell);
+        }
+    }
+
+    private static void fill(FileDescriptor from, byte[] to) throws android.system.ErrnoException, IOException {
+        for (int at = 0, n; at < to.length; at += n) {
+            n = Os.read(from, to, at, to.length - at);
+            if (n <= 0) throw new IOException("the answer ends after " + at + " of " + to.length + " bytes");
+        }
+    }
+
     /** The number that the process outside gives an app.  0 if this is not Windows, as above: then there is no such process. */
     static int user(String app) {
         if (!new java.io.File("/dev/engine/shell").exists()) return 0;

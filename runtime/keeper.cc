@@ -14,6 +14,7 @@
 #include "engine.h"
 
 #include <openssl/aead.h>
+#include <openssl/bn.h>
 #include <openssl/bytestring.h>
 #include <openssl/cipher.h>
 #include <openssl/digest.h>
@@ -349,7 +350,8 @@ std::wstring FileOf(const std::string& app, uint64_t id) { return FolderOf(app) 
 class Turn {
  public:
   explicit Turn(const std::string& app) {
-    const std::string sum = Sum(Utf8(FolderOf(app)));
+    const std::wstring folder = FolderOf(app);
+    const std::string sum = Sum(std::string(reinterpret_cast<const char*>(folder.data()), folder.size() * sizeof(wchar_t)));
     std::wstring name = L"Local\\AndroidEngineKeys.";
     for (int i = 0; i < 12; i++) name += L"0123456789abcdef"[static_cast<uint8_t>(sum[i]) & 15];
     mutex_ = CreateMutexW(nullptr, FALSE, name.c_str());
@@ -554,7 +556,7 @@ Said Close(const std::string& app, const Secret& secret, Key* key) {
 Said Open(const std::string& app, const Key& key, Secret* secret) {
   Secret all;
   const int64_t done = SealFor(false, Owner(app), key.closed, &all.s);
-  // As when the lock of a phone was taken away: the app has to make a new key.
+  // (As when the lock of a phone was taken away: the app has to make a new key.)
   if (done != 0) return done == -kEPERM ? kInvalidated : kSystemError;
   Out rules;
   key.rules.Write(&rules);
@@ -618,6 +620,7 @@ void Tell(const Key& key, Out* out) {
   Rules rules = key.rules;
   for (auto& [tag, value] : rules.all) if (tag == kUses) memcpy(value.data(), &key.left, sizeof key.left);
   rules.Write(out);
+  out->Number(!key.closed.empty());
 }
 
 // ---------------------------------------------------------------- new keys
@@ -1211,13 +1214,14 @@ Said Adopt(const std::string& app, In* in) {
   if (!in->good || how > 2) return kInvalidArgument;
   if (how == 2) {
     const int64_t done = SealFor(false, "android-windows-engine: a key of " + app, kept.s, &secret.s);
-    if (done == -kEPERM) return kInvalidated;
-    if (done != 0) return kSystemError;
+    if (done != 0 && done != -kEPERM) return kSystemError;
+    // (What Windows can never open here stays as it is: the app hears so when it uses this key, and has the others.)
+    if (done != 0) key.closed = kept.s;
   } else if (how == 1) {
     secret.s = kept.s;
   }
   key.left = static_cast<uint32_t>(key.rules.Get(kUses, 0));
-  if (how != 0) {
+  if (how != 0 && key.closed.empty()) {
     if (const Said s = Close(app, secret, &key)) return s;
   }
   const Turn turn(app);

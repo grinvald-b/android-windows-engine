@@ -38,7 +38,6 @@ final class Who {
     // UserConsentVerifierAvailability and UserConsentVerificationResult of Windows
     private static final int THERE = 0, NOT_SET = 2, BUSY = 4;
     private static final int VERIFIED = 0, RETRIES_EXHAUSTED = 5, CANCELED = 6;
-    private static final long LOCK_ID = 0x456e67696e65L;
 
     interface Answer {
         void give(int result) throws RemoteException;
@@ -56,42 +55,43 @@ final class Who {
 
     private static Question sOpen;
     private static long sIds;
-    private static final Map<Integer, Long> sWhen = new HashMap<>();  // by CODE and BODY
-    private static final Map<Long, Integer> sAllowed = new HashMap<>();  // uses of keys, and what the person showed
+    private static final Map<Integer, Long> sWhen = new HashMap<>();  // by CODE and BODY; what keys demand the process outside knows by itself
 
     // ---- What Windows knows
 
-    /** UserConsentVerifierAvailability, and the parts of the body that it knows. */
-    private static int[] known() {
+    private record Known(int there, int kinds, long lock, long body) {}
+
+    /** UserConsentVerifierAvailability, the parts of the body that it knows, and Android's numbers for the lock and the body or 0. */
+    private static Known known() {
         try {
             String[] words = Shell.ask("who").split(" ");
-            return new int[] {Integer.parseInt(words[0]), Integer.parseInt(words[1])};
+            return new Known(Integer.parseInt(words[0]), Integer.parseInt(words[1]), Long.parseLong(words[2]), Long.parseLong(words[3]));
         } catch (IllegalStateException e) {
             // There is no Windows (the engine's own tests on Linux).
-            if (e.getCause() instanceof ErrnoException error && error.errno == OsConstants.ENOENT) return new int[] {1, 0};
+            if (e.getCause() instanceof ErrnoException error && error.errno == OsConstants.ENOENT) return new Known(1, 0, 0, 0);
             throw e;
         }
     }
 
     /** Whether there is a PIN. */
     static boolean locked() {
-        int there = known()[0];
+        int there = known().there;
         return there == THERE || there == BUSY;
     }
 
-    /** What the secure ids of Android say: 0 without a lock; the one of the body changes with what Windows knows. */
+    /** What the secure ids of Android say: 0 without a lock; the one of the body changes when Windows learns another part of it. */
     static long lockId() {
-        return locked() ? LOCK_ID : 0;
+        return known().lock;
     }
 
     static long[] bodyIds() {
-        int[] known = known();
-        return known[0] == THERE && known[1] != 0 ? new long[] {LOCK_ID << 8 | known[1]} : new long[0];
+        long body = known().body;
+        return body != 0 ? new long[] {body} : new long[0];
     }
 
     /** What the phone has, in the words of PackageManager. */
     static List<String> features() {
-        int kinds = known()[1];
+        int kinds = known().kinds;
         List<String> result = new ArrayList<>();
         if ((kinds & 8) != 0) result.add(PackageManager.FEATURE_FINGERPRINT);
         if ((kinds & 2) != 0) result.add(PackageManager.FEATURE_FACE);
@@ -110,11 +110,11 @@ final class Who {
     }
 
     int canAuthenticate(String app, int user, int wanted, int display) {
-        int[] known = known();
-        if (known[0] == BUSY) return BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE;
-        if (known[0] == THERE && (code(wanted) || body(wanted) && known[1] != 0)) return BiometricManager.BIOMETRIC_SUCCESS;
+        Known known = known();
+        if (known.there == BUSY) return BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE;
+        if (known.there == THERE && (code(wanted) || body(wanted) && known.kinds != 0)) return BiometricManager.BIOMETRIC_SUCCESS;
         // A code would do and could be set, or else there is nothing that reads.
-        return code(wanted) || known[0] == NOT_SET ? BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED
+        return code(wanted) || known.there == NOT_SET ? BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED
                 : BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE;
     }
 
@@ -153,12 +153,11 @@ final class Who {
             return session;
         }
         int shown = body(kinds) && bodyIds().length != 0 ? BODY : CODE;
-        return ask(token, String.valueOf(wanted.getTitle()), result -> {
+        return ask(token, String.valueOf(wanted.getTitle()), shown, session, result -> {
             Main.step("the person " + (result == VERIFIED ? "is who they should be" : "was not recognized: " + result));
             if (result == VERIFIED) {
                 synchronized (Who.class) {
                     sWhen.put(shown, SystemClock.elapsedRealtime());
-                    if (session != 0) sAllowed.put(session, shown);
                 }
                 receiver.onAuthenticationSucceeded(shown == BODY ? BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC
                         : BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL);
@@ -177,8 +176,8 @@ final class Who {
         }
     }
 
-    /** Asks the person.  The answer is UserConsentVerificationResult, or -1 if the app wants to know no more. */
-    private static long ask(IBinder token, String title, Answer answer) {
+    /** Asks the person for one of CODE and BODY, perhaps for one use of a key.  The answer is UserConsentVerificationResult, or -1 if the app wants to know no more. */
+    private static long ask(IBinder token, String title, int shows, long use, Answer answer) {
         Question q = new Question();
         synchronized (Who.class) {
             if (sOpen != null) sOpen.stopped = true;  // as on a phone: the new question takes the place of the old one
@@ -189,7 +188,7 @@ final class Who {
         new Thread(() -> {
             int result;
             try {
-                result = wait(q, title);
+                result = wait(q, title, shows, use);
             } catch (InterruptedException | RuntimeException e) {
                 System.err.println("engine: the person was not asked: " + e);
                 result = 1;  // DeviceNotPresent
@@ -206,11 +205,11 @@ final class Who {
         return q.id;
     }
 
-    private static int wait(Question q, String title) throws InterruptedException {
+    private static int wait(Question q, String title, int shows, long use) throws InterruptedException {
         for (;; Thread.sleep(100)) {  // until the window of the last question is closed
             if (q.stopped) return CANCELED;
             try {
-                Shell.ask("verify", title);
+                Shell.ask("verify", title, shows == BODY ? "body" : "code", Long.toUnsignedString(use));
                 break;
             } catch (IllegalStateException e) {
                 if (!(e.getCause() instanceof ErrnoException error) || error.errno != OsConstants.EBUSY) throw e;
@@ -237,7 +236,7 @@ final class Who {
             return true;
         }
         CharSequence title = intent.getCharSequenceExtra("android.app.extra.TITLE");
-        ask(null, title == null ? "" : title.toString(), said -> {
+        ask(null, title == null ? "" : title.toString(), CODE, 0, said -> {
             if (said == VERIFIED) {
                 synchronized (Who.class) {
                     sWhen.put(CODE, SystemClock.elapsedRealtime());
@@ -246,25 +245,6 @@ final class Who {
             result.give(said == VERIFIED ? Activity.RESULT_OK : Activity.RESULT_CANCELED, null);
         });
         return true;
-    }
-
-    // ---- For Keys.java
-
-    /** Whether the person showed one of these for this use of a key. */
-    static synchronized boolean allowed(long use, int kinds) {
-        return (sAllowed.getOrDefault(use, 0) & kinds) != 0;
-    }
-
-    static synchronized void used(long use) {
-        sAllowed.remove(use);
-    }
-
-    /** Whether the person showed one of these in the last seconds. */
-    static synchronized boolean lately(int kinds, long seconds) {
-        for (Map.Entry<Integer, Long> e : sWhen.entrySet()) {
-            if ((e.getKey() & kinds) != 0 && SystemClock.elapsedRealtime() - e.getValue() <= seconds * 1000) return true;
-        }
-        return false;
     }
 
     /** IGateKeeperService, ITrustManager, ILockSettings and IWindowManager: what they say of the lock. */

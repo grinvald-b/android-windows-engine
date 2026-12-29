@@ -167,6 +167,8 @@ HWND Front() {
   return nullptr;
 }
 
+LRESULT CALLBACK Locks(HWND window, UINT message, WPARAM w, LPARAM l);
+
 int32_t Ask(const std::wstring& words) {
   const HWND app = Front();
   if (!app) {

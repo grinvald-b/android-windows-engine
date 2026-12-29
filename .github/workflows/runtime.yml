@@ -23,10 +23,15 @@ jobs:
         with:
           path: toolchain
           key: toolchain-${{ hashFiles('tools/fetch_toolchain.sh') }}
+      - uses: actions/cache@v6
+        with:
+          path: boringssl
+          key: boringssl-${{ hashFiles('tools/fetch_boringssl.sh', 'tools/fetch_toolchain.sh', 'cmake/**') }}
       - name: Build
         run: |
           [ -d toolchain ] || bash tools/fetch_toolchain.sh "$PWD/toolchain"
           command -v ninja || sudo apt-get install -y ninja-build > /dev/null
+          LLVM_MINGW="$PWD/toolchain" bash tools/fetch_boringssl.sh boringssl
           LLVM_MINGW="$PWD/toolchain" cmake -S runtime -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/llvm-mingw.cmake" > /dev/null
           cmake --build build -- -k 0
           mkdir -p out; cp build/android-run.exe tests/run_android.ps1 out/
