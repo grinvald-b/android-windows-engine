@@ -433,3 +433,18 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 -New-Item -ItemType Directory -Force $folders, "$Root/storage/picked/1/Documents", "$Root/storage/picked/1/Music" | Out-Null
 +New-Item -ItemType Directory -Force -Path ($folders + @("$Root/storage/picked/1/Documents", "$Root/storage/picked/1/Music")) | Out-Null
 ```
+- **QA Verification (GPT):** HIGH · ב־abbdb37 נבדק שינוי בניית הרשימה ב־tests/use.ps1. [בענף use](https://github.com/grinvald-b/android-windows-engine/actions/runs/52466932975) ב־bcab05a משימות 1 ו־2 עברו את יצירת התיקיות והגיעו לאפליקציות. נדרש עדיין אימות במסלול המקורי app.yml.
+
+### [QA-095] K-9 עובר פעמיים אבל בדיקת קבלת התשובה בשרת נכשלת
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** `bcab05a`, [Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52466932975/job/162309733783)
+
+**Repro (GPT):** להריץ windows (1) עם GreenMail, לפתוח את מכתב הדמה, להשיב ולבדוק את תיבת היעד דרך ה־API של השרת. צפויה תשובה בשרת. שני סבבי K-9 סומנו PASS אך התקבל `FAIL  the mail came to the server` עם `User [redacted] not found`. יש לבדוק תחילה שהתיבה קיימת בשרת לפני השליחה. אין ראיה שהמנוע איבד הודעה. נצפה 1/1 ביומן CI בענף use.
+
+### [QA-096] AntennaPod לא מציג את שם ההסכת בבדיקת הפתיחה החוזרת
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** `bcab05a`, [Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52466932975/job/162309733756)
+
+**Repro (GPT):** להריץ windows (2), להציג את הסכת הדמה, ללחוץ הרשמה ולפתוח שוב. צפוי ששם ההסכת יופיע. פתיחה ראשונה PASS, בשנייה `exit 0` עם `IT DOES NOT SAY הסכת.לבדיקה`. נצפה מסך בית עם לשונית מינויים. יש לבדוק במינויים לפני סגירה ואחרי פתיחה כדי להבדיל בין ניווט שגוי לאובדן נתונים. נצפה 1/1 ביומן CI בענף use.
