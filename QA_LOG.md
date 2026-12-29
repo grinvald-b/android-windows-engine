@@ -879,3 +879,12 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Repro (Claude):** ‏`org.fossify.gallery`, שתי הפתיחות: `NewPhotoFetcher` מופעל כל אלפית שנייה, הזיכרון מגיע ל־2.8 GB, והאפליקציה לא נסגרת בזמן.
 - **Root Cause (Claude):** ‏`Jobs.java` מתייחס רק לזמן ולרשת, ומתעלם מ־`JobInfo.getTriggerContentUris()`. עבודה שביקשה לרוץ כשתמונה משתנה רצה מיד. העבודה הזאת מתזמנת את עצמה מחדש בסופה, כמקובל באנדרואיד, ולכן נוצרת לולאה.
 - **Fix Strategy (Claude):** עבודה כזאת מחכה עד ש־`Content.notifyChange` מודיע על כתובת שלה, או עד הזמן האחרון שביקשה. היא רצה אחרי ההשהיות של אנדרואיד (`TriggerContentUpdateDelay`, `TriggerContentMaxDelay`) ומקבלת את הכתובות שהשתנו. שינוי שקרה בזמן שהיא רצה עובר לעבודה הבאה עם אותו מספר. אין טיפול מיוחד באפליקציה כלשהי.
+
+## ביקורת 9 — סף 90 אימותים
+QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
+
+### [ARCH-015] בדיקות Google עלולות לסגור חלונות ותהליכים של התקנה אחרת
+- **Status:** `NEEDS_ARCH_REVIEW`
+- **Severity:** `CRITICAL`
+- **Pattern Observed:** בסקירת השינוי מ־f666ddb ל־[4d87f6d](https://github.com/grinvald-b/android-windows-engine/compare/f666ddb...4d87f6d) נוספו שני מסלולים ללא זיהוי בעלות. ב־[push.ps1](https://github.com/grinvald-b/android-windows-engine/blob/4d87f6d/tests/push.ps1#L82) שורות 82 ו־96 עוצרות בכוח כל תהליך בשם android-run, גם בניקוי. ב־[signin.ps1](https://github.com/grinvald-b/android-windows-engine/blob/4d87f6d/tests/signin.ps1#L78) כל חלון מנוע גלוי מלבד חלון הבדיקה הראשי נחשב לחלון Google ונשלחת בקשת סגירה לראשון. בהרצה לצד התקנה אחרת עלולים להיסגר יישומים עם עבודה שלא נשמרה. זהו דפוס חוזר של ARCH-005 ו־ARCH-014 במסלולים החדשים. קריאת קוד בלבד, לא נצפה אובדן בפועל.
+- **Recommended Action:** לרכז ב־tests/windows.ps1 בחירת תהליכים וחלונות לפי נתיב ההתקנה ומזהי התהליכים של ההרצה, ולחייב את שני המסלולים להשתמש באותה בחירה לפני מדידה וסגירה. בבקרת רגרסיה עם שתי התקנות דמה יש לוודא שהחלון והתהליך של השנייה נשארים פעילים גם לאחר ניקוי בעקבות כשל.
