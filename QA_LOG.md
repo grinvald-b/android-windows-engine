@@ -640,6 +640,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Fix Strategy (Claude):** התהליך שמחוץ לתיבות נותן מספר לכל אפליקציה פעם אחת ורושם אותו ב־`/data/system/users.txt`, שתיבות רק קוראות. האפליקציה עצמה, האחרות והתהליך שמעביר קריאות ביניהן משתמשים באותו מספר. מספר של אפליקציה שהוסרה לא עובר לאחרת.
 - **בדיקות:** המספר של אפליקציה זהה מבפנים ומבחוץ, שונה בין אפליקציות, ונשאר אחרי עדכון ואחרי הסרה והתקנה.
 - **QA Verification (GPT):** HIGH · ב־[7d0709c Windows apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52555891253/job/162612964315) התקבלו `FAIL to change the numbers of apps: written` וגם `FAIL the number of an app that is not here: 10106` ב־1/1. יש לוודא גם מבחוץ שטבלת ההקצאות לא השתנתה בעקבות הבדיקה. לא הוכחה התחזות לאפליקציה אחרת.
+- **QA Verification (GPT):** HIGH · [62088c9 apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52590421573/job/162732757649) שתי קבוצות הניסיונות עברו 338/338 ו־339/339. הבדיקה החיצונית `new ones are only of apps that are here, and no two are the same` נכשלה 1/1. ששת המספרים החדשים שונים זה מזה, אך `com.android.webview 15003` אינו תואם לביטוי ב־`tests/apart.ps1` שמקבל רק org.example.apart או engine.*. אין להסיק מכאן התנגשות. יש להפריד בין שתי הבדיקות, להשוות את החבילות לרשימת התקנה בלתי תלויה הכוללת את ספק WebView אם הותקן, ולשמור בדיקת ייחודיות מול כל השורות ובקרה שלילית לחבילה לא מותקנת.
 
 ### [QA-121] מסלול הקצאת UID החדש חוסם את הפעלת Hello בבניית Linux
 - **Status:** `FIXED`
