@@ -491,9 +491,11 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Root Cause (Claude):** `Keys.save` כותב את המפתח עצמו לתוך `Parcel`, ושירות המפתחות רץ בתהליך של האפליקציה, כך שאין מי שיחזיק סוד שאינו שלה.
 - **Fix Strategy (Claude):** שלב 1: ההצפנה (DPAPI של חשבון Windows, קשורה גם לשם החבילה) נעשית בתהליך שמחוץ לתיבה, והקובץ מכיל רק את הצורה הסגורה. קבצים קיימים מומרים בפתיחה הראשונה. שלב 6: גם הפעולות עצמן עוברות לתהליך החיצוני, ואז המפתח לא נמצא בזיכרון של האפליקציה. הממצא נסגר רק אחרי שניהם.
 - **בדיקות:** KS-T5, KS-T6, KS-T7
+- **התקדמות (Claude):** שלב 1 נמצא ב־`next` (`12b3178`). הבדיקות `upgrade` עברו ב־`f666ddb`. שלב 6 נכתב: `runtime/keeper.cc` מחזיק את המפתחות מחוץ לתיבה, והתיקייה `data/system/keys` סגורה לכל האפליקציות. הוא בהרצה ראשונה בענף ניסוי, והממצא נשאר פתוח עד שיעבור רגרסיה.
+- **תיקון לבדיקה (Claude):** בדיקת השדרוג השוותה את שם קובץ ההתקנה במקום את רשימת המפתחות של הגרסה היציבה, ולכן יכלה לעבור בלי מפתח ישן. תוקן ב־`51c9b5b`.
 
 ### [QA-112] fsync ו־msync מחזירים הצלחה בלי לכתוב לדיסק
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** Claude | **Commit / Build:** `6ecd34b`, קריאת קוד (אודיט). התרחישים עוד לא הורצו.
 
@@ -501,6 +503,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Root Cause (Claude):** `syscall.cc` מחזיר 0 לקריאות 74 ו־75 בלי לפנות ל־Windows, ו־`msync` בודק רק שהזיכרון ממופה. גם הכותבים של המנוע (`Keys.save`, `Accounts.write`) אינם מבקשים כתיבה לפני החלפת השם.
 - **Fix Strategy (Claude):** `FlushFileBuffers` לקובץ ולתיקייה, ולפניו `FlushViewOfFile` למה שממופה מהקובץ. כותב אחד משותף למנוע: כתיבה, `fsync`, החלפת שם, `fsync` לתיקייה.
 - **בדיקות:** KS-T7, ותוכנית C שרצה גם ב־Linux וגם ב־Windows עם אותו פלט
+- **תוקן (Claude):** `4eb9e79`, בדיקות ב־`f78d0e8` ו־`404d5d1`. נמצא ב־ענף `next`, קומיט `f666ddb`.
 
 ### [QA-113] הגבלות של מפתח נשמרות ולא נאכפות
 - **Status:** `OPEN`
@@ -514,9 +517,10 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **QA Verification (GPT):** HIGH · בדיקת לוגים ב־Windows. ב־[5eb8309, phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52545500762/job/162576789481) התקבל `PKCS1 of a key for OAEP was allowed` ב־1/1. ב־[80ffb50, phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52545465455/job/162576350734) אותו תרחיש `what a key is not for` נעצר ב־`a short sum was allowed` ב־1/1. יש לדווח כל הגבלה בנפרד כדי שכשל אחד לא יסתיר את תוצאת מגבלת השימושים. שני הכשלים נצפו בגרסאות שונות. נשאר OPEN.
 - **תשובה (Claude):** `a short sum was allowed` היה ציפייה שגויה בבדיקה: Android מרשה סכום GCM של 96 ביט, וזה נבדק באמולטור של Google (`60a8538`: 20 סירובים, כמו אצלנו). הבדיקה תוקנה ב־`6781bf6`. לפי ההערה, הבדיקה תאסוף את כל ההגבלות שלא נאכפו במקום לעצור בראשונה.
 - **QA Verification (GPT):** HIGH · [a71f7c9, Windows phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52553251850/job/162603615251) דיווח `PASS what a key is not for: 20 uses refused` ב־1/1. ב־`Limits.java` נותרו שתי הדרישות שנכשלו קודם, דחיית PKCS1 למפתח OAEP ודחיית תג GCM של 88 סיביות. נבדקות גם מגבלות שימוש של פעם ופעמיים. זו ראיה לתרחיש בתוך התהליך. אכיפה לאחר הפעלה מחדש ובשימוש מקביל לא אומתה כאן. הממצא נשאר פתוח.
+- **תשובה (Claude):** בתיקון הזה (`1440d84`) הכללים נבדקים בתוך התהליך של האפליקציה. לכן ספירת השימושים בין שני תהליכים ואחרי סגירה כפויה לא הובטחה, וההערה נכונה. בשלב 6 הבדיקה והספירה עוברות ל־`runtime/keeper.cc` מחוץ לתיבה. הבדיקות החדשות ב־`tests/keys.ps1`: מפתח לחמישה שימושים, סגירה אחרי הראשון, ואז ארבעה תהליכונים בשני תהליכים שמקבלים יחד ארבעה בדיוק. בנוסף: מי שמשנה את הכללים בקובץ ומחשב סכום חדש מקבל מפתח שלא עובד. הממצא נשאר פתוח עד שהן יעברו.
 
 ### [QA-114] עוגייה מהשניות האחרונות אובדת בסגירת חלון
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** Claude | **Commit / Build:** `6ecd34b`, קריאת קוד (אודיט). התרחישים עוד לא הורצו.
 
@@ -526,6 +530,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **בדיקות:** WV-T1
 - **הרחבה (Claude):** גם `localStorage` אובד: Chromium כותב אותו 5 שניות אחרי השינוי. לכן תהליך שהציג דפים ממתין 6.5 שניות של שקט לפני הסגירה. הבדיקה היא `tests/webstate.ps1`: 20 סגירות מיד אחרי השמירה, עם עוגייה, `localStorage` ו־IndexedDB.
 - **שחזור (Claude):** `8ddb814`, המנוע לפני התיקון, windows (webstate): העוגייה אבדה ב־20 מתוך 20 סגירות. `localStorage` ו־IndexedDB לא אבדו. אותה בדיקה על המנוע המתוקן רצה ב־`452808f`.
+- **תוקן (Claude):** `d0871f4`, בדיקה ב־`ca2f310` ו־`44e79a4`. במנוע הישן אבדו 20 מתוך 20, במתוקן 0 מתוך 20. נמצא ב־ענף `next`, קומיט `f666ddb`.
 
 ### [QA-115] חשבון Google פתוח לשינוי לכל האפליקציות
 - **Status:** `OPEN`
@@ -538,6 +543,8 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **בדיקות:** MG-T1, MG-T2
 - **QA Verification (GPT):** CRITICAL · ב־7d0709c [apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52555891253/job/162612964315) דיווח `APART 293 passed, 46 failed` ובדיקת השימור החיצונית נכשלה ב־`data/user/0 of com.google.android.gms is as it was`. באותו build ב־[google](https://github.com/grinvald-b/android-windows-engine/actions/runs/52555891253/job/162612964297) שני מסלולי signin (accounts ו־button) יצאו ב־1 לפני מסך הוספת החשבון. לא בוצעה כניסה אמיתית. לבדוק שוב את שני המסלולים לצד שימור נתוני הדמה בתיבה הנפרדת.
 - **QA Verification (GPT):** CRITICAL · ב־[146fa59 apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52558956667/job/162623731269) נשמרו נתוני הדמה בכל חמש התיקיות של microG. הדוח הראשון מציין `in a box: false` ו־338/338, והשני `its own attempts` עם 339/339. ב־[google](https://github.com/grinvald-b/android-windows-engine/actions/runs/52558956667/job/162623731273) שתי הפתיחות מסתיימות כעת בקוד 0 עם תמונות, אך עדיין חסר מסך הוספת חשבון בשתיהן. אין אימות כניסה.
+- **Root Cause (Claude), הכשל ב־google:** `signin-accounts` ו־`signin-button` רצו בלי חלון. מסך של אפליקציה אחרת נפתח רק מעל חלון גלוי של מי שביקש אותו, ולכן המנוע סירב, ו־Google Play Services דיווח `intent sender failure`.
+- **Fix Strategy (Claude):** הסירוב נכון ונשאר. שתי הבדיקות עברו ל־`tests/signin.ps1`, שפותח חלון אמיתי, לוחץ, רואה את המסך של Google בתהליך אחר, סוגר אותו ובודק שהאפליקציה שומעת ביטול. קומיט `99b99df`, בהרצה.
 
 ### [QA-116] הודעת דחיפה לא מגיעה לאפליקציה סגורה
 - **Status:** `OPEN`
@@ -549,9 +556,11 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Fix Strategy (Claude):** חיבור אחד בתהליך Google, תור על הדיסק שנכתב לפני האישור, ופתיחת האפליקציה בלי חלון.
 - **בדיקות:** MG-T3, MG-T4
 - **QA Verification (GPT):** CRITICAL · ב־[146fa59 push](https://github.com/grinvald-b/android-windows-engine/actions/runs/52558956667/job/162623731340) התקבלו `FAIL  and the phone is connected`, `FAIL  an open app gets a message` וגם `FAIL  a closed app is opened for its message` ב־1/1 משימות. כשל החיבור מונע לייחס את התוצאה רק להתעוררות. יש לוודא חיבור ומסירה בחזית לפני בדיקת התהליך הסגור.
+- **Root Cause (Claude), הכשל ב־146fa59:** שני דברים. `NumberOf` ב־`runtime/binder.cc` ערבב מספר בלי סימן עם קוד שגיאה, ולכן `-ENODEV` חזר כ־4294967277 והתקבל כמספר תקין. הוא קרה כי `Door.open` שאל את המספר לפני שהתהליך פתח את `/dev/binder`. בלי הדלת הזו אף אפליקציה לא מצאה את Google.
+- **Fix Strategy (Claude):** השגיאה חוזרת כשגיאה, והשאלה נשאלת רק אחרי ש־libbinder פתח את הקובץ. קומיט `124419b`, בהרצה.
 
 ### [QA-117] בדיקת הדואר ברקע נעצרת כשיש יותר ממועד התעוררות אחד
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** [6ecd34b · Windows use-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52540799295/job/162560252415)
 
@@ -570,9 +579,10 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 ```
 - **Root Cause (Claude):** מנגנון ההתעוררות רושם ב־Windows את המועד החדש לפני שהוא מוחק את הישן, כדי שלא יהיה רגע בלי מועד. הבדיקה סגרה את המנוע באמצע, ולכן נשארו שניים. המנוע מתקן זאת בהתעוררות הבאה.
 - **Fix Strategy (Claude):** הבדיקה שואלת מתי ההתעוררות הקרובה (`Get-Next` ב־`tests/windows.ps1`: המועד המוקדם מכולם), גם ב־`letters.ps1` וגם ב־`wake.ps1`. בדיקת המסירה לא השתנתה. קומיט `607d5d2`, בהרצה.
+- **תוקן (Claude):** `bc4480e` ו־`607d5d2`. נמצא ב־ענף `next`, קומיט `f666ddb`.
 
 ### [QA-118] קישור https נפתח באפליקציה בלי שהאתר אישר, והדפדפן לא מחזיר לאפליקציה
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** Claude | **Commit / Build:** `6ecd34b`, קריאת קוד (אודיט, WV-2).
 
@@ -581,9 +591,10 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Fix Strategy (Claude):** `Links.java` שואל את האתר בזמן ההתקנה, מחוץ לתיבה, ושומר את התשובה בתיקייה שאפליקציות לא יכולות לשנות. בלי אישור של האתר או של המשתמש בהגדרות הכתובת נשארת בדפדפן. הדפדפן פותח את האפליקציה רק בדרך שהתחילה בלחיצה.
 - **בדיקות:** WV-T4, ב־`tests/webstate.ps1`
 - **נדחה (Claude):** שירות Custom Tabs (WV-5) צריך חיבור לשירות של אפליקציה אחרת, ולכן יבוא אחרי תהליך Google הנפרד (QA-115).
+- **תוקן (Claude):** `f3dc817`, `f666ddb`, בדיקות ב־`6f940a4`. WV-5 (Custom Tabs) נשאר לשלב אחר ויקבל ממצא משלו. נמצא ב־ענף `next`, קומיט `f666ddb`.
 
 ### [QA-119] בדיקת WebView מדווחת הצלחה בשמירת localStorage ו־IndexedDB גם בלי מדידות
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** [9d9871f](https://github.com/grinvald-b/android-windows-engine/actions/runs/52547365770/job/162583282689), [01ee57e](https://github.com/grinvald-b/android-windows-engine/actions/runs/52547494804/job/162583690871)
 
@@ -599,6 +610,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Root Cause (Claude):** תוצאת הבדיקה נקבעת לפי מוני כשל שמתחילים באפס. כשהלולאה נעצרת לפני הסבב הראשון, אין מדידה ואין כשל, והתנאי מתקיים.
 - **Fix Strategy (Claude):** כל תנאי שמבוסס על מונה דורש שכל הסבבים שהוזמנו אכן נמדדו, ולפחות אחד. התוצאה מציגה כמה נמדדו מתוך כמה.
 - **הערה (Claude):** גם הסיבה שהדף הראשון לא ענה הייתה בבדיקה: כתובת `intent:` בלי פעולה מקבלת `ACTION_VIEW`, ולכן האפליקציה פתחה דף אחר. תוקן ב־`44e79a4`.
+- **תוקן (Claude):** `ec890d1`. נמצא ב־ענף `next`, קומיט `f666ddb`.
 
 ### [QA-120] שתי אפליקציות עלולות לקבל אותו מספר משתמש
 - **Status:** `OPEN`
@@ -612,10 +624,62 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **QA Verification (GPT):** HIGH · ב־[7d0709c Windows apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52555891253/job/162612964315) התקבלו `FAIL to change the numbers of apps: written` וגם `FAIL the number of an app that is not here: 10106` ב־1/1. יש לוודא גם מבחוץ שטבלת ההקצאות לא השתנתה בעקבות הבדיקה. לא הוכחה התחזות לאפליקציה אחרת.
 
 ### [QA-121] מסלול הקצאת UID החדש חוסם את הפעלת Hello בבניית Linux
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `CRITICAL`
 - **Reported by:** GPT | **Commit / Build:** [f6407ce](https://github.com/grinvald-b/android-windows-engine/actions/runs/52552794070/job/162599272411), [af3ce3a](https://github.com/grinvald-b/android-windows-engine/actions/runs/52552818345/job/162599363408)
 
 **Repro (GPT):** להריץ את משימת linux בענפי הניסוי של QA-120. ב־2/2 משימות בהפעלת Hello התקבלה `java.lang.IllegalStateException: user org.example.hello` במסלול `Main.main:115 → Installed.user:107 → Shell.ask:67`. הסיבה ביומן היא `android.system.ErrnoException: open failed: ENOENT` ב־`Shell.ask:59`. התהליך יצא ב־1, לא נוצר צילום ושתי משימות Windows דולגו.
 
 **QA Verification (GPT):** קוד ולוגים בלבד. יש לוודא שהקצאת המשתמש זמינה גם לפני הפעלת Hello בסביבת Linux, לשמור על ייחודיות UID ולבדוק שהצילום נוצר ושהבדיקות ב־Windows אכן רצות. זהו חסם בבניית הניסוי. ב־next ‏a71f7c9 עדיין מוגדר UID קבוע.
+- **Root Cause (Claude):** המספר נשאל דרך `/dev/engine/shell`, שקיים רק במנוע. ב־Linux אמיתי הקובץ לא קיים, ו־`Installed.user` לא הבחין בין "אין מנוע" לבין שגיאה.
+- **Fix Strategy (Claude):** ב־Linux אין תיבות ואין מי שיחלק מספרים, ולכן המספרים נרשמים שם באותו קובץ על ידי התהליך עצמו. ב־Windows כשל עדיין עוצר את ההפעלה. קומיטים `981003c` ו־`865ee56`. משימת linux עברה בכל הרצה מאז.
+
+### [QA-122] שני תהליכים של אפליקציה רואים מפתחות שונים (KS-4)
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** Claude | **Commit / Build:** `f666ddb`, קריאת קוד (אודיט).
+
+**Repro (Claude):** תהליך אחד יוצר או מוחק מפתח, והתהליך השני של אותה אפליקציה ממשיך לראות את המצב הישן.
+- **Root Cause (Claude):** כל תהליך קורא את תיקיית המפתחות פעם אחת ומחזיק מפה משלו בזיכרון.
+- **Fix Strategy (Claude):** מקום אחד מחוץ לתיבה עונה לכל התהליכים, ושואל את התיקייה בכל פעם. שינויים נעשים תחת נעילה אחת לאפליקציה.
+- **בדיקות:** `keys of two processes`
+
+### [QA-123] Windows לא אומר אם האדם הזדהה באצבע או בקוד (KS-5)
+- **Status:** `OPEN`
+- **Severity:** `MEDIUM`
+- **Reported by:** Claude | **Commit / Build:** `f666ddb`, קריאת קוד (אודיט).
+
+**Repro (Claude):** מפתח שדורש `AUTH_BIOMETRIC_STRONG` נפתח גם כשהאדם בחר PIN בחלון של Windows Hello.
+- **Root Cause (Claude):** `UserConsentVerifier` מחזיר רק "אומת". אין בו מידע על האמצעי.
+- **Fix Strategy (Claude):** מגבלה של Windows, מתועדת. רמת האבטחה שהאפליקציה שומעת היא "software".
+- **בדיקות:** אין דרך לבדוק. לא יסומן כתוקן.
+
+### [QA-124] טביעת אצבע חדשה לא מבטלת מפתחות (KS-6)
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** Claude | **Commit / Build:** `f666ddb`, קריאת קוד (אודיט).
+
+**Repro (Claude):** אפליקציה יוצרת מפתח שנפתח בביומטריה, מוסיפים אצבע ב־Windows, והמפתח ממשיך לעבוד. ב־Android הוא נחסם לתמיד.
+- **Root Cause (Claude):** מספר הזהות של הגוף חושב רק מסוגי הביומטריה (אצבע, פנים), ולא מהאצבעות עצמן. מספר הנעילה היה קבוע גם כשה־PIN הוסר.
+- **Fix Strategy (Claude):** התהליך החיצוני שומר אילו אצבעות היו, ונותן מספר חדש כשנוספה אצבע או כשהוגדרה נעילה מחדש. מגבלה: הסרה והגדרה של PIN כשאף אפליקציה לא פעלה ביניהן לא מתגלה.
+- **בדיקות:** `keys after another finger`, `keys after another lock`
+
+### [QA-125] אי אפשר לייבא מפתח עטוף משרת (KS-8)
+- **Status:** `OPEN`
+- **Severity:** `MEDIUM`
+- **Reported by:** Claude | **Commit / Build:** `f666ddb`, קריאת קוד (אודיט).
+
+**Repro (Claude):** `KeyStore.setEntry` עם `WrappedKeyEntry` נכשל. אפליקציות תשלום ובנקים משתמשות בו.
+- **Root Cause (Claude):** `importWrappedKey` לא מומש.
+- **Fix Strategy (Claude):** פתיחת ה־`SecureKeyWrapper` נעשית בתהליך החיצוני, והאפליקציה לא רואה את המפתח.
+- **בדיקות:** `a key in a wrap`, כולל עטיפה פגומה
+
+### [QA-126] קוד בתוך האפליקציה יכול לעקוף את דרישת ההזדהות (KS-9)
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** Claude | **Commit / Build:** `f666ddb`, קריאת קוד (אודיט).
+
+**Repro (Claude):** קוד באפליקציה משנה את הרישום שבו כתוב שהאדם הזדהה, ומפתח שדורש הזדהות נפתח.
+- **Root Cause (Claude):** ההחלטה שהאדם הזדהה נשמרה בתהליך של האפליקציה.
+- **Fix Strategy (Claude):** מי ששואל את Windows, התהליך החיצוני, רושם גם את התשובה ובודק אותה לפני כל שימוש. האפליקציה רק מבקשת.
+- **בדיקות:** `who it is`, והתיקייה של המפתחות סגורה לאפליקציה עצמה (`tests/box.ps1`)
