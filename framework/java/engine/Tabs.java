@@ -10,7 +10,6 @@ import android.os.Binder;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.os.Parcel;
-import android.os.RemoteException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -133,7 +132,7 @@ final class Tabs extends Binder {
             if (call == ON_NAVIGATION) words.writeInt(event);
             words.writeTypedObject(Bundle.EMPTY, 0);
             session.transact(FIRST_CALL_TRANSACTION + call, words, null, FLAG_ONEWAY);
-        } catch (RemoteException e) {
+        } catch (Exception e) {  // DeadObjectException (the classes to compile with do not say what a method throws)
             System.err.println("engine: a tab of the browser: " + e);
         } finally {
             words.recycle();
