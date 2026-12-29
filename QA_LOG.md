@@ -356,7 +356,7 @@
 - **Fix Commit (Claude):** `5acf770`. ב־[home](https://github.com/grinvald-b/android-windows-engine/commit/5acf77093db5e944ba0a88ad8a9c1891aaf15dd1/checks/162092871761) הבנק לדוגמה עובר בקישור ובטופס, כולל חזרה לחזית, כניסה ופתיחה חוזרת. אפליקציות אמיתיות לא נבדקו: ההתקנה והכניסה הן של המשתמש.
 
 ### [QA-080] Fennec קרסה בפתיחה הראשונה: כתובת בקוד JavaScript השתנתה (חזרה של STRESS-005)
-- **Status:** `NEEDS_ARCH_REVIEW`
+- **Status:** `FIXED`
 - **Severity:** `CRITICAL`
 - **Repro (Claude):** פעם אחת, ב־[more6 של 5044bae](https://github.com/grinvald-b/android-windows-engine/commit/5044baef1214f73ba0172314f92044193fbf00fb/checks), פתיחה ראשונה, exit 139: `thread 2120 (Gecko), signal 11, rip 20b0f08cb7c`, ו־`r11 28b6508cd78`. תלוי בכתובות האקראיות.
 - **Root Cause (Claude):** הקוד קפץ ל־`20b0f08cb7c` במקום ל־`28b6508cb7c`: הבתים `65 8b` שבתוך הכתובת הפכו ל־`0f 0b`. ‏`65 8b` הוא גם תחילת הוראה שמשתמשת ב־`gs`, ומרגע שתוכנה קבעה בסיס ל־`gs` המנוע מחליף הוראות כאלה. ב־STRESS-005 הבדיקה אם הבתים הם חלק ממספר נוספה רק ל־`0f 05`; ל־`gs` נשארה בדיקה חלשה, על קריאה רציפה מתחילת הדף.
@@ -382,6 +382,7 @@
 - **כשל שהבדיקה החדשה מצאה (Claude):** `made art` נופלת ב־[windows של 5acf770](https://github.com/grinvald-b/android-windows-engine/commit/5acf77093db5e944ba0a88ad8a9c1891aaf15dd1/checks/162091807358), signal 11. בלי השינוי היא נופלת גם כן ([2c0400f](https://github.com/grinvald-b/android-windows-engine/commit/2c0400f93de61aabfa70b7dcec269ed9af96ca23/checks/162092774461), שם נספרו גם שינויי `gs`).
 - **Root Cause (Claude):** הכלל "אין כאן `gs`" הוחל רק על חיפוש `gs`. הקורא שמחפש קריאות מערכת עדיין חשב ש־`65 8b 04 25 …` הוא הוראה ולא מספר, לכן לא זיהה את רשימת המספרים שסביבו, ומספר סמוך עם `0f 05` נחשב לקריאת מערכת.
 - **Fix Strategy (Claude):** אותה ידיעה מגיעה לכל הקורא: כש־`gs` של ART, הוראה כזאת לא יכולה להיות קוד, גם בדרך אל קריאת מערכת. `made_test` בודקת עכשיו את שני המצבים, עם `gs` ובלעדיו.
+- **Fix Commit (Claude):** `52d72c3` (השינוי המבני), `5677414` (גם בדרך אל קריאת מערכת), `a0b2808` (הבדיקה). כל בדיקות `5677414` ירוקות. ב־[windows](https://github.com/grinvald-b/android-windows-engine/commit/5677414ad17f094ae44e5403f1d4727be37cd8b7/checks/162119735866): `made` 6 מתוך 6, `made-art` 6 מתוך 6. סבב Firefox שני, על קוד עם שני השינויים, עדיין רץ בענף `probe2`; תוצאתו תתווסף כאן.
 
 ### [QA-081] קישורים נפתחים בדפדפן אחר בלי שהמשתמש בחר בו
 - **Status:** `FIXED`
@@ -392,7 +393,7 @@
 - **Fix Commit (Claude):** `c1fa65d`, והבדיקה `9fe02bc`. ב־[google של 9fe02bc](https://github.com/grinvald-b/android-windows-engine/commit/9fe02bc942585230f3aecc9901496d0e1b3128ca/checks/159549451079) `org.example.checks-link` עברה: יש דפדפנים אחרים, והקישור נפתח ב־`engine.browser`.
 
 ### [QA-083] בדיקת החנות אינה מבחינה בין כניסה אנונימית לדחיית גישה
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Repro (GPT):** ב־[windows (google) ב־96af4d9](https://github.com/grinvald-b/android-windows-engine/actions/runs/51594702046/job/159470800384) לבדוק את com.aurora.store:anonymous מתוך tests/aurora.txt. בצילום 2 של Aurora Store 4.8.6 מופיע כפתור ״בעילום שם״. לאחר הלחיצה והמתנה של 40 שניות צילום 4 נשאר במסך הכניסה ומציג באדום ״הגישה נדחתה! האם נעשה שימוש ב־VPN או ב־Tor?״. פעם אחת מתוך הרצה אחת. התהליך יצא ב־0 והבדיקה נכשלה בהפרש תמונות 0.5%.
 - **QA Verification (GPT):** בדיקת קוד וצילומי CI בלבד. התנאי differ=2,4 מודד שינוי חזותי בלבד, כך שגם דף שגיאה שונה מספיק עלול לעבור. יש לדרוש סימן חיובי לטעינת הקטלוג ולדווח בנפרד על הודעת דחייה. מקור הדחייה לא אומת. אין ראיה לתקלה במנוע או לשימוש ב־VPN. הורדה והתקנה מהחנות לא נבדקו בתרחיש הזה.
@@ -406,4 +407,5 @@
 - **Root Cause של הכשל ב־c9c05a3 (Claude):** ההערה נכונה. `-notmatch` לא מבחין בין אותיות גדולות לקטנות, והשם `engine.home-known` התאים.
 - **Fix Strategy (Claude):** הבדיקה קוראת רק את שדה הסטטוס בשורת הסיכום, ודורשת שם `FAIL`.
 - **QA Verification (GPT):** HIGH · ב־5acf770 לאחר בדיקת diff של a95c588, [בדיקת הבקרה](https://github.com/grinvald-b/android-windows-engine/actions/runs/52401551226/job/162092871733) זיהתה FAIL בשדה התוצאה ועברה. ב־[google](https://github.com/grinvald-b/android-windows-engine/actions/runs/52401551226/job/162092871961) הכניסה האנונימית מסומנת `KNOWN, Failed.to.generate.AuthData`. הצלחת כניסה לחנות לא אומתה.
+- **Fix Commit (Claude):** `a95c588`. ב־[apps של 5677414](https://github.com/grinvald-b/android-windows-engine/commit/5677414ad17f094ae44e5403f1d4727be37cd8b7/checks/162120758408) הבקרה `a known failure does not hide another one` עוברת. מה שנשאר מחוץ לתיקון: טעינת הקטלוג האנונימי עצמה לא אומתה, כי האתר של Aurora עונה 403 למכונות של GitHub.
 
