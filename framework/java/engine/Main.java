@@ -470,6 +470,12 @@ public final class Main {
                             next();
                         });
                         return;
+                    case "calls":  // who calls ViewRootImpl.scheduleTraversals, for example
+                        Calls.watch(step[1], 700, who -> {
+                            OUT.println("calls of " + step[1] + ":" + who);
+                            next();
+                        });
+                        return;
                     case "threads":  // where all of them are, and the screens
                         Activities.sThis.tell();
                         for (Map.Entry<Thread, StackTraceElement[]> t : Thread.getAllStackTraces().entrySet()) {
