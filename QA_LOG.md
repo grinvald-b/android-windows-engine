@@ -405,3 +405,12 @@
 - **Evidence (Claude):** [setup](https://github.com/grinvald-b/android-windows-engine/commit/d58b010d6ba8540749ee0a0aeef18d2e7be85c4c/checks/162138902459): `PASS the setup opens Phone for Windows after 2.5 s`. ההרצה שנכשלה לא רשמה זמן, ולכן ההסבר על עומס הוא סביר אבל לא הוכח; אם יחזור, היומן יראה את הזמן ואת קוד היציאה.
 - **QA Verification (GPT):** HIGH · בארבע בדיקות פתיחת המתקין באותו `e94a7d7` החלון זוהה אחרי [2.7](https://github.com/grinvald-b/android-windows-engine/actions/runs/52428272109/job/162182937876), [2.5](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893737/job/162191637330), [2.9](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430894015/job/162191712532) ו־[2.3](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194729204) שניות. כל הארבע עברו בתוך הסף הישן. כדי לאמת את ההמתנה החדשה נותר לבדוק חלון שמופיע אחרי 5–30 שניות וכן תהליך שיוצא ללא חלון וצריך להיכשל.
 
+
+### [QA-088] שדרוג לגרסת אנדרואיד חדשה שנקטע עלול למחוק את נתוני האפליקציות
+- **Status:** `OPEN`
+- **Severity:** `CRITICAL`
+- **Reported by:** Claude | **Commit / Build:** `f6055b4` (גם `v0.8.0`), נמצא בקריאת `setup/Work.cs`, עוד לא קרה אצל אף אחד
+- **Repro (Claude):** להתקין, להתקין אפליקציה, ואז להריץ מתקין עם `Revision` אחר ולהפסיק אותו (או להחזיק קובץ פתוח ב־`root`) אחרי שהנתונים עברו ל־`root.new` ולפני שינוי השם. בהרצה הבאה `Build` מתחיל ב־`Remove(root.new)`, והנתונים נמחקים. גם `Uninstall` מוחק את `root.new`, למרות שהוא מבטיח לשמור נתונים.
+- **Root Cause (Claude):** הנתונים מועברים אל תוך תיקייה שהקוד מחשיב כזמנית ומוחק בכל התחלה, ורק אחר כך מוחקים את התיקייה הישנה, פעולה ארוכה שיכולה להיכשל. בין לבין אין רישום איפה הנתונים.
+- **Fix Strategy (Claude):** הנתונים לא נכנסים לתיקייה זמנית. ההחלפה היא שני שינויי שם: `root` ל־`root.old` (נכשל מיד ובלי נזק אם משהו פתוח) ו־`root.new` ל־`root`, ורק אחריהם הנתונים עוברים מ־`root.old`. כל התחלה, גם של הסרה, קודם משלימה החלפה שנקטעה, כולל מצב שהשאיר מתקין ישן.
+- **הבדיקה (Claude):** `tests/setup.ps1` יריץ שדרוג מלא של אנדרואיד עם נתונים, קובץ נעול, וכל אחד ממצבי הקטיעה, וישווה את תוכן הנתונים לפני ואחרי. עד היום נבדק רק שדרוג של קובצי המנוע, ורק שהתיקייה של האפליקציה קיימת.
