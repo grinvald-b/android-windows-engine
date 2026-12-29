@@ -1155,7 +1155,8 @@ int OwnerOf(File* binder, uint32_t number) {
 int64_t NumberOf(File* relay, uint64_t object) {
   NearBinder* b = dynamic_cast<NearBinder*>(relay);
   const std::shared_ptr<NearBinder> own = g_own.lock();
-  return b && b->process() && own ? TheHub(false).NumberFor(b->process(), object, own->process()) : -kENODEV;
+  if (!b || !b->process() || !own) return -kENODEV;  // (own: this process has not opened /dev/binder yet)
+  return TheHub(false).NumberFor(b->process(), object, own->process());
 }
 
 FileRef NewBinderFor(int pid) { return std::make_shared<NearBinder>(TheHub(false), pid); }

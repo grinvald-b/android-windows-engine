@@ -49,6 +49,7 @@ final class Door extends Binder {
 
     // ---------------------------------------------------------------- the list of apps
     private static IBinder phone() {
+        flushPendingCommands();  // (libbinder opens /dev/binder when it is first needed, and the number is one of that)
         return Native.numbered(Integer.parseInt(Shell.ask("phone")));
     }
 
