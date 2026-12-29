@@ -245,6 +245,7 @@ public final class Main {
     /** How long an app may show nothing before its first picture is taken as it is. */
     private static final int LONGEST_START = 60000;
     private static boolean sDrawn;
+    private static String sField;  // the place for text that was touched just now
     private static long sWaits;
     private static final int MOST_PRESSES = 20;
     private static int sPresses;
@@ -415,6 +416,7 @@ public final class Main {
                         float x = there != null ? there[0] : Float.parseFloat(place[0]);
                         float y = there != null ? there[1] : Float.parseFloat(place[1]);
                         press(x, y);
+                        sField = step[0].equals("field") ? step[1] : null;
                         break;
                     case "long":
                         int[] named = Character.isDigit(step[1].charAt(0)) ? null : Explore.find(step[1].replace('_', ' '));
@@ -495,6 +497,9 @@ public final class Main {
                         sHandler.postDelayed(Main::next, Integer.parseInt(step[1]));
                         return;
                     case "type":
+                        // (Something of the app may lie over the place for text, and then nobody writes there.)
+                        if (sField != null && !Explore.writes()) OUT.println("FAIL field: it cannot be written in number " + sField);
+                        sField = null;
                         for (int c : step[1].codePoints().toArray()) Windows.type(c, SystemClock.uptimeMillis());
                         break;
                     case "size":

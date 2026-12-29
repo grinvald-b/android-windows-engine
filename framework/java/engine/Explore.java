@@ -563,6 +563,15 @@ final class Explore {
         return all.size() < number ? null : new int[] {(int) all.get(number - 1).x, (int) all.get(number - 1).y};
     }
 
+    /** Whether what is typed now goes into a place for text. */
+    static boolean writes() {
+        for (View v : windows()) {
+            View focus = v.hasWindowFocus() ? v.findFocus() : null;
+            if (focus != null && focus.onCheckIsTextEditor()) return true;
+        }
+        return false;
+    }
+
     private static CharSequence words(View v, int depth) {
         if (v.getContentDescription() != null) return v.getContentDescription();
         if (v instanceof TextView) return ((TextView) v).getText();
