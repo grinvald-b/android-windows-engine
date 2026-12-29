@@ -693,7 +693,7 @@ class Hub {
       if (from == nullptr) break;
       const Work w = from->front();
       from->pop_front();
-      News n = {};
+      Report n = {};
       if (w.kind == Work::kTold) {
         n.what = w.what;
       } else if (w.kind == Work::kNode) {
@@ -718,7 +718,7 @@ class Hub {
       if (other != m && other->waits) return;
     }
     p->asked++;
-    News more = {};
+    Report more = {};
     more.what = kSpawnLooper;
     out->bytes.insert(start, reinterpret_cast<const char*>(&more), sizeof more);
   }
@@ -732,7 +732,7 @@ class Hub {
     const bool strong = n->strong > 0 || n->own_strong > 0, weak = strong || n->weak > 0 || n->own_weak > 0;
     int told = 0;
     const auto say = [&](uint32_t what) {
-      News news = {};
+      Report news = {};
       news.what = what;
       news.pointer = n->pointer;
       news.cookie = n->cookie;
@@ -763,7 +763,7 @@ class Hub {
 
   void TellCall(Member* m, Call* c, Packet* out) {
     Process* p = m->process;
-    News n = {};
+    Report n = {};
     n.what = c->target ? kTellTransaction : kTellReply;
     n.code = c->code;
     n.flags = c->flags;
@@ -900,7 +900,7 @@ class Binder : public File {
   }
 
  protected:
-  // One question to the Hub.  In the answer: how far it was then (Moves), and the News.
+  // One question to the Hub.  In the answer: how far it was then (Moves), and the Report.
   virtual int64_t Ask(int tid, Packet& orders, bool reads, Packet* news) = 0;
 
  private:
@@ -1022,7 +1022,7 @@ class Binder : public File {
     const auto put = [&](const auto& v) { out.append(reinterpret_cast<const char*>(&v), sizeof v); };
     put(static_cast<uint32_t>(kNoop));
     while (news.at < news.bytes.size() && news.good) {
-      const News n = news.Get<News>();
+      const Report n = news.Get<Report>();
       put(n.what);
       if (n.what == kTellTransaction || n.what == kTellReply) {
         const uint64_t size = (n.size + 7) & ~7ull, all = size + n.objects * 8ull;

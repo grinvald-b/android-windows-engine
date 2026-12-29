@@ -227,15 +227,23 @@ final class Door extends Binder {
         return info;
     }
 
-    @Override protected boolean onTransact(int code, Parcel in, Parcel out, int flags) throws RemoteException {
+    @Override protected boolean onTransact(int code, Parcel in, Parcel out, int flags) {
         if (code < BIND || code > STOP) return super.onTransact(code, in, out, flags);
+        try {
+            return serve(code, in, out);
+        } catch (RemoteException e) {
+            throw e.rethrowAsRuntimeException();
+        }
+    }
+
+    private static boolean serve(int code, Parcel in, Parcel out) throws RemoteException {
         in.enforceInterface(NAME);
         String app = caller();
         int result = 0;
         if (code == UNBIND) {
             result = Workers.sThis.unbindService(IServiceConnection.Stub.asInterface(in.readStrongBinder())) ? 1 : 0;
         } else {
-            Intent intent = in.readTypedObject(Intent.CREATOR);
+            Intent intent = (Intent) in.readTypedObject(Intent.CREATOR);
             String type = in.readString();
             intent.setExtrasClassLoader(Packages.class.getClassLoader());
             ServiceInfo info = service(app, intent, type);

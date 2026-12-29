@@ -368,7 +368,7 @@ DWORD WINAPI Clerk(void*) {
       continue;
     }
     while (news.at < news.bytes.size() && news.good) {
-      const News n = news.Get<News>();
+      const Report n = news.Get<Report>();
       if (n.what == kTellIncRefs || n.what == kTellAcquire) {
         g_listed->Tell(tid, n.what == kTellIncRefs ? kIncRefsDone : kAcquireDone, 0, n.cookie, n.pointer);
       } else if (n.what == kDeadBinder) {  // an app of the list has ended
@@ -451,7 +451,7 @@ DWORD WINAPI Clerk(void*) {
 
 }  // namespace
 
-int Phone() {
+int RunPhone() {
   const PSID all = SidOfPhone();
   const std::wstring who = SidText(all);
   PSECURITY_DESCRIPTOR rights = nullptr;
@@ -610,7 +610,7 @@ struct Far : Side {
 
 struct Answered {
   uint32_t failed = 0;
-  News news = {};
+  Report news = {};
   std::string data;
   std::vector<uint64_t> objects;
   std::vector<FileRef> files;
@@ -618,8 +618,8 @@ struct Answered {
 enum Until { kForEver, kDone, kAnswer };
 
 struct Relay {
-  Near near;
-  Far far;
+  Near inner;
+  Far outer;
   SRWLOCK refs = SRWLOCK_INIT;
   std::atomic<int> threads = 0, last = 0;
 
@@ -652,7 +652,7 @@ struct Relay {
   }
 
   // Side s needs an object of the other side, or does not need it any more.
-  void Count(Side& s, int tid, const News& n) {
+  void Count(Side& s, int tid, const Report& n) {
     const uint32_t number = static_cast<uint32_t>(n.pointer - kAddress);
     const bool strong = n.what == kTellAcquire || n.what == kTellRelease, more = n.what == kTellAcquire || n.what == kTellIncRefs;
     Side& home = *s.other;
@@ -705,7 +705,7 @@ struct Relay {
       const uint64_t moves = news.Get<uint64_t>();
       const bool none = news.at == news.bytes.size();
       while (news.at < news.bytes.size() && news.good) {
-        const News n = news.Get<News>();
+        const Report n = news.Get<Report>();
         switch (n.what) {
           case kTellIncRefs: case kTellAcquire: case kTellRelease: case kTellDecRefs: Count(s, tid, n); break;
           case kDeadBinder: Ended(s, tid, n.cookie); break;
@@ -754,7 +754,7 @@ struct Relay {
   void Pass(Side& s, int tid, Answered& call) {
     if (s.idle == 0 && threads < 32) Begin(s);
     Side& home = *s.other;
-    const News n = call.news;
+    const Report n = call.news;
     const bool one_way = n.flags & kOneWay;
     Answered answer;
     bool good = Turn(&call.data, call.objects);
@@ -824,9 +824,9 @@ Relay* g_relay;
 // The number of the list of apps, for this process.
 int64_t NumberOfPhone(const std::string& app) {
   Lock lock(&g_relay_lock);
-  if (g_relay && g_relay->far.gone) {
+  if (g_relay && g_relay->outer.gone) {
     // What the app has of others is dead.  (Its threads may still look at it, so the rest of it stays.)
-    CloseRelay(g_relay->near.calls.get());
+    CloseRelay(g_relay->inner.calls.get());
     g_relay = nullptr;
   }
   if (!g_relay) {
@@ -838,37 +838,37 @@ int64_t NumberOfPhone(const std::string& app) {
     }
     if (name.empty()) return -kECONNREFUSED;
     Relay* r = new Relay;
-    r->near.other = &r->far;
-    r->far.other = &r->near;
-    r->far.name.assign(name.begin(), name.end());
-    r->far.hello.PutText(app);
-    const HANDLE news = r->far.Open(kNews);
+    r->inner.other = &r->outer;
+    r->outer.other = &r->inner;
+    r->outer.name.assign(name.begin(), name.end());
+    r->outer.hello.PutText(app);
+    const HANDLE news = r->outer.Open(kNews);
     if (news == INVALID_HANDLE_VALUE) {
-      CloseRelay(r->near.calls.get());
+      CloseRelay(r->inner.calls.get());
       delete r;
       return -kECONNREFUSED;
     }
     struct Heard {
-      Far* far;
+      Far* outer;
       HANDLE pipe;
     };
     CloseHandle(CreateThread(nullptr, 256 << 10, [](void* data) -> DWORD {
       const Heard h = *static_cast<Heard*>(data);
       delete static_cast<Heard*>(data);
-      for (uint64_t moves; ReadAll(h.pipe, &moves, sizeof moves); FileChanged()) h.far->moves = moves;
-      h.far->gone = true;
+      for (uint64_t moves; ReadAll(h.pipe, &moves, sizeof moves); FileChanged()) h.outer->moves = moves;
+      h.outer->gone = true;
       CloseHandle(h.pipe);
       FileChanged();
       // The stand-ins end with it, and who calls them hears that.
       Lock lock(&g_relay_lock);
-      if (g_relay && &g_relay->far == h.far) {
-        CloseRelay(g_relay->near.calls.get());
+      if (g_relay && &g_relay->outer == h.outer) {
+        CloseRelay(g_relay->inner.calls.get());
         g_relay = nullptr;
       }
       return 0;
-    }, new Heard{&r->far, news}, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr));
-    for (Side* s : {static_cast<Side*>(&r->near), static_cast<Side*>(&r->far)}) r->Begin(*s);
+    }, new Heard{&r->outer, news}, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr));
+    for (Side* s : {static_cast<Side*>(&r->inner), static_cast<Side*>(&r->outer)}) r->Begin(*s);
     g_relay = r;
   }
-  return NumberOf(g_relay->near.calls.get(), kAddress);  // number 0 of the phone
+  return NumberOf(g_relay->inner.calls.get(), kAddress);  // number 0 of the phone
 }

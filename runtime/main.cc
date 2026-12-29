@@ -236,7 +236,7 @@ int main() {
   FilesInit(!whole && GetEnvironmentVariableW(L"ENGINE_BOX", nullptr, 0) != 0 ? L"." : words[1]);
   if (wcscmp(words[2], L"--forget-boxes") == 0) return ForgetBoxes() | ForgetWakes();  // (Setup removes everything)
   if (wcscmp(words[count - 1], L"--wake") == 0) return Wake();
-  if (wcscmp(words[count - 1], L"--phone") == 0) return Phone();
+  if (wcscmp(words[count - 1], L"--phone") == 0) return RunPhone();
   DWORD code = 0;
   if (RunInBox(count, words, &code)) return static_cast<int>(code);
   if (!Boxed()) AddWindowsRoots();

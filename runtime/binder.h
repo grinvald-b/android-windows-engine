@@ -77,7 +77,7 @@ struct Order {
   uint32_t objects, files;
 };
 // What it tells a thread, followed by the same.
-struct News {
+struct Report {
   uint32_t what, code;
   uint64_t pointer, cookie;
   uint32_t flags;

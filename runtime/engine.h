@@ -544,7 +544,7 @@ int64_t PlanWakes();                     // reads what all of them want
 int ForgetWakes();                       // an exit code
 int Wake();                              // opens those whose time has come; an exit code
 // phone.cc: the calls between apps, which a process outside of all boxes passes on
-int Phone();                                    // that process; an exit code
+int RunPhone();                                    // that process; an exit code
 int64_t StartPhone();                           // shell.cc: starts it
 std::string OpenPhone(const std::string& app);  // outside: it is there, and knows this app; the name of its pipe, or ""
 int64_t NumberOfPhone(const std::string& app);  // in the first process of an app: what binder calls the list of apps
