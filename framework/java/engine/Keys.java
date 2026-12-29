@@ -47,9 +47,11 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TimeZone;
 import java.util.TreeMap;
 
@@ -78,7 +80,7 @@ final class Keys {
     static final String FOLDER = "/data/system/keys/";
     private static final String LIBRARY = "AndroidOpenSSL";
     private static final int SYSTEM_ERROR = 4, PERMISSION_DENIED = 6, KEY_NOT_FOUND = 7, VALUE_CORRUPTED = 8,
-            PERMANENTLY_INVALIDATED = 17;  // ResponseCode
+            PERMANENTLY_INVALIDATED = 17, TOO_MUCH_DATA = 21;  // ResponseCode
     private static final int APP = 0, KEY_ID = 4;  // Domain
     private static final int STRONGBOX = 2;  // SecurityLevel
 
@@ -120,6 +122,7 @@ final class Keys {
         mFolder = new File(FOLDER + app);
         File[] files = mFolder.listFiles();
         if (files == null) return;
+        Set<Long> older = new HashSet<>();
         for (File file : files) {
             String name = file.getName();
             if (name.endsWith(Durable.PART)) {  // of a process that was ended while it wrote; another one may be writing now
@@ -135,6 +138,11 @@ final class Keys {
                     System.err.println("engine: the key " + name + " is of a newer engine");
                     continue;
                 }
+                // Two of one name: the process was ended after the new one was there, and before the old one was away.
+                Long other = mEntries.entrySet().stream().filter(o -> o.getValue().alias.equals(e.alias)).map(Map.Entry::getKey).findAny().orElse(null);
+                if (other != null) older.add(mEntries.get(other).about.modificationTimeMs < e.about.modificationTimeMs ? other : id);
+                if (other != null && older.contains(other)) mEntries.remove(other);
+                if (older.contains(id)) continue;
                 mEntries.put(id, e);
                 if (e.secret != null) keepClosed(id, e);
             } catch (Damaged e) {
@@ -147,6 +155,9 @@ final class Keys {
                 mUnread = true;
                 System.err.println("engine: the key " + name + " was not read: " + e);
             }
+        }
+        for (long id : older) {
+            if (!new File(mFolder, Long.toHexString(id)).delete()) System.err.println("engine: an older key " + Long.toHexString(id) + " is still there");
         }
     }
 
@@ -256,7 +267,7 @@ final class Keys {
         if (!file.renameTo(new File(file.getPath() + DAMAGED))) System.err.println("engine: " + file + " cannot be put aside");
     }
 
-    private static ServiceSpecificException error(int code, Object why) {
+    static ServiceSpecificException error(int code, Object why) {
         Main.step("key error " + code + ": " + why);
         return new ServiceSpecificException(code, String.valueOf(why));
     }
@@ -309,8 +320,14 @@ final class Keys {
     }
 
     private void remove(long id) {
+        File file = new File(mFolder, Long.toHexString(id));
+        if (!file.delete() && file.exists()) throw error(SYSTEM_ERROR, file + " cannot be deleted");
+        try {
+            Durable.sync(mFolder);  // (or it is back after a power cut)
+        } catch (IOException x) {
+            throw error(SYSTEM_ERROR, x);
+        }
         mEntries.remove(id);
-        new File(mFolder, Long.toHexString(id)).delete();
     }
 
     IKeystoreSecurityLevel getSecurityLevel(int level) {
@@ -377,7 +394,7 @@ final class Keys {
 
     // ---------------------------------------------------------------- what is asked of a key
     /** The values with one tag. */
-    private static List<Object> all(KeyParameter[] parameters, int tag) {
+    static List<Object> all(KeyParameter[] parameters, int tag) {
         List<Object> result = new ArrayList<>();
         try {
             for (KeyParameter p : parameters) {
@@ -389,12 +406,12 @@ final class Keys {
         return result;
     }
 
-    private static Object one(KeyParameter[] parameters, int tag, Object otherwise) {
+    static Object one(KeyParameter[] parameters, int tag, Object otherwise) {
         List<Object> found = all(parameters, tag);
         return found.isEmpty() ? otherwise : found.get(0);
     }
 
-    private static int number(KeyParameter[] parameters, int tag, int otherwise) {
+    static int number(KeyParameter[] parameters, int tag, int otherwise) {
         return ((Number) one(parameters, tag, otherwise)).intValue();
     }
 
@@ -469,6 +486,7 @@ final class Keys {
 
     private synchronized KeyMetadata create(KeyDescriptor key, KeyParameter[] wanted, byte[] data)
             throws GeneralSecurityException {
+        KeyRules.make(wanted, data != null);
         Entry e = new Entry();
         List<KeyParameter> known = new ArrayList<>(Arrays.asList(wanted));
         int algorithm = number(wanted, KeymasterDefs.KM_TAG_ALGORITHM, -1);
@@ -516,12 +534,13 @@ final class Keys {
             }
         } else {
             if (data == null) {
-                e.secret = new byte[(size + 7) / 8];
+                // (Of the 192 bits of 3DES 168 count, and the size is that.)
+                e.secret = new byte[algorithm == KeymasterDefs.KM_ALGORITHM_3DES ? 24 : (size + 7) / 8];
                 new SecureRandom().nextBytes(e.secret);
             } else {
                 e.secret = data.clone();
                 if (size == 0) known.add(parameter(KeymasterDefs.KM_TAG_KEY_SIZE,
-                        KeyParameterValue.integer(data.length * 8)));
+                        KeyParameterValue.integer(algorithm == KeymasterDefs.KM_ALGORITHM_3DES ? 168 : data.length * 8)));
             }
             if (e.secret.length == 0) throw error(KeymasterDefs.KM_ERROR_UNSUPPORTED_KEY_SIZE, size);
         }
@@ -644,6 +663,10 @@ final class Keys {
     // ---------------------------------------------------------------- using keys
     /** IKeystoreOperation: one use of a key. */
     private abstract static class Operation {
+        private static final int MOST = 0x8000;  // that keystore2 takes at once
+        private boolean mOver;
+        Runnable after = () -> {};  // when all went well, before the app has the result
+
         void add(byte[] more) throws GeneralSecurityException {
             throw new GeneralSecurityException("not for this key");
         }
@@ -652,36 +675,71 @@ final class Keys {
 
         abstract byte[] end(byte[] signature) throws GeneralSecurityException;
 
+        /** Throws if it may not go on now.  It may later. */
+        void allowed() {}
+
+        /** It went well, it did not, or the app does not want it any more. */
+        void over() {}
+
+        private void ready(byte[]... given) {
+            if (mOver) throw error(KeymasterDefs.KM_ERROR_INVALID_OPERATION_HANDLE, "this use of the key is over");
+            for (byte[] one : given) if (one != null && one.length > MOST) throw error(TOO_MUCH_DATA, one.length);
+            allowed();
+        }
+
+        private void close() {
+            mOver = true;
+            over();
+        }
+
+        private ServiceSpecificException failed(Exception e) {
+            close();
+            return error(e);
+        }
+
         synchronized void updateAad(byte[] input) {
+            ready(input);
             try {
                 add(input);
             } catch (GeneralSecurityException | RuntimeException e) {
-                throw error(e);
+                throw failed(e);
             }
         }
 
         synchronized byte[] update(byte[] input) {
+            ready(input);
             try {
                 return more(input);
             } catch (GeneralSecurityException | RuntimeException e) {
-                throw error(e);
+                throw failed(e);
             }
         }
 
         synchronized byte[] finish(byte[] input, byte[] signature) {
+            ready(input, signature);
+            byte[] result;
             try {
                 byte[] first = input == null || input.length == 0 ? null : more(input), last = end(signature);
-                if (first == null || first.length == 0) return last;
-                if (last == null || last.length == 0) return first;
-                byte[] both = Arrays.copyOf(first, first.length + last.length);
-                System.arraycopy(last, 0, both, first.length, last.length);
-                return both;
+                if (first == null || first.length == 0) {
+                    result = last;
+                } else if (last == null || last.length == 0) {
+                    result = first;
+                } else {
+                    result = Arrays.copyOf(first, first.length + last.length);
+                    System.arraycopy(last, 0, result, first.length, last.length);
+                }
+                after.run();
             } catch (GeneralSecurityException | RuntimeException e) {
-                throw error(e);
+                throw failed(e);
             }
+            close();
+            return result;
         }
 
-        void abort() {}
+        synchronized void abort() {
+            if (mOver) throw error(KeymasterDefs.KM_ERROR_INVALID_OPERATION_HANDLE, "this use of the key is over");
+            close();
+        }
     }
 
     private interface Work {
@@ -706,29 +764,24 @@ final class Keys {
     /** Work that begins only once the person showed who they are, for this very use of the key. */
     private static Operation afterThePerson(Operation work, long use, int kinds) {
         return new Operation() {
-            private void demand() {
+            @Override void allowed() {
                 if (!Who.allowed(use, kinds)) throw error(KeymasterDefs.KM_ERROR_KEY_USER_NOT_AUTHENTICATED, "the person was not asked");
             }
 
+            @Override void over() {
+                Who.used(use);
+            }
+
             @Override void add(byte[] more) throws GeneralSecurityException {
-                demand();
                 work.add(more);
             }
 
             @Override byte[] more(byte[] input) throws GeneralSecurityException {
-                demand();
                 return work.more(input);
             }
 
             @Override byte[] end(byte[] signature) throws GeneralSecurityException {
-                demand();
-                Who.used(use);
                 return work.end(signature);
-            }
-
-            @Override void abort() {
-                Who.used(use);
-                work.abort();
             }
         };
     }
@@ -749,18 +802,8 @@ final class Keys {
     private CreateOperationResponse operation(Entry e, KeyParameter[] wanted) throws GeneralSecurityException {
         KeyParameter[] key = parameters(e);
         int purpose = number(wanted, KeymasterDefs.KM_TAG_PURPOSE, -1);
-        if (!e.hasSecret() || !all(key, KeymasterDefs.KM_TAG_PURPOSE).contains(purpose)) {
-            throw error(KeymasterDefs.KM_ERROR_INCOMPATIBLE_PURPOSE, purpose);
-        }
-        long now = System.currentTimeMillis();
-        if (((Number) one(key, KeymasterDefs.KM_TAG_ACTIVE_DATETIME, 0L)).longValue() > now) {
-            throw error(KeymasterDefs.KM_ERROR_KEY_NOT_YET_VALID, "too early");
-        }
-        boolean making = purpose == KeymasterDefs.KM_PURPOSE_ENCRYPT || purpose == KeymasterDefs.KM_PURPOSE_SIGN;
-        if (((Number) one(key, making ? KeymasterDefs.KM_TAG_ORIGINATION_EXPIRE_DATETIME
-                : KeymasterDefs.KM_TAG_USAGE_EXPIRE_DATETIME, Long.MAX_VALUE)).longValue() < now) {
-            throw error(KeymasterDefs.KM_ERROR_KEY_EXPIRED, "too late");
-        }
+        if (!e.hasSecret()) throw error(KeymasterDefs.KM_ERROR_INCOMPATIBLE_PURPOSE, purpose);  // only a certificate
+        KeyRules.use(key, wanted);
         int kinds = number(key, KeymasterDefs.KM_TAG_USER_AUTH_TYPE, Who.CODE | Who.BODY);
         long use = demanded(key, kinds);
         int algorithm = number(key, KeymasterDefs.KM_TAG_ALGORITHM, -1);
@@ -794,7 +837,9 @@ final class Keys {
             }
         }
         CreateOperationResponse r = new CreateOperationResponse();
-        r.iOperation = Services.make(IKeystoreOperation.class, use == 0 ? work : afterThePerson(work, use, kinds));
+        Operation whole = use == 0 ? work : afterThePerson(work, use, kinds);
+        if (!all(key, KeymasterDefs.KM_TAG_USAGE_COUNT_LIMIT).isEmpty()) whole.after = () -> used(e);
+        r.iOperation = Services.make(IKeystoreOperation.class, whole);
         if (use != 0) {
             r.operationChallenge = new OperationChallenge();
             r.operationChallenge.challenge = use;
@@ -804,21 +849,35 @@ final class Keys {
         return r;
     }
 
+    /** One use less is left, before the app has what came out of it.  The last one takes the key away. */
+    private synchronized void used(Entry e) {
+        long id = e.about.key.nspace;
+        if (mEntries.get(id) != e) throw error(KeymasterDefs.KM_ERROR_INVALID_KEY_BLOB, "another use was the last one");
+        int left = number(parameters(e), KeymasterDefs.KM_TAG_USAGE_COUNT_LIMIT, 0) - 1;
+        if (left <= 0) {
+            remove(id);
+            return;
+        }
+        Authorization[] now = e.about.authorizations.clone();  // (the app may still look at what it was told)
+        for (int i = 0; i < now.length; i++) {
+            if (now[i].keyParameter.tag != KeymasterDefs.KM_TAG_USAGE_COUNT_LIMIT) continue;
+            now[i] = new Authorization();
+            now[i].securityLevel = e.about.authorizations[i].securityLevel;
+            now[i].keyParameter = parameter(KeymasterDefs.KM_TAG_USAGE_COUNT_LIMIT, KeyParameterValue.integer(left));
+        }
+        e.about.authorizations = now;
+        save(id, e);
+    }
+
     private Operation cipher(Entry e, KeyParameter[] key, KeyParameter[] wanted, String name, boolean encrypt,
             List<KeyParameter> tell) throws GeneralSecurityException {
         int mode = number(wanted, KeymasterDefs.KM_TAG_BLOCK_MODE, -1);
-        if (!all(key, KeymasterDefs.KM_TAG_BLOCK_MODE).contains(mode)) {
-            throw error(KeymasterDefs.KM_ERROR_INCOMPATIBLE_BLOCK_MODE, mode);
-        }
         boolean gcm = mode == KeymasterDefs.KM_MODE_GCM;
         String way = gcm ? "GCM" : mode == KeymasterDefs.KM_MODE_CBC ? "CBC"
                 : mode == KeymasterDefs.KM_MODE_CTR ? "CTR" : "ECB";
         boolean padded = number(wanted, KeymasterDefs.KM_TAG_PADDING, KeymasterDefs.KM_PAD_NONE)
                 == KeymasterDefs.KM_PAD_PKCS7;
         byte[] nonce = (byte[]) one(wanted, KeymasterDefs.KM_TAG_NONCE, null);
-        if (nonce != null && encrypt && all(key, KeymasterDefs.KM_TAG_CALLER_NONCE).isEmpty()) {
-            throw error(KeymasterDefs.KM_ERROR_CALLER_NONCE_PROHIBITED, "the app chose the nonce");
-        }
         if (nonce == null && !way.equals("ECB")) {
             if (!encrypt) throw error(KeymasterDefs.KM_ERROR_MISSING_NONCE, way);
             nonce = new byte[gcm ? 12 : name.equals("AES") ? 16 : 8];
