@@ -1,0 +1,27 @@
+name: same
+# Apps of the compatibility table in Google's own emulator with the same Android: what is a fault of the
+# engine there, and what is the app's own way on every phone.
+on:
+  push:
+    branches: [same]
+permissions:
+  contents: read
+concurrency:
+  group: same
+  cancel-in-progress: true
+jobs:
+  phone:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Apps
+        run: |
+          pip install -q pillow 2>&1 | tail -1 || true
+          awk 'NR % 6 == ${{ matrix.part }}' tests/same_apps.txt > mine.txt
+          FETCH_ABI=x86_64,arm64-v8a python3 tests/fetch_apps.py mine.txt apps
+          bash tests/same_apps.sh mine.txt apps
