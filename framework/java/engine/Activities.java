@@ -251,6 +251,7 @@ final class Activities {
         void give(int code, Intent data) {
             if (answered) return;
             answered = true;
+            Main.step("the result for " + app + ": " + code + (answer == null ? ", which it did not ask for" : ""));
             Door.give(app, answer, code, data);
         }
     }
@@ -275,6 +276,7 @@ final class Activities {
         boolean any = false;
         for (Record r : mRecords) any |= r.far != null && !r.finishing;
         if (!any) return false;
+        Main.step("the person closed what other apps asked for");
         Desktop.hide();
         for (Record r : new ArrayList<>(mRecords)) drop(r);
         return true;
@@ -646,7 +648,9 @@ final class Activities {
     private void giveResult(Record to, String who, int request, int code, Intent data) {
         if (to == null || to.finishing || request < 0) return;
         ResultInfo result = new ResultInfo(who, request, code, data);
-        if (to == top() && !to.stopped) {
+        boolean now = to == top() && !to.stopped;
+        Main.step(to.info.name + " hears the result " + code + (now ? "" : " when it is in front again"));
+        if (now) {
             // (Apps go on in onResume: on a phone another screen was in front in the meantime.)
             send(new PauseActivityItem(to.token), new ActivityResultItem(to.token, List.of(result)),
                     new ResumeActivityItem(to.token, true, false));

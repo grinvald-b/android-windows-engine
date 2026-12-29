@@ -135,6 +135,7 @@ final class Door extends Binder {
                 mDone = true;
                 mOther.answers.remove(this);
             }
+            Main.step("the answer of " + mOther.app + ": " + code);
             Main.post(() -> mResult.done(code, data));
         }
 
