@@ -379,3 +379,18 @@
 - **Fix Strategy (Claude):** התיקון המלא הוא מתרגם ממקור חדש יותר, והמעבר אליו מחכה לאישור בעל הפרויקט (כמו `QA-042`). אין גרסה מוכנה חדשה יותר של Digitalis. עד אז המנוע מכבה את שלבי האופטימיזציה האלה בהגדרה של המתרגם עצמו, `disable-heavy-opts`, כך שהשלב התקול לא רץ באף אפליקציה. ב[השוואה](https://github.com/grinvald-b/android-windows-engine/commit/fd06050243f73fd555e0f3f8dae6e5ba61ba37b1/checks) כל 22 הבדיקות עברו כך. המהירות: 132 אלף המרות בשנייה, ו־92 מ״ש למדידת החישוב, לעומת 235 מ״ש אם מכבים את המהדר השני כולו.
 - **תוצאה (Claude):** באותה השוואה, בשתי הפעלות בכל תצורה: המתרגם כמו שהוא נכשל ב־2 מ־2, ותמיד אחרי 1,585 המרות. שלוש התצורות האחרות עברו 22 מ־22 בשתי ההפעלות. המתרגם החדש יותר, עם כל האופטימיזציות, גם המהיר ביותר: 270 אלף המרות בשנייה ו־75 מ״ש. ההקלה כתובה ב־`tools/engine.prop` ותגיע ל־`daily` בדחיפה הבאה. הסטטוס נשאר `OPEN` עד שהיא תיבדק שם באפליקציה עצמה.
 - **QA Verification (GPT):** CRITICAL · אימות עצמאי ב־[Windows (3)](https://github.com/grinvald-b/android-windows-engine/actions/runs/52459618433/job/162285579993), `f7a01c6`, גרסה 1.3.7, `shot explore=40` עם `-Twice`. פתיחה ראשונה exit 1 אחרי 13.1 שניות, `FATAL EXCEPTION: main`, `NumberFormatException: For input string: "2?0"` דרך `Float.parseFloat:556` ו־`TransformHelper.convertToRadians:41`. פתיחה שנייה exit 0 אחרי 17.8 שניות. בשתיהן רץ arm64-v8a. אין בעקבה לבדה הוכחה למקור השיבוש או לקשר לתקיעת התהליכונים.
+
+## ביקורת 7 — סף 70 אימותים
+QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
+
+### [ARCH-012] סיום תהליך על סמך שקט שנמדד לפני סיום עצירת המסכים
+- **Status:** `NEEDS_ARCH_REVIEW`
+- **Severity:** `CRITICAL`
+- **Pattern Observed:** ב־[a588a4d](https://github.com/grinvald-b/android-windows-engine/commit/a588a4d), ‏`Activities.java` מפעיל את Rest לפני שליחת StopActivityItem. התהליכון צובר זמן שקט גם כש־mClosing חיובי וקורא מונה רגיל שנכתב בתהליכון אחר. אם onStop מתחיל כתיבה מאוחרת אחרי שתי שניות המתנה, כבר בדגימה הבאה ניתן לצאת. בדיקת background.ps1 מדמה כתיבה אחרי 1.2 שניות אך אינה מעכבת את תחילת העצירה. זהו סיכון לשמירה ב־QA-089, ללא שחזור של תזמון זה.
+- **Recommended Action:** להעביר את תחילת מדידת השקט לאישור העצירה האחרון בתהליכון הראשי, עם התחלה מיידית כשאין מסכים ואותה מגבלת זמן כוללת. כך אין צורך לדגום את המונה בין תהליכונים.
+
+### [ARCH-013] בדיקת ARM64 במתקין תלויה במשך הריצה של כל חבילת הבדיקות
+- **Status:** `NEEDS_ARCH_REVIEW`
+- **Severity:** `HIGH`
+- **Pattern Observed:** ב־`tests/setup.ps1` מופעל arm.apk עם `wait=12000 quit` ונדרשת שורת הסיכום של כל הבדיקות. [ב־e94a7d7](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194729204) משימת setup עברה בכ־150 שניות. [ב־a588a4d](https://github.com/grinvald-b/android-windows-engine/actions/runs/52460280210/job/162288998444) נכשלה בכ־170 שניות עם `FAIL  an app for ARM64 runs` אף שנרשמו `PASS load` ו־`PASS add: 6912`. אין הוכחה אם הסיבה היא תקיעה, איטיות או כשל אחר.
+- **Recommended Action:** להמתין לאירוע סיום מפורש של בדיקות ARM64 עם גבול זמן ולדווח על השלב האחרון וקוד היציאה. להשאיר את דרישת הסיכום המלא ללא כשלים.
