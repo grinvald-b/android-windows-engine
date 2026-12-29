@@ -75,12 +75,22 @@ final class Explore {
 
     private long mTold;
     private Map<String, Long> mSizes;
+    private int mMeasured;
 
     /** In a long run: what became larger since the beginning, by what is in the memory. */
     private void memory() {
-        System.gc();
-        System.runFinalization();
+        for (int i = 0; i < 2; i++) {  // (what belongs to an object that is gone is given back on another thread)
+            System.gc();
+            System.runFinalization();
+            SystemClock.sleep(300);
+        }
         Map<String, Long> sizes = new HashMap<>();
+        for (Class<?> one : new Class<?>[] {android.app.Activity.class, View.class, android.graphics.Bitmap.class, android.graphics.RenderNode.class,
+                android.graphics.HardwareRenderer.class, android.view.Surface.class, android.view.SurfaceControl.class, android.graphics.Paint.class,
+                android.graphics.Typeface.class, android.graphics.drawable.Drawable.class, android.content.res.AssetManager.class, Thread.class}) {
+            sizes.put("#" + one.getSimpleName(), android.os.Debug.countInstancesOfClass(one));
+        }
+        natives(sizes);
         String name = "";
         try {
             for (String line : java.nio.file.Files.readAllLines(java.nio.file.Paths.get("/proc/self/smaps"))) {
@@ -95,15 +105,37 @@ final class Explore {
         sizes.put("(java objects)", (machine.totalMemory() - machine.freeMemory()) >> 10);
         sizes.put("(native objects)", android.os.Debug.getNativeHeapAllocatedSize() >> 10);
         sizes.put("(all)", android.os.Debug.getPss());
-        if (mSizes == null) mSizes = sizes;
+        if (mMeasured++ < 2) mSizes = sizes;  // (at the beginning everything is new)
         List<String> names = new ArrayList<>(sizes.keySet());
         names.sort(java.util.Comparator.comparingLong(one -> mSizes.getOrDefault(one, 0L) - sizes.get(one)));
         StringBuilder all = new StringBuilder("memory after " + mCount + " touches, " + WindowManagerGlobal.getInstance().getWindowViews().size() + " windows:");
-        for (String one : names.subList(0, Math.min(9, names.size()))) {
+        names.removeIf(one -> one.startsWith("#"));
+        for (String one : names.subList(0, Math.min(14, names.size()))) {
             all.append("\n  ").append(one).append(' ').append(sizes.get(one)).append(" KB, more by ").append(sizes.get(one) - mSizes.getOrDefault(one, 0L));
         }
+        all.append("\n  objects:");
+        sizes.forEach((one, count) -> {
+            if (one.startsWith("#")) all.append(' ').append(one.substring(1)).append(' ').append(count).append(" (").append(count - mSizes.getOrDefault(one, 0L)).append(')');
+        });
         Main.OUT.println(all);
         Main.OUT.flush();
+    }
+
+    /** What native code holds, by the size of one piece, as Android's allocator says it. */
+    private static void natives(Map<String, Long> sizes) {
+        java.io.File file = new java.io.File(ActivityThread.currentApplication().getCacheDir(), "engine-memory.xml");
+        try {
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
+                android.os.Debug.dumpNativeMallocInfo(out.getFD());
+            }
+            java.util.regex.Matcher piece = java.util.regex.Pattern.compile("<alloc size=\"(\\d+)\" count=\"(\\d+)\"")
+                    .matcher(new String(java.nio.file.Files.readAllBytes(file.toPath()), java.nio.charset.StandardCharsets.UTF_8));
+            while (piece.find()) sizes.put("(pieces of " + piece.group(1) + " bytes)", Long.parseLong(piece.group(1)) * Long.parseLong(piece.group(2)) >> 10);
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        } finally {
+            file.delete();
+        }
     }
 
     /**
