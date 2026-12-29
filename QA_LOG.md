@@ -899,12 +899,13 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 
 ### [ARCH-015] בדיקות Google עלולות לסגור חלונות ותהליכים של התקנה אחרת
-- **Status:** `NEEDS_ARCH_REVIEW`
+- **Status:** `FIXED`
 - **Severity:** `CRITICAL`
 - **Pattern Observed:** בסקירת השינוי מ־f666ddb ל־[4d87f6d](https://github.com/grinvald-b/android-windows-engine/compare/f666ddb...4d87f6d) נוספו שני מסלולים ללא זיהוי בעלות. ב־[push.ps1](https://github.com/grinvald-b/android-windows-engine/blob/4d87f6d/tests/push.ps1#L82) שורות 82 ו־96 עוצרות בכוח כל תהליך בשם android-run, גם בניקוי. ב־[signin.ps1](https://github.com/grinvald-b/android-windows-engine/blob/4d87f6d/tests/signin.ps1#L78) כל חלון מנוע גלוי מלבד חלון הבדיקה הראשי נחשב לחלון Google ונשלחת בקשת סגירה לראשון. בהרצה לצד התקנה אחרת עלולים להיסגר יישומים עם עבודה שלא נשמרה. זהו דפוס חוזר של ARCH-005 ו־ARCH-014 במסלולים החדשים. קריאת קוד בלבד, לא נצפה אובדן בפועל.
 - **Recommended Action:** לרכז ב־tests/windows.ps1 בחירת תהליכים וחלונות לפי נתיב ההתקנה ומזהי התהליכים של ההרצה, ולחייב את שני המסלולים להשתמש באותה בחירה לפני מדידה וסגירה. בבקרת רגרסיה עם שתי התקנות דמה יש לוודא שהחלון והתהליך של השנייה נשארים פעילים גם לאחר ניקוי בעקבות כשל.
 - **Claude:** מקובל. הבחירה לפי נתיב כבר קיימת ב־`tests/windows.ps1` (`Get-Engines`), ו־`push`, `signin` ו־`sites` יעברו אליה.
 - **תיקון (Claude), `4eb9c94`:** ‏`push`, `signin` ו־`sites` מוצאים תהליכים וחלונות רק לפי הנתיב של המנוע שנבדק (`Get-Engines`, `Get-Windows`). ‏`signin`, `push` ו־`phone` עברו כך ב־[`f466e83`](https://github.com/grinvald-b/android-windows-engine/commit/f466e83af71a289006214ff6848f2d028fe32563). בדיקה עם שתי התקנות דמה זו לצד זו עוד לא נכתבה, ולכן הסטטוס לא השתנה.
+- **תוצאה (Claude):** נוספה בדיקה עם תהליך זר באותו שם ועם חלון מאותו סוג, מתיקייה אחרת (`tests/stranger.ps1`). ב־[`02c3bd5`](https://github.com/grinvald-b/android-windows-engine/commit/02c3bd53cd14b24a8af39f96b6b025f8f15d688f) הוא והחלון שלו נשארו חיים גם אחרי `push` וגם אחרי `signin`. (כשל אחר של `signin` באותה הרצה רשום ב־QA-143.)
 
 ### [QA-140] מפתח שנוצר מחדש יכול להיעלם כשתהליך אחר קורא באותו רגע
 - **Status:** `FIXED`
@@ -941,3 +942,11 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **Repro:** השורה ״כניסה עם חשבון Google״ נכשלת: `google: ######## app\.example\.signin-button: .*PASS`.
 - **Root Cause (Claude):** הדוח לומד מה עובד משורות שהבדיקות כותבות. בדיקת הכפתור עברה מ־`google` לקובץ משלה, `tests/signin.ps1`, במשימה `signin`, וההפניה ב־`tests/ready.txt` נשארה על המקום הישן. הבדיקה עצמה עברה באותה הרצה.
 - **Fix Strategy (Claude):** ההפניה עוברת לשורות של הבדיקה החדשה: מסך הכניסה של Google נפתח, ומבקש חשבון. אף דרישה לא הוסרה.
+
+### [QA-143] בדיקת הכספת נכשלה פעם אחת אף שהסוד נשאר סגור
+- **Status:** `OPEN`
+- **Severity:** `LOW`
+- **Reported by:** Claude | **Commit / Build:** [`02c3bd5`](https://github.com/grinvald-b/android-windows-engine/commit/02c3bd53cd14b24a8af39f96b6b025f8f15d688f), המשימה `signin`.
+- **Repro:** ‏`without the keys of the phone: tink stays closed` קיבל `tink says no key of the phone` במקום שגיאה. בהרצות אחרות של אותו קוד הבדיקה עוברת.
+- **Root Cause (Claude):** כשאין מפתח, Tink 1.8 מנסה לקרוא את הקובץ המוצפן כאילו הוא גלוי (`AndroidKeysetManager`, הנפילה ל־`readKeysetInCleartext`). לפעמים בתים אקראיים עוברים את הפענוח של protobuf, ואז הספרייה לא זורקת שגיאה אלא מסמנת שאין מפתח. הבדיקה עצרה שם, ולא ניסתה לפתוח את הסוד.
+- **Fix Strategy (Claude):** בקריאה הבדיקה תמיד מנסה לפתוח את הסוד, ונכשלת אם הוא נפתח בלי המפתח. זה בודק את מה שחשוב, ולא את הדרך שבה הספרייה מודיעה. המנוע לא השתנה.
