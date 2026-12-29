@@ -66,11 +66,11 @@ Check 'this version installs over it' ($code -eq 0) "exit $code, $took"
 Check 'and its own files are new' ((Get-FileHash "$root/system/framework/engine.jar").Hash -ne $old -or (Get-FileHash $Before).Hash -eq (Get-FileHash $Setup).Hash)
 Check-Kept 'over the stable version'
 # The stable version kept keys as they are.  Now Windows closes them, and what the computer left half written is no harm.
-$keys = "$root/data/system/keys/org.example.checks"; $before = @(Get-ChildItem $keys -File)
-Check 'the stable version has a key' ($before.Count -ge 1) "$($before.Name)"
-[IO.File]::WriteAllBytes("$keys/7abc", [IO.File]::ReadAllBytes($before[0].FullName)[0..39]); [IO.File]::WriteAllBytes("$keys/7abd", [byte[]]::new(300))
+$keys = "$root/data/system/keys/org.example.checks"; $theirs = @(Get-ChildItem $keys -File)
+Check 'the stable version has a key' ($theirs.Count -ge 1) "$($theirs.Name)"
+[IO.File]::WriteAllBytes("$keys/7abc", [IO.File]::ReadAllBytes($theirs[0].FullName)[0..39]); [IO.File]::WriteAllBytes("$keys/7abd", [byte[]]::new(300))
 Open-App 'over the stable version' 'all of it is there, time 3'
-$forms = $before | ForEach-Object { [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($_.FullName), 0, 4) }
+$forms = $theirs | ForEach-Object { [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($_.FullName), 0, 4) }
 Check 'its keys are closed now' (-not ($forms -ne 'KEYS')) "$forms"
 Check 'and files that were not whole are kept' ((Test-Path "$keys/7abc*") -and (Test-Path "$keys/7abd.damaged")) "$((Get-ChildItem $keys).Name)"
 
