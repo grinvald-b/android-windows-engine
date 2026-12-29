@@ -516,6 +516,13 @@ std::string AppOf(int count, wchar_t** words) {
 
 }  // namespace
 
+std::wstring NameOfPhone() { return Phone(); }
+PSID SidOfPhone() { return Capability(Phone()); }
+PSID SidOfApp(const std::string& app) {
+  Identities who;
+  return Identify(app, &who) ? who.app : nullptr;
+}
+
 // ---------------------------------------------------------------- inside
 bool Boxed() { return !g_pipe.empty(); }
 

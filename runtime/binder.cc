@@ -8,96 +8,23 @@
 //
 // An app has all system services in its own process and calls them directly, so this is only
 // for services of the app that are in a process of their own.  The first process of the app
-// has the Hub, which knows all calls; the others reach it through wire.cc.
+// has the Hub, which knows all calls; the others reach it through wire.cc.  Calls from one app to
+// another pass through a Hub in a process of its own (phone.cc).
 #include <string.h>
 
 #include <algorithm>
 #include <deque>
 #include <set>
 
-#include "engine.h"
+#include "binder.h"
 
 namespace {
 
-enum : uint32_t {
-  // What a program writes
-  kTransaction = 0x40406300,
-  kReply = 0x40406301,
-  kFreeBuffer = 0x40086303,
-  kIncRefs = 0x40046304,
-  kAcquire = 0x40046305,
-  kRelease = 0x40046306,
-  kDecRefs = 0x40046307,
-  kIncRefsDone = 0x40106308,
-  kAcquireDone = 0x40106309,
-  kRegisterLooper = 0x630B,
-  kEnterLooper = 0x630C,
-  kExitLooper = 0x630D,
-  kWatchDeath = 0x400C630E,
-  kForgetDeath = 0x400C630F,
-  kDeathDone = 0x40086310,
-  kTransactionSg = 0x40486311,
-  kReplySg = 0x40486312,
-  // What it reads
-  kTellTransaction = 0x80407202,
-  kTellReply = 0x80407203,
-  kDeadReply = 0x7205,
-  kTransactionComplete = 0x7206,
-  kTellIncRefs = 0x80107207,
-  kTellAcquire = 0x80107208,
-  kTellRelease = 0x80107209,
-  kTellDecRefs = 0x8010720A,
-  kNoop = 0x720C,
-  kSpawnLooper = 0x720D,
-  kDeadBinder = 0x8008720F,
-  kDeathForgotten = 0x80087210,
-  kFailedReply = 0x7211,
-  // Calls of ioctl that the Hub hears of
-  kMostThreads = 0x40046205,
-  kContext = 0x40046207,
-  kThreadExit = 0x40046208,
-  kContextToo = 0x4018620D,
-};
-constexpr uint32_t kLocal = 0x73622A85, kWeakLocal = 0x77622A85, kHandle = 0x73682A85, kWeakHandle = 0x77682A85, kFd = 0x66642A85;
-constexpr uint32_t kOneWay = 1;
-constexpr uint64_t kLargest = 1 << 20;  // of a call
-
-struct WriteRead {
-  uint64_t write_size, write_consumed, write_buffer, read_size, read_consumed, read_buffer;
-};
-struct TransactionData {
-  uint64_t target, cookie;
-  uint32_t code, flags;
-  int pid;
-  uint32_t user;
-  uint64_t data_size, offsets_size, data, offsets;
-};
-static_assert(sizeof(TransactionData) == 64);
-struct Object {
-  uint32_t type, flags;
-  uint64_t value, cookie;  // value: an address of the owner, a number, or an open file
-};
-
-// A command to the Hub; the data of a call and the places of its objects follow.
-struct Order {
-  uint32_t command, handle;
-  uint64_t pointer, cookie;  // cookie of a call: the user that the thread acts as
-  uint32_t code, flags;
-  uint64_t size;
-  uint32_t objects, files;
-};
-// What it tells a thread, followed by the same.
-struct News {
-  uint32_t what, code;
-  uint64_t pointer, cookie;
-  uint32_t flags;
-  int pid;
-  uint32_t user, unused;
-  uint64_t buffer, size;
-  uint32_t objects, files;
-};
 
 // ---------------------------------------------------------------- the Hub
+constexpr size_t kMostMembers = 2000;
+constexpr uint64_t kMostOwed = 32 << 20;  // to one process
+
 struct Process;
 struct Member;
 struct Reference;
@@ -151,6 +78,7 @@ struct Call {
   std::vector<uint64_t> objects;
   std::vector<FileRef> files;
   std::vector<Held> held;
+  uint64_t owed = 0;
 };
 
 struct Work {
@@ -166,6 +94,7 @@ struct Buffer {
   Node* target;
   bool one_way;
   std::vector<Held> held;
+  uint64_t size;  // that its process owes
 };
 
 struct Member {  // a thread
@@ -187,13 +116,26 @@ struct Process {
   std::deque<Work> work;
   uint32_t most = 0, started = 0, asked = 0;
   uint64_t moves = 0;
+  // Who its calls come from: as each thread says, or always this user, or (a relay) as each call says.
+  enum Kind { kFamily, kGuest, kRelay } kind = kFamily;
+  uint32_t user = 0;
+  uint64_t owed = 0;  // bytes for it that it has not freed
 };
 
 class Hub {
  public:
-  Process* Join(int pid) {
+  Process* Join(int pid, Process::Kind kind, uint32_t user) {
     Lock lock(&lock_);
-    return new Process{pid};
+    Process* p = new Process{pid};
+    p->kind = kind;
+    p->user = user;
+    return p;
+  }
+
+  // The number by which `to` knows an object of `from`.  (It has it for good once it says that it needs it.)
+  uint32_t NumberFor(Process* from, uint64_t object, Process* to) {
+    Lock lock(&lock_);
+    return ReferenceTo(to, NodeOf(from, object, object))->number;
   }
 
   void Leave(Process* p) {
@@ -231,7 +173,14 @@ class Hub {
       Lock lock(&lock_);
       files_ = &files;
       Member*& found = p->members[tid];
-      if (found == nullptr) found = new Member{p, tid};
+      if (found == nullptr) {
+        if (p->members.size() > kMostMembers) {
+          p->members.erase(tid);
+          files_ = nullptr;
+          return -kEAGAIN;
+        }
+        found = new Member{p, tid};
+      }
       Member* m = found;
       m->waits = false;
       bool lives = true;
@@ -359,6 +308,8 @@ class Hub {
   }
 
   void LetGo(Process* p, Buffer& b) {
+    p->owed -= b.size;
+    b.size = 0;
     for (const Held& h : b.held) {
       if (h.node) {
         (h.strong ? h.node->own_strong : h.node->own_weak)--;
@@ -388,7 +339,7 @@ class Hub {
   // A call that nobody will do.
   void DropCall(Call* c) {
     files_->insert(files_->end(), c->files.begin(), c->files.end());
-    Buffer b = {c->target, c->target && (c->flags & kOneWay), std::move(c->held)};
+    Buffer b = {c->target, c->target && (c->flags & kOneWay), std::move(c->held), c->owed};
     if (c->to_process) LetGo(c->to_process, b);
     delete c;
   }
@@ -549,6 +500,14 @@ class Hub {
         }
         break;
       }
+      case kNodeGone: {
+        const auto it = p->nodes.find(o.pointer);
+        if (it == p->nodes.end()) break;
+        Node* n = it->second;
+        p->nodes.erase(it);
+        NodeEnds(n);
+        break;
+      }
       case kMostThreads: p->most = o.handle; break;
       case kContext:
       case kContextToo:
@@ -582,8 +541,8 @@ class Hub {
     Call* c = new Call;
     c->code = o.code;
     c->flags = o.flags;
-    c->pid = one_way ? 0 : p->pid;
-    c->user = static_cast<uint32_t>(o.cookie);
+    c->pid = p->kind == Process::kRelay ? static_cast<int>(o.pointer) : one_way ? 0 : p->pid;
+    c->user = p->kind == Process::kGuest ? p->user : static_cast<uint32_t>(o.cookie);
     if (o.size <= all.bytes.size() - all.at) {
       c->data = all.bytes.substr(all.at, o.size);
       all.at += o.size;
@@ -591,8 +550,8 @@ class Hub {
       all.good = false;
     }
     for (uint32_t i = 0; i < o.objects && all.good; i++) c->objects.push_back(all.Get<uint64_t>());
-    bool whole = all.good;
-    for (uint32_t i = 0; i < o.files; i++) {
+    bool whole = all.good && o.files <= std::max(o.objects, 1u);
+    for (uint32_t i = 0; whole && i < o.files; i++) {
       c->files.push_back(all.GetFile());
       whole &= c->files.back() != nullptr;
     }
@@ -636,7 +595,15 @@ class Hub {
         }
       }
     }
-    if (!wrong && !Translate(m, c)) wrong = kFailedReply;
+    if (!wrong && c->to_process->owed + c->data.size() > kMostOwed) {
+      Log("binder: process %d does not take what it is told", c->to_process->pid);
+      wrong = kFailedReply;
+    }
+    if (!wrong) {
+      c->owed = c->data.size();
+      c->to_process->owed += c->owed;
+      if (!Translate(m, c)) wrong = kFailedReply;
+    }
     if (wrong) {
       if (reply) {
         Give(m, {Work::kTold, nullptr, kTransactionComplete});
@@ -678,8 +645,10 @@ class Hub {
   bool Translate(Member* m, Call* c) {
     Process *p = m->process, *to = c->to_process;
     size_t files = 0;
+    uint64_t end = 0;  // of the last one: if two were in the same place, one could be made into an address that nobody gave
     for (const uint64_t at : c->objects) {
-      if (at > c->data.size() || c->data.size() - at < sizeof(Object)) return false;
+      if (at < end || at % 4 != 0 || at > c->data.size() || c->data.size() - at < sizeof(Object)) return false;
+      end = at + sizeof(Object);
       Object o;
       memcpy(&o, c->data.data() + at, sizeof o);
       if (o.type == kFd) {
@@ -813,7 +782,8 @@ class Hub {
     for (uint64_t at : c->objects) out->Put(at);
     out->files.insert(out->files.end(), c->files.begin(), c->files.end());
     const bool one_way = c->flags & kOneWay;
-    p->buffers[n.buffer] = {c->target, c->target && one_way, std::move(c->held)};
+    p->buffers[n.buffer] = {c->target, c->target && one_way, std::move(c->held), c->owed};
+    c->owed = 0;
     if (c->target && !one_way) {
       c->data.clear();
       c->files.clear();
@@ -1089,18 +1059,47 @@ class Binder : public File {
 
 class NearBinder : public Binder {
  public:
-  NearBinder(Hub& hub, int pid) : hub_(hub), process_(hub.Join(pid)) {}
-  ~NearBinder() override { hub_.Leave(process_); }
-  int64_t Ask(int tid, Packet& orders, bool reads, Packet* news) override {
-    return hub_.Exchange(process_, tid, orders, reads, news);
+  NearBinder(Hub& hub, int pid, Process::Kind kind = Process::kFamily, uint32_t user = 0) : hub_(hub), process_(hub.Join(pid, kind, user)) {}
+  ~NearBinder() override {
+    if (process_) hub_.Leave(process_);
   }
-  int Poll(int events) override { return hub_.HasWork(process_) ? events & 1 : 0; }
-  uint64_t Moves() override { return hub_.Moves(process_); }
+  Process* process() { return process_; }
+  // As if it had ended, though somebody may still look at it.
+  void Leave() {
+    Process* gone;
+    {
+      Lock lock(&end_);
+      gone = process_;
+      process_ = nullptr;
+    }
+    if (gone) hub_.Leave(gone);
+  }
+  int64_t Ask(int tid, Packet& orders, bool reads, Packet* news) override {
+    const Shared lock(&end_);
+    return process_ ? hub_.Exchange(process_, tid, orders, reads, news) : -kEPIPE;
+  }
+  int Poll(int events) override {
+    const Shared lock(&end_);
+    return process_ && hub_.HasWork(process_) ? events & 1 : 0;
+  }
+  uint64_t Moves() override {
+    const Shared lock(&end_);
+    return process_ ? hub_.Moves(process_) : UINT64_MAX;
+  }
 
  private:
+  struct Shared {
+    explicit Shared(SRWLOCK* l) : lock(l) { AcquireSRWLockShared(lock); }
+    ~Shared() { ReleaseSRWLockShared(lock); }
+    Shared(const Shared&) = delete;
+    SRWLOCK* lock;
+  };
   Hub& hub_;
   Process* process_;
+  SRWLOCK end_ = SRWLOCK_INIT;  // shared as long as somebody looks at process_
 };
+
+std::weak_ptr<NearBinder> g_own;  // that of the program itself, in the first process
 
 class FarBinder : public Binder {
  public:
@@ -1133,7 +1132,20 @@ FileRef NewBinder(bool of_hardware) {
       if (FileRef theirs = AskForBinder(first, g_pid)) return theirs;
     }
   }
-  return std::make_shared<NearBinder>(TheHub(of_hardware), g_pid);
+  const auto own = std::make_shared<NearBinder>(TheHub(of_hardware), g_pid);
+  if (!of_hardware && g_own.expired()) g_own = own;
+  return own;
+}
+
+FileRef NewBinderOf(int pid, uint32_t user) { return std::make_shared<NearBinder>(TheHub(false), pid, Process::kGuest, user); }
+FileRef NewRelay() { return std::make_shared<NearBinder>(TheHub(false), g_pid, Process::kRelay); }
+void CloseRelay(File* relay) {
+  if (NearBinder* b = dynamic_cast<NearBinder*>(relay)) b->Leave();
+}
+int64_t NumberOf(File* relay, uint64_t object) {
+  NearBinder* b = dynamic_cast<NearBinder*>(relay);
+  const std::shared_ptr<NearBinder> own = g_own.lock();
+  return b && b->process() && own ? TheHub(false).NumberFor(b->process(), object, own->process()) : -kENODEV;
 }
 
 FileRef NewBinderFor(int pid) { return std::make_shared<NearBinder>(TheHub(false), pid); }

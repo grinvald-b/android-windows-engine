@@ -165,7 +165,7 @@ int64_t OwnApp(const std::vector<std::string>& request) {
   return -kEEXIST;
 }
 
-int64_t StartApp(const std::vector<std::string>& request) {
+int64_t StartEngine(const std::vector<std::string>& more) {
   int count;
   wchar_t** own = CommandLineToArgvW(GetCommandLineW(), &count);
   if (!own) return -kENOMEM;
@@ -178,9 +178,7 @@ int64_t StartApp(const std::vector<std::string>& request) {
   }
   LocalFree(own);
   if (!found) return -kEINVAL;
-  Append(&line, L"--window");
-  for (size_t i = 2; i < request.size(); i++) Append(&line, Wide(request[i]));
-  Append(&line, Wide(request[1]));
+  for (const std::string& word : more) Append(&line, Wide(word));
   if (line.size() >= 32767) return -7;  // E2BIG
   wchar_t program[32768];
   GetModuleFileNameW(nullptr, program, 32768);
@@ -196,6 +194,13 @@ int64_t StartApp(const std::vector<std::string>& request) {
   CloseHandle(process.hThread);
   CloseHandle(process.hProcess);
   return 0;
+}
+
+int64_t StartApp(const std::vector<std::string>& request) {
+  std::vector<std::string> words = {"--window"};
+  words.insert(words.end(), request.begin() + 2, request.end());
+  words.push_back(request[1]);
+  return StartEngine(words);
 }
 
 int64_t OpenApp(const std::vector<std::string>& request) {
@@ -548,6 +553,11 @@ class Shell : public File {
       result = Boxed() ? AskOutside(request, &answer_)
                : request.size() == 3 && (g_app.empty() || request[1] == g_app) ? Seal(request, &answer_) : -kEPERM;
     }
+    if (request[0] == "phone") {
+      Waits waits;
+      result = NumberOfPhone(g_app);
+      if (result >= 0) answer_ = std::to_string(result);
+    }
     if (request[0] == "due") result = Boxed() ? AskOutside(request) : PlanWakes();
     if (request[0] == "boxed") result = Boxed() ? 0 : -kENOENT;
     if ((request[0] == "allow" || request[0] == "setting" || request[0] == "agree" || request[0] == "folder") && Boxed()) {
@@ -884,6 +894,8 @@ static void AskToOpenAgain(const std::string& app, const std::string& title, con
 }
 
 void ShellServes(const std::string& app) { g_app = app; }
+
+int64_t StartPhone() { return StartEngine({"--phone"}); }
 
 HWND WindowOfApp(const std::string& app, DWORD* process) { return WindowOf(app, process); }
 int64_t OpenAppWithoutWindow(const std::string& app, bool booted) {

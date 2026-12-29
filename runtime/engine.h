@@ -456,6 +456,9 @@ std::string GlName(uint64_t address);             // the function of OpenGL ES t
 bool RunInBox(int count, wchar_t** words, DWORD* code);
 bool OfBox(HWND window);  // whether it is a window of our box
 bool Boxed();  // whether this process is inside
+std::wstring NameOfPhone();              // of this Android folder, for Windows
+PSID SidOfPhone();                       // what every box of it has
+PSID SidOfApp(const std::string& app);   // its box
 bool ForgetBox(const std::string& app);  // it was removed
 int ForgetBoxes();                       // all those of this Android folder; an exit code
 // Inside: asks the process outside.  Its result; Windows' last error is set as it was there.
@@ -540,6 +543,11 @@ int64_t OpenAppWithoutWindow(const std::string& app, bool booted);
 int64_t PlanWakes();                     // reads what all of them want
 int ForgetWakes();                       // an exit code
 int Wake();                              // opens those whose time has come; an exit code
+// phone.cc: the calls between apps, which a process outside of all boxes passes on
+int Phone();                                    // that process; an exit code
+int64_t StartPhone();                           // shell.cc: starts it
+std::string OpenPhone(const std::string& app);  // outside: it is there, and knows this app; the name of its pipe, or ""
+int64_t NumberOfPhone(const std::string& app);  // in the first process of an app: what binder calls the list of apps
 void SeeOnly(const std::string& app);            // from now on the private folders of other apps are not there
 const std::string& OnlyApp();
 const std::wstring& HostRoot();                  // the Android folder

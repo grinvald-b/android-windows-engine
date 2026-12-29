@@ -25,6 +25,9 @@ final class Native {
     /** Makes it number 0 for the other processes of the app. */
     static native boolean first(Object binder);
 
+    /** What the other end of binder knows by this number (runtime/phone.cc). */
+    static native android.os.IBinder numbered(int number);
+
     /** The rights of an app, instead of those of the system; "kept" is one that actAs may still take. */
     static native boolean becomeApp(int user, int kept);
 

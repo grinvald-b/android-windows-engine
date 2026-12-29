@@ -658,6 +658,25 @@ JNIEXPORT jboolean JNICALL Java_engine_Native_first(JNIEnv* env, jclass c, jobje
   return native && state && become(state) ? JNI_TRUE : JNI_FALSE;
 }
 
+// The object that others call by this number.
+JNIEXPORT jobject JNICALL Java_engine_Native_numbered(JNIEnv* env, jclass c, jint number) {
+  void* library = dlopen("libbinder.so", RTLD_NOW);
+  void* runtime = dlopen("libandroid_runtime.so", RTLD_NOW);
+  void (*process)(void**) = dlsym(library, "_ZN7android12ProcessState4selfEv");
+  void (*find)(void**, void*, int32_t) = dlsym(library, "_ZN7android12ProcessState23getStrongProxyForHandleEi");
+  jobject (*toJava)(JNIEnv*, void* const*) =
+      dlsym(runtime, "_ZN7android20javaObjectForIBinderEP7_JNIEnvRKNS_2spINS_7IBinderEEE");
+  if (!process || !find || !toJava) {
+    LOGE("no binder: %p %p %p", process, find, toJava);
+    return 0;
+  }
+  void *state = 0, *binder = 0;
+  KnowJava(env);
+  process(&state);
+  find(&binder, state, number);
+  return binder ? toJava(env, &binder) : 0;
+}
+
 // The user of an app.  The first process keeps 1000, the system, aside: see actAs.
 JNIEXPORT jboolean JNICALL Java_engine_Native_becomeApp(JNIEnv* env, jclass c, jint user, jint kept) {
   return syscall(SYS_setresuid, user, user, kept) == 0;
