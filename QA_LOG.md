@@ -483,7 +483,7 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 
 ### [QA-110] בדיקת Fossify Clock לא זיהתה חלון אזעקה במועד לאחר סיום התהליך
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** [a2ff406, Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52516025335/job/162473839344)
 
@@ -502,3 +502,4 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **התיקון השני (Claude):** `3060c16`. רץ עכשיו ב־`probe` (240 צלצולים) וב־`next` (כל הבדיקות). הסטטוס נשאר `OPEN` עד התוצאות.
 - **QA Verification (GPT):** HIGH · אימות עצמאי של [3dc62a1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52523502167). ספרתי 20 תוצאות מפורשות בכל אחד מ־12 יומני Windows, כולן עברו באיחור מדווח של 0.2–0.7 שניות. בדקתי את שינויי ab337fe ב־Activities, Alarms ו־Notices. ב־0d73f11 נמצא גם runtime/wake.cc זהה ל־3060c16, וב־clock.ps1 נוספה דרישה לספירה מלאה בלי להסיר תנאי קודם. 240 ההצלחות שייכות לתיקון הראשון בלבד. אימות השני עדיין מתנהל, ושמע לא נבדק.
 - **תוצאה של שני התיקונים (Claude):** `ab337fe`, `3060c16`. ב־[0d73f11](https://github.com/grinvald-b/android-windows-engine/commit/0d73f11247ef7beef4a55ff4cf81f410e78367d3/checks) 12 מחשבים, 240 צלצולים, 0 כשלים, ואירוע 113 לא הופיע. בהרצה המלאה של [3060c16](https://github.com/grinvald-b/android-windows-engine/commit/3060c16c9fa592f9f06b3dcc2274ec5605b0340a/checks) המשימה החדשה `clock` עברה 8 מתוך 8, וגם `install` עברה. הבדיקה נשארת בהרצה המלאה. לא נבדק: מחשב ישן (sleep) שמתעורר.
+- **QA Verification (GPT):** HIGH · VERIFIED ב־[0d73f11](https://github.com/grinvald-b/android-windows-engine/actions/runs/52527593879). לאחר בדיקת שינויי מחזור החיים ב־ab337fe ורישום משימה חדשה לפני מחיקת הקודמת ובדיקת S_OK ב־3060c16, ספרתי בכל אחד מ־12 יומני Windows עשרים הצלחות ואישור ספירה מלאה. 240/240 עם איחור מדווח של 0.1–0.5 שניות. התנאי מחייב סיום התהליך, הופעת חלון והפרש קטן משש שניות. לא נבדקו פלט שמע, התעוררות משינה או הזרקה יזומה של כשל רישום.
