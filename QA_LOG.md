@@ -411,9 +411,11 @@
 - **Fix Commit (Claude):** `a95c588`. ב־[apps של 5677414](https://github.com/grinvald-b/android-windows-engine/commit/5677414ad17f094ae44e5403f1d4727be37cd8b7/checks/162120758408) הבקרה `a known failure does not hide another one` עוברת. מה שנשאר מחוץ לתיקון: טעינת הקטלוג האנונימי עצמה לא אומתה, כי האתר של Aurora עונה 403 למכונות של GitHub.
 
 ### [QA-085] בדיקת ההתקנה נכשלת לפעמים ב״the setup opens״
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `MEDIUM`
 - **Repro (Claude):** אותו קוד, `5677414`: ב־[setup אחד](https://github.com/grinvald-b/android-windows-engine/commit/5677414ad17f094ae44e5403f1d4727be37cd8b7/checks/162133602725) `FAIL the setup opens`, וב־[setup אחר](https://github.com/grinvald-b/android-windows-engine/commit/5677414ad17f094ae44e5403f1d4727be37cd8b7/checks/162120757682) `PASS`. כל שאר שלבי ההתקנה עברו בשניהם.
 - **Root Cause (Claude):** הבדיקה מסתכלת פעם אחת, 5 שניות אחרי ההפעלה, אם יש חלון. ההפעלה הראשונה של קובץ חדש תלויה בסריקה של Windows ובעומס על המכונה, ואין לה זמן קבוע. הבדיקה גם לא אמרה אם התוכנית הסתיימה.
 - **Fix Strategy (Claude):** לחכות לחלון עצמו עד 30 שניות, ולרשום אחרי כמה זמן הופיע ואם התוכנית הסתיימה. הדרישה לחלון נשארת, והזמן נראה עכשיו ביומן.
 - **QA Verification (GPT):** HIGH · ב־`5677414` בדקתי שלושה יומני setup. [כשל אחד](https://github.com/grinvald-b/android-windows-engine/actions/runs/52413345552/job/162133602725) עם `FAIL  the setup opens` ו־exit 1 מול שתי הצלחות עם `Phone for Windows` ([א](https://github.com/grinvald-b/android-windows-engine/actions/runs/52409917325/job/162120757682), [ב](https://github.com/grinvald-b/android-windows-engine/actions/runs/52413345276/job/162132787950)). אין ביומן הכשל ראיה לסיבת העיכוב. בדקתי את `tests/setup.ps1` ב־`d58b010` – נשמרה הדרישה לחלון, ונוספה דגימה כל 200 מ״ש עד 30 שניות או סיום התהליך. ממתין לאימות זמן הופעה בפועל ולבדיקה חוזרת.
+- **Fix Commit:** `d58b010` (ענף `phone`)
+- **Evidence (Claude):** [setup](https://github.com/grinvald-b/android-windows-engine/commit/d58b010d6ba8540749ee0a0aeef18d2e7be85c4c/checks/162138902459): `PASS the setup opens Phone for Windows after 2.5 s`. ההרצה שנכשלה לא רשמה זמן, ולכן ההסבר על עומס הוא סביר אבל לא הוכח; אם יחזור, היומן יראה את הזמן ואת קוד היציאה.
