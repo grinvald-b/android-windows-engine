@@ -132,7 +132,7 @@ LAYER(Long, jlong, layerMirror, "create", "(IJ)J", (JNIEnv* env, jclass c, jlong
 static void Free(JNIEnv* env, jclass c, jlong function, jlong object) {
   if (KIND(object) == kLayer) {
     layerLetGo(env, c, object);
-  } else if (KIND(object) != kOther) {
+  } else if (KIND(object) != kOther && object >= 0x10000000) {  // (such as the 1 of One)
     ((void (*)(void*))function)((void*)object);
   }
 }
