@@ -13,12 +13,12 @@ $boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/sy
 $image = if (Test-Path "$Root/data/boot/x86_64/boot.art") { '/data/boot/boot.art' } else { '/none' }  # (aot.ps1 -Make)
 $failed = 0
 # What an app gets of each page.
-function Get-Pages([string[]]$Pages) {
+function Get-Pages([string[]]$Pages, [string]$App = 'checks') {
   $info = [Diagnostics.ProcessStartInfo]::new($Exe)
   @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false',
     "-Ximage:$image", '-Xmx512m', 'engine.Main', '--verbose',
-    "--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.pages=$([Uri]::EscapeDataString($Pages -join ','));end",
-    '/data/checks.apk', 'wait=100000', 'quit') | ForEach-Object { $info.ArgumentList.Add($_) }
+    "--intent=intent:#Intent;component=org.example.$App/org.example.checks.ChecksActivity;S.pages=$([Uri]::EscapeDataString($Pages -join ','));end",
+    "/data/$App.apk", 'wait=100000', 'quit') | ForEach-Object { $info.ArgumentList.Add($_) }
   $info.RedirectStandardOutput = $info.RedirectStandardError = $true
   $info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
   $p = [Diagnostics.Process]::Start($info)
@@ -39,8 +39,8 @@ function Get-Pages([string[]]$Pages) {
   @($lines -like 'PAGE *')
 }
 # Only the certificate may be what stops it: another error would say nothing about trust.
-function Test-Refused([string]$Page) {
-  $said = @(Get-Pages $Page)
+function Test-Refused([string]$Page, [string]$App = 'checks') {
+  $said = @(Get-Pages $Page $App)
   if ($said.Count -eq 1 -and $said[0] -match 'SSLHandshakeException.*(CertPathValidatorException|Trust anchor)') { 'PASS' } else { $script:failed++; 'FAIL: it had to be refused for its certificate' }
 }
 # Apps that are open read the certificates while an app that opens brings the list up to date.  One that was trusted before
@@ -87,6 +87,7 @@ $server = Start-ThreadJob -ArgumentList $listener, $site {
 try {
   '--- a filter that Windows does not trust'
   Test-Refused "https://filter.test:$port/"
+  Test-Refused "https://filter.test:$port/" 'checks37'  # (made for Android 17, which wants Certificate Transparency by itself)
   $file = "$(New-TemporaryFile).cer"
   Export-Certificate -Cert $ca -FilePath $file | Out-Null
   Import-Certificate -FilePath $file -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
@@ -94,10 +95,13 @@ try {
   $pages = "https://filter.test:$port/", 'https://f-droid.org/robots.txt', 'https://github.com/robots.txt', 'https://example.com/'
   $before = @(Get-Content "$folder/../windows-roots" | Select-Object -Skip 1)
   Watch-Roots { if (@(@(Get-Pages $pages) -match ' 200 True$').Count -ne 4) { $script:failed++; 'FAIL' } else { 'PASS' } }
+  '--- also for an app that is made for Android 17'
+  if (@(@(Get-Pages "https://filter.test:$port/", 'https://github.com/robots.txt' 'checks37') -match ' 200 True$').Count -ne 2) { $script:failed++; 'FAIL' } else { 'PASS' }
   $leaves = @(Get-Content "$folder/../windows-roots" | Select-Object -Skip 1 | Where-Object { $_ -notin $before })
   $ca, $site | ForEach-Object { Remove-Item "Cert:\LocalMachine\Root\$($_.Thumbprint)" -ErrorAction Ignore }
   '--- and when Windows no longer does'
   Watch-Roots { Test-Refused "https://filter.test:$port/" }
+  Test-Refused "https://filter.test:$port/" 'checks37'
   $left = @(Get-Content "$folder/../windows-roots" | Select-Object -Skip 1)
   if ((Compare-Object $before $left) -or ($leaves | Where-Object { Test-Path "$folder/$_" })) { $failed++; 'FAIL  the list is not as it was' } else { "PASS  the list is as it was: $($left.Count) certificates" }
   # An app that was ended in the middle: some files were only planned, and the list says that it is not complete.

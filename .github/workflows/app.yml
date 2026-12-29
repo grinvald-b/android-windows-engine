@@ -124,6 +124,7 @@ jobs:
           cp root/data/hello.apk overlay/data/
           mkdir -p overlay/system/app && cp -r root/system/app/engine.{home,browser,devices,files} overlay/system/app/
           bash tests/app/build.sh overlay/data/checks.apk tests/checks
+          TARGET=37 PACKAGE=org.example.checks37 bash tests/app/build.sh overlay/data/checks37.apk tests/checks
           bash tests/app/build.sh overlay/data/speed.apk tests/speed
           bash tests/app/build.sh overlay/data/apart.apk tests/apart
           bash tests/app/build.sh overlay/data/badweb.apk tests/badweb
