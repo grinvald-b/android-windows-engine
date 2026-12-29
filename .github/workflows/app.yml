@@ -374,6 +374,7 @@ jobs:
               if ($env:WHAT -eq 'web1') { ./tests/internet.ps1 @run; $bad += $LASTEXITCODE }
             }
             'proxy' { ./tests/proxy.ps1 @run; $bad += $LASTEXITCODE }
+            'certificates' { ./tests/certificates.ps1 @run pictures/certificates; $bad += $LASTEXITCODE }
             'roots' { ./tests/internet.ps1 @run; $bad += $LASTEXITCODE
             }
             'hard' {  # those that try the engine most, in their order; also the ARM64 code of those that have both

@@ -179,6 +179,18 @@ public final class ChecksActivity extends Activity {
             mList.postDelayed(() -> { if (mAsked != 0) say("FAIL ask: no answer came", Color.RED); }, 14_000);
             return;
         }
+        String who = getIntent().getStringExtra("certificate");
+        if (who != null) {  // (tests/certificates.ps1)
+            android.security.KeyChain.choosePrivateKeyAlias(this, alias -> {
+                System.out.println("CHOSEN " + (alias == null ? "none" : "one"));
+                System.out.println("CERTIFICATE " + shown(who, alias));
+                System.out.println("CERTIFICATE again " + shown(who, alias));
+                // One that nobody gave to this app.
+                System.out.println("OTHER " + given("f123456789abcdef") + " " + given("a name"));
+                System.out.flush();
+            }, getIntent().getStringArrayExtra("kinds"), null, "who.test", 443, null);
+            return;
+        }
         String pages = getIntent().getStringExtra("pages");
         if (pages != null) {  // (tests/internet.ps1)
             java.util.concurrent.LinkedBlockingQueue<String> changes = new java.util.concurrent.LinkedBlockingQueue<>();
@@ -261,6 +273,43 @@ public final class ChecksActivity extends Activity {
     }
 
     /** What comes of a page: the names, the certificates and the way there must all work. */
+    private boolean given(String alias) {
+        try {
+            return android.security.KeyChain.getPrivateKey(this, alias) != null || android.security.KeyChain.getCertificateChain(this, alias) != null;
+        } catch (android.security.KeyChainException e) {
+            return false;
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** What a site says to whoever has this certificate. */
+    private String shown(String page, String alias) {
+        try {
+            java.security.PrivateKey key = alias == null ? null : android.security.KeyChain.getPrivateKey(this, alias);
+            java.security.cert.X509Certificate[] chain = alias == null ? null : android.security.KeyChain.getCertificateChain(this, alias);
+            javax.net.ssl.X509ExtendedKeyManager own = new javax.net.ssl.X509ExtendedKeyManager() {
+                @Override public String chooseClientAlias(String[] kinds, java.security.Principal[] by, java.net.Socket socket) { return alias; }
+                @Override public java.security.cert.X509Certificate[] getCertificateChain(String name) { return chain; }
+                @Override public java.security.PrivateKey getPrivateKey(String name) { return key; }
+                @Override public String[] getClientAliases(String kind, java.security.Principal[] by) { return new String[] {alias}; }
+                @Override public String[] getServerAliases(String kind, java.security.Principal[] by) { return null; }
+                @Override public String chooseServerAlias(String kind, java.security.Principal[] by, java.net.Socket socket) { return null; }
+            };
+            javax.net.ssl.SSLContext context = javax.net.ssl.SSLContext.getInstance("TLS");
+            context.init(alias == null ? null : new javax.net.ssl.KeyManager[] {own}, null, null);
+            javax.net.ssl.HttpsURLConnection c = (javax.net.ssl.HttpsURLConnection) new java.net.URL(page).openConnection();
+            c.setSSLSocketFactory(context.getSocketFactory());
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(15000);
+            try (java.io.InputStream in = c.getInputStream()) {
+                return new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8) + (key == null ? "" : ", the key " + (key.getEncoded() == null ? "stays" : "IS OPEN"));
+            }
+        } catch (Exception e) {
+            return e.toString().replace('\n', ' ');
+        }
+    }
+
     /** What a WebView shows of it. */
     private String title(String page) {
         java.util.concurrent.LinkedBlockingQueue<String> said = new java.util.concurrent.LinkedBlockingQueue<>();
