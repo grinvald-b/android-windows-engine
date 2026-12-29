@@ -555,6 +555,32 @@ jobs:
           ./setup/build.ps1 before stable; if ($LASTEXITCODE) { exit 1 }
           $null | & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" 'system-images;android-37.0;default;x86_64' | Select-Object -Last 1
           ./tests/upgrade.ps1 stable/Setup.exe built/Setup.exe "$env:ANDROID_HOME/system-images/android-37.0/default/x86_64/system.img" overlay/data/checks.apk
+  # The stable version and this one on one computer, in turn.
+  faster:
+    needs: [before, linux, setup]
+    if: ${{ !cancelled() && needs.before.result == 'success' && needs.linux.result == 'success' }}
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: {name: before, path: before}
+      - uses: actions/download-artifact@v8
+        with: {name: Setup, path: built}
+      - uses: actions/download-artifact@v8
+        with: {name: overlay, path: overlay}
+      - uses: actions/cache/restore@v6
+        with:
+          path: apps
+          key: apps2-${{ hashFiles('tests/apps.txt', 'tests/fetch_apps.py') }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Test
+        shell: pwsh
+        run: |
+          ./setup/build.ps1 before stable; if ($LASTEXITCODE) { exit 1 }
+          $null | & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" 'system-images;android-37.0;default;x86_64' | Select-Object -Last 1
+          ./tests/faster.ps1 stable/Setup.exe built/Setup.exe "$env:ANDROID_HOME/system-images/android-37.0/default/x86_64/system.img" overlay/data/speed.apk apps
   # What a person can rely on every day, by what all of these have written.
   ready:
     needs: [windows, setup, upgrade]
