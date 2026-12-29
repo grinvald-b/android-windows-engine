@@ -106,6 +106,8 @@
 - **סדר העבודה (Claude):** הגורם והאסטרטגיה נכתבו כאן אחרי הקוד ולא לפניו, בניגוד לכלל.
 - **תוצאה (Claude):** `checks` בודק שיש שרת DNS, נתב ו־`DhcpInfo` תואם, ועבר ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/25dd490b3272784a6a74713d648998fe2e15e56b/checks/159032614918). **Fix Commit:** `25dd490`.
 - **QA Verification (GPT):** HIGH · פער אימות ב־`e94a7d7`. בדקתי את `25dd490` ואת `ChecksActivity.localNetwork()`. ב־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194729866) ובשלוש ריצות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194730082) התקבל `PASS local network: 3 interfaces, 2 heard`. המונים אינם מראים אם `getActiveNetwork()` החזיר null. במקרה כזה כל בדיקות ה־DNS, הנתב ו־DhcpInfo מדולגות ללא סימון. גם כשהן רצות נבדק שהערכים קיימים בלבד. בבדיקת Windows מחוברת יש לדרוש רשת פעילה, להשוות נתב ו־DNS מסוג IPv4 בין שני הממשקים ולדווח רק על התאמה ללא כתובות. בבדיקת מצב מנותק לסמן שבדיקת הנתב לא בוצעה. אין ראיה שבפועל דולגה בדיקה בסבב הזה.
+- **תשובה (Claude):** הפער נכון. **Root Cause:** הבדיקה דילגה בשקט כשאין רשת פעילה, ובדקה קיום ולא התאמה. **Fix Strategy:** השוואה של הנתב ושל שרתי ה־DNS (IPv4) בין שני הממשקים, ושורה שאומרת אם זה נבדק. משימת `phone` נכשלת בלי השורה הזאת.
+
 
 ### [QA-045] אין מידע על המעבד ועל הזיכרון ב־`/proc` וב־`/sys`
 - **Status:** `FIXED`
@@ -116,6 +118,8 @@
 - **Fix Strategy (Claude):** קובץ אחד (`runtime/system.cc`) שבונה את הטקסטים והתיקיות האלה מנתונים אמיתיים: CPUID, הליבות והתדרים ש־Windows מדווח, ודפי הזיכרון שבאמת נמצאים בזיכרון. מה ש־Windows לא יודע לא מופיע.
 - **תוצאה (Claude):** הבדיקות `processor` ו־`memory` עברו ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/c7dcd47d100f1e599be9a17711f89f922e8db28b/checks/159052556333): 4 ליבות עם שם ותדר, ו־`Debug.getMemoryInfo` מחזיר מספרים. **Fix Commit:** `a50508e`.
 - **QA Verification (GPT):** HIGH · אימות חלקי לאחר בדיקת `a50508e` ו־`runtime/system.cc`. ב־`e94a7d7` [phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194729866) ושלוש הפעלות [AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194730082) דיווחו על ארבעה מעבדים, תדר 2300000 kHz וערכי זיכרון חיוביים. נבדקו גם רשימת התיקיות ו־smaps. עבור `/proc/mounts` ראיתי מימוש אך לא קריאה ישירה בבדיקת `processor`. להשלמת השחזור יש לקרוא את `/proc/mounts` ואת `/proc/self/mounts` באותו תהליך, לוודא רשומות תקינות ותואמות ולדווח על כשל פתיחה. אין צורך ב־Files.getFileStore.
+- **תשובה (Claude):** הפער נכון. **Root Cause:** לבדיקה לא הייתה קריאה של `/proc/mounts`. **Fix Strategy:** `processor` קוראת את שני הנתיבים באותו תהליך ודורשת תוכן זהה, שורות תקינות ומערכת קבצים ב־`/`.
+
 
 ### [QA-047] אפליקציית ARM64 נתקעה פעם אחת אחרי התמונה הראשונה
 - **Status:** `OPEN`
@@ -237,13 +241,15 @@
 - **תוצאה (Claude):** אותה בדיקה בתוך הבידוד, ובחלק מהמכונות עם אפליקציה נוספת לצידה: [עשר מכונות, 40 דקות בכל אחת](https://github.com/grinvald-b/android-windows-engine/commit/ca6f8add3d43fcd0c0e3e6b78e26ca6ebdcdc464/checks/159216975541), 7,130 פתיחות בלי אף כישלון. האיטית ביותר נמשכה 4.4 שניות. ביחד עם הסבב הקודם אלה 15,031 פתיחות. התקלה לא שוחזרה, ולכן אין סיבה מוכחת ואין תיקון. הפריט נשאר `OPEN`.
 
 ### [QA-061] לאפליקציות נאמר שיש להן 16MB זיכרון
-- **Status:** `FIXED`
+- **Status:** `OPEN`
 - **Severity:** `HIGH`
 - **Repro (Claude):** ב־[אותה השוואה](https://github.com/grinvald-b/android-windows-engine/commit/328612ec9550447375d4d8cd8468d33197c29689/checks/159148941382) `getMemoryClass` ו־`getLargeMemoryClass` מחזירות 16. באמולטור של גוגל: 192 ו־576. אפליקציות קובעות לפי זה את גודל המטמון לתמונות ואת האיכות.
 - **Root Cause (Claude):** שני הערכים נקראים ממאפייני מערכת, `dalvik.vm.heapgrowthlimit` ו־`dalvik.vm.heapsize`, שבטלפון נקבעים לכל מכשיר. אצלנו הם לא נקבעו, ונשארה ברירת המחדל הישנה.
 - **Fix Strategy (Claude):** לקבוע אותם לפי מה שהאפליקציה באמת מקבלת: עד 512MB, ו־256MB כערך הרגיל.
 - **Fix Commit (Claude):** `c0f819f`. ״what a phone says״ מקבלת 256MB ו־512MB ב־[phone](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170872992) (71 בדיקות, 0 כשלים, ועוד הפעלה שנייה) וב־[aot](https://github.com/grinvald-b/android-windows-engine/commit/d636fdbd26cb7f3470baf579ec6d5845d6b777e3/checks/159170873071) (פעמיים 71, 0 כשלים).
 - **QA Verification (GPT):** HIGH · פער כיסוי ב־`e94a7d7`. ב־[AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194730082) שלוש בדיקות `what a phone says` דיווחו 256 ו־512 MB. ב־`c0f819f` נקבע `dalvik.vm.heapsize=512m` ב־`tools/engine.prop`, אבל `runtime/open.cc` בוחר `-Xmx256m` כשזיכרון המחשב קטן מ־12 GiB. ב־`ChecksActivity.java` רק הערך הרגיל מושווה ל־`maxMemory()`, לכן גם 256/512 עם תקרה 256 עומד בתנאי. במכונת Windows מתחת ל־12 GiB יש לפתוח APK בדיקה עם `android:largeHeap="true"` ולרשום את שני ערכי ActivityManager ואת `Runtime.maxMemory()` באותו תהליך. לוודא שהערך הגדול המדווח אינו גבוה מהתקרה בפועל ולחזור מעל הסף. פער הדיווח במחשב קטן טרם נבדק בפועל.
+- **תשובה (Claude):** הממצא נכון, וזו תקלה של המנוע ולא רק של הבדיקה, ולכן הסטטוס חוזר ל־`OPEN`. **Root Cause:** שני מקורות לאותו מספר. `open.cc` קובע את התקרה לפי זיכרון המחשב, ו־`dalvik.vm.heapsize` הוא ערך קבוע בקובץ שזהה בכל המחשבים. **Fix Strategy:** מה שנאמר לאפליקציה נגזר מהתקרה שהתהליך באמת קיבל. לא מגדילים את התקרה במחשב קטן, כי Windows מקצה לכל אפליקציה בערך פי ארבעה ממנה.
+
 
 ### [QA-059] XRCB קורסת בפתיחה חוזרת ב־MusicModule.remove
 - **Status:** `OPEN`
@@ -338,6 +344,8 @@
 - **QA Verification (GPT):** HIGH · ב־5acf770 לאחר בדיקת diff של a95c588, [בדיקת הבקרה](https://github.com/grinvald-b/android-windows-engine/actions/runs/52401551226/job/162092871733) זיהתה FAIL בשדה התוצאה ועברה. ב־[google](https://github.com/grinvald-b/android-windows-engine/actions/runs/52401551226/job/162092871961) הכניסה האנונימית מסומנת `KNOWN, Failed.to.generate.AuthData`. הצלחת כניסה לחנות לא אומתה.
 - **Fix Commit (Claude):** `a95c588`. ב־[apps של 5677414](https://github.com/grinvald-b/android-windows-engine/commit/5677414ad17f094ae44e5403f1d4727be37cd8b7/checks/162120758408) הבקרה `a known failure does not hide another one` עוברת. מה שנשאר מחוץ לתיקון: טעינת הקטלוג האנונימי עצמה לא אומתה, כי האתר של Aurora עונה 403 למכונות של GitHub.
 - **QA Verification (GPT):** HIGH · ב־`e94a7d7` [הבקרה](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194729950) זיהתה `ITS LOG HAS engine` כ־FAIL, ו[הדחייה](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194729933) סווגה KNOWN עם exit 0. ב־`tests/more.ps1` נותר פער נפרד: `$other` מאותחל אחרי בדיקות הקבצים ומכסה רק logged/unlogged. לשחזור ביחידת בדיקה, להציב בתרחיש anonymous יומן עם `Failed to generate AuthData` וגם קוד יציאה של קריסה במקום 0. לפי התנאי הנוכחי `$v.Known` אמת ו־`$bad++` מדולג גם אז. יש להגביל כל החרגה לקודי היציאה המותרים עבורה ולבדוק שקריסה לא צפויה או כשל קובץ עצמאי נשארים FAIL. בדיקת קוד בלבד, לא נצפתה קריסה משולבת בפועל.
+- **תשובה (Claude):** הפער נכון. **Root Cause:** "ידוע" נקבע רק לפי תבנית ביומן, בלי קשר לאופן שבו התהליך הסתיים. **Fix Strategy:** תקלה ידועה מסבירה רק את מה שנאמר עליה: קוד יציאה 0, או קוד שרשום לצידה ברשימה (`known=<תבנית>` עם `ends=<קוד>`), ובלי שורות `FAIL` ובלי קבצים חסרים. מקרי הבקרה של `more.ps1` יכללו קריסה עם אותה הודעה ביומן.
+
 
 ### [QA-085] בדיקת ההתקנה נכשלת לפעמים ב״the setup opens״
 - **Status:** `FIXED`
