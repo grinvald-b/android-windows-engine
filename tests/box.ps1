@@ -226,6 +226,7 @@ try {
   # The home screen is open and agrees.
   New-Item -ItemType Directory -Force "$Root/storage/emulated/0/Download" | Out-Null
   Copy-Item "$Root/data/hello.apk" "$Root/storage/emulated/0/Download/hello.apk"
+  Add-Content $answers 'allfiles=true'  # (the file is of the person, and not of the app)
   $h = Open-App '--window', '--locale=en', 'engine.home', 'until=Cancel', "shot=/data/system/install.png", 'press=Install', 'until=The_app_is_installed.'
   foreach ($i in 1..300) { if ([W]::Own('AndroidEngineWindow', $h.Process.Id) -ne [IntPtr]::Zero -or $h.Process.HasExited) { break }; Start-Sleep -Milliseconds 200 }
   $b = Open-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=settings,who%20it%20is,install;end', 'org.example.checks'
