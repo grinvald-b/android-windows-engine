@@ -26,6 +26,7 @@
     <uses-library android:name="org.example.nowhere" android:required="false" />
     <activity android:name=".CoverActivity" />
     <activity android:name=".AgainActivity" />
+    <activity android:name=".Film" android:exported="true" android:theme="@android:style/Theme.Material.Light.NoActionBar" />
     <activity android:name=".ChecksActivity" android:exported="true" android:configChanges="locale|layoutDirection">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />

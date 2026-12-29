@@ -142,6 +142,10 @@ jobs:
           mkdir -p overlay/storage/emulated/0/Movies
           ffmpeg -loglevel error -f lavfi -i testsrc2=size=1280x720:rate=30,hue=H=t -f lavfi -i sine=frequency=440 -t 90 \
             -c:v libx264 -profile:v high -pix_fmt yuv420p -c:a aac overlay/storage/emulated/0/Movies/clip.mp4
+          # One that is white and beeps for a tenth of a second, every two seconds (film.ps1).
+          ffmpeg -loglevel error -f lavfi -i "color=black:size=640x480:rate=30:duration=60,drawbox=color=white:t=fill:enable='lt(mod(t,2),0.09)'" \
+            -f lavfi -i "aevalsrc='if(lt(mod(t,2),0.1),0.8*sin(2*PI*1000*t),0)':s=48000:d=60" \
+            -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 192k overlay/storage/emulated/0/Movies/sync.mp4
       - uses: actions/upload-artifact@v7
         with: {name: overlay, path: overlay, retention-days: 1}
       - name: Run
@@ -181,7 +185,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [apps, phone, window, browser, install, home, person, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, signin, web1, web2, web3, print, camera, aot, stress, speed, apart, keys, keysmany, engines, webstate, push, proxy, certificates, clock, use-1, use-2, use-3, long]
+        what: [apps, phone, window, browser, install, home, person, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, signin, web1, web2, web3, print, camera, aot, stress, speed, apart, keys, keysmany, engines, webstate, push, proxy, certificates, clock, film, use-1, use-2, use-3, long]
     env:
       MSYS_NO_PATHCONV: 1
       MSYS2_ARG_CONV_EXCL: '*'
@@ -236,6 +240,9 @@ jobs:
         run: |
           JAVA_HOME="$JAVA_HOME_17_X64" gradle -p tests/signin --console=plain -q assembleDebug
           cp tests/signin/build/outputs/apk/debug/signin-debug.apk signin.apk; ls -l signin.apk
+      # The machine has no loudspeaker: a virtual cable, whose far end can be listened to.
+      - uses: LABSN/sound-ci-helpers@55846af113d30a2e6aa99be178b41a59ea92c759
+        if: matrix.what == 'film'
       - name: Test
         shell: pwsh
         env:
@@ -409,6 +416,7 @@ jobs:
               if ($env:WHAT -eq 'web1') { ./tests/internet.ps1 @run; $bad += $LASTEXITCODE }
             }
             'proxy' { ./tests/proxy.ps1 @run; $bad += $LASTEXITCODE }
+            'film' { ./tests/film.ps1 @run pictures/film; $bad += $LASTEXITCODE }
             'certificates' { ./tests/certificates.ps1 @run pictures/certificates; $bad += $LASTEXITCODE }
             'roots' { ./tests/internet.ps1 @run; $bad += $LASTEXITCODE
             }
