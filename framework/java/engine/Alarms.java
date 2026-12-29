@@ -57,10 +57,8 @@ final class Alarms {
             try {
                 if (intent != null) intent.send();
                 else listener.doAlarm(Services.make(android.app.IAlarmCompleteListener.class, new Object()));
-            } catch (PendingIntent.CanceledException e) {
-                Main.step("an alarm was cancelled by its intent");
-            } catch (android.os.RemoteException e) {
-                System.err.println("engine: alarm: " + e);
+            } catch (Exception e) {  // CanceledException, RemoteException (the classes to compile with do not say what a method throws)
+                System.err.println("engine: an alarm does not come: " + e);
             }
         }
 

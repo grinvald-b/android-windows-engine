@@ -127,7 +127,7 @@ final class Jobs {
             in.setDataPosition(0);
             String where = in.readString();
             int failures = in.readInt();
-            Job job = new Job(where, JobInfo.CREATOR.createFromParcel(in));
+            Job job = new Job(where, (JobInfo) JobInfo.CREATOR.createFromParcel(in));
             job.failures = failures;
             job.time = SystemClock.uptimeMillis() + Math.max(0, Long.parseLong(line.substring(0, space)) - System.currentTimeMillis());
             mJobs.add(job);

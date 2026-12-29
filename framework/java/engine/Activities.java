@@ -709,7 +709,7 @@ final class Activities {
         Desktop.front();
         try {
             screen.send();
-        } catch (android.app.PendingIntent.CanceledException e) {
+        } catch (Exception e) {  // CanceledException (the classes to compile with do not say what a method throws)
             System.err.println("engine: the screen that rings is gone: " + e);
         }
     }

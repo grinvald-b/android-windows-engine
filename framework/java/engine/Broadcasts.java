@@ -282,7 +282,7 @@ final class Broadcasts {
             in.setDataPosition(0);
             int kind = in.readInt(), request = in.readInt(), flags = in.readInt();
             String owner = in.readString(), who = in.readString();
-            Intent[] intents = in.createTypedArray(Intent.CREATOR);
+            Intent[] intents = (Intent[]) in.createTypedArray(Intent.CREATOR);
             String[] types = in.createStringArray();
             flags &= ~(PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_CANCEL_CURRENT | PendingIntent.FLAG_UPDATE_CURRENT);
             return new PendingIntent(getIntentSenderWithFeature(kind, owner, null, null, who, request, intents, types, flags, null, 0));
