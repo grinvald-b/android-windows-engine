@@ -96,6 +96,22 @@ jobs:
           path: packed
           key: ${{ steps.packed.outputs.cache-primary-key }}
           enableCrossOsArchive: true
+      - id: webview
+        uses: actions/cache/restore@v6
+        with:
+          path: webview
+          key: webview-${{ hashFiles('tools/fetch_webview.sh') }}
+          enableCrossOsArchive: true
+          lookup-only: true
+      - name: A newer browser engine
+        if: steps.webview.outputs.cache-hit != 'true'
+        run: bash tools/fetch_webview.sh webview
+      - uses: actions/cache/save@v6
+        if: steps.webview.outputs.cache-hit != 'true'
+        with:
+          path: webview
+          key: ${{ steps.webview.outputs.cache-primary-key }}
+          enableCrossOsArchive: true
       - name: Build
         run: |
           bash framework/build.sh root
@@ -110,6 +126,7 @@ jobs:
           bash tests/app/build.sh overlay/data/checks.apk tests/checks
           bash tests/app/build.sh overlay/data/speed.apk tests/speed
           bash tests/app/build.sh overlay/data/apart.apk tests/apart
+          bash tests/app/build.sh overlay/data/badweb.apk tests/badweb
           ndk=$(ls -d "$ANDROID_HOME"/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin | sort -V | tail -1)
           "$ndk/x86_64-linux-android34-clang" -O2 -Wall -Werror -o overlay/data/sync tests/sync.c
           bash tests/arm/build.sh overlay/data/arm.apk
@@ -160,7 +177,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [apps, phone, window, browser, install, home, person, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, web1, web2, web3, print, camera, aot, stress, speed, apart, keys, keysmany, webstate, push, proxy, certificates, clock, use-1, use-2, use-3, long]
+        what: [apps, phone, window, browser, install, home, person, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, web1, web2, web3, print, camera, aot, stress, speed, apart, keys, keysmany, engines, webstate, push, proxy, certificates, clock, use-1, use-2, use-3, long]
     env:
       MSYS_NO_PATHCONV: 1
       MSYS2_ARG_CONV_EXCL: '*'
@@ -181,9 +198,15 @@ jobs:
         with: {name: exe}
       - uses: actions/download-artifact@v8
         with: {name: overlay, path: overlay}
+      - uses: actions/cache/restore@v6
+        with:
+          path: webview
+          key: webview-${{ hashFiles('tools/fetch_webview.sh') }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
       - name: Unpack
         run: |
-          mkdir -p 'תיקייה שלי/root'
+          mkdir -p 'תיקייה שלי/root/system'; mv webview 'תיקייה שלי/root/system/'
           time tar -C 'תיקייה שלי/root' -xzf packed/root.tar.gz 2> /dev/null || true
           cp -r overlay/. 'תיקייה שלי/root/'; cp -r android-run.exe angle 'תיקייה שלי/'; ls 'תיקייה שלי/root'
       - uses: actions/download-artifact@v8
@@ -247,6 +270,7 @@ jobs:
               ./tests/keys.ps1 @run -Times 0; $bad += $LASTEXITCODE
             }
             'keysmany' { ./tests/keys.ps1 @run -Times 100 -Only; $bad += $LASTEXITCODE }
+            'engines' { ./tests/engines.ps1 @run "$($run[1])/data/badweb.apk" pictures/engines; $bad += $LASTEXITCODE }
             'webstate' { ./tests/webstate.ps1 @run pictures/webstate; $bad += $LASTEXITCODE }
             'push' {
               if (-not (Test-Path more)) { python tests/fetch_official.py more google }

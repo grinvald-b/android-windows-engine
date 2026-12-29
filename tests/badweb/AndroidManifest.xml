@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.android.webview" android:versionCode="999999999" android:versionName="999.0.0.1">
+  <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
+  <application android:label="@string/name" android:hasCode="true">
+    <meta-data android:name="com.android.webview.WebViewLibrary" android:value="libnone.so" />
+  </application>
+</manifest>

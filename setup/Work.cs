@@ -95,6 +95,7 @@ namespace Engine.Setup {
       }
       say(Words.Get("מתקין את המנוע", "Installing the engine"), 0.9);
       Own(folder, root);
+      Pages(folder, root, say, stop);
       Mounts(root, choices.Downloads);
       Compile(folder, root, say, stop);
       Register(folder, choices);
@@ -274,6 +275,81 @@ namespace Engine.Setup {
       if (!string.Equals(self, kept, StringComparison.OrdinalIgnoreCase)) File.Copy(self, kept, true);
     }
 
+    // ---- a newer engine for web pages than the one of Google's image (tools/fetch_webview.sh has the same numbers)
+    const string PagesNumber = "782700507", PagesSha256 = "df92842338a5c225feace2fb506381747992643aea8306c27728b055f7d4bf64";
+    const string PagesArchive = "https://android.googlesource.com/platform/external/chromium-webview/+archive/" +
+        "d623e7b66d22b878a13763e88c9b154bab22438f/149.0.7827.5/x86_64.tar.gz";
+    const long PagesSize = 330410968;
+
+    /// <summary>
+    /// Apps show pages of the web with this one as soon as it is there.  Without it they have the one of the image, so an
+    /// internet that does not give it is no error: the next setup asks again.
+    /// </summary>
+    static void Pages(string folder, string root, Progress say, CancellationToken stop) {
+      var all = Path.Combine(root, @"system\webview");
+      var place = Path.Combine(all, PagesNumber);
+      var there = new FileInfo(Path.Combine(place, "base.apk"));
+      if (!there.Exists || there.Length != PagesSize) {
+        if (new DriveInfo(Path.GetPathRoot(folder)).AvailableFreeSpace < PagesSize + (500 << 20)) return;
+        var work = Path.Combine(folder, "pages");
+        try {
+          Remove(work);
+          Directory.CreateDirectory(work);
+          Fetch(Path.Combine(work, "base.apk"), say, stop);
+          Remove(place);
+          Directory.CreateDirectory(all);
+          Directory.Move(@"\?\" + work, @"\?\" + place);  // (all of it at once)
+        } catch (Exception e) when (e is WebException || e is IOException || e is InvalidDataException || e is UnauthorizedAccessException) {
+          Remove(work);
+          say(Words.Get("מנוע הדפדפן החדש לא ירד, ונשאר זה של Google: ", "The newer browser engine did not arrive, and Google's stays: ") + e.Message, 0.9);
+          return;
+        }
+      }
+      foreach (var old in Directory.GetDirectories(all)) if (Path.GetFileName(old) != PagesNumber) Remove(old);
+    }
+
+    static void Fetch(string to, Progress say, CancellationToken stop) {
+      var ask = (HttpWebRequest)WebRequest.Create(PagesArchive);
+      ask.UserAgent = "AndroidEngine-Setup";
+      ask.Timeout = ask.ReadWriteTimeout = 30000;
+      using (var answer = ask.GetResponse()) using (var packed = answer.GetResponseStream())
+      using (var from = new GZipStream(packed, CompressionMode.Decompress)) {
+        // A tar: for each file a head of 512 bytes, and then what it has, up to the next 512.
+        var part = new byte[1 << 17];
+        for (;;) {
+          if (!Fill(from, part, 512) || part[0] == 0) throw new InvalidDataException(PagesArchive);
+          var name = Encoding.ASCII.GetString(part, 0, 100).TrimEnd('\0');
+          long size = Convert.ToInt64(Encoding.ASCII.GetString(part, 124, 11).Trim('\0', ' '), 8);
+          bool wanted = name == "webview.apk";
+          if (wanted && size != PagesSize) throw new InvalidDataException(name + ": " + size);
+          long rest = (size + 511) / 512 * 512, at = 0;
+          using (var sha = new SHA256Cng()) using (var file = wanted ? new FileStream(to, FileMode.Create) : Stream.Null) {
+            while (rest > 0) {
+              stop.ThrowIfCancellationRequested();
+              int n = (int)Math.Min(rest, part.Length), real = (int)Math.Min(n, Math.Max(0, size - at));
+              if (!Fill(from, part, n)) throw new EndOfStreamException(PagesArchive);
+              if (wanted) {
+                sha.TransformBlock(part, 0, real, null, 0);
+                file.Write(part, 0, real);
+                if (at % (16 << 20) < n) say(Words.Get("מוריד מנוע דפדפן חדש יותר", "Downloading a newer browser engine"), 0.9);
+              }
+              at += n;
+              rest -= n;
+            }
+            if (!wanted) continue;
+            sha.TransformFinalBlock(part, 0, 0);
+            if (string.Concat(sha.Hash.Select(b => b.ToString("x2"))) != PagesSha256) throw new InvalidDataException(name + ": SHA-256");
+            return;
+          }
+        }
+      }
+    }
+
+    static bool Fill(Stream from, byte[] part, int size) {
+      for (int at = 0, n; at < size; at += n) if ((n = from.Read(part, at, size - at)) <= 0) return false;
+      return true;
+    }
+
     static void Mounts(string root, bool share) {
       var file = Path.Combine(root, "mounts.txt");
       if (!share) {
@@ -429,7 +505,7 @@ namespace Engine.Setup {
       File.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), Words.Name + ".lnk"));
       File.Delete(DesktopSign);
       foreach (var one in new[] { "android-run.exe", "Android.exe", "Setup.exe" }) File.Delete(Path.Combine(folder, one));
-      foreach (var one in new[] { "angle", "download", "root.new" }) Remove(Path.Combine(folder, one));
+      foreach (var one in new[] { "angle", "download", "pages", "root.new" }) Remove(Path.Combine(folder, one));
       var root = Path.Combine(folder, "root");
       if (Directory.Exists(root)) {
         foreach (var made in new[] { @"data\boot", @"data\cache" }) Remove(Path.Combine(root, made));

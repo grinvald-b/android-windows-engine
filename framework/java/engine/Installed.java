@@ -42,6 +42,7 @@ final class Installed {
     static final File APPS = new File("/data/app"), SYSTEM = new File("/system/app");
     private static final File CACHE = new File("/data/system/package_cache");
     private static final Map<String, Installed> sKnown = new HashMap<>();
+    private static final java.util.Set<String> sUnread = new java.util.HashSet<>();  // the stamps of what is no app as it is
 
     final PackageParser.Package pkg;
     final ApplicationInfo app;
@@ -56,7 +57,7 @@ final class Installed {
     private Installed(File place, PackageParser.Package pkg, String stamp) {
         this.pkg = pkg;
         mStamp = stamp;
-        system = SYSTEM.equals(place.getParentFile()) || PHONE_APK.equals(place);
+        system = place.getPath().startsWith("/system/");
         time = new File(pkg.baseCodePath).lastModified();
         app = pkg.applicationInfo;
         String name = app.packageName;
@@ -115,16 +116,18 @@ final class Installed {
     /** The app with this name, or null. */
     static synchronized Installed get(String name) {
         if (name == null || !name.matches("[A-Za-z0-9_.]+") || name.startsWith(".")) return null;
-        for (File folder : new File[] {APPS, SYSTEM}) {
-            File place = place(folder, name);
+        List<File> places = name.equals(Web.NAME) ? Web.places() : Arrays.asList(place(APPS, name), place(SYSTEM, name));
+        for (File place : places) {
             if (place == null || !new File(place, "base.apk").isFile()) continue;
             Installed known = sKnown.get(name);
             String stamp = stamp(place);
             if (known != null && known.mStamp.equals(stamp)) return known;
+            if (sUnread.contains(stamp)) continue;
             try {
                 known = new Installed(place, cached(name, place, stamp), stamp);
             } catch (Exception e) {
                 System.err.println("engine: " + place + ": " + e);
+                sUnread.add(stamp);
                 continue;
             }
             sKnown.put(name, known);

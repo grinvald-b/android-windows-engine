@@ -58,6 +58,9 @@ $other = @($a.Keys | Where-Object { $b.ContainsKey($_) -and ($a[$_].Length -ne $
 'other: ' + (($other | Select-Object -First 30) -join ' ')
 # (The engine's own files are over those of Android; the list of properties is made here.)
 Check 'it is made for this PC' (Test-Path "$folder/root/data/boot/made.txt") ('{0:n0} MB' -f ((Get-ChildItem "$folder/root/data/boot" -Recurse -File -ErrorAction Ignore | Measure-Object Length -Sum).Sum / 1MB))
+$pages = @(Get-ChildItem "$folder/root/system/webview/*/base.apk" -ErrorAction Ignore); $sha = [regex]::Match((Get-Content "$PSScriptRoot/../tools/fetch_webview.sh" -Raw), '(?m)^sha=([0-9a-f]{64})').Groups[1].Value
+Check 'the newer browser engine is there, whole' ($pages.Count -eq 1 -and (Get-FileHash $pages[0].FullName).Hash -eq $sha) "$($pages.FullName)"
+Check 'and nothing of its way here' (-not (Test-Path "$folder/pages"))
 Check 'nothing of Android is missing' ($less.Count -eq 0) $less.Count
 Check 'nothing of Android is different' (@($other | Where-Object { $_ -notmatch '__properties__|build.prop|links.txt' }).Count -eq 0) $other.Count
 Remove-Item -Recurse -Force "\\?\$want"
