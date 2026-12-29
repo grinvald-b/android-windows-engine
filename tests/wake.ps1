@@ -109,7 +109,7 @@ try {
   Check 'a job is done while the app is closed' ($done -and -not $shown) ('{0:n0} s after its time' -f (((Read-Number 'job.txt') - (Read-Number 'set.txt')) / 1000))
   Check 'and the app ends by itself' (Wait-For { (Get-Engines).Count -eq 0 } 40)
   Set-Later 'job' 1000
-  $next = [datetimeoffset](Get-Task).Triggers.StartBoundary
+  $next = Get-Next
   Check 'the next one waits for an hour' (($next - [datetimeoffset]::Now).TotalMinutes -gt 45) $next
 
   # A real alarm clock, set as another app or an assistant sets it.

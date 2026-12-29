@@ -110,7 +110,7 @@ try {
   $told = $false; $looks = 0
   foreach ($round in 1..12) {  # (other apps have times too)
     if (-not (Get-Task)) { break }
-    $next = ([datetimeoffset](Get-Task).Triggers.StartBoundary).LocalDateTime
+    $next = (Get-Next).LocalDateTime
     if ($next -gt (Get-Date).AddSeconds(20)) { Set-Date $next.AddSeconds(-10) | Out-Null }
     "round $round`: it is $((Get-Date).ToString('HH:mm:ss')), the task is for $($next.ToString('HH:mm:ss'))"
     $old = "$(Get-Content "$Root/data/system/wake.txt" -Raw -ErrorAction Ignore)"

@@ -122,6 +122,9 @@ function Get-Task {
   $path = [IO.Path]::GetFullPath($opener)
   Get-ScheduledTask 'Android Engine *' -ErrorAction Ignore | Where-Object { "$($_.Actions[0].Execute)".Trim('"') -eq $path }
 }
+# When Windows opens the engine next.  (The new task is there before the old one goes.  A process that is ended just between
+# the two leaves both: the old one finds nothing to do, and the next plan takes it away.)
+function Get-Next { @(Get-Task) | ForEach-Object { [datetimeoffset]$_.Triggers[0].StartBoundary } | Sort-Object | Select-Object -First 1 }
 function Get-Engines { @(Get-Process android-run -ErrorAction Ignore | Where-Object Path -eq $Exe) }
 $beginsKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 function Get-Begins {
