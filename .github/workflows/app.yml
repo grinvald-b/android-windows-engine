@@ -178,7 +178,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [apps, phone, window, browser, install, home, person, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, web1, web2, web3, print, camera, aot, stress, speed, apart, keys, keysmany, engines, webstate, push, proxy, certificates, clock, use-1, use-2, use-3, long]
+        what: [apps, phone, window, browser, install, home, person, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, signin, web1, web2, web3, print, camera, aot, stress, speed, apart, keys, keysmany, engines, webstate, push, proxy, certificates, clock, use-1, use-2, use-3, long]
     env:
       MSYS_NO_PATHCONV: 1
       MSYS2_ARG_CONV_EXCL: '*'
@@ -221,15 +221,15 @@ jobs:
           enableCrossOsArchive: true
           fail-on-cache-miss: true
       - uses: actions/cache@v6
-        if: startsWith(matrix.what, 'more') || startsWith(matrix.what, 'use') || startsWith(matrix.what, 'hard') || matrix.what == 'chats' || matrix.what == 'google' || matrix.what == 'push' || matrix.what == 'camera'
+        if: startsWith(matrix.what, 'more') || startsWith(matrix.what, 'use') || startsWith(matrix.what, 'hard') || matrix.what == 'chats' || contains(fromJSON('["google", "push", "signin"]'), matrix.what) || matrix.what == 'camera'
         with:
           path: more
-          key: windows-${{ matrix.what == 'push' && 'google' || matrix.what }}-${{ hashFiles(startsWith(matrix.what, 'use') && 'tests/use_apps.txt' || matrix.what == 'camera' && 'tests/camera_apps.txt' || startsWith(matrix.what, 'hard') && 'tests/hard_apps.txt' || (matrix.what == 'google' || matrix.what == 'push') && 'tests/google.txt' || 'tests/more_apps.txt', 'tests/fetch_*.py') }}
+          key: windows-${{ (matrix.what == 'push' || matrix.what == 'signin') && 'google' || matrix.what }}-${{ hashFiles(startsWith(matrix.what, 'use') && 'tests/use_apps.txt' || matrix.what == 'camera' && 'tests/camera_apps.txt' || startsWith(matrix.what, 'hard') && 'tests/hard_apps.txt' || contains(fromJSON('["google", "push", "signin"]'), matrix.what) && 'tests/google.txt' || 'tests/more_apps.txt', 'tests/fetch_*.py') }}
       - uses: gradle/actions/setup-gradle@v5
-        if: matrix.what == 'google' || matrix.what == 'push'
+        if: contains(fromJSON('["google", "push", "signin"]'), matrix.what)
         with: {gradle-version: '8.13'}
       - name: An app with the libraries of Google
-        if: matrix.what == 'google' || matrix.what == 'push'
+        if: contains(fromJSON('["google", "push", "signin"]'), matrix.what)
         run: |
           JAVA_HOME="$JAVA_HOME_17_X64" gradle -p tests/signin --console=plain -q assembleDebug
           cp tests/signin/build/outputs/apk/debug/signin-debug.apk signin.apk; ls -l signin.apk
@@ -273,6 +273,14 @@ jobs:
             'keysmany' { ./tests/keys.ps1 @run -Times 100 -Only; $bad += $LASTEXITCODE }
             'engines' { ./tests/engines.ps1 @run "$($run[1])/data/badweb.apk" pictures/engines; $bad += $LASTEXITCODE }
             'webstate' { ./tests/webstate.ps1 @run pictures/webstate; $bad += $LASTEXITCODE }
+            'signin' {
+              if (-not (Test-Path more)) { python tests/fetch_official.py more google }
+              Copy-Item signin.apk more/app.example.signin.apk
+              New-Item -ItemType Directory notes | Out-Null; $env:ANDROID_RUN_NOTES = "$PWD/notes"; $env:ANDROID_RUN_VERBOSE = '1'
+              ./tests/services.ps1 @run more; $bad += $LASTEXITCODE
+              # Google's screens are those of another app, which needs the window of this one.
+              ./tests/signin.ps1 @run more pictures/signin; $bad += $LASTEXITCODE
+            }
             'push' {
               if (-not (Test-Path more)) { python tests/fetch_official.py more google }
               New-Item -ItemType Directory notes | Out-Null; $env:ANDROID_RUN_NOTES = "$PWD/notes"; $env:ANDROID_RUN_VERBOSE = '1'  # (what the apps say that the phone opens)
@@ -371,10 +379,6 @@ jobs:
               'com.google.android.gms wait=1 shot', 'com.android.vending wait=1', 'org.example.checks intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=files;end wait=1', 'app.example.signin wait=1 shot' | Out-File first.txt
               ./tests/more.ps1 @run first.txt more pictures/google; $bad += $LASTEXITCODE
               ./tests/more.ps1 @run tests/google.txt more pictures/google -Lines 90 -Together 1; $bad += $LASTEXITCODE
-              # Google's screens are those of another app, which needs the window of this one.
-              New-Item -ItemType Directory notes | Out-Null; $env:ANDROID_RUN_NOTES = "$PWD/notes"; $env:ANDROID_RUN_VERBOSE = '1'
-              ./tests/signin.ps1 @run more pictures/google; $bad += $LASTEXITCODE
-              $env:ANDROID_RUN_NOTES = $null
               # The store that shows Google Play without an account: as far as its shelves.
               # (After its first screens it starts itself again, so the first line only installs it.)
               Get-Content tests/aurora.txt -First 1 | Out-File one.txt -Encoding ascii; python tests/fetch_apps.py one.txt aurora
