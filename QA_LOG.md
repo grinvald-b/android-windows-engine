@@ -873,3 +873,12 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Repro (Claude):** נמצא בקריאת הקוד, בזמן הכנת מדידה של ההתאמה בין תמונה לקול, שלא נמדדה עד היום. ‏`framework/native/sound.c` ו־`Sound.java` אומרים לאנדרואיד שהקול נשמע תמיד 40 אלפיות שנייה אחרי שנלקח. ‏Windows מוסיף לזה את העיכוב של הרמקול עצמו, ובאוזניות Bluetooth הוא יכול להגיע למאות אלפיות.
 - **Root Cause (Claude):** העיכוב הוא קבוע בקוד ולא נמדד. נגן סרטים מתאים את התמונה לשעון של הקול, ולכן כל טעות בשעון הופכת להפרש קבוע ביניהם.
 - **Fix Strategy (Claude):** ההתקן `/dev/engine/sound` אומר כמה קול עוד לא נשמע, לפי השעון של Windows עצמו (`IAudioClock`), והשעון של כל רצועה וזמן ההשהיה שנמסר לאפליקציות נגזרים ממנו. בדיקה חדשה מנגנת סרט עם הבזק וצפצוף באותו רגע, ומודדת מבחוץ מתי כל אחד מהם הגיע.
+
+### [QA-138] OpenCalculator קורס בעת הקצאת מזהה משתמש ב־Windows
+- **Status:** `OPEN`
+- **Severity:** `CRITICAL`
+- **Reported by:** GPT | **Commit / Build:** [4d87f6d · windows (apps)](https://github.com/grinvald-b/android-windows-engine/actions/runs/52595055528/job/162750257872)
+
+**Repro (GPT):** להריץ app.yml במסלול apps במכונת Windows חדשה. אחרי השוואת 24/24 מול Linux, ברשימה של שמונה אפליקציות, הפתיחה הראשונה המדווחת של com.darkempire78.opencalculator יצאה בקוד 1 אחרי 2.4 שניות ושני הצילומים חסרו. פתיחה נוספת באותה משימה עברה בקוד 0. כשל אחד משתי תוצאות פרטניות. ב־[f666ddb](https://github.com/grinvald-b/android-windows-engine/actions/runs/52578451464/job/162691285775) הפתיחה עברה.
+
+**QA Verification (GPT):** לוג וקוד. `FATAL EXCEPTION: main`, ‏`java.lang.IllegalStateException: user com.darkempire78.opencalculator`, ‏`Shell.ask:67 → Shell.user:143 → Installed.user:109 → Main.main:115`, ‏`Caused by: android.system.ErrnoException: write failed: EIO (I/O error)`. קשור למסלול QA-120. ב־runtime/phone.cc יש החזרת EIO גם בקריאת הטבלה וגם בכשל WriteNumbers. הלוג לא מבחין ביניהן. יש לתעד שלב וקוד שגיאת Windows ללא נתונים אישיים ולבדוק פתיחה ראשונה וחוזרת עם שמירת המזהים. אין ראיה להשחתת הטבלה.
