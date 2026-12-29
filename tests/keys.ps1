@@ -113,14 +113,21 @@ foreach ($how in 'half of it', 'one byte', 'the end') {
 # The app is ended at any moment while it makes keys.
 if ($Times) {
 Run-Check 'keys made' | Out-Null
-$random = [Random]::new(5); $most = 0; $lost = 0; $slowest = 0
+$random = [Random]::new(5); $most = 0; $lost = 0; $each = @()
 foreach ($time in 1..$Times) {
   $line = Run-Check 'many keys' '^(FAIL |MANY begins)' $random.Next(0, 400)
   $there = "$($said -match '^MANY \d+ are there')"
   if ($line -notmatch '^MANY begins') { $lost++; "FAIL  time ${time}: $line" }
-  elseif ($there -match '(\d+) are there, (\d+)') { $most = [int]$Matches[1]; if ($most -ge 100) { $slowest = [Math]::Max($slowest, $Matches[2] / $most) }; if ($time % 10 -eq 0) { "      time ${time}: $there" } }
+  elseif ($there -match '(\d+) are there, (\d+)') { $most = [int]$Matches[1]; if ($most -ge 300) { $each += $Matches[2] / $most }; if ($time % 10 -eq 0) { "      time ${time}: $there" } }
 }
-Check "ended $Times times, and every key that was ready is there" ($lost -eq 0 -and $most -ge $Times) "$most keys at the end, to find one and use it twice took up to $('{0:n1}' -f $slowest) ms"
+Check "ended $Times times, and every key that was ready is there" ($lost -eq 0 -and $most -ge $Times) "$most keys at the end"
+if ($Times -ge 60) {
+  # To find a key and use it twice takes the same time whether there are hundreds or thousands.  (The middle ones: a test
+  # machine has other work, too.)
+  $part = [int][Math]::Floor($each.Count / 4)
+  $few = @($each | Select-Object -First $part | Sort-Object)[[int][Math]::Floor($part / 2)]; $many = @($each | Select-Object -Last $part | Sort-Object)[[int][Math]::Floor($part / 2)]
+  Check 'a key takes no longer when there are more of them' ($part -ge 5 -and $many -le 1.4 * $few) "$('{0:n1}' -f $few) ms, then $('{0:n1}' -f $many)"
+}
 $line = Run-Check 'keys there'; Check 'the first ones work still' ($line -match '^PASS') $line
 $left = @(Get-ChildItem $folder -File | Where-Object { $_.Name -notmatch '^[0-9a-f]+(\.damaged)?$' })
 Check 'no more than one file is left half written each time' ($left.Count -le $Times) "$($left.Count) files"

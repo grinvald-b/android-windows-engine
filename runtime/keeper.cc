@@ -31,6 +31,7 @@
 #include <time.h>
 
 #include <algorithm>
+#include <functional>
 #include <map>
 #include <memory>
 
@@ -344,6 +345,32 @@ struct Listed {
 };
 std::map<std::string, Listed> g_listed;
 
+// Windows takes back what a thread asked to be told of a folder when that thread ends, and that looks as if something had
+// changed.  Each question of a box has a thread of its own (box.cc), so one that stays asks for all of them.
+struct Staying {
+  HANDLE wanted, done;
+  const std::function<void()>* what;
+};
+void OnStayingThread(const std::function<void()>& what) {  // (g_lock is held: one at a time)
+  static Staying* const staying = [] {
+    auto* s = new Staying{CreateEventW(nullptr, FALSE, FALSE, nullptr), CreateEventW(nullptr, FALSE, FALSE, nullptr), nullptr};
+    const HANDLE thread = !s->wanted || !s->done ? nullptr : CreateThread(nullptr, 1 << 16, [](void* data) -> DWORD {
+      auto* its = static_cast<Staying*>(data);
+      while (WaitForSingleObject(its->wanted, INFINITE) == WAIT_OBJECT_0) {
+        (*its->what)();
+        SetEvent(its->done);
+      }
+      return 1;
+    }, s, 0, nullptr);
+    if (!thread) Die("no thread for the keys: error %lu", GetLastError());
+    CloseHandle(thread);
+    return s;
+  }();
+  staying->what = &what;
+  SetEvent(staying->wanted);
+  WaitForSingleObject(staying->done, INFINITE);
+}
+
 std::wstring Hex(uint64_t id) {
   wchar_t text[20];
   swprintf(text, 20, L"%llx", static_cast<unsigned long long>(id));
@@ -479,14 +506,15 @@ std::shared_ptr<const Names> NamesOf(const std::string& app) {
   if (listed.changes && WaitForSingleObject(listed.changes, 0) != WAIT_TIMEOUT) {
     listed.names = nullptr;
     // (Asked for before the folder is read: what changes meanwhile is heard the next time.)
-    if (!FindNextChangeNotification(listed.changes)) {
+    OnStayingThread([&] {
+      if (FindNextChangeNotification(listed.changes)) return;
       FindCloseChangeNotification(listed.changes);
       listed.changes = nullptr;
-    }
+    });
   }
   if (listed.names) return listed.names;
   if (!listed.changes) {
-    listed.changes = FindFirstChangeNotificationW(folder.c_str(), FALSE, FILE_NOTIFY_CHANGE_FILE_NAME);
+    OnStayingThread([&] { listed.changes = FindFirstChangeNotificationW(folder.c_str(), FALSE, FILE_NOTIFY_CHANGE_FILE_NAME); });
     if (listed.changes == INVALID_HANDLE_VALUE) listed.changes = nullptr;  // (no key yet)
   }
   std::map<uint64_t, Seen>& seen = g_seen[app];
