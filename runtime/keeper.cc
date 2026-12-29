@@ -337,6 +337,12 @@ struct Seen {
   int64_t when;
 };
 std::map<std::string, std::map<uint64_t, Seen>> g_seen;  // by app; a file keeps its name and its time as long as it is there
+// What NamesOf said last.  It holds until Windows says that a file came or went, whichever process did that.
+struct Listed {
+  HANDLE changes = nullptr;  // null: nobody would say it, and the folder is read each time
+  std::shared_ptr<const Names> names;
+};
+std::map<std::string, Listed> g_listed;
 
 std::wstring Hex(uint64_t id) {
   wchar_t text[20];
@@ -465,12 +471,27 @@ void PutAside(const std::string& app, uint64_t id) {
   if (!MoveFileExW(place.c_str(), (place + kDamaged).c_str(), MOVEFILE_REPLACE_EXISTING)) Log("a damaged key of %s cannot be put aside: error %lu", app.c_str(), GetLastError());
 }
 
-// The keys of an app.  Another process of it may change them at any time, so the folder is asked each time.
-Names NamesOf(const std::string& app) {
+// The keys of an app.  Another process of it may change them at any time, so Windows is asked each time whether one did.
+std::shared_ptr<const Names> NamesOf(const std::string& app) {
   const std::wstring folder = FolderOf(app);
   Lock lock(&g_lock);
+  Listed& listed = g_listed[app];
+  if (listed.changes && WaitForSingleObject(listed.changes, 0) != WAIT_TIMEOUT) {
+    listed.names = nullptr;
+    // (Asked for before the folder is read: what changes meanwhile is heard the next time.)
+    if (!FindNextChangeNotification(listed.changes)) {
+      FindCloseChangeNotification(listed.changes);
+      listed.changes = nullptr;
+    }
+  }
+  if (listed.names) return listed.names;
+  if (!listed.changes) {
+    listed.changes = FindFirstChangeNotificationW(folder.c_str(), FALSE, FILE_NOTIFY_CHANGE_FILE_NAME);
+    if (listed.changes == INVALID_HANDLE_VALUE) listed.changes = nullptr;  // (no key yet)
+  }
   std::map<uint64_t, Seen>& seen = g_seen[app];
-  Names names;
+  const auto made = std::make_shared<Names>();
+  Names& names = *made;
   std::map<std::string, std::pair<int64_t, uint64_t>> newest;
   WIN32_FIND_DATAW data;
   const HANDLE find = FindFirstFileW((folder + L"\\*").c_str(), &data);
@@ -533,13 +554,15 @@ Names NamesOf(const std::string& app) {
     }
   }
   for (const auto& [alias, one] : newest) names.all.emplace_back(alias, one.second);
-  return names;
+  if (listed.changes && !names.unread) listed.names = made;
+  return made;
 }
 
 // The file is not what it was when it was seen first.
 void Forget(const std::string& app, uint64_t id) {
   Lock lock(&g_lock);
   g_seen[app].erase(id);
+  g_listed[app].names = nullptr;
 }
 
 std::string Owner(const std::string& app) { return "android-windows-engine: kept for " + app; }
@@ -577,7 +600,8 @@ struct Which {
 Said Find(const std::string& app, const Which& which, Key* key) {
   std::unique_ptr<Turn> alone;
   for (int again = 0; again < 4; again++) {
-    const Names names = NamesOf(app);
+    const std::shared_ptr<const Names> list = NamesOf(app);
+    const Names& names = *list;
     if (!names.older.empty()) return kOlder;
     const auto found = std::find_if(names.all.begin(), names.all.end(), [&](const auto& one) { return which.by_id ? one.second == which.id : one.first == which.alias; });
     if (found == names.all.end()) {
@@ -601,7 +625,8 @@ Said Find(const std::string& app, const Which& which, Key* key) {
 
 // Takes the place of whatever has this name.
 Said Put(const std::string& app, Key* key) {
-  const Names names = NamesOf(app);
+  const std::shared_ptr<const Names> list = NamesOf(app);
+  const Names& names = *list;
   uint64_t id;
   RAND_bytes(reinterpret_cast<uint8_t*>(&id), sizeof id);
   key->id = id >> 1;
@@ -1350,7 +1375,8 @@ Said Answer(const std::string& app, In* in, Out* out) {
   const Verb verb = static_cast<Verb>(in->Number());
   switch (verb) {
     case kList: {
-      const Names names = NamesOf(app);
+      const std::shared_ptr<const Names> list = NamesOf(app);
+      const Names& names = *list;
       if (!names.older.empty()) {
         // Java can read what they wrote.  (Not more than goes through at once; then it asks again.)
         Out files;
@@ -1391,7 +1417,7 @@ Said Answer(const std::string& app, In* in, Out* out) {
       rules.Read(in);
       const Secret data(in->Bytes());
       if (!in->good || alias.empty()) return kInvalidArgument;
-      if (!NamesOf(app).older.empty()) return kOlder;
+      if (!NamesOf(app)->older.empty()) return kOlder;
       Key key;
       if (const Said s = Make(app, alias, std::move(rules), verb == kImport ? kImported : kGenerated, data, &key)) return s;
       Tell(key, out);
@@ -1405,7 +1431,8 @@ Said Answer(const std::string& app, In* in, Out* out) {
       if (!turn) return kSystemError;
       const Said found = Find(app, which, &key);
       if (found == kCorrupted && !which.by_id) {
-        const Names names = NamesOf(app);
+        const std::shared_ptr<const Names> list = NamesOf(app);
+        const Names& names = *list;
         const auto bad = names.damaged.find(which.alias);
         if (bad == names.damaged.end()) return found;
         PutAside(app, bad->second);
