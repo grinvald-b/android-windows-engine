@@ -319,4 +319,6 @@
   <string name="notices_silent">בשקט, רק כאן בלוח</string>
   <string name="notices_quiet">התראות בשקט</string>
   <string name="notices_quiet_note">בלי צליל ובלי חלון קופץ</string>
+  <string name="works_closed">פעילות כשהיא סגורה</string>
+  <string name="works_closed_note">תזכורות, שעון מעורר ובדיקת הודעות חדשות</string>
 </resources>

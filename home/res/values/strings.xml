@@ -319,4 +319,6 @@
   <string name="notices_silent">Silent, only here in the panel</string>
   <string name="notices_quiet">Silent notifications</string>
   <string name="notices_quiet_note">Without a sound and without a window</string>
+  <string name="works_closed">Work while it is closed</string>
+  <string name="works_closed_note">Reminders, alarms and looking for new messages</string>
 </resources>

@@ -391,18 +391,29 @@ public final class SettingsActivity extends Activity {
         Settings.Global.putString(a.getContentResolver(), "engine_quiet_off", on ? null : String.valueOf(System.currentTimeMillis()));
     }
 
+    /** The apps that do nothing while they are closed.  (runtime/wake.cc reads it.) */
+    private static final String ASLEEP = "engine_asleep_apps";
+
     /** Whether the notifications of an app come without a sound and without a window. */
     static boolean silent(Activity a, String app) {
-        String all = Settings.Global.getString(a.getContentResolver(), "engine_silent_apps");
-        return all != null && List.of(all.split(" ")).contains(app);
+        return isAmong(a, "engine_silent_apps", app);
     }
 
     static void silent(Activity a, String app, boolean yes) {
-        String all = Settings.Global.getString(a.getContentResolver(), "engine_silent_apps");
+        among(a, "engine_silent_apps", app, yes);
+    }
+
+    private static boolean isAmong(Activity a, String list, String app) {
+        String all = Settings.Global.getString(a.getContentResolver(), list);
+        return all != null && List.of(all.split(" ")).contains(app);
+    }
+
+    private static void among(Activity a, String list, String app, boolean yes) {
+        String all = Settings.Global.getString(a.getContentResolver(), list);
         java.util.TreeSet<String> now = new java.util.TreeSet<>(all == null ? List.of() : List.of(all.split(" ")));
         if (yes) now.add(app);
         else now.remove(app);
-        Settings.Global.putString(a.getContentResolver(), "engine_silent_apps", now.isEmpty() ? null : String.join(" ", now));
+        Settings.Global.putString(a.getContentResolver(), list, now.isEmpty() ? null : String.join(" ", now));
     }
 
     /** The hours of "do not disturb", in minutes of the day, or null. */
@@ -1067,6 +1078,14 @@ public final class SettingsActivity extends Activity {
             boolean silent = silent(this, mApp);
             line(card, Ui.item(this, null, getText(R.string.notices_quiet), getText(R.string.notices_quiet_note), toggle(silent), v -> {
                 silent(this, mApp, !silent);
+                fill();
+            }));
+        }
+
+        if (!own) {
+            boolean asleep = isAmong(this, ASLEEP, mApp);
+            line(card(), Ui.item(this, null, getText(R.string.works_closed), getText(R.string.works_closed_note), toggle(!asleep), v -> {
+                among(this, ASLEEP, mApp, !asleep);
                 fill();
             }));
         }

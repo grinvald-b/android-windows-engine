@@ -38,17 +38,33 @@ int64_t Now() {  // as in Android: milliseconds since 1970
 std::wstring Folder() { return HostRoot() + L"\\data\\system\\boxes\\"; }
 std::wstring Notes() { return HostRoot() + L"\\data\\system\\wake.txt"; }
 
-// Lines with a word and a number.  An app may have written them, so nothing is believed but that.
-std::map<std::string, int64_t> ReadNumbers(const std::wstring& path) {
-  std::map<std::string, int64_t> all;
+std::string ReadText(const std::wstring& path) {
   HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
                          FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
-  if (h == INVALID_HANDLE_VALUE) return all;
-  std::string text(65536, 0);
+  if (h == INVALID_HANDLE_VALUE) return "";
+  std::string text(262144, 0);
   DWORD n = 0;
   if (!ReadFile(h, text.data(), static_cast<DWORD>(text.size()), &n, nullptr)) n = 0;
   CloseHandle(h);
   text.resize(n);
+  return text;
+}
+
+// The apps that the person does not want to work while they are closed, each between two spaces.
+// (SettingsActivity.java writes them; Store.java has the form of the file.)
+std::string Asleep() {
+  const std::string text = "\n" + ReadText(HostRoot() + L"\\data\\system\\settings.txt"), name = "\nglobal\tengine_asleep_apps\t";
+  const size_t at = text.find(name);
+  if (at == std::string::npos) return "";
+  std::string apps = text.substr(at + name.size(), text.find('\n', at + 1) - at - name.size());
+  for (size_t i; (i = apps.find("%20")) != std::string::npos;) apps.replace(i, 3, " ");
+  return " " + apps + " ";
+}
+
+// Lines with a word and a number.  An app may have written them, so nothing is believed but that.
+std::map<std::string, int64_t> ReadNumbers(const std::wstring& path) {
+  std::map<std::string, int64_t> all;
+  const std::string text = ReadText(path);
   for (size_t at = 0; at < text.size();) {
     size_t end = text.find('\n', at);
     if (end == std::string::npos) end = text.size();
@@ -86,6 +102,7 @@ bool IsRunning(const std::string& app) {
 // What all apps wait for.  `notes`: when each was opened for it the last time.
 std::vector<Due> ReadAll(const std::map<std::string, int64_t>& notes, int64_t now) {
   std::vector<Due> all;
+  const std::string asleep = Asleep();
   WIN32_FIND_DATAW d;
   HANDLE h = FindFirstFileW((Folder() + L"*").c_str(), &d);
   if (h == INVALID_HANDLE_VALUE) return all;
@@ -94,6 +111,7 @@ std::vector<Due> ReadAll(const std::map<std::string, int64_t>& notes, int64_t no
     std::string app;
     for (const wchar_t* c = d.cFileName; *c; c++) app += *c < 128 ? static_cast<char>(*c) : '?';
     if (app.find('?') != std::string::npos) continue;  // (packages have only letters of English)
+    if (asleep.find(" " + app + " ") != std::string::npos) continue;
     std::map<std::string, int64_t> said = ReadNumbers(Folder() + d.cFileName + L"\\due.txt");
     const auto last = notes.find(app);
     const int64_t before = last == notes.end() ? 0 : std::min(last->second, now), used = std::min(said["used"], now);

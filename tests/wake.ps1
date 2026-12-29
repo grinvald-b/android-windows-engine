@@ -83,6 +83,13 @@ try {
   # An alarm clock that another process of the app takes back, and one that rings.
   Set-Later 'clock' 3600
   Check 'the computer wakes up for an alarm clock' ((Get-Task).Settings.WakeToRun)
+  $page = '--verbose', '--window', '--intent=intent:package:org.example.checks#Intent;action=android.settings.APPLICATION_DETAILS_SETTINGS;component=engine.home/.SettingsActivity;end', 'engine.home', 'until=פעילות_כשהיא_סגורה', 'press=פעילות_כשהיא_סגורה', 'wait=1500'
+  $phone = Start-Engine ($page + 'shot=/data/closed.png' + 'wait=20000' + 'quit')
+  Check 'the person switches it off in the settings, at once' (Wait-For { -not (Get-Task) } 40)
+  [void]$phone.Process.WaitForExit(40000)
+  $phone = Start-Engine ($page + 'quit'); [void]$phone.Process.WaitForExit(60000)
+  Check 'and on again' ([bool](Get-Task))
+  if (Test-Path "$Root/data/closed.png") { Copy-Item "$Root/data/closed.png" "$Out/closed.png"; Show 'closed' }
   Set-Later 'cancelled' 1
   Check 'an alarm of the last time can be cancelled' (-not (Get-Task))
   Remove-Item "$files/rings.txt" -ErrorAction Ignore
