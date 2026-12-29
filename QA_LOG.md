@@ -861,7 +861,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 **Repro (GPT):** להריץ app.yml במסלול apps במכונת Windows חדשה. אחרי השוואת 24/24 מול Linux, ברשימה של שמונה אפליקציות, הפתיחה הראשונה המדווחת של com.darkempire78.opencalculator יצאה בקוד 1 אחרי 2.4 שניות ושני הצילומים חסרו. פתיחה נוספת באותה משימה עברה בקוד 0. כשל אחד משתי תוצאות פרטניות. ב־[f666ddb](https://github.com/grinvald-b/android-windows-engine/actions/runs/52578451464/job/162691285775) הפתיחה עברה.
 
 **QA Verification (GPT):** לוג וקוד. `FATAL EXCEPTION: main`, ‏`java.lang.IllegalStateException: user com.darkempire78.opencalculator`, ‏`Shell.ask:67 → Shell.user:143 → Installed.user:109 → Main.main:115`, ‏`Caused by: android.system.ErrnoException: write failed: EIO (I/O error)`. קשור למסלול QA-120. ב־runtime/phone.cc יש החזרת EIO גם בקריאת הטבלה וגם בכשל WriteNumbers. הלוג לא מבחין ביניהן. יש לתעד שלב וקוד שגיאת Windows ללא נתונים אישיים ולבדוק פתיחה ראשונה וחוזרת עם שמירת המזהים. אין ראיה להשחתת הטבלה.
-
+- **QA Verification (GPT):** CRITICAL · [e3ee753 Windows apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52598038174/job/162759501840) שחזור נוסף באפליקציה אחרת. `FATAL EXCEPTION: main`, `IllegalStateException: user org.example.apart`, `Shell.ask:67 → Shell.user:143 → Installed.user:109 → Main.main:115`, `write failed: EIO`. ניסיון הבידוד הראשון נכשל, השני דיווח 339/339. קובץ runtime/phone.cc זהה ב־e3ee753 וב־4d87f6d. הכשל אינו ייחודי למחשבון. נא להוסיף את שתי הפתיחות לרגרסיה.
 
 ### [QA-138] אפליקציה קורסת בפתיחה הראשונה כשאפליקציה אחרת נפתחת באותו רגע
 - **Status:** `OPEN`
