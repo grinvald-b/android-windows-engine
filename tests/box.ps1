@@ -125,7 +125,7 @@ try {
     Check "its own $($path.Replace("$Root", '')) is open to it" ($e -eq 0) "error $e"
   }
   # The shared storage: its folders to look at, and nothing in them.
-  $e = [Box]::File("$Root/storage/emulated/0" -replace '/', '\', $read); Check 'the folders of the shared storage can be looked at' ($e -eq 0) "error $e"
+  $e = [Box]::File(("$Root/storage/emulated/0" -replace '/', '\'), $read); Check 'the folders of the shared storage can be looked at' ($e -eq 0) "error $e"
   foreach ($path in '', '/Documents', '/Documents/other', '/Documents/other/write.txt') {
     $e = [Box]::File(("$Root/storage/emulated/0$path" -replace '/', '\'), $write); Check "write /storage/emulated/0$path is refused" ($e -eq 5) "error $e"
   }
