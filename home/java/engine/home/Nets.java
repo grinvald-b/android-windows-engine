@@ -35,7 +35,7 @@ final class Nets extends LinearLayout {
         mWifi = wifi;
         setOrientation(VERTICAL);
         LinearLayout card = Ui.card(a);
-        mSwitch = new Switch(a);
+        mSwitch = Ui.toggle(a);
         mSwitch.setClickable(false);
         mSwitch.setFocusable(false);
         LinearLayout head = Ui.item(a, Ui.tile(a, wifi ? R.drawable.wifi : R.drawable.bluetooth, 0xFF2F74E8, 38),

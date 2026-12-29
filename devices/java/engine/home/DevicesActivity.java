@@ -255,7 +255,7 @@ public final class DevicesActivity extends Activity {
     }
 
     private Switch toggle(Device device, Device.Part part) {
-        Switch toggle = new Switch(this);
+        Switch toggle = Ui.toggle(this);
         toggle.setChecked(part.on);
         toggle.setContentDescription(device.name);
         toggle.setOnCheckedChangeListener((v, on) -> tell(device, () -> device.turn(part, on)));

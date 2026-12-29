@@ -163,7 +163,7 @@ public final class SettingsActivity extends Activity {
     }
 
     private Switch toggle(boolean on) {
-        Switch s = new Switch(this);
+        Switch s = Ui.toggle(this);
         s.setChecked(on);
         s.setClickable(false);  // the whole line is the button
         s.setFocusable(false);

@@ -5,8 +5,10 @@ package engine.home;
 import android.app.Activity;
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Outline;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -20,10 +22,94 @@ import android.view.WindowInsets;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 
 /** The pieces that all screens are made of. */
 final class Ui {
+    /** A switch as new phones have it: a wide, full track, and a circle on it that grows when it is on. */
+    static Switch toggle(Context c) {
+        Switch s = new Switch(c);
+        s.setTrackDrawable(new Toggle(c, false));
+        s.setThumbDrawable(new Toggle(c, true));
+        s.setSwitchMinWidth(dp(c, 52));
+        return s;
+    }
+
+    /** One of the two parts of such a switch. */
+    private static final class Toggle extends Drawable {
+        private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int mOn, mOff, mRing, mUnit;
+        private final boolean mThumb;
+        private boolean mIsOn, mUsable = true;
+
+        Toggle(Context c, boolean thumb) {
+            mThumb = thumb;
+            mOn = Tones.of(c, thumb ? R.color.on_accent : R.color.accent);
+            mRing = c.getColor(R.color.soft);
+            mOff = thumb ? mRing : c.getColor(R.color.line);
+            mUnit = dp(c, 1);
+        }
+
+        @Override public void draw(Canvas canvas) {
+            android.graphics.Rect b = getBounds();
+            mPaint.setStyle(Paint.Style.FILL);
+            mPaint.setColor(mIsOn ? mOn : mOff);
+            if (!mUsable) mPaint.setAlpha(110);
+            if (mThumb) {
+                canvas.drawCircle(b.exactCenterX(), b.exactCenterY(), mUnit * (mIsOn ? 12 : 8), mPaint);
+                return;
+            }
+            float edge = mIsOn ? 0 : mUnit, round = b.height() / 2f;
+            canvas.drawRoundRect(b.left + edge, b.top + edge, b.right - edge, b.bottom - edge, round, round, mPaint);
+            if (mIsOn) return;
+            mPaint.setStyle(Paint.Style.STROKE);
+            mPaint.setStrokeWidth(2 * mUnit);
+            mPaint.setColor(mRing);
+            if (!mUsable) mPaint.setAlpha(110);
+            canvas.drawRoundRect(b.left + edge, b.top + edge, b.right - edge, b.bottom - edge, round, round, mPaint);
+        }
+
+        @Override public boolean isStateful() {
+            return true;
+        }
+
+        @Override protected boolean onStateChange(int[] state) {
+            boolean on = false, usable = false;
+            for (int one : state) {
+                on |= one == android.R.attr.state_checked;
+                usable |= one == android.R.attr.state_enabled;
+            }
+            if (on == mIsOn && usable == mUsable) return false;
+            mIsOn = on;
+            mUsable = usable;
+            invalidateSelf();
+            return true;
+        }
+
+        /** The circle moves inside the track, whose ends are as round as it is. */
+        @Override public boolean getPadding(android.graphics.Rect to) {
+            to.set(8 * mUnit, 0, 8 * mUnit, 0);
+            return true;
+        }
+
+        @Override public int getIntrinsicWidth() {
+            return mUnit * (mThumb ? 32 : 52);
+        }
+
+        @Override public int getIntrinsicHeight() {
+            return 32 * mUnit;
+        }
+
+        @Override public void setAlpha(int alpha) {}
+
+        @Override public void setColorFilter(android.graphics.ColorFilter filter) {}
+
+        @Override public int getOpacity() {
+            return android.graphics.PixelFormat.TRANSLUCENT;
+        }
+    }
+
     static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
 
     static int dp(Context c, float n) {
