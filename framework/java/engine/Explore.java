@@ -123,7 +123,7 @@ final class Explore {
 
     /** What native code holds, by the size of one piece, as Android's allocator says it. */
     private static void natives(Map<String, Long> sizes) {
-        java.io.File file = new java.io.File(ActivityThread.currentApplication().getCacheDir(), "engine-memory.xml");
+        java.io.File file = new java.io.File(android.app.ActivityThread.currentApplication().getCacheDir(), "engine-memory.xml");
         try {
             try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
                 android.os.Debug.dumpNativeMallocInfo(out.getFD());
