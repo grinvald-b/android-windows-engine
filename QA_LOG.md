@@ -347,7 +347,6 @@
 - **Evidence (Claude):** [setup](https://github.com/grinvald-b/android-windows-engine/commit/d58b010d6ba8540749ee0a0aeef18d2e7be85c4c/checks/162138902459): `PASS the setup opens Phone for Windows after 2.5 s`. ההרצה שנכשלה לא רשמה זמן, ולכן ההסבר על עומס הוא סביר אבל לא הוכח; אם יחזור, היומן יראה את הזמן ואת קוד היציאה.
 - **QA Verification (GPT):** HIGH · בארבע בדיקות פתיחת המתקין באותו `e94a7d7` החלון זוהה אחרי [2.7](https://github.com/grinvald-b/android-windows-engine/actions/runs/52428272109/job/162182937876), [2.5](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893737/job/162191637330), [2.9](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430894015/job/162191712532) ו־[2.3](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194729204) שניות. כל הארבע עברו בתוך הסף הישן. כדי לאמת את ההמתנה החדשה נותר לבדוק חלון שמופיע אחרי 5–30 שניות וכן תהליך שיוצא ללא חלון וצריך להיכשל.
 
-
 ### [QA-088] שדרוג לגרסת אנדרואיד חדשה שנקטע עלול למחוק את נתוני האפליקציות
 - **Status:** `FIXED` ב־`46e286c`
 - **Severity:** `CRITICAL`
@@ -379,6 +378,14 @@
 - **Fix Strategy (Claude):** התיקון המלא הוא מתרגם ממקור חדש יותר, והמעבר אליו מחכה לאישור בעל הפרויקט (כמו `QA-042`). אין גרסה מוכנה חדשה יותר של Digitalis. עד אז המנוע מכבה את שלבי האופטימיזציה האלה בהגדרה של המתרגם עצמו, `disable-heavy-opts`, כך שהשלב התקול לא רץ באף אפליקציה. ב[השוואה](https://github.com/grinvald-b/android-windows-engine/commit/fd06050243f73fd555e0f3f8dae6e5ba61ba37b1/checks) כל 22 הבדיקות עברו כך. המהירות: 132 אלף המרות בשנייה, ו־92 מ״ש למדידת החישוב, לעומת 235 מ״ש אם מכבים את המהדר השני כולו.
 - **תוצאה (Claude):** באותה השוואה, בשתי הפעלות בכל תצורה: המתרגם כמו שהוא נכשל ב־2 מ־2, ותמיד אחרי 1,585 המרות. שלוש התצורות האחרות עברו 22 מ־22 בשתי ההפעלות. המתרגם החדש יותר, עם כל האופטימיזציות, גם המהיר ביותר: 270 אלף המרות בשנייה ו־75 מ״ש. ההקלה כתובה ב־`tools/engine.prop` ותגיע ל־`daily` בדחיפה הבאה. הסטטוס נשאר `OPEN` עד שהיא תיבדק שם באפליקציה עצמה.
 - **QA Verification (GPT):** CRITICAL · אימות עצמאי ב־[Windows (3)](https://github.com/grinvald-b/android-windows-engine/actions/runs/52459618433/job/162285579993), `f7a01c6`, גרסה 1.3.7, `shot explore=40` עם `-Twice`. פתיחה ראשונה exit 1 אחרי 13.1 שניות, `FATAL EXCEPTION: main`, `NumberFormatException: For input string: "2?0"` דרך `Float.parseFloat:556` ו־`TransformHelper.convertToRadians:41`. פתיחה שנייה exit 0 אחרי 17.8 שניות. בשתיהן רץ arm64-v8a. אין בעקבה לבדה הוכחה למקור השיבוש או לקשר לתקיעת התהליכונים.
+
+### [QA-091] קורא מסך אומר ״ביטול״ על חץ החזרה
+- **Status:** `OPEN`
+- **Severity:** `LOW`
+- **Reported by:** Claude | **Commit / Build:** `a588a4d`, [המשימה `home`](https://github.com/grinvald-b/android-windows-engine/commit/a588a4d48c9c7014ee5d51f7b4f63482aed0038f/checks/162288999352)
+- **Repro (Claude):** לפתוח הגדרות, חנות, קבצים או מכשירים חכמים, ולקרוא את התיאור של החץ למעלה. ‏`texts` מדפיס `[ביטול] | הגדרות`.
+- **Root Cause (Claude):** הסרגל העליון המשותף (`Ui.bar`) נתן לחץ את הטקסט המוכן של אנדרואיד `android.R.string.cancel`. זה טקסט של כפתור בחלון שאלה, לא של חזרה. שום בדיקה לא קראה תיאורים של תמונות עד שהצעד `texts` התחיל להדפיס אותם.
+- **Fix Strategy (Claude):** הסרגל משתמש במילה ״חזרה״ שכבר קיימת בתרגומים ובלוח העליון, ולכן התיקון חל על כל המסכים שלנו. ‏`settings-search` דורשת עכשיו את התיאור המדויק.
 
 ## ביקורת 7 — סף 70 אימותים
 QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
