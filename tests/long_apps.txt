@@ -1,0 +1,2 @@
+org.fossify.notes
+de.danoeh.antennapod

@@ -149,11 +149,11 @@ jobs:
   windows:
     needs: [exe, linux]
     runs-on: windows-2025
-    timeout-minutes: ${{ startsWith(matrix.what, 'hard') && 75 || 20 }}
+    timeout-minutes: ${{ (startsWith(matrix.what, 'hard') || matrix.what == 'long') && 90 || 20 }}
     strategy:
       fail-fast: false
       matrix:
-        what: [apps, phone, window, browser, install, home, person, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, web1, web2, web3, print, camera, aot, stress, speed, apart]
+        what: [apps, phone, window, browser, install, home, person, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, web1, web2, web3, print, camera, aot, stress, speed, apart, long]
     env:
       MSYS_NO_PATHCONV: 1
       MSYS2_ARG_CONV_EXCL: '*'
@@ -211,7 +211,7 @@ jobs:
           $run = 'תיקייה שלי/android-run.exe', 'תיקייה שלי/root'; $bad = 0
           Start-Transcript told.txt -UseMinimalHeader | Out-Null
           # As the setup leaves a phone: the framework compiled for this PC.
-          if ($env:WHAT -match 'phone|browser|home|person|more|chats|hard|google|web|print|camera|stress|speed') { ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 8; $bad += $LASTEXITCODE }
+          if ($env:WHAT -match 'phone|browser|home|person|more|chats|hard|google|web|print|camera|stress|speed|long') { ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 8; $bad += $LASTEXITCODE }
           switch -Regex ($env:WHAT) {
             'apps' {
               ./tests/app.ps1 @run expected pictures; $bad += $LASTEXITCODE
@@ -235,6 +235,10 @@ jobs:
               ./tests/box.ps1 @run "$($run[1])/data/apart.apk" pictures/box; $bad += $LASTEXITCODE
             }
             'stress' { ./tests/stress.ps1 @run; $bad += $LASTEXITCODE }
+            'long' {
+              python tests/fetch_apps.py tests/long_apps.txt day
+              ./tests/long.ps1 @run day 60; $bad += $LASTEXITCODE
+            }
             'aot' { ./tests/aot.ps1 @run pictures/aot; $bad += $LASTEXITCODE }
             'phone' {
               # The disk of the app is the one that Windows has, and so is what is free on it: Windows is asked all
@@ -477,3 +481,18 @@ jobs:
           ./setup/build.ps1 before stable; if ($LASTEXITCODE) { exit 1 }
           $null | & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" 'system-images;android-37.0;default;x86_64' | Select-Object -Last 1
           ./tests/upgrade.ps1 stable/Setup.exe built/Setup.exe "$env:ANDROID_HOME/system-images/android-37.0/default/x86_64/system.img" overlay/data/checks.apk
+  # What a person can rely on every day, by what all of these have written.
+  ready:
+    needs: [windows, setup, upgrade]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 tests/ready.py --fetch told
+      - run: python3 tests/ready.py tests/ready.txt told "$GITHUB_STEP_SUMMARY"

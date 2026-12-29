@@ -1,0 +1,73 @@
+# What "ready for daily use" means, one line for each thing that a person does.
+#   <what> | <job>: <what its log has to say> ;; ... | <what is still missing>
+# With proofs and nothing missing it works in full; with something missing in part; without a proof nobody tested it.
+# A proof that is not there means that it failed.  (ready.py makes the report.)
+
+## התקנה ועדכון
+התקנה נקייה, בלי תפקיד של מנהל | setup: PASS  it installs ;; setup: PASS  nothing of Android is missing ;; setup: PASS  the phone opens | נבדק ב־Windows Server 2025 של GitHub, עוד לא במחשב ביתי
+עדכון מעל הגרסה היציבה שומר את כל מה שהאפליקציות שמרו | upgrade: PASS  over the stable version: every file is there as it was ;; upgrade: PASS  over the stable version: the app has all of it | נבדק ב־Windows Server 2025 של GitHub, עוד לא במחשב ביתי
+גרסת אנדרואיד חדשה שומרת את כל הנתונים | upgrade: PASS  a new version of Android: every file is there as it was ;; upgrade: PASS  a new version of Android: the app has all of it |
+עדכון שנקטע באמצע לא מאבד כלום | upgrade: PASS  the old one was away, the new one not there yet: every file ;; upgrade: PASS  one of two was taken over: every file ;; upgrade: PASS  as the stable version left it: every file ;; upgrade: PASS  after all that: the app has all of it |
+קובץ תפוס בזמן עדכון: הודעה, ובלי נזק | upgrade: PASS  while a file is held it says that it cannot ;; upgrade: PASS  and nothing has changed |
+הסרה שמשאירה את הנתונים, והתקנה מחדש | setup: PASS  removing keeps the data ;; upgrade: PASS  installing it after that: the app has all of it |
+פתיחה והתקנה של APK ממנהל הקבצים | setup: PASS  APK files open with it ;; setup: PASS  the app is installed ;; install: PASS  a file with a Hebrew name |
+עדכון אפליקציה, סירוב לקובץ פגום או של יוצר אחר | install: PASS  a newer version replaces it ;; install: PASS  and what it kept is still there ;; install: PASS  refused: other ;; install: PASS  refused: half ;; install: PASS  installations that were cut off do no harm |
+
+## שמירת נתונים
+קבצים, הגדרות ומסדי נתונים נשארים אחרי סגירה | phone: PASS files ;; phone: PASS database ;; phone: PASS preferences ;; upgrade: PASS  the stable version, once more: the app has all of it |
+מפתחות ואישורי כניסה מוצפנים נשארים | aot: PASS secret key: and the earlier key ;; person: PASS  a bank: the next time the finger is enough |
+ציור, פתק, משימה ואיש קשר נשארים באפליקציות אמיתיות | use: ######## org\.fossify\.notes, the second time: .*it says ;; use: ######## org\.tasks, the second time: .*it says ;; use: ######## org\.fossify\.contacts, the second time: .*it says |
+
+## כניסה וחשבונות
+כניסה דרך הדפדפן וחזרה לאפליקציה, כמו בבנקים ובהזדהות | person: PASS  a bank: the person is in ;; person: PASS  a bank with a form: the person is in ;; person: PASS  and nobody is in | נבדק עם בנק לדוגמה ואתר לדוגמה בלבד
+זיהוי האדם לפני פתיחת מפתח | phone: PASS who it is: keys open only after the person ;; person: PASS  who says no to Windows is not in | החלון האמיתי של Windows Hello עוד לא נבדק
+חשבון דוא״ל: כניסה, קבלה ושליחה | use: ######## com\.fsck\.k9: .*PASS ;; use: PASS  the mail came to the server |
+כניסה עם חשבון Google | google: ######## com\.google\.android\.gms-login: .*PASS ;; google: ######## app\.example\.signin-button: .*PASS | נבדק עד מסך הכניסה של Google; כניסה מלאה תלויה במשתמש
+כניסה לאפליקציות של בנקים, השקעות והזדהות לאומית | |
+WhatsApp ו־Telegram עד ההרשמה | chats: ######## com\.whatsapp: .*PASS ;; chats: ######## org\.telegram\.messenger\.web: .*PASS | ההרשמה עצמה דורשת מספר טלפון של המשתמש
+
+## הרשאות
+שאלה לפני מצלמה, מיקרופון, מיקום ואנשי קשר, והתשובה נשמרת | apart: PASS  question 1 comes from outside of the box ;; apart: PASS  the answers are kept ;; google: PASS ask: goes on |
+שינוי הרשאה והתראות מתוך ההגדרות | home: ######## engine\.home-settings-privacy: .*PASS ;; person: PASS  the settings stop an app that is open |
+המסך אומר כש־Windows עצמו חוסם | person: PASS  the home screen says what Windows blocks |
+
+## התראות
+התראה ליד השעון, ולחיצה עליה פותחת את האפליקציה | person: PASS  a notification brings its app to the front ;; install: PASS  its notification is next to the clock |
+תשובה, קריאה ומחיקה מתוך לוח ההתראות | person: PASS  the app hears of it: answered ;; person: PASS  the app hears of it: read ;; person: PASS  after "clear all" only what goes on is there |
+נא לא להפריע, השתקה והיסטוריה | person: PASS  do not disturb begins by its hours ;; person: PASS  then all of its notifications are silent ;; person: PASS  the history has the notifications |
+התראות דחיפה כשהאפליקציה סגורה | |
+
+## מצלמה, קול ווידאו
+צילום, סרט ומצלמה קדמית | phone: PASS camera: ;; phone: PASS camera film ;; phone: PASS front camera ;; camera: ######## net\.sourceforge\.opencamera: .*PASS | נבדק עם מצלמה מדומה של Windows, עוד לא עם מצלמה אמיתית
+סריקת קוד QR | camera: ######## de\.markusfisch\.android\.binaryeye: .*PASS |
+השמעת קול, גם כשהחלון סגור | phone: PASS sound: ;; phone: PASS player ;; install: PASS  and the music goes on |
+הקלטת קול | phone: PASS microphone: \d+ Hz ;; phone: PASS voice message | נבדק עם מיקרופון מדומה
+ניגון סרט | hard: ######## org\.videolan\.vlc-film: .*PASS ;; phone: PASS cinema | התאמה בין תמונה לקול לא נמדדה
+אפקטים של קול והקראה | phone: PASS effects of sound ;; phone: PASS speech |
+
+## אינטרנט, קבצים והדפסה
+דפדפן: לשוניות, הורדה, העלאה וסרט במסך מלא | browser: PASS  the page has the file ;; browser: PASS  a download is saved ;; browser: PASS  the whole window for a film ;; browser: PASS  the tabs are there after a new start |
+אתרי בנקים, קניות וממשלה נפתחים בדפדפן | web1: ######## engine\.browser-hapoalim: .*PASS ;; web1: ######## engine\.browser-gov-identity: .*PASS ;; web1: ######## engine\.browser-aliexpress: .*PASS | נבדק בלי כניסה לחשבון
+קבצים מ־Windows ובחזרה | home: ######## engine\.files: .*PASS ;; home: ######## engine\.files-bring: .*PASS |
+הדפסה | print: PASS what was printed | נבדק עם מדפסת של קובץ, עוד לא עם מדפסת אמיתית
+
+## הטלפון
+מסך הבית, חיפוש ותיקיות | home: ######## engine\.home: .*PASS ;; home: ######## engine\.home-find: .*PASS ;; person: PASS  an app opens in a window of its own |
+לוח עליון: Wi-Fi, ‏Bluetooth, קול ובהירות של המחשב | home: ######## engine\.home-shade: .*PASS ;; home: ######## engine\.home-settings-wifi: .*PASS ;; home: ######## engine\.home-settings-bluetooth: .*PASS | במכונת הבדיקה אין Wi-Fi ו־Bluetooth אמיתיים
+גודל כתב, מצב כהה, שפה ונגישות | home: ######## engine\.home-shade-dark: .*PASS ;; home: ######## engine\.home-settings-language: .*PASS ;; person: PASS  an open app hears at once of bold and larger text |
+החלון נשאר במסך, משתנה בגודל וממוזער | window: PASS  moved to 5000 5000 it stays on the screen ;; window: PASS  another size ;; person: PASS  it can be minimized |
+מכשירים חכמים ברשת הביתית | home: ######## engine\.devices: .*PASS ;; home: ######## engine\.devices-find: .*PASS | נבדק עם מכשירים מדומים
+
+## אפליקציות
+אפליקציות עם קוד למחשב (x86-64) | hard: ######## org\.telegram\.messenger\.web: .*PASS ;; hard: ######## net\.osmand\.plus: .*PASS ;; hard: ######## org\.mozilla\.firefox: .*PASS | לפי טבלת התאימות
+אפליקציות לטלפונים בלבד (ARM64) | hardarm: ######## net\.osmand\.plus: .*PASS, ran its arm64 ;; hardarm: ######## org\.videolan\.vlc-film: .*PASS ;; setup: PASS  an app for ARM64 runs | שני סוגי אפליקציות (Go ו־Rust) מחכים לגרסה חדשה של המתרגם
+חנות: חיפוש, הורדה, התקנה ועדכון | home: ######## engine\.home-official: .*PASS ;; home: ######## engine\.home-find: .*PASS |
+Aurora Store בכניסה אנונימית | |
+אפליקציות ל־ARM בן 32 ביט | |
+
+## יציבות, מהירות ובטיחות
+הודעה כשאפליקציה קורסת, ופתיחה מחדש | person: PASS  a crash is told ;; person: PASS  and opens again when the person wants it |
+פתיחות וסגירות חוזרות וחמש אפליקציות יחד | stress: PASS  15 starts and ends ;; stress: PASS  five apps are open ;; stress: PASS  without much more memory |
+עומס של שעות בלי זליגת זיכרון | long: PASS  after all that the memory is as it was |
+מסך הבית במנוחה לא מעמיס על המעבד | person: PASS  the home screen at rest leaves the processor alone |
+אפליקציה לא מגיעה לקבצים של המחשב או של אפליקציה אחרת | apart: PASS  its own attempts ;; apart: PASS  its process is in an AppContainer |
