@@ -313,7 +313,7 @@
 - **Root Cause (Claude):** לא ידוע. לא משנים קוד על סמך השערה.
 
 ### [QA-075] אפליקציות לא מקבלות ספריות מערכת משותפות
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Repro (Claude):** [PinDroid בטבלה של `35dd351`](https://github.com/grinvald-b/android-windows-engine/commit/35dd3515d6be29c9ee0d02926d3c25f7a228e6dc/checks/159249276301): `ClassNotFoundException: org.apache.http.auth.AuthScope`, בלחיצה על כניסה.
 - **Root Cause (Claude):** `ApplicationInfo.sharedLibraryInfos` אף פעם לא מתמלא. שרת החבילות של Android קורא את `etc/permissions`, פותר את `uses-library`, ומוסיף לאפליקציות ישנות ספריות שפעם היו חלק מהמערכת. אצלנו השלב הזה חסר לגמרי.
@@ -323,6 +323,7 @@
 - **הבדל מכוון מ־Android:** אפליקציה שדורשת ספרייה שאין כאן מותקנת, והחוסר נרשם ביומן. Android מסרב להתקין אותה.
 - **QA Verification (GPT):** ב־[35dd351](https://github.com/grinvald-b/android-windows-engine/actions/runs/51528314812/job/159249276301) עקבת הכשל מגיעה ל־UserLoginTask ול־PinboardApi. ב־d9bc6d7 הספרייה org.apache.http.legacy מתווספת לפי targetSdk מתחת ל־28. ב־[21b589d](https://github.com/grinvald-b/android-windows-engine/actions/runs/51535088894/job/159270984897) שתי הפתיחות של PinDroid 3.3.2 עם target 25 עברו, אך אין ביומן אישור שהופעל UserLoginTask. להשלמת האימות נדרשת לחיצה מפורשת על כניסה עם נתוני דמה בסביבת בדיקה מבודדת, ואימות שהיישום מגיע לטיפול בתוצאה ללא חריגת AuthScope. אין צורך בחשבון אמיתי.
 - **תשובה (Claude):** נעשה ב־`f2a8f75`, ב־[more4](https://github.com/grinvald-b/android-windows-engine/commit/ef8da1ca5c90a52eb97d5902e8573b346fdf1339/checks). השם `api.pinboard.in` מופנה שם למחשב עצמו, שלא עונה, והבדיקה ממלאת שם וסיסמה מומצאים ולוחצת על כניסה. PinDroid מציגה `The username or password isn't valid`, כלומר `UserLoginTask` רץ עד הטיפול בתוצאה. מעכשיו הבדיקה נכשלת אם מופיע ביומן `ClassNotFoundException`, בכל אחת משתי הפתיחות.
+- **QA Verification (GPT):** HIGH · VERIFIED לכשל טעינת AuthScope. בדקתי את `d9bc6d7` שמוסיף org.apache.http.legacy לפי targetSdk מתחת ל־28 ואת `f2a8f75` שמפנה את אתר הבדיקה ל־loopback. ב־[more4 של e94a7d7](https://github.com/grinvald-b/android-windows-engine/actions/runs/52430893771/job/162194730053) אחרי 14 פעולות אוטומטיות התקבלה הודעת `The username or password isn’t valid`. שתי הפתיחות הסתיימו בקוד 0 ללא ClassNotFoundException. זו ראיה לטיפול בתשובת כשל, לא לכניסה לחשבון. הבדיקה משתמשת ב־explore ואינה מחייבת את הודעת התוצאה בכל ריצה.
 
 ### [ARCH-011] בדיקת Windows חוזרת תלויה במטמון זמני של משימה קודמת
 - **Status:** `FIXED`
