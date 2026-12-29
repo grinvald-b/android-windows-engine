@@ -17,22 +17,27 @@ New-Item -ItemType Directory -Force $Out, "$Root/data/apps", "$Root/data/sent/ta
 # (Every phone has a camera, and the machines of the test have none.)
 . "$PSScriptRoot/camera_film.ps1"; $env:ANDROID_RUN_CAMERA = "$env:USERPROFILE\camera.raw"; New-CameraFilm $env:ANDROID_RUN_CAMERA
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-# Reads what an app says while it runs, and knows when a certain line came.
+# Reads what an app says while it runs, and knows when a certain line came.  One that says more than a test can keep
+# fails with its first words, which show what it is.
 Add-Type @'
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
 public sealed class Follower {
   public readonly Task<string> Whole;
+  const long Most = 64 << 20;
   volatile bool came;
   public bool Came { get { return came; } }
   public Follower(StreamReader from, string end) {
     Whole = Task.Run(() => {
       var all = new StringBuilder();
+      long length = 0;
       for (string line; (line = from.ReadLine()) != null;) {
-        all.Append(line).Append('\n');
+        length += line.Length + 1;
+        if (length < Most) all.Append(line).Append('\n');
         if (line.EndsWith(end)) came = true;
       }
+      if (length >= Most) all.Append("FAIL it said " + (length >> 20) + " million letters\n");
       return all.ToString();
     });
   }
@@ -55,7 +60,7 @@ $results = $names | ForEach-Object -ThrottleLimit $Together -Parallel {
     $info.Environment['ANDROID_RUN_LOG'] = '1'; $info.Environment['ANDROID_RUN_STUCK'] = '100'  # (then every thread tells where it is)
     $watch = [Diagnostics.Stopwatch]::StartNew()
     $process = [Diagnostics.Process]::Start($info); $all = [Together]::new($process)
-    $stdout = $process.StandardOutput.ReadToEndAsync(); $log = [Follower]::new($process.StandardError, ' goes on without a window')
+    $said = [Follower]::new($process.StandardOutput, "`n"); $log = [Follower]::new($process.StandardError, ' goes on without a window')
     $asked = 0; $away = $null; $files = 0; $crash = $false; $box = $false
     while (-not $process.WaitForExit(400) -and $watch.Elapsed.TotalSeconds -lt $most) {
       if (-not $box) { $box = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($process.Id) AND Name='android-run.exe'").Count -gt 0 }
@@ -76,7 +81,7 @@ $results = $names | ForEach-Object -ThrottleLimit $Together -Parallel {
     if (-not $ended) { $all.End(); $process.WaitForExit() }  # (all at once: an app that outlives the process outside tells of errors)
     $all.Dispose()
     [pscustomobject]@{ Code = if ($ended) { $process.ExitCode } elseif ($goes) { 0 } else { "too long" }; Goes = $goes; Asked = $asked; Files = $files; Crash = $crash; Box = $box
-                       Seconds = $watch.Elapsed.TotalSeconds; Said = & $text $stdout; Log = & $text $log.Whole }
+                       Seconds = $watch.Elapsed.TotalSeconds; Said = & $text $said.Whole; Log = & $text $log.Whole }
   }
   Copy-Item "$using:Apks/$app.apk" "$Root/data/apps/"
   $zip = [IO.Compression.ZipFile]::OpenRead("$using:Apks/$app.apk")
@@ -124,6 +129,7 @@ function Get-Why($Run) {
     if ($line -and $line -match $pattern) { $words = $Matches[1] }
   }
   if ($words) { return $words.Substring(0, [Math]::Min(160, $words.Length)) }
+  if ("$($Run.Said)`n$($Run.Log)" -match '\nFAIL (it said \d+ million letters)') { return $Matches[1] }
   if ($Run.Code -eq 'too long') { return 'it did not come to an end in time' }
   "exit code $($Run.Code)"
 }
@@ -198,6 +204,7 @@ $rows = foreach ($r in $results | Sort-Object App) {
       if ($first -ge 0) { Write-Host (($told[$first..($first + 220)] | Where-Object { $_ -match '^\[engine ' }) -join "`n") }
       $told = @($told | Where-Object { $_ -notmatch '^\[engine ' })
     }
+    if ("$($bad.Said)$($bad.Log)" -match '\nFAIL it said \d+ million') { Write-Host ((($bad.Log -split "`n") | Select-Object -First 400 | ForEach-Object { $_.Substring(0, [Math]::Min(240, $_.Length)) }) -join "`n") }
     Write-Host (($told | Select-Object -Last $(if ($wordy.Count) { 400 } else { 40 })) -join "`n")
   }
 }
