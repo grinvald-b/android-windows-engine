@@ -719,6 +719,8 @@ std::wstring TemporaryFolder() {
 }
 
 // ---------------------------------------------------------------- outside
+std::wstring NameOfBox(const std::string& app) { return BoxName(app); }
+
 static bool ForgetProfile(const std::wstring& name) {
   using Delete = HRESULT(WINAPI*)(PCWSTR);
   static const auto forget = From<Delete>(L"userenv.dll", "DeleteAppContainerProfile");
@@ -726,21 +728,25 @@ static bool ForgetProfile(const std::wstring& name) {
   if (FAILED(e)) Log("the box %ls stays: %lx", name.c_str(), static_cast<unsigned long>(e));
   return SUCCEEDED(e);
 }
-bool ForgetBox(const std::string& app) { return ForgetProfile(BoxName(app)); }
+bool ForgetBox(const std::string& app) {
+  const bool messages = ForgetMessages(BoxName(app));
+  return ForgetProfile(BoxName(app)) && messages;
+}
 
 int ForgetBoxes() {
   wchar_t local[32768];
   const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", local, 32768);
   if (n == 0 || n >= 32768) return 1;
+  int failed = 0;
+  for (const std::wstring& name : MessageNames(Phone() + L".")) failed += !ForgetMessages(name);
   WIN32_FIND_DATAW d;
   HANDLE h = FindFirstFileW((std::wstring(local) + L"\\Packages\\" + Phone() + L".*").c_str(), &d);
-  if (h == INVALID_HANDLE_VALUE) return 0;
+  if (h == INVALID_HANDLE_VALUE) return failed != 0;
   std::vector<std::wstring> all;
   do {
     all.push_back(d.cFileName);
   } while (FindNextFileW(h, &d));
   FindClose(h);
-  int failed = 0;
   for (const std::wstring& name : all) failed += !ForgetProfile(name);
   return failed != 0;
 }

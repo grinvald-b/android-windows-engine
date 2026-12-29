@@ -883,6 +883,31 @@ bool TrayIcon(DWORD what, NOTIFYICONDATAW* data) {
   return AskOutside({"tray", std::to_string(what), std::string(reinterpret_cast<const char*>(data), sizeof *data)}) == 1;
 }
 
+bool ShellTells(HWND window, int number, const std::vector<std::string>& words) {
+  if (!Boxed()) return MessageShow(window, g_app, number, words);
+  std::vector<std::string> all = {"tell", std::to_string(number)};
+  all.insert(all.end(), words.begin(), words.end());
+  return AskOutside(all) == 1;
+}
+
+void ShellTellsNoMore(int number) {
+  if (Boxed()) {
+    AskOutside({"told", std::to_string(number)});
+  } else {
+    MessageGone(number);
+  }
+}
+
+void ShellAnswered(const std::string& words) {
+  const std::wstring place = HostRoot() + L"\\data\\system\\boxes\\" + Wide(g_app) + L"\\answer.txt";
+  const HANDLE h = CreateFileW(place.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+  DWORD n = 0;
+  if (h == INVALID_HANDLE_VALUE || !WriteFile(h, words.data(), static_cast<DWORD>(words.size()), &n, nullptr) || n != words.size()) {
+    Log("the app does not get what the person wrote: error %lu", GetLastError());
+  }
+  if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+}
+
 void ShellWindow(HWND window) {
   if (Boxed()) AskOutside({"window", std::to_string(reinterpret_cast<uint64_t>(window))});
   Lock lock(&g_lock);
@@ -910,6 +935,7 @@ bool ShellAsked(const COPYDATASTRUCT* data) {
 }
 
 void ShellEnds() {
+  MessagesEnd();
   if (HWND window = g_window) {
     NOTIFYICONDATAW tray = {};
     tray.cbSize = sizeof tray;
@@ -1322,6 +1348,13 @@ int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer)
     data.cbSize = sizeof data;
     data.uFlags &= ~static_cast<UINT>(NIF_GUID);
     return OfBox(data.hWnd) && data.uID == 1 && Shell_NotifyIconW(static_cast<DWORD>(strtoul(words[1].c_str(), nullptr, 10)), &data);
+  }
+  if (what == "tell" && words.size() >= 4 && words.size() < 64) {
+    return MessageShow(ShellShown(), g_app, atoi(words[1].c_str()), {words.begin() + 2, words.end()});
+  }
+  if (what == "told" && words.size() == 2) {
+    MessageGone(atoi(words[1].c_str()));
+    return 0;
   }
   if (what == "allows") {
     *answer = WindowsAllows();

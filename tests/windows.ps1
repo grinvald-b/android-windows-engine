@@ -126,6 +126,11 @@ function Get-Task {
 # the two leaves both: the old one finds nothing to do, and the next plan takes it away.)
 function Get-Next { @(Get-Task) | ForEach-Object { [datetimeoffset]$_.Triggers[0].StartBoundary } | Sort-Object | Select-Object -First 1 }
 function Get-Engines { @(Get-Process android-run -ErrorAction Ignore | Where-Object Path -eq $Exe) }
+# Their windows that are seen.
+function Get-Windows {
+  $ours = @(Get-Engines | ForEach-Object Id); $w = [IntPtr]::Zero
+  while (($w = [W]::FindWindowEx([IntPtr]::Zero, $w, 'AndroidEngineWindow', [NullString]::Value)) -ne [IntPtr]::Zero) { if ([W]::Owner($w) -in $ours -and [W]::IsWindowVisible($w)) { $w } }
+}
 $beginsKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 function Get-Begins {
   $path = [IO.Path]::GetFullPath($opener); $key = Get-Item $beginsKey
@@ -138,6 +143,18 @@ function Test-Inside([IntPtr]$Window) {
 function Save($Picture, [string]$Name) { $Picture.Save("$Out/$Name.png") }
 # As base64, for a log.
 function Show([string]$Name) { "PNG $(Split-Path $Out -Leaf)/$Name.png " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$Out/$Name.png")) }
+# What Windows has in its list of messages from apps of the engine: whose it is, and all that it says.  (Only the PowerShell
+# of Windows itself can ask that.)
+function Get-Messages {
+  $ask = @'
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+foreach ($key in Get-ChildItem HKCU:\Software\Classes\AppUserModelId -ErrorAction Ignore | Where-Object PSChildName -like 'androidEngine.*') {
+  foreach ($one in [Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory($key.PSChildName)) { "$($key.GetValue('DisplayName')): $($one.Content.GetXml())" }
+}
+'@
+  powershell.exe -NoProfile -EncodedCommand ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($ask))) 2>$null
+}
 function Wait-Window([string]$Class, [int]$Seconds) {
   $watch = [Diagnostics.Stopwatch]::StartNew()
   while ($watch.Elapsed.TotalSeconds -lt $Seconds) {

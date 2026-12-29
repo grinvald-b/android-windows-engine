@@ -73,7 +73,8 @@ final class Notices {
         StringBuilder words = new StringBuilder(title.replace('\0', ' ')).append('\0').append(text.replace('\0', ' '));
         if (notice.actions != null) {
             for (Notification.Action action : notice.actions) {
-                words.append('\0').append(String.valueOf(action.title).replace('\0', ' '));
+                words.append('\0').append(answer(action) == null ? "" : "\1")  // (kAsksForWords in runtime/engine.h)
+                        .append(String.valueOf(action.title).replace('\0', ' '));
             }
         }
         if (quiet) Main.step("it comes without a sound");
@@ -330,7 +331,7 @@ final class Notices {
             boolean stays = (notice.flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_NO_CLEAR
                     | Notification.FLAG_FOREGROUND_SERVICE)) != 0;
             PendingIntent intent = what == OPENED ? notice.contentIntent : clears ? notice.deleteIntent
-                    : field != null && words == null ? notice.contentIntent  // (the list next to the clock has no place to write)
+                    : field != null && words == null ? notice.contentIntent  // (the list next to the clock has no place to write; a message of Windows has one)
                     : action != null ? action.actionIntent : null;
             if (clears && stays) continue;
             if (clears || what == OPENED && (notice.flags & Notification.FLAG_AUTO_CANCEL) != 0) {

@@ -459,6 +459,7 @@ bool Boxed();  // whether this process is inside
 std::wstring NameOfPhone();              // of this Android folder, for Windows
 PSID SidOfPhone();                       // what every box of it has
 PSID SidOfApp(const std::string& app);   // its box
+std::wstring NameOfBox(const std::string& app);  // for Windows; no other Android folder has it
 bool ForgetBox(const std::string& app);  // it was removed
 int ForgetBoxes();                       // all those of this Android folder; an exit code
 // Inside: asks the process outside.  Its result; Windows' last error is set as it was there.
@@ -521,6 +522,7 @@ int64_t KeeperAnswers(const std::string& app, const std::string& asked, std::str
 
 constexpr uint32_t kEndNow = 0x8011;  // the person stops this app in the settings
 constexpr uintptr_t kNoticeChosen = 0x41574532;  // WM_COPYDATA between the windows of apps: two int32_t, the number of a notification and what
+constexpr uintptr_t kNoticeAnswered = 0x41574533;  // the same, and then what the person wrote
 struct _NOTIFYICONDATAW;
 bool TrayIcon(DWORD what, struct _NOTIFYICONDATAW* data);  // Shell_NotifyIconW
 bool MayUse(const std::string& what);              // whether the person gave the app the permission for "camera"
@@ -558,6 +560,17 @@ HWND ShellShown();                                // the window of the app, also
 void ShellWindow(HWND window);                    // the window of this process
 bool ShellAsked(const COPYDATASTRUCT* data);     // another process sent an intent
 void ShellEnds();                                 // before the process ends
+// What an app tells, as a message of Windows: the title, the text and its buttons.  False: Windows does not take it.
+bool ShellTells(HWND window, int number, const std::vector<std::string>& words);
+void ShellTellsNoMore(int number);
+void ShellAnswered(const std::string& words);     // the app finds there what the person wrote
+// message.cc: the same outside of a box.
+constexpr char kAsksForWords = 1;                 // before the name of a button that wants an answer of the person
+bool MessageShow(HWND window, const std::string& app, int number, const std::vector<std::string>& words);
+void MessageGone(int number);
+void MessagesEnd();                               // the process ends, and nobody would hear what is pressed
+bool ForgetMessages(const std::wstring& box);     // it was removed
+std::vector<std::wstring> MessageNames(const std::wstring& begin);  // the boxes that Windows knows messages of
 void ShellCrashed();                              // tells the person
 HWND WindowOfApp(const std::string& app, DWORD* process);  // null: it is not open
 int64_t OpenAppWithoutWindow(const std::string& app, bool booted);

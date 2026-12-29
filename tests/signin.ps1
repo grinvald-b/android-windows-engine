@@ -16,10 +16,6 @@ function Wait-For([scriptblock]$What, [int]$Seconds) {
   while (-not (& $What)) { if ($timer.Elapsed.TotalSeconds -gt $Seconds) { return $false }; Start-Sleep -Milliseconds 100 }
   $script:took = '{0:n1} s' -f $timer.Elapsed.TotalSeconds; $true
 }
-function Get-Windows {
-  $w = [IntPtr]::Zero
-  while (($w = [W]::FindWindowEx([IntPtr]::Zero, $w, 'AndroidEngineWindow', [NullString]::Value)) -ne [IntPtr]::Zero) { if ([W]::IsWindowVisible($w)) { $w } }
-}
 # What became of a window that should be there: the other windows of its process, and what the thread waits for that has it.
 Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;

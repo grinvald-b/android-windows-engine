@@ -55,20 +55,6 @@ if (-not (Test-Path "$Root/data/app/org.example.checks")) {  # (Windows opens ap
   $app = Start-Engine '--verbose', '--install', '/data/checks.apk'
   Check 'the app is installed' ($app.Process.WaitForExit(120000) -and (Test-Path "$Root/data/app/org.example.checks")) "exit code $($app.Process.ExitCode)"
 }
-# What a message of Windows says that has this text: it comes up at the edge of the screen, whatever program is in use.
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
-function Get-Message([string]$Text, [double]$Seconds) {
-  $walker = [Windows.Automation.TreeWalker]::ControlViewWalker; $every = [Windows.Automation.Condition]::TrueCondition
-  $watch = [Diagnostics.Stopwatch]::StartNew()
-  do {
-    for ($one = $walker.GetFirstChild([Windows.Automation.AutomationElement]::RootElement); $one; $one = $walker.GetNextSibling($one)) {
-      if ($one.Current.ClassName -ne 'Windows.UI.Core.CoreWindow') { continue }
-      $says = @($one.FindAll('Descendants', $every) | ForEach-Object { $_.Current.Name } | Where-Object { $_ })
-      if ($says -match [regex]::Escape($Text)) { return ($one.Current.Name, $says | ForEach-Object { $_ }) -join ' | ' }
-    }
-    Start-Sleep -Milliseconds 200
-  } while ($watch.Elapsed.TotalSeconds -lt $Seconds)
-}
 try {
   # A reminder at a time.
   Set-Later 'alarm' 60
@@ -82,10 +68,7 @@ try {
   Check 'no window comes with it' (-not $shown -and -not (Get-Shown))
   $w = [W]::FindWindow('AndroidEngineWindow', [NullString]::Value)
   Check 'its notification is next to the clock' (Wait-For { [W]::Tray($w, 1) } 10) ([W]::Tray($w, 1))
-  $message = Get-Message 'alarm.txt' 6
-  $screen = [Drawing.Bitmap]::new([Windows.Forms.Screen]::PrimaryScreen.Bounds.Width, [Windows.Forms.Screen]::PrimaryScreen.Bounds.Height)
-  [Drawing.Graphics]::FromImage($screen).CopyFromScreen(0, 0, 0, 0, $screen.Size); Save $screen 'message'; Show 'message'
-  Check 'and Windows shows it as a message of its own' ([bool]$message) "$message"
+  Check 'and Windows has it in its list of messages' (Wait-For { @(Get-Messages) -match 'alarm\.txt' } 10) "$(Get-Messages)"
   Start-Sleep 12
   Check 'and waits for the person' ([bool][W]::Tray($w, 1))
   Check "and its processes are found by their folder" ((Get-Engines).Count -gt 0) "$((Get-Engines).Count)"

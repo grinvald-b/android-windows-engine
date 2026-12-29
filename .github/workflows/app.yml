@@ -347,6 +347,7 @@ jobs:
               ./tests/background.ps1 @run; $bad += $LASTEXITCODE
               'org.fossify.clock' | Out-File clock.txt -Encoding ascii; python tests/fetch_apps.py clock.txt clock
               ./tests/wake.ps1 @run pictures/wake clock/org.fossify.clock.apk; $bad += $LASTEXITCODE
+              ./tests/message.ps1 @run pictures/message; $bad += $LASTEXITCODE
             }
             'home' {
               $fake = Start-Process python -ArgumentList '-u', 'tests/fake_devices.py', 'fake.txt' -PassThru -NoNewWindow

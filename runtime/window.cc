@@ -42,6 +42,8 @@ constexpr UINT_PTR kCloseTimer = 1;
 struct Notice {
   int id, how;
   std::vector<std::wstring> words;
+  std::vector<std::string> said;  // the same words, for Windows (message.cc)
+  bool told = false;              // Windows shows it as a message
 };
 enum { kPostLoud, kPostQuiet, kPostGone };   // quiet: only in the list, as when a download goes on
 enum { kNoticeOpened = -1, kNoticeClosed = -2, kEndApp = -3 };  // Event::b; otherwise the number of a button
@@ -105,7 +107,7 @@ class Window : public File {
       title[n] = 0;
       PostMessageW(window_, kNewTitle, 0, reinterpret_cast<LPARAM>(title));
     } else if (m.kind == kPost) {
-      Notice* notice = new Notice{m.width, m.height, {L""}};
+      Notice* notice = new Notice{m.width, m.height, {L""}, {""}};
       const char* text = reinterpret_cast<const char*>(rest);
       const int n = MultiByteToWideChar(CP_UTF8, 0, text, m.size, nullptr, 0);
       std::wstring all(n, 0);
@@ -118,7 +120,19 @@ class Window : public File {
         }
       }
       notice->words.resize(std::max<size_t>(notice->words.size(), 2));
-      PostMessageW(window_, kNewNotice, 0, reinterpret_cast<LPARAM>(notice));
+      for (int i = 0; i < m.size; i++) {
+        if (text[i]) {
+          notice->said.back() += text[i];
+        } else {
+          notice->said.emplace_back();
+        }
+      }
+      notice->said.resize(std::max<size_t>(notice->said.size(), 2));
+      Lock lock(&lock_);
+      telling_.push_back(notice);
+      if (!tells_) CloseHandle(CreateThread(nullptr, 1 << 20, Tells, this, 0, nullptr));
+      tells_ = true;
+      WakeAllConditionVariable(&told_);
     } else if (m.kind == kMinimize) {
       if (m.width == 2) {
         PostMessageW(window_, kFront, 0, 0);  // an alarm clock rings
@@ -383,6 +397,9 @@ class Window : public File {
       TrayIcon(NIM_MODIFY, &tray);
     }
     if (!loud) return;
+    last_ = loud->id;
+    if (loud->told) return;
+    // (Windows did not take it as a message, and message.cc said why: the older kind has no buttons.)
     NOTIFYICONDATAW balloon = Tray();
     balloon.uFlags = NIF_INFO;
     balloon.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON | NIIF_RESPECT_QUIET_TIME;
@@ -391,7 +408,21 @@ class Window : public File {
     Fit(balloon.szInfoTitle, 64, loud->words[0].empty() ? title : loud->words[0]);
     Fit(balloon.szInfo, 256, loud->words[1].empty() ? L" " : loud->words[1]);
     TrayIcon(NIM_MODIFY, &balloon);
-    last_ = loud->id;
+  }
+
+  // Windows may take its time for a message, and it asks this window for its picture: that is for a thread of its own.
+  static DWORD WINAPI Tells(void* data) {
+    Window* self = static_cast<Window*>(data);
+    for (;;) {
+      AcquireSRWLockExclusive(&self->lock_);
+      while (self->telling_.empty()) SleepConditionVariableSRW(&self->told_, &self->lock_, INFINITE, 0);
+      Notice* notice = self->telling_.front();
+      self->telling_.pop_front();
+      ReleaseSRWLockExclusive(&self->lock_);
+      if (notice->how == kPostLoud) notice->told = ShellTells(self->window_, notice->id, notice->said);
+      if (notice->how == kPostGone) ShellTellsNoMore(notice->id);
+      PostMessageW(self->window_, kNewNotice, 0, reinterpret_cast<LPARAM>(notice));
+    }
   }
 
   void TakeNotice(Notice* notice) {
@@ -641,7 +672,9 @@ class Window : public File {
         }
         return 0;
       case WM_COPYDATA:  // the app is opened again, from another process
-        if (const auto* sent = reinterpret_cast<const COPYDATASTRUCT*>(l); sent->dwData == kNoticeChosen) {
+      {
+        const auto* sent = reinterpret_cast<const COPYDATASTRUCT*>(l);
+        if (sent->dwData == kNoticeChosen) {
           int32_t chosen[2];
           if (sent->cbData != sizeof chosen) return FALSE;
           memcpy(chosen, sent->lpData, sizeof chosen);
@@ -652,8 +685,17 @@ class Window : public File {
           }
           return TRUE;
         }
+        if (sent->dwData == kNoticeAnswered) {
+          int32_t chosen[2];
+          if (sent->cbData < sizeof chosen || sent->cbData > 65536) return FALSE;
+          memcpy(chosen, sent->lpData, sizeof chosen);
+          ShellAnswered(std::string(static_cast<const char*>(sent->lpData) + sizeof chosen, sent->cbData - sizeof chosen));
+          Tell(kNotice, chosen[0], chosen[1]);
+          return TRUE;
+        }
         if (ShellAsked(reinterpret_cast<const COPYDATASTRUCT*>(l))) Tell(kOpen);
         return TRUE;
+      }
       case WM_CLIPBOARDUPDATE: Tell(kCopied); return 0;
       case WM_QUERYENDSESSION: Tell(kClose, 1); return TRUE;
       case WM_ENDSESSION:  // Windows ends this process when this returns, or after five seconds: the app saves until then
@@ -756,6 +798,9 @@ class Window : public File {
   SRWLOCK lock_ = SRWLOCK_INIT;  // for the rest
   CONDITION_VARIABLE changed_ = CONDITION_VARIABLE_INIT;
   std::deque<Event> events_;
+  CONDITION_VARIABLE told_ = CONDITION_VARIABLE_INIT;
+  std::deque<Notice*> telling_;
+  bool tells_ = false;
   std::vector<uint32_t> picture_;
   int width_ = 0, height_ = 0;
 };

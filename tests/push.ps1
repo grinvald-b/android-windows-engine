@@ -79,7 +79,7 @@ try {
   Check 'they are on the disk, and a newer one has taken the place of an older' (@(Get-ChildItem $kept -ErrorAction Ignore).Count -eq 3) "$(@(Get-ChildItem $kept -ErrorAction Ignore).Count) files"
 
   # All of it ends as when the power goes off.
-  Get-Process android-run | Stop-Process -Force; Start-Sleep 1
+  Get-Engines | Stop-Process -Force; Start-Sleep 1
   [IO.File]::WriteAllText($settings, $before)
   $p = Show-App
   Check 'after that no message is lost' (Wait-For { (Get-Heard) -contains 'message 3' -and (Get-Heard) -contains 'message 5' } 120) $took
@@ -93,7 +93,7 @@ try {
     '==== the app'; $first -split "`n" | Select-String 'push|Firebase|FirebaseM|engine: |Exception|Rpc' | Select-Object -Last 60
     if ($env:ANDROID_RUN_NOTES) { foreach ($n in Get-ChildItem $env:ANDROID_RUN_NOTES) { "==== note $($n.Name)"; Get-Content $n | Select-String 'engine: |Gcm|Checkin|Push|Exception|phone:' | Select-Object -Last 60 } }
   }
-  Get-Process android-run -ErrorAction Ignore | Stop-Process -Force
+  Get-Engines | Stop-Process -Force
   Stop-Process -Id $server.Id -ErrorAction Ignore; [void]$server.WaitForExit(5000)
 }
 if ($failed) { "$failed failed"; exit 1 }
