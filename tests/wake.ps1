@@ -3,8 +3,8 @@
 #
 # An alarm, an alarm clock and a job of an app that is closed: Windows opens it at the time,
 # without a window, and nothing stays afterwards (runtime/wake.cc).
-#   wake.ps1 <android-run.exe> <Android folder> <where to put pictures>
-param([string]$Exe, [string]$Root, [string]$Out)
+#   wake.ps1 <android-run.exe> <Android folder> <where to put pictures> [<a real alarm clock: org.fossify.clock.apk>]
+param([string]$Exe, [string]$Root, [string]$Out, [string]$Clock)
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 . "$PSScriptRoot/windows.ps1"
 $Exe = (Resolve-Path $Exe).Path; $Root = (Resolve-Path $Root).Path
@@ -102,6 +102,22 @@ try {
   Set-Later 'job' 1000
   $next = [datetimeoffset](Get-Task).Triggers.StartBoundary
   Check 'the next one waits for an hour' (($next - [datetimeoffset]::Now).TotalMinutes -gt 45) $next
+
+  # A real alarm clock, set as another app or an assistant sets it.
+  if ($Clock) {
+    Copy-Item $Clock "$Root/data/clock.apk"
+    $app = Start-Engine '--install', '/data/clock.apk'; [void]$app.Process.WaitForExit(120000)
+    'notifications=true' | Out-File "$Root/data/system/permissions/org.fossify.clock" -Encoding ascii
+    $at = (Get-Date).AddSeconds(100); $at = $at.AddSeconds(-$at.Second)  # (it knows only minutes)
+    $app = Start-Engine '--verbose', '--window', "--intent=intent:#Intent;action=android.intent.action.SET_ALARM;component=org.fossify.clock/.activities.IntentHandlerActivity;i.android.intent.extra.alarm.HOUR=$($at.Hour);i.android.intent.extra.alarm.MINUTES=$($at.Minute);B.android.intent.extra.alarm.SKIP_UI=true;end", 'org.fossify.clock'
+    $ended = $app.Process.WaitForExit(30000)
+    Check 'the alarm clock is set, and the app has ended' ($ended -and (Get-Engines) -eq 0) "for $($at.ToString('HH:mm')), it is $((Get-Date).ToString('HH:mm:ss'))"
+    $rang = Wait-For { Get-Shown } 120
+    Check 'a real alarm clock rings while it is closed' ($rang -and [Math]::Abs(((Get-Date) - $at).TotalSeconds) -lt 6) "at $((Get-Date).ToString('HH:mm:ss'))"
+    Start-Sleep 2; $w = [W]::FindWindow('AndroidEngineWindow', [NullString]::Value)
+    Save (Get-Picture $w) 'clock'; Show 'clock'
+    Get-Process android-run -ErrorAction Ignore | Stop-Process -Force; Start-Sleep 1
+  }
 
   # What Setup does when it removes everything.
   & $Exe $Root --forget-boxes
