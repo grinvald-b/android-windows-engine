@@ -57,6 +57,30 @@ try {
   '--- log'
   $app.Said.Result -split "`n" | Where-Object { $_ -match '^\s*\[|engine|Exception|^\s+at ' -and $_ -notmatch 'not done|hiddenapi' } | Select-Object -Last 60
 }
+
+# What an app writes after its window went is there, and who opens it again in that time finds the same window.
+$late = "$Root/data/user/0/org.example.checks/files/late.txt"; Remove-Item $late -ErrorAction Ignore
+$app = Start-App '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=saves%20late;end', 'org.example.checks'
+$process = $app.Process; $script:w = [IntPtr]::Zero
+try {
+  [void](Wait-For { $script:w = [W]::FindWindow('AndroidEngineWindow', $null); $script:w -ne [IntPtr]::Zero } 15)
+  [void](Wait-For { [W]::Title($w) -eq 'Checks' } 25); Start-Sleep -Seconds 2
+  [void][W]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+  Check 'an app that saves late: the window goes at once' (Wait-For { -not [W]::IsWindowVisible($w) } 1)
+  $again = Start-App 'org.example.checks'
+  Check 'opened again in that time, the same window comes' ((Wait-For { [W]::IsWindowVisible($w) } 10) -and $again.Process.WaitForExit(10000) -and -not $process.HasExited)
+  Start-Sleep -Seconds 12
+  Check 'and it stays' (-not $process.HasExited -and [W]::IsWindowVisible($w))
+  $first = @(Get-Content $late -ErrorAction Ignore).Count
+  $since = [Diagnostics.Stopwatch]::StartNew()
+  [void][W]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+  $ended = $process.WaitForExit(15000)
+  Check 'closed, it ends by itself' ($ended -and $process.ExitCode -eq 0) ('{0:n1} s' -f $since.Elapsed.TotalSeconds)
+  Check 'and all is saved' ($first -eq 1 -and @(Get-Content $late -ErrorAction Ignore).Count -eq 2) "$first, $(@(Get-Content $late -ErrorAction Ignore).Count)"
+} finally {
+  if (-not $process.HasExited) { $process.Kill() }
+  $app.Said.Result -split "`n" | Where-Object { $_ -match 'engine|Exception|close|rest' -and $_ -notmatch 'not done|hiddenapi' } | Select-Object -Last 30
+}
 "$failed failed"
 if ($failed) { exit 1 }
 exit 0

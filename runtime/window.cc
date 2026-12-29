@@ -654,6 +654,9 @@ class Window : public File {
         return TRUE;
       case WM_CLIPBOARDUPDATE: Tell(kCopied); return 0;
       case WM_QUERYENDSESSION: Tell(kClose, 1); return TRUE;
+      case WM_ENDSESSION:  // Windows ends this process when this returns, or after five seconds: the app saves until then
+        if (w) Sleep(4700);
+        return 0;
 
       case kSettingsChanged: Tell(kChanged); return 0;
       case kEndNow:  // (the app is not asked: it may be the reason)

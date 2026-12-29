@@ -231,6 +231,11 @@ final class Shell {
         return send("end", app);
     }
 
+    /** This process ends now: who opens the app from here on gets a new one. */
+    static void leaves(String name) {
+        send("leaves", name);
+    }
+
     /** Opens this app in a new process, as this one ends. */
     static void again(String name, Intent intent) {
         send("again", name, "--intent=" + intent.toUri(Intent.URI_INTENT_SCHEME));

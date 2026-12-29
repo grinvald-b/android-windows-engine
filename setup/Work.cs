@@ -387,13 +387,20 @@ namespace Engine.Setup {
 
     /// <summary>Apps that are open hold the files that change.</summary>
     static void Closed(string folder) {
-      foreach (var process in Process.GetProcessesByName("android-run")) {
-        string path;
-        try { path = process.MainModule.FileName; } catch (Exception) { continue; }
-        if (path.StartsWith(folder + @"\", StringComparison.OrdinalIgnoreCase)) {
+      // (One whose window was closed a moment ago still saves its data: runtime/window.cc hides it until it ends.)
+      for (int i = 0; ; i++) {
+        var open = new List<Process>();
+        foreach (var process in Process.GetProcessesByName("android-run")) {
+          string path;
+          try { path = process.MainModule.FileName; } catch (Exception) { continue; }
+          if (path.StartsWith(folder + @"\", StringComparison.OrdinalIgnoreCase)) open.Add(process);
+        }
+        if (open.Count == 0) return;
+        if (i == 60 || open.Any(p => p.MainWindowHandle != IntPtr.Zero)) {
           throw new Trouble(Words.Get("יש אפליקציות אנדרואיד פתוחות. צריך לסגור אותן ולנסות שוב.",
               "Android apps are open. Close them and try again."));
         }
+        Thread.Sleep(250);
       }
     }
 

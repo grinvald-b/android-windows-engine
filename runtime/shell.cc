@@ -458,6 +458,10 @@ int64_t Outside(const std::vector<std::string>& request) {
     return memory ? 0 : -kENOENT;
   }
   if (request[0] == "app") return OpenApp(request);
+  if (request[0] == "leaves") {
+    if (g_place) InterlockedExchange64(g_place, 0);
+    return 0;
+  }
   if (request[0] == "again" && request.size() == 3) {
     if (g_place) InterlockedExchange64(g_place, 0);  // this process is not the app any more
     return StartApp(request);
@@ -516,6 +520,7 @@ class Shell : public File {
       result = !g_app.empty() ? 0 : BecomeApp(request);
       if (g_app != request[1]) result = -kEEXIST;
     }
+    if (request[0] == "leaves" && request.size() == 2) result = Boxed() ? AskOutside(request) : Outside(request);
     if (request[0] == "running" || request[0] == "app" || request[0] == "again" || request[0] == "file" || request[0] == "web") {
       // The person sees this app now, and so the one outside may put a window in front of it.
       if (Boxed()) AllowSetForegroundWindow(ASFW_ANY);

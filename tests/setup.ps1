@@ -88,8 +88,11 @@ Start-Process $file
 Start-Sleep 5
 Check 'the phone that is open gets the file' (@(Get-Process android-run).Count -eq 1) "$(@(Get-Process android-run).Count) processes"
 $first = Wait-Quiet $w; Save $first 'file'; Show 'file'
-[void][W]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 5
-Check 'closing ends it' (@(Get-Process android-run -ErrorAction Ignore).Count -eq 0)
+[void][W]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 1
+Check 'closing takes the window away' (-not [W]::IsWindowVisible($w))
+$watch = [Diagnostics.Stopwatch]::StartNew()  # (it may still save something: at most 10 seconds)
+while (@(Get-Process android-run -ErrorAction Ignore).Count -and $watch.Elapsed.TotalSeconds -lt 15) { Start-Sleep -Milliseconds 200 }
+Check 'and then it ends' (@(Get-Process android-run -ErrorAction Ignore).Count -eq 0) ('{0:n1} s' -f $watch.Elapsed.TotalSeconds)
 Start-Process $file
 $w = Wait-Window 'AndroidEngineWindow' 30; Start-Sleep 6
 $now = Wait-Quiet $w; Save $now 'again'

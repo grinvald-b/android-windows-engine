@@ -53,8 +53,11 @@ final class Jobs {
     private final Packages mPackages;
     private final List<Job> mJobs = new ArrayList<>();
 
+    static Jobs sThis;
+
     Jobs(Packages packages) {
         mPackages = packages;
+        sThis = this;
     }
 
     private Job find(String space, int id) {
@@ -62,6 +65,12 @@ final class Jobs {
             if (job.info.getId() == id && java.util.Objects.equals(job.space, space)) return job;
         }
         return null;
+    }
+
+    /** Is one at work now? */
+    synchronized boolean works() {
+        for (Job job : mJobs) if (job.connection != null) return true;
+        return false;
     }
 
     private void plan(Job job, long delay) {

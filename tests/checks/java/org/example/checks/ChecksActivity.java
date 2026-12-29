@@ -107,6 +107,23 @@ public final class ChecksActivity extends Activity {
     private ViewGroup mStage;
     private int mPassed, mFailed;
 
+    private boolean mSavesLate;
+
+    /** As many apps do: another thread writes when the screen is left, and takes its time. */
+    @Override protected void onStop() {
+        super.onStop();
+        if (!mSavesLate) return;
+        final java.io.File file = new java.io.File(getFilesDir(), "late.txt");
+        new Thread(() -> {
+            SystemClock.sleep(1200);
+            try (java.io.FileWriter out = new java.io.FileWriter(file, true)) {
+                out.write("saved\n");
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException(e);
+            }
+        }).start();
+    }
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         LinearLayout all = new LinearLayout(this);
@@ -134,6 +151,11 @@ public final class ChecksActivity extends Activity {
                     say("FAIL " + only + ": " + e, Color.RED);
                 }
             }).start();
+            return;
+        }
+        if ("saves late".equals(only)) {  // (tests/background.ps1 closes the window)
+            mSavesLate = true;
+            say("PASS saves late: when it is closed", Color.BLACK);
             return;
         }
         if ("notices".equals(only)) {  // (tests/phone.ps1: the person finds them on the home screen)

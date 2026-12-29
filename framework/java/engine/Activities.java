@@ -199,6 +199,7 @@ final class Activities {
     static Activities sThis;
     private final List<Record> mRecords = new ArrayList<>();  // the last one is in front
     private int mClosing;
+    private volatile Rest mRest;  // the window is gone, and the app may still save something
 
     private Record find(IBinder token) {
         for (Record r : mRecords) if (r.token == token) return r;
@@ -323,6 +324,7 @@ final class Activities {
             sLast = null;
         }
         Front.done();
+        if (Desktop.there()) Shell.leaves(sThis.mPackages.mPackage.packageName);
         System.exit(0);
     }
 
@@ -589,14 +591,80 @@ final class Activities {
     }
 
     // ---------------------------------------------------------------- the end of a screen
-    /** The person closed the window: the app stops, which saves its data, and then the process ends. */
+    /** The person closed the window: the app stops, and has time to save its data.  all: Windows itself ends. */
     void close(boolean all) {
         if (mClosing > 0) return;
         if (!all && away()) return;
         Main.step("close");
-        for (Record r : mRecords) if (!r.stopped && !r.finishing) mClosing++;
-        if (mClosing == 0) Activities.exit();
-        for (Record r : mRecords) if (!r.stopped && !r.finishing) send(new StopActivityItem(r.token));
+        List<Record> stop = new ArrayList<>();
+        for (Record r : mRecords) if (!r.stopped && !r.finishing) stop.add(r);
+        mClosing = stop.size();
+        rest(all);
+        for (Record r : stop) {
+            r.stopped = true;
+            send(new StopActivityItem(r.token));
+        }
+    }
+
+    /**
+     * On a phone the process of an app stays when nobody sees it any more, and what it began goes on: many apps save in
+     * another thread what was written last.  So here the window goes at once, and the process when it has come to rest.
+     */
+    private void rest(boolean hurry) {
+        mAway = true;
+        mRest = new Rest(hurry);
+        mRest.start();
+        Desktop.hide();
+    }
+
+    boolean resting() {
+        return mRest != null;
+    }
+
+    private final class Rest extends Thread {
+        private static final int LOOK = 500, WORK = 40;  // less work than this in so many milliseconds is none
+        private final boolean mHurry;
+
+        Rest(boolean hurry) {
+            super("engine rest");
+            mHurry = hurry;
+            setDaemon(true);
+        }
+
+        @Override public void run() {
+            final long since = SystemClock.uptimeMillis();
+            long work = android.os.Process.getElapsedCpuTime();
+            int quiet = 0;
+            while (true) {
+                SystemClock.sleep(LOOK);
+                if (mRest != this) return;  // the person opened it again
+                final long gone = SystemClock.uptimeMillis() - since, now = android.os.Process.getElapsedCpuTime();
+                final boolean serves = Workers.sThis.any() || Jobs.sThis.works();
+                quiet = now - work < WORK && !serves ? quiet + 1 : 0;
+                work = now;
+                if (mClosing > 0) {
+                    if (gone > (mHurry ? 4000 : 10_000)) end("the app does not stop");
+                    continue;
+                }
+                if (!mHurry && Desktop.there() && Workers.sThis.known()) {  // it began something that the person knows of
+                    Main.step("goes on without a window");
+                    mRest = null;
+                    return;
+                }
+                if (quiet >= 2 && gone >= (mHurry ? 0 : 2000) || gone > (mHurry ? 4000 : serves ? 60_000 : 10_000)) break;
+            }
+            Main.step("rested for " + (SystemClock.uptimeMillis() - since) + " ms");
+            Main.post(() -> {
+                if (mRest == this) exit();
+            });
+            SystemClock.sleep(5000);
+            if (mRest == this) end("the app does not end");
+        }
+
+        private void end(String why) {
+            System.err.println("engine: " + why + "; it is ended");
+            Runtime.getRuntime().halt(1);
+        }
     }
 
     private boolean mAway;  // there is no window, and a service goes on
@@ -613,7 +681,7 @@ final class Activities {
     /** A service has ended, or no longer says what it does.  Without a window the app then ends too, a little later. */
     static void idle() {
         Main.post(() -> {
-            if (!sThis.mAway) return;
+            if (!sThis.mAway || sThis.mRest != null) return;
             Main.handler().removeCallbacks(sEnd);
             // (Music that stands still may go on in a while.)
             Main.handler().postDelayed(sEnd, Workers.sThis.any() ? 600_000 : 3000);
@@ -626,8 +694,11 @@ final class Activities {
 
     /** The window is minimized, or back. */
     void shown(boolean seen) {
-        if (mClosing > 0) return;
-        if (seen) mAway = false;
+        if (seen) {
+            mAway = false;
+            mRest = null;
+        }
+        if (mClosing > 0) return;  // (activityStopped() goes on)
         Record front = top();
         if (front == null) {
             if (seen) first();
@@ -685,7 +756,7 @@ final class Activities {
 
     void activityStopped(IBinder token, Bundle state, PersistableBundle persistent,
             android.app.HandoffActivityData handoff, CharSequence description) {
-        if (mClosing > 0 && --mClosing == 0) Main.post(() -> Activities.exit());
+        if (mClosing > 0 && --mClosing == 0 && mRest == null) Main.post(() -> shown(true));  // opened again meanwhile
     }
 
     boolean finishActivity(IBinder token, int code, Intent data, int task) {
@@ -724,7 +795,7 @@ final class Activities {
         if (mRecords.isEmpty()) Main.post(() -> {
             if (!mRecords.isEmpty() || mAway || away()) return;
             if (Explore.sWorks) first();  // (the test goes on)
-            else Activities.exit();
+            else rest(false);
         });
     }
 

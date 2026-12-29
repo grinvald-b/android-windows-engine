@@ -297,7 +297,7 @@ public final class Main {
 
     /** Does the next step once the picture has not changed for a while. */
     private static void next() {
-        if (sStep >= sSteps.length) return;
+        if (sStep >= sSteps.length || Activities.sThis.resting()) return;
         if ((sSteps[sStep].startsWith("shot=") || sSteps[sStep].startsWith("explore=")) && !drawn()) {
             sHandler.postDelayed(Main::next, 250);
             return;
@@ -476,9 +476,9 @@ public final class Main {
                         String[] size = step[1].split("x");
                         Activities.sThis.resize(Integer.parseInt(size[0]), Integer.parseInt(size[1]), Screen.sDensity);
                         break;
-                    case "quit":
-                        Activities.exit();
-                        break;
+                    case "quit":  // as a person closes the window
+                        Activities.sThis.close(false);
+                        return;
                     default: throw new IllegalArgumentException(step[0]);
                 }
             } catch (java.io.IOException e) {
