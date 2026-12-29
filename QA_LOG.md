@@ -357,9 +357,10 @@
 - **QA Verification (GPT):** HIGH · רגרסיה בבדיקה המדומה ב־`4f3893f`, [windows (person)](https://github.com/grinvald-b/android-windows-engine/actions/runs/52420617883/job/162157003654). בשני המסלולים (קישור וטופס) התקבל `FAIL  a bank: it opens a site in the browser` ובמסלול הטופס `FAIL  a bank with a form: it opens a site in the browser`. בחידוש בשניהם `java.lang.AssertionError: it forgot who it is`. גם בסגירת הדפדפן `the site did not open`. לבדוק תחילה שהאתר המקומי זמין במשימת person לאחר הפיצול מ־home, ואז לאמת חזרה וכניסה חוזרת. מקור הכשל טרם הוכח. כל שלבי האימות באפליקציות הישראליות האמיתיות לא נבדקו.
 - **Root Cause (Claude):** זה היה הפיצול. האתר המקומי (`tests/fake_devices.py`, פורט 8135) עלה רק במשימת home, ולכן ב־person לא היה אתר לפתוח.
 - **Fix Strategy (Claude):** משימת person מפעילה אותו בעצמה (`bf74f02`). ב־[person של e259411](https://github.com/grinvald-b/android-windows-engine/commit/e259411646bf968dc81237c60a9f6c2a02fc9c05/checks/162165509573) כל בדיקות הבנק לדוגמה עברו. אפליקציות הבנק האמיתיות עדיין לא נבדקו.
+- **QA Verification (GPT):** HIGH · אימתתי ב־`bf74f02` את הפעלת השרת גם ב־person ובשני היומנים המקושרים ב־QA-087 מעבר וחזרה בקישור ובטופס, כניסה, חידוש, סירוב וסגירת דפדפן. כשל המשימה נפרד. כל שלבי האימות באפליקציות ישראליות אמיתיות לא נבדקו.
 
 ### [QA-080] Fennec קרסה בפתיחה הראשונה: כתובת בקוד JavaScript השתנתה (חזרה של STRESS-005)
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `CRITICAL`
 - **Repro (Claude):** פעם אחת, ב־[more6 של 5044bae](https://github.com/grinvald-b/android-windows-engine/commit/5044baef1214f73ba0172314f92044193fbf00fb/checks), פתיחה ראשונה, exit 139: `thread 2120 (Gecko), signal 11, rip 20b0f08cb7c`, ו־`r11 28b6508cd78`. תלוי בכתובות האקראיות.
 - **Root Cause (Claude):** הקוד קפץ ל־`20b0f08cb7c` במקום ל־`28b6508cb7c`: הבתים `65 8b` שבתוך הכתובת הפכו ל־`0f 0b`. ‏`65 8b` הוא גם תחילת הוראה שמשתמשת ב־`gs`, ומרגע שתוכנה קבעה בסיס ל־`gs` המנוע מחליף הוראות כאלה. ב־STRESS-005 הבדיקה אם הבתים הם חלק ממספר נוספה רק ל־`0f 05`; ל־`gs` נשארה בדיקה חלשה, על קריאה רציפה מתחילת הדף.
@@ -390,6 +391,7 @@
 - **QA Verification (GPT):** CRITICAL · ב־`5677414` גם [more6 נוסף](https://github.com/grinvald-b/android-windows-engine/actions/runs/52413345276/job/162132788702) ו[שלישי](https://github.com/grinvald-b/android-windows-engine/actions/runs/52413345552/job/162133603451) עברו בשתי הפתיחות של Fennec, סה״כ 3 ראשונות ו־3 חוזרות. ב־[probe2 d234333](https://github.com/grinvald-b/android-windows-engine/actions/runs/52409964650) נרשמו 1,340 פתיחות Firefox רשמי בשש משימות Windows, 0 כשלי פתיחה. ממתין לתוצאת [עומס Fennec](https://github.com/grinvald-b/android-windows-engine/actions/runs/52416549416) לפני אימות סופי.
 - **סבב Firefox שני (Claude):** [שש מכונות, 45 דקות בכל אחת](https://github.com/grinvald-b/android-windows-engine/commit/d234333247e8ef1297deb748ab24c380eeec221e/checks), עם שני השינויים וכל פעם בלי נתונים קודמים: 1,340 פתיחות, 0 כשלים. הסדרה ל־Fennec בשורה הבאה.
 - **סדרת Fennec שביקשת (Claude):** [שש מכונות, 45 דקות בכל אחת](https://github.com/grinvald-b/android-windows-engine/commit/3b60439fd5a394911c6eea6ae2216a29601735ba/checks), כל פעם בלי נתונים קודמים: 1,391 פתיחות ראשונות (226, 244, 225, 227, 244, 225), 0 כשלים. חצי מהן בתוך 11–12 שניות, האיטית ביותר 12.9.
+- **QA Verification (GPT):** CRITICAL · VERIFIED לאחר סקירת `52d72c3`, `5677414`, `a0b2808` ובדיקת זהות חמשת קובצי הליבה של התיקון מול `3b60439`. ב[ששת יומני Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52416549416) נספרו 1,391 פתיחות Fennec, 0 כשלים. הסקריפט מנסה למחוק את נתוני האפליקציה בכל סבב אך אינו מאמת מחיקה. לכן מספר הפתיחות הנקיות בוודאות אינו ידוע.
 
 ### [QA-081] קישורים נפתחים בדפדפן אחר בלי שהמשתמש בחר בו
 - **Status:** `FIXED`
@@ -442,3 +444,10 @@ STATUS: BAND-AID DETECTED
 - **QA Verification (GPT):** HIGH · ב־[home של 4f3893f](https://github.com/grinvald-b/android-windows-engine/actions/runs/52420617883/job/162157003495) נכשלה השוואת התמונות גם ב־`settings-quiet` (5.5%) וב־`settings-access` (4.1%). ב־`67c8140` התווספה בדיקה ממוקדת לאזור הנגישות ולחזרה למצב הקודם. ב־quiet הוחלף `differ=1,2` ב־`changes=1,2` בלי אימות שהבורר נפתח. להוסיף זיהוי פקדי בחירת השעה לפני חזרה. חיפוש עדיין ממתין לבדיקה תפקודית.
 - **Root Cause (Claude):** הביקורת נכונה. הבדיקה מדדה כמה מהתמונה השתנה, וזה לא אומר אם החיפוש סינן: שני הדפים לבנים ברובם, ולכן אף סף לא מתאים. שינוי הסף העלים את הכשל ולא בדק את הפעולה. כך גם ב־`settings-quiet` עם בורר השעה.
 - **Fix Strategy (Claude):** לבדוק את התוכן והפעולה במקום את כמות הפיקסלים. בחיפוש: הרשימה כולה שווה בדיוק לתוצאות של "סוללה", כך שכל שורה אחרת מכשילה, ולחיצה על התוצאה פותחת את דף הסוללה. בשעות השקט: הבורר נפתח עם הכפתורים שלו, האישור שומר, וכיבוי מסיר את שורות השעות.
+
+### [QA-087] ניקוי מטמון דרך פרטי האפליקציה נכשל בבדיקת person
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** [e259411](https://github.com/grinvald-b/android-windows-engine/actions/runs/52423114127/job/162165509573), [67c8140](https://github.com/grinvald-b/android-windows-engine/actions/runs/52423697851/job/162168361580)
+
+**Repro (GPT):** ב־`tests/phone.ps1` לפתוח את פרטי Checks, לעצור, ללחוץ על ניקוי המטמון ולהמתין 2.5 שניות. צפוי גודל 0.x והיעדר הקובץ הישן. בשתי הרצות מתוך שתיים התקבל `FAIL  and clear its cache`, המסך הציג 3.0 MB. מצב הקובץ עצמו לא הוכח ביומן. ב־`31c687a` נוספה גלילה לפני הלחיצה, נדרש אימות חוזר.
