@@ -91,6 +91,27 @@ final class Shell {
         }
     }
 
+    /** Asks for something with a longer answer, or one that comes when there is something new. */
+    static String words(String... words) {
+        byte[] bytes = String.join("\0", words).getBytes(StandardCharsets.UTF_8), some = new byte[4096];
+        java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream();
+        try {
+            FileDescriptor shell = Os.open("/dev/engine/shell", OsConstants.O_RDWR, 0);
+            try {
+                Os.write(shell, bytes, 0, bytes.length);
+                for (int n = some.length; n == some.length;) {  // (after the end the same file has other news)
+                    n = Os.read(shell, some, 0, some.length);
+                    all.write(some, 0, n);
+                }
+            } finally {
+                Os.close(shell);
+            }
+        } catch (Exception e) {
+            throw new IllegalStateException(words[0], e);
+        }
+        return new String(all.toByteArray(), StandardCharsets.UTF_8);
+    }
+
     /** Asks the keeper of keys (runtime/keeper.cc).  Its answer comes after its length. */
     static byte[] keys(byte[] asked) throws android.system.ErrnoException, IOException {
         byte[] bytes = new byte[5 + asked.length], length = new byte[4];

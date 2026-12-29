@@ -328,6 +328,7 @@ class InetSocket : public SocketFile {
       connected_ = bound_ = true;
       return 0;
     }
+    if (local && Boxed() && state_ == kNew && ProxyIsHere(PortOf(to))) return ConnectOutside(to);
     {
       Lock lock(&lock_);
       if (state_ == kConnected) return -kEISCONN;
@@ -686,6 +687,40 @@ class InetSocket : public SocketFile {
       return false;
     }
     return bound_ = true;
+  }
+
+  static int PortOf(const sockaddr_storage& a) {
+    return ntohs(a.ss_family == AF_INET ? reinterpret_cast<const sockaddr_in*>(&a)->sin_port : reinterpret_cast<const sockaddr_in6*>(&a)->sin6_port);
+  }
+
+  // The proxy of Windows on this computer, where only the process outside gets (proxy.cc).  Its connection takes the place of this socket.
+  int64_t ConnectOutside(const sockaddr_storage& to) {
+    const bool four = to.ss_family == AF_INET, mapped = !four && IN6_IS_ADDR_V4MAPPED(&reinterpret_cast<const sockaddr_in6*>(&to)->sin6_addr);
+    HANDLE handle = nullptr;
+    {
+      Waits waits;
+      AskOutside({"proxied", std::to_string(PortOf(to)), four ? "4" : mapped ? "46" : "6"}, nullptr, &handle);
+    }
+    if (!handle) return -kECONNREFUSED;
+    const SOCKET s = reinterpret_cast<SOCKET>(handle);
+    for (const auto& [level, name] : {std::pair{IPPROTO_TCP, TCP_NODELAY}, {SOL_SOCKET, SO_KEEPALIVE}}) {
+      int value = 0, size = sizeof value;
+      if (getsockopt(s_, level, name, reinterpret_cast<char*>(&value), &size) == 0) setsockopt(s, level, name, reinterpret_cast<char*>(&value), size);
+    }
+    Lock lock(&lock_);
+    const SOCKET old = std::exchange(s_, s);
+    UINT message;
+    {
+      Lock all(&g_lock);
+      auto entry = g_sockets.extract(old);
+      message = entry.mapped().message;
+      entry.key() = s;
+      g_sockets.insert(std::move(entry));
+    }
+    closesocket(old);
+    state_ = kConnected;
+    bound_ = true;
+    return WSAAsyncSelect(s, g_window, message, FD_READ | FD_WRITE | FD_CLOSE) ? Failed() : 0;
   }
 
   // Whether it is this computer.  On Linux "no address" means that too.

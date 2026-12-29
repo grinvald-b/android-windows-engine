@@ -156,6 +156,7 @@ public final class Main {
         Services.add("android.app.IAlarmManager", new Alarms());
         Services.add("android.app.INotificationManager", new Notices());
         Services.add("android.net.IConnectivityManager", new Connection());
+        Services.add("com.android.net.IProxyService", new Proxies.Script());
         Services.add("android.net.wifi.IWifiManager", new Wifi());
         Services.add("android.media.metrics.IMediaMetricsManager", new Media());
         Audio audio = new Audio();

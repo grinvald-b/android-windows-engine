@@ -529,6 +529,12 @@ std::string WindowsAllows();                       // lines such as "camera=1"
 int64_t WherePlace(std::string* answer);
 bool PlaceIsOn();  // whether Windows tells it to programs
 // who.cc: Windows Hello.
+// proxy.cc
+int64_t ProxyIs(const std::string& last, std::string* answer);  // waits until it is something else than the last time
+int64_t ProxyFor(const std::string& script, const std::string& url, std::string* answer);
+uint64_t ProxyHere(int port, const std::string& kind);          // a socket that is connected to a proxy on this computer
+void ProxyHeard(const std::string& answer);                     // in a box: what the two above answered outside
+bool ProxyIsHere(int port);
 std::string WhoKnows();  // UserConsentVerifierAvailability, the parts of the body that Windows knows of the person, and WhoIds()
 void WhoIds(uint64_t* lock, uint64_t* body);  // Android's numbers for them, or 0 if they are gone
 bool WhoAllowed(uint64_t use, int kinds);     // kinds: 1 is the code, 2 is the body

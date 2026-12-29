@@ -25,6 +25,7 @@
 
 #include "engine.h"
 
+#include <winsock2.h>
 #include <aclapi.h>
 #include <sddl.h>
 #include <userenv.h>
@@ -449,6 +450,17 @@ DWORD WINAPI Serve(void* connection) {
     LendCamera(words[1], pipe);
   } else if (good && words[0] == "microphone" && words.size() == 2) {
     LendMicrophone(words[1], pipe);
+  } else if (good && words[0] == "proxied" && words.size() == 3) {
+    // A connection to the proxy of Windows on this computer: the box itself is not let there.
+    Reply r = {};
+    const uint64_t s = ProxyHere(atoi(words[1].c_str()), words[2]);
+    HANDLE theirs = nullptr;
+    if (s != UINT64_MAX) {
+      if (DuplicateHandle(GetCurrentProcess(), reinterpret_cast<HANDLE>(s), process, &theirs, 0, FALSE, DUPLICATE_SAME_ACCESS)) r.handle = reinterpret_cast<uint64_t>(theirs);
+      closesocket(static_cast<SOCKET>(s));  // (the connection goes on as long as the box has it)
+    }
+    WriteAll(pipe, &r, sizeof r);
+    FlushFileBuffers(pipe);
   } else if (good) {
     Reply r = {};
     std::string answer;

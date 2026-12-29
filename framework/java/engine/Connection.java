@@ -185,7 +185,13 @@ final class Connection {
         // (A server on this computer itself, as filters have, is not one for apps: in a box they do not reach it.
         // Android's own way to names goes through Windows, and so through that one.)
         for (InetAddress server : around("dns")) if (!server.isLoopbackAddress()) out.addDnsServer(server);
+        out.setHttpProxy(Proxies.now());
         return out;
+    }
+
+    /** What HTTP goes through, for all networks. */
+    android.net.ProxyInfo getProxyForNetwork(Network network) {
+        return Proxies.now();
     }
 
     private boolean ours(Network network) {

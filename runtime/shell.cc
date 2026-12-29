@@ -623,6 +623,11 @@ class Shell : public File {
       AllowSetForegroundWindow(ASFW_ANY);
       result = 0;
     }
+    if ((request[0] == "proxy" && request.size() == 2) || (request[0] == "proxyfor" && request.size() == 3)) {
+      Waits waits;
+      result = Boxed() ? AskOutside(request, &answer_) : request.size() == 2 ? ProxyIs(request[1], &answer_) : ProxyFor(request[1], request[2], &answer_);
+      if (Boxed()) ProxyHeard(answer_);
+    }
     if (request[0] == "phone") {
       Waits waits;
       result = NumberOfPhone(g_app);
@@ -1298,6 +1303,8 @@ int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer)
   if (what == "who" || what == "verify" || what == "verified" || what == "unverify") return Verify(words, answer);
   if (what == "printer" || what == "page" || what == "printed") return PrintAsks(g_app, words, answer);
   if (what == "place" && words.size() == 1) return WherePlace(answer);
+  if (what == "proxy" && words.size() == 2) return ProxyIs(words[1], answer);
+  if (what == "proxyfor" && words.size() == 3) return ProxyFor(words[1], words[2], answer);
   if (what == "keys" && words.size() == 2) return KeeperAnswers(g_app, words[1], answer);
   if (what == "seal" || what == "unseal") return words.size() == 3 && words[1] == g_app ? Seal(words, answer) : -kEPERM;
   if (what == "located" && words.size() == 1) {
