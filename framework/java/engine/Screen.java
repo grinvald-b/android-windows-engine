@@ -61,6 +61,7 @@ final class Screen {
         c.navigationHidden = Configuration.NAVIGATIONHIDDEN_YES;
         c.uiMode = Configuration.UI_MODE_TYPE_NORMAL | Look.night();
         c.fontScale = Look.text();
+        c.fontWeightAdjustment = Look.weight();
         c.screenLayout = Configuration.reduceScreenLayout(
                 Configuration.resetScreenLayout(c.screenLayout), Math.max(c.screenWidthDp, c.screenHeightDp),
                 Math.min(c.screenWidthDp, c.screenHeightDp));

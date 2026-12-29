@@ -119,12 +119,17 @@ final class Store {
             put(table, name, value);
         }
         save();
-        if (name.equals("font_scale")) Activities.configure();
-        if (name.startsWith("engine_volume_") || name.startsWith("engine_mute_") || name.equals("animator_duration_scale")) Shell.changed();
+        if (LOOK.contains(name)) Main.post(Look::refresh);  // (an app without a window has no other way to hear of it)
+        if (LOOK.contains(name) || name.startsWith("engine_volume_") || name.startsWith("engine_mute_") || name.equals("animator_duration_scale")
+                || name.equals(Device.CONTRAST)) Shell.changed();
     }
+
+    private static final java.util.Set<String> LOOK = java.util.Set.of("font_scale", "font_weight_adjustment", "ui_night_mode");
 
     /** The person changed something that open apps do not read again by themselves. */
     static void changed() {
+        Look.refresh();
+        Device.Marks.changed();
         Audio.loud();
         android.animation.ValueAnimator.setDurationScale(Windows.moves());
     }

@@ -170,6 +170,14 @@ public final class ChecksActivity extends Activity {
                 System.out.flush();
             }
         }, new android.content.IntentFilter("org.example.checks.NOTICE"), RECEIVER_NOT_EXPORTED);
+        getApplicationContext().registerComponentCallbacks(new android.content.ComponentCallbacks() {
+            @Override public void onConfigurationChanged(android.content.res.Configuration now) {
+                System.out.println("LOOK weight " + now.fontWeightAdjustment + " size " + now.fontScale);
+                System.out.flush();
+            }
+
+            @Override public void onLowMemory() {}
+        });
         NotificationManager n = getSystemService(NotificationManager.class);
         n.createNotificationChannel(new NotificationChannel("talk", "Talk", NotificationManager.IMPORTANCE_HIGH));
         n.createNotificationChannel(new NotificationChannel("work", "Work", NotificationManager.IMPORTANCE_LOW));

@@ -22,13 +22,18 @@ final class Look {
         }
     }
 
+    /** How much heavier than usual all words are; 300 is what a phone takes for "bold text". */
+    static int weight() {
+        return "300".equals(Store.get("secure", "font_weight_adjustment")) ? 300 : 0;
+    }
+
     private static String sBefore = now();
 
     private static String now() {
-        return night() + " " + text() + " " + Languages.again().toLanguageTags();
+        return night() + " " + text() + " " + weight() + " " + Languages.again().toLanguageTags();
     }
 
-    /** The settings may have changed while the window was behind others. */
+    /** The settings may have changed: by this app or another one, or while the window was behind others. */
     static void refresh() {
         String now = now();
         if (now.equals(sBefore)) return;
@@ -57,7 +62,6 @@ final class Look {
             return;
         }
         Store.set("secure", "ui_night_mode", String.valueOf(mode));
-        Activities.configure();
     }
 
     int getCurrentModeType(int display) {

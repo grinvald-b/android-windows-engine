@@ -48,7 +48,8 @@ public final class SettingsActivity extends Activity {
         actions("bluetooth", "BLUETOOTH_SETTINGS");
         actions("network", "WIRELESS_SETTINGS", "AIRPLANE_MODE_SETTINGS", "DATA_ROAMING_SETTINGS", "DATA_USAGE_SETTINGS",
                 "panel.action.INTERNET_CONNECTIVITY");
-        actions("display", "DISPLAY_SETTINGS", "ACCESSIBILITY_SETTINGS");
+        actions("display", "DISPLAY_SETTINGS");
+        actions("access", "ACCESSIBILITY_SETTINGS");
         actions("sound", "SOUND_SETTINGS", "panel.action.VOLUME");
         actions("notifications", "ALL_APPS_NOTIFICATION_SETTINGS", "NOTIFICATION_SETTINGS", "ZEN_MODE_SETTINGS");
         actions("battery", "BATTERY_SAVER_SETTINGS");
@@ -104,6 +105,7 @@ public final class SettingsActivity extends Activity {
             case "notifications": notifications(); break;
             case "battery": battery(); break;
             case "display": display(); break;
+            case "access": access(); break;
             case "sound": sound(); break;
             case "apps": apps(); break;
             case "app": app(); break;
@@ -194,6 +196,13 @@ public final class SettingsActivity extends Activity {
             {R.string.wallpaper, R.string.find_display, R.drawable.palette, 0xFF8A5CE0, "display"},
             {R.string.text_size, R.string.find_display, R.drawable.palette, 0xFF8A5CE0, "display"},
             {R.string.moves, R.string.find_moves, R.drawable.palette, 0xFF8A5CE0, "display"},
+            {R.string.access, R.string.find_access, R.drawable.person, 0xFF2A9BB5, "access"},
+            {R.string.bold, R.string.find_access, R.drawable.person, 0xFF2A9BB5, "access"},
+            {R.string.contrast, R.string.find_access, R.drawable.person, 0xFF2A9BB5, "access"},
+            {R.string.magnifier, R.string.find_access, R.drawable.search, 0xFF55607A, "ms-settings:easeofaccess-magnifier"},
+            {R.string.narrator, R.string.find_access, R.drawable.volume, 0xFF55607A, "ms-settings:easeofaccess-narrator"},
+            {R.string.color_filters, R.string.find_access, R.drawable.palette, 0xFF55607A, "ms-settings:easeofaccess-colorfilter"},
+            {R.string.captions, R.string.find_access, R.drawable.info, 0xFF55607A, "ms-settings:easeofaccess-closedcaptioning"},
             {R.string.night_light, R.string.find_display, R.drawable.sun, 0xFF55607A, "ms-settings:nightlight"},
             {R.string.volume, R.string.find_sound, R.drawable.volume, 0xFFEE7B30, "sound"},
             {R.string.microphone, R.string.find_permission, R.drawable.lock, 0xFFE8505B, "privacy"},
@@ -277,6 +286,7 @@ public final class SettingsActivity extends Activity {
         go(card, R.drawable.storage, 0xFFB9791B, R.string.storage, free(), "storage");
         go(card, R.drawable.battery, 0xFF1E8E5A, R.string.battery, battery(power()), "battery");
         card = card();
+        go(card, R.drawable.person, 0xFF2A9BB5, R.string.access, getText(R.string.access_note), "access");
         go(card, R.drawable.clock, 0xFFD64C8B, R.string.time, null, "time");
         go(card, R.drawable.info, 0xFF55607A, R.string.about_phone, "\u2066" + Build.MODEL + "\u2069", "about");
     }
@@ -447,8 +457,48 @@ public final class SettingsActivity extends Activity {
                 () -> modes.setNightMode(UiModeManager.MODE_NIGHT_NO));
         choice(card, R.string.theme_dark, now == UiModeManager.MODE_NIGHT_YES,
                 () -> modes.setNightMode(UiModeManager.MODE_NIGHT_YES));
-        mBody.addView(Ui.heading(this, getText(R.string.text_size)));
+        textSize();
         card = card();
+        moves(card);
+        boolean fast = !"0".equals(Settings.Global.getString(getContentResolver(), "engine_graphics"));
+        line(card, Ui.item(this, Ui.tile(this, R.drawable.palette, 0xFF2A9BB5, 38), getText(R.string.graphics),
+                getText(R.string.graphics_note), toggle(fast), v -> put("engine_graphics", fast ? "0" : "1")));
+        windows(card, R.drawable.sun, 0xFF55607A, R.string.night_light, getText(R.string.in_windows), "nightlight");
+    }
+
+    /** For people who see or hear less, or whom movement disturbs. */
+    private void access() {
+        page(R.string.access);
+        textSize();
+        LinearLayout card = card();
+        secure(card, R.string.bold, R.string.bold_note, "font_weight_adjustment", "300");
+        secure(card, R.string.contrast, R.string.contrast_note, "high_text_contrast_enabled", "1");
+        moves(card);
+        mBody.addView(Ui.heading(this, getText(R.string.by_windows)));
+        card = card();
+        windows(card, R.drawable.search, 0xFF2F74E8, R.string.magnifier, getText(R.string.magnifier_note), "easeofaccess-magnifier");
+        windows(card, R.drawable.volume, 0xFFEE7B30, R.string.narrator, getText(R.string.narrator_note), "easeofaccess-narrator");
+        windows(card, R.drawable.palette, 0xFF8A5CE0, R.string.color_filters, getText(R.string.color_filters_note), "easeofaccess-colorfilter");
+        windows(card, R.drawable.info, 0xFF55607A, R.string.captions, getText(R.string.captions_note), "easeofaccess-closedcaptioning");
+    }
+
+    private void secure(LinearLayout card, int words, int more, String name, String value) {
+        boolean on = value.equals(Settings.Secure.getString(getContentResolver(), name));
+        line(card, Ui.item(this, null, getText(words), getText(more), toggle(on), v -> {
+            Settings.Secure.putString(getContentResolver(), name, on ? "0" : value);
+            fill();
+        }));
+    }
+
+    private void moves(LinearLayout card) {
+        boolean moves = Settings.Global.getFloat(getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1) != 0;
+        line(card, Ui.item(this, Ui.tile(this, R.drawable.palette, 0xFF8A5CE0, 38), getText(R.string.moves),
+                getText(R.string.moves_note), toggle(moves), v -> put(Settings.Global.ANIMATOR_DURATION_SCALE, moves ? "0" : "1")));
+    }
+
+    private void textSize() {
+        mBody.addView(Ui.heading(this, getText(R.string.text_size)));
+        LinearLayout card = card();
         float size = Settings.System.getFloat(getContentResolver(), Settings.System.FONT_SCALE, 1);
         int[] words = {R.string.small, R.string.normal, R.string.large, R.string.huge};
         float[] sizes = {0.85f, 1, 1.2f, 1.45f};
@@ -458,14 +508,6 @@ public final class SettingsActivity extends Activity {
                     getContentResolver(), Settings.System.FONT_SCALE, value));
         }
         note(getText(R.string.text_example));
-        card = card();
-        boolean moves = Settings.Global.getFloat(getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1) != 0;
-        line(card, Ui.item(this, Ui.tile(this, R.drawable.palette, 0xFF8A5CE0, 38), getText(R.string.moves),
-                getText(R.string.moves_note), toggle(moves), v -> put(Settings.Global.ANIMATOR_DURATION_SCALE, moves ? "0" : "1")));
-        boolean fast = !"0".equals(Settings.Global.getString(getContentResolver(), "engine_graphics"));
-        line(card, Ui.item(this, Ui.tile(this, R.drawable.palette, 0xFF2A9BB5, 38), getText(R.string.graphics),
-                getText(R.string.graphics_note), toggle(fast), v -> put("engine_graphics", fast ? "0" : "1")));
-        windows(card, R.drawable.sun, 0xFF55607A, R.string.night_light, getText(R.string.in_windows), "nightlight");
     }
 
     // (247 is the violet that the phone comes with.)

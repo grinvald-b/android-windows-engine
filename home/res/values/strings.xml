@@ -267,4 +267,20 @@
   <string name="answer">Answer</string>
   <string name="send">Send</string>
   <string name="answer_failed">The app is not open any more, so the answer was not sent.</string>
+  <string name="access">Accessibility</string>
+  <string name="access_note">Text, contrast, movement, reading aloud</string>
+  <string name="find_access">accessibility see hear big text blind contrast bold magnify read aloud</string>
+  <string name="bold">Bold text</string>
+  <string name="bold_note">In all apps, also in those that are open</string>
+  <string name="contrast">High contrast text</string>
+  <string name="contrast_note">Words become black or white, with an outline</string>
+  <string name="by_windows">Windows helps too</string>
+  <string name="magnifier">Magnifier</string>
+  <string name="magnifier_note">Makes a part of the screen larger, also in the phone</string>
+  <string name="narrator">Narrator</string>
+  <string name="narrator_note">Reads the computer aloud. What is inside the apps of the phone it does not see.</string>
+  <string name="color_filters">Colour filters</string>
+  <string name="color_filters_note">For people who tell colours apart less well, and grey or inverted</string>
+  <string name="captions">Captions</string>
+  <string name="captions_note">How captions look in Windows</string>
 </resources>

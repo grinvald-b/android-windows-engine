@@ -156,8 +156,14 @@ try {
   Check 'the panel has the notifications of the app' ($seen.Count -eq 4 -and $seen[0] -match 'סבתא.*משלוח 2.*משלוח 1.*הורדה של תמונות') $seen[0]
   Check 'more of one is seen when it is opened' ($seen[1] -match 'מחכים בחצר.*לענות.*נקרא') $seen[1]
   Check 'after "clear all" only what goes on is there' ($seen[3] -match 'הורדה של תמונות' -and $seen[3] -notmatch 'סבתא|משלוח') $seen[3]
+  # What the person changes in the settings reaches an app that is open behind them.
+  $phone = Start-App '--window', '--intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=access;end', 'engine.home', 'wait=2500', 'press=טקסט_מודגש', 'wait=2000', 'shot=/data/n7.png',
+    'press=טקסט_מודגש', 'wait=1000', 'press=גדול', 'wait=2000', 'press=רגיל', 'wait=2000', 'quit'
+  $mine += $phone.Id; [void]$phone.WaitForExit(40000); if (-not $phone.HasExited) { $phone.Kill() }
   [void][W]::PostMessage($a, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); if (-not $app.WaitForExit(15000)) { $app.Kill($true) }
   $told = [string]$said[$posts].Result
+  $looks = @($told -split "`n" -match '^LOOK' | ForEach-Object Trim)
+  Check 'an open app hears at once of bold and larger text' (($looks -join ', ') -match 'weight 300 size 1\.0.*weight 0 size 1\.0.*weight 0 size 1\.2.*weight 0 size 1\.0') ($looks -join ', ')
   foreach ($what in 'answered: עוד.שעה', 'read', 'opened', 'gone 2', 'gone 3') { Check "the app hears of it: $what" ($told -match "NOTICE $what") }
   Get-ChildItem "$Root/data" -Filter 'n?.png' | ForEach-Object { Move-Item -Force $_.FullName $Out }
   if ($null -eq $before_may) { Remove-Item $may } else { [IO.File]::WriteAllText($may, $before_may) }

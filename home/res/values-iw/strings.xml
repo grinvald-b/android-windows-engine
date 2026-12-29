@@ -267,4 +267,20 @@
   <string name="answer">תשובה</string>
   <string name="send">שליחה</string>
   <string name="answer_failed">האפליקציה כבר לא פתוחה, ולכן התשובה לא נשלחה.</string>
+  <string name="access">נגישות</string>
+  <string name="access_note">טקסט, ניגודיות, תנועה והקראה</string>
+  <string name="find_access">נגישות ראייה שמיעה טקסט גדול מודגש ניגודיות הגדלה הקראה</string>
+  <string name="bold">טקסט מודגש</string>
+  <string name="bold_note">בכל האפליקציות, גם באלה שפתוחות</string>
+  <string name="contrast">טקסט בניגודיות גבוהה</string>
+  <string name="contrast_note">המילים נצבעות בשחור או בלבן, עם קו מסביב</string>
+  <string name="by_windows">גם Windows עוזר</string>
+  <string name="magnifier">זכוכית מגדלת</string>
+  <string name="magnifier_note">מגדילה חלק מהמסך, גם בטלפון</string>
+  <string name="narrator">קריין</string>
+  <string name="narrator_note">מקריא את המחשב. את מה שבתוך אפליקציות הטלפון הוא לא רואה.</string>
+  <string name="color_filters">מסנני צבע</string>
+  <string name="color_filters_note">למי שמתקשה להבחין בין צבעים, וגם אפור או היפוך</string>
+  <string name="captions">כתוביות</string>
+  <string name="captions_note">איך נראות כתוביות ב־Windows</string>
 </resources>

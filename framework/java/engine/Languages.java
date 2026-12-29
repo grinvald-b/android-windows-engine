@@ -71,7 +71,10 @@ final class Languages {
             file.getParentFile().mkdirs();
             Files.write(part.toPath(), languages.toLanguageTags().getBytes(StandardCharsets.UTF_8));
             if (!part.renameTo(file)) throw new IOException("cannot write " + file);
-            if (!own) return;  // (it hears of it when the person goes to its window)
+            if (!own) {
+                Shell.changed();
+                return;
+            }
             sOwn = languages;
         }
         Activities.configure();
