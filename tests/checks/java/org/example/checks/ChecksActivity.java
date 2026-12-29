@@ -352,6 +352,7 @@ public final class ChecksActivity extends Activity {
         check(only, "preferences", this::preferences);
         check(only, "database", this::database);
         check(only, "shared storage", this::shared);
+        if (only != null) check(only, "all files", this::allFiles);  // the person has allowed it in the settings
         check(only, "media library", this::library);
         check(only, "choreographer", this::frames);
         check(only, "processor", this::processor);
@@ -715,6 +716,21 @@ public final class ChecksActivity extends Activity {
         must(Math.abs(before - with - size) < size / 4 && Math.abs(after - with - size) < size / 4,
                 size + " bytes were written: " + before + " free before, " + with + " with them, " + after + " without");
         return Environment.getExternalStorageState() + " " + own + " a disk of " + all + " bytes, " + after + " free for apps";
+    }
+
+    /** An app of files or backups, after the person let it see all files. */
+    private String allFiles() throws Exception {
+        String name = "android.permission.MANAGE_EXTERNAL_STORAGE";
+        int raw = getSystemService(android.app.AppOpsManager.class).unsafeCheckOpNoThrow("android:manage_external_storage", android.os.Process.myUid(), getPackageName());
+        String how = "the operation " + raw + ", asked by itself " + checkSelfPermission(name) + ", by number "
+                + checkPermission(name, android.os.Process.myPid(), android.os.Process.myUid()) + ", by name " + getPackageManager().checkPermission(name, getPackageName());
+        must(Environment.isExternalStorageManager(), "not all files: " + how);
+        File folder = new File(Environment.getExternalStorageDirectory(), "Backups of checks"), file = new File(folder, "a.bin");
+        must(folder.isDirectory() || folder.mkdirs(), "no folder " + folder);
+        Files.write(file.toPath(), new byte[9]);
+        must(Files.readAllBytes(file.toPath()).length == 9 && Arrays.asList(folder.list()).contains("a.bin"), "what was written is not there");
+        must(file.delete() && folder.delete(), "it stays");
+        return how;
     }
 
     /** What games look at to choose how much to draw. */
