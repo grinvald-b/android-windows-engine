@@ -16,6 +16,33 @@ final class Web {
         mPackages = packages;
     }
 
+    /** Whether this process showed pages, or was about to. */
+    static boolean used() {
+        try {
+            return Native.field(WebViewFactory.class, "sProviderInstance").get(null) != null;
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * Chromium keeps new cookies in memory for up to half a minute, and on a phone the process is there for longer than
+     * that.  Before it ends here they are written: whoever has just signed in is still signed in the next time.
+     */
+    static void keep(long patience) {
+        if (!used()) return;
+        Thread writes = new Thread(() -> android.webkit.CookieManager.getInstance().flush(), "engine cookies");
+        writes.setDaemon(true);
+        writes.start();
+        try {
+            writes.join(patience);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        if (writes.isAlive()) System.err.println("engine: the cookies were not written in " + patience + " ms");
+        else Main.step("the cookies are written");
+    }
+
     PackageInfo getCurrentWebViewPackage() {
         return mPackages.getPackageInfo(NAME, PackageManager.GET_META_DATA | PackageManager.GET_SIGNATURES, 0);
     }

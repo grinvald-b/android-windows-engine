@@ -636,6 +636,7 @@ final class Activities {
 
     private final class Rest extends Thread {
         private static final int LOOK = 500, WORK = 40;  // less work than this in so many milliseconds is none
+        private static final int PAGES = 6500;  // Chromium writes what pages keep (localStorage) 5 seconds after they said it
         private final boolean mHurry;
 
         Rest(boolean hurry) {
@@ -668,10 +669,11 @@ final class Activities {
                     return;
                 }
                 if (!mHurry && Alarms.soon()) continue;  // (it would be opened again at once)
-                if (quiet >= 2 && after >= (mHurry ? 2 * LOOK : mWoken ? 4000 : 2000) || (mHurry ? gone > 4000 : after > (serves ? mWoken ? 600_000 : 60_000 : mWoken ? 30_000 : 10_000))) break;
+                if (quiet >= 2 && after >= (mHurry ? 2 * LOOK : Web.used() ? PAGES : mWoken ? 4000 : 2000) || (mHurry ? gone > 4000 : after > (serves ? mWoken ? 600_000 : 60_000 : mWoken ? 30_000 : 10_000))) break;
             }
             Main.step("rested for " + (SystemClock.uptimeMillis() - since) + " ms");
             final long last = seen;
+            Web.keep(mHurry ? 1500 : 5000);
             Main.post(() -> {
                 if (mRest != this) return;
                 if (mHurry || sGiven == last) {

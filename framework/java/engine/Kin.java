@@ -135,7 +135,9 @@ final class Kin extends Binder {
             Thread thread = new Thread(() -> {
                 Native.serve();
                 // It returns when the process that keeps the binder has ended.
-                if (sName != null) Runtime.getRuntime().halt(0);
+                if (sName == null) return;
+                Web.keep(1500);
+                Runtime.getRuntime().halt(0);
             }, "Binder:" + android.os.Process.myPid() + "_" + i);
             thread.setDaemon(true);
             thread.start();
