@@ -11,6 +11,7 @@
 
 #include <stdio.h>
 
+#include <algorithm>
 #include <set>
 
 namespace {
@@ -80,11 +81,6 @@ bool ReadAll(const std::string& path, std::string* out) {
   for (int64_t n; (n = f->Read(part, sizeof part, -1)) > 0;) out->append(part, n);
   return true;
 }
-bool WriteAll(const std::string& path, const std::string& data) {
-  FileRef f;
-  if (OpenPath(-100, path, 1 | 0100 | 01000, 0644, &f) != 0) return false;  // O_CREAT | O_TRUNC
-  return f->Write(data.data(), data.size(), -1) == static_cast<int64_t>(data.size());
-}
 
 }  // namespace
 
@@ -104,22 +100,72 @@ void AddWindowsRoots() {
   std::string before;
   ReadAll(list, &before);
   if (before.compare(0, before.find('\n'), sum) != 0) {
+    // Apps that are open read the folder meanwhile.  So what is still trusted is there at every moment, in one file or in
+    // another: the new files come first, and of the old ones those that nobody needs go at the end.
+    std::vector<std::string> old;
     for (size_t at = before.find('\n'); at != std::string::npos && at + 1 < before.size();) {
       const size_t end = before.find('\n', at + 1);
       if (end == std::string::npos) break;
-      RemovePath(-100, folder + before.substr(at + 1, end - at - 1), false);
+      old.push_back(before.substr(at + 1, end - at - 1));
       at = end;
     }
-    std::string names = sum + "\n";
-    Stat s;
-    for (const Root& r : roots) {
-      int n = 0;  // Android reads name.0, name.1 and so on, until one is missing
-      while (StatPath(-100, folder + r.name + "." + std::to_string(n), true, &s) == 0) n++;
-      const std::string name = r.name + "." + std::to_string(n);
-      if (WriteAll(folder + name, r.data)) names += name + "\n";
+    std::multiset<std::string> wanted;
+    for (const Root& r : roots) wanted.insert(r.name + r.data);
+    std::set<std::string> stay;
+    for (const std::string& name : old) {
+      const std::string first = name.substr(0, 8);
+      std::string data;
+      if (!ReadAll(folder + name, &data)) continue;
+      const auto found = wanted.find(first + data);
+      if (found != wanted.end()) {
+        wanted.erase(found);
+        stay.insert(name);
+      }
     }
-    if (!WriteAll(list, names)) Log("cannot write the list of Windows' root certificates");
-    if (g_verbose) Log("%zu root certificates of Windows", roots.size());
+    std::vector<std::string> now(stay.begin(), stay.end()), added;
+    Stat s;
+    const auto there = [&](const std::string& name) { return StatPath(-100, folder + name, true, &s) == 0; };
+    bool good = true;
+    const auto list_is = [&](const std::string& first, const std::vector<std::string>& names) {
+      std::string text = first + "\n";
+      for (const std::string& name : names) text += name + "\n";
+      return Replace(list, text);
+    };
+    for (const std::string& one : wanted) {
+      int n = 0;  // Android reads name.0, name.1 and so on, until one is missing
+      while (there(one.substr(0, 8) + "." + std::to_string(n))) n++;
+      const std::string name = one.substr(0, 8) + "." + std::to_string(n);
+      // (In the list before it is there: a process that ends here leaves nothing that nobody knows of.)
+      added.push_back(name);
+      std::vector<std::string> all = old;
+      all.insert(all.end(), added.begin(), added.end());
+      if (!list_is("-", all) || !Replace(folder + name, one.substr(8))) {
+        good = false;
+        continue;
+      }
+      now.push_back(name);
+    }
+    for (const std::string& name : old) {
+      if (stay.count(name) || !there(name)) continue;
+      // The last one of this name goes into the place of this one, as behind a gap nobody looks.
+      const std::string first = name.substr(0, 9);
+      int n = atoi(name.c_str() + 9);
+      while (there(first + std::to_string(n + 1))) n++;
+      const std::string last = first + std::to_string(n);
+      std::string data;
+      if (last != name) {
+        if (!ReadAll(folder + last, &data) || !Replace(folder + name, data)) {
+          good = false;
+          continue;
+        }
+        std::replace(now.begin(), now.end(), last, name);
+        if (stay.erase(last)) stay.insert(name);
+      }
+      RemovePath(-100, folder + last, false);
+    }
+    // (Otherwise the sum is not there, and the next app that is opened does it again.)
+    if (!list_is(good ? sum : "-", now)) Log("cannot write the list of Windows' root certificates");
+    if (g_verbose) Log("%zu root certificates of Windows, %zu new files", roots.size(), added.size());
   }
   ReleaseMutex(one);
   CloseHandle(one);
