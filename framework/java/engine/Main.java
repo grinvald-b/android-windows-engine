@@ -123,7 +123,7 @@ public final class Main {
             Runtime.getRuntime().halt(0);
         }
         if (window && !named && !Shell.own(app.app.packageName, sIntent)) Runtime.getRuntime().halt(0);
-        if (!window && first) Shell.name(app.app.packageName);
+        if (!window) Shell.name(app.app.packageName);  // (also in the later processes of an app: what is asked for it goes by its name)
         Packages packages = new Packages(app);
         String own = app.app.packageName;
         if (first) Notices.begin();
