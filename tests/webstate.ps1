@@ -66,10 +66,16 @@ function Set-Free {
 function Install { $p = Start-App '--install', '/data/checks.apk'; [void]$p.WaitForExit(120000); $p.ExitCode }
 
 try {
+  $timer = [Diagnostics.Stopwatch]::StartNew(); $up = $false
+  while (-not $up -and $timer.Elapsed.TotalSeconds -lt 60) {
+    $try = [Net.Sockets.TcpClient]::new()
+    try { $try.Connect('127.0.0.1', 443); $up = $true } catch [Net.Sockets.SocketException] { Start-Sleep -Milliseconds 200 } finally { $try.Dispose() }
+  }
+  Check 'the sites are there' $up "after $([int]$timer.Elapsed.TotalSeconds) s"
   Check 'the app is installed' ((Install) -eq 0)
   Check 'its sites are asked, and say nothing of it' ((Get-Content "$Root/data/system/links/$app" -ErrorAction Ignore | Select-Object -Skip 1) -join ', ' -eq 'no bank.test, no shady.test') "$(Get-Content "$Root/data/system/links/$app" -ErrorAction Ignore)"
   foreach ($one in $app, 'engine.browser') {
-    $p = Start-App '--window', $one; [void](Wait-Window 'AndroidEngineWindow' 30); Start-Sleep 2; Close-All
+    $p = if ($one -eq $app) { Show-Page 'about:blank' } else { Start-App '--window', $one }; [void](Wait-Window 'AndroidEngineWindow' 30); Start-Sleep 2; Close-All
   }
   Set-Free
 
@@ -115,7 +121,8 @@ try {
     if ($said -ne "$Who $to") { $log.Result -split "`n" | Select-String 'browser|links|open|Exception' | Select-Object -Last 40 }
   }
   Test-Way 'a site that says nothing of the app stays a page' 'bank.test' 'start' 'page'
-  $signer = & (Get-ChildItem "$env:ANDROID_HOME/build-tools/*/apksigner.bat" | Select-Object -Last 1) verify --print-certs "$Root/data/checks.apk" | Select-String 'SHA-256 digest: ([0-9a-f]{64})' | ForEach-Object { $_.Matches[0].Groups[1].Value }
+  Copy-Item -LiteralPath "$Root/data/checks.apk" "$work/checks.apk"  # (Java there does not find a file with Hebrew in its path)
+  $signer = & (Get-ChildItem "$env:ANDROID_HOME/build-tools/*/apksigner.bat" | Select-Object -Last 1) verify --print-certs "$work/checks.apk" | Select-String 'SHA-256 digest: ([0-9a-f]{64})' | ForEach-Object { $_.Matches[0].Groups[1].Value }
   $colons = ($signer.ToUpper() -replace '..(?!$)', '$&:')
   $list = { param($name, $by) ConvertTo-Json -Depth 5 @(@{ relation = @('delegate_permission/common.handle_all_urls'); target = @{ namespace = 'android_app'; package_name = $name; sha256_cert_fingerprints = @($by) } }) }
   [IO.File]::WriteAllText($links, (& $list $app ('00:' * 31 + '00')))

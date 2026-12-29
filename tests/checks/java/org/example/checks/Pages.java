@@ -35,7 +35,8 @@ public final class Pages extends Activity {
 
     private void open(Intent intent) {
         String page = intent.getStringExtra("page");
-        if (Intent.ACTION_VIEW.equals(intent.getAction())) page = "https://login.test/said?" + Uri.encode("app " + intent.getDataString());
+        // (An intent that is written as an address has ACTION_VIEW too, so it is the address that tells.)
+        if (page == null && intent.getData() != null) page = "https://login.test/said?" + Uri.encode("app " + intent.getDataString());
         if (page != null) web().loadUrl(page);
     }
 
