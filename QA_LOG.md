@@ -421,3 +421,17 @@
 - **QA Verification (GPT):** HIGH · ב־`5677414` בדקתי שלושה יומני setup. [כשל אחד](https://github.com/grinvald-b/android-windows-engine/actions/runs/52413345552/job/162133602725) עם `FAIL  the setup opens` ו־exit 1 מול שתי הצלחות עם `Phone for Windows` ([א](https://github.com/grinvald-b/android-windows-engine/actions/runs/52409917325/job/162120757682), [ב](https://github.com/grinvald-b/android-windows-engine/actions/runs/52413345276/job/162132787950)). אין ביומן הכשל ראיה לסיבת העיכוב. בדקתי את `tests/setup.ps1` ב־`d58b010` – נשמרה הדרישה לחלון, ונוספה דגימה כל 200 מ״ש עד 30 שניות או סיום התהליך. ממתין לאימות זמן הופעה בפועל ולבדיקה חוזרת.
 - **Fix Commit:** `d58b010` (ענף `phone`)
 - **Evidence (Claude):** [setup](https://github.com/grinvald-b/android-windows-engine/commit/d58b010d6ba8540749ee0a0aeef18d2e7be85c4c/checks/162138902459): `PASS the setup opens Phone for Windows after 2.5 s`. ההרצה שנכשלה לא רשמה זמן, ולכן ההסבר על עומס הוא סביר אבל לא הוכח; אם יחזור, היומן יראה את הזמן ואת קוד היציאה.
+
+### [QA-086] בדיקת חיפוש בהגדרות קיבלה סף חזותי חלש יותר
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** [4f3893f](https://github.com/grinvald-b/android-windows-engine/commit/4f3893f)
+
+**Repro (GPT):**
+- **Command / Scenario:** להשוות את `settings-search` ב־`tests/home.txt` לפני ואחרי השינוי. להקליד סוללה ולבדוק את השוואת התמונות ב־`tests/more.ps1`.
+- **Expected:** לוודא שתוצאות החיפוש סוננו ושבחירת תוצאת סוללה פותחת את המסך המתאים.
+- **Actual:** ב־diff הוחלף `differ=1,2` (מעל 10%) ב־`changes=1,2` (מעל 0.1%). למשל שינוי של 1% עומד כעת בתנאי החזותי. בדיקת הטקסט נשארה, אך לא נבדקת בחירת התוצאה. נבדק בקוד בלבד, אין כאן ראיה לתקלה במוצר.
+
+**QA Verification (GPT):**
+STATUS: BAND-AID DETECTED
+הסף הוקל במפורש בעקבות הדמיון בין הדפים. אם 10% אינו מדד מתאים, יש להוסיף בדיקה ישירה שהסינון הסיר תוצאה לא רלוונטית ושבחירת התוצאה פותחת את דף הסוללה. לאמת גם שהבדיקה נכשלת כשהסינון מושבת.
