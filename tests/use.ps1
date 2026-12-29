@@ -29,7 +29,7 @@ if ($apps -contains 'com.fsck.k9') {
     'Message-ID: <1@mail.test>', 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', (& $word 'נפגשים בחמש'), ''
   [IO.File]::WriteAllText("$(Get-Location)/letters/dana@mail.test/INBOX/1.eml", ($letter -join "`r`n"))
   $mail = Start-Process java -ArgumentList '-Dgreenmail.setup.test.all', '-Dgreenmail.hostname=127.0.0.1', '-Dgreenmail.users=dana:made-up-1@mail.test',
-    '-Dgreenmail.users.login=email', '-Dgreenmail.preload.dir=letters', '-Dgreenmail.startup.timeout=60000', '-jar', 'greenmail.jar' -PassThru -NoNewWindow -RedirectStandardOutput mail.txt -RedirectStandardError mail-error.txt
+    '-Dgreenmail.users.login=email', '-Dgreenmail.preload.dir=letters', '-Dgreenmail.startup.timeout=60000', '-Dgreenmail.verbose', '-jar', 'greenmail.jar' -PassThru -NoNewWindow -RedirectStandardOutput mail.txt -RedirectStandardError mail-error.txt
   # (It gives up after two seconds if it is not told another time, and a busy computer needs more.)
   $ports = 3025, 3143, 8080; $watch = [Diagnostics.Stopwatch]::StartNew()
   while (($open = @($ports | Where-Object { Get-NetTCPConnection -State Listen -LocalPort $_ -ErrorAction Ignore })).Count -lt 3 -and $watch.Elapsed.TotalSeconds -lt 90 -and -not $mail.HasExited) { Start-Sleep -Milliseconds 500 }
