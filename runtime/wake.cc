@@ -109,7 +109,8 @@ std::vector<Due> ReadAll(const std::map<std::string, int64_t>& notes, int64_t no
       const int64_t rest = now - used < kDay ? kHour : now - used < 7 * kDay ? 8 * kHour : kDay;
       due.later = (std::max(said["later"], before + rest) + kTogether - 1) / kTogether * kTogether;
     }
-    if (due.exact != kNever || due.later != kNever) all.push_back(due);
+    // (Some libraries have an alarm in ten years, only to see whether it is still there.)
+    if (std::min(due.exact, due.later) < now + 366 * kDay) all.push_back(due);
   } while (FindNextFileW(h, &d));
   FindClose(h);
   return all;
