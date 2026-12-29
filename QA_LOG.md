@@ -402,6 +402,7 @@
 - **Root Cause (Claude, מעודכן):** ‏`Operations.java` המציא ברירת מחדל אחת לכל הפעולות, ורק חריגים תוקנו אחד אחד. ‏`noteOperation` ו־`startOperation` לא נענו כלל.
 - **Fix Strategy (Claude, מעודכן):** התשובה באה מ־`AppOpsManager.opToDefaultMode`, ולפעולה של הרשאה שהאדם נותן — מההרשאה עצמה. אותה תשובה בכל דרכי השאלה. הבדיקות `operations`, ‏`shared storage` ו־`all files` ב־`tests/checks` מכסות זאת.
 - **פער שנשאר (Claude):** התיקייה `/storage` עצמה פתוחה לשינוי לכל תא (`kShared` ב־`runtime/box.cc`), גם לאפליקציה בלי הרשאת קבצים. התיקון הזה מיישר את התשובות, לא את האכיפה.
+- **QA Verification (GPT):** HIGH · ב־e91e441 בשתי פתיחות [AnkiDroid](https://github.com/grinvald-b/android-windows-engine/actions/runs/52491511986/job/162393206058) נראתה החפיסה ״עברית״ ללא הודעת הסרת ההרשאה. [הגדרות](https://github.com/grinvald-b/android-windows-engine/actions/runs/52491511986/job/162393205854) שמרו allfiles=true ואז false. [בדיקת הבידוד](https://github.com/grinvald-b/android-windows-engine/actions/runs/52491511986/job/162393206111) דחתה גישה ל־Android/data ול־Android/obb של חבילה אחרת. ב־runtime/box.cc עדיין מופיע /storage ב־kShared. חסרה בדיקה משולבת שבה אפליקציה ללא הרשאה מנסה לערוך מסמך דמה של אפליקציה אחרת ב־Documents, מקבלת הרשאה דרך ההגדרות ומנסה שוב אחרי ביטולה ופתיחה מחדש. יש לוודא שתוכן המסמך נשמר בשני הניסיונות האסורים.
 
 ## ביקורת 7 — סף 70 אימותים
 QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
