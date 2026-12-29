@@ -81,10 +81,11 @@ Check 'all of them close' ($closed -eq 5) $closed
 
 '==== nobody looks at it'
 $app = Start-App 'engine.browser'; [void](Wait-Shown $app); Start-Sleep -Seconds 6
-$app.Process.Refresh(); $before = [int]($app.Process.WorkingSet64 / 1MB)
+$inside = Get-Process -Id ([W]::Owner($app.Window))  # (the app itself is in a box, and that is another process)
+$before = [int]($inside.WorkingSet64 / 1MB)
 [void][W]::ShowWindow($app.Window, 6); Start-Sleep -Seconds 40
-$app.Process.Refresh(); $small = [int]($app.Process.WorkingSet64 / 1MB); $used = $app.Process.TotalProcessorTime
-Start-Sleep -Seconds 5; $app.Process.Refresh(); $work = ($app.Process.TotalProcessorTime - $used).TotalSeconds
+$inside.Refresh(); $small = [int]($inside.WorkingSet64 / 1MB); $used = $inside.TotalProcessorTime
+Start-Sleep -Seconds 5; $inside.Refresh(); $work = ($inside.TotalProcessorTime - $used).TotalSeconds
 Check 'a minimized app gives memory back' ($small -lt $before) "$before MB, then $small MB"
 Check 'and does not work' ($work -lt 0.3) ('{0:n2} s in 5 s' -f $work)
 [void][W]::ShowWindow($app.Window, 9); Start-Sleep -Seconds 1
