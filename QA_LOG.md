@@ -972,13 +972,14 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **תוצאה (Claude):** תוקן ב־[`eac3581`](https://github.com/grinvald-b/android-windows-engine/commit/eac35810). ב־[`2766db6`](https://github.com/grinvald-b/android-windows-engine/commit/2766db6bab2a6cffadc7df80c749dd357c13ebbd/checks) בדיקת `alarm` עוברת ב־`phone`, ושעון מעורר אמיתי צלצל 8 מתוך 8, 0.2 שנייה אחרי הזמן. ‏`apps`, `window`, `clock`, `home` ו־`phone` ירוקים.
 
 ### [QA-146] טבלת התאימות סופרת אפליקציה שממשיכה ברקע ככישלון
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `MEDIUM`
 - **Reported by:** Claude | **Commit / Build:** טבלת התאימות על [`b05f149`](https://github.com/grinvald-b/android-windows-engine/commit/b05f1497732ce44fdc1a19b3caf80815117e8564).
 - **Repro:** ‏NewPipe, BodhiTimer, BatteryIndicator ועוד: `quit`, אחריו `goes on without a window`, ובטבלה `it did not come to an end in time`. ב־`com.justdeax.composeStopwatch` עצירת הבדיקה גם נרשמה כקריסה (`proxy … EIO`), כי התהליך החיצוני נעצר לפני האפליקציה.
 - **Root Cause (Claude):** הבדיקה מכירה רק סוף אחד: התהליך הסתיים. מאז שאפליקציה עם שירות גלוי ממשיכה בלי חלון, כמו בטלפון, יש סוף תקין שני, והבדיקה חיכתה לזמן המרבי.
 - **Fix Strategy (Claude):** הבדיקה קוראת את היומן תוך כדי ריצה. כשהמנוע אומר שהאפליקציה ממשיכה בלי חלון, היא נעצרת ומסומנת כך. כל שאר התנאים (תמונות, מגע, קריסות) נבדקים כרגיל, ואפליקציה שנתקעת בלי ההודעה הזאת עדיין נכשלת.
 - **תוצאה ביניים (Claude):** ב־[`60a1196`](https://github.com/grinvald-b/android-windows-engine/commit/60a11964a91bebc2669a9936845ad337ba800ff1/checks) עשר אפליקציות שנכשלו בגלל הזמן עוברות: NewPipe, סודוקו, CastBay, BodhiTimer, incomingsmsgateway, freiesradio, RecorderX, composeStopwatch, screenofftimer, zazentimer. ‏MuPDF ו־shortcut (QA-144) נסגרות בסדר.
+- **תוצאה (Claude):** תוקן ב־[`eac3581`](https://github.com/grinvald-b/android-windows-engine/commit/eac35810) וב־[`6cfb830`](https://github.com/grinvald-b/android-windows-engine/commit/6cfb830f). טבלה מלאה על [`63af77e`](https://github.com/grinvald-b/android-windows-engine/commit/63af77e8606ad067f92c67880a463814ba6c637e/checks): 191 עובדות, 95 דורשות מבט של אדם, 11 נכשלו (לפני כן 180, 86, 32), ול־3 אין מסך משלהן. אין יותר אפליקציה שנכשלת כי לא הסתיימה בזמן.
 
 ### [QA-147] אפליקציה סגורה שמחדשת לעצמה התראה כל כמה שניות לא מסתיימת, וגם נפתחת כל דקה
 - **Status:** `FIXED`
