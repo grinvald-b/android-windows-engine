@@ -87,7 +87,10 @@ public class VaultActivity extends Activity {
         AeadConfig.register();
         AndroidKeysetManager keys = new AndroidKeysetManager.Builder().withSharedPref(this, "keys", "tink")
                 .withKeyTemplate(KeyTemplates.get("AES256_GCM")).withMasterKeyUri("android-keystore://tink_master").build();
-        if (!keys.isUsingKeystore()) return "no key of the phone";
+        // Without its key this library tries whether what it has is a key that was never closed, and once in a while the
+        // closed one looks like that.  So it does not always say no here: whether the secret opens is what counts.
+        boolean kept = keys.isUsingKeystore();
+        if (write && !kept) return "no key of the phone";
         Aead aead = keys.getKeysetHandle().getPrimitive(Aead.class);
         File place = new File(getFilesDir(), "tink.bin");
         if (write) Files.write(place.toPath(), aead.encrypt(SECRET.getBytes(), "for this".getBytes()));
@@ -96,7 +99,7 @@ public class VaultActivity extends Activity {
             aead.decrypt(Files.readAllBytes(place.toPath()), "for that".getBytes());
             return "it opens for something else, too";
         } catch (java.security.GeneralSecurityException e) {
-            return "good";
+            return kept ? "good" : "it opens without the key of the phone";
         }
     }
 }
