@@ -803,7 +803,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Root Cause (Claude):** אין מי שעונה על `android.support.customtabs.action.CustomTabsService`. אפליקציה גם לא יכולה להתחבר לשירות של הדפדפן, כי הוא תהליך נפרד בתיבה אחרת.
 - **Fix Strategy (Claude):** השירות יושב בתוך המנוע, בתהליך של האפליקציה עצמה, כמו שירות התעודות. לכן לא נפתח תהליך דפדפן נוסף, ואין עומס כשאפליקציה רק מתכוננת. האפליקציה מקבלת הודעה כשהדף נפתח וכשהיא חוזרת לחזית. מה שלא קיים (הודעות לדף, Auth Tab, טעינה מראש) נענה ב"לא", כפי שהממשק מגדיר, והספרייה של Google עוברת אז לדרך הרגילה.
 - **בדיקות:** אפליקציה שמדברת עם השירות כמו `androidx.browser`: חיפוש, חיבור, פתיחה, הודעה על הצגה והודעה על חזרה.
-
+- **QA Verification (GPT):** CRITICAL · חסם בנייה בענפי הניסוי. ב־[002e5af](https://github.com/grinvald-b/android-windows-engine/actions/runs/52580149649/job/162694664261) וב־[6b67e34](https://github.com/grinvald-b/android-windows-engine/actions/runs/52580366921/job/162695427557) משימת linux נכשלה ב־`Tabs.java:64` עם `overridden method does not throw RemoteException`. ב־[cedc669](https://github.com/grinvald-b/android-windows-engine/actions/runs/52581049526/job/162697914824) נותר `Tabs.java:136: error: exception RemoteException is never thrown in body of corresponding try statement` סביב `session.transact`. להתאים את החתימות וטיפול השגיאות ל־Binder שבבנייה, ולבדוק גם החזרת false של transact. ב־3/3 הבנייה נכשלה לפני אימות Custom Tabs ב־Windows.
 
 ### [QA-134] החלטה: בלי רשימת יומנים ל־Certificate Transparency, ובלי מאגר תעודות נפרד למשתמש
 - **Status:** `OPEN`
