@@ -529,6 +529,12 @@ std::string WindowsAllows();                       // lines such as "camera=1"
 int64_t WherePlace(std::string* answer);
 bool PlaceIsOn();  // whether Windows tells it to programs
 // who.cc: Windows Hello.
+// certificates.cc
+int64_t CertificateAsk(const std::string& app, HWND owner, const std::wstring& title, const std::wstring& words, const std::string& kinds,
+                       const std::string& by, std::string* answer);
+bool CertificateGiven(const std::string& app, uint64_t id, std::string* one, std::string* above);
+bool CertificateSigns(const std::string& app, uint64_t id, const wchar_t* digest, bool pss, const std::string& what, std::string* out);
+
 // proxy.cc
 int64_t ProxyIs(const std::string& last, std::string* answer);  // waits until it is something else than the last time
 int64_t ProxyFor(const std::string& script, const std::string& url, std::string* answer);

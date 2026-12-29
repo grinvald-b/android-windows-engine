@@ -428,6 +428,22 @@ std::string PickedLines(const std::string* paths) {
   return out;
 }
 
+// A site wants to know who somebody is: the site, the kinds of keys, whom it trusts, the language.
+int64_t AskCertificate(const std::vector<std::string>& request, std::string* answer) {
+  HWND owner;
+  {
+    Lock lock(&g_lock);
+    owner = g_window;
+  }
+  if (!owner) return -6;  // ENXIO
+  const bool hebrew = request[4] == "iw";
+  std::string site = request[1].substr(0, 200);
+  for (char& c : site) if (static_cast<unsigned char>(c) < ' ') c = ' ';
+  const std::wstring words = hebrew ? L"הזדהות באתר \x2066" + Wide(site) + L"\x2069. האתר יראה את השם שבתעודה, והאפליקציה " + Wide(g_app) + L" תוכל להשתמש בה."
+                                    : L"To say who you are at " + Wide(site) + L". The site sees the name in the certificate, and the app " + Wide(g_app) + L" may use it.";
+  return CertificateAsk(g_app, owner, hebrew ? L"בחירת תעודה" : L"Choose a certificate", words, request[2], request[3], answer);
+}
+
 // Waits until the person has chosen.
 int64_t PickFiles(const std::vector<std::string>& request, std::string* answer) {
   Question q = {request[1], Wide(request[2]), Wide(request[3]), nullptr, {}};
@@ -632,6 +648,11 @@ class Shell : public File {
     if (request[0] == "yield") {  // (another app is asked for a screen, and may come to the front)
       AllowSetForegroundWindow(ASFW_ANY);
       result = 0;
+    }
+    if (request[0] == "certificate" && request.size() == 5) {
+      if (Boxed()) AllowSetForegroundWindow(ASFW_ANY);
+      Waits waits;
+      result = Boxed() ? AskOutside(request, &answer_) : AskCertificate(request, &answer_);
     }
     if ((request[0] == "proxy" && request.size() == 2) || (request[0] == "proxyfor" && request.size() == 3)) {
       Waits waits;
@@ -1313,6 +1334,7 @@ int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer)
   if (what == "who" || what == "verify" || what == "verified" || what == "unverify") return Verify(words, answer);
   if (what == "printer" || what == "page" || what == "printed") return PrintAsks(g_app, words, answer);
   if (what == "place" && words.size() == 1) return WherePlace(answer);
+  if (what == "certificate" && words.size() == 5) return AskCertificate(words, answer);
   if (what == "proxy" && words.size() == 2) return ProxyIs(words[1], answer);
   if (what == "proxyfor" && words.size() == 3) return ProxyFor(words[1], words[2], answer);
   if (what == "keys" && words.size() == 2) return KeeperAnswers(g_app, words[1], answer);

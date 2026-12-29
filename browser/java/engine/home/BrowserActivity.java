@@ -440,7 +440,12 @@ public final class BrowserActivity extends Activity {
 
     private void reload() {
         if (mTab.web == null) return;
-        if (mTab.progress < 100) mTab.web.stopLoading(); else mTab.web.reload();
+        if (mTab.progress < 100) {
+            mTab.web.stopLoading();
+        } else {
+            WebView web = mTab.web;
+            WebView.clearClientCertPreferences(() -> web.post(web::reload));  // (whoever chose none, or the wrong one, is asked again)
+        }
     }
 
     /** False: there is nothing to go back to. */
@@ -589,6 +594,32 @@ public final class BrowserActivity extends Activity {
                     R.string.sign_in, () -> handler.proceed(name.getText().toString(), secret.getText().toString()), android.R.string.cancel, handler::cancel);
             name.requestFocus();  // (after a touch Android gives it to nobody: what is typed first would go nowhere)
             secret.setOnEditorActionListener((v, action, key) -> dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick());
+        }
+
+        /** The site wants a certificate that says who somebody is; the person chooses one of Windows. */
+        @Override public void onReceivedClientCertRequest(WebView view, android.webkit.ClientCertRequest request) {
+            if (mOf != mTab || isFinishing()) {
+                request.ignore();
+                return;
+            }
+            android.security.KeyChain.choosePrivateKeyAlias(BrowserActivity.this, alias -> {
+                java.security.PrivateKey key = null;
+                java.security.cert.X509Certificate[] all = null;
+                try {
+                    if (alias != null) {
+                        key = android.security.KeyChain.getPrivateKey(BrowserActivity.this, alias);
+                        all = android.security.KeyChain.getCertificateChain(BrowserActivity.this, alias);
+                    }
+                } catch (android.security.KeyChainException | InterruptedException e) {
+                    android.util.Log.e("browser", "the certificate cannot be used", e);
+                }
+                java.security.PrivateKey own = key;
+                java.security.cert.X509Certificate[] chain = all;
+                // (Without one the site says what it wants to say then.)
+                view.post(() -> {
+                    if (own == null || chain == null) request.cancel(); else request.proceed(own, chain);
+                });
+            }, request.getKeyTypes(), request.getPrincipals(), request.getHost(), request.getPort(), null);
         }
 
         @Override public void doUpdateVisitedHistory(WebView view, String url, boolean again) {

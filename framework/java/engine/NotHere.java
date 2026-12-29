@@ -27,7 +27,6 @@ final class NotHere {
             Map.entry("android.service.wallpaper.CHANGE_LIVE_WALLPAPER", WALLPAPERS),
             Map.entry("android.service.wallpaper.LIVE_WALLPAPER_CHOOSER", WALLPAPERS),
             Map.entry("android.intent.action.SET_WALLPAPER", WALLPAPERS),
-            Map.entry("com.android.keychain.CHOOSER", CERTIFICATES),
             Map.entry("android.credentials.INSTALL", CERTIFICATES),
             Map.entry("android.bluetooth.adapter.action.REQUEST_ENABLE", BLUETOOTH),
             Map.entry("android.bluetooth.adapter.action.REQUEST_DISABLE", BLUETOOTH),
@@ -52,32 +51,34 @@ final class NotHere {
 
     /** False: it is another intent. */
     static boolean open(Intent intent, Pick.Result result) {
+        if (Certificates.open(intent, result)) return true;
         String[] what = what(intent);
         if (what == null) return false;
         Main.step("not here: " + what[1] + ", for " + intent);
         Main.post(() -> {
             Activity front = Activities.front();
             if (front == null || front.isFinishing()) {
-                leave(intent, result);
+                leave(intent, null, result);
                 return;
             }
             Installer.dialog(front).setMessage(Installer.hebrew() ? "אין כאן " + what[0] + "." : "There is no " + what[1] + " here.")
-                    .setPositiveButton(android.R.string.ok, null).setOnDismissListener(dialog -> leave(intent, result)).show();
+                    .setPositiveButton(android.R.string.ok, null).setOnDismissListener(dialog -> leave(intent, null, result)).show();
         });
         return true;
     }
 
-    private static void leave(Intent intent, Pick.Result result) {
+    /** `alias`: the certificate that was chosen, if that was the question. */
+    static void leave(Intent intent, String alias, Pick.Result result) {
         Bundle extras = intent.getExtras();
         IBinder answer = extras == null || !"com.android.keychain.CHOOSER".equals(intent.getAction()) ? null : extras.getBinder("response");
         if (answer != null) {
             try {  // (This screen answers there and not by a result.)
-                android.security.IKeyChainAliasCallback.Stub.asInterface(answer).alias(null);
+                android.security.IKeyChainAliasCallback.Stub.asInterface(answer).alias(alias);
             } catch (Exception e) {
-                System.err.println("engine: the app does not hear that no certificate was chosen: " + e);
+                System.err.println("engine: the app does not hear which certificate was chosen: " + e);
             }
         }
-        result.give(Activity.RESULT_CANCELED, null);
+        result.give(alias == null ? Activity.RESULT_CANCELED : Activity.RESULT_OK, null);
     }
 
     private NotHere() {}

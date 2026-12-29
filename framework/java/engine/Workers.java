@@ -236,6 +236,10 @@ final class Workers {
             IServiceConnection connection, long flags, String instance, String name, int user)
             throws RemoteException {
         Kin.notIsolated("bindService");
+        if (Certificates.means(intent)) {
+            connection.connected(Certificates.NAME, Services.of(android.security.IKeyChainService.class).asBinder(), null, false);
+            return 1;
+        }
         String other = elsewhere(intent, type);
         if (other != null) {
             Door.bind(other, intent, type, connection, flags);

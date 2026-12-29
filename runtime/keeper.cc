@@ -1091,6 +1091,79 @@ class WholeUse : public Use {
   Secret all_;
 };
 
+// A certificate of Windows that the person gave to this app (certificates.cc).  Its number has the highest bit.
+bool IsOfWindows(const Which& which) { return which.by_id && which.id >> 63; }
+
+Said OfWindows(const std::string& app, const Which& which, Key* key) {
+  if (!CertificateGiven(app, which.id, &key->certificate, &key->chain)) return kNotFound;
+  CBS all, body, whole, skipped;
+  CBS_init(&all, Of(key->certificate), key->certificate.size());
+  // The key is behind the version, the number, the way, whoever made it, the times and the name.
+  if (!CBS_get_asn1(&all, &whole, CBS_ASN1_SEQUENCE) || !CBS_get_asn1(&whole, &body, CBS_ASN1_SEQUENCE) ||
+      !CBS_get_optional_asn1(&body, &skipped, nullptr, CBS_ASN1_CONSTRUCTED | CBS_ASN1_CONTEXT_SPECIFIC | 0) || !CBS_get_asn1(&body, &skipped, CBS_ASN1_INTEGER)) return kInvalidKey;
+  for (int i = 0; i < 4; i++) if (!CBS_get_asn1(&body, &skipped, CBS_ASN1_SEQUENCE)) return kInvalidKey;
+  const bssl::UniquePtr<EVP_PKEY> open(EVP_parse_public_key(&body));
+  if (!open) return kUnsupportedAlgorithm;
+  key->id = which.id;
+  key->when = Now();
+  key->closed = "in Windows";
+  const bool rsa = EVP_PKEY_id(open.get()) == EVP_PKEY_RSA;
+  key->rules.Add(kPurpose, kSign);
+  key->rules.Add(kAlgorithm, rsa ? kRsa : kEc);
+  key->rules.Add(kKeySize, EVP_PKEY_bits(open.get()));
+  for (const int digest : {kNoDigest, kSha1, kSha256, kSha384, kSha512}) key->rules.Add(kDigest, digest);
+  if (rsa) {
+    for (const int padding : {kPkcs1Sign, kPss}) key->rules.Add(kPadding, padding);
+  } else {
+    const EC_KEY* ec = EVP_PKEY_get0_EC_KEY(open.get());
+    const int curve = ec ? EC_GROUP_get_curve_name(EC_KEY_get0_group(ec)) : 0;
+    if (curve != NID_X9_62_prime256v1 && curve != NID_secp384r1 && curve != NID_secp521r1) return kUnsupportedAlgorithm;
+    key->rules.Add(kCurve, curve == NID_X9_62_prime256v1 ? kP256 : curve == NID_secp384r1 ? kP384 : kP521);
+  }
+  key->rules.all.emplace_back(kNoAuth, "");
+  key->rules.Add(kOrigin, kImported);
+  return kGood;
+}
+
+class WindowsUse : public Use {
+ public:
+  WindowsUse(const std::string& app, uint64_t id, const Rules& wanted) : app_(app), id_(id), wanted_(wanted) {}
+  Said More(const std::string& in, std::string*) override {
+    if (all_.size() + in.size() > kMostHeld) return kTooMuch;
+    all_ += in;
+    return kGood;
+  }
+  Said End(const std::string&, std::string* out) override {
+    const int64_t digest = wanted_.Get(kDigest, kNoDigest);
+    if (const EVP_MD* how = Digest(digest)) {
+      std::string sum(EVP_MD_size(how), 0);
+      if (!EVP_Digest(all_.data(), all_.size(), Of(&sum), nullptr, how, nullptr)) return kUnknown;
+      all_ = std::move(sum);
+    }
+    const wchar_t* name = digest == kSha1 ? L"SHA1" : digest == kSha256 ? L"SHA256" : digest == kSha384 ? L"SHA384" : digest == kSha512 ? L"SHA512" : nullptr;
+    std::string signature;
+    if (!CertificateSigns(app_, id_, name, wanted_.Get(kPadding, 0) == kPss, all_, &signature)) return kUnknown;
+    if (wanted_.Find(kPadding)) {
+      *out = std::move(signature);
+      return kGood;
+    }
+    // Two numbers, as others write them.
+    bssl::ScopedCBB cbb;
+    const bssl::UniquePtr<ECDSA_SIG> both(ECDSA_SIG_new());
+    const size_t half = signature.size() / 2;
+    if (!both || !ECDSA_SIG_set0(both.get(), BN_bin2bn(Of(signature), half, nullptr), BN_bin2bn(Of(signature) + half, half, nullptr)) ||
+        !CBB_init(cbb.get(), 160) || !ECDSA_SIG_marshal(cbb.get(), both.get()) || !CBB_flush(cbb.get())) return kUnknown;
+    *out = From(cbb.get());
+    return kGood;
+  }
+
+ private:
+  const std::string app_;
+  const uint64_t id_;
+  const Rules wanted_;
+  std::string all_;
+};
+
 SRWLOCK g_uses_lock = SRWLOCK_INIT;
 std::vector<std::shared_ptr<Use>> g_uses;  // the oldest first
 
@@ -1110,7 +1183,8 @@ Said Demands(const Rules& key, Use::Person* use) {
 
 Said Begin(const std::string& app, const Which& which, const Rules& wanted, Out* out) {
   Key key;
-  if (const Said s = Find(app, which, &key)) return s;
+  const bool windows = IsOfWindows(which);
+  if (const Said s = windows ? OfWindows(app, which, &key) : Find(app, which, &key)) return s;
   if (key.closed.empty()) return kIncompatiblePurpose;  // only a certificate
   if (const Said s = MayUse(key.rules, wanted)) return s;
   const int64_t algorithm = key.rules.Get(kAlgorithm, 0), digest = wanted.Get(kDigest, kNoDigest);
@@ -1120,7 +1194,9 @@ Said Begin(const std::string& app, const Which& which, const Rules& wanted, Out*
   const auto open = [&] { return Open(app, key, &secret); };
   Use::Person person;
   if (const Said s = Demands(key.rules, &person)) return s;
-  if (algorithm == kAes || algorithm == kTripleDes) {
+  if (windows) {
+    use = std::make_shared<WindowsUse>(app, which.id, wanted);
+  } else if (algorithm == kAes || algorithm == kTripleDes) {
     if (const Said s = open()) return s;
     auto one = std::make_shared<CipherUse>();
     if (const Said s = one->Begin(secret, key.rules, wanted, &nonce)) return s;
@@ -1304,7 +1380,7 @@ Said Answer(const std::string& app, In* in, Out* out) {
       const Which which(in);
       Key key;
       if (!in->good) return kInvalidArgument;
-      if (const Said s = Find(app, which, &key)) return s;
+      if (const Said s = IsOfWindows(which) ? OfWindows(app, which, &key) : Find(app, which, &key)) return s;
       Tell(key, out);
       return kGood;
     }

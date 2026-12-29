@@ -40,7 +40,7 @@ final class Keys {
     static final String FOLDER = "/data/system/keys/";
     private static final int SYSTEM_ERROR = 4, PERMISSION_DENIED = 6, KEY_NOT_FOUND = 7, VALUE_CORRUPTED = 8,
             PERMANENTLY_INVALIDATED = 17, TOO_MUCH_DATA = 21;  // ResponseCode
-    private static final int APP = 0, KEY_ID = 4;  // Domain
+    private static final int APP = 0, GRANT = 1, KEY_ID = 4;  // Domain
     private static final int STRONGBOX = 2;  // SecurityLevel
 
     // What is asked of the keeper.
@@ -88,7 +88,10 @@ final class Keys {
         }
 
         Words key(KeyDescriptor key) {
-            return number(key.domain == KEY_ID ? 1 : 0).large(key.nspace).text(key.alias);
+            // (What is given to an app that did not make it are certificates of Windows: Certificates.java.)
+            boolean given = key.domain == GRANT && key.nspace < 0;
+            if (key.domain == GRANT && !given) throw error(KEY_NOT_FOUND, "nobody gave this key");
+            return number(key.domain == KEY_ID || given ? 1 : 0).large(key.nspace).text(key.alias);
         }
 
         Words parameters(KeyParameter[] some) {
