@@ -18,6 +18,7 @@
 #include <signal.h>
 #include <media/NdkImage.h>
 #include <media/NdkImageReader.h>
+#include <time.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -168,7 +169,8 @@ LAYER(Object, jobject, queueChanges, "changes", "()Landroid/view/SurfaceControl$
 
 // ---------------------------------------------------------------- pictures that arrive
 #define MEDIA(F) F(AImageReader_newWithUsage) F(AImageReader_getWindow) F(AImageReader_setImageListener) \
-  F(AImageReader_acquireLatestImage) F(AImageReader_delete) F(AImage_getHardwareBuffer) F(AImage_getCropRect) F(AImage_delete)
+  F(AImageReader_acquireNextImage) F(AImageReader_delete) F(AImage_getHardwareBuffer) F(AImage_getCropRect) F(AImage_getTimestamp) \
+  F(AImage_delete)
 #define FIELD(name) __typeof__(&name) name;
 static struct { MEDIA(FIELD) } media;
 static struct {
@@ -241,7 +243,36 @@ struct Feed {
   jlong queue;
   pthread_mutex_t lock;
   int closed;
+  AImage* next;  // that was taken already, and whose time had not come
 };
+
+// A player hands over a picture before its time, and says when that is.  How long until then, or 0: now, or no time that
+// can be meant (SurfaceFlinger does not wait for one that is more than a second away either).
+static int64_t Until(AImage* image) {
+  int64_t when = 0;
+  struct timespec now;
+  if (media.AImage_getTimestamp(image, &when) != AMEDIA_OK) return 0;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  when -= now.tv_sec * 1000000000LL + now.tv_nsec;
+  return when > 0 && when < 1000000000 ? when : 0;
+}
+
+// The one that is to be seen next.  Those are left out after which another one's time has come, too.
+static AImage* Take(struct Feed* feed, AImageReader* reader) {
+  AImage *image = feed->next, *next = 0;
+  feed->next = 0;
+  if (!image && media.AImageReader_acquireNextImage(reader, &image) != AMEDIA_OK) return 0;
+  while (image && !Until(image) && media.AImageReader_acquireNextImage(reader, &next) == AMEDIA_OK && next) {
+    if (Until(next)) {
+      feed->next = next;  // (Arrived is called for each: this one's turn comes)
+      break;
+    }
+    media.AImage_delete(image);
+    image = next;
+    next = 0;
+  }
+  return image;
+}
 
 static void Arrived(void* context, AImageReader* reader) {
   struct Feed* feed = context;
@@ -255,7 +286,7 @@ static void Arrived(void* context, AImageReader* reader) {
   }
   AImage* image = 0;
   pthread_mutex_lock(&feed->lock);
-  if (feed->closed || media.AImageReader_acquireLatestImage(reader, &image) != AMEDIA_OK || !image) {
+  if (feed->closed || !(image = Take(feed, reader))) {
     pthread_mutex_unlock(&feed->lock);
     return;
   }
@@ -287,8 +318,10 @@ static void Arrived(void* context, AImageReader* reader) {
     if (bitmap) (*env)->DeleteLocalRef(env, bitmap);
   }
   const jlong queue = feed->queue;
+  const int64_t wait = came ? Until(image) : 0;
   media.AImage_delete(image);
   pthread_mutex_unlock(&feed->lock);  // (the feed may be gone now)
+  if (wait) nanosleep(&(struct timespec){0, wait}, 0);
   if (came && !(*env)->ExceptionCheck(env)) (*env)->CallStaticVoidMethod(env, g_layers, arrived, queue);
   if ((*env)->ExceptionCheck(env)) {
     (*env)->ExceptionDescribe(env);
@@ -350,6 +383,8 @@ JNIEXPORT void JNICALL Java_engine_Native_closeReader(JNIEnv* env, jclass c, jlo
   struct Feed* feed = (struct Feed*)all[3];
   pthread_mutex_lock(&feed->lock);
   feed->closed = 1;
+  if (feed->next) media.AImage_delete(feed->next);
+  feed->next = 0;
   pthread_mutex_unlock(&feed->lock);
   media.AImageReader_delete((AImageReader*)all[0]);  // no more calls after it
   pthread_mutex_destroy(&feed->lock);
