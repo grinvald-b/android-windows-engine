@@ -67,9 +67,10 @@ final class Languages {
         boolean own = isOwn(app);
         synchronized (Languages.class) {
             if (languages.equals(own ? own() : read(app))) return;
-            File file = file(app);
+            File file = file(app), part = new File(file.getPath() + "." + android.os.Process.myPid());
             file.getParentFile().mkdirs();
-            Durable.write(file, languages.toLanguageTags().getBytes(StandardCharsets.UTF_8));
+            Files.write(part.toPath(), languages.toLanguageTags().getBytes(StandardCharsets.UTF_8));
+            if (!part.renameTo(file)) throw new IOException("cannot write " + file);
             if (!own) {
                 Shell.changed();
                 return;

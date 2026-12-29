@@ -186,8 +186,6 @@ bool Usable(uint64_t address, uint64_t size, int access);
 bool IsGuest(uint64_t address);
 bool IsProgram(uint64_t address);  // guest memory, but not code that the engine made there
 bool IsMapped(uint64_t address, uint64_t size);  // all of it
-int64_t SyncMemory(uint64_t address, uint64_t size, int flags);  // msync
-void FlushViews(HANDLE file);  // what was changed in shared mappings of it goes to Windows' cache of the file
 // For processes that take turns in the same memory, while no thread runs: keeps it as it is for
 // that one (false if Windows cannot), and brings what was kept, once.
 bool KeepMemory(uint32_t image);
@@ -305,7 +303,6 @@ class File {
   virtual int64_t Seek(int64_t offset, int whence);
   virtual int64_t GetStat(Stat* out) = 0;
   virtual int64_t Truncate(uint64_t size);
-  virtual int64_t Sync();  // what was written goes to the disk itself
   virtual int64_t ReadDir(void* data, uint64_t size);
   virtual int64_t Ioctl(uint64_t request, uint64_t argument);
   virtual int Poll(int events) { return events & 5; }
@@ -506,10 +503,6 @@ int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer)
 bool WindowsIsDark();
 int64_t WindowsPanel(const std::vector<std::string>& words, std::string* answer);  // panel.cc: volume, brightness, Wi-Fi, Bluetooth
 constexpr uint32_t kSettingsChanged = 0x8010;  // WM_APP + 16, to the windows of all apps
-
-// ---------------------------------------------------------------- seal.cc: secrets that only this person's Windows opens
-int64_t Seal(const std::vector<std::string>& words, std::string* answer);
-
 constexpr uint32_t kEndNow = 0x8011;  // the person stops this app in the settings
 constexpr uintptr_t kNoticeChosen = 0x41574532;  // WM_COPYDATA between the windows of apps: two int32_t, the number of a notification and what
 struct _NOTIFYICONDATAW;

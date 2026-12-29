@@ -102,9 +102,13 @@ final class Installer {
             PackageParser.Package made = Installed.read(place, true);
             if (!made.packageName.equals(name)) throw new IOException("the file changed");
             mark(made.applicationInfo, place);
-            Durable.sync(place);
-            Durable.write(new File(home, "current"), place.getName().getBytes());
-            done = true;
+            File part = new File(home, "." + place.getName());
+            Files.write(part.toPath(), place.getName().getBytes());
+            for (int i = 0; !done && i < 20; i++) {
+                if (i > 0) Thread.sleep(50);  // another process may be reading it
+                done = part.renameTo(new File(home, "current"));
+            }
+            if (!done) throw new IOException("cannot change " + home);
         } finally {
             if (!done) remove(place);
         }
@@ -206,7 +210,6 @@ final class Installer {
 
     private static void copy(String from, File to) throws IOException {
         Files.copy(new File(from).toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
-        Durable.sync(to);  // (while it can still be written, without which Windows writes nothing)
         to.setReadOnly();  // Android does not run code from a file that the app could change
     }
 

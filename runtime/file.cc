@@ -334,18 +334,6 @@ class HostFile : public File {
   }
   int64_t GetStat(Stat* out) override { return StatHandle(handle_, path, out); }
   int64_t Truncate(uint64_t size) override { return CutFile(handle_, size); }
-  int64_t Sync() override {
-    FlushViews(handle_);  // (what the program changed in memory, Windows does not count as written)
-    if (FlushFileBuffers(handle_)) return 0;
-    if (GetLastError() != ERROR_ACCESS_DENIED) return LastError();
-    // It is open only to be read, and in Linux that is enough.  (Windows writes no file that is marked as read-only:
-    // Durable.java does so before it marks one.)
-    const HANDLE h = ReOpenFile(handle_, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0);
-    if (h == INVALID_HANDLE_VALUE) return GetLastError() == ERROR_ACCESS_DENIED ? 0 : LastError();  // (nothing in it is of this program)
-    const int64_t result = FlushFileBuffers(h) ? 0 : LastError();
-    CloseHandle(h);
-    return result;
-  }
 
  private:
   static DWORD Limit(uint64_t size) { return static_cast<DWORD>(std::min<uint64_t>(size, 1 << 30)); }
@@ -369,19 +357,6 @@ class Directory : public File {
   int64_t Write(const void*, uint64_t, int64_t) override { return -kEBADF; }
   int64_t Seek(int64_t offset, int) override { return at_ = offset; }
   int64_t GetStat(Stat* out) override { return StatPath(-1, path, true, out); }
-  // Names that came, went or changed.  (To Windows, making a file in a folder is what writing it is.)
-  int64_t Sync() override {
-    const HANDLE h = CreateFileW(HostPath(path).c_str(), FILE_ADD_FILE | FILE_ADD_SUBDIRECTORY, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                                 nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
-    if (h == INVALID_HANDLE_VALUE) {
-      if (GetLastError() == ERROR_ACCESS_DENIED) return 0;  // this program changes no names in it
-      return LastError();
-    }
-    const int64_t result = FlushFileBuffers(h) ? 0 : LastError();
-    if (result) Log("%s is not flushed: %lld", path.c_str(), result);
-    CloseHandle(h);
-    return result;
-  }
   int64_t ReadDir(void* data, uint64_t size) override {
     uint8_t* out = static_cast<uint8_t*>(data);
     uint64_t used = 0;
@@ -439,7 +414,6 @@ class MemoryFile : public File {
     if (mode_ & 0200) out->size = data_.size();  // files in /proc say 0
     return 0;
   }
-  int64_t Sync() override { return 0; }  // it is on no disk
   int64_t Truncate(uint64_t size) override {
     Lock lock(&lock_);
     data_.resize(size);
@@ -1191,7 +1165,6 @@ void TryCuts() {
 }
 
 int64_t File::Truncate(uint64_t) { return -kEINVAL; }
-int64_t File::Sync() { return -kEINVAL; }
 int64_t File::ReadDir(void*, uint64_t) { return -kENOTDIR; }
 int64_t StatSpecial(uint32_t mode, Stat* s) {
   *s = Stat();

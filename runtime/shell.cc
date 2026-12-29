@@ -544,10 +544,6 @@ class Shell : public File {
       Waits waits;  // (a network may take many seconds)
       result = WindowsPanel(request, &answer_);
     }
-    if (request[0] == "seal" || request[0] == "unseal") {
-      result = Boxed() ? AskOutside(request, &answer_)
-               : request.size() == 3 && (g_app.empty() || request[1] == g_app) ? Seal(request, &answer_) : -kEPERM;
-    }
     if (request[0] == "due") result = Boxed() ? AskOutside(request) : PlanWakes();
     if (request[0] == "boxed") result = Boxed() ? 0 : -kENOENT;
     if ((request[0] == "allow" || request[0] == "setting" || request[0] == "agree" || request[0] == "folder") && Boxed()) {
@@ -940,11 +936,10 @@ bool Replace(const std::string& path, const std::string& text) {
   HANDLE h = CreateFileW(part.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
   if (h == INVALID_HANDLE_VALUE) return false;
   DWORD n = 0;
-  // (On the disk before the old one goes: else the new name may be there after a power cut, and nothing in the file.)
-  const bool good = WriteFile(h, text.data(), static_cast<DWORD>(text.size()), &n, nullptr) && n == text.size() && FlushFileBuffers(h);
+  const bool good = WriteFile(h, text.data(), static_cast<DWORD>(text.size()), &n, nullptr) && n == text.size();
   CloseHandle(h);
   for (int i = 0; good && i < 20; i++) {
-    if (MoveFileExW(part.c_str(), place.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return true;
+    if (MoveFileExW(part.c_str(), place.c_str(), MOVEFILE_REPLACE_EXISTING)) return true;
     Sleep(25);
   }
   Log("%s is not written: error %lu", path.c_str(), GetLastError());
@@ -1195,7 +1190,6 @@ int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer)
   if (what == "who" || what == "verify" || what == "verified" || what == "unverify") return Verify(words, answer);
   if (what == "printer" || what == "page" || what == "printed") return PrintAsks(g_app, words, answer);
   if (what == "place" && words.size() == 1) return WherePlace(answer);
-  if (what == "seal" || what == "unseal") return words.size() == 3 && words[1] == g_app ? Seal(words, answer) : -kEPERM;
   if (what == "located" && words.size() == 1) {
     *answer = PlaceIsOn() ? "1" : "0";
     return 0;
