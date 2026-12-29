@@ -336,6 +336,7 @@ final class Notices {
             if (clears || what == OPENED && (notice.flags & Notification.FLAG_AUTO_CANCEL) != 0) {
                 remove(shown.tag + '|' + shown.id);
             }
+            if (intent != null) Activities.given();
             try {
                 if (intent != null && field != null && words != null) {
                     android.os.Bundle results = new android.os.Bundle();

@@ -48,6 +48,7 @@ final class Alarms {
         @Override public void run() {
             synchronized (Alarms.this) {
                 if (mAlarms.get(key) != this) return;
+                Activities.given();  // (before soon() no longer has it)
                 if (every > 0) {
                     long now = SystemClock.uptimeMillis();
                     at += (Math.max(0, now - at) / every + 1) * every;  // (missed ones come once)

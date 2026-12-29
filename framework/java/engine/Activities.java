@@ -646,21 +646,22 @@ final class Activities {
 
         @Override public void run() {
             final long since = SystemClock.uptimeMillis();
-            long work = android.os.Process.getElapsedCpuTime();
+            long work = android.os.Process.getElapsedCpuTime(), seen = sGiven;
             int quiet = 0;
             while (true) {
                 SystemClock.sleep(LOOK);
                 if (mRest != this) return;  // the person opened it again
-                final long gone = SystemClock.uptimeMillis() - since, now = android.os.Process.getElapsedCpuTime(), stopped = mStopped;
+                final long gone = SystemClock.uptimeMillis() - since, now = android.os.Process.getElapsedCpuTime(), stopped = mStopped, given = sGiven;
                 if (stopped == 0) {  // (an app that waits in onStop() is quiet too, and what it saves comes after)
                     work = now;
                     if (gone > (mHurry ? 4000 : 10_000)) end("the app does not stop");
                     continue;
                 }
-                final long after = SystemClock.uptimeMillis() - stopped;
+                final long after = SystemClock.uptimeMillis() - Math.max(stopped, given);
                 final boolean serves = Workers.sThis.any() || Jobs.sThis.works(), waits = mWoken && Notices.waits();
-                quiet = now - work < WORK && !serves ? quiet + 1 : 0;
+                quiet = given == seen && now - work < WORK && !serves ? quiet + 1 : 0;
                 work = now;
+                seen = given;
                 if (!mHurry && Desktop.there() && (Workers.sThis.known() || waits && quiet >= 2)) {  // it began something that the person knows of
                     Main.step("goes on without a window");
                     mRest = null;
@@ -670,8 +671,15 @@ final class Activities {
                 if (quiet >= 2 && after >= (mHurry ? 2 * LOOK : mWoken ? 4000 : 2000) || (mHurry ? gone > 4000 : after > (serves ? mWoken ? 600_000 : 60_000 : mWoken ? 30_000 : 10_000))) break;
             }
             Main.step("rested for " + (SystemClock.uptimeMillis() - since) + " ms");
+            final long last = seen;
             Main.post(() -> {
-                if (mRest == this) exit();
+                if (mRest != this) return;
+                if (mHurry || sGiven == last) {
+                    exit();
+                    return;
+                }
+                mRest = new Rest(false);  // (an alarm came on this thread since the other one looked)
+                mRest.start();
             });
             SystemClock.sleep(5000);
             if (mRest == this) end("the app does not end");
@@ -681,6 +689,13 @@ final class Activities {
             System.err.println("engine: " + why + "; it is ended");
             Runtime.getRuntime().halt(1);
         }
+    }
+
+    private static volatile long sGiven;
+
+    /** The app gets something to do: an alarm, or what the person chose in a notification.  How quiet it was before says nothing of that. */
+    static void given() {
+        sGiven = SystemClock.uptimeMillis();
     }
 
     private boolean mAway;  // there is no window, and a service goes on
