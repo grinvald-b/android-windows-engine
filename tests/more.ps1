@@ -101,7 +101,7 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
     [pscustomobject]@{ Path = $path; What = $what; There = Test-Path "$Root$path"; Text = "$(if (Test-Path "$Root$path") { Get-Content "$Root$path" -Raw -Encoding utf8 })" }
   })
   # An app that starts itself again after its first screens is seen in full only now.
-  $two = if ($using:Twice) { & $open $later ($first + @("shot=/data/apps/$app-again.png", "explore=$(if ("$known" -match 'open.again') { 25 } else { 5 }):/data/apps/$app-again-x", 'quit')) 150 }
+  $two = if ($using:Twice) { & $open $later ($first + @("shot=/data/apps/$app-again.png", "explore=$(if ("$known" -match 'open.again') { 25 } else { 5 }):/data/apps/$app-again-x", 'quit')) $using:Limit }
   [pscustomobject]@{ App = $app; Known = "$known"; Pairs = $pairs; LaterPairs = $laterPairs; LaterMust = $laterMust; Must = $must; Logged = $logged; Never = $never; Wrote = $wrote; Shots = $n; Explores = [bool]($steps -like 'explore=*'); Code = $one.Code; Seconds = $one.Seconds; Said = $one.Said; Log = $one.Log; Two = $two }
 }
 $bad = 0
