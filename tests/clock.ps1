@@ -19,6 +19,7 @@ function Start-Engine([string[]]$More) {
   $words + $More | ForEach-Object { $info.ArgumentList.Add($_) }
   $info.RedirectStandardError = $true; $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
   $info.Environment['ANDROID_RUN_LOG'] = '1'
+  $info.Environment['ANDROID_RUN_STUCK'] = '26'  # (one that should have ended by then tells where it is)
   $p = [Diagnostics.Process]::Start($info)
   [pscustomobject]@{ Process = $p; Said = $p.StandardError.ReadToEndAsync() }
 }
@@ -50,7 +51,9 @@ try {
     $began = Get-Date; $at = $began.AddSeconds(85); $at = $at.AddSeconds(-$at.Second).AddMilliseconds(-$at.Millisecond)
     $one = Start-Engine '--verbose', '--window', "--intent=intent:#Intent;action=android.intent.action.SET_ALARM;component=$app/.activities.IntentHandlerActivity;i.android.intent.extra.alarm.HOUR=$($at.Hour);i.android.intent.extra.alarm.MINUTES=$($at.Minute);B.android.intent.extra.alarm.SKIP_UI=true;end", $app
     $ended = $one.Process.WaitForExit(30000)
-    $states = @(Get-State); $rang = $null; $next = [Diagnostics.Stopwatch]::StartNew()
+    $states = @(Get-State); $rang = $null; $stays = -not $ended
+    if ($stays) { Get-Engines | Stop-Process -Force; [void]$one.Process.WaitForExit(5000) }  # (its window is not that of the ring)
+    $next = [Diagnostics.Stopwatch]::StartNew()
     while (-not $rang -and (Get-Date) -lt $at.AddSeconds(60)) {
       $rang = Get-Windows | Where-Object Shown | Select-Object -First 1
       if ($rang) { $when = Get-Date } elseif ($next.Elapsed.TotalSeconds -gt 5) { $states += Get-State; $next.Restart() }
@@ -60,6 +63,7 @@ try {
     $good = $ended -and $rang -and [Math]::Abs($late) -lt 6
     Check "$i`: it rings at its minute" $good ('for {0:HH:mm}, set at {1:HH:mm:ss}, {2}' -f $at, $began, $(if ($rang) { '{0:n1} s late' -f $late } else { 'not at all' }))
     if (-not $good) {
+      if ($stays) { 'the app that set it did not end:'; $one.Said.Result -split "`n" | Select-Object -Last 400 | ForEach-Object { '  ' + $_.Substring(0, [Math]::Min(230, $_.Length)) } }
       $states
       'what the app said when it was set'; $one.Said.Result -split "`n" | Where-Object { $_ -match '^engine: \d|^\[engine|the app ' -and $_ -notmatch 'not done' } | Select-Object -Last 15
       'what Windows did'; Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-TaskScheduler/Operational'; StartTime = $began } -ErrorAction Ignore | Where-Object Message -match 'Android Engine' | Sort-Object TimeCreated | ForEach-Object { "$($_.TimeCreated.ToString('HH:mm:ss.f')) $($_.Id) $(($_.Message -split "`n")[0])" }
