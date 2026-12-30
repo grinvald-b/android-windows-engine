@@ -30,6 +30,14 @@ function Get-Notices {
 # How often an app told the server that it waits for letters.
 function Get-Waits { @(Get-Content mail.txt -ErrorAction Ignore | Where-Object { $_ -match '\| C: \S+ IDLE\b' }).Count }
 function Get-Told { [bool](Get-Notices | Where-Object { $_ -match $script:subject }) }
+# What the app asked since then, in its order: "<connection> open", "<connection> idle", and "letter" (mail_between.py).
+function Get-Asked([int]$Since) { @(Get-Content between_log.txt -ErrorAction Ignore | Select-Object -Skip $Since) }
+# Which of the openings is the one of the connection that waits then: this many come until it.
+function Get-Opening([string[]]$Asked) {
+  $idle = @($Asked | Where-Object { $_ -match ' idle$' })[0] -replace ' .*'
+  $opens = @($Asked[0..[Array]::IndexOf($Asked, "$idle idle")] | Where-Object { $_ -match ' open$' })
+  [Array]::LastIndexOf($opens, "$idle open") + 1
+}
 function Send-Letter([string]$Subject) {
   $script:subject = $Subject; $script:shown = $false
   $letter = [Net.Mail.MailMessage]::new('ron@mail.test', 'dana@mail.test', $Subject, 'נתראה מחר בבוקר')
@@ -93,18 +101,40 @@ try {
     if ($line -match '^"(.+)" (--wake)$') {
       Remove-Item "HKCU:\Volatile Environment\$begins" -ErrorAction Ignore
       Remove-Item "$Root/data/system/boxes/$app/notices.json" -ErrorAction Ignore
-      $waits = Get-Waits
-      Start-Process $Matches[1] $Matches[2]
+      $waits = Get-Waits; $since = (Get-Asked 0).Count; $start = $Matches[1], $Matches[2]
+      Start-Process $start[0] $start[1]
       Check 'it waits for mail again, without a window' ((Wait-For { @(Get-Notices).Count -gt 0 } 60) -and -not (Get-Shown)) "$((Get-Notices) -join '; ')"
       # Its notification is there before it has told the server that it waits.  K-9 looks for letters first and begins to wait
       # after that, and does not see one that comes in between (ImapFolderPusher.runPushLoop), on a phone as here.
       $watch = [Diagnostics.Stopwatch]::StartNew()
       Check 'and the server knows that it waits' (Wait-For { (Get-Waits) -gt $waits } 60) ('{0:n1} s after that' -f $watch.Elapsed.TotalSeconds)
+      $asked = Get-Asked $since
       Send-Letter 'מכתב אחרי הדלקה'
       $told = Test-Told 120
       Check 'and the person is told of a letter' ($told -and -not $shown) "told $told, window $shown; $((Get-Notices) -join '; ')"
       Get-Engines | Stop-Process -Force
       Check 'it ends again' (Wait-For { -not (Get-Engines) } 20)
+
+      # And a letter that comes exactly between the two, as in Google's own emulator (tests/mail_reference.py): the server has it
+      # before the app opens the folder to wait there, and after it has looked.
+      $at = Get-Opening $asked
+      "it opens the folder and waits: $($asked -join ', '); the opening that waits is number $at"
+      Remove-Item "HKCU:\Volatile Environment\$begins", "$Root/data/system/boxes/$app/notices.json", between.txt -ErrorAction Ignore
+      $since = (Get-Asked 0).Count
+      [IO.File]::WriteAllText("$(Get-Location)/between.txt", "$at מכתב באמצע")
+      Start-Process $start[0] $start[1]
+      [void](Wait-For { (Get-Asked $since) -match ' idle$' } 60)
+      $asked = Get-Asked $since; $idle = "$($asked -match ' idle$')" -replace ' .*'
+      Check 'the letter came between the two' ("$($asked -join ',')," -match "$idle letter,$idle open,.*$idle idle,") ($asked -join ', ')
+      $script:subject = 'מכתב באמצע'; $script:shown = $false
+      $told = Test-Told 120
+      "the person is told of it before another one comes: $told"
+      Send-Letter 'מכתב אחרי האמצע'
+      $told = Test-Told 120; $script:subject = 'מכתב באמצע'
+      Check 'the person is told of both' ($told -and (Get-Told) -and -not $shown) "$((Get-Notices) -join '; ')"
+      Remove-Item between.txt -ErrorAction Ignore
+      Get-Engines | Stop-Process -Force
+      Check 'it ends once more' (Wait-For { -not (Get-Engines) } 20)
     }
   }
 

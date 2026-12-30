@@ -18,7 +18,7 @@ if ($LASTEXITCODE) { 'FAIL  no music was made'; exit 1 }
 $env:FETCH_ABI = 'x86_64,arm64-v8a'
 if (-not (Test-Path more)) { python "$PSScriptRoot/fetch_apps.py" names.txt more }
 # A mail server of this computer alone, with one letter in it, for the app of mail (GreenMail, Apache License 2.0).
-$mail = $null
+$mail = $between = $null
 if ($apps -contains 'com.fsck.k9') {
   $jar = Join-Path (Get-Location) 'greenmail.jar'
   Invoke-WebRequest 'https://repo1.maven.org/maven2/com/icegreen/greenmail-standalone/2.1.19/greenmail-standalone-2.1.19.jar' -OutFile $jar
@@ -35,6 +35,8 @@ if ($apps -contains 'com.fsck.k9') {
   while (($open = @($ports | Where-Object { Get-NetTCPConnection -State Listen -LocalPort $_ -ErrorAction Ignore })).Count -lt 3 -and $watch.Elapsed.TotalSeconds -lt 90 -and -not $mail.HasExited) { Start-Sleep -Milliseconds 500 }
   if ($open.Count -lt 3) { "FAIL  the mail server does not begin: $open"; Get-Content mail.txt, mail-error.txt -Tail 15; if (-not $mail.HasExited) { $mail.Kill() }; exit 1 }
   "the mail server began after $([int]$watch.Elapsed.TotalSeconds) s"
+  # The app asks it through this one, which can send a letter at an exact moment (letters.ps1).
+  $between = Start-Process python -ArgumentList "`"$PSScriptRoot/mail_between.py`"", 3243, 3143, 3025 -PassThru -NoNewWindow
 }
 $net = Start-Process python -ArgumentList "`"$PSScriptRoot/fake_net.py`"", 'net.txt' -PassThru -NoNewWindow
 try {
@@ -46,7 +48,7 @@ try {
     & "$PSScriptRoot/letters.ps1" $Exe $Root $Out; $bad += $LASTEXITCODE
   }
 } finally {
-  $net.Kill(); if ($mail) { $mail.Kill() }
+  $net.Kill(); if ($mail) { $mail.Kill() }; if ($between) { $between.Kill() }
 }
 'What was asked of the podcast that there is not:'; Get-Content net.txt
 exit $bad
