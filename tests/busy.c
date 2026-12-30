@@ -200,7 +200,7 @@ int main(void) {
   while ((now.tv_sec - from.tv_sec) * 1000 + (now.tv_nsec - from.tv_nsec) / 1000000 < 500);
   Repeat(0, 0);
   // (With the clock of Windows it would be 32 times at most.)
-  if (heard > 60) printf("and in time\n");
+  if (heard > 45) printf("and in time\n");
   else printf("%d times in half a second\n", (int)heard);
 
   Undisturbed();

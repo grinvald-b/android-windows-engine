@@ -289,7 +289,8 @@ DWORD WINAPI Messenger(void*) {
       g_calls.clear();
     }
     std::erase_if(now, Fetch);
-    if (!now.empty()) ::Sleep(1);
+    // (Such a thread was in code of the engine or of Windows just then, or amid code that the engine made: soon again.)
+    if (!now.empty()) WaitUntil(nullptr, Nanoseconds(1) + 500000);
   }
 }
 }  // namespace
