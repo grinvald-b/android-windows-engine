@@ -319,6 +319,12 @@ bool Lends(File* file, int prot, int flags) {
   }
   return false;
 }
+// How much of that Windows can lend: not the last page, if the file ends inside it.
+uint64_t WholePages(File* file, uint64_t offset, uint64_t length) {
+  LARGE_INTEGER size;
+  if (!GetFileSizeEx(file->Handle(), &size) || static_cast<uint64_t>(size.QuadPart) <= offset) return 0;
+  return std::min(length, PageDown(size.QuadPart - offset));
+}
 bool Lent(const Mapping& m) { return m.section && !m.engine && !(m.flags & kMapShared); }
 
 // Before the program writes to it, or makes code of it, it gets a copy: false if there is no memory for that.
@@ -477,7 +483,7 @@ void MemoryInit() {
 int64_t Map(uint64_t hint, uint64_t size, int prot, int flags, File* file, uint64_t offset) {
   if (size == 0 || (offset & (kPage - 1))) return -kEINVAL;
   if (size > (1ull << 46)) return -kENOMEM;
-  const uint64_t length = PageUp(size);
+  uint64_t length = PageUp(size);
   const bool fixed = flags & (kMapFixed | kMapNoReplace);
   if (fixed && (hint & (kPage - 1))) return -kEINVAL;
   hint = PageDown(hint);
@@ -519,22 +525,33 @@ int64_t Map(uint64_t hint, uint64_t size, int prot, int flags, File* file, uint6
     if (at == 0) return -kENOMEM;
   }
   Mapping m{at + length, prot, flags, file ? file->path : "", offset, file != nullptr, false};
-  if (Lends(file, prot, flags) && Place(at, length, prot, file, &m)) {
-    if (length >= 64 && memcmp(Pointer(at), "\177ELF", 4) == 0) NoteElf(file, offset);
-  } else if (file != nullptr && (flags & kMapShared) && file->Handle() && Place(at, length, prot, file, &m)) {
+  const uint64_t start = at, whole = Lends(file, prot, flags) ? WholePages(file, offset, length) : 0;
+  if (whole != 0 && Place(at, whole, prot, file, &m)) {
+    if (memcmp(Pointer(at), "\177ELF", 4) == 0) NoteElf(file, offset);
+    m.end = at + whole;
+    g_map[at] = std::move(m);
+    if (whole == length) return start;
+    at += whole, offset += whole, length -= whole;
+    m = Mapping{at + length, prot, flags, file->path, offset, true, false};
+  }
+  if (file != nullptr && (flags & kMapShared) && file->Handle() && Place(at, length, prot, file, &m)) {
     if (g_verbose) Log("%s is shared at %llx, %llu bytes", file->path.c_str(), at, length);
   } else if (view && !MayReplace(at, at + length, true)) {
     return -kENOMEM;  // (a copy could not make room for the others again)
   } else if (file != nullptr) {
     // A copy, even for the shared mappings that MapShared did not take.
     if ((flags & kMapShared) && (prot & kProtWrite)) Log("shared mapping of %s", file->path.c_str());
-    if (!Commit(at, at + length, kProtRead | kProtWrite)) return -kENOMEM;
+    if (!Commit(at, at + length, kProtRead | kProtWrite)) {
+      Remove(start, at);
+      return -kENOMEM;
+    }
     uint8_t* data = reinterpret_cast<uint8_t*>(at);
     uint64_t done = 0;
     while (done < length) {
       int64_t n = file->Read(data + done, std::min<uint64_t>(length - done, 1 << 30), offset + done);
       if (n < 0) {
         Decommit(at, at + length);
+        Remove(start, at);
         return n;
       }
       if (n == 0) break;
@@ -553,7 +570,7 @@ int64_t Map(uint64_t hint, uint64_t size, int prot, int flags, File* file, uint6
     m.committed = CommitWritable(at, at + length, prot);
   }
   g_map[at] = std::move(m);
-  return at;
+  return start;
 }
 
 // ---------------------------------------------------------------- fork

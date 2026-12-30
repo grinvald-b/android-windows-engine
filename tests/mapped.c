@@ -112,10 +112,34 @@ static void Lent(void) {
   munmap(two, sizeof file);
 }
 
+// The same with all of a file that ends inside a page: after its end there are zeros.
+static void End(void) {
+  static char file[4 << 20];
+  printf("-- the end of a file of Android\n");
+  const int fd = open("/system/fonts/Roboto-Regular.ttf", O_RDONLY);
+  const long size = read(fd, file, sizeof file);
+  const int pages = (int)((size + 4095) / 4096);
+  char* one = mmap(NULL, size, PROT_READ, MAP_PRIVATE, fd, 0);
+  char* two = mmap(NULL, 2 * 4096, PROT_READ, MAP_PRIVATE, fd, (pages - 2) * 4096L);
+  close(fd);
+  Say("it ends inside a page", size > 0 && size < (long)sizeof file && size % 4096 ? 0 : -1);
+  Say("all of it is there", memcmp(one, file, pages * 4096L) ? -1 : 0);
+  Pages("its last two", two, file + (pages - 2) * 4096L, 2);
+  Say("they may be written", mprotect(one + (pages - 2) * 4096L, 2 * 4096, PROT_READ | PROT_WRITE));
+  one[(pages - 1) * 4096L - 1] ^= 1, one[pages * 4096L - 1] = 1;
+  Pages("one", one + (pages - 4) * 4096L, file + (pages - 4) * 4096L, 4);
+  Pages("two", two, file + (pages - 2) * 4096L, 2);
+  Say("half of it away", munmap(one, pages / 2 * 4096L));
+  Pages("the rest", one + pages / 2 * 4096L, file + pages / 2 * 4096L, 3);
+  munmap(one + pages / 2 * 4096L, (pages - pages / 2) * 4096L);
+  munmap(two, 2 * 4096);
+}
+
 int main(void) {
   setvbuf(stdout, NULL, _IOLBF, 0);
   if (chdir("/data")) return 1;
   Lent();
+  End();
   One("read, private", PROT_READ, MAP_PRIVATE);
   One("read, shared", PROT_READ, MAP_SHARED);
   One("written, shared", PROT_READ | PROT_WRITE, MAP_SHARED);
