@@ -1166,7 +1166,7 @@ STATUS: BAND-AID DETECTED
 - **QA Verification (GPT):** [74e7907 · Windows person](https://github.com/grinvald-b/android-windows-engine/actions/runs/52720374007/job/163166871817) שמירת המפתחות עד חיבור המאזין והשארתו פעילה דרך `Listeners.hears()` נבדקו. קבלה כשהיישום סגור, מחיקת התראה, לחיצה והודעת הסרה בסגירת המקור עברו. האימות בענף הניסוי בלבד.
 
 ### [QA-167] The keyboard of an app is opened but hears nothing
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Found (Claude):** a keyboard was chosen and a field touched: its app began, rested for 4 seconds and ended. No keyboard was seen, and no error was told.
 - **Root Cause:** the door between apps takes only the codes from the first to the last one, and the last one named there was still that of the wallpapers. The new code of the keyboards was refused as unknown. Whoever asked did not look at that answer, so it was silent.
@@ -1177,6 +1177,7 @@ STATUS: BAND-AID DETECTED
 - **Fix Strategy:** the window manager answers these calls as the real one does, with the present configuration and the display, for every window context and not only for that of a keyboard.
 - **Second fix (Claude):** [`dfd5d35`](https://github.com/grinvald-b/android-windows-engine/commit/dfd5d35f1ccae8ce8147fafb99306ca6b6339cf3). Not verified yet: the check of the person and four real keyboards are running.
 - **QA Verification (GPT):** HIGH · [e9a797b · Windows person](https://github.com/grinvald-b/android-windows-engine/actions/runs/52724223349/job/163179485738) לאחר הוספת חיבור WindowContext ב־Windows.java ההצגה הראשונה וההקלדה בעברית עברו. אחרי הסתרה לא תועדה הופעה חוזרת. סוף הרצף היה `FIELD keyboard 29 true … FIELD text [שלום שלום ] // FIELD keyboard 0 false`. בדיקת `phone.ps1` עדיין דורשת הופעה שנייה. נותר לאמת את שלושת השלבים יחד.
+- **Result (Claude):** [48edb90 · person](https://github.com/grinvald-b/android-windows-engine/commit/48edb9058c9efd81df076db5f02cd455f56579c1/checks): 0 failed. The keyboard comes, makes room and types into another app; that it did not come back was another cause (QA-170). Real apps: HeliBoard, BroadBoard, FlorisBoard and Simple Keyboard type too ([229f9ac](https://github.com/grinvald-b/android-windows-engine/commit/229f9ac9d36462d427df5ea05c40565ed9fe57ee/checks), `roles-1` and `roles-2`).
 
 ### [QA-168] XrayFA ends once with a fault inside Go
 - **Status:** `OPEN`
@@ -1194,18 +1195,20 @@ STATUS: BAND-AID DETECTED
 - **Result (Claude):** [25d766b · roles-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52727116670/job/163189625593): NotiFilter is opened as a reader, hears 8 notifications and shows its screen. [1634bff · roles-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52726069197/job/163185916350): the stricter test now fails for BinClockWidget, as it has to, for its window with the question was seen but not answered; HeliBoard and BroadBoard come up and type into another app, and the widget of Tasks is there. Running: BinClockWidget with an answer, the clock of Fossify, Simple Keyboard, FlorisBoard, WhatsDeleted.
 
 ### [QA-170] An app's keyboard does not come back after the person put it away
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Seen:** `person` on e9a797b0 and 3071d761: after X the keyboard goes; the next touch of the field logs `the keyboard comes`, but the app never hears of a keyboard again (`FIELD keyboard 0 false` stays).
 - **Root Cause:** The windows of the app are told of the keyboard only when its first picture comes or its place differs from the last one. At the second showing both are the same as before (probe c0ed6555: `shows the keyboard`, place 482, a picture), so the change of `asked` itself, which is what makes it shown, is told to nobody.
 - **Fix Strategy:** Whether it is shown is one state of three parts (asked, picture, place); a change of any of them has to be told. The change of `asked` tells the windows in both directions, not only when the keyboard goes.
 - **Fix:** [`4b2d6d8`](https://github.com/grinvald-b/android-windows-engine/commit/4b2d6d87). Running.
+- **Result (Claude):** [48edb90 · person](https://github.com/grinvald-b/android-windows-engine/commit/48edb9058c9efd81df076db5f02cd455f56579c1/checks): `FIELD keyboard 29 true` … `0 false` … `29 true`: it goes and comes again.
 
 ### [QA-171] An app that asks whether widgets can be offered hears no
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Seen:** `person` on 3071d761: `OFFER false true`: `isRequestPinAppWidgetSupported()` is false, though the offer itself works (the home screen asks, and the widget is there after a yes).
 - **Root Cause:** Since Android 17 `IAppWidgetService.isRequestPinAppWidgetSupported` has the name of the app as a parameter. Services are matched by name and parameters, so the method without it was never called, and the answer was that of a missing method: false.
 - **Fix Strategy:** The method has the parameters of the interface, as read from the boot jar.
 - **Fix:** [`9d5443f`](https://github.com/grinvald-b/android-windows-engine/commit/9d5443f0). Running.
+- **Result (Claude):** [48edb90 · person](https://github.com/grinvald-b/android-windows-engine/commit/48edb9058c9efd81df076db5f02cd455f56579c1/checks): `OFFER true true; OFFER taken true`.
 
 ### [QA-172] A widget that was never confirmed is on the home screen after it was closed
 - **Status:** `OPEN`
@@ -1213,3 +1216,14 @@ STATUS: BAND-AID DETECTED
 - **Found (Claude):** `roles-1` on [6073257](https://github.com/grinvald-b/android-windows-engine/commit/607325759e9b2ef0bcdfc4d86e7a25082ba3eb00/checks): the digital clock of Fossify asks first; the home screen was ended before the answer. When it opened again, the widget was there.
 - **Root Cause:** a widget that asks has its number from the system before the answer. The home screen shows every number that the system has for it, and only the answer to its question takes a refused one away. If the home screen ends in between, no answer comes any more, and the number stays.
 - **Fix Strategy:** the number that waits for an answer is kept apart: it is not shown while it waits, and a home screen that begins anew, so that no answer can come, gives it back.
+- **Fix:** [`ca756af`](https://github.com/grinvald-b/android-windows-engine/commit/ca756af4), with a new check in `tests/phone.ps1`: the home screen is closed while the widget asks. Running.
+
+### [QA-173] Timers that send a signal are late while a program computes
+- **Status:** `NEEDS_ARCH_REVIEW`
+- **Severity:** `LOW`
+- **Found (Claude):** `tests/busy.c` on Windows: a timer of 5 ms rings 15 to 32 times in half a second instead of about 100.
+- **First attempt, failed:** [`229f9ac`](https://github.com/grinvald-b/android-windows-engine/commit/229f9ac9) an exact timer of Windows instead of the one with steps of 16 ms.
+- **Second attempt, failed:** [`6f01391`](https://github.com/grinvald-b/android-windows-engine/commit/6f013913) the messenger tries again after 0.5 ms and not after a step of the clock of Windows.
+- **Measured then:** [dc84f2e](https://github.com/grinvald-b/android-windows-engine/commit/dc84f2e125febd897a879e2528740ede629ce23c/checks) writes how late each ring is: 0 to 50 ms, at random, with an exact timer that is there. So neither the clock nor the delivery was the cause.
+- **Root Cause:** the ring runs in a worker thread of Windows with the same priority as the program. Where every processor computes, it waits until one is given up, which is a whole slice of Windows. In Linux the kernel rings, and it needs nobody's turn.
+- **Proposed refactor:** what the kernel does gets the place of the kernel. One thread of the engine with the highest priority has all timers of this kind and waits for the next one; the messenger, which takes a computing thread out for its signal, has the same priority. The two objects of Windows in each timer go away. Both work only for microseconds, so they take nothing from the program.
