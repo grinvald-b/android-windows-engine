@@ -1338,7 +1338,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Verified (Claude):** the whole suite passes at [2d108c02](https://github.com/grinvald-b/android-windows-engine/commit/2d108c0227f3355ee13a03b2f0f2b6b8d9a0de9e/checks), 52 of 52. Files that ART opens as memory that may be written, and the files of apps, come next (922673d7) and are still being tested.
 
 ### [QA-185] An app never hears that the computer has hardly any memory left
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** HIGH
 - **Found by:** Claude, while measuring QA-184
 - **Expected:** as on a phone: `onLowMemory()`, `MemoryInfo.lowMemory` and `lastTrimLevel`, after which apps and their pages of the web let go of what they can make again.
@@ -1346,6 +1346,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Root Cause:** the state of Windows' memory reached apps only as numbers that they have to ask for (`MemAvailable`); nothing watched it, and nothing looked at how much Windows can still promise, which comes to its end before the memory itself does.
 - **Fix Strategy:** one watcher in each app asks Windows every 5 seconds (its own notice of low memory, or less than a twentieth of what it can promise) and then does what Android does: `scheduleLowMemory()` to all of the app, and what was let go of goes back to Windows. The same answer is given by `getMemoryInfo` and `getMyMemoryState`.
 - **Fixed (Claude):** `d2c3f587`. [ed190629](https://github.com/grinvald-b/android-windows-engine/commit/ed1906295ba1fa64e988ef2c0c0ea95a02b85ae2/checks), job `install`, `tests/low.ps1` takes the memory of the computer for real: `nothing is said while there is memory 14838 of 19322 MB`, `hardly any memory is left 730 of 19322 MB`, `the app hears of it after 2.6 s`, `and it goes on`, `the engine says when there is memory again`; 0 failed. Job `home` passes too. What it gives, in [c5caadfd](https://github.com/grinvald-b/android-windows-engine/commit/c5caadfdbce83ef38fb81416223d581dcf3c127c/checks) (as if Windows had said so): golem 988 to 729 MB, noirgym 555 to 264.
+- **QA Verification (GPT):** [Windows install · ed190629](https://github.com/grinvald-b/android-windows-engine/actions/runs/52809776447/job/163472774554) נבדק diff של d2c3f587 כולל Pressure.watch, התראת Windows, scheduleLowMemory ו־low.ps1. אין שינוי בקוד המוצר או הבדיקה בין התיקון להרצה. לפני העומס לא נרשמה התראה. כשנותרו 730 מתוך 19322 MB התקבלה התראה ביישום לאחר 2.6 שניות. לאחר שחרור הזיכרון היישום המשיך לפעול ונרשמה התאוששות. 1/1. מאומת למסירת ההתראה בתהליך יחיד. מספר יישומים תחת אותו לחץ לא נבדקו בהרצה זו.
 
 ### [QA-186] Every app takes 1.5 GB from what Windows can promise, for a Java heap that it hardly uses
 - **Status:** `OPEN`
