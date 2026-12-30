@@ -102,6 +102,7 @@ public class Typing extends InputMethodService {
             if (action == EditorInfo.IME_ACTION_DONE) says.accept("done");
             return false;
         });
+        a.getActionBar().hide();  // (it would lie over the first one)
         a.setContentView(all);
     }
 

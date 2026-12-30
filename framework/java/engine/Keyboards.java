@@ -180,14 +180,18 @@ final class Keyboards {
         return thread;
     });
 
-    private static volatile EditorInfo sField;
-
     /**
      * What the key at the corner of a keyboard on the screen does in this field ("search", "send", "done"), or 0 when it begins a
      * new line there or is an ordinary Enter.
      */
     static int corner(android.widget.TextView view) {
-        EditorInfo field = sField;
+        EditorInfo field;
+        try {  // (what belongs to the connection that Windows.field gives: the system hears of it later)
+            field = (EditorInfo) Native.field(android.view.inputmethod.InputMethodManager.class, "mCurrentEditorInfo")
+                    .get(view.getContext().getSystemService(android.view.inputmethod.InputMethodManager.class));
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
         if (field == null || field.fieldId != view.getId() || (field.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) return 0;
         int action = field.actionLabel != null ? field.actionId : field.imeOptions & EditorInfo.IME_MASK_ACTION;
         return action == EditorInfo.IME_ACTION_NONE ? 0 : action;
@@ -203,7 +207,6 @@ final class Keyboards {
             EditorInfo field, IRemoteInputConnection words, com.android.internal.inputmethod.IRemoteAccessibilityInputConnection help,
             com.android.internal.inputmethod.IRemoteComputerControlInputConnection other, int sdk, int user, ResultReceiver back, boolean restarts, int number) {
         boolean typing = field != null && words != null;
-        sField = typing ? field : null;
         ComponentName keyboard = chosen();
         if (keyboard == null) {
             if (sSeat != null) leave();
