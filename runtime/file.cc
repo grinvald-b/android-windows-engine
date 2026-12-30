@@ -1627,6 +1627,7 @@ int64_t RemovePath(int dir, const std::string& name, bool directory) {
   // In Linux the rights of the folder count here, and not those of the file.
   const DWORD error = GetLastError();
   if (error == ERROR_ACCESS_DENIED && SetWritable(host) && DeleteHost(host)) return 0;
+  if (g_verbose && error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND) Log("%s is not deleted: Windows error %lu", path.c_str(), error);
   SetLastError(error);
   return LastError();
 }

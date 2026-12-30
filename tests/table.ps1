@@ -188,6 +188,8 @@ $rows = foreach ($r in $results | Sort-Object App) {
   if ($row.why -and $r.Installed) {
     $bad = if ($row.why -like 'the second time: *') { $r.Two } else { $r.One }
     Write-Host "######## $($r.App): $($row.why)"
+    # (An installation that ended well can still have left something undone.)
+    "$($r.Install.Log)" -split "`n" -match "^engine: (?!\d+ )|is not deleted" | Select-Object -First 8 | ForEach-Object { "its installation: $($_.Trim())" } | Write-Host
     # (What was touched last: an app that ends itself may have been told to.)
     "$($bad.Log)" -split "`n" -match 'engine: \S+ explore: |the app ended itself' | Select-Object -Last 6 | Write-Host
     $told = @($bad.Log -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^[VDI][/ ]|hiddenapi|not done|setting boot class path' } | ForEach-Object { $_.Substring(0, [Math]::Min(240, $_.Length)) })
