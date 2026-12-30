@@ -517,6 +517,35 @@ std::string PickedLines(const std::string* paths) {
   return out;
 }
 
+// The paths of what the person dragged or copied, for as long as this process is there.
+std::string LendFiles(std::vector<std::wstring>* places) {
+  std::string paths;
+  for (std::wstring& place : *places) {
+    while (place.size() > 3 && place.back() == L'\\') place.pop_back();
+    // (Not the engine's own folder: there one app could reach another.)
+    if (_wcsnicmp(place.c_str(), HostRoot().c_str(), HostRoot().size()) != 0) paths += AddPicked(place, false) + "\n";
+  }
+  return paths;
+}
+
+bool OpenIt(HWND owner);
+
+// Files that were copied in the Explorer.  The answer: the number of that copy in Windows, and then these.
+int64_t TakeCopied(std::string* answer, bool lines) {
+  const HWND window = ShellShown();
+  if (!window || GetForegroundWindow() != window) return -kEPERM;  // (as on a phone, only the app in front may see what was copied)
+  if (!OpenIt(nullptr)) return -11;
+  const HANDLE memory = GetClipboardData(CF_HDROP);
+  std::vector<std::wstring> places;
+  if (memory) places = PlacesOf(memory);
+  const DWORD number = GetClipboardSequenceNumber();
+  CloseClipboard();
+  const std::string paths = LendFiles(&places);
+  if (paths.empty()) return -kENOENT;
+  *answer = std::to_string(number) + "\n" + (lines ? PickedLines(&paths) : paths);
+  return 0;
+}
+
 // Waits until the person let something go over the window.  The answer: where, "files" or "words", and then these.
 int64_t TakeDrop(std::string* answer, bool lines) {
   HWND window;
@@ -526,12 +555,7 @@ int64_t TakeDrop(std::string* answer, bool lines) {
   }
   Dropped d;
   if (!WaitForDrop(window, &d)) return -125;  // ECANCELED
-  std::string paths;
-  for (std::wstring& place : d.places) {
-    while (place.size() > 3 && place.back() == L'\\') place.pop_back();
-    // (Not the engine's own folder: there one app could reach another.)
-    if (_wcsnicmp(place.c_str(), HostRoot().c_str(), HostRoot().size()) != 0) paths += AddPicked(place, false) + "\n";
-  }
+  const std::string paths = LendFiles(&d.places);
   if (!d.places.empty() && paths.empty()) return -kEPERM;
   *answer = std::to_string(d.x) + " " + std::to_string(d.y) + (d.places.empty() ? " words\n" + Utf8(d.words) : " files\n" + (lines ? PickedLines(&paths) : paths));
   return 0;
@@ -827,6 +851,21 @@ class Shell : public File {
     if (request[0] == "crashed") {
       ShellCrashed();
       result = 0;
+    }
+    if (request[0] == "copied" && request.size() == 2) {
+      if (!IsClipboardFormatAvailable(CF_HDROP)) {
+        result = -kENOENT;
+      } else if (std::to_string(GetClipboardSequenceNumber()) == request[1]) {
+        result = -114;  // EALREADY: the app knows these
+      } else if (Boxed()) {
+        std::string copied;
+        result = AskOutside({"copied"}, &copied);
+        const size_t head = copied.find('\n') + 1;
+        answer_ = copied.substr(0, head);
+        if (head) TakePicked(copied.substr(head), &answer_);
+      } else {
+        result = TakeCopied(&answer_, false);
+      }
     }
     if (request[0] == "drop" && request.size() == 1) {
       if (Boxed()) {
@@ -1778,6 +1817,7 @@ int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer)
     return 0;
   }
   if (what == "drop" && words.size() == 1) return TakeDrop(answer, true);
+  if (what == "copied" && words.size() == 1) return TakeCopied(answer, true);
   if (what == "pick" && words.size() == 4) {
     std::string paths;
     const int64_t result = PickFiles(words, &paths);

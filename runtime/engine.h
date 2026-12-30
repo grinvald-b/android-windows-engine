@@ -600,6 +600,7 @@ struct Dropped {
   std::vector<std::wstring> places;  // files and folders, or
   std::wstring words;
 };
+std::vector<std::wstring> PlacesOf(HGLOBAL files);
 bool WaitForDrop(HWND app, Dropped* out);
 void NoticeDrags(HWND window, void (*tell)(void*), void* whom);
 HWND ShellShown();                                // the window of the app, also of one in a box

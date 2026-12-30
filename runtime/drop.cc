@@ -74,12 +74,7 @@ class Target : public IDropTarget {
     FORMATETC wanted = {CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
     STGMEDIUM got = {};
     if (data->GetData(&wanted, &got) != S_OK) return false;
-    const HDROP all = static_cast<HDROP>(got.hGlobal);
-    const UINT count = std::min(DragQueryFileW(all, 0xFFFFFFFF, nullptr, 0), kMostFiles);
-    for (UINT i = 0; i < count; i++) {
-      std::wstring place(DragQueryFileW(all, i, nullptr, 0), 0);
-      if (!place.empty() && DragQueryFileW(all, i, place.data(), static_cast<UINT>(place.size()) + 1)) out_->places.push_back(place);
-    }
+    out_->places = PlacesOf(got.hGlobal);
     ReleaseStgMedium(&got);
     return !out_->places.empty();
   }
@@ -179,6 +174,18 @@ class Hover : public IDropTarget {
 };
 
 }  // namespace
+
+// The files that lie in a CF_HDROP, which is what the Explorer copies and drags.
+std::vector<std::wstring> PlacesOf(HGLOBAL memory) {
+  const HDROP all = static_cast<HDROP>(memory);
+  const UINT count = std::min(DragQueryFileW(all, 0xFFFFFFFF, nullptr, 0), kMostFiles);
+  std::vector<std::wstring> places;
+  for (UINT i = 0; i < count; i++) {
+    std::wstring place(DragQueryFileW(all, i, nullptr, 0), 0);
+    if (!place.empty() && DragQueryFileW(all, i, place.data(), static_cast<UINT>(place.size()) + 1)) places.push_back(place);
+  }
+  return places;
+}
 
 // Waits until the person let go, or went away with it.  Not in a box.
 bool WaitForDrop(HWND app, Dropped* out) {

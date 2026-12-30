@@ -14,7 +14,6 @@ import android.graphics.PointF;
 import android.net.Uri;
 import android.os.Binder;
 import android.os.IBinder;
-import android.system.Os;
 import android.system.OsConstants;
 import android.view.DragEvent;
 import android.view.IWindow;
@@ -27,9 +26,7 @@ import android.widget.Toast;
 import com.android.internal.view.IDragAndDropPermissions;
 
 import java.io.File;
-import java.io.FileDescriptor;
 import java.lang.ref.WeakReference;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -195,24 +192,15 @@ final class Drags {
     /** Something is dragged over the window: the person will let it go there, or not. */
     static void comes() {
         new Thread(() -> {
-            byte[] answer = new byte[4 << 20];
-            int size;
+            String words;
             try {
-                FileDescriptor shell = Os.open("/dev/engine/shell", OsConstants.O_RDWR, 0);
-                try {
-                    byte[] word = "drop".getBytes(StandardCharsets.US_ASCII);
-                    Os.write(shell, word, 0, word.length);
-                    size = Os.read(shell, answer, 0, answer.length);
-                } finally {
-                    Os.close(shell);
-                }
+                words = Shell.read("drop");
             } catch (Exception e) {
                 if (!(e instanceof android.system.ErrnoException) || ((android.system.ErrnoException) e).errno != OsConstants.ECANCELED) {
                     System.err.println("engine: nothing was dropped: " + e);
                 }
                 return;  // (the person went on with it to another window)
             }
-            String words = new String(answer, 0, Math.max(0, size), StandardCharsets.UTF_8);
             int line = words.indexOf('\n');
             if (line < 0) return;
             String[] head = words.substring(0, line).split(" ");
@@ -229,15 +217,10 @@ final class Drags {
             List<File> all = new ArrayList<>();
             for (String path : rest.split("\n")) if (!path.isEmpty()) all.add(new File(path));
             if (all.isEmpty()) return;
-            List<String> types = new ArrayList<>();
+            data = Documents.clip(all);
             ArrayList<Uri> uris = new ArrayList<>();
-            for (File one : all) {
-                uris.add(Documents.uri(one));
-                if (!types.contains(Documents.type(one))) types.add(Documents.type(one));
-            }
-            data = new ClipData(new ClipDescription(all.get(0).getName(), types.toArray(new String[0])), new ClipData.Item(uris.get(0)));
-            for (Uri one : uris.subList(1, uris.size())) data.addItem(new ClipData.Item(one));
-            share.setAction(uris.size() == 1 ? Intent.ACTION_SEND : Intent.ACTION_SEND_MULTIPLE).setType(common(types));
+            for (int i = 0; i < data.getItemCount(); i++) uris.add(data.getItemAt(i).getUri());
+            share.setAction(uris.size() == 1 ? Intent.ACTION_SEND : Intent.ACTION_SEND_MULTIPLE).setType(common(data.getDescription()));
             if (uris.size() == 1) share.putExtra(Intent.EXTRA_STREAM, uris.get(0));
             else share.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
             share.setClipData(data);
@@ -281,9 +264,10 @@ final class Drags {
         return !(taker instanceof TextView) || taker.getReceiveContentMimeTypes() != null;
     }
 
-    private static String common(List<String> types) {
-        String all = types.get(0);
-        for (String one : types) {
+    private static String common(ClipDescription types) {
+        String all = types.getMimeType(0);
+        for (int i = 1; i < types.getMimeTypeCount(); i++) {
+            String one = types.getMimeType(i);
             if (one.equals(all)) continue;
             String kind = all.substring(0, all.indexOf('/') + 1);
             all = one.startsWith(kind) ? kind + "*" : "*/*";

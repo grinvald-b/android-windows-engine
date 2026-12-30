@@ -147,6 +147,16 @@ final class Documents extends DocumentsProvider {
         return DocumentsContract.buildDocumentUri(id.startsWith(PRIMARY) ? SHARED : AUTHORITY, id);
     }
 
+    /** Files that the person brings, as what is dragged or copied. */
+    static android.content.ClipData clip(java.util.List<File> files) {
+        java.util.List<String> types = new java.util.ArrayList<>();
+        for (File one : files) if (!types.contains(type(one))) types.add(type(one));
+        android.content.ClipData all = new android.content.ClipData(new android.content.ClipDescription(files.get(0).getName(), types.toArray(new String[0])),
+                new android.content.ClipData.Item(uri(files.get(0))));
+        for (File one : files.subList(1, files.size())) all.addItem(new android.content.ClipData.Item(uri(one)));
+        return all;
+    }
+
     static String type(File file) {
         if (file.isDirectory()) return "vnd.android.document/directory";
         String name = file.getName();

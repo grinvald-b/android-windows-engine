@@ -81,9 +81,30 @@ final class Clipboard {
                 sPicture = picture;
                 sText = "";
                 sClip = Pasted.clip(picture);
+            } else if (picture == 0) {
+                files();
             }
         }
         return sClip;
+    }
+
+    private static String sFiles = "0";  // the number that Windows gave to the last copy of files
+
+    /** Files that were copied in the Explorer. */
+    private static void files() {
+        try {
+            String[] lines = Shell.read("copied", sFiles).split("\n");
+            sFiles = lines[0];
+            List<java.io.File> all = new ArrayList<>();
+            for (String path : lines) if (path.startsWith(Documents.PICKED)) all.add(new java.io.File(path));
+            if (all.isEmpty()) return;
+            sText = "";
+            sClip = Documents.clip(all);
+        } catch (Exception e) {
+            int error = e instanceof android.system.ErrnoException wrong ? wrong.errno : 0;
+            // (There are none, the same as before, or this app is not in front.)
+            if (error != OsConstants.ENOENT && error != OsConstants.EALREADY && error != OsConstants.EPERM) System.err.println("engine: no copied files: " + e);
+        }
     }
 
     private static void tell() {

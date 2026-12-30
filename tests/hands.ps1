@@ -109,6 +109,13 @@ try {
     $said = Read-Hands { & $control 0x56 } '^HANDS pasted'
     Check "words of Windows are pasted into the app ($way)" ($said -match "words $($words.Length - ($words -split "`r").Count + 1) $([regex]::Escape(($words -replace "`r`n", '|')))$") $said
   }
+  # A file that is copied in the Explorer.
+  $copied = "$(Resolve-Path $Out)/ציור שלי.png"; $picture.Save($copied)
+  $list = [Collections.Specialized.StringCollection]::new(); [void]$list.Add($copied.Replace('/', '\')); [Windows.Forms.Clipboard]::SetFileDropList($list); Start-Sleep -Milliseconds 500
+  foreach ($time in 'once', 'and again') {
+    $said = Read-Hands { & $control 0x56 } '^HANDS pasted'
+    Check "a file that was copied in Windows is pasted into the app ($time)" ($said -match 'pasted image/png 300x200 ffff0000 ff0000ff, its type image/png') $said
+  }
   $said = Read-Hands { & $control 0x58 } '^HANDS copied'; $back = $null
   foreach ($i in 1..50) { $back = [Windows.Forms.Clipboard]::GetText(); if ($back -match 'of the app') { break }; Start-Sleep -Milliseconds 100 }
   Check 'words of the app are pasted into Windows' ($back -eq "מילים`r`nof the app") "$said; $back"

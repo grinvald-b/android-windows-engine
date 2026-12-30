@@ -52,6 +52,19 @@ final class Shell {
         }
     }
 
+    /** The same for a long answer, as many paths.  What Windows says instead of it is the error of Linux. */
+    static String read(String... words) throws android.system.ErrnoException, java.io.InterruptedIOException {
+        byte[] bytes = String.join("\0", words).getBytes(StandardCharsets.UTF_8);
+        FileDescriptor shell = Os.open("/dev/engine/shell", OsConstants.O_RDWR, 0);
+        try {
+            Os.write(shell, bytes, 0, bytes.length);
+            byte[] answer = new byte[4 << 20];
+            return new String(answer, 0, Math.max(0, Os.read(shell, answer, 0, answer.length)), StandardCharsets.UTF_8);
+        } finally {
+            Os.close(shell);
+        }
+    }
+
     /** A question to Windows that has an answer. */
     static String ask(String... words) {
         byte[] bytes = String.join("\0", words).getBytes(StandardCharsets.UTF_8), answer = new byte[256];
