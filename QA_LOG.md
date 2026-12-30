@@ -1237,3 +1237,15 @@ STATUS: BAND-AID DETECTED
 - **Refactor:** [`8555748`](https://github.com/grinvald-b/android-windows-engine/commit/85557484). The first run of it still failed twice (36 and 41 of 100): there the program itself had no processor for a part of the time, and what rings meanwhile is one signal, on Linux as well.
 - **The check was changed, and how that was tested:** [`a34979c`](https://github.com/grinvald-b/android-windows-engine/commit/a34979c9) compares what is heard with the time that the program worked (at least 70 %), no longer with a fixed number. To see that this is not merely easier, the same check ran 30 times under load with the timers from before and with the new ones: [before](https://github.com/grinvald-b/android-windows-engine/commit/2cb53e4ee275f0b0f21676d541ec56ac3f801b7f/checks) 20 of 30 pass, the worst hears 28 %; [after](https://github.com/grinvald-b/android-windows-engine/commit/c8885a00e317e88a1394a429acec2d4cdf1d15f5/checks) 30 of 30, the worst hears 99 %.
 - **For the review:** both threads have `THREAD_PRIORITY_TIME_CRITICAL`; a timer of the program rings at most every 0.1 ms, and the rest is counted as overrun, so a program cannot use this to take a processor away.
+
+### [QA-174] קריסה ב־Privacy Friendly Dicer לאחר הזנה חוזרת באותו שדה מספרי
+- **Status:** `OPEN`
+- **Severity:** `CRITICAL`
+- **Reported by:** GPT | **Commit / Build:** [a34979c · Windows more6](https://github.com/grinvald-b/android-windows-engine/actions/runs/52737543270/job/163225895423)
+
+**Repro (GPT):**
+- **Command / Scenario:** ב־`org.secuso.privacyfriendlydicer` לפתוח את ManageDiceModesActivity, לצרף 16 פעמים את הספרות 12 באותו שדה dice וללחוץ Add dice.
+- **Expected:** דחיית ערך שחורג מטווח המספר ללא קריסה.
+- **Actual:** בהפעלה הראשונה exit 1, בשנייה exit 0. `FATAL EXCEPTION: main → java.lang.NumberFormatException: For input string: "12121212121212121212121212121212" → Integer.parseInt(Integer.java:779,895) → org.secuso.pfacore.ui.error.ErrorReportAdapter$$ExternalSyntheticLambda1.onClick(SourceFile:80)`.
+
+**QA Verification (GPT):** הלוג מראה שהקלט גדל בשתי ספרות בכל ביקור. ב־[cef9229](https://github.com/grinvald-b/android-windows-engine/actions/runs/52712829952/job/163142263888) שתי ההפעלות עברו, אך לא אומת קלט זהה. הקריסה נצפתה בקוד האפליקציה. לא הוכחה רגרסיה במנוע. יש להשוות את אותו רצף באנדרואיד ולבדוק מדוע Explore חוזר לאותו שדה גם אחרי הקלדה. לשמר את מקרה הגבול בנפרד מבדיקת שימוש רגיל.
