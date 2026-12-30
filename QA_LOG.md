@@ -1396,9 +1396,11 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 ### [QA-189] A mouse does only a part of what fingers do, and a touch screen only one finger
 - **Status:** `OPEN`
-- **Severity:** MEDIUM
+- **Severity:** `HIGH`
 - **Root Cause:** The window told apps only of the left button and the upright wheel; the right button, Ctrl+wheel, Shift+wheel and WM_POINTER never became events of Android.
 - **Fix Strategy:** The window turns each into the gesture that a phone has for it (long press, two fingers, sideways scrolling, all fingers of a touch screen), so every app understands it with its own detectors. Commit f4c27cf, test `tests/hands.ps1` (being measured).
+
+**QA Verification (GPT):** [8928c0e8 · apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52834973118/job/163556395897) ב־tests/hands.ps1 נמדדו ב־Ctrl+גלגלת 1.25 בהגדלה ו־1.00 בהקטנה במקום הטווחים 1.6–2.4 ו־0.4–0.65. שני הכיוונים נכשלו בהרצה אחת.
 
 ### [QA-190] Apps hear nothing of changed folders: `inotify_init1: Function not implemented`
 - **Status:** `OPEN`
@@ -1409,6 +1411,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 **Measured (Claude):** commit be97d56, run [8dddb5c1](https://github.com/grinvald-b/android-windows-engine/commit/8dddb5c1feaa206cb368325b98fa6ef1644c5e37/checks): `watch` is the same as on Linux, 6 of 6. For the check of an app (`folder that is watched`) and of Material Files the runs are on their way.
 **QA Verification (GPT):** נפתח מחדש. [watch](https://github.com/grinvald-b/android-windows-engine/actions/runs/52829928799/job/163538304610) עבר 6/6 ו־[FileObserver](https://github.com/grinvald-b/android-windows-engine/actions/runs/52830616992/job/163542149606) עבר. אבל [Windows use-3 · 1a3e7b92](https://github.com/grinvald-b/android-windows-engine/actions/runs/52830616917/job/163541544003) כולל את be97d56 ללא שינוי נוסף ב־runtime ונכשל בתרחיש המקורי (1/1). ב־Material Files ליצור תיקיית קניות, להמתין 1500ms וללחוץ עליה. המסך הציג 10 תיקיות ללא השם המבוקש ואז `FAIL press: nothing says קניות`. הבדיקה המשיכה ביצירת קובץ כשהמסך עדיין בשורש. בהמשך הופיעה התיקייה ובפתיחה חוזרת היא הייתה ריקה. אין הוכחת אובדן קובץ או כשל ב־inotify עצמו. יש לתעד את מועד האירוע והופעת השם ולוודא כניסה לתיקייה לפני יצירת רשימה.txt ובדיקת השמירה.
+
+**QA Verification (GPT):** [3794d70f · use-3](https://github.com/grinvald-b/android-windows-engine/actions/runs/52834709892/job/163555787788) התיקייה קניות והקובץ רשימה.txt נצפו גם אחרי פתיחה חוזרת. מול 1a3e7b92 נוסף ב־tests/use_apps.txt שלב swipe לפני בדיקת הופעת התיקייה וההמתנה התארכה. כך אומתה שמירה אך אין בידוד של רענון אוטומטי. נדרש תרחיש ללא מחוות רענון, עם המתנה מוגבלת להופעת השם.
 
 ### [QA-191] No contacts and no calendars: every app is alone with its people and appointments
 - **Status:** `OPEN`
@@ -1423,3 +1427,12 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Found with:** Money Manager Ex: "Invalid file name" after choosing where a new database goes.
 - **Root Cause:** on a phone the screen for saving makes the document and gives the app one that exists, and is empty; the window of Windows gives only a name, and the engine passed it on, so a question for its name and size ends with FileNotFoundException.
 - **Fix Strategy:** `Pick` makes the file before the app gets its address, for all apps that save.
+
+### [QA-193] העברת תמונת PNG בין Windows ליישום נכשלת בשני הכיוונים
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** [8928c0e8 · apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52834973118/job/163556395897)
+
+**Repro (GPT):** ב־tests/hands.ps1 להעתיק תמונת בדיקה בגודל 300×200 ללוח Windows, להדביק ביישום, להחליף את תוכן הלוח בטקסט ולהעתיק תמונה מהיישום בחזרה. צפויים PNG ופיקסלים תואמים. בפועל `FileNotFoundException: content://engine.clipboard/9.png: java.io.FileNotFoundException: Windows has something else in the clipboard now`. בכיוון החוזר התקבלו רק `UnicodeText,System.String,Text`.
+
+**QA Verification (GPT):** כשל ב־1/1 הרצות שנבדקו בגרסה זו. יש לבדוק כל כיוון עם תמונת מקור עצמאית ולתעד את סדר שינויי הלוח ללא תוכנו. טרם נקבע אם הכשל השני תלוי בראשון.
