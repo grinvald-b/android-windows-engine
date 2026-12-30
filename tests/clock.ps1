@@ -64,9 +64,15 @@ try {
       Start-Sleep -Milliseconds 100
     }
     $late = if ($rang) { ($when - $at).TotalSeconds } else { -1 }
-    $good = $ended -ne $near -and $rang -and [Math]::Abs($late) -lt 6
+    # (Whose window it is: that of the process which set the alarm, or of one that Windows opened for it.)
+    $own = $rang -and -not $one.Process.HasExited -and $one.Process.Id -in $rang.Process, (Get-CimInstance Win32_Process -Filter "ProcessId=$($rang.Process)").ParentProcessId
+    $good = $ended -ne $near -and [bool]$own -eq $near -and $rang -and [Math]::Abs($late) -lt 6
     Check "$i`: it rings at its minute$(if ($near) { ', by the app that set it' })" $good ('for {0:HH:mm}, set at {1:HH:mm:ss}, {2}' -f $at, $began, $(if ($rang) { '{0:n1} s late' -f $late } else { 'not at all' }))
     if (-not $good) {
+      "ended before it was waited for: $ended, the ring is of the process that set it: $([bool]$own)"
+      # (What it said is whole only when nobody can write to it any more.)
+      Get-Engines | Stop-Process -Force
+      if (-not $one.Said.Wait(10000)) { 'what it said does not come to an end'; $one = [pscustomobject]@{ Said = [pscustomobject]@{ Result = '' } } }
       if ($stays) { 'the app that set it did not end:'; $one.Said.Result -split "`n" | Select-Object -Last 400 | ForEach-Object { '  ' + $_.Substring(0, [Math]::Min(230, $_.Length)) } }
       $states
       'what the app said when it was set'; $one.Said.Result -split "`n" | Where-Object { $_ -match '^engine: \d|^\[engine|the app ' -and $_ -notmatch 'not done' } | Select-Object -Last 15
