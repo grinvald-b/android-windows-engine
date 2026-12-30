@@ -131,6 +131,21 @@ final class Explore {
         for (String one : promised.subList(0, Math.min(10, promised.size()))) {
             all.append(' ').append(one.substring(1)).append(' ').append(sizes.get(one)).append(" (").append(sizes.get(one) - mSizes.getOrDefault(one, 0L)).append(");");
         }
+        // What the process has of files for itself alone, by the folder and the kind of the file.
+        Map<String, Long> copies = new HashMap<>();
+        long whole = 0;
+        for (Map.Entry<String, Long> one : sizes.entrySet()) {
+            String name = one.getKey();
+            if (name.startsWith("=")) whole += one.getValue();
+            if (!name.startsWith("/")) continue;
+            int second = name.indexOf('/', name.indexOf('/', 1) + 1), dot = name.lastIndexOf('.');
+            copies.merge((second < 0 ? name : name.substring(0, second)) + (dot > second ? " *" + name.substring(dot) : ""), one.getValue(), Long::sum);
+        }
+        List<String> kinds = new ArrayList<>(copies.keySet());
+        kinds.sort(java.util.Comparator.comparingLong(one -> -copies.get(one)));
+        all.append("\n  copies of files:");
+        for (String one : kinds.subList(0, Math.min(14, kinds.size()))) all.append(' ').append(one).append(' ').append(copies.get(one)).append(';');
+        all.append("\n  may be written, in all: ").append(whole).append(" KB");
         all.append("\n  objects: layers ").append(Layers.count());
         sizes.forEach((one, count) -> {
             if (one.startsWith("#") || one.startsWith("(large")) all.append(' ').append(one.substring(1)).append(' ').append(count).append(" (").append(count - mSizes.getOrDefault(one, 0L)).append(')');
