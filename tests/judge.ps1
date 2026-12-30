@@ -77,7 +77,7 @@ function Get-Unlike([string]$Root, [string]$Name) {
     try {
       foreach ($entry in $zip.Entries) {
         # (Those of this kind of processor that are not packed are used from inside the APK.)
-        if ($entry.FullName -notmatch "^lib/$kind/[^/]+\.so$" -or $kind -ne 'arm64-v8a' -and $entry.CompressedLength -eq $entry.Length) { continue }
+        if ($entry.FullName -notmatch "^lib/$kind/[^/]+\.so$" -or ($kind -ne 'arm64-v8a' -and $entry.CompressedLength -eq $entry.Length)) { continue }
         $file = Get-Item "$folder/$($entry.Name)" -ErrorAction Ignore
         if (-not $file) { "$($entry.Name) is not there"; continue }
         if ($file.Length -ne $entry.Length) { "$($entry.Name) has $($file.Length) bytes, not $($entry.Length)"; continue }

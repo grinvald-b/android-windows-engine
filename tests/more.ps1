@@ -199,6 +199,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $some = Join-Path $Out itself-root; New-Item -ItemType Directory -Force "$some/data/app/a.b/1", "$some/data/app-lib/a.b/lib/arm64" | Out-Null
 '1' | Out-File "$some/data/app/a.b/current"
 $zip = [IO.Compression.ZipFile]::Open("$some/data/app/a.b/1/base.apk", 'Create')
+$w = $zip.CreateEntry('classes.dex').Open(); $w.Write([byte[]]::new(5000), 0, 5000); $w.Dispose()  # (no library, so nobody misses it)
 foreach ($n in 1..4) { $w = $zip.CreateEntry("lib/arm64-v8a/lib$n.so").Open(); $w.Write([byte[]]::new(5000), 0, 5000); $w.Dispose(); [IO.File]::WriteAllBytes("$some/data/app-lib/a.b/lib/arm64/lib$n.so", [byte[]]::new(5000)) }
 $zip.Dispose()
 $itself = @(-not (Get-Unlike $some 'a.b'))

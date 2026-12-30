@@ -53,7 +53,7 @@ final class Explore {
     /** What was touched on which screen, with what was chosen there: "next" is another thing on each page. */
     private final Set<String> mTried = new HashSet<>();
     private final String mPictures;
-    private final long mEnd;
+    private long mEnd;
     private final int mSeconds;
     private final Runnable mDone;
     private int mCount, mPictureCount, mBack;
@@ -197,6 +197,7 @@ final class Explore {
     }
 
     private void step() {
+        if (mStill < 3) mEnd = SystemClock.uptimeMillis() + mSeconds * 1000L;  // (it only looks until then, and that is no use of the app)
         long late = SystemClock.uptimeMillis() - mEnd;
         if (late < 6000 && Desktop.there() && Activities.sThis.minimized()) {
             // "Back" on its first screen put it away, as on a phone, and what is not seen cannot be touched: whoever uses it opens it again.
