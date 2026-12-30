@@ -31,9 +31,20 @@ final class Inputs {
                 .setKeyCharacterMap(keys()).build();
     }
 
-    /** What each key types.  Android has a way to read that only for an "overlay" of another map. */
+    /**
+     * What each key types.  Android has a way to read that only for an "overlay" of another map.  The other one has to
+     * be a map without keys: what Android calls "empty" is no map at all, and nothing can be laid over that.
+     */
     private static KeyCharacterMap keys() {
-        KeyCharacterMap empty = KeyCharacterMap.obtainEmptyMap(KeyCharacterMap.VIRTUAL_KEYBOARD);
+        android.os.Parcel none = android.os.Parcel.obtain();
+        none.writeInt(KeyCharacterMap.VIRTUAL_KEYBOARD);
+        none.writeInt(1);     // there is a map
+        none.writeString8("");  // read from no file
+        none.writeInt(4);     // KeyCharacterMap.FULL
+        for (int i = 0; i < 5; i++) none.writeInt(0);  // nothing is laid over it, and it has no keys and no other names for keys
+        none.setDataPosition(0);
+        KeyCharacterMap empty = KeyCharacterMap.CREATOR.createFromParcel(none);
+        none.recycle();
         try {
             String text = new String(Files.readAllBytes(Paths.get("/system/usr/keychars/Virtual.kcm")));
             text = text.replaceFirst("(?m)^type .*$", "type OVERLAY");

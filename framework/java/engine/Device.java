@@ -259,16 +259,17 @@ final class Device {
             return config;
         }
 
-        long getUidStats(int uid, int type) {
-            return -1;  // TrafficStats.UNSUPPORTED
+        // No numbers: for the app that is TrafficStats.UNSUPPORTED.
+        Object getUidStats(int uid) {
+            return null;
         }
 
-        long getIfaceStats(String name, int type) {
-            return -1;
+        Object getIfaceStats(String name) {
+            return null;
         }
 
-        long getTotalStats(int type) {
-            return -1;
+        Object getTotalStats() {
+            return null;
         }
     }
 
