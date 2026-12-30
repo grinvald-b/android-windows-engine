@@ -486,12 +486,12 @@ final class Explore {
         boolean says = v instanceof TextView && (!button || v.isClickable()) && words.contentEquals(((TextView) v).getText())
                 || v.isClickable() && v.getContentDescription() != null && words.contentEquals(v.getContentDescription());  // (a picture)
         if (says) {
-            android.graphics.Rect seen = new android.graphics.Rect();
             // Nobody can press what is outside of the part that a page shows.
-            // (The place is told in what the view scrolls, and a line from right to left is scrolled to its start.)
-            if (v.getLocalVisibleRect(seen) && seen.contains(v.getScrollX() + v.getWidth() / 2, v.getScrollY() + v.getHeight() / 2)) {
-                Rect place = place(v);
-                return new int[] {place.centerX(), place.centerY()};
+            // (Both on the screen: a view that is turned tells its own places from another corner.)
+            Rect seen = new Rect(), place = place(v), root = place(v.getRootView());
+            if (v.getGlobalVisibleRect(seen)) {
+                seen.offset(root.left, root.top);
+                if (seen.contains(place.centerX(), place.centerY())) return new int[] {place.centerX(), place.centerY()};
             }
         }
         AccessibilityNodeProvider nodes = nodes(v);
