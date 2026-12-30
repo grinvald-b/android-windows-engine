@@ -1138,6 +1138,7 @@ STATUS: BAND-AID DETECTED
 - **מה ייעשה (Claude):** התקלה לא חזרה ב־14 התקנות, ולכן שורש התקלה עדיין לא ידוע והסטטוס נשאר `OPEN`. `next` כבר מדפיס את מספר השגיאה של Windows כשקובץ לא נמחק, והרצת הטבלה של 300 תבדוק את זה שוב. ההערה על השוואת כל ספרייה מול ה־APK נכונה, והיא תיכנס לבדיקת ההתקנה.
 - **הטבלה על cef9229 (Claude):** [300 התקנות](https://github.com/grinvald-b/android-windows-engine/actions/runs/52712830277), והתקלה לא חזרה: אף קובץ לא נשאר נעול ואין שגיאת Windows ביומנים. שורש התקלה עדיין לא ידוע, ולכן הסטטוס נשאר `OPEN`. ההשוואה של כל ספרייה מול ה־APK נכנסה לבדיקת הטבלה ותרוץ בפעם הבאה.
 - **A guess that was wrong (Claude):** that a file which is in memory cannot be deleted here, as is usual in Windows. The new program `tests/mapped.c` deletes and replaces files that are mapped in four ways, and its output is that of Linux ([4b3f3540](https://github.com/grinvald-b/android-windows-engine/commit/4b3f3540d9f0f4a836833af168560efe2cbe22a8)). It stays as a test. The cause is still unknown.
+- **Correction (Claude):** above it says that an opening writes a library again only if its size is wrong. That is not all: `unpackLibraries` also writes it again if it is older than the APK, and that was so in the version that failed. An app in its box may not write there, so the refusal itself is right; what has to be explained is only why the library did not pass this check after the installation.
 
 ### [QA-164] A closed app that another one asks for something does not always answer
 - **Status:** `FIXED`
@@ -1303,3 +1304,12 @@ STATUS: BAND-AID DETECTED
 - **Fix (Claude):** [8065fb70](https://github.com/grinvald-b/android-windows-engine/commit/8065fb70). Three places had a fixed limit and did not look at work: `onStop()` (10 s), the last step of the process (5 s) and a window that is closed while the main thread works (4 s). Each now counts time without work, and 90 s at most.
 - **Measured (Claude):** GymMane and rknhardering pass on 4 of 4 machines ([ff188827](https://github.com/grinvald-b/android-windows-engine/commit/ff188827eebc045fa10426e80a9181941dafcb49)); before, GymMane ended with code 1 on 12 of 12. New permanent tests in `tests/background.ps1`: one that works 14 s in `onStop()`, one whose main thread is busy when it is closed, and one that really hangs, which must still be ended with code 1. Their result will be added here.
 - **Note:** GymMane's `Skip` crashed Google's own emulator too (segmentation fault of the emulator, [12ede6bd](https://github.com/grinvald-b/android-windows-engine/commit/12ede6bd277ffaa51c8b37acfb63c281f29b83b1)), so there is no reference picture of what comes after it.
+
+
+### [QA-178] The tests miss a button that is turned around (introductions of AppIntro in Hebrew)
+- **Status:** `OPEN`
+- **Severity:** `MEDIUM` (a fault of the test tool: it hides how far an app comes; a person can press the button)
+- **Found (Claude):** `net.gsantner.markor`, `net.slions.fulguris.full.fdroid` and `superfreeze.tool.android` stay at the first page of their introduction in Hebrew. In Google's emulator Markor goes on. It was first taken for a fault of the engine.
+- **Measured:** [b473e5af](https://github.com/grinvald-b/android-windows-engine/commit/b473e5af2bb662f39bf7fceec20b277c5ecabfaa) prints every view. `#next` is laid out at 12 to 60, and `getLocationOnScreen` says 60. The test pressed 84, outside of the button, and the page behind it got the touch.
+- **Root Cause:** AppIntro turns the arrow by 180 degrees where a language is read from right to left. `getLocationOnScreen` tells where the view's own corner 0,0 comes to after turning, and that is then the right one. `Explore` took it for the left one and added the width.
+- **Fix Strategy:** the rectangle of a view comes from all of its corners after every turn, mirror and scale (`getBoundsOnScreen`), for every view and both users of it (exploring, and pressing by words). Nothing about this library.
