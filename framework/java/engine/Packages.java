@@ -222,13 +222,13 @@ final class Packages {
             find(guest, kind, wanted, name, type, flags, more);
             result.addAll(more);
         }
-        // The home screen shows what apps offer to the phone itself: a live wallpaper, a reader of notifications.  (Other apps
-        // reach no services but their own and those above, so they are told of no others.)
+        // The home screen shows what apps offer to the phone itself: a live wallpaper, a keyboard, a reader of notifications, also
+        // where only the system may use it.  (Other apps reach no services but their own and those above, so they are told of no others.)
         if (kind == SERVICE && only == null && mPackage.packageName.equals("engine.home")) {
             for (Installed app : Installed.all()) {
                 if (app.app.packageName.equals(mPackage.packageName) || Guests.has(app.app.packageName)) continue;
                 List<ResolveInfo> more = new ArrayList<>();
-                find(app, kind, wanted, name, type, flags, more);
+                find(app, kind, wanted, name, type, flags | SYSTEM, more);
                 result.addAll(more);
             }
         }
