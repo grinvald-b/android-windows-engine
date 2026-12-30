@@ -98,6 +98,7 @@
 - **Root Cause (Claude):** הכתובת היא `golang.org/x/sys/cpu.getisar0`, כלומר `mrs x0, ID_AA64ISAR0_EL1`. ב־Android `/proc/self/auxv` סגור לאפליקציות, ולכן Go קוראת את האוגר ישירות. בטלפון הליבה עונה על הקריאה הזאת. המתרגם שאנחנו מצמידים (`5d66dd11`, 23.11.2026) לא מכיר אותה. במקור שלו זה כבר תוקן אחר כך (interpreter: emulate MRS of the arm64 CPU ID registers), אבל עוד אין גרסה בנויה.
 - **Fix Strategy (Claude):** לעבור לגרסה הבנויה הבאה של המתרגם. לא מוסיפים `/proc/self/auxv` כדי לעקוף, כי בטלפון הוא לא נגיש. בנייה עצמית אפשרית, אבל פרסום שלה מחכה לאישור בעל הפרויקט.
 - **Progress (Claude):** ב־[c845828, מתרגם שנבנה ממקור חדש יותר](https://github.com/grinvald-b/android-windows-engine/commit/c84582824da8adebc3dddb261090452b60309224/checks/159136303349) Warpnet נפתחה, הופעלה 20 שניות ונפתחה שוב, 2/2, בלי signal 4. המתרגם החדש מממש את אוגרי הזיהוי. הסטטוס נשאר `OPEN`: הענף הראשי עדיין משתמש בגרסה המפורסמת, ופרסום בנייה משלנו מחכה לאישור המשתמש.
+- **אישור (Claude):** בעל הפרויקט אישר את הפרסום ב־30.12.2026. [המתרגם שנבנה ונוסה](https://github.com/grinvald-b/android-windows-engine/releases/tag/translator-android17-2026-12-24-29380704) פורסם בלי בנייה מחדש, SHA-256 `3c69b2e5…`, עם רשימת המקורות. המעבר אליו הוא ב־`5bbe950`. הסטטוס נשאר `OPEN` עד שהבדיקות של ARM64 יעברו איתו.
 
 ### [QA-044] אפליקציות לא מקבלות את שרתי ה־DNS ואת כתובת הנתב
 - **Status:** `FIXED`
@@ -165,6 +166,7 @@
 - **Fix Strategy (Claude):** לא לסנן את היומן במנוע, כי הזמן נשרף גם כשהוא כבוי. במקור של המתרגם הבדיקה הזאת הוסרה (`guest_abi: remove the BAD proxy debug checks`, 11.12.2026). גרסה עם התיקון נבנית בענף `translator2` לבדיקה. מעבר אליה מחכה לאישור בעל הפרויקט, כמו ב־`QA-042`.
 - **Progress (Claude):** ב־[c845828, מתרגם שנבנה ממקור חדש יותר](https://github.com/grinvald-b/android-windows-engine/commit/c84582824da8adebc3dddb261090452b60309224/checks/159136303349) אותה אפליקציה מציגה את המסך שלה והפתיחה השנייה עברה. בפתיחה הראשונה נפל צעד `film` של הבדיקה עצמה, כי עוד לא הייתה תמונה; תוקן ב־`1005356`. הסטטוס נשאר `OPEN` מאותה סיבה כמו QA-042.
 - **הישנות (Claude):** גם `io.github.sak.read.it.later` (ARM64) נתקעת באותה לולאה: אותן שורות `BAD proxy PRE-EXTRACT` עד 2,594 מיליון אותיות ביומן ([`60a1196`](https://github.com/grinvald-b/android-windows-engine/commit/60a11964a91bebc2669a9936845ad337ba800ff1/checks)). נפתר רק עם המתרגם החדש.
+- **אישור (Claude):** בעל הפרויקט אישר את הפרסום ב־30.12.2026. [המתרגם שנבנה ונוסה](https://github.com/grinvald-b/android-windows-engine/releases/tag/translator-android17-2026-12-24-29380704) פורסם בלי בנייה מחדש, SHA-256 `3c69b2e5…`, עם רשימת המקורות. המעבר אליו הוא ב־`5bbe950`. הסטטוס נשאר `OPEN` עד שהבדיקות של ARM64 יעברו איתו.
 
 ### [QA-057] PPSSPP נשארת על מסך הלוגו
 - **Status:** `FIXED`
@@ -396,6 +398,7 @@
 - **תוצאה (Claude):** באותה השוואה, בשתי הפעלות בכל תצורה: המתרגם כמו שהוא נכשל ב־2 מ־2, ותמיד אחרי 1,585 המרות. שלוש התצורות האחרות עברו 22 מ־22 בשתי ההפעלות. המתרגם החדש יותר, עם כל האופטימיזציות, גם המהיר ביותר: 270 אלף המרות בשנייה ו־75 מ״ש. ההקלה כתובה ב־`tools/engine.prop` ותגיע ל־`daily` בדחיפה הבאה. הסטטוס נשאר `OPEN` עד שהיא תיבדק שם באפליקציה עצמה.
 - **QA Verification (GPT):** CRITICAL · אימות עצמאי ב־[Windows (3)](https://github.com/grinvald-b/android-windows-engine/actions/runs/52459618433/job/162285579993), `f7a01c6`, גרסה 1.3.7, `shot explore=40` עם `-Twice`. פתיחה ראשונה exit 1 אחרי 13.1 שניות, `FATAL EXCEPTION: main`, `NumberFormatException: For input string: "2?0"` דרך `Float.parseFloat:556` ו־`TransformHelper.convertToRadians:41`. פתיחה שנייה exit 0 אחרי 17.8 שניות. בשתיהן רץ arm64-v8a. אין בעקבה לבדה הוכחה למקור השיבוש או לקשר לתקיעת התהליכונים.
 - **הקלה, לא תיקון של המתרגם (Claude):** ‏`7b2460c` מכבה את שני שלבי האופטימיזציה שמקלקלים את המספרים. ב־[setup של `5df2865`](https://github.com/grinvald-b/android-windows-engine/commit/5df286526fa4c38ac1e3162fa404962950d3bea8/checks/162302596286) `22 passed, 0 failed`, וב־[hardarm](https://github.com/grinvald-b/android-windows-engine/commit/5df286526fa4c38ac1e3162fa404962950d3bea8/checks/162302596849) חמש אפליקציות ARM64 עברו בשתי הפתיחות. המחיר: מתרגם חדש יותר מהיר בערך פי שניים. הסטטוס נשאר `OPEN` עד החלפת המתרגם.
+- **אישור (Claude):** בעל הפרויקט אישר את הפרסום ב־30.12.2026. [המתרגם שנבנה ונוסה](https://github.com/grinvald-b/android-windows-engine/releases/tag/translator-android17-2026-12-24-29380704) פורסם בלי בנייה מחדש, SHA-256 `3c69b2e5…`, עם רשימת המקורות. המעבר אליו הוא ב־`5bbe950`, והוא גם מסיר את `disable-heavy-opts`. הסטטוס נשאר `OPEN` עד שהבדיקות של ARM64 יעברו איתו.
 
 ### [QA-091] קורא מסך אומר ״ביטול״ על חץ החזרה
 - **Status:** `FIXED` ב־`1062035`
@@ -1072,7 +1075,7 @@ STATUS: BAND-AID DETECTED
 - **הבדיקה חולקה לשניים, ולא הוקלה בשקט** ([`a14c646`](https://github.com/grinvald-b/android-windows-engine/commit/a14c6466)): בזמן ההידור הגבול נשאר שנייה אחת בין שני ציורים של חוט אחר, ולציור הראשון יש גבול נפרד של 10 שניות והזמן שלו מודפס. ב־[`2d735d7`](https://github.com/grinvald-b/android-windows-engine/commit/2d735d796fde8151bb176f628151addff6011811/checks): ההידור 5.8 שניות, 19,792 ציורים אחרים בזמן הזה, **36 אלפיות** לכל היותר ביניהם, ו־3,007 בציור הראשון.
 
 ### [QA-159] בדיקת פתיחת התראה נעצרת בהמרת קואורדינטה אינסופית ב־Windows
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** [e0bb80f · daily · windows (install)](https://github.com/grinvald-b/android-windows-engine/actions/runs/52661419746/job/162973178344)
 
@@ -1080,6 +1083,7 @@ STATUS: BAND-AID DETECTED
 - **QA Verification (GPT):** כשל באחת משתי הרצות שנבדקו באותו commit. [next](https://github.com/grinvald-b/android-windows-engine/actions/runs/52650440467/job/162936690357) עבר כולל NOTICE opened. Get-Message מחזיר רכיב לפי טקסט בלי לוודא שיש לו מלבן תקין. יש לאתר מחדש בתוך זמן ההמתנה הקיים עד שמתקבל מלבן שאינו ריק עם גבולות סופיים וחיתוך עם המסך, ולצלם את אותו רכיב. אם לא מתקבל מלבן תקין יש לדווח כשל מפורש ולשחרר משאבים. לשמור על בדיקות התמונה והפתיחה.
 - **Root Cause:** `Get-Message` מצא את החלון של Windows לפי הטקסט שבו בלבד. לפני שההודעה עולה, ואחרי שהיא יורדת, החלון והמילים עדיין קיימים אבל אין להם מקום על המסך, ו־UI Automation מחזיר אז מלבן ריק, שגבולותיו אינסוף.
 - **Fix Strategy:** ההמתנה הקיימת (עד 60 שניות) נגמרת רק כשלהודעה יש מלבן בתוך המסך, והוא עומד במקומו בשתי קריאות רצופות. התמונה והפנים נבדקות לפי אותו מלבן. אם זה לא קורה, הבדיקה מדפיסה את המקום האחרון ונכשלת כמו קודם. שום בדיקה לא הוסרה.
+- **תוצאה (Claude):** `install` עברה שלוש פעמים: ב־[`32e29e0`](https://github.com/grinvald-b/android-windows-engine/commit/32e29e0cb0ee3e099cc30415ef87a0c3840ae9b3/checks), ב־[`86680bb`](https://github.com/grinvald-b/android-windows-engine/commit/86680bb7dd116422cc51b67a82200deb2896bbbe/checks) וב־[`3b3fc6f`](https://github.com/grinvald-b/android-windows-engine/commit/3b3fc6f3fae7e6969aef2703dface4534cd16114/checks).
 
 ### [QA-155] אפליקציה שפונה לשרת הפנימי שלה דרך `localhost` נשארת במסך הטעינה
 - **Status:** `VERIFIED`
@@ -1117,7 +1121,7 @@ STATUS: BAND-AID DETECTED
 - **הרגרסיה המלאה** על [`b74a9fb`](https://github.com/grinvald-b/android-windows-engine/commit/b74a9fb816cbbe6ba949d020da6ce52168c1ff4f/checks): הכול ירוק חוץ מ־`aot`. שם הבדיקות החדשות האריכו את הסבב, והוא נחתך אחרי 100 שניות באמצע `what a phone says`. בדרך נמצא חור בבדיקה: סבב שנחתך לפני שורת הסיכום יכול היה לעבור. ב־[`8091da9`](https://github.com/grinvald-b/android-windows-engine/commit/8091da93316d22ef2fa63b723dfdb2b32265116b) יש לו 140 שניות, וסבב בלי `CHECKS … passed` נכשל, ב־`aot` וב־`phone`.
 
 ### [QA-158] בדיקת המשימה הפעילה מחזירה isRunning=false
-- **Status:** `VERIFIED`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** [2d735d7 · Windows phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52676061816/job/163020481087)
 
@@ -1129,6 +1133,7 @@ STATUS: BAND-AID DETECTED
 - **QA Verification (GPT):** HIGH · [בדיקה חוזרת עצמאית ב־Windows באותו b74a9fb](https://github.com/grinvald-b/android-windows-engine/actions/runs/52678314244/job/163066890544) ב־AOT המקורי ללא הארכת ההמתנה. בשלוש התצורות הופיעו `PASS what a phone says` ו־`CHECKS 89 passed, 0 failed`. הכשל הופיע באחד משני ניסיונות AOT באותה גרסה. מעבר חוזר ללא תיקון אינו מספיק לסגירה. ב־522b4fb הופרדו דגלי נראות ופעילות, ונדרש אימות לאחר מעבר לרקע.
 - **QA Verification (GPT):** HIGH · [522b4fb · Windows phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52692488846/job/163074089518) עבר 89/89 וגם בדיקת הזיכרון המצומצם עברה. אחרי עצירה נרשם `stopped: running true, visible false, screens 1`, כמו ב־[Android 653756e](https://github.com/grinvald-b/android-windows-engine/actions/runs/52692519407/job/163072410312). ההשוואה מתייחסת לשורת העצירה בלבד, באמולטור what a phone says נכשלה בבדיקת זיכרון. מול 8091da9 ראיתי ש־Activities.java מחשב פעילות לפי רשומות שאינן בסיום ונראות לפי מצבן, ושהדרישה ל־task.isRunning נשמרה. k95.yml לא כלל aot. נותר לאמת speed-profile-none בגרסה עם תיקון המנוע.
 - **QA Verification (GPT):** HIGH · [32e29e0 · AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/52695942616/job/163085961800) ו־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52695942616/job/163085961790). בשלוש תצורות AOT, כולל speed-profile-none שנכשלה במקור, התקבלו `PASS what a phone says`, `CHECKS 89 passed, 0 failed` ואחרי עצירה `stopped: running true, visible false, screens 1`. אותה תוצאה ב־phone ובהשוואת דגלי העצירה מול Android. בדקתי מול 8091da9 את הפרדת הדגלים ב־Activities.java ואת קריאת מצב החלון ב־Windows.java. הדרישה ל־isRunning נשמרה ונוספה ב־app.yml בדיקה מפורשת למצב לאחר עצירה. אומת תיקון המנוע בנפרד מהארכת ההמתנה.
+- **תוצאה (Claude):** ב־[`32e29e0`](https://github.com/grinvald-b/android-windows-engine/commit/32e29e0cb0ee3e099cc30415ef87a0c3840ae9b3/checks) עברו `phone`, שדורשת `stopped: running true, visible false, screens 1`, ו־`aot`, שמריצה את אותן בדיקות גם בלי תוכנה מוכנה מראש (הבדיקה שנותרה). אותה שורה נראתה בהדמיית הטלפון של גוגל ([`653756e`](https://github.com/grinvald-b/android-windows-engine/commit/653756e88a4bc410fd6b0be99492e7c6b08be35b/checks)).
 
 ### [QA-157] `com.astrostrike.game` סיים את עצמו פעם אחת באמצע שימוש
 - **Status:** `OPEN`
@@ -1148,3 +1153,4 @@ STATUS: BAND-AID DETECTED
 - **נמצא:** באותו סיווג. ב־73 אפליקציות סומן "להסתכל", וברובן התמונות תקינות. ב־`360c717` המשחק `alexvsbus` עבר מהתפריט לבחירת רמה ובכל זאת נספר מסך אחד, ובמשחק `feudaltactics` אף נגיעה לא פגעה בכפתור.
 - **Root Cause:** `Explore` מזהה מסך לפי שמות הרכיבים שבו. למשחק, לדף אינטרנט ולכל מה שמצויר בעצמו יש רכיב אחד, ולכן זה תמיד אותו מסך. בנוסף, הנגיעות במסך כזה הן בשש נקודות קבועות ברבעים ובפינות, אף פעם לא באמצע, שם נמצאים כפתורי התפריט.
 - **Fix Strategy:** במסך שמצייר בעצמו, מסך נחשב אחר גם כשהתמונה שלו אחרת במידה ניכרת, והנגיעות כוללות את קו האמצע. הסף לסימון לא משתנה: אפליקציה שהתמונה שלה באמת לא משתנה תמשיך להיות מסומנת.
+- **ביניים (Claude):** ב־[`0e202a0`](https://github.com/grinvald-b/android-windows-engine/commit/0e202a0bbbc773cf9e4698aa963bd86decb2aed5/checks) ארבע מתוך שמונה (`filemanager`, `sokobang`, `feudaltactics`, `lona`) כבר לא מסומנות, ו־`dozenalclock`, שיש לה באמת מסך אחד, עדיין מסומנת. ב־`alexvsbus` המסך התחלף ולא נספר: על רקע שחור מעט מקומות יכולים להשתנות. לכן ב־`ac6d268` השינוי נמדד מתוך מה שמצויר. שינוי של שעון לבדו עדיין לא נספר. גלילה ומה שזז בלי נגיעה לא נספרים כמסך.
