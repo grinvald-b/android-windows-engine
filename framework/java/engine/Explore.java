@@ -197,7 +197,7 @@ final class Explore {
     }
 
     private void step() {
-        if (mStill < 3) mEnd = SystemClock.uptimeMillis() + mSeconds * 1000L;  // (it only looks until then, and that is no use of the app)
+        if (mCount == 0) mEnd = SystemClock.uptimeMillis() + mSeconds * 1000L;  // (it has only looked so far, and maybe waited for an app that is busy)
         long late = SystemClock.uptimeMillis() - mEnd;
         if (late < 6000 && Desktop.there() && Activities.sThis.minimized()) {
             // "Back" on its first screen put it away, as on a phone, and what is not seen cannot be touched: whoever uses it opens it again.
