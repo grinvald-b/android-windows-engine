@@ -4,13 +4,13 @@
 #
 # Builds a test app as any app is built, with Google's SDK:  build.sh <output.apk> [folder]
 # VERSION=2: that version; KEY=file: signed with it (made if it is not there);
-# PACKAGE=name: with another name; TARGET=37: made for that version of Android; UNSIGNED=1: not signed; ADD=folder: with those files.
+# PACKAGE=name: with another name; TARGET=37: made for that version of Android; UNSIGNED=1: not signed; NORMAL_HEAP=1: without android:largeHeap; ADD=folder: with those files.
 set -euo pipefail
 here=$(realpath "${2:-$(dirname "$0")}"); out=$(realpath -m "$1"); tmp=$(mktemp -d)
 bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 lib=$(ls -d "$ANDROID_HOME"/platforms/android-*/android.jar | sort -V | tail -1)
 "$bt/aapt2" compile --dir "$here/res" -o "$tmp/res.zip"
-sed ${TARGET:+-e "s/targetSdkVersion=\"[0-9]*\"/targetSdkVersion=\"$TARGET\"/"} -e "" "$here/AndroidManifest.xml" > "$tmp/AndroidManifest.xml"
+sed ${TARGET:+-e "s/targetSdkVersion=\"[0-9]*\"/targetSdkVersion=\"$TARGET\"/"} ${NORMAL_HEAP:+-e 's/ android:largeHeap="true"//'} -e "" "$here/AndroidManifest.xml" > "$tmp/AndroidManifest.xml"
 "$bt/aapt2" link -I "$lib" --manifest "$tmp/AndroidManifest.xml" --java "$tmp/gen" ${VERSION:+--version-code $VERSION --version-name $VERSION.0 --replace-version} ${PACKAGE:+--rename-manifest-package $PACKAGE} -o "$tmp/app.apk" "$tmp/res.zip"
 mkdir "$tmp/classes"
 javac -nowarn -encoding UTF-8 --release 11 -classpath "$lib" -d "$tmp/classes" $(find "$here/java" "$tmp/gen" -name '*.java')

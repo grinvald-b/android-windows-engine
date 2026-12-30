@@ -127,6 +127,9 @@ jobs:
           TARGET=37 PACKAGE=org.example.checks37 bash tests/app/build.sh overlay/data/checks37.apk tests/checks
           bash tests/app/build.sh overlay/data/speed.apk tests/speed
           bash tests/app/build.sh overlay/data/apart.apk tests/apart
+          bash tests/app/build.sh overlay/data/heap.apk tests/heap
+          NORMAL_HEAP=1 PACKAGE=org.example.heap2 bash tests/app/build.sh overlay/data/heap2.apk tests/heap
+          NORMAL_HEAP=1 PACKAGE=org.example.heap2b bash tests/app/build.sh overlay/data/heap2b.apk tests/heap
           bash tests/app/build.sh overlay/data/badweb.apk tests/badweb
           # (Each with a key of its own.)
           bash tests/app/build.sh overlay/data/tokens1.apk tests/tokens
@@ -349,6 +352,7 @@ jobs:
               ./tests/install.ps1 @run; $bad += $LASTEXITCODE
               ./tests/background.ps1 @run; $bad += $LASTEXITCODE
               ./tests/low.ps1 @run; $bad += $LASTEXITCODE
+              ./tests/heaps.ps1 @run; $bad += $LASTEXITCODE
               'org.fossify.clock' | Out-File clock.txt -Encoding ascii; python tests/fetch_apps.py clock.txt clock
               ./tests/wake.ps1 @run pictures/wake clock/org.fossify.clock.apk; $bad += $LASTEXITCODE
               ./tests/message.ps1 @run pictures/message; $bad += $LASTEXITCODE
