@@ -303,6 +303,12 @@ foreach ($r in $results | Sort-Object App) {
     "PNG pictures/$(Split-Path $file -Leaf) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($file))
   }
 }
+# What the engine leaves out, by how many of these apps ask for it: this says what to make next.
+$left = @{}
+foreach ($r in $results) {
+  "$($r.Log)`n$(if ($r.Two) { $r.Two.Log })" -split "`n" | ForEach-Object { if ($_ -match '^engine: not done: (\S+)') { $Matches[1] } } | Sort-Object -Unique | ForEach-Object { $left[$_] += @($r.App) }
+}
+$left.GetEnumerator() | Sort-Object { -$_.Value.Count }, Name | ForEach-Object { "NOTDONE $($_.Value.Count) $($_.Name) $(($_.Value | Select-Object -First 3) -join ' ')" }
 $absent = @($results | Where-Object Code -eq 'NOT TESTED').Count
 "$(@($mine).Count) apps in the list, $(@($results).Count - $absent) tested, $absent not tested, $bad failed or not tested"
 if (@($results).Count -ne @($mine).Count) { 'some apps have no result'; exit 1 }
