@@ -95,7 +95,7 @@ final class Explore {
         }
         Map<String, Long> sizes = new HashMap<>();
         for (Class<?> one : new Class<?>[] {android.app.Activity.class, View.class, android.graphics.Bitmap.class, android.graphics.RenderNode.class,
-                android.graphics.HardwareRenderer.class, android.view.Surface.class, android.view.SurfaceControl.class, android.graphics.Paint.class,
+                android.graphics.HardwareRenderer.class, android.view.Surface.class, android.view.SurfaceControl.class, WebView.class, android.graphics.Paint.class,
                 android.graphics.Typeface.class, android.graphics.drawable.Drawable.class, android.content.res.AssetManager.class, Thread.class}) {
             sizes.put("#" + one.getSimpleName(), instances(one));
         }
@@ -126,6 +126,21 @@ final class Explore {
         all.append("\n  objects: layers ").append(Layers.count());
         sizes.forEach((one, count) -> {
             if (one.startsWith("#") || one.startsWith("(large")) all.append(' ').append(one.substring(1)).append(' ').append(count).append(" (").append(count - mSizes.getOrDefault(one, 0L)).append(')');
+        });
+        // The threads, by their names without numbers: those of which there are several.
+        Map<String, Integer> threads = new java.util.TreeMap<>();
+        java.io.File[] tasks = new java.io.File("/proc/self/task").listFiles();
+        for (java.io.File task : tasks == null ? new java.io.File[0] : tasks) {
+            try {
+                threads.merge(new String(java.nio.file.Files.readAllBytes(new java.io.File(task, "comm").toPath()),
+                        java.nio.charset.StandardCharsets.UTF_8).trim().replaceAll("[0-9]+", "#"), 1, Integer::sum);
+            } catch (java.io.IOException e) {
+                threads.merge("(ended)", 1, Integer::sum);
+            }
+        }
+        all.append("\n  threads:");
+        threads.forEach((one, count) -> {
+            if (count > 1) all.append(' ').append(one).append(" x").append(count).append(';');
         });
         Native.tellMemory();
         Native.giveBack();
