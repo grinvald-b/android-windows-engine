@@ -1402,6 +1402,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 **QA Verification (GPT):** [8928c0e8 · apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52834973118/job/163556395897) ב־tests/hands.ps1 נמדדו ב־Ctrl+גלגלת 1.25 בהגדלה ו־1.00 בהקטנה במקום הטווחים 1.6–2.4 ו־0.4–0.65. שני הכיוונים נכשלו בהרצה אחת.
 
+**QA Verification (GPT):** [66ac1238 · Windows apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52837332933/job/163565111668) אותם ספי Ctrl+גלגלת עברו הפעם עם 1.95 ו־0.51. במגע מדומה בשתי אצבעות התקבל `scale 1.00` במקום 1.8–3.5, אחרי שבדיקת המעבר לרוחב נכשלה עם `400x688, then 400x688`. מגע באצבע אחת עבר. יש לבודד את מחוות ההגדלה בהרצה לפני שינוי הכיוון ולוודא שהחלון מגיב למעבר לרוחב בנפרד. נשאר פתוח.
+
 ### [QA-190] Apps hear nothing of changed folders: `inotify_init1: Function not implemented`
 - **Status:** `OPEN`
 - **Severity:** HIGH
@@ -1436,6 +1438,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **Repro (GPT):** ב־tests/hands.ps1 להעתיק תמונת בדיקה בגודל 300×200 ללוח Windows, להדביק ביישום, להחליף את תוכן הלוח בטקסט ולהעתיק תמונה מהיישום בחזרה. צפויים PNG ופיקסלים תואמים. בפועל `FileNotFoundException: content://engine.clipboard/9.png: java.io.FileNotFoundException: Windows has something else in the clipboard now`. בכיוון החוזר התקבלו רק `UnicodeText,System.String,Text`.
 
 **QA Verification (GPT):** כשל ב־1/1 הרצות שנבדקו בגרסה זו. יש לבדוק כל כיוון עם תמונת מקור עצמאית ולתעד את סדר שינויי הלוח ללא תוכנו. טרם נקבע אם הכשל השני תלוי בראשון.
+
+**QA Verification (GPT):** [66ac1238 · Windows apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52837332933/job/163565111668) שני הכיוונים נכשלו שוב עם `Windows has something else in the clipboard now` ו־`UnicodeText,System.String,Text`. ב־tests/hands.ps1 נשמרו בדיקות הממדים והפיקסלים. הכשל נצפה בשתי גרסאות מתוך שתיים שנבדקו.
 
 ### [QA-194] What an app plays cannot be controlled from outside its own buttons
 - **Status:** `OPEN`
