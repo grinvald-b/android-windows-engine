@@ -167,6 +167,7 @@ function Test-Hear([string]$App, [string]$Name) {
   $heard = @(Get-ChildItem $notes | ForEach-Object { Get-Content $_ } | Where-Object { $_ -match "listens to notifications: $([regex]::Escape($App))/|hears of a notification" })
   "  in its app: $(@($heard -match 'listens to').Count) time(s) opened as a reader, $(@($heard -match 'hears of').Count) notifications"
   if (-not ($heard -match 'listens to') -or -not ($heard -match 'hears of')) { 'FAIL it hears of no notification' }
+  Stop-All  # (it may still be there as a reader: then only its window comes, and nobody does these steps)
   $shows = @(Get-Lines (Wait-App (Start-App '--window', $App, 'wait=8000', "shot=/data/sent/$Name-1.png", 'texts', 'quit') 50))[0]
   "  it shows: $($shows -join ' | ')"; Get-Shots $Name
   if (-not $shows) { 'FAIL it does not open' }
