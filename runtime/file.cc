@@ -697,6 +697,7 @@ class Timer : public File {
  public:
   explicit Timer(int clock) : clock_(clock) { alarm_ = CreateThreadpoolTimer(Ring, this, nullptr); }
   ~Timer() override {
+    TellNoMore(told_);
     SetThreadpoolTimer(alarm_, nullptr, 0, 0);
     WaitForThreadpoolTimerCallbacks(alarm_, TRUE);
     CloseThreadpoolTimer(alarm_);
@@ -745,12 +746,19 @@ class Timer : public File {
   }
   // The next moment at which somebody who waits must look.
   void Arm() {
+    TellNoMore(told_);
     if (due_ == 0) {
       SetThreadpoolTimer(alarm_, nullptr, 0, 0);
       return;
     }
     const uint64_t now = Nanoseconds(clock_);
     const uint64_t next = now < due_ ? due_ : every_ ? due_ + (1 + (now - due_) / every_) * every_ : now;
+    TellAt(told_ = Nanoseconds(1) + (next - now));
+    // (The alarm of Windows is late.  It is for the times after this one that nobody reads, and for a clock that is changed.)
+    if (every_ == 0 && clock_ == 1) {
+      SetThreadpoolTimer(alarm_, nullptr, 0, 0);
+      return;
+    }
     LARGE_INTEGER wait;
     wait.QuadPart = -static_cast<int64_t>((next - now + 99) / 100);
     FILETIME when = {wait.LowPart, static_cast<DWORD>(wait.HighPart)};
@@ -768,7 +776,7 @@ class Timer : public File {
   const int clock_;
   PTP_TIMER alarm_;
   SRWLOCK lock_ = SRWLOCK_INIT;
-  uint64_t due_ = 0, every_ = 0;
+  uint64_t due_ = 0, every_ = 0, told_ = 0;
 };
 
 class Epoll : public File {
@@ -1903,13 +1911,59 @@ void FileChanged() {
   WakeByAddressAll(const_cast<uint32_t*>(&g_changes));
 }
 
+// Whoever waits for files does so at one address, with everybody else, and there Windows is as late as its clock.  One
+// thread looks for the next deadline that is near, exactly, and then it is as if a file had changed.
+namespace {
+SRWLOCK g_due_lock = SRWLOCK_INIT;
+std::multiset<uint64_t> g_due;
+HANDLE g_due_sooner;
+
+DWORD WINAPI TellDue(void*) {
+  for (;;) {
+    uint64_t next = UINT64_MAX;
+    bool come = false;
+    {
+      Lock lock(&g_due_lock);
+      for (const uint64_t now = Nanoseconds(1); !g_due.empty() && *g_due.begin() <= now; come = true) g_due.erase(g_due.begin());
+      if (!g_due.empty()) next = *g_due.begin();
+    }
+    if (come) FileChanged();
+    WaitUntil(g_due_sooner, next);
+  }
+}
+
+}  // namespace
+
+void TellAt(uint64_t deadline) {
+  bool sooner;
+  {
+    Lock lock(&g_due_lock);
+    if (g_due_sooner == nullptr) {
+      g_due_sooner = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+      CloseHandle(CreateThread(nullptr, 1 << 16, TellDue, nullptr, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr));
+    }
+    sooner = g_due.empty() || deadline < *g_due.begin();
+    g_due.insert(deadline);
+  }
+  if (sooner) SetEvent(g_due_sooner);
+}
+
+void TellNoMore(uint64_t deadline) {
+  Lock lock(&g_due_lock);
+  if (const auto it = g_due.find(deadline); it != g_due.end()) g_due.erase(it);
+}
+
 void WaitForFileChange(uint32_t seen, uint64_t deadline) {
   DWORD wait = INFINITE;
+  bool soon = false;
   if (deadline != UINT64_MAX) {
     const uint64_t now = Nanoseconds(1);
     if (now >= deadline) return;
-    wait = static_cast<DWORD>(std::min<uint64_t>((deadline - now + 999999) / 1000000, 1000000));
+    soon = deadline - now <= kShortWait;
+    wait = soon ? static_cast<DWORD>((deadline - now + 999999) / 1000000) : LongWait(deadline - now);
+    if (soon) TellAt(deadline);
   }
   Waits waits;
   WaitOnAddress(&g_changes, &seen, sizeof seen, wait);
+  if (soon) TellNoMore(deadline);
 }

@@ -48,7 +48,6 @@ int64_t Wait(Thread* t, uint64_t address, uint64_t key, uint32_t value, uint32_t
     g_waiters[key].push_back(&w);
   }
   for (;;) {
-    DWORD wait = INFINITE;
     {
       // Before each time it waits, the first too: a signal that came before the event was reset is told only here.
       Lock lock(&g_lock);
@@ -61,10 +60,9 @@ int64_t Wait(Thread* t, uint64_t address, uint64_t key, uint32_t value, uint32_t
         if (it->second.empty()) g_waiters.erase(it);
         return signal ? -kEINTR : -kETIMEDOUT;
       }
-      if (deadline != UINT64_MAX) wait = static_cast<DWORD>(std::min<uint64_t>((deadline - now + 999999) / 1000000, 1000000));
     }
     Waits waits;
-    WaitForSingleObject(t->event, wait);
+    WaitUntil(t->event, deadline);
   }
 }
 

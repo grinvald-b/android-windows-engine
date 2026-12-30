@@ -860,13 +860,8 @@ int64_t SigTimedWait(Thread* t, uint64_t set, uint64_t info, uint64_t timeout) {
       return signal;
     }
     if (pending & ~t->signal_mask) return -kEINTR;
-    DWORD wait = INFINITE;
-    if (deadline != UINT64_MAX) {
-      const uint64_t now = Nanoseconds(1);
-      if (now >= deadline) return -kEAGAIN;
-      wait = static_cast<DWORD>((deadline - now + 999999) / 1000000);
-    }
+    if (deadline != UINT64_MAX && Nanoseconds(1) >= deadline) return -kEAGAIN;
     Waits waits;
-    WaitForSingleObject(t->event, wait);
+    WaitUntil(t->event, deadline);
   }
 }

@@ -197,8 +197,7 @@ int64_t Sleep(Thread* t, uint64_t deadline) {
     if (now >= deadline) return 0;
     if (t->pending & ~t->signal_mask) return -kEINTR;
     Waits waits;
-    WaitForSingleObject(t->event, static_cast<DWORD>(std::min<uint64_t>(
-                                      (deadline - now + 999999) / 1000000, 1000000)));
+    WaitUntil(t->event, deadline);
   }
 }
 

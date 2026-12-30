@@ -25,6 +25,7 @@
 #include <stdint.h>
 #include <windows.h>
 
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <string>
@@ -273,6 +274,12 @@ int64_t SigTimedWait(Thread* t, uint64_t set, uint64_t info, uint64_t timeout);
 
 // ---------------------------------------------------------------- timer.cc
 int64_t TimerCall(int number, uint64_t a, uint64_t b, uint64_t c, uint64_t d);
+// Until the event is set (null: there is none) or the deadline, whichever comes first; or earlier, so whoever calls looks
+// again.  It ends in time and not when Windows looks at its clock the next time, which is up to 16 ms later: a short wait
+// has an exact timer, and a long one ends before its time, and the rest of it is a short one.
+constexpr uint64_t kShortWait = 100000000;  // ns
+constexpr DWORD LongWait(uint64_t left) { return static_cast<DWORD>(std::min<uint64_t>((left - kShortWait / 2) / 1000000, 1000000)); }
+void WaitUntil(HANDLE event, uint64_t deadline);
 
 // ---------------------------------------------------------------- futex.cc
 int64_t Futex(Thread* t, uint64_t address, int op, uint32_t value, uint64_t timeout,
@@ -433,6 +440,9 @@ int64_t EpollWait(Thread* t, File* epoll, uint64_t events, int most, uint64_t de
 uint32_t FileChanges();
 void FileChanged();
 void WaitForFileChange(uint32_t seen, uint64_t deadline);
+// Exactly at this time it will be as if a file had changed, unless it is taken back.
+void TellAt(uint64_t deadline);
+void TellNoMore(uint64_t deadline);
 int64_t StatSpecial(uint32_t mode, Stat* out);  // of something that is not a file of Windows
 FileRef NewBinder(bool of_hardware);  // binder.cc
 FileRef NewWindow();  // window.cc

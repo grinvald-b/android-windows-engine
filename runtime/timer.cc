@@ -14,6 +14,14 @@
 
 namespace {
 
+// (A timer of this kind costs something while it waits.)
+struct ExactTimer {
+  ~ExactTimer() {
+    if (handle) CloseHandle(handle);
+  }
+  HANDLE handle = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+};
+
 struct Notice {  // struct sigevent
   uint64_t value;
   int signal, how, tid, unused[11];
@@ -143,6 +151,29 @@ std::shared_ptr<SignalTimer> OfProcess(int which) {
 }
 
 }  // namespace
+
+void WaitUntil(HANDLE event, uint64_t deadline) {
+  if (deadline == UINT64_MAX) {
+    WaitForSingleObject(event, INFINITE);
+    return;
+  }
+  const uint64_t now = Nanoseconds(1);
+  if (now >= deadline) return;
+  const uint64_t left = deadline - now;
+  if (left <= kShortWait) {
+    static thread_local const ExactTimer timer;
+    LARGE_INTEGER due;
+    due.QuadPart = -static_cast<int64_t>((left + 99) / 100);
+    if (timer.handle && SetWaitableTimer(timer.handle, &due, 0, nullptr, nullptr, FALSE)) {
+      const HANDLE both[] = {timer.handle, event};
+      WaitForMultipleObjects(event ? 2 : 1, both, FALSE, INFINITE);
+      return;
+    }
+  }
+  const DWORD wait = left > kShortWait ? LongWait(left) : static_cast<DWORD>((left + 999999) / 1000000);
+  if (event) WaitForSingleObject(event, wait);
+  else ::Sleep(wait);
+}
 
 int64_t TimerCall(int number, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
   constexpr uint64_t kSecond = 1000000000;

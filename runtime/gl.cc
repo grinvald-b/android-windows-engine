@@ -542,7 +542,7 @@ extern "C" void GateEnter(uint64_t function, const uint64_t* words) {
     g_inside = 0;
     ReleaseSRWLockExclusive(&g_card);
     Waits waits;
-    Sleep(now - began < g_second / 500 ? 0 : now - began < g_second ? 1 : 10);  // (most are made at once)
+    WaitUntil(nullptr, Nanoseconds(1) + (now - began < g_second / 5 ? 500000 : 10000000));  // (most are made at once)
   }
   g_calls[g_call_count++ % kCalls] = {function, GetCurrentThreadId(), {words[0], words[1], words[2], words[3]}};
 }
@@ -550,7 +550,7 @@ extern "C" void GateEnter(uint64_t function, const uint64_t* words) {
 extern "C" void GateLeave() {
   const int64_t began = g_entered;
   g_last = Ticks();
-  if (g_last - began > 2 * g_second) Log("OpenGL needed %lld ms for one call", (g_last - began) * 1000 / g_second);
+  if (g_last - began > 2 * g_second) Log("OpenGL needed %lld ms for %s", (g_last - began) * 1000 / g_second, GlCalled().c_str());
   g_inside = 0;
   ReleaseSRWLockExclusive(&g_card);
   GoesOut(CurrentThread());
