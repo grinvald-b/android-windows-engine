@@ -256,6 +256,10 @@ public final class ChecksActivity extends Activity {
             say("waits until there is hardly any memory", Color.BLACK);
             return;
         }
+        if ("enter".equals(only)) {  // (tests/home.txt: Enter in fields that wait for the key of a keyboard on the screen)
+            Typing.enter(this);
+            return;
+        }
         if ("turned".equals(only)) {  // (tests/home.txt: buttons whose corner 0,0 is not the upper left one)
             android.widget.LinearLayout buttons = new android.widget.LinearLayout(this);
             buttons.setOrientation(android.widget.LinearLayout.VERTICAL);

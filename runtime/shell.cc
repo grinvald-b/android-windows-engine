@@ -745,7 +745,7 @@ class Shell : public File {
     if (request[0] == "due") result = Boxed() ? AskOutside(request) : PlanWakes();
     if (request[0] == "boxed") result = Boxed() ? 0 : -kENOENT;
     if (request[0] == "giveup" && request.size() == 2 && Boxed()) result = AskOutside(request);
-    if (request[0] == "lock" && request.size() == 1) result = Boxed() ? AskOutside(request) : LockComputer();
+    if (request[0] == "lock" && request.size() == 1) result = Boxed() ? AskOutside(request) : ShellAnswers(request, &answer_);
     if ((request[0] == "allow" || request[0] == "setting" || request[0] == "agree" || request[0] == "folder") && Boxed()) {
       AllowSetForegroundWindow(ASFW_ANY);
       Waits waits;

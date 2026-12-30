@@ -56,6 +56,55 @@ public class Typing extends InputMethodService {
         System.out.println("KEYBOARD cursor " + start);
     }
 
+    private static EditText one(LinearLayout all, int kind, int action) {
+        EditText field = new EditText(all.getContext());
+        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT | kind);
+        field.setImeOptions(action);
+        all.addView(field);
+        return field;
+    }
+
+    /** Four fields, and what Enter has to do in each: as many apps are written, who hear only the keyboard of a phone. */
+    static void enter(Activity a) {
+        LinearLayout all = new LinearLayout(a);
+        all.setOrientation(LinearLayout.VERTICAL);
+        java.util.List<String> did = new java.util.ArrayList<>();
+        java.util.function.Consumer<String> says = what -> {
+            did.add(what);
+            System.out.println("ENTER " + did);
+            System.out.flush();
+        };
+        one(all, 0, EditorInfo.IME_ACTION_SEARCH).setOnEditorActionListener((v, action, event) -> {
+            if (action != EditorInfo.IME_ACTION_SEARCH) return false;
+            says.accept("searches " + v.getText());
+            return true;
+        });
+        EditText letter = one(all, android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE, EditorInfo.IME_ACTION_SEND);
+        letter.setOnEditorActionListener((v, action, event) -> {
+            if (action == EditorInfo.IME_ACTION_SEND) says.accept("sends a letter that is not finished");
+            return false;
+        });
+        letter.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int at, int count, int after) {}
+
+            @Override public void onTextChanged(CharSequence text, int at, int before, int count) {}
+
+            @Override public void afterTextChanged(Editable text) {
+                if (text.toString().endsWith("\n")) says.accept("new line");
+            }
+        });
+        one(all, 0, EditorInfo.IME_ACTION_DONE).setOnKeyListener((v, code, event) -> {
+            if (code != android.view.KeyEvent.KEYCODE_ENTER || event.getAction() != 0) return false;
+            says.accept("key");
+            return true;
+        });
+        one(all, 0, EditorInfo.IME_ACTION_UNSPECIFIED).setOnEditorActionListener((v, action, event) -> {
+            if (action == EditorInfo.IME_ACTION_DONE) says.accept("done");
+            return false;
+        });
+        a.setContentView(all);
+    }
+
     /** A field at the top and a line at the bottom, which has to stay over the keyboard. */
     static void field(Activity a) {
         LinearLayout all = new LinearLayout(a);

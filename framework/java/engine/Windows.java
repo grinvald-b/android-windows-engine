@@ -582,6 +582,7 @@ final class Windows {
                     return;
                 }
             }
+            if (code == KeyEvent.KEYCODE_ENTER && meta == 0 && repeat == 0 && corner()) return;
             sPressed.putIfAbsent(code, time);
         }
         Long down = action == KeyEvent.ACTION_DOWN ? sPressed.get(code) : sPressed.remove(code);
@@ -589,6 +590,34 @@ final class Windows {
         dispatch(sFocus, new KeyEvent(down, time, action, code, repeat, meta,
                 android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_FROM_SYSTEM,
                 InputDevice.SOURCE_KEYBOARD));
+    }
+
+    /**
+     * Enter in a field whose app waits for "search", "send" or "done".  Phones have no Enter: what their keyboards send is
+     * that action, and so many apps hear only that, and with Android's own Enter for real keyboards (action 0) they do nothing.
+     */
+    private static boolean corner() {
+        if (sFocus == null) return false;
+        android.widget.TextView field = null;
+        for (Object root : android.view.inspector.WindowInspector.getGlobalWindowViews()) {
+            android.view.View window = (android.view.View) root;
+            if (window.hasWindowFocus() && window.findFocus() instanceof android.widget.TextView text) field = text;
+        }
+        if (field == null || field.getHandler() == null || !field.getHandler().getLooper().isCurrentThread() || !listens(field)) return false;
+        int action = Keyboards.corner(field);
+        android.view.inputmethod.InputConnection words = action == 0 ? null : field();
+        return words != null && words.performEditorAction(action);
+    }
+
+    /** Whether the app itself does something there.  Without that Android's own Enter is right. */
+    private static boolean listens(android.widget.TextView view) {
+        try {
+            Object editor = Native.field(android.widget.TextView.class, "mEditor").get(view);
+            Object type = editor == null ? null : Native.field(editor.getClass(), "mInputContentType").get(editor);
+            return type != null && Native.field(type.getClass(), "onEditorActionListener").get(type) != null;
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** The field that is being edited, as a keyboard on the screen knows it. */
