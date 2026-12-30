@@ -178,7 +178,7 @@ foreach ($line in $list) {
   if (-not (Test-Path "$Root/data/app/$app/current")) { 'FAIL it is not installed' ; $said += 'FAIL' }
   if ($said -match '^FAIL') {
     $bad++
-    $script:log -split "`n" -match 'engine: (?!\d+ (press|quit))|Exception|^\s+at |FATAL' -notmatch 'UnknownHost' | Select-Object -Last 40 | ForEach-Object { $_.Substring(0, [Math]::Min(230, $_.Length)) }
+    $script:log -split "`n" -match 'engine: (?!\d+ (press|quit))|Exception|^\s+at |^  thread |FATAL' -notmatch 'UnknownHost' | Select-Object -Last 120 | ForEach-Object { $_.Substring(0, [Math]::Min(230, $_.Length)) }
     foreach ($note in Get-ChildItem $notes | Sort-Object LastWriteTime | Select-Object -Last 3) {
       "==== note $($note.Name)"; Get-Content $note | Where-Object { $_ -match 'engine: |Exception|^\s+at |FATAL|signal \d' } | Select-Object -Last 40 | ForEach-Object { $_.Substring(0, [Math]::Min(230, $_.Length)) }
     }
