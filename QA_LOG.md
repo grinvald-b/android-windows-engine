@@ -1189,3 +1189,15 @@ STATUS: BAND-AID DETECTED
 - **Root Cause:** the test asked an app in its box to write a picture where only the engine may write, and the app ended there; the test did not look at that. And a widget that asks first what it shall show has nothing on the home screen until the person answers in a window of the app; the test counted the number of the widget and not its look.
 - **Fix Strategy:** the picture goes to the folder that an app in its box may use. A reader has to be opened by the engine, to hear a notification and to show its screen; a widget that asks gets an answer, and each has to have a look of its own.
 - **Fix:** [`b6d3575`](https://github.com/grinvald-b/android-windows-engine/commit/b6d3575e4649d3e644af211d7837e7d6468dd951), [`c56f12b`](https://github.com/grinvald-b/android-windows-engine/commit/c56f12b4802e9292547b7bd78c4c0d5477e45c76). Running.
+
+### [QA-170] An app's keyboard does not come back after the person put it away
+- **Status:** `OPEN`
+- **Seen:** `person` on e9a797b0 and 3071d761: after X the keyboard goes; the next touch of the field logs `the keyboard comes`, but the app never hears of a keyboard again (`FIELD keyboard 0 false` stays).
+- **Root Cause:** The windows of the app are told of the keyboard only when its first picture comes or its place differs from the last one. At the second showing both are the same as before (probe c0ed6555: `shows the keyboard`, place 482, a picture), so the change of `asked` itself, which is what makes it shown, is told to nobody.
+- **Fix Strategy:** Whether it is shown is one state of three parts (asked, picture, place); a change of any of them has to be told. The change of `asked` tells the windows in both directions, not only when the keyboard goes.
+
+### [QA-171] An app that asks whether widgets can be offered hears no
+- **Status:** `OPEN`
+- **Seen:** `person` on 3071d761: `OFFER false true`: `isRequestPinAppWidgetSupported()` is false, though the offer itself works (the home screen asks, and the widget is there after a yes).
+- **Root Cause:** Since Android 17 `IAppWidgetService.isRequestPinAppWidgetSupported` has the name of the app as a parameter. Services are matched by name and parameters, so the method without it was never called, and the answer was that of a missing method: false.
+- **Fix Strategy:** The method has the parameters of the interface, as read from the boot jar.
