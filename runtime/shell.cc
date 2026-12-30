@@ -851,6 +851,92 @@ HGLOBAL Copy(const void* data, size_t size) {
   return memory;
 }
 
+UINT PngFormat() {
+  static const UINT format = RegisterClipboardFormatW(L"PNG");
+  return format;
+}
+
+// What an app copies: 't' is text for Windows, 's' the same as a secret, 'p' a file of PNG and 'd' a picture as CF_DIB.
+struct Copied {
+  char kind;
+  HGLOBAL memory;
+};
+
+SRWLOCK g_copying = SRWLOCK_INIT;  // while this app copies, and until it knows the number of that
+
+// Gives all of them to Windows, as one copy with that number.
+int64_t Give(HWND owner, const std::vector<Copied>& all, DWORD* number) {
+  const bool open = OpenIt(owner) && EmptyClipboard();
+  bool good = open, secret = false;
+  if (!open) Log("the clipboard does not open for %p: %lu", static_cast<void*>(owner), GetLastError());
+  for (const Copied& c : all) {
+    const UINT format = c.kind == 'p' ? PngFormat() : c.kind == 'd' ? CF_DIB : CF_UNICODETEXT;
+    secret = secret || c.kind == 's';
+    if (open && c.memory && SetClipboardData(format, c.memory)) continue;
+    if (open) Log("the clipboard does not take format %u: %lu", format, GetLastError());
+    good = false;
+    if (c.memory) GlobalFree(c.memory);
+  }
+  if (!open) {
+    CloseClipboard();
+    return -11;  // EAGAIN
+  }
+  if (secret) {
+    const DWORD none = 0;
+    for (const wchar_t* name : {L"ExcludeClipboardContentFromMonitorProcessing", L"CanIncludeInClipboardHistory",
+                                L"CanUploadToCloudClipboard"}) {
+      HGLOBAL no = Copy(&none, sizeof none);
+      if (no && !SetClipboardData(RegisterClipboardFormatW(name), no)) GlobalFree(no);
+    }
+  }
+  CloseClipboard();
+  *number = GetClipboardSequenceNumber();
+  return good ? 0 : -kEIO;
+}
+
+// An app copies.  Windows takes nothing from a program in a box ("access denied"), so there the process outside gives it.
+int64_t GiveToWindows(const std::vector<Copied>& all, DWORD* number) {
+  if (!Boxed()) {
+    HWND owner;
+    {
+      Lock lock(&g_lock);
+      owner = g_window;
+    }
+    if (owner) return Give(owner, all, number);
+    for (const Copied& c : all) GlobalFree(c.memory);
+    return -6;  // ENXIO: without a window nothing can be copied
+  }
+  std::vector<std::string> words = {"copy"};
+  for (const Copied& c : all) {
+    words.push_back(std::string(1, c.kind) + " " + std::to_string(reinterpret_cast<uint64_t>(c.memory ? GlobalLock(c.memory) : nullptr)) + " " +
+                    std::to_string(c.memory ? GlobalSize(c.memory) : 0));
+  }
+  std::string answer;
+  const int64_t result = AskOutside(words, &answer);
+  *number = strtoul(answer.c_str(), nullptr, 10);
+  for (const Copied& c : all) {
+    if (!c.memory) continue;
+    GlobalUnlock(c.memory);
+    GlobalFree(c.memory);
+  }
+  return result;
+}
+
+// The text of the clipboard, with the lines of Android.  False: there is text, but Windows does not give it.
+bool ReadText(std::string* text) {
+  HANDLE memory = GetClipboardData(CF_UNICODETEXT);
+  const wchar_t* wide = memory ? static_cast<const wchar_t*>(GlobalLock(memory)) : nullptr;
+  if (!wide) return false;
+  std::wstring lines(wide, wcsnlen(wide, GlobalSize(memory) / 2));
+  GlobalUnlock(memory);
+  std::wstring plain;
+  for (size_t i = 0; i < lines.size(); i++) {
+    if (lines[i] != L'\r' || i + 1 == lines.size() || lines[i + 1] != L'\n') plain += lines[i];
+  }
+  *text = Utf8(plain);
+  return true;
+}
+
 class Clipboard : public File {
  public:
   int64_t Read(void* data, uint64_t size, int64_t) override {
@@ -858,22 +944,14 @@ class Clipboard : public File {
       text_.clear();
       if (!IsClipboardFormatAvailable(CF_UNICODETEXT)) return 0;
       if (!OpenIt(nullptr)) return -11;  // EAGAIN
-      if (HANDLE memory = GetClipboardData(CF_UNICODETEXT)) {
-        if (const wchar_t* wide = static_cast<const wchar_t*>(GlobalLock(memory))) {
-          std::wstring lines(wide, wcsnlen(wide, GlobalSize(memory) / 2));
-          GlobalUnlock(memory);
-          std::wstring plain;
-          for (size_t i = 0; i < lines.size(); i++) {
-            if (lines[i] != L'\r' || i + 1 == lines.size() || lines[i + 1] != L'\n') plain += lines[i];
-          }
-          const int n = WideCharToMultiByte(CP_UTF8, 0, plain.data(), static_cast<int>(plain.size()), nullptr, 0,
-                                            nullptr, nullptr);
-          text_.resize(n);
-          WideCharToMultiByte(CP_UTF8, 0, plain.data(), static_cast<int>(plain.size()), text_.data(), n, nullptr,
-                              nullptr);
-        }
-      }
+      const bool given = ReadText(&text_);
+      const DWORD error = GetLastError();
       CloseClipboard();
+      if (!given && Boxed()) {
+        const int64_t e = AskOutside({"text"}, &text_);
+        if (e == -11) return e;
+        if (e != 0) Log("no text of the clipboard: error %lu, and outside %lld", error, static_cast<long long>(e));
+      }
     }
     const size_t n = std::min<size_t>(size, text_.size() - at_);
     memcpy(data, text_.data() + at_, n);
@@ -883,32 +961,17 @@ class Clipboard : public File {
 
   int64_t Write(const void* data, uint64_t size, int64_t) override {
     if (size == 0 || size > (64 << 20)) return -kEINVAL;
-    HWND owner;
-    {
-      Lock lock(&g_lock);
-      owner = g_window;
-    }
-    if (!owner) return -6;  // ENXIO: without a window nothing can be copied
     const std::wstring plain = Wide(std::string(static_cast<const char*>(data) + 1, size - 1));
     std::wstring lines;
     for (size_t i = 0; i < plain.size(); i++) {
       if (plain[i] == L'\n' && (i == 0 || plain[i - 1] != L'\r')) lines += L'\r';
       lines += plain[i];
     }
-    if (!OpenIt(owner)) return -11;
-    EmptyClipboard();
-    HGLOBAL text = lines.empty() ? nullptr : Copy(lines.c_str(), 2 * (lines.size() + 1));
-    if (text && !SetClipboardData(CF_UNICODETEXT, text)) GlobalFree(text);
-    if (*static_cast<const char*>(data) == 's') {
-      const DWORD none = 0;
-      for (const wchar_t* name : {L"ExcludeClipboardContentFromMonitorProcessing", L"CanIncludeInClipboardHistory",
-                                  L"CanUploadToCloudClipboard"}) {
-        HGLOBAL no = Copy(&none, sizeof none);
-        if (no && !SetClipboardData(RegisterClipboardFormatW(name), no)) GlobalFree(no);
-      }
-    }
-    CloseClipboard();
-    return size;
+    std::vector<Copied> all;
+    if (!lines.empty()) all.push_back({*static_cast<const char*>(data) == 's' ? 's' : 't', Copy(lines.c_str(), 2 * (lines.size() + 1))});
+    DWORD number = 0;
+    const int64_t e = GiveToWindows(all, &number);
+    return e ? e : static_cast<int64_t>(size);
   }
 
   int64_t GetStat(Stat* out) override {
@@ -933,11 +996,6 @@ FileRef NewClipboard() { return std::make_shared<Clipboard>(); }
 namespace {
 
 std::atomic<DWORD> g_own_picture;  // the number of the last one that this app copied
-
-UINT PngFormat() {
-  static const UINT format = RegisterClipboardFormatW(L"PNG");
-  return format;
-}
 
 // As a file of PNG or BMP, if it is still the one with that number.
 int64_t ReadPicture(DWORD number, std::string* all) {
@@ -972,6 +1030,7 @@ class Picture : public File {
  public:
   int64_t Read(void* data, uint64_t size, int64_t) override {
     if (!known_) {
+      Lock lock(&g_copying);
       number_ = GetClipboardSequenceNumber();
       known_ = true;
       if (number_ == 0 || number_ == g_own_picture || !(IsClipboardFormatAvailable(PngFormat()) || IsClipboardFormatAvailable(CF_DIB) || IsClipboardFormatAvailable(CF_BITMAP))) return 0;
@@ -994,12 +1053,6 @@ class Picture : public File {
     }
     const uint64_t points = 4ull * wide * high;
     if (wide == 0 || high == 0 || wide > 16384 || high > 16384 || 8 + points >= size) return -kEINVAL;
-    HWND owner;
-    {
-      Lock lock(&g_lock);
-      owner = g_window;
-    }
-    if (!owner) return -6;  // ENXIO
     const uint8_t* from = static_cast<const uint8_t*>(data) + 8;
     HGLOBAL dib = GlobalAlloc(GMEM_MOVEABLE, sizeof(BITMAPINFOHEADER) + points);
     if (!dib) return -kENOMEM;
@@ -1022,26 +1075,11 @@ class Picture : public File {
       }
     }
     GlobalUnlock(dib);
-    HGLOBAL png = Copy(from + points, size - 8 - points);
-    if (!OpenIt(owner)) {
-      GlobalFree(dib);
-      if (png) GlobalFree(png);
-      return -11;
-    }
-    EmptyClipboard();
-    if (png && !SetClipboardData(PngFormat(), png)) {
-      Log("the clipboard does not take a PNG (format %u): %lu", PngFormat(), GetLastError());
-      GlobalFree(png);
-    }
-    if (!SetClipboardData(CF_DIB, dib)) {
-      Log("the clipboard does not take a picture of %u x %u: %lu", wide, high, GetLastError());
-      GlobalFree(dib);
-    }
-    // (The number is that of the whole, and other programs hear of it only once it is closed.)
-    g_own_picture = GetClipboardSequenceNumber();
-    CloseClipboard();
-    g_own_picture = GetClipboardSequenceNumber();
-    return size;
+    Lock lock(&g_copying);
+    DWORD number = 0;
+    const int64_t e = GiveToWindows({{'p', Copy(from + points, size - 8 - points)}, {'d', dib}}, &number);
+    if (number) g_own_picture = number;
+    return e ? e : static_cast<int64_t>(size);
   }
 
   int64_t GetStat(Stat* out) override {
@@ -1075,6 +1113,44 @@ class Picture : public File {
 }  // namespace
 
 FileRef NewPicture() { return std::make_shared<Picture>(); }
+
+int64_t CopyOutside(const std::vector<std::string>& words, HANDLE process, std::string* answer) {
+  std::vector<Copied> all;
+  int64_t result = 0;
+  for (size_t i = 1; i < words.size() && result == 0; i++) {
+    char* next = nullptr;
+    const char kind = words[i].empty() ? 0 : words[i][0];
+    const uint64_t address = kind ? strtoull(words[i].c_str() + 1, &next, 10) : 0;
+    const uint64_t size = next ? strtoull(next, nullptr, 10) : 0;
+    SIZE_T done = 0;
+    if (!kind || !strchr("tspd", kind) || size == 0 || size > (3ull << 29)) {
+      result = -kEINVAL;
+      break;
+    }
+    HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, size);
+    if (!memory) {
+      result = -kENOMEM;
+      break;
+    }
+    if (!ReadProcessMemory(process, reinterpret_cast<const void*>(address), GlobalLock(memory), size, &done) || done != size) {
+      Log("what the app copies is not to be read: %lu", GetLastError());
+      result = -kEIO;
+    }
+    GlobalUnlock(memory);
+    all.push_back({kind, memory});
+  }
+  // (Windows takes it only from the owner of a window.  Nobody sees this one, and what it gave stays.)
+  const HWND owner = result ? nullptr : CreateWindowExW(0, L"STATIC", nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, GetModuleHandleW(nullptr), nullptr);
+  if (!owner) {
+    for (const Copied& c : all) GlobalFree(c.memory);
+    return result ? result : -kEIO;
+  }
+  DWORD number = 0;
+  result = Give(owner, all, &number);
+  DestroyWindow(owner);
+  *answer = std::to_string(number);
+  return result;
+}
 
 static bool allowed(const std::wstring& what) {
   const std::wstring place = L"Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\" + what;
@@ -1631,6 +1707,14 @@ int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer)
     const HWND window = ShellShown();
     if (!window || GetForegroundWindow() != window) return -kEPERM;
     return ReadPicture(strtoul(words[1].c_str(), nullptr, 10), answer);
+  }
+  if (what == "text" && words.size() == 1) {
+    const HWND window = ShellShown();
+    if (!window || GetForegroundWindow() != window) return -kEPERM;
+    if (!OpenIt(nullptr)) return -11;
+    const bool given = ReadText(answer);
+    CloseClipboard();
+    return given ? 0 : -kEIO;
   }
   if (what == "allows") {
     *answer = WindowsAllows();

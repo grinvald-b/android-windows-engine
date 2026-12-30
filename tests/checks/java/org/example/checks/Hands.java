@@ -88,6 +88,11 @@ final class Hands extends View {
         android.content.ClipboardManager all = getContext().getSystemService(android.content.ClipboardManager.class);
         if (e.isCtrlPressed() && code == android.view.KeyEvent.KEYCODE_V) {
             android.content.ClipData clip = all.getPrimaryClip();
+            if (clip != null && clip.getItemAt(0).getText() != null) {
+                String words = clip.getItemAt(0).getText().toString();
+                say("pasted words " + words.length() + " " + words.replace('\n', '|'));
+                return true;
+            }
             if (clip == null || clip.getItemAt(0).getUri() == null) {
                 say("pasted no picture: " + clip);
                 return true;
@@ -105,6 +110,11 @@ final class Hands extends View {
         if (e.isCtrlPressed() && code == android.view.KeyEvent.KEYCODE_C) {
             all.setPrimaryClip(android.content.ClipData.newUri(getContext().getContentResolver(), "a picture", mPasted));
             say("copied " + mPasted);
+            return true;
+        }
+        if (e.isCtrlPressed() && code == android.view.KeyEvent.KEYCODE_X) {
+            all.setPrimaryClip(android.content.ClipData.newPlainText("words", "מילים\nof the app"));
+            say("copied words");
             return true;
         }
         if (code == android.view.KeyEvent.KEYCODE_L) {  // wide, or as the person likes

@@ -467,8 +467,13 @@ DWORD WINAPI Serve(void* connection) {
     std::string answer;
     HANDLE handle = nullptr;
     SetLastError(0);
-    if (words[0] == "cameras" && words.size() == 2) answer = CameraLines(words[1]);
-    else r.result = words[0] == "files" ? Files(words, &handle, &answer) : ShellAnswers(words, &answer);
+    if (words[0] == "cameras" && words.size() == 2) {
+      answer = CameraLines(words[1]);
+    } else if (words[0] == "copy") {
+      const HANDLE memory = OpenProcess(PROCESS_VM_READ, FALSE, id);
+      r.result = memory ? CopyOutside(words, memory, &answer) : -kEPERM;
+      if (memory) CloseHandle(memory);
+    } else r.result = words[0] == "files" ? Files(words, &handle, &answer) : ShellAnswers(words, &answer);
     r.error = GetLastError();
     if (handle) {
       HANDLE theirs = nullptr;

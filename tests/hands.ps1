@@ -102,6 +102,16 @@ try {
   foreach ($i in 1..50) { $back = try { [Windows.Forms.Clipboard]::GetImage() } catch { }; if ($back) { break }; Start-Sleep -Milliseconds 100 }
   Check 'a picture of the app is pasted into Windows' ($back -and $back.Width -eq 300 -and $back.Height -eq 200 -and $back.GetPixel(10, 10).ToArgb() -eq -65536 -and
     $back.GetPixel(290, 190).ToArgb() -eq -16776961) "$said; $($back.Width)x$($back.Height) $(if ($back) { $back.GetPixel(10, 10) }) $(if ($back) { $back.GetPixel(290, 190) }) $([Windows.Forms.Clipboard]::GetDataObject().GetFormats() -join ',')"
+  # Words, also from an old program that copies them without Unicode.
+  foreach ($way in 'UnicodeText', 'Text') {
+    $words = if ($way -eq 'Text') { 'plain words' } else { "שלום`r`nworld" }
+    [Windows.Forms.Clipboard]::SetText($words, $way); Start-Sleep -Milliseconds 500
+    $said = Read-Hands { & $control 0x56 } '^HANDS pasted'
+    Check "words of Windows are pasted into the app ($way)" ($said -match "words $($words.Length - ($words -split "`r").Count + 1) $([regex]::Escape(($words -replace "`r`n", '|')))$") $said
+  }
+  $said = Read-Hands { & $control 0x58 } '^HANDS copied'; $back = $null
+  foreach ($i in 1..50) { $back = [Windows.Forms.Clipboard]::GetText(); if ($back -match 'of the app') { break }; Start-Sleep -Milliseconds 100 }
+  Check 'words of the app are pasted into Windows' ($back -eq "מילים`r`nof the app") "$said; $back"
   # An app that wants a wide screen, as a film does, and then no more.
   function Get-Shape { $c = [W]::Client($w); "$($c.R - $c.L)x$($c.B - $c.T)" }
   $narrow = Get-Shape
@@ -114,6 +124,7 @@ try {
   $down = [uint32]0x10006; $move = [uint32]0x20006; $up = [uint32]0x40000
   $said = Read-Hands { [Hand]::Touch(($x, $y), ([uint32[]]$down)); Start-Sleep -Milliseconds 60; [Hand]::Touch(($x, $y), ([uint32[]]$up)) }
   Check 'a finger taps, once' (([regex]::Matches($said, 'HANDS tap')).Count -eq 1 -and $said -match 'fingers 1') $said
+  Start-Sleep -Milliseconds 800  # (a second touch right after a tap is a double tap, and then Android measures up and down)
   $said = Read-Hands {
     [Hand]::Touch((($x - 30), $y, ($x + 30), $y), ([uint32[]]($down, $down)))
     # (Android counts only from 27 mm between the fingers on, 170 points of this window.)

@@ -466,6 +466,8 @@ FileRef NewBinder(bool of_hardware);  // binder.cc
 FileRef NewWindow();  // window.cc
 FileRef NewShell();
 FileRef NewClipboard();
+// For an app in a box, outside of it: gives Windows what the app copied, which is still in the memory of its process.
+int64_t CopyOutside(const std::vector<std::string>& words, HANDLE process, std::string* answer);
 FileRef NewPicture();
 FileRef NewGl();       // gl.cc: null if there is none
 FileRef NewSound();    // sound.cc: null if there is no loudspeaker
