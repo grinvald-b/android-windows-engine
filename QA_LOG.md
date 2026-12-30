@@ -1058,6 +1058,8 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **תיקון 2:** [`6bc3eed`](https://github.com/grinvald-b/android-windows-engine/commit/6bc3eed0181afe0251d15b3e29aed11e41e4976a), תוכניות ארוכות בלי אופטימיזציה. `gymmane` עברה 8 מתוך 8 סיבובים ב־[`e10144e`](https://github.com/grinvald-b/android-windows-engine/commit/e10144e80b338c3520289c1053aa0d8381487000/checks).
 - **הבדיקה החדשה `long program` נכשלה, ובצדק:** ב־[`8a0a6e6`](https://github.com/grinvald-b/android-windows-engine/commit/8a0a6e6fc30392eb624765f6e44b5dc1a9a75572/checks) תוכנית של 2,500 שורות נוצרה ב־5.7 שניות, ובזמן הזה חוט אחר צייר 18,333 פעמים, אבל פעם אחת חיכה 3,054 אלפיות. עוד קריאה אחת עושה עבודה ארוכה כשהתור אצלה. הממצא נשאר פתוח עד שהיא תימצא.
 - **QA Verification (GPT):** HIGH · ב־[577a1e7 · Windows phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52673418290/job/163011639245) כשל `long program` חזר בניסיון אחד. `made in 6429 ms; 16917 other drawings in that time, 3014 ms at most between two`. כשל אחד בלוג שמופיע גם בסיכום. בדיקות window ו־stress עברו באותו commit, אך הפער של כשלוש שניות עדיין קיים.
+- **QA Verification (GPT):** HIGH · [2d735d7 · phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52676061816/job/163020481087) הבדיקה long program עברה עם הפסקה של 3,007 מ״ש בציור המקביל בשימוש הראשון. ב־577a1e7 נדרש longest < 1000 לאורך כל הבדיקה. ב־744b671 הותר first < 10000 לאחר הקישור, וב־[אותה בדיקה](https://github.com/grinvald-b/android-windows-engine/actions/runs/52674786469/job/163016104324) עדיין נכשלה עם 2,185 מ״ש לפני הקישור. השינוי היחיד ב־ChecksActivity.java בין שתי ההרצות האחרונות הוא Thread.sleep(100) אחרי linked.set(true). אין ביניהן שינוי במנוע. יש לשמר את חלוקת המדידה לצורכי אבחון ולדרוש גם Math.max(longest, first) < 1000 ללא השהיה מלאכותית. הדחייה המקורית עדיין נמדדת.
+STATUS: BAND-AID DETECTED
 
 ### [QA-157] בדיקת פתיחת התראה נעצרת בהמרת קואורדינטה אינסופית ב־Windows
 - **Status:** `OPEN`
@@ -1076,7 +1078,7 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **QA Verification (GPT):** HIGH · [5a45bd6 · Windows ARM64](https://github.com/grinvald-b/android-windows-engine/actions/runs/52666955487/job/162989175504). בדקתי את השינוי ב־9bb4cf9 ב־runtime/net.cc וב־ChecksActivity ואת שינויי תצורת הטבלה. פתרון השמות קורא את קובץ Android לכל היישומים. בבדיקת Sokobang התקבל `Successfully pinged localhost:24235` וקובצי השלבים הוחזרו ב־HTTP 200. בשני צילומי הפתיחה מופיע לוח משחק. צילום הביניים מציג טעינה. בקשת favicon החזירה 404. האימות מוגבל לחיבור וליציאה ממסך הטעינה, ללא מדידת שיפור בזמן או בדיקת משחק מלאה.
 
 ### [QA-156] המתנות קצרות אורכות 15 אלפיות במקום אחת
-- **Status:** `OPEN`
+- **Status:** `VERIFIED`
 - **נמצא:** הבדיקה החדשה `short waits` ([`8a0a6e6`](https://github.com/grinvald-b/android-windows-engine/commit/8a0a6e6fc30392eb624765f6e44b5dc1a9a75572/checks)): `Thread.sleep(1)` אורך 15.0 אלפיות, `Object.wait(1)` 15.3, `parkNanos` של אלפית 15.6, `poll` של אלפית 15.6, והודעה של `Handler` בעוד 2 אלפיות מגיעה אחרי 13.7. באמולטור של Google, עם אותו Android ([`0f2255e`](https://github.com/grinvald-b/android-windows-engine/commit/0f2255eb5e187655a250c1a4834e2ff82a99216e/checks)): 1.1, 1.1, 1.1, 1.1 ו־2.2. משחקים, שמע וציור ששומרים קצב בהמתנות כאלה רצים לאט או לא חלק.
 - **Root Cause:** כל ההמתנות של המנוע נגמרות בשעון הרגיל של Windows, שמסתכל 64 פעמים בשנייה למי הגיע הזמן. בקשה לאלפית אחת נגמרת רק בפעם הבאה שהוא מסתכל.
 - **Fix Strategy:** המתנה של עד 100 אלפיות תיגמר בטיימר מדויק של Windows (`CREATE_WAITABLE_TIMER_HIGH_RESOLUTION`), שעולה רק בזמן שהוא מחכה, בלי להאיץ את השעון של כל המחשב. זה במקום אחד לכל סוגי ההמתנות: שינה, `futex`, אותות, ו־`poll`/`epoll`. המתנות ארוכות נשארות כמו שהן, כדי לא להעמיס על המעבד.
@@ -1097,3 +1099,11 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 +  if (shortWait) TellNoMore(deadline);
 ```
 - **QA Verification (GPT):** CRITICAL · שבר הבנייה ב־fb577b9 תוקן. בדקתי שהמשתנה ב־runtime/file.cc שונה מ־near ל־soon בהגדרה ובכל ארבעת השימושים. [exe ב־577a1e7](https://github.com/grinvald-b/android-windows-engine/actions/runs/52673418290/job/163010019470) עבר. בלוג phone נמצא כשל QA-154, ולא מצאתי בו מדידה של short waits. השיפור בזמני ההמתנה טרם אומת.
+- **QA Verification (GPT):** HIGH · [744b671](https://github.com/grinvald-b/android-windows-engine/actions/runs/52674786469/job/163016104324) ו־[2d735d7](https://github.com/grinvald-b/android-windows-engine/actions/runs/52676061816/job/163020481087) עברו short waits ב־Windows. מדידות sleep, wait, park ו־poll היו 1.5–1.6 מ״ש והודעת 2 מ״ש הגיעה אחרי 2.6–2.7 מ״ש. בדקתי מול 8a0a6e6 את השימוש בטיימר ברזולוציה גבוהה ובהמתנה לאירוע ב־runtime/timer.cc ואת החיבורים ל־futex, signal, syscall ו־file. בדיקת short waits נשמרה. משימות phone כשלו בבדיקות אחרות.
+
+### [QA-158] בדיקת המשימה הפעילה מחזירה isRunning=false
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** [2d735d7 · Windows phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52676061816/job/163020481087)
+
+**Repro (GPT):** להריץ what a phone says ב־ChecksActivity ולקרוא getAppTasks().get(0).getTaskInfo() מתוך הפעילות. מצופה משימה פעילה. בפועל `FAIL what a phone says: java.lang.AssertionError: the task is TaskInfo{userId=0 taskId=1 effectiveUid=0 displayId=0 isRunning=false`. המשימה נכשלה בניסיון אחד מתוך אחד בגרסה זו. יש לבדוק את מצב הפעילות בעת הדגימה מול מחזור החיים, כולל מעבר לרקע וחזרה. אין עדיין הוכחה לתקלה במוצר לעומת תזמון הבדיקה.
