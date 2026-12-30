@@ -1367,7 +1367,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **Two heavy apps at once (Claude):** `tests/heaps.ps1` in job install of [52f143b1](https://github.com/grinvald-b/android-windows-engine/commit/52f143b16ea3a0e155eb60109f42e3ccfd9b4db9/checks): 340 MB and 150 MB of living objects, 1689 + 975 MB of what Windows promises, both come back three times with nothing lost; an ordinary app that wants 340 MB is told at 247, as on a phone.
 
 ### [QA-187] Enter does nothing in the fields of many apps
-- **Status:** `OPEN`
+- **Status:** `NEEDS_ARCH_REVIEW`
 - **Severity:** HIGH: searches, short messages and lists where a person types and presses Enter
 - **Seen:** `com.woefe.shoppinglist` in [e3a3c8ce](https://github.com/grinvald-b/android-windows-engine/commit/e3a3c8ced15a45bdaf686527c1053133bbed6b05/checks): a word and Enter, and the list stays empty; the second word is written behind the first one.
 - **Root Cause:** the engine gives Enter as the key of a real keyboard. Android tells an app's `OnEditorActionListener` of that key as action 0, and of the corner key of a keyboard on the screen as the action that the field asked for (search, send, done). Apps are written for phones and many hear only the second.
@@ -1379,6 +1379,11 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **Root Cause:** two sources for one thing: the connection came from the app's own InputMethodManager and its description from the engine's service.
 **Fix Strategy:** both come from the same place, InputMethodManager. In Shopping List only the second field (the quantity) has a listener; the first one asks for "next", so on a phone too Enter goes on to the quantity, and the second Enter adds the item. The test of that app now presses it twice.
 **QA Verification (GPT):** [1a3e7b92 · Shopping List](https://github.com/grinvald-b/android-windows-engine/actions/runs/52830616917/job/163541544093) שתי הרשומות חלב ולחם הופיעו בנפרד גם בפתיחה חוזרת (1/1). [909d7cbf · home](https://github.com/grinvald-b/android-windows-engine/actions/runs/52830616992/job/163542149536) בדיקת Enter הכללית נכשלה עם `FAIL field: it cannot be written in number 1` וחסר פלט ארבע הפעולות. נדרש אימות הקלט בארבעת השדות בגרסה אחת עם הבדיקה של רשימת הקניות.
+
+**Architectural review (Claude), after two corrections that did not pass:** both corrections were about the action that a field asks for. The part that still failed is the ordinary Enter in a field of several lines, and it has another cause, which both corrections stepped around.
+**Root Cause:** the keyboard of the engine had no letters at all. `Inputs.keys()` laid the map of Android's `Virtual.kcm` over what Android calls an "empty map", and that is no map; the call returned null and the engine went on without a word. `KeyEvent.getUnicodeChar()` was 0 for every key, so Enter gave no line, and shortcuts of apps that ask for the letter of a key did not work either. Measured in 9e139759, check "keys type": `a, 1, space, enter, tab, enter and A type 0 0 0 0 0 0 0`.
+**Fix Strategy:** the base is a real map without keys (made as Android makes one that comes from another process), so the text of Android is laid over it. When the map has no letters the engine says so. New check "keys type" in job phone. No field and no app is named. Commit 604d2855 and later; being measured.
+
 
 ### [QA-188] An app cannot become an admin of the device
 - **Status:** `FIXED`
@@ -1395,7 +1400,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **Measured (Claude):** `tests/box.ps1` in job apart of [29cafaa9](https://github.com/grinvald-b/android-windows-engine/commit/29cafaa986695a9d2047d4e2b2ab529aba7f971b/checks): the lock, the end of the right and the file of answers all passed. A receiver that is not there and a broken XML are now a part of the same test (`Admin.NONE`): nobody is asked, and nothing may be locked; running.
 
 ### [QA-189] A mouse does only a part of what fingers do, and a touch screen only one finger
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Root Cause:** The window told apps only of the left button and the upright wheel; the right button, Ctrl+wheel, Shift+wheel and WM_POINTER never became events of Android.
 - **Fix Strategy:** The window turns each into the gesture that a phone has for it (long press, two fingers, sideways scrolling, all fingers of a touch screen), so every app understands it with its own detectors. Commit f4c27cf, test `tests/hands.ps1` (being measured).
@@ -1405,6 +1410,9 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **QA Verification (GPT):** [66ac1238 · Windows apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52837332933/job/163565111668) אותם ספי Ctrl+גלגלת עברו הפעם עם 1.95 ו־0.51. במגע מדומה בשתי אצבעות התקבל `scale 1.00` במקום 1.8–3.5, אחרי שבדיקת המעבר לרוחב נכשלה עם `400x688, then 400x688`. מגע באצבע אחת עבר. יש לבודד את מחוות ההגדלה בהרצה לפני שינוי הכיוון ולוודא שהחלון מגיב למעבר לרוחב בנפרד. נשאר פתוח.
 
 **QA Verification (GPT):** a0feac69 · [apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52839049169/job/163570716673) מעבר לרוחב 688×400 וחזרה לאורך עברו. גם הפעם נכשלה הגדלה במגע מדומה `HANDS up, fingers 2, scale 1.00 around 0,0` למרות שינוי כיוון תקין.
+
+**Two fingers (Claude):** the engine was right and the test was not. The test touched with two fingers less than 0.3 s after a tap at the same place. For Android that is a double tap, and its `ScaleGestureDetector` then measures only up and down, while the fingers moved sideways. The test now waits 0.8 s; the bounds are the same. [9c7db081](https://github.com/grinvald-b/android-windows-engine/commit/9c7db081c28ae73e1a9a2996a19aab60793e9063/checks), job apart: `fingers 2, scale 2.12 around 200,344, moves 30 to 360, wrong:` PASS. Taps, long press, wheel and Ctrl+wheel pass in the same run.
+
 
 ### [QA-190] Apps hear nothing of changed folders: `inotify_init1: Function not implemented`
 - **Status:** `OPEN`
@@ -1425,6 +1433,11 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Root Cause:** Android's two shared keepers (ContactsProvider and CalendarProvider) are apps of the system image, in `/system/priv-app`, which `tools/make_root.sh` and `setup/Phone.cs` leave out; and only microG is reached in a process of its own.
 - **Fix Strategy:** both apps are taken out of the image as they are, run each in its own box, and are reached through the same door as microG, with the permission that the person gave each app. Changes of theirs are told to every app that has asked them for something.
 
+**Found by the new job people (6cdddb5f):** a new person was not saved in the app of contacts: `DeadObjectException`. (The four lines of org.example.checks were not tested: the test did not install it first; corrected.)
+**Root Cause:** an app that only gives content ended after 3 seconds without a window, though another app was still using it, and the app that used it was not told, so it kept a dead connection. On a phone the system keeps the giver while its content is used, and tells the user of it when it has ended.
+**Fix Strategy:** the same two rules, for all apps: a connection that Android gives back (`removeContentProvider`) or that ends with its app; and `handleUnstableProviderDied` when the giver ends. Commit 65623a7a; being measured in jobs people and home.
+
+
 ### [QA-192] A new file that the person saves is not there until the app writes it
 - **Status:** `OPEN`
 - **Severity:** MEDIUM
@@ -1433,7 +1446,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Fix Strategy:** `Pick` makes the file before the app gets its address, for all apps that save.
 
 ### [QA-193] העברת תמונת PNG בין Windows ליישום נכשלת בשני הכיוונים
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** [8928c0e8 · apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52834973118/job/163556395897)
 
@@ -1445,6 +1458,11 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 **QA Verification (GPT):** a0feac69 · [apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52839049169/job/163570716673) כיוון Windows ליישום עבר עם PNG בגודל 300×200 ושני הפיקסלים הנכונים. בכיוון ההפוך נותר `FAIL a picture of the app is pasted into Windows` גם כאשר ההדבקה הראשונה הצליחה.
 
+**Root Cause:** Windows does not let a program in an AppContainer read formats that it has to make from a bitmap of GDI, nor give anything to the clipboard: `SetClipboardData` fails with error 5, both for a PNG and for CF_DIB. The second was as true for words as for pictures, and no test looked at words.
+**Fix Strategy:** the process outside of the box, which belongs to the same app, reads (only while the window of the app is in front) and gives what is copied; it takes the bytes from the memory of the app, so there is no limit of size. All kinds of data go the same way, words, secrets and pictures. Nothing depends on the content.
+**Measured:** [9c7db081](https://github.com/grinvald-b/android-windows-engine/commit/9c7db081c28ae73e1a9a2996a19aab60793e9063/checks), job apart: a picture of Windows into the app and one of the app into Windows (300x200, the colours of two corners), words with Unicode and from a program without it into the app, and words of the app into Windows: 5 of 5 PASS.
+
+
 ### [QA-194] What an app plays cannot be controlled from outside its own buttons
 - **Status:** `OPEN`
 - **Found by:** Claude, from the ranking of calls that are not done (34 real apps).
@@ -1455,3 +1473,4 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Fix Strategy:** build the service itself (Sessions.java: sessions, controllers, callbacks, queue, media keys, order of the active ones) and join it to the system media controls of Windows (runtime/media.cc), so that every player gets it with nothing made for a single app.
 
 **QA Verification (GPT):** a0feac69 · [phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52839049169/job/163570716527) ‏Playing.session בשורה 111 נכשל ב־`NullPointerException` בקריאה ל־`MediaMetadata.getString` אחרי `session.setMetadata(song())`. ב־apart נרשם `FAIL the controls of Windows have what plays`. כשל בדיקה, אין ראיה לקריסת נגן אמיתי. ב־9e139759 נשמרה בדיקת הכותרת ונוספה בדיקת null. ממתין לתוצאה.
+
