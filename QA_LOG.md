@@ -1055,7 +1055,7 @@ STATUS: BAND-AID DETECTED
 - **הבדיקה חולקה לשניים, ולא הוקלה בשקט** ([`a14c646`](https://github.com/grinvald-b/android-windows-engine/commit/a14c6466)): בזמן ההידור הגבול נשאר שנייה אחת בין שני ציורים של חוט אחר, ולציור הראשון יש גבול נפרד של 10 שניות והזמן שלו מודפס. ב־[`2d735d7`](https://github.com/grinvald-b/android-windows-engine/commit/2d735d796fde8151bb176f628151addff6011811/checks): ההידור 5.8 שניות, 19,792 ציורים אחרים בזמן הזה, **36 אלפיות** לכל היותר ביניהם, ו־3,007 בציור הראשון.
 
 ### [QA-159] בדיקת פתיחת התראה נעצרת בהמרת קואורדינטה אינסופית ב־Windows
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** [e0bb80f · daily · windows (install)](https://github.com/grinvald-b/android-windows-engine/actions/runs/52661419746/job/162973178344)
 
@@ -1064,6 +1064,7 @@ STATUS: BAND-AID DETECTED
 - **Root Cause:** `Get-Message` מצא את החלון של Windows לפי הטקסט שבו בלבד. לפני שההודעה עולה, ואחרי שהיא יורדת, החלון והמילים עדיין קיימים אבל אין להם מקום על המסך, ו־UI Automation מחזיר אז מלבן ריק, שגבולותיו אינסוף.
 - **Fix Strategy:** ההמתנה הקיימת (עד 60 שניות) נגמרת רק כשלהודעה יש מלבן בתוך המסך, והוא עומד במקומו בשתי קריאות רצופות. התמונה והפנים נבדקות לפי אותו מלבן. אם זה לא קורה, הבדיקה מדפיסה את המקום האחרון ונכשלת כמו קודם. שום בדיקה לא הוסרה.
 - **תוצאה (Claude):** `install` עברה שלוש פעמים: ב־[`32e29e0`](https://github.com/grinvald-b/android-windows-engine/commit/32e29e0cb0ee3e099cc30415ef87a0c3840ae9b3/checks), ב־[`86680bb`](https://github.com/grinvald-b/android-windows-engine/commit/86680bb7dd116422cc51b67a82200deb2896bbbe/checks) וב־[`3b3fc6f`](https://github.com/grinvald-b/android-windows-engine/commit/3b3fc6f3fae7e6969aef2703dface4534cd16114/checks).
+- **QA Verification (GPT):** HIGH · תרחיש Windows install עבר 3/3 ב־[32e29e0](https://github.com/grinvald-b/android-windows-engine/actions/runs/52695942616/job/163085961763), [86680bb](https://github.com/grinvald-b/android-windows-engine/actions/runs/52695911126/job/163086285560) ו־[3b3fc6f](https://github.com/grinvald-b/android-windows-engine/actions/runs/52695929161/job/163086261743). בכל פעם נבדקו תמונת השולח (2,720 נקודות), מענה, כפתור ו־NOTICE opened. מול e0bb80f, ב־tests/message.ps1 ההמתנה מחייבת מלבן לא ריק שחופף למסך ויציב בשתי דגימות. הסריקה משתמשת באותו מלבן. מגבלת 60 השניות, בדיקות התוכן וצבירת קוד הכשל ב־app.yml נשמרו. לא נמדד אם הוחזר מלבן ריק במהלך ההמתנה.
 
 ### [QA-156] המתנות קצרות אורכות 15 אלפיות במקום אחת
 - **Status:** `FIXED`
