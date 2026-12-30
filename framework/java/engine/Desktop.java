@@ -24,8 +24,8 @@ import java.nio.charset.StandardCharsets;
 /** The window of Windows that shows the app.  runtime/window.cc is its other side. */
 final class Desktop {
     private static final int SIZE = 1, TOUCH = 2, WHEEL = 3, KEY = 4, TEXT = 5, CLOSE = 6, FOCUS = 7, OPEN = 8, COPIED = 9,
-            NOTICE = 10, SHOWN = 11, CHANGED = 12, HOLD = 13, FINGER = 14, PINCH = 15, MEDIA = 16, DRAG = 17;
-    private static final int PICTURE = 1, TITLE = 2, ICON = 3, MINIMIZE = 4, POST = 5, SECRET = 6, TURN = 7, PLAYS = 8, AWAKE = 9;
+            NOTICE = 10, SHOWN = 11, CHANGED = 12, HOLD = 13, FINGER = 14, PINCH = 15, MEDIA = 16, DRAG = 17, SMALLER = 18;
+    private static final int PICTURE = 1, TITLE = 2, ICON = 3, MINIMIZE = 4, POST = 5, SECRET = 6, TURN = 7, PLAYS = 8, AWAKE = 9, SMALL = 10;
     private static final int HEADER = 16, EVENT = 32;
 
     private static FileDescriptor sWindow;
@@ -91,12 +91,16 @@ final class Desktop {
                 case KEY: Windows.key(a, b, c, d, e, time); break;
                 case TEXT: Windows.type(a, time); break;
                 case FOCUS: Windows.activate(a != 0); break;
-                case OPEN: Activities.asked(Shell.asked()); break;
+                case OPEN:
+                    Activities.sThis.large();  // (whoever opens it wants to see it)
+                    Activities.asked(Shell.asked());
+                    break;
                 case NOTICE: Notices.chosen(a, b); break;
                 case SHOWN: Activities.sThis.shown(a != 0); break;
                 case COPIED: Clipboard.changed(); break;
                 case MEDIA: Sessions.pressed(a); break;
                 case DRAG: Drags.comes(); break;
+                case SMALLER: Pip.hears(a); break;
                 case CHANGED: Store.changed(); break;
                 case CLOSE: Activities.sThis.close(a != 0); break;
                 default: break;
@@ -194,6 +198,11 @@ final class Desktop {
         if (sWindow == null) return;
         byte[] words = (title.replace('\0', ' ') + "\0" + artist.replace('\0', ' ') + "\0").getBytes(StandardCharsets.UTF_8);
         send(PLAYS, status, buttons, words.length + picture.length, out -> out.put(words).put(picture));
+    }
+
+    /** The window is a small one in this shape, or not any more: then the second number is how that ends (Pip.java). */
+    static void small(int wide, int high) {
+        if (sWindow != null) send(SMALL, wide, high, 0, null);
     }
 
     /** The window gets wide as a phone that is turned, or as it was before. */

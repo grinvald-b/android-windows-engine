@@ -172,9 +172,35 @@ try {
   $said = Drag-In $files[0] 220 $parts[2] '^HANDS the field'
   Check 'words are dragged into a field' ($said -match 'the field has מילה של Windows') $said
   $shot = Get-Picture $w; if ($shot) { $shot.Save("$(Resolve-Path $Out)/dragged.png"); $shot.Dispose() }
+  # Picture in picture: a small window over all others, with a button of the app, a cross and a way back.
+  $a.Process.Kill($true); $a.Process.WaitForExit(10000) | Out-Null; $w = [IntPtr]::Zero
+  $lines.Clear()
+  $a = Open-App '--window', '--intent=intent:#Intent;component=org.example.checks/.SmallActivity;end', 'org.example.checks'
+  foreach ($i in 1..200) { $w = [W]::Started('AndroidEngineWindow', $a.Process.Id); if ($w -ne [IntPtr]::Zero -or $a.Process.HasExited) { break }; Start-Sleep -Milliseconds 200 }
+  Start-Sleep -Seconds 4; [void](Set-Front $w); $before = [W]::Client($w)
+  function Get-Size($R) { "$($R.R - $R.L)x$($R.B - $R.T)" }
+  $said = Read-Hands { $c = [W]::Client($w); [W]::Move([int](($c.L + $c.R) / 2), $c.T + 100); [W]::Button($true); Start-Sleep -Milliseconds 60; [W]::Button($false); Start-Sleep -Seconds 3 } '^HANDS small size'
+  $c = [W]::Client($w); $work = [W]::Work()
+  Check 'a film goes on in a small window over all others' ($said -match 'small asked True.*small True.*' -and $said -notmatch 'stopped' -and (Get-Size $c) -match '^3[56]\dx20\d$' -and [W]::Topmost($w)) "$said; $(Get-Size $c), topmost $([W]::Topmost($w))"
+  Check 'in the corner of the screen' ($c.R -le $work.R -and $c.R -gt $work.R - 40 -and $c.B -le $work.B -and $c.B -gt $work.B - 40) "$($c.R),$($c.B) of $($work.R),$($work.B)"
+  $said = Read-Hands { [W]::Move([int](($c.L + $c.R) / 2), $c.B - 26); Start-Sleep -Milliseconds 700; $shot = Get-Picture $w; if ($shot) { $shot.Save("$(Resolve-Path $Out)/small.png"); $shot.Dispose() }
+    [W]::Button($true); Start-Sleep -Milliseconds 60; [W]::Button($false) } '^HANDS small button'
+  Check 'its button reaches the app' ($said -match 'small button') $said
+  [W]::Move($c.L + 60, $c.T + 60); [W]::Button($true); Start-Sleep -Milliseconds 200; Move-To ($c.L - 140) ($c.T - 90); Start-Sleep -Milliseconds 200; [W]::Button($false); Start-Sleep -Milliseconds 700
+  $d = [W]::Client($w)
+  Check 'the person moves it' ([Math]::Abs($c.L - 200 - $d.L) -lt 12 -and [Math]::Abs($c.T - 150 - $d.T) -lt 12 -and (Get-Size $c) -eq (Get-Size $d)) "$($c.L),$($c.T) then $($d.L),$($d.T)"
+  $c = $d
+  $said = Read-Hands { [W]::Move([int](($c.L + $c.R) / 2), [int](($c.T + $c.B) / 2)); Start-Sleep -Milliseconds 700; [W]::Button($true); Start-Sleep -Milliseconds 60; [W]::Button($false); Start-Sleep -Seconds 2 } '^HANDS small resumed'
+  $c = [W]::Client($w)
+  Check 'and has it large again' ($said -match 'small False.*' -and $said -match 'resumed' -and $said -notmatch 'stopped' -and (Get-Size $c) -eq (Get-Size $before) -and -not [W]::Topmost($w)) "$said; $(Get-Size $c)"
+  $said = Read-Hands { [void][W]::ShowWindow($w, 6); Start-Sleep -Seconds 3 } '^HANDS small True'
+  $c = [W]::Client($w)
+  Check 'who puts the window away has the small one' ($said -match 'the person leaves.*small True' -and $said -notmatch 'stopped' -and (Get-Size $c) -match '^20\dx3[56]\d$' -and -not [W]::IsIconic($w)) "$said; $(Get-Size $c)"
+  $said = Read-Hands { [W]::Move($c.R - 24, $c.T + 24); Start-Sleep -Milliseconds 700; [W]::Button($true); Start-Sleep -Milliseconds 60; [W]::Button($false) } '^HANDS small False'
+  Check 'its cross ends it' ($said -match 'stopped.*small False' -and $a.Process.WaitForExit(15000)) $said
   # What plays is in the controls of Windows, and their buttons and the keys of a keyboard reach the app, also when it is not in front.
   # (An app that is open gets it in the same process, and here it has to be the one that ends.)
-  $a.Process.Kill($true); $a.Process.WaitForExit(10000) | Out-Null; $w = [IntPtr]::Zero
+  if (-not $a.Process.HasExited) { $a.Process.Kill($true) } $a.Process.WaitForExit(10000) | Out-Null; $w = [IntPtr]::Zero
   $player = Open-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=plays;end', 'org.example.checks'
   $lines.Clear(); $watch = [Diagnostics.Stopwatch]::StartNew()
   while ($watch.Elapsed.TotalSeconds -lt 30 -and -not (@($lines) -match '^PLAYS ready')) { Start-Sleep -Milliseconds 200 }

@@ -416,6 +416,7 @@ final class Windows {
             }
             Keyboards.draw(canvas);
             Drags.draw(canvas);
+            Pip.draw(canvas);
             canvas.setBitmap(null);
             sPicture = picture;
             Desktop.show(picture);
@@ -567,7 +568,7 @@ final class Windows {
 
     /** A finger, or the mouse with its button down.  On the main thread. */
     static void touch(int action, float x, float y, long time) {
-        if (Drags.touch(action, x, y)) return;
+        if (Pip.touch(action, x, y) || Drags.touch(action, x, y)) return;
         sLastX = x;
         sLastY = y;
         if (action == MotionEvent.ACTION_DOWN) {

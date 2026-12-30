@@ -162,6 +162,21 @@ final class Sessions {
         pressed(first(), button);
     }
 
+    static final int GO = 0, HOLD = 1, AFTER = 6, BEFORE = 7;  // of KEYS
+
+    /** The buttons for what plays now, in their order. */
+    static int[] now() {
+        Session one = first();
+        PlaybackState state = one == null ? null : one.mState;
+        if (state == null || state.getState() == PlaybackState.STATE_NONE) return new int[0];
+        int can = buttons(state), middle = one.plays() ? HOLD : GO;
+        List<Integer> all = new ArrayList<>();
+        if ((can & PREVIOUS) != 0) all.add(BEFORE);
+        if ((can & (middle == HOLD ? PAUSE : PLAY)) != 0) all.add(middle);
+        if ((can & NEXT) != 0) all.add(AFTER);
+        return all.stream().mapToInt(Integer::intValue).toArray();
+    }
+
     private static void pressed(Session one, int button) {
         if (button < 0 || button >= KEYS.length) return;
         long now = SystemClock.uptimeMillis();
@@ -301,6 +316,7 @@ final class Sessions {
             sPicture = picture;
             sPng = picture == null ? new byte[0] : Notices.small(picture, 300);
         }
+        if (Pip.on()) Layers.later();
         String told = status + " " + buttons + " " + title + "\n" + artist + "\n" + System.identityHashCode(picture);
         if (told.equals(sTold) || status == NOTHING && sTold.isEmpty()) return;
         sTold = told;

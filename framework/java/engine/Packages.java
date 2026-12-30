@@ -46,7 +46,7 @@ final class Packages {
             PackageManager.FEATURE_SCREEN_LANDSCAPE, PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT,
             PackageManager.FEATURE_WEBVIEW, PackageManager.FEATURE_WIFI, PackageManager.FEATURE_AUDIO_OUTPUT,
             PackageManager.FEATURE_MICROPHONE, PackageManager.FEATURE_SECURE_LOCK_SCREEN, PackageManager.FEATURE_PRINTING,
-            PackageManager.FEATURE_APP_WIDGETS);
+            PackageManager.FEATURE_APP_WIDGETS, PackageManager.FEATURE_PICTURE_IN_PICTURE);
     final PackageParser.Package mPackage;
     private final Installed mMain;
     static Packages sThis;

@@ -45,6 +45,8 @@ public static class W {
   [StructLayout(LayoutKind.Sequential)] struct Icon { public int Size; public IntPtr Window; public int Id; public Guid Guid; }
   [DllImport("shell32")] static extern int Shell_NotifyIconGetRect(ref Icon i, out Rect r);
   public static string Tray(IntPtr w, int id) { var i = new Icon { Size = Marshal.SizeOf(typeof(Icon)), Window = w, Id = id }; Rect r; int e = Shell_NotifyIconGetRect(ref i, out r); return e < 0 ? "" : r.ToString(); }
+  [DllImport("user32")] static extern int GetWindowLong(IntPtr w, int what);
+  public static bool Topmost(IntPtr w) { return (GetWindowLong(w, -20) & 8) != 0; }
   public static int Owner(IntPtr w) { int p; GetWindowThreadProcessId(w, out p); return p; }
   public static IntPtr Own(string c, int process) { return Own(c, process, false); }
   static IntPtr Own(string c, int process, bool started) { IntPtr w = IntPtr.Zero; while ((w = FindWindowEx(IntPtr.Zero, w, c, null)) != IntPtr.Zero) { int p; GetWindowThreadProcessId(w, out p); if (IsWindowVisible(w) && (p == process || started && Parent(p) == process)) return w; if (c[0] == '#' && IsWindowVisible(w)) PostMessage(w, 0x10, IntPtr.Zero, IntPtr.Zero); } return w; }

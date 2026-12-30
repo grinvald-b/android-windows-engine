@@ -70,7 +70,7 @@ final class Screen {
         c.windowConfiguration.setBounds(bounds);
         c.windowConfiguration.setAppBounds(bounds);
         c.windowConfiguration.setMaxBounds(bounds);
-        c.windowConfiguration.setWindowingMode(1);  // full screen
+        c.windowConfiguration.setWindowingMode(Pip.on() ? 2 : 1);  // picture in picture, or full screen
         c.windowConfiguration.setActivityType(1);  // standard
         return c;
     }

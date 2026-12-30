@@ -10,6 +10,7 @@ import android.app.IActivityClientController;
 import android.app.IRequestFinishCallback;
 import android.app.ProfilerInfo;
 import android.app.ResultInfo;
+import android.app.PictureInPictureParams;
 import android.app.servertransaction.ActivityConfigurationChangeItem;
 import android.app.servertransaction.ActivityRelaunchItem;
 import android.app.servertransaction.ActivityResultItem;
@@ -242,6 +243,7 @@ final class Activities {
         boolean finishing, stopped;
         int turn;              // SCREEN_ORIENTATION_* that it wants
         String title;          // that it gave itself, as a page in a browser does
+        PictureInPictureParams small;  // how it wants to be in a small window
     }
 
     /** Another app that asked for a screen, and what hears the result there (Door.java). */
@@ -362,7 +364,8 @@ final class Activities {
         r.results.clear();
         r.intents.clear();
         r.stopped = false;
-        items.add(new ResumeActivityItem(r.token, true, false));
+        // (One in a small window is seen, and another one has what the person does.)
+        items.add(r == mSmall ? new PauseActivityItem(r.token) : new ResumeActivityItem(r.token, true, false));
         send(items);
         Main.post(this::turn);
     }
@@ -372,7 +375,8 @@ final class Activities {
         Configuration before = r.config, now = Screen.configuration();
         int diff = before.diffPublicOnly(now);
         r.config = now;
-        if (diff == 0) return;
+        // (The app hears of a small window from the mode, which is no difference that an app sees.)
+        if (diff == 0 && before.windowConfiguration.getWindowingMode() == now.windowConfiguration.getWindowingMode()) return;
         int changes = SizeConfigurationBuckets.filterDiff(diff, before, now, r.sizes);
         if ((changes & ~r.info.getRealConfigChanged()) != 0) {
             items.add(new ActivityRelaunchItem(r.token, null, null, changes,
@@ -633,6 +637,7 @@ final class Activities {
     }
 
     private void open(Record r, Record before, boolean instead) {
+        large();  // (what it opens has the size of a screen)
         if (before != null) {
             send(new PauseActivityItem(before.token, false, true, true, false));
             if (instead || (before.info.flags & ActivityInfo.FLAG_NO_HISTORY) != 0
@@ -689,7 +694,7 @@ final class Activities {
     private void giveResult(Record to, String who, int request, int code, Intent data) {
         if (to == null || to.finishing || request < 0) return;
         ResultInfo result = new ResultInfo(who, request, code, data);
-        boolean now = to == top() && !to.stopped;
+        boolean now = to == top() && to != mSmall && !to.stopped;
         Main.step(to.info.name + " hears the result " + code + (now ? "" : " when it is in front again"));
         if (now) {
             // (Apps go on in onResume: on a phone another screen was in front in the meantime.)
@@ -990,6 +995,89 @@ final class Activities {
         if (sThis.mAway && Door.stays() == 0 && !Workers.sThis.known() && !Downloads.works() && !Messages.stay() && !(sThis.mWoken && Notices.waits())) sThis.close(true);
     };
 
+    // ---------------------------------------------------------------- picture in picture
+    private volatile Record mSmall;  // the screen in the small window
+    private Record mLeaving;         // it was told that the person goes, and may still ask for a small window
+
+    boolean enterPictureInPictureMode(IBinder token, PictureInPictureParams params) {
+        Record r = find(token);
+        Pip.check(r == null ? null : r.info, params, "enterPictureInPictureMode");
+        if (r == mSmall) return true;
+        if (r.finishing || r.stopped || r != top() || mClosing > 0 || mRest != null || !Desktop.there()) return false;
+        keep(r, params);
+        shrink(r);
+        return true;
+    }
+
+    void setPictureInPictureParams(IBinder token, PictureInPictureParams params) {
+        Record r = find(token);
+        Pip.check(r == null ? null : r.info, params, "setPictureInPictureParams");
+        keep(r, params);
+        if (r == mSmall) Main.post(() -> {
+            if (r == mSmall) Pip.show(r.small);
+        });
+    }
+
+    /** What an app does not say again stays as it was. */
+    private static void keep(Record r, PictureInPictureParams params) {
+        if (params == null) return;
+        if (r.small == null) r.small = new PictureInPictureParams(params);
+        else r.small.copyOnlySet(params);
+    }
+
+    private void shrink(Record r) {
+        Main.step("a small window for " + r.info.name);
+        mSmall = r;
+        if (r.small == null) r.small = new PictureInPictureParams.Builder().build();
+        Main.post(() -> {
+            if (r != mSmall) return;
+            Pip.show(r.small);
+            tellAll();
+        });
+    }
+
+    /** The person wants all of it again, or the app opens another screen. */
+    void large() {
+        if (mSmall == null) return;
+        Main.step("the window is large again");
+        mSmall = null;
+        Pip.end(Pip.FULL);
+        tellAll();
+    }
+
+    /** The person does not want it any more: that is the end of the window, as when a large one is closed. */
+    void endSmall() {
+        if (mSmall == null) return;
+        Main.step("the small window is closed");
+        Pip.end(Pip.CLOSED);  // (and shown() says it to the app)
+    }
+
+    /** The window is not seen any more.  What was small in it has first stopped, and then hears that it is not small: so apps tell this from the way back. */
+    private void unsmall() {
+        Record r = mSmall;
+        if (r == null) return;
+        mSmall = null;
+        Pip.gone();
+        List<ClientTransactionItem> items = new ArrayList<>();
+        configure(r, items);
+        Main.post(() -> {
+            if (mRecords.contains(r) && !r.finishing) send(items);
+        });
+    }
+
+    /** The person goes away from the app: it hears so, and may want to stay in a small window. */
+    private void leaves(Record front) {
+        boolean itself = front.small != null && front.small.isAutoEnterEnabled();
+        mLeaving = front;
+        if (itself) shrink(front);
+        send(new PauseActivityItem(front.token, false, true, true, itself));
+        Main.post(() -> {
+            if (mLeaving != front) return;  // (the window is back meanwhile)
+            mLeaving = null;
+            if (mSmall == null) stops();
+        });
+    }
+
     /** The window is minimized, or back. */
     void shown(boolean seen) {
         Main.step("the person " + (seen ? "sees the window" : "does not see the window"));
@@ -1006,14 +1094,23 @@ final class Activities {
             return;
         }
         if (seen) {
-            if (front.stopped) resume(front);
+            boolean left = mLeaving != null;
+            mLeaving = null;
+            if (front.stopped || left) resume(front);
             return;
         }
+        if (mSmall == null && !front.stopped) leaves(front);
+        else stops();
+    }
+
+    /** Nobody sees the app any more. */
+    private void stops() {
         for (Record r : new ArrayList<>(mRecords)) {
             if (r.stopped || r.finishing) continue;
             r.stopped = true;
             send(new StopActivityItem(r.token));
         }
+        unsmall();
         Main.handler().postDelayed(sTrims[0], 1000);
         Main.handler().postDelayed(sTrims[1], 30_000);
     }
@@ -1099,7 +1196,15 @@ final class Activities {
         if (r.far != null) r.far.give(code, data);
         Record next = top();
         if (front) send(new PauseActivityItem(r.token, true, false, true, false));
-        if (front && next != null) resume(next);
+        if (r == mSmall && next != null) {  // the small window goes, and what was behind it waits as if it had been put away
+            mSmall = null;
+            Pip.end(Pip.AWAY);
+        } else if (r == mSmall) {  // (the window goes with the last screen)
+            mSmall = null;
+            Pip.gone();
+        } else if (front && next != null) {
+            resume(next);
+        }
         send(new DestroyActivityItem(token, true));
         return true;
     }

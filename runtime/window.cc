@@ -13,14 +13,15 @@
 #include <windowsx.h>
 
 #include <algorithm>
+#include <cmath>
 #include <deque>
 
 #include "engine.h"
 
 namespace {
 
-enum { kSize = 1, kTouch, kWheel, kKey, kText, kClose, kFocus, kOpen, kCopied, kNotice, kShown, kChanged, kHold, kFinger, kPinch, kMedia, kDrag };  // Event::kind
-enum { kPicture = 1, kTitle, kIcon, kMinimize, kPost, kSecret, kTurn, kPlays, kAwake };  // Message::kind
+enum { kSize = 1, kTouch, kWheel, kKey, kText, kClose, kFocus, kOpen, kCopied, kNotice, kShown, kChanged, kHold, kFinger, kPinch, kMedia, kDrag, kSmall };  // Event::kind
+enum { kPicture = 1, kTitle, kIcon, kMinimize, kPost, kSecret, kTurn, kPlays, kAwake, kShrink };  // Message::kind
 enum { kDown, kUp, kMove, kCancel };                              // MotionEvent.ACTION_*
 
 struct Event {
@@ -34,7 +35,9 @@ struct Message {
 };
 
 constexpr int kFirstWidth = 400, kFirstHeight = 720, kLeast = 200;  // for 96 dots per inch
-constexpr UINT kNewTitle = WM_APP, kNewIcon = WM_APP + 1, kNewNotice = WM_APP + 2, kTray = WM_APP + 3, kHide = WM_APP + 4, kFront = WM_APP + 5, kTurned = WM_APP + 6, kStay = WM_APP + 7;
+constexpr UINT kNewTitle = WM_APP, kNewIcon = WM_APP + 1, kNewNotice = WM_APP + 2, kTray = WM_APP + 3, kHide = WM_APP + 4, kFront = WM_APP + 5, kTurned = WM_APP + 6, kStay = WM_APP + 7, kSmaller = WM_APP + 8;
+enum { kSmallFull, kSmallClosed, kSmallAway, kSmallHidden };  // how a small window ends, as in Pip.java
+enum { kSmallLeft, kSmallOver, kSmallWanted };                // what Pip.java hears of it: the mouse, and that the app shall come
 constexpr UINT_PTR kCloseTimer = 1;
 
 // A notification of the app.  Message::width is its number; Message::height is one of kPost*;
@@ -138,6 +141,8 @@ class Window : public File {
         PostMessageW(window_, kFront, 0, 0);  // an alarm clock rings
       } else if (m.width) {
         PostMessageW(window_, kHide, 0, 0);  // the app goes on without a window, next to the clock
+      } else if (small_) {
+        PostMessageW(window_, kSmaller, 0, kSmallAway);
       } else {
         ShowWindowAsync(window_, SW_MINIMIZE);
       }
@@ -153,6 +158,8 @@ class Window : public File {
                [](void* self, int button) { static_cast<Window*>(self)->Tell(kMedia, button); }, this);
     } else if (m.kind == kTurn) {
       PostMessageW(window_, kTurned, m.width, 0);
+    } else if (m.kind == kShrink) {
+      PostMessageW(window_, kSmaller, static_cast<WPARAM>(m.width), m.height);
     } else if (m.kind == kAwake) {
       PostMessageW(window_, kStay, m.width, 0);  // (Windows keeps it for the thread that asks, and that of the window stays)
     } else if (m.kind == kSecret) {  // what the app shows is only for the eye: pictures and films of the screen have black there
@@ -270,8 +277,127 @@ class Window : public File {
     stays_ = state;
   }
 
+  // ---- picture in picture
+  // The window gets small, without a frame and over all others, in the shape that the app says.  What a click does there is
+  // for the app's process (Pip.java); that the window is moved and pulled larger is for Windows.
+
+  void Small(int wide, int high) {
+    if (wide <= 0 || high <= 0) {
+      Large(high);
+      return;
+    }
+    const int dpi = GetDpiForWindow(window_);
+    MONITORINFO info = {};
+    info.cbSize = sizeof info;
+    GetMonitorInfoW(MonitorFromWindow(window_, MONITOR_DEFAULTTONEAREST), &info);
+    ratio_ = std::clamp(static_cast<double>(wide) / high, 1 / 2.39, 2.39);
+    const LONG gap = MulDiv(16, dpi, 96);
+    RECT now;
+    GetWindowRect(window_, &now);
+    double area = 73000.0 * dpi * dpi / (96 * 96);  // 360 x 203 for a film
+    if (small_) area = static_cast<double>(now.right - now.left) * (now.bottom - now.top);
+    const LONG width = lround(sqrt(area * ratio_)), height = lround(width / ratio_);
+    RECT r = {info.rcWork.right - gap - width, info.rcWork.bottom - gap - height, 0, 0};
+    if (small_) {  // (the corner stays that is nearest to one of the screen)
+      const bool left = now.left + now.right < info.rcWork.left + info.rcWork.right, top = now.top + now.bottom < info.rcWork.top + info.rcWork.bottom;
+      r = {left ? now.left : now.right - width, top ? now.top : now.bottom - height, 0, 0};
+    }
+    changing_ = true;
+    if (!small_) {
+      full_.length = sizeof full_;
+      GetWindowPlacement(window_, &full_);
+      Cloak(true);  // (nobody sees the way there)
+      if (IsIconic(window_)) ShowWindow(window_, SW_SHOWNOACTIVATE);
+      ShowWindow(window_, SW_HIDE);
+      small_ = true;
+      // The frame, which WM_NCCALCSIZE takes away, is only there so that Windows lets the person pull at the edges.
+      SetWindowLongPtrW(window_, GWL_STYLE, WS_POPUP | WS_THICKFRAME | WS_CLIPSIBLINGS);
+      SetWindowLongPtrW(window_, GWL_EXSTYLE, GetWindowLongPtrW(window_, GWL_EXSTYLE) | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE);
+    }
+    SetWindowPos(window_, HWND_TOPMOST, r.left, r.top, width, height, SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+    changing_ = false;
+    Cloak(false);
+    See(true);
+  }
+
+  void Large(int how) {
+    if (!small_) return;
+    changing_ = true;
+    Cloak(true);
+    ShowWindow(window_, SW_HIDE);
+    small_ = over_ = false;
+    SetWindowLongPtrW(window_, GWL_STYLE, WS_OVERLAPPEDWINDOW | WS_CLIPSIBLINGS);
+    SetWindowLongPtrW(window_, GWL_EXSTYLE, GetWindowLongPtrW(window_, GWL_EXSTYLE) & ~(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE));
+    SetWindowPos(window_, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    const bool zoomed = full_.showCmd == SW_SHOWMAXIMIZED || (full_.showCmd == SW_SHOWMINIMIZED && (full_.flags & WPF_RESTORETOMAXIMIZED));
+    full_.showCmd = how == kSmallAway ? SW_SHOWMINNOACTIVE : how != kSmallFull ? SW_HIDE : zoomed ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL;
+    SetWindowPlacement(window_, &full_);
+    changing_ = false;
+    Cloak(false);
+    See(how == kSmallFull);
+    if (how == kSmallFull) ShellFront(window_);
+    if (how == kSmallClosed) Close(0);
+  }
+
+  void Cloak(bool on) {
+    const BOOL value = on;
+    DwmSetWindowAttribute(window_, DWMWA_CLOAK, &value, sizeof value);
+  }
+
+  // What the app hears after the window has changed as a whole.
+  void See(bool seen) {
+    if (seen) TellSize();
+    if (seen == seen_) return;
+    seen_ = seen;
+    Tell(kShown, seen_);
+    Stay();
+  }
+
+  // Which edge the mouse is at.
+  LRESULT Edge(int x, int y) {
+    RECT r;
+    GetWindowRect(window_, &r);
+    const int edge = MulDiv(7, GetDpiForWindow(window_), 96);
+    const int across = x < r.left + edge ? 0 : x >= r.right - edge ? 2 : 1, down = y < r.top + edge ? 0 : y >= r.bottom - edge ? 2 : 1;
+    static const LRESULT kEdges[3][3] = {{HTTOPLEFT, HTTOP, HTTOPRIGHT}, {HTLEFT, HTCLIENT, HTRIGHT}, {HTBOTTOMLEFT, HTBOTTOM, HTBOTTOMRIGHT}};
+    return kEdges[down][across];
+  }
+
+  // It keeps its shape while the person pulls at it.
+  void KeepShape(WPARAM edge, RECT* r) {
+    if (edge == WMSZ_TOP || edge == WMSZ_BOTTOM) {
+      r->right = r->left + lround((r->bottom - r->top) * ratio_);
+    } else {
+      const LONG height = lround((r->right - r->left) / ratio_);
+      if (edge == WMSZ_TOPLEFT || edge == WMSZ_TOPRIGHT) {
+        r->top = r->bottom - height;
+      } else {
+        r->bottom = r->top + height;
+      }
+    }
+  }
+
+  // What the mouse does over the small window.  Whether that is all.
+  bool SmallMouse(UINT message, int x, int y) {
+    if (message == WM_RBUTTONDOWN || message == WM_RBUTTONUP || message == WM_MOUSEWHEEL || message == WM_MOUSEHWHEEL) return true;
+    if (message == WM_LBUTTONDOWN) pressed_ = {x, y};
+    if (message != WM_MOUSEMOVE) return false;
+    if (!over_) {
+      TRACKMOUSEEVENT track = {sizeof track, TME_LEAVE, window_, 0};
+      TrackMouseEvent(&track);
+      over_ = true;
+      Tell(kSmall, kSmallOver);
+    }
+    if (!touching_ || (abs(x - pressed_.x) <= GetSystemMetrics(SM_CXDRAG) && abs(y - pressed_.y) <= GetSystemMetrics(SM_CYDRAG))) return false;
+    ReleaseCapture();  // (the app hears that it was no click)
+    POINT p = pressed_;
+    ClientToScreen(window_, &p);
+    SendMessageW(window_, WM_NCLBUTTONDOWN, HTCAPTION, MAKELPARAM(p.x, p.y));
+    return true;
+  }
+
   void Turn(bool wide) {
-    if (IsZoomed(window_) || IsIconic(window_)) return;
+    if (small_ || IsZoomed(window_) || IsIconic(window_)) return;
     RECT now, inside;
     GetWindowRect(window_, &now);
     RECT r = before_;
@@ -503,6 +629,10 @@ class Window : public File {
 
   void ToFront() {
     KillTimer(window_, kCloseTimer);  // (the person wants it again)
+    if (small_) {
+      Tell(kSmall, kSmallWanted);
+      return;
+    }
     if (!IsWindowVisible(window_)) ShowWindow(window_, SW_SHOW);
     if (IsIconic(window_)) ShowWindow(window_, SW_RESTORE);
     ShellFront(window_);
@@ -644,10 +774,27 @@ class Window : public File {
       return 0;
     }
     const int x = GET_X_LPARAM(l), y = GET_Y_LPARAM(l);
+    if (small_ && message >= WM_MOUSEFIRST && message <= WM_MOUSELAST && SmallMouse(message, x, y)) return 0;
     switch (message) {
+      case WM_NCCALCSIZE:
+        if (small_ && w) return 0;
+        break;
+      case WM_NCHITTEST:
+        if (small_) return Edge(x, y);
+        break;
+      case WM_SIZING:
+        if (!small_) break;
+        KeepShape(w, reinterpret_cast<RECT*>(l));
+        return TRUE;
+      case WM_MOUSELEAVE:
+        if (over_) Tell(kSmall, kSmallLeft);
+        over_ = false;
+        return 0;
+      case kSmaller: Small(static_cast<int>(w), static_cast<int>(l)); return 0;
       case WM_PAINT: Paint(); return 0;
       case WM_ERASEBKGND: return 1;
       case WM_SIZE:
+        if (changing_) return 0;
         if ((w == SIZE_MINIMIZED) == seen_) {
           seen_ = !seen_;
           Tell(kShown, seen_);
@@ -658,6 +805,11 @@ class Window : public File {
       case WM_GETMINMAXINFO: {
         const int dpi = GetDpiForWindow(window_);
         MINMAXINFO* info = reinterpret_cast<MINMAXINFO*>(l);
+        if (small_) {
+          const LONG least = MulDiv(108, dpi, 96);  // (as Android has it, for the shorter side)
+          info->ptMinTrackSize = {lround(least * std::max(ratio_, 1.0)), lround(least * std::max(1 / ratio_, 1.0))};
+          return 0;
+        }
         RECT r = {0, 0, MulDiv(kLeast, dpi, 96), MulDiv(kLeast, dpi, 96)};
         AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, FALSE, 0, dpi);
         info->ptMinTrackSize = {r.right - r.left, r.bottom - r.top};
@@ -672,7 +824,7 @@ class Window : public File {
         // Another program, or Windows, moves it.  (0x8000: maximized, and the like.)
         WINDOWPOS* p = reinterpret_cast<WINDOWPOS*>(l);
         const UINT both = SWP_NOMOVE | SWP_NOSIZE;
-        if (placed_ && !moving_ && !IsIconic(window_) && !IsZoomed(window_) && !(p->flags & 0x8000) &&
+        if (placed_ && !moving_ && !changing_ && !IsIconic(window_) && !IsZoomed(window_) && !(p->flags & 0x8000) &&
             (p->flags & both) != both) {
           RECT now;
           GetWindowRect(window_, &now);
@@ -730,6 +882,7 @@ class Window : public File {
       case WM_POINTERDOWN:
       case WM_POINTERUPDATE:
       case WM_POINTERUP: {
+        if (small_) break;  // (Windows makes a mouse of it)
         const UINT32 id = GET_POINTERID_WPARAM(w);
         POINTER_INPUT_TYPE type = PT_POINTER;
         if (!GetPointerType(id, &type) || type != PT_TOUCH) break;
@@ -819,11 +972,13 @@ class Window : public File {
       case kStay: awake_ = static_cast<int>(w); Stay(); return 0;
       case kHide:
         KillTimer(window_, kCloseTimer);
+        if (small_) Large(kSmallHidden);
         ShowWindow(window_, SW_HIDE);
         return 0;
       case WM_SHOWWINDOW:
-        if (l == 0 && placed_ && (w != 0) != seen_ && !IsIconic(window_)) {
+        if (l == 0 && placed_ && !changing_ && (w != 0) != seen_ && !IsIconic(window_)) {
           seen_ = w != 0;
+          if (seen_) TellSize();  // (it may be another one than before it went)
           Tell(kShown, seen_);
         }
         break;
@@ -896,6 +1051,10 @@ class Window : public File {
   HWND window_ = nullptr;
   HANDLE ready_;
   bool placed_ = false, moving_ = false;
+  bool small_ = false, changing_ = false, over_ = false;  // picture in picture; on the way there or back; the mouse is over it
+  double ratio_ = 1;           // its shape
+  WINDOWPLACEMENT full_ = {};  // and where the window was before
+  POINT pressed_ = {};
   RECT before_ = {}, turned_ = {};  // the window before it was turned, and since then
   int touching_ = 0;  // kTouch or kHold while a button of the mouse is down
   int closing_ = 0, resting_ = 0;  // seconds since it was closed, and how many of them without work

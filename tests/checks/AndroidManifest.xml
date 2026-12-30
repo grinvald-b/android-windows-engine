@@ -30,6 +30,7 @@
     <uses-library android:name="org.example.nowhere" android:required="false" />
     <activity android:name=".CoverActivity" />
     <activity android:name=".AgainActivity" />
+    <activity android:name=".SmallActivity" android:exported="true" android:supportsPictureInPicture="true" android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation" />
     <activity android:name=".SearchActivity" android:exported="false">
       <intent-filter><action android:name="android.intent.action.SEARCH" /></intent-filter>
       <meta-data android:name="android.app.searchable" android:resource="@xml/searchable" />
