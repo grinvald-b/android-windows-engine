@@ -1059,6 +1059,7 @@ final class Activities {
         mSmall = null;
         Pip.gone();
         List<ClientTransactionItem> items = new ArrayList<>();
+        items.add(new ConfigurationChangeItem(Screen.configuration(), 0));  // (from this one the screen learns the mode)
         configure(r, items);
         Main.post(() -> {
             if (mRecords.contains(r) && !r.finishing) send(items);

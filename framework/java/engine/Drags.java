@@ -189,7 +189,7 @@ final class Drags {
     }
 
     // ---------------------------------------------------------------- from Windows
-    /** Something is dragged over the window: the person will let it go there, or not. */
+    /** Something was let go over the window. */
     static void comes() {
         new Thread(() -> {
             String words;
@@ -199,7 +199,7 @@ final class Drags {
                 if (!(e instanceof android.system.ErrnoException) || ((android.system.ErrnoException) e).errno != OsConstants.ECANCELED) {
                     System.err.println("engine: nothing was dropped: " + e);
                 }
-                return;  // (the person went on with it to another window)
+                return;
             }
             int line = words.indexOf('\n');
             if (line < 0) return;

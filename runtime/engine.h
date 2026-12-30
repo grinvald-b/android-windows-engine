@@ -601,8 +601,9 @@ struct Dropped {
   std::wstring words;
 };
 std::vector<std::wstring> PlacesOf(HGLOBAL files);
-bool WaitForDrop(HWND app, Dropped* out);
-void NoticeDrags(HWND window, void (*tell)(void*), void* whom);
+constexpr UINT kDropped = WM_APP + 20;  // the window of the app hears that something was let go over it
+void WatchDrops(HWND app);             // not in a box
+bool TakeDropped(Dropped* out);        // once
 HWND ShellShown();                                // the window of the app, also of one in a box
 void ShellWindow(HWND window);                    // the window of this process
 bool ShellAsked(const COPYDATASTRUCT* data);     // another process sent an intent

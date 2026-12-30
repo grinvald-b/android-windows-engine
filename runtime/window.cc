@@ -390,8 +390,12 @@ class Window : public File {
     }
     if (!touching_ || (abs(x - pressed_.x) <= GetSystemMetrics(SM_CXDRAG) && abs(y - pressed_.y) <= GetSystemMetrics(SM_CYDRAG))) return false;
     ReleaseCapture();  // (the app hears that it was no click)
-    POINT p = pressed_;
+    POINT p = {x, y};
     ClientToScreen(window_, &p);
+    // Windows moves it from here on, and what the mouse went until now is made up for.
+    RECT r;
+    GetWindowRect(window_, &r);
+    SetWindowPos(window_, nullptr, r.left + x - pressed_.x, r.top + y - pressed_.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
     SendMessageW(window_, WM_NCLBUTTONDOWN, HTCAPTION, MAKELPARAM(p.x, p.y));
     return true;
   }
@@ -790,6 +794,7 @@ class Window : public File {
         if (over_) Tell(kSmall, kSmallLeft);
         over_ = false;
         return 0;
+      case kDropped: Tell(kDrag); return 0;
       case kSmaller: Small(static_cast<int>(w), static_cast<int>(l)); return 0;
       case WM_PAINT: Paint(); return 0;
       case WM_ERASEBKGND: return 1;
@@ -1025,7 +1030,6 @@ class Window : public File {
     }
     ShellWindow(self->window_);
     AddClipboardFormatListener(self->window_);
-    NoticeDrags(self->window_, [](void* whom) { static_cast<Window*>(whom)->Tell(kDrag); }, self);
     self->FirstPlace();
     // An app that Windows opened for what it does later (wake.cc) has no window until the person wants it.
     int count = 0;

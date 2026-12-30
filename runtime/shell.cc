@@ -546,15 +546,10 @@ int64_t TakeCopied(std::string* answer, bool lines) {
   return 0;
 }
 
-// Waits until the person let something go over the window.  The answer: where, "files" or "words", and then these.
+// What the person let go over the window.  The answer: where, "files" or "words", and then these.
 int64_t TakeDrop(std::string* answer, bool lines) {
-  HWND window;
-  {
-    Lock lock(&g_lock);
-    window = g_window;
-  }
   Dropped d;
-  if (!WaitForDrop(window, &d)) return -125;  // ECANCELED
+  if (!TakeDropped(&d)) return -125;  // ECANCELED
   const std::string paths = LendFiles(&d.places);
   if (!d.places.empty() && paths.empty()) return -kEPERM;
   *answer = std::to_string(d.x) + " " + std::to_string(d.y) + (d.places.empty() ? " words\n" + Utf8(d.words) : " files\n" + (lines ? PickedLines(&paths) : paths));
@@ -1305,6 +1300,7 @@ void ShellAnswered(const std::string& words) {
 
 void ShellWindow(HWND window) {
   if (Boxed()) AskOutside({"window", std::to_string(reinterpret_cast<uint64_t>(window))});
+  else WatchDrops(window);
   Lock lock(&g_lock);
   g_window = window;
   if (g_place) InterlockedExchange64(g_place, reinterpret_cast<LONG64>(window));
