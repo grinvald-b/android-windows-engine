@@ -27,6 +27,8 @@ function Get-Notices {
   if (-not (Test-Path $file)) { return @() }
   try { @([IO.File]::ReadAllText($file, [Text.Encoding]::UTF8) | ConvertFrom-Json | ForEach-Object { $_ } | ForEach-Object { "$($_.title) - $($_.text)" }) } catch { @() }  # (it is written at this moment)
 }
+# How often an app told the server that it waits for letters.
+function Get-Waits { @(Get-Content mail.txt -ErrorAction Ignore | Where-Object { $_ -match '\| C: \S+ IDLE\b' }).Count }
 function Get-Told { [bool](Get-Notices | Where-Object { $_ -match $script:subject }) }
 function Send-Letter([string]$Subject) {
   $script:subject = $Subject; $script:shown = $false
@@ -91,8 +93,13 @@ try {
     if ($line -match '^"(.+)" (--wake)$') {
       Remove-Item "HKCU:\Volatile Environment\$begins" -ErrorAction Ignore
       Remove-Item "$Root/data/system/boxes/$app/notices.json" -ErrorAction Ignore
+      $waits = Get-Waits
       Start-Process $Matches[1] $Matches[2]
       Check 'it waits for mail again, without a window' ((Wait-For { @(Get-Notices).Count -gt 0 } 60) -and -not (Get-Shown)) "$((Get-Notices) -join '; ')"
+      # Its notification is there before it has told the server that it waits.  K-9 looks for letters first and begins to wait
+      # after that, and does not see one that comes in between (ImapFolderPusher.runPushLoop), on a phone as here.
+      $watch = [Diagnostics.Stopwatch]::StartNew()
+      Check 'and the server knows that it waits' (Wait-For { (Get-Waits) -gt $waits } 60) ('{0:n1} s after that' -f $watch.Elapsed.TotalSeconds)
       Send-Letter 'מכתב אחרי הדלקה'
       $told = Test-Told 120
       Check 'and the person is told of a letter' ($told -and -not $shown) "told $told, window $shown; $((Get-Notices) -join '; ')"
