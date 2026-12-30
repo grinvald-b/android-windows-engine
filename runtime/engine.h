@@ -449,6 +449,7 @@ void LendCamera(const std::string& name, HANDLE connection);
 void LendMicrophone(const std::string& name, HANDLE connection);
 bool HasGl();
 void ShowGlCalls();                               // the last calls of all threads
+unsigned long GlInside(int64_t* milliseconds, std::string* what);  // the thread of Windows that is in a call now, or 0
 std::string GlCalled();                         // the one that this thread called last
 std::string GlName(uint64_t address);             // the function of OpenGL ES that this may be in
 // box.cc: each app in an AppContainer of Windows, and a process outside that helps it

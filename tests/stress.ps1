@@ -10,15 +10,16 @@ param([string]$Exe, [string]$Root)
 $Exe = Resolve-Path $Exe; $Root = Resolve-Path $Root
 $boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
 $image = if (Test-Path "$Root/data/boot/x86_64/boot.art") { '/data/boot/boot.art' } else { '/none' }
-function Start-App([string[]]$Words) {
+function Start-App([string[]]$Words, [switch]$Hear) {
   $info = [Diagnostics.ProcessStartInfo]::new($Exe)
   @("$Root", '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot",
     '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', "-Ximage:$image", '-Xmx512m', 'engine.Main', '--verbose', '--window') + $Words | ForEach-Object { $info.ArgumentList.Add($_) }
   $info.RedirectStandardError = $true; $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
   $info.Environment['ANDROID_RUN_LOG'] = '1'
   $info.Environment['ANDROID_RUN_STUCK'] = '40'  # (tells every 40 s where the threads are)
+  if ($Hear) { $info.RedirectStandardOutput = $true; $info.StandardOutputEncoding = [Text.UTF8Encoding]::new($false) }
   $p = [Diagnostics.Process]::Start($info)
-  [pscustomobject]@{ Process = $p; Said = $p.StandardError.ReadToEndAsync(); Watch = [Diagnostics.Stopwatch]::StartNew(); Window = [IntPtr]::Zero; Words = "$Words" }
+  [pscustomobject]@{ Process = $p; Heard = $(if ($Hear) { $p.StandardOutput.ReadToEndAsync() }); Said = $p.StandardError.ReadToEndAsync(); Watch = [Diagnostics.Stopwatch]::StartNew(); Window = [IntPtr]::Zero; Words = "$Words" }
 }
 function Wait-For([scriptblock]$What, [double]$Seconds) {
   $watch = [Diagnostics.Stopwatch]::StartNew()
@@ -78,6 +79,12 @@ Check 'all of them on the screen' ($inside -eq 5) $inside
 Check 'their memory' ($memory -lt 4GB) "$([int]($memory / 1MB)) MB together, $([int]($aside / 1MB)) MB set aside"
 $closed = 0; foreach ($app in $apps) { if (Close-App $app 30) { $closed++ } else { Show-Log $app } }
 Check 'all of them close' ($closed -eq 5) $closed
+
+'==== threads that draw, and others that end'
+$app = Start-App @('--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=drawing%20threads;end', '/data/checks.apk', 'wait=45000', 'quit') -Hear
+$ended = $app.Process.WaitForExit(120000); if (-not $ended) { $app.Process.Kill(); $app.Process.WaitForExit() }
+$told = @($app.Heard.Result -split "`n" -match '(PASS|FAIL) drawing threads')[0]
+Check 'none of them waits for another one' ($ended -and "$told" -match 'PASS') "$told"; if (-not $ended -or "$told" -notmatch 'PASS') { Show-Log $app }
 
 '==== nobody looks at it'
 $app = Start-App 'engine.browser'; [void](Wait-Shown $app); Start-Sleep -Seconds 6

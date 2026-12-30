@@ -38,6 +38,7 @@ SRWLOCK g_card = SRWLOCK_INIT;
 DWORD g_owner;            // the thread whose context the device has
 int64_t g_since, g_last;  // when it began, and its last call
 int64_t g_entered;        // when the call began that runs now
+DWORD g_inside;           // and its thread
 std::map<DWORD, Current> g_current;
 struct Doomed {
   EGLDisplay display;
@@ -371,12 +372,14 @@ extern "C" void GateEnter(uint64_t function, const uint64_t* words) {
   for (int turns = 0;; turns++) {
     AcquireSRWLockExclusive(&g_card);
     const int64_t now = g_entered = Ticks();
+    g_inside = me;
     if (g_owner == me) {
       g_calls[g_call_count++ % kCalls] = {function, me, {words[0], words[1], words[2], words[3]}};
       return;
     }
     // Changing takes long, so whoever draws keeps the device for a while.
     if (g_owner != 0 && now - g_last < second / 10000 && now - g_since < second / 250) {
+      g_inside = 0;
       ReleaseSRWLockExclusive(&g_card);
       if (turns < 50) {
         YieldProcessor();
@@ -402,11 +405,21 @@ extern "C" void GateLeave() {
   const int64_t began = g_entered;
   g_last = Ticks();
   if (g_last - began > 2 * g_second) Log("OpenGL needed %lld ms for one call", (g_last - began) * 1000 / g_second);
+  g_inside = 0;
   ReleaseSRWLockExclusive(&g_card);
   GoesOut(CurrentThread());
 }
 
 bool HasGl() { return g_gles != nullptr; }
+
+// (Read without the lock, which that thread has.)
+unsigned long GlInside(int64_t* milliseconds, std::string* what) {
+  const DWORD inside = g_inside;
+  if (inside == 0) return 0;
+  *milliseconds = (Ticks() - g_entered) * 1000 / g_second;
+  *what = GlName(g_calls[(g_call_count + kCalls - 1) % kCalls].function);
+  return inside;
+}
 
 std::string GlCalled() { return t_function ? GlName(t_function) : ""; }
 

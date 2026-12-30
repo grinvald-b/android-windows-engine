@@ -8,9 +8,12 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
 
 #include "engine.h"
 #include "x86.h"
+
+#include <tlhelp32.h>  // (after windows.h)
 
 namespace {
 
@@ -557,6 +560,81 @@ void Crashed(Thread* t) {
   if (t->fault != 0) Fatal(t, t->fault, t->fault_address);
 }
 
+// A place in the code of a library of Windows, by the function before it that has a name.  This must not wait for the
+// lock that Windows holds while threads end and libraries come: one that waits for it may be what the report is about.
+std::string HostPlace(uint64_t address) {
+  MEMORY_BASIC_INFORMATION m;
+  if (!VirtualQuery(reinterpret_cast<void*>(address), &m, sizeof m) || m.State != MEM_COMMIT || m.Type != MEM_IMAGE ||
+      (m.Protect & 0xF0) == 0) {
+    return "";
+  }
+  wchar_t name[MAX_PATH] = L"";
+  K32GetMappedFileNameW(GetCurrentProcess(), m.AllocationBase, name, MAX_PATH);
+  const wchar_t* file = wcsrchr(name, L'\');
+  const uint8_t* base = static_cast<const uint8_t*>(m.AllocationBase);
+  const uint32_t place = static_cast<uint32_t>(address - reinterpret_cast<uint64_t>(base));
+  const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+  const IMAGE_DATA_DIRECTORY& all = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+  uint32_t best = 0;
+  const char* of = "";
+  if (all.VirtualAddress != 0) {
+    const auto* table = reinterpret_cast<const IMAGE_EXPORT_DIRECTORY*>(base + all.VirtualAddress);
+    const auto* functions = reinterpret_cast<const uint32_t*>(base + table->AddressOfFunctions);
+    const auto* names = reinterpret_cast<const uint32_t*>(base + table->AddressOfNames);
+    const auto* numbers = reinterpret_cast<const uint16_t*>(base + table->AddressOfNameOrdinals);
+    for (uint32_t i = 0; i < table->NumberOfNames; i++) {
+      const uint32_t at = functions[numbers[i]];
+      if (at > place || at < best) continue;
+      best = at;
+      of = reinterpret_cast<const char*>(base + names[i]);
+    }
+  }
+  char text[400];
+  snprintf(text, sizeof text, "%ls+%x (%s+%x)", file ? file + 1 : L"?", place, of, place - best);
+  return text;
+}
+
+// Threads that Windows, its libraries or the engine started, those that are ending, and the one in a call of OpenGL.
+void ShowHostThreads(DWORD inside) {
+  std::set<DWORD> known;
+  for (int tid : ThreadIds()) {
+    if (const Thread* t = FindThread(tid); t && t->host != inside) known.insert(t->host);
+  }
+  const HANDLE list = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+  if (list == INVALID_HANDLE_VALUE) return Log("no list of the threads of Windows: %lu", GetLastError());
+  THREADENTRY32 one;
+  one.dwSize = sizeof one;
+  for (BOOL more = Thread32First(list, &one); more; more = Thread32Next(list, &one)) {
+    if (one.th32OwnerProcessID != GetCurrentProcessId() || known.count(one.th32ThreadID) != 0 ||
+        one.th32ThreadID == GetCurrentThreadId()) {
+      continue;
+    }
+    const HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, one.th32ThreadID);
+    if (h == nullptr) continue;
+    CONTEXT c = {};
+    c.ContextFlags = CONTEXT_CONTROL;
+    static uint64_t words[1024];
+    SIZE_T had = 0;
+    // (Nothing between these two may need a lock that the thread has.)
+    const bool there = SuspendThread(h) != static_cast<DWORD>(-1);
+    if (there && GetThreadContext(h, &c)) {
+      for (SIZE_T size = sizeof words; had == 0 && size >= 256; size /= 2) {
+        ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(c.Rsp), words, size, &had);
+      }
+    }
+    if (there) ResumeThread(h);
+    CloseHandle(h);
+    Log("thread %lu of Windows%s, at %s", one.th32ThreadID, one.th32ThreadID == inside ? ", which draws" : "", HostPlace(c.Rip).c_str());
+    for (size_t i = 0, shown = 0; i < had / 8 && shown < 14; i++) {
+      const std::string where = HostPlace(words[i]);
+      if (where.empty()) continue;
+      Log("  stack+%zx: %s", 8 * i, where.c_str());
+      shown++;
+    }
+  }
+  CloseHandle(list);
+}
+
 // Those that worked most since the last time first, and of the others only a little.
 void ShowThreads() {
   static SRWLOCK lock_of = SRWLOCK_INIT;
@@ -613,6 +691,12 @@ void ShowThreads() {
       }
     }
     Stack(now, worked > 100000 ? 24 : 7);  // (10 ms)
+  }
+  int64_t since = 0;
+  std::string what;
+  if (const DWORD inside = GlInside(&since, &what); inside != 0 && since > 1000) {
+    Log("OpenGL: thread %lu is in %s since %lld ms", inside, what.c_str(), since);
+    ShowHostThreads(inside);
   }
 }
 

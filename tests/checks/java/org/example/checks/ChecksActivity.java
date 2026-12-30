@@ -529,6 +529,7 @@ public final class ChecksActivity extends Activity {
         check(only, "film pictures", () -> film(true));
         check(only, "voice message", this::voice);
         check(only, "graphics", this::graphics);
+        check(only, "drawing threads", this::drawingThreads);
         check(only, "old graphics", this::oldGraphics);
         check(only, "clock of the frames", this::frameClock);
         check(only, "texture view", this::texture);
@@ -2670,6 +2671,51 @@ public final class ChecksActivity extends Activity {
         EGL14.eglDestroySurface(sDisplay, surface);
         EGL14.eglDestroyContext(sDisplay, context);
         return name;
+    }
+
+    /** One thread draws, and others end at the same time, while they still have what they drew with. */
+    private String drawingThreads() throws Exception {
+        graphics();  // (starts EGL)
+        EGLConfig[] configs = new EGLConfig[1];
+        int[] n = new int[1];
+        must(EGL14.eglChooseConfig(sDisplay, new int[] {EGL14.EGL_RENDERABLE_TYPE, 4, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
+                EGL14.EGL_NONE}, 0, configs, 0, 1, n, 0) && n[0] > 0, "no configuration");
+        long until = SystemClock.uptimeMillis() + 10_000;
+        java.util.concurrent.atomic.AtomicInteger ended = new java.util.concurrent.atomic.AtomicInteger();
+        ExecutorService pool = Executors.newFixedThreadPool(3);
+        java.util.List<Future<?>> all = new java.util.ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            all.add(pool.submit(() -> {
+                while (SystemClock.uptimeMillis() < until) {
+                    EGLContext context = EGL14.eglCreateContext(sDisplay, configs[0], EGL14.EGL_NO_CONTEXT,
+                            new int[] {EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE}, 0);
+                    EGLSurface surface = EGL14.eglCreatePbufferSurface(sDisplay, configs[0],
+                            new int[] {EGL14.EGL_WIDTH, 16, EGL14.EGL_HEIGHT, 16, EGL14.EGL_NONE}, 0);
+                    AtomicReference<String> wrong = new AtomicReference<>();
+                    Thread one = new Thread(() -> {
+                        if (!EGL14.eglMakeCurrent(sDisplay, surface, surface, context)) wrong.set("not current");
+                        GLES20.glClearColor(0, 0, 1, 1);
+                        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
+                        ByteBuffer pixel = ByteBuffer.allocateDirect(4);
+                        GLES20.glReadPixels(5, 5, 1, 1, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixel);
+                        if (pixel.get(2) != -1) wrong.set("another colour " + pixel.get(2));
+                    }, "ends");
+                    one.start();
+                    one.join(20_000);
+                    must(!one.isAlive(), "a thread does not end");
+                    must(wrong.get() == null, wrong.get());
+                    EGL14.eglDestroySurface(sDisplay, surface);
+                    EGL14.eglDestroyContext(sDisplay, context);
+                    ended.incrementAndGet();
+                }
+                return null;
+            }));
+        }
+        int drawn = 0;
+        for (; SystemClock.uptimeMillis() < until; drawn++) draw(null);
+        for (Future<?> f : all) f.get(20, TimeUnit.SECONDS);
+        pool.shutdown();
+        return drawn + " drawings while " + ended + " threads ended";
     }
 
     /** Textures as games bring them; the context of draw() is current. */
