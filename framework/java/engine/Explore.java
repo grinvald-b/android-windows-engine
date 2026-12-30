@@ -105,11 +105,18 @@ final class Explore {
         sizes.put("(java objects)", (machine.totalMemory() - machine.freeMemory()) >> 10);
         sizes.put("(native objects)", android.os.Debug.getNativeHeapAllocatedSize() >> 10);
         sizes.put("(all)", android.os.Debug.getPss());
+        try {  // (with what Windows' own parts hold: OpenGL, sound, the windows)
+            for (String line : java.nio.file.Files.readAllLines(java.nio.file.Paths.get("/proc/self/status"))) {
+                if (line.startsWith("VmData:")) sizes.put("(private, says Windows)", Long.parseLong(line.replaceAll("[^0-9]", "")));
+            }
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
         if (mMeasured++ < 2) mSizes = sizes;  // (at the beginning everything is new)
         List<String> names = new ArrayList<>(sizes.keySet());
         names.sort(java.util.Comparator.comparingLong(one -> mSizes.getOrDefault(one, 0L) - sizes.get(one)));
         StringBuilder all = new StringBuilder("memory after " + mCount + " touches, " + WindowManagerGlobal.getInstance().getWindowViews().size() + " windows:");
-        names.removeIf(one -> one.startsWith("#"));
+        names.removeIf(one -> one.startsWith("#") || one.startsWith("(large"));
         for (String one : names.subList(0, Math.min(14, names.size()))) {
             all.append("\n  ").append(one).append(' ').append(sizes.get(one)).append(" KB, more by ").append(sizes.get(one) - mSizes.getOrDefault(one, 0L));
         }
@@ -118,7 +125,7 @@ final class Explore {
         for (String one : names.subList(0, Math.min(16, names.size()))) all.append(' ').append(one).append(' ').append(sizes.get(one)).append(';');
         all.append("\n  objects: layers ").append(Layers.count());
         sizes.forEach((one, count) -> {
-            if (one.startsWith("#")) all.append(' ').append(one.substring(1)).append(' ').append(count).append(" (").append(count - mSizes.getOrDefault(one, 0L)).append(')');
+            if (one.startsWith("#") || one.startsWith("(large")) all.append(' ').append(one.substring(1)).append(' ').append(count).append(" (").append(count - mSizes.getOrDefault(one, 0L)).append(')');
         });
         Native.tellMemory();
         Native.giveBack();
@@ -139,7 +146,9 @@ final class Explore {
                 // (no regular expression: each one is native memory of its own, and there are 100,000 lines)
                 java.util.StringTokenizer words = new java.util.StringTokenizer(line);
                 String first = words.nextToken();
-                if (first.equals("Private_Dirty:")) {
+                if (first.equals("Size:") && name.equals("[anon:scudo:secondary]")) {  // (each large piece has a place of its own)
+                    sizes.merge("(large pieces of " + words.nextToken() + " KB)", 1L, Long::sum);
+                } else if (first.equals("Private_Dirty:")) {
                     sizes.merge(name, Long.parseLong(words.nextToken()), Long::sum);
                 } else if (first.contains("-")) {
                     for (int i = 0; i < 4; i++) words.nextToken();
