@@ -1,14 +1,12 @@
-name: app
+name: part
 on:
   push:
-    branches-ignore: [table, deep, arm64, reference, apps, letters]  # (they test the same commit in ways of their own)
-    paths: ['setup/**', 'framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/*.ps1', 'tests/*_apps.txt', 'tests/home.txt', 'tests/people.txt', 'tests/panel.txt', 'tests/fake_*.py', 'tests/mail_between.py', 'tests/ready*', 'tests/checks/**', 'tests/speed/**', 'tests/apart/**', 'tests/tokens/**', 'tests/arm/**', 'tests/sync.c', 'home/**', 'browser/**', 'devices/**', 'files/**', 'contacts/**', 'compat/utf8.*', '.github/workflows/app.yml']
-  pull_request:
+    branches: [probe12]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: app-${{ github.ref }}
+  group: part-probe12
   cancel-in-progress: true
 defaults:
   run:
@@ -122,7 +120,7 @@ jobs:
           cp root/system/lib64/{libengine,libengine_bridge,mapper.engine}.so overlay/system/lib64/
           cp root/vendor/lib64/egl/libGLES_engine.so overlay/vendor/lib64/egl/
           cp root/data/hello.apk overlay/data/
-          mkdir -p overlay/system/app && cp -r root/system/app/engine.* overlay/system/app/
+          mkdir -p overlay/system/app && cp -r root/system/app/engine.{home,browser,devices,files} overlay/system/app/
           bash tests/app/build.sh overlay/data/checks.apk tests/checks
           TARGET=37 PACKAGE=org.example.checks37 bash tests/app/build.sh overlay/data/checks37.apk tests/checks
           bash tests/app/build.sh overlay/data/speed.apk tests/speed
@@ -188,7 +186,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [apps, phone, window, browser, install, home, people, person, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, signin, web1, web2, web3, print, camera, aot, stress, speed, apart, keys, keysmany, engines, webstate, push, proxy, certificates, clock, film, use-1, use-2, use-3, roles-1, roles-2, long]
+        what: [phone, apart]
     env:
       MSYS_NO_PATHCONV: 1
       MSYS2_ARG_CONV_EXCL: '*'
@@ -280,10 +278,7 @@ jobs:
             'use-(\d)' { ./tests/use.ps1 @run pictures/use -Part "$($Matches[1])/3"; $bad += $LASTEXITCODE }
             'speed' { ./tests/speed.ps1 @run apps pictures/speed; $bad += $LASTEXITCODE }
             'apart' {
-              ./tests/apart.ps1 @run "$($run[1])/data/apart.apk"; $bad += $LASTEXITCODE
-              ./tests/box.ps1 @run "$($run[1])/data/apart.apk" pictures/box; $bad += $LASTEXITCODE
               ./tests/hands.ps1 @run pictures/box; $bad += $LASTEXITCODE
-              ./tests/much.ps1 @run much; $bad += $LASTEXITCODE
             }
             '^keys$' {
               ./tests/disk.ps1 @run; $bad += $LASTEXITCODE
@@ -362,6 +357,7 @@ jobs:
               $fake = Start-Process python -ArgumentList '-u', 'tests/fake_devices.py', 'fake.txt' -PassThru -NoNewWindow
               New-Item -ItemType Directory -Force "$($run[1])/data/sent/test" | Out-Null
               'תוכן מ־Windows' | Out-File "$($run[1])/data/sent/test/שלי(2).txt" -Encoding utf8
+              Copy-Item tests/people.vcf "$($run[1])/data/sent/test/"
               Get-Content tests/home.txt | Where-Object { $_ -notlike 'org.example.checks *' } | Out-File home.txt  # (that one runs in the job apps)
               # (The settings show the languages of an app, so that one has to be installed.)
               if (-not (Test-Path more)) { New-Item -ItemType Directory more | Out-Null }
@@ -383,13 +379,6 @@ jobs:
                 $heard = [bool](Select-String $order fake.txt -Quiet); if (-not $heard) { $bad++ }
                 "$(if ($heard) { 'PASS' } else { 'FAIL' })  the devices heard $order"
               }
-            }
-            'people' {  # contacts and calendars, which all apps share
-              New-Item -ItemType Directory -Force "$($run[1])/data/sent/test" | Out-Null
-              Copy-Item tests/people.vcf "$($run[1])/data/sent/test/"
-              if (-not (Test-Path more)) { New-Item -ItemType Directory more | Out-Null }
-              Copy-Item 'תיקייה שלי/root/data/checks.apk' more/org.example.checks.apk
-              ./tests/more.ps1 @run tests/people.txt more pictures/people -Lines 120 -Together 1; $bad += $LASTEXITCODE
             }
             'person' {
               if (-not (Test-Path more)) { New-Item -ItemType Directory more | Out-Null }
@@ -476,148 +465,3 @@ jobs:
         if: (success() || failure()) && matrix.what != 'chats'
         with: {name: 'pictures-${{ matrix.what }}', path: pictures, retention-days: 14}
   # What people download.  It has nothing of Google: that is downloaded by whoever accepts its terms.
-  setup:
-    needs: [exe, linux]
-    runs-on: windows-2025
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with: {name: exe, path: exe}
-      - uses: actions/download-artifact@v8
-        with: {name: overlay, path: overlay}
-      - name: Build
-        shell: pwsh
-        run: |
-          ./setup/build.ps1 . built; exit $LASTEXITCODE
-      - uses: actions/upload-artifact@v7
-        with: {name: Setup, path: built/Setup.exe, retention-days: 30}
-      - uses: actions/cache/restore@v6
-        with:
-          path: packed
-          key: ${{ needs.linux.outputs.key }}
-          enableCrossOsArchive: true
-          fail-on-cache-miss: true
-      - name: Image
-        shell: pwsh
-        run: |
-          # Works only where the terms were accepted, as on GitHub's own machines.
-          $null | & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" 'system-images;android-37.0;default;x86_64' | Select-Object -Last 3
-          Get-ChildItem "$env:ANDROID_HOME/system-images/android-37.0/default/x86_64"
-      - name: Test
-        shell: pwsh
-        run: ./tests/setup.ps1 built/Setup.exe "$env:ANDROID_HOME/system-images/android-37.0/default/x86_64/system.img" packed/root.tar.gz overlay/data/hello.apk pictures/setup overlay/data/arm.apk
-      - uses: actions/upload-artifact@v7
-        if: success() || failure()
-        with: {name: pictures-setup, path: pictures, retention-days: 14}
-  # The stable version, made again from its tag: what a person has who installs this one over it.
-  before:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v7
-        with: {ref: v0.8.0}
-      - id: made
-        uses: actions/cache@v6
-        with:
-          path: before
-          key: before-v0.8.0-1
-          enableCrossOsArchive: true
-      - uses: actions/cache@v6
-        if: steps.made.outputs.cache-hit != 'true'
-        with:
-          path: toolchain
-          key: toolchain-${{ hashFiles('tools/fetch_toolchain.sh') }}
-      - uses: actions/cache/restore@v6
-        if: steps.made.outputs.cache-hit != 'true'
-        with:
-          path: |
-            root
-            stubs.jar
-          key: root2-${{ hashFiles('tools/make_root.sh', 'tools/android.env', 'tools/make_*.py', 'tools/*.txt', 'tools/*.xml', 'tools/read_image.py') }}
-      - name: Build
-        if: steps.made.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p before/exe/icon before/overlay/system/{framework,lib64,app,etc} before/overlay/vendor/lib64/egl
-          [ -d toolchain ] || bash tools/fetch_toolchain.sh "$PWD/toolchain"
-          command -v ninja || sudo apt-get install -y ninja-build > /dev/null
-          command -v rsvg-convert || sudo apt-get install -y librsvg2-bin > /dev/null
-          python3 setup/make_icon.py setup/icon.svg runtime/icon.ico before/exe/icon/icon.png; cp runtime/icon.ico before/exe/icon/
-          LLVM_MINGW="$PWD/toolchain" cmake -S runtime -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/llvm-mingw.cmake" > /dev/null
-          cmake --build build
-          cp build/android-run.exe build/Android.exe before/exe/
-          bash tools/fetch_angle.sh angle && cp -r angle before/exe/
-          [ -f root/links.txt ] || bash tools/make_root.sh root
-          [ -f stubs.jar ] || { IFS=: read -ra jars < root/system/etc/boot_class_path.txt; python3 tools/make_stubs.py stubs.jar "${jars[@]/#/root}"; }
-          bash framework/build.sh root
-          bash home/build.sh root
-          cd before/overlay
-          cp ../../root/system/framework/engine.jar system/framework/
-          cp ../../root/system/lib64/{libengine,libengine_bridge,mapper.engine}.so system/lib64/
-          cp ../../root/vendor/lib64/egl/libGLES_engine.so vendor/lib64/egl/
-          cp -r ../../root/system/app/engine.{home,browser,devices,files} system/app/
-          cp ../../tools/media_profiles.xml system/etc/media_profiles_V1_0.xml
-          cd ../..; bash tools/fetch_translator.sh before/overlay
-          cp -r setup LICENSE NOTICE tools before/
-      - uses: actions/upload-artifact@v7
-        with: {name: before, path: before, retention-days: 1}
-  upgrade:
-    needs: [before, linux, setup]
-    if: ${{ !cancelled() && needs.before.result == 'success' && needs.linux.result == 'success' }}
-    runs-on: windows-2025
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with: {name: before, path: before}
-      - uses: actions/download-artifact@v8
-        with: {name: Setup, path: built}
-      - uses: actions/download-artifact@v8
-        with: {name: overlay, path: overlay}
-      - name: Test
-        shell: pwsh
-        run: |
-          ./setup/build.ps1 before stable; if ($LASTEXITCODE) { exit 1 }
-          $null | & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" 'system-images;android-37.0;default;x86_64' | Select-Object -Last 1
-          ./tests/upgrade.ps1 stable/Setup.exe built/Setup.exe "$env:ANDROID_HOME/system-images/android-37.0/default/x86_64/system.img" overlay/data/checks.apk
-  # The stable version and this one on one computer, in turn.
-  faster:
-    needs: [before, linux, setup]
-    if: ${{ !cancelled() && needs.before.result == 'success' && needs.linux.result == 'success' }}
-    runs-on: windows-2025
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with: {name: before, path: before}
-      - uses: actions/download-artifact@v8
-        with: {name: Setup, path: built}
-      - uses: actions/download-artifact@v8
-        with: {name: overlay, path: overlay}
-      - uses: actions/cache/restore@v6
-        with:
-          path: apps
-          key: apps2-${{ hashFiles('tests/apps.txt', 'tests/fetch_apps.py') }}
-          enableCrossOsArchive: true
-          fail-on-cache-miss: true
-      - name: Test
-        shell: pwsh
-        run: |
-          ./setup/build.ps1 before stable; if ($LASTEXITCODE) { exit 1 }
-          $null | & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" 'system-images;android-37.0;default;x86_64' | Select-Object -Last 1
-          ./tests/faster.ps1 stable/Setup.exe built/Setup.exe "$env:ANDROID_HOME/system-images/android-37.0/default/x86_64/system.img" overlay/data/speed.apk apps
-  # What a person can rely on every day, by what all of these have written.
-  ready:
-    needs: [windows, setup, upgrade]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: read
-    env:
-      GITHUB_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@v7
-      - run: python3 tests/ready.py --fetch told
-      - run: python3 tests/ready.py tests/ready.txt told "$GITHUB_STEP_SUMMARY"
