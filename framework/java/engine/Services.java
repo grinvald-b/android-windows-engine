@@ -182,29 +182,31 @@ final class Services {
                 System.out.println("SHAPE no interface " + service.getKey());
                 continue;
             }
-            for (Object work : service.getValue()) {
-                for (Class<?> c = work.getClass(); c != Object.class; c = c.getSuperclass()) {
-                    for (Method method : c.getDeclaredMethods()) {
-                        int is = method.getModifiers();
-                        if (java.lang.reflect.Modifier.isStatic(is) || java.lang.reflect.Modifier.isPrivate(is) || method.isSynthetic()) continue;
-                        String other = other(type, method);
-                        if (!other.isEmpty()) System.out.println("SHAPE " + type.getName() + "." + method.getName() + "/" + method.getParameterCount() + " of " + c.getName() + " takes " + other);
-                    }
-                }
-            }
+            for (String wrong : shapes(type, service.getValue())) System.out.println("SHAPE " + wrong);
         }
         System.out.println("SHAPE all of " + sWork.size() + " services");
     }
 
-    /** What methods of that name take, if none has as many values as the work for it. */
-    private static String other(Class<?> type, Method work) {
-        StringBuilder there = new StringBuilder();
-        for (Method method : type.getMethods()) {
-            if (!method.getName().equals(work.getName())) continue;
-            if (method.getParameterCount() == work.getParameterCount()) return "";
-            there.append(there.length() == 0 ? "" : ", ").append(java.util.Arrays.toString(method.getParameterTypes()));
+    /** The methods for which there is work, but none that takes as many values. */
+    private static List<String> shapes(Class<?> type, List<Object> all) {
+        Map<String, java.util.Set<Integer>> does = new java.util.TreeMap<>();
+        for (Object work : all) {
+            for (Class<?> c = work.getClass(); c != Object.class; c = c.getSuperclass()) {
+                for (Method method : c.getDeclaredMethods()) {
+                    int is = method.getModifiers();
+                    if (java.lang.reflect.Modifier.isStatic(is) || java.lang.reflect.Modifier.isPrivate(is) || method.isSynthetic()) continue;
+                    does.computeIfAbsent(method.getName(), n -> new java.util.TreeSet<>()).add(method.getParameterCount());
+                }
+            }
         }
-        return there.toString();
+        Map<String, String> wrong = new java.util.TreeMap<>();
+        for (Method method : type.getMethods()) {
+            java.util.Set<Integer> counts = does.get(method.getName());
+            if (counts == null || counts.contains(method.getParameterCount())) continue;
+            wrong.merge(method.getName(), type.getName() + "." + method.getName() + " takes " + java.util.Arrays.toString(method.getParameterTypes()) + ", and the work for it " + counts,
+                    (one, other) -> one);
+        }
+        return new ArrayList<>(wrong.values());
     }
 
     private static final class Side implements InvocationHandler {
@@ -220,6 +222,7 @@ final class Services {
             mType = type;
             mWork = work;
             find(null);
+            if (Main.sVerbose && work != null) for (String wrong : shapes(type, work)) System.err.println("engine: other shape: " + wrong);
         }
 
         /** Android may keep a service from before all of its work was added (as when an app is installed first). */
@@ -240,14 +243,7 @@ final class Services {
                 method.setAccessible(true);
                 mWorkers.put(method, worker);
                 mMethods.put(method.getName() + '/' + method.getParameterCount(), method);
-                if (Main.sVerbose) shape(method);
             }
-        }
-
-        /** Work that nobody reaches: this Android has a method with that name, but with more or fewer values. */
-        private void shape(Method work) {
-            String there = other(mType, work);
-            if (!there.isEmpty()) System.err.println("engine: other shape: " + mType.getName() + "." + work.getName() + " takes " + there);
         }
 
         @Override public Object invoke(Object proxy, Method method, Object[] values) throws Throwable {

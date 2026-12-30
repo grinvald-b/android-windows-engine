@@ -748,6 +748,19 @@ final class Activities {
         return start(r, intent, type, r, who, request);
     }
 
+    // The same as they were before Android 11, for code that still asks IActivityManager.
+    @Kin.Shared
+    int startActivity(IApplicationThread app, String name, Intent intent, String type, IBinder from, String who, int request, int flags,
+            android.app.ProfilerInfo profiler, Bundle options) {
+        return startActivity(app, name, null, intent, type, from, who, request, flags, profiler, options);
+    }
+
+    @Kin.Shared
+    int startActivityAsUser(IApplicationThread app, String name, Intent intent, String type, IBinder from, String who, int request, int flags,
+            android.app.ProfilerInfo profiler, Bundle options, int user) {
+        return startActivity(app, name, null, intent, type, from, who, request, flags, profiler, options);
+    }
+
     @Kin.Shared
     int startActivityAsUser(IApplicationThread app, String name, String feature, Intent intent, String type,
             IBinder from, String who, int request, int flags, ProfilerInfo profiler, Bundle options, int user) {

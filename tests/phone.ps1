@@ -168,6 +168,17 @@ try {
   Check 'the panel has the notifications of the app' ($seen.Count -eq 4 -and $seen[0] -match 'סבתא.*משלוח 2.*משלוח 1.*הורדה של תמונות') $seen[0]
   Check 'more of one is seen when it is opened' ($seen[1] -match 'מחכים בחצר.*לענות.*נקרא') $seen[1]
   Check 'after "clear all" only what goes on is there' ($seen[3] -match 'הורדה של תמונות' -and $seen[3] -notmatch 'סבתא|משלוח') $seen[3]
+  # What an app plays is in the panel too, with its buttons.
+  $app = Start-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=plays;end', 'org.example.checks'; $mine += $app.Id; $player = $said.Count - 1
+  [void](Wait-For 30 { Get-Window $app.Id }); Start-Sleep -Seconds 4
+  $phone = Start-App '--window', 'engine.home', 'wait=6000', 'swipe=200,8,200,520', 'wait=2500', 'shot=/data/m1.png', 'texts', 'press=השהיה', 'wait=3000', 'shot=/data/m2.png', 'texts', 'press=השיר_הבא', 'wait=1500', 'quit'
+  $mine += $phone.Id; [void]$phone.WaitForExit(60000); if (-not $phone.HasExited) { $phone.Kill() }
+  $seen = @([string]$said[-1].Result -split "`n" -match '^texts at')
+  Check 'the panel shows what an app plays' ($seen.Count -eq 2 -and $seen[0] -match 'a song.*somebody.*0:\d\d / 1:00.*השיר הקודם.*השהיה.*השיר הבא') $seen[0]
+  Check 'and that it stands after the button' ($seen[1] -match 'a song.*נגינה' -and $seen[1] -notmatch 'השהיה') $seen[1]
+  if (-not $app.HasExited) { $app.Kill($true); [void]$app.WaitForExit(10000) }
+  $heard = [string]$said[$player].Result -split "`n" -match '^PLAYS'
+  Check 'the app hears its buttons' (($heard -join ' ') -match 'PLAYS pause\s+PLAYS next') ($heard -join ' ')
   # What the person changes in the settings reaches an app that is open behind them.
   $phone = Start-App '--window', '--intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=access;end', 'engine.home', 'wait=2500', 'press=טקסט_מודגש', 'wait=2000', 'shot=/data/n7.png',
     'press=טקסט_מודגש', 'wait=1000', 'press=גדול', 'wait=2000', 'press=רגיל', 'wait=2000',

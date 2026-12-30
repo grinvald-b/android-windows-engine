@@ -34,6 +34,8 @@ import java.util.Set;
 /** The notifications of all apps that are open, those of one app together, the newest first. */
 final class Notes extends LinearLayout {
     /** What the engine knows the choices by (framework/java/engine/Notices.java); else the number of a button. */
+    private static final String PLAYS = "engine.plays";
+    private static final int BUTTON = -100;  // and below: a button of what plays (Sessions.java)
     private static final int OPENED = -1, ALL_GONE = -2, GONE = -4;
     private static final int STAYS = Notification.FLAG_ONGOING_EVENT | Notification.FLAG_NO_CLEAR | Notification.FLAG_FOREGROUND_SERVICE;
     private static final Map<String, Drawable> sIcons = new HashMap<>();
@@ -65,7 +67,8 @@ final class Notes extends LinearLayout {
             if (!summary(one) || !children.containsKey(one.getPackageName() + "\n" + one.getTag())) all.add(one);
         }
         // (Those without a sound come below the others.  An app can post several in the same millisecond; it numbers them.)
-        all.sort(java.util.Comparator.comparing((StatusBarNotification one) -> one.getNotification().extras.getBoolean("engine.silent"))
+        all.sort(java.util.Comparator.comparing((StatusBarNotification one) -> !one.getNotification().extras.containsKey(PLAYS))
+                .thenComparing((StatusBarNotification one) -> one.getNotification().extras.getBoolean("engine.silent"))
                 .thenComparing(StatusBarNotification::getPostTime, java.util.Comparator.reverseOrder())
                 .thenComparing(StatusBarNotification::getId, java.util.Comparator.reverseOrder()));
         return all;
@@ -129,6 +132,10 @@ final class Notes extends LinearLayout {
             seen.append('\n').append(one.getPackageName()).append(one.getId()).append(n.when).append(words(n, Notification.EXTRA_TITLE))
                     .append(words(n, Notification.EXTRA_TEXT)).append(n.extras.getInt(Notification.EXTRA_PROGRESS)).append(n.flags)
                     .append(n.actions == null ? 0 : n.actions.length);
+            android.os.Bundle song = n.extras.getBundle(PLAYS);
+            if (song != null) {
+                seen.append(song.getBoolean("plays")).append(song.getInt("can")).append(song.getString("title")).append(song.getString("artist")).append(song.getLong("since"));
+            }
         }
         if (seen.toString().equals(mSeen)) return;
         mSeen = seen.toString();
@@ -243,8 +250,14 @@ final class Notes extends LinearLayout {
     private View card(StatusBarNotification one, boolean first, boolean last) {
         Activity a = mActivity;
         Notification n = one.getNotification();
+        if (n.extras.containsKey(PLAYS)) {
+            CharSequence app = name(one.getPackageName());
+            Player player = new Player(a, n.extras.getBundle(PLAYS), app, icon(a, one.getPackageName()), button -> tell(one, BUTTON - button));
+            touches(player, one, app.toString());
+            return player;
+        }
         String key = one.getPackageName() + one.getId(), title = words(n, Notification.EXTRA_TITLE);
-        boolean wide = mWide.contains(key), stays = (n.flags & STAYS) != 0;
+        boolean wide = mWide.contains(key);
         String big = words(n, Notification.EXTRA_BIG_TEXT), text = wide && !big.isEmpty() ? big : words(n, Notification.EXTRA_TEXT);
         LinearLayout card = Ui.column(a);
         float top = Ui.dp(a, first ? 26 : 6), bottom = Ui.dp(a, last ? 26 : 6);
@@ -260,13 +273,7 @@ final class Notes extends LinearLayout {
         icon.setImageDrawable(icon(a, one.getPackageName()));
         row.addView(icon, new LayoutParams(Ui.dp(a, 36), Ui.dp(a, 36)));
         LinearLayout middle = Ui.column(a);
-        CharSequence name = one.getPackageName();
-        try {
-            ApplicationInfo info = a.getPackageManager().getApplicationInfo(one.getPackageName(), 0);
-            name = info.loadLabel(a.getPackageManager());
-        } catch (PackageManager.NameNotFoundException e) {
-            android.util.Log.i("home", "removed right now: " + name);
-        }
+        CharSequence name = name(one.getPackageName());
         String when = when(a, n.when);
         middle.addView(Ui.line(Ui.text(a, "\u2068" + name + "\u2069 · " + when, 12, Tones.of(a, R.color.soft)), 1), Ui.wide());
         if (!title.isEmpty()) middle.addView(Ui.line(Ui.title(a, "\u2068" + title + "\u2069", 15), wide ? 4 : 1), Ui.margin(Ui.wide(), a, 0, 1, 0, 0));
@@ -332,21 +339,36 @@ final class Notes extends LinearLayout {
             card.addView(line, Ui.margin(Ui.wide(), a, 48, 10, 0, 0));
         }
         if (key.equals(mAnswers)) card.addView(answer(one, mButton), Ui.margin(Ui.wide(), a, 0, 10, 0, 0));
+        touches(card, one, name.toString());
+        return card;
+    }
+
+    private CharSequence name(String app) {
+        PackageManager all = mActivity.getPackageManager();
+        try {
+            ApplicationInfo info = all.getApplicationInfo(app, 0);
+            return info.loadLabel(all);
+        } catch (PackageManager.NameNotFoundException e) {
+            android.util.Log.i("home", "removed right now: " + app);
+            return app;
+        }
+    }
+
+    /** A touch opens the app, a long one asks how the person wants its notifications, and to the side it goes away. */
+    private void touches(View card, StatusBarNotification one, String label) {
         card.setFocusable(true);
         card.setOnClickListener(v -> {
             tell(one, OPENED);
             mOpened.run();
         });
-        String label = name.toString();
         card.setOnLongClickListener(v -> {
             choose(one.getPackageName(), label);
             return true;
         });
-        swipe(card, stays, () -> {
+        swipe(card, (one.getNotification().flags & STAYS) != 0, () -> {
             tell(one, GONE);
             gone(one);
         });
-        return card;
     }
 
     /** How the person wants the notifications of this app from now on. */

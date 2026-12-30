@@ -284,6 +284,10 @@
   <string name="about_windows">About Windows</string>
   <string name="answer">Answer</string>
   <string name="send">Send</string>
+  <string name="song_play">Play</string>
+  <string name="song_pause">Pause</string>
+  <string name="song_next">Next song</string>
+  <string name="song_before">Previous song</string>
   <string name="answer_failed">The app is not open any more, so the answer was not sent.</string>
   <string name="access">Accessibility</string>
   <string name="access_note">Text, contrast, movement, reading aloud</string>

@@ -284,6 +284,10 @@
   <string name="about_windows">על Windows</string>
   <string name="answer">תשובה</string>
   <string name="send">שליחה</string>
+  <string name="song_play">נגינה</string>
+  <string name="song_pause">השהיה</string>
+  <string name="song_next">השיר הבא</string>
+  <string name="song_before">השיר הקודם</string>
   <string name="answer_failed">האפליקציה כבר לא פתוחה, ולכן התשובה לא נשלחה.</string>
   <string name="access">נגישות</string>
   <string name="access_note">טקסט, ניגודיות, תנועה והקראה</string>

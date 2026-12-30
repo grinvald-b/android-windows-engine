@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit;
 /** A player whose buttons speak with it as in most music apps: by a MediaController. */
 final class Playing {
     private static final long CAN = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SKIP_TO_NEXT
-            | PlaybackState.ACTION_SEEK_TO;
+            | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO;
 
     private static PlaybackState state(int state, long at) {
         return new PlaybackState.Builder().setActions(CAN).setState(state, at, 1).build();
@@ -79,6 +79,10 @@ final class Playing {
             System.out.flush();
         });
         session.setPlaybackState(state(PlaybackState.STATE_PLAYING, 0));
+        android.app.NotificationManager notices = activity.getSystemService(android.app.NotificationManager.class);
+        notices.createNotificationChannel(new android.app.NotificationChannel("plays", "Plays", android.app.NotificationManager.IMPORTANCE_LOW));
+        notices.notify(7, new android.app.Notification.Builder(activity, "plays").setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("a song").setOngoing(true)
+                .setStyle(new android.app.Notification.MediaStyle().setMediaSession(session.getSessionToken())).build());
         activity.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);  // as with a film
         System.out.println("PLAYS ready");
         System.out.flush();

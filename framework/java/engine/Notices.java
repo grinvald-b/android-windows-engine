@@ -219,6 +219,15 @@ final class Notices {
         Main.handler().postDelayed(Notices::write, 100);  // (many change several at once, or one again and again)
     }
 
+    /** What an app plays has changed, and a notification may be about that. */
+    static synchronized void plays() {
+        for (Shown shown : sNotices.values()) {
+            if (!shown.notice.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) continue;
+            changed();
+            return;
+        }
+    }
+
     private static void write() {
         org.json.JSONArray all = new org.json.JSONArray();
         java.io.File file = Shell.own(FILE), part = Shell.own(FILE + ".new");
@@ -234,7 +243,7 @@ final class Notices {
                         buttons.put(String.valueOf(action.title));
                         answers.put(answer(action) != null);
                     }
-                    all.put(new org.json.JSONObject().put("number", shown.number).put("time", n.when > 0 ? n.when : shown.time)
+                    all.put(new org.json.JSONObject().put("plays", Sessions.card(n)).put("number", shown.number).put("time", n.when > 0 ? n.when : shown.time)
                             .put("flags", n.flags).put("group", n.getGroup()).put("title", text(n, Notification.EXTRA_TITLE))
                             .put("text", words(n)).put("big", text(n, Notification.EXTRA_BIG_TEXT))
                             .put("progress", n.extras.getInt(Notification.EXTRA_PROGRESS)).put("most", n.extras.getInt(Notification.EXTRA_PROGRESS_MAX))
@@ -330,6 +339,7 @@ final class Notices {
             if (answers.getBoolean(i)) one.addRemoteInput(new android.app.RemoteInput.Builder("engine").build());
             n.actions[i] = one.build();
         }
+        if (from.has("plays")) n.extras.putBundle("engine.plays", Sessions.read(from.getJSONObject("plays")));
         if (from.has("picture")) {
             byte[] picture = android.util.Base64.decode(from.getString("picture"), 0);
             n.largeIcon = android.graphics.BitmapFactory.decodeByteArray(picture, 0, picture.length);
@@ -391,6 +401,10 @@ final class Notices {
         List<Shown> chosen = new ArrayList<>();
         synchronized (Notices.class) {
             for (Shown shown : sNotices.values()) if (what == ALL_GONE || shown.number == number) chosen.add(shown);
+        }
+        if (what <= Sessions.BUTTON) {
+            for (Shown shown : chosen) Sessions.pressed(shown.notice, Sessions.BUTTON - what);
+            return;
         }
         String words = what >= 0 ? written() : null;
         for (Shown shown : chosen) {

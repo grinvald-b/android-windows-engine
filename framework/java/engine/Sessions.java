@@ -114,7 +114,10 @@ final class Sessions {
 
     /** What plays hears it, or else what the app used last. */
     private static void key(KeyEvent event) {
-        Session one = first();
+        key(first(), event);
+    }
+
+    private static void key(Session one, KeyEvent event) {
         if (one == null) {
             Main.step("a key for media, and nothing plays: " + event.getKeyCode());
             return;
@@ -156,9 +159,121 @@ final class Sessions {
 
     /** Somebody pressed a button there, or a key for media: SystemMediaTransportControlsButton. */
     static void pressed(int button) {
+        pressed(first(), button);
+    }
+
+    private static void pressed(Session one, int button) {
         if (button < 0 || button >= KEYS.length) return;
         long now = SystemClock.uptimeMillis();
-        for (int action = 0; action < 2; action++) key(new KeyEvent(now, now, action, KEYS[button], 0));
+        for (int action = 0; action < 2; action++) key(one, new KeyEvent(now, now, action, KEYS[button], 0));
+    }
+
+    // ---------------------------------------------------------------- the panel of the home screen (home/java/engine/home/Player.java)
+    static final int BUTTON = -100;  // and below: these buttons, among what a person chooses of a notification
+
+    /** The one that a notification is about, or null. */
+    private static Session of(android.app.Notification notice) {
+        Object token = notice.extras.getParcelable(android.app.Notification.EXTRA_MEDIA_SESSION);
+        if (!(token instanceof MediaSession.Token its)) return null;
+        synchronized (sAll) {
+            for (Session one : sAll) if (its.getBinder() != null && its.getBinder().asBinder() == one.mController.asBinder()) return one;
+        }
+        return null;
+    }
+
+    /** Somebody pressed one there. */
+    static void pressed(android.app.Notification notice, int button) {
+        pressed(of(notice), button);
+    }
+
+    static org.json.JSONObject card(android.app.Notification notice) throws org.json.JSONException {
+        Session one = of(notice);
+        PlaybackState state = one == null ? null : one.mState;
+        if (state == null || state.getState() == PlaybackState.STATE_NONE) return null;
+        MediaMetadata song = one.mSong;
+        Bitmap cover = cover(song);
+        if (cover != one.mCover) {
+            one.mCover = cover;
+            one.mSmall = cover == null ? null : android.util.Base64.encodeToString(Notices.small(cover, 180), android.util.Base64.NO_WRAP);
+        }
+        return new org.json.JSONObject().put("active", one.plays()).put("can", buttons(state)).put("title", title(song)).put("artist", artist(song))
+                .put("long", song == null ? 0 : song.getLong(MediaMetadata.METADATA_KEY_DURATION)).put("at", place(state)).put("since", System.currentTimeMillis())
+                .put("speed", (double) state.getPlaybackSpeed()).put("cover", one.mSmall);
+    }
+
+    static Bundle read(org.json.JSONObject from) throws org.json.JSONException {
+        Bundle song = new Bundle();
+        song.putBoolean("plays", from.getBoolean("active"));
+        song.putInt("can", from.getInt("can"));
+        song.putString("title", from.getString("title"));
+        song.putString("artist", from.getString("artist"));
+        song.putLong("long", from.getLong("long"));
+        song.putLong("at", from.getLong("at"));
+        song.putLong("since", from.getLong("since"));
+        song.putFloat("speed", (float) from.getDouble("speed"));
+        if (from.has("cover")) {
+            byte[] cover = android.util.Base64.decode(from.getString("cover"), 0);
+            song.putParcelable("cover", android.graphics.BitmapFactory.decodeByteArray(cover, 0, cover.length));
+        }
+        return song;
+    }
+
+    /** Where it is now, in thousandths of a second. */
+    private static long place(PlaybackState state) {
+        if (!state.isActive() || state.getLastPositionUpdateTime() == 0) return Math.max(0, state.getPosition());
+        return Math.max(0, state.getPosition() + (long) ((SystemClock.elapsedRealtime() - state.getLastPositionUpdateTime()) * state.getPlaybackSpeed()));
+    }
+
+    /** Whether the panel shows something else now than it would by itself: it knows how a song goes on. */
+    private static boolean news() {
+        List<Session> all;
+        synchronized (sAll) {
+            all = new ArrayList<>(sAll);
+        }
+        boolean news = false;
+        for (Session one : all) {
+            PlaybackState state = one.mState;
+            if (state == null) continue;
+            String sign = state.getState() + " " + buttons(state) + " " + title(one.mSong) + "\n" + artist(one.mSong) + "\n" + System.identityHashCode(cover(one.mSong));
+            float speed = state.getPlaybackSpeed();
+            long begin = one.plays() && speed > 0 ? System.currentTimeMillis() - (long) (place(state) / speed) : -place(state);
+            if (sign.equals(one.mSign) && Math.abs(begin - one.mBegin) < 1500) continue;
+            one.mSign = sign;
+            one.mBegin = begin;
+            news = true;
+        }
+        return news;
+    }
+
+    private static int buttons(PlaybackState state) {
+        long can = state.getActions();
+        boolean both = (can & PlaybackState.ACTION_PLAY_PAUSE) != 0;
+        int buttons = 0;
+        if (both || (can & PlaybackState.ACTION_PLAY) != 0) buttons |= PLAY;
+        if (both || (can & PlaybackState.ACTION_PAUSE) != 0) buttons |= PAUSE;
+        if ((can & PlaybackState.ACTION_STOP) != 0) buttons |= STOP;
+        if ((can & PlaybackState.ACTION_SKIP_TO_NEXT) != 0) buttons |= NEXT;
+        if ((can & PlaybackState.ACTION_SKIP_TO_PREVIOUS) != 0) buttons |= PREVIOUS;
+        if ((can & PlaybackState.ACTION_FAST_FORWARD) != 0) buttons |= FORWARD;
+        if ((can & PlaybackState.ACTION_REWIND) != 0) buttons |= BACK;
+        return buttons;
+    }
+
+    private static String title(MediaMetadata song) {
+        String title = song == null ? "" : words(song, MediaMetadata.METADATA_KEY_DISPLAY_TITLE, MediaMetadata.METADATA_KEY_TITLE);
+        return title.isEmpty() ? String.valueOf(Packages.sThis.mApp.loadLabel(ActivityThread.currentApplication().getPackageManager())) : title;
+    }
+
+    private static String artist(MediaMetadata song) {
+        return song == null ? "" : words(song, MediaMetadata.METADATA_KEY_ARTIST, MediaMetadata.METADATA_KEY_ALBUM_ARTIST, MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE);
+    }
+
+    private static Bitmap cover(MediaMetadata song) {
+        Bitmap picture = null;
+        for (String key : new String[] {MediaMetadata.METADATA_KEY_ALBUM_ART, MediaMetadata.METADATA_KEY_ART, MediaMetadata.METADATA_KEY_DISPLAY_ICON}) {
+            if (picture == null && song != null) picture = song.getBitmap(key);
+        }
+        return picture;
     }
 
     /** (Apps tell their place in a song many times in a second, and Windows wants to know only what is new.) */
@@ -168,6 +283,7 @@ final class Sessions {
     }
 
     private static void tell() {
+        if (news()) Notices.plays();
         Session one = first();
         PlaybackState state = one == null ? null : one.mState;
         int status = one == null || state == null || state.getState() == PlaybackState.STATE_NONE ? NOTHING : one.plays() ? PLAYS
@@ -176,24 +292,10 @@ final class Sessions {
         int buttons = 0;
         Bitmap picture = null;
         if (status != NOTHING) {
-            long can = state.getActions();
-            boolean both = (can & PlaybackState.ACTION_PLAY_PAUSE) != 0;
-            if (both || (can & PlaybackState.ACTION_PLAY) != 0) buttons |= PLAY;
-            if (both || (can & PlaybackState.ACTION_PAUSE) != 0) buttons |= PAUSE;
-            if ((can & PlaybackState.ACTION_STOP) != 0) buttons |= STOP;
-            if ((can & PlaybackState.ACTION_SKIP_TO_NEXT) != 0) buttons |= NEXT;
-            if ((can & PlaybackState.ACTION_SKIP_TO_PREVIOUS) != 0) buttons |= PREVIOUS;
-            if ((can & PlaybackState.ACTION_FAST_FORWARD) != 0) buttons |= FORWARD;
-            if ((can & PlaybackState.ACTION_REWIND) != 0) buttons |= BACK;
-            MediaMetadata song = one.mSong;
-            if (song != null) {
-                title = words(song, MediaMetadata.METADATA_KEY_DISPLAY_TITLE, MediaMetadata.METADATA_KEY_TITLE);
-                artist = words(song, MediaMetadata.METADATA_KEY_ARTIST, MediaMetadata.METADATA_KEY_ALBUM_ARTIST, MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE);
-                for (String key : new String[] {MediaMetadata.METADATA_KEY_ALBUM_ART, MediaMetadata.METADATA_KEY_ART, MediaMetadata.METADATA_KEY_DISPLAY_ICON}) {
-                    if (picture == null) picture = song.getBitmap(key);
-                }
-            }
-            if (title.isEmpty()) title = String.valueOf(Packages.sThis.mApp.loadLabel(ActivityThread.currentApplication().getPackageManager()));
+            buttons = buttons(state);
+            title = title(one.mSong);
+            artist = artist(one.mSong);
+            picture = cover(one.mSong);
         }
         if (picture != sPicture) {
             sPicture = picture;
@@ -232,6 +334,9 @@ final class Sessions {
         volatile String mControlId;
         volatile AudioAttributes mSound = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build();
         volatile PendingIntent mScreen;
+        Bitmap mCover;  // the last one that the panel got, and as text
+        String mSmall, mSign;
+        long mBegin;
 
         Session(String app, ISessionCallback player, String tag, Bundle info) {
             mApp = app;
