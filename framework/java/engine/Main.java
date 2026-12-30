@@ -164,7 +164,7 @@ public final class Main {
         Services.add("android.security.IKeyChainService", new Certificates.Service());
         Services.add("com.android.net.IProxyService", new Proxies.Script());
         Services.add("android.net.wifi.IWifiManager", new Wifi());
-        Services.add(android.net.connectivity.android.net.nsd.INsdManager.class.getName(), new Neighbours());
+        Services.add("android.net.nsd.INsdManager", new Neighbours());
         Services.add("android.media.metrics.IMediaMetricsManager", new Media());
         Audio audio = new Audio();
         Services.add("android.media.IAudioService", audio);
