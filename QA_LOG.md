@@ -1144,6 +1144,7 @@ STATUS: BAND-AID DETECTED
 - **Root Cause:** `startActivity` to another app sends the intent as the text of `Intent.toUri()`, and that has only extras that are words and numbers. A component, a list, a bundle or an intent in an intent was dropped without a word. The same was true of an app that opens itself again.
 - **Fix Strategy:** if there are such extras, all of them go along as Android itself writes them, and the process that shows the screen takes them out with the classes of its app (`Extras.java`). What cannot go (an object of a process, a file, or more than a command line of Windows holds) is told in the log.
 - **QA Verification (GPT):** CRITICAL · [d1ce4b23 · Linux](https://github.com/grinvald-b/android-windows-engine/actions/runs/52715990333/job/163149627537) בניית ה־framework נכשלה ב־`framework/java/engine/Extras.java` בשורות 24 ו־45 בלולאות `keySet()` עם `Object cannot be converted to String` ובשורה 70 ב־`createFromParcel` עם `Object cannot be converted to Bundle`. בדיקות Windows של QA-165 ו־QA-166 בגרסה הזאת לא בוצעו.
+- **Result:** [10ce81e8](https://github.com/grinvald-b/android-windows-engine/commit/10ce81e8de9b0ac9e10167f13fa9b8acdac2b71a): the extras arrive, and the phone draws the wallpaper that the app named. (The check itself said FAIL: it took the picture of the wrong window, before that had a title.)
 
 ### [QA-166] A reader of notifications misses what was posted while it was being opened
 - **Status:** `FIXED` in d1ce4b23 (branch probe4, being checked on Windows; not in `next` yet)
@@ -1151,3 +1152,17 @@ STATUS: BAND-AID DETECTED
 - **Found (Claude):** a closed app that may read notifications was opened for four new ones and heard only that it was connected.
 - **Root Cause:** the notifications came before its service was bound, and were kept only for whoever asks what is there. On a phone such a service is always bound and hears of each one.
 - **Fix Strategy:** what is new is kept until the service is there and told then. What was there before is marked as that by the app that shows it, so nothing is told twice.
+- **Second cause ([10ce81e8](https://github.com/grinvald-b/android-windows-engine/commit/10ce81e8de9b0ac9e10167f13fa9b8acdac2b71a)):** all four are heard now, but not that they went away with their app. **Root Cause:** the process of a reader rested after 4 seconds, as nothing counted its bound service as needed, so nobody was there to hear of the end. **Fix Strategy:** a reader stays as long as an app is open whose notifications it has, and goes after the last one.
+
+### [QA-167] The keyboard of an app is opened but hears nothing
+- **Status:** `FIXED` (not in `next` yet; being checked on Windows)
+- **Severity:** `MEDIUM`
+- **Found (Claude):** a keyboard was chosen and a field touched: its app began, rested for 4 seconds and ended. No keyboard was seen, and no error was told.
+- **Root Cause:** the door between apps takes only the codes from the first to the last one, and the last one named there was still that of the wallpapers. The new code of the keyboards was refused as unknown. Whoever asked did not look at that answer, so it was silent.
+- **Fix Strategy:** the end of the range is a name of its own next to the list of codes, and whoever asks throws if the other side does not know the question.
+
+### [QA-168] XrayFA ends once with a fault inside Go
+- **Status:** `OPEN`
+- **Severity:** `HIGH` (rare: it worked in the table before)
+- **Found (Claude):** `com.android.xrayfa` 1.7.4 in the table of cef9229e: `unexpected fault address 0x21800000000`, `pc=0x21800000000`, goroutine 4 on the first thread, soon after the start.
+- **Known:** the place to go on has the upper half of a real address of that process (0x218...) and a lower half of zero, so 32 bits of it were written over. The word that the kernel clears when a thread ends was looked at first: `set_tid_address(0)` is followed. Not reproduced yet.
