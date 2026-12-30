@@ -147,7 +147,7 @@ foreach ($one in $all.GetSessions()) {
   $asks = (powercfg.exe /requests | Out-String) -replace '\s+', ' '  # (what keeps this computer awake, and why)
   Check 'the screen stays on for it' ($asks -match 'DISPLAY: \[PROCESS\][^:]*android-run.*SYSTEM:') $asks
   $lines.Clear(); $pressed = Get-Playing 'TryPauseAsync'; Start-Sleep -Seconds 2; $now = Get-Playing
-  Check 'their button reaches the app' (@($lines) -match '^PLAYS pause') "$pressed; $(@($lines) -join '; ')"
+  Check 'their button reaches the app' ([bool](@($lines) -match '^PLAYS pause')) "$pressed; $(@($lines) -join '; ')"
   Check 'and they show that it stands' ($now -match 'SESSION Paused a song') $now
   $lines.Clear(); [W]::Key(0xB3); Start-Sleep -Seconds 2
   Check 'a key of the keyboard reaches it, once' ((@($lines) -match '^PLAYS play').Count -eq 1 -and -not (@($lines) -match '^PLAYS pause')) (@($lines) -join '; ')
@@ -163,6 +163,7 @@ foreach ($one in $all.GetSessions()) {
     $b = if ($w -ne [IntPtr]::Zero) { Get-Picture $w }; if ($b) { $b.Save("$(Resolve-Path $Out)/hands.png"); $b.Dispose() }
     if (-not $a.Process.HasExited) { $a.Process.Kill($true) }
     if ($player -and -not $player.Process.HasExited) { $player.Process.Kill($true) }
+    if ($failed -and $player) { '==== log of what plays'; $player.Log.Result -split "`n" | Where-Object { $_ -match 'play|media|awake|xception' } | Select-Object -Last 40 }
     if ($failed) { '==== log'; $lines | Select-Object -Last 40; $a.Log.Result -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^[VDI]/|not done|Aconfig|hiddenapi' } | Select-Object -Last 60 }
   }
 }

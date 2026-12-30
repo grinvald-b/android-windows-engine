@@ -1029,8 +1029,14 @@ class Picture : public File {
       return -11;
     }
     EmptyClipboard();
-    if (png && !SetClipboardData(PngFormat(), png)) GlobalFree(png);
-    if (!SetClipboardData(CF_DIB, dib)) GlobalFree(dib);
+    if (png && !SetClipboardData(PngFormat(), png)) {
+      Log("the clipboard does not take a PNG (format %u): %lu", PngFormat(), GetLastError());
+      GlobalFree(png);
+    }
+    if (!SetClipboardData(CF_DIB, dib)) {
+      Log("the clipboard does not take a picture of %u x %u: %lu", wide, high, GetLastError());
+      GlobalFree(dib);
+    }
     // (The number is that of the whole, and other programs hear of it only once it is closed.)
     g_own_picture = GetClipboardSequenceNumber();
     CloseClipboard();

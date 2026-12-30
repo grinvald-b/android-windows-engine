@@ -54,7 +54,8 @@ final class Hands extends View {
         int count = e.getPointerCount(), action = e.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             mScale = 1;
-            mMost = 0;
+            mMost = mMoves = 0;
+            mWide = 0;
             mWrong = "";
         }
         // As the letter of Android says: the first has the number 0, and each comes and goes once.
@@ -62,16 +63,20 @@ final class Hands extends View {
         if (action == MotionEvent.ACTION_POINTER_DOWN && count != Integer.bitCount(ids(e))) mWrong += " same";
         if (action == MotionEvent.ACTION_UP && count != 1) mWrong += " last";
         mMost = Math.max(mMost, count);
+        if (action == MotionEvent.ACTION_MOVE) mMoves++;
+        if (count > 1) mWide = Math.max(mWide, Math.abs(e.getX(0) - e.getX(1)));
         mOne.onTouchEvent(e);
         mTwo.onTouchEvent(e);
         if (action == MotionEvent.ACTION_CANCEL) say("cancel");
         if (action == MotionEvent.ACTION_UP) {
             say("up, fingers " + mMost + ", scale " + String.format(java.util.Locale.ROOT, "%.2f", mScale) + " around " + Math.round(mX) + "," + Math.round(mY)
-                    + ", wrong:" + mWrong);
+                    + ", moves " + mMoves + " to " + Math.round(mWide) + ", wrong:" + mWrong);
         }
         return true;
     }
 
+    private int mMoves;
+    private float mWide;  // how far from each other two fingers were
     private android.net.Uri mPasted;
 
     @Override public boolean onCheckIsTextEditor() {
