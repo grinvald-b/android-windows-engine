@@ -172,6 +172,41 @@ final class Services {
         Object go(Method question, Object[] values) throws Throwable;
     }
 
+    /** The step "shapes": whether all work has the shape that this Android asks for.  One that has not is never called, and nothing says so. */
+    static void shapes() {
+        for (Map.Entry<String, List<Object>> service : new java.util.TreeMap<>(sWork).entrySet()) {
+            Class<?> type;
+            try {
+                type = Class.forName(service.getKey());
+            } catch (ClassNotFoundException e) {
+                System.out.println("SHAPE no interface " + service.getKey());
+                continue;
+            }
+            for (Object work : service.getValue()) {
+                for (Class<?> c = work.getClass(); c != Object.class; c = c.getSuperclass()) {
+                    for (Method method : c.getDeclaredMethods()) {
+                        int is = method.getModifiers();
+                        if (java.lang.reflect.Modifier.isStatic(is) || java.lang.reflect.Modifier.isPrivate(is) || method.isSynthetic()) continue;
+                        String other = other(type, method);
+                        if (!other.isEmpty()) System.out.println("SHAPE " + type.getName() + "." + method.getName() + "/" + method.getParameterCount() + " of " + c.getName() + " takes " + other);
+                    }
+                }
+            }
+        }
+        System.out.println("SHAPE all of " + sWork.size() + " services");
+    }
+
+    /** What methods of that name take, if none has as many values as the work for it. */
+    private static String other(Class<?> type, Method work) {
+        StringBuilder there = new StringBuilder();
+        for (Method method : type.getMethods()) {
+            if (!method.getName().equals(work.getName())) continue;
+            if (method.getParameterCount() == work.getParameterCount()) return "";
+            there.append(there.length() == 0 ? "" : ", ").append(java.util.Arrays.toString(method.getParameterTypes()));
+        }
+        return there.toString();
+    }
+
     private static final class Side implements InvocationHandler {
         private final Service mBinder;
         private final Class<?> mType;
@@ -211,13 +246,8 @@ final class Services {
 
         /** Work that nobody reaches: this Android has a method with that name, but with more or fewer values. */
         private void shape(Method work) {
-            StringBuilder there = new StringBuilder();
-            for (Method method : mType.getMethods()) {
-                if (!method.getName().equals(work.getName())) continue;
-                if (method.getParameterCount() == work.getParameterCount()) return;
-                there.append(there.length() == 0 ? "" : ", ").append(java.util.Arrays.toString(method.getParameterTypes()));
-            }
-            if (there.length() > 0) System.err.println("engine: other shape: " + mType.getName() + "." + work.getName() + " takes " + there);
+            String there = other(mType, work);
+            if (!there.isEmpty()) System.err.println("engine: other shape: " + mType.getName() + "." + work.getName() + " takes " + there);
         }
 
         @Override public Object invoke(Object proxy, Method method, Object[] values) throws Throwable {

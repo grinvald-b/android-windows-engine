@@ -135,6 +135,8 @@ try {
   $scale = Get-Scale $said
   Check 'two fingers make larger' ($scale -gt 1.6 -and $scale -lt 3.5 -and $said -match 'wrong:$') $said
   # What plays is in the controls of Windows, and their buttons and the keys of a keyboard reach the app, also when it is not in front.
+  # (An app that is open gets it in the same process, and here it has to be the one that ends.)
+  $a.Process.Kill($true); $a.Process.WaitForExit(10000) | Out-Null; $w = [IntPtr]::Zero
   $player = Open-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=plays;end', 'org.example.checks'
   $lines.Clear(); $watch = [Diagnostics.Stopwatch]::StartNew()
   while ($watch.Elapsed.TotalSeconds -lt 30 -and -not (@($lines) -match '^PLAYS ready')) { Start-Sleep -Milliseconds 200 }

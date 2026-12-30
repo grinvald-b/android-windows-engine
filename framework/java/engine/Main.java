@@ -484,6 +484,9 @@ public final class Main {
                     case "texts":
                         OUT.println("texts at " + System.currentTimeMillis() + ": " + Explore.texts());
                         break;
+                    case "shapes":
+                        Services.shapes();
+                        break;
                     case "memory":
                         Explore.measure();
                         break;
