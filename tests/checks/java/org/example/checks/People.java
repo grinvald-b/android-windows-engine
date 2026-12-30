@@ -53,7 +53,9 @@ final class People {
                 reminder.put(CalendarContract.Reminders.EVENT_ID, ContentUris.parseId(made));
                 reminder.put(CalendarContract.Reminders.MINUTES, 0);
                 reminder.put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT);
-                return all.insert(CalendarContract.Reminders.CONTENT_URI, reminder) == null ? "no" : "written";
+                if (all.insert(CalendarContract.Reminders.CONTENT_URI, reminder) == null) return "no";
+                new java.io.File(activity.getFilesDir(), "written.txt").createNewFile();
+                return "written";
             });
         }, "reminds").start();
     }
@@ -95,6 +97,11 @@ final class People {
     public static final class Reminded extends android.content.BroadcastReceiver {
         @Override public void onReceive(android.content.Context context, android.content.Intent intent) {
             android.content.Context app = context.getApplicationContext();
+            try (java.io.FileWriter out = new java.io.FileWriter(new java.io.File(app.getFilesDir(), "reminded.txt"), true)) {  // (tests/reminded.ps1 counts)
+                out.write(intent.getData().getLastPathSegment() + "\n");
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException(e);
+            }
             new Thread(() -> say("reminded", () -> {
                 try (Cursor c = app.getContentResolver().query(CalendarContract.CalendarAlerts.CONTENT_URI, new String[] {CalendarContract.CalendarAlerts.TITLE},
                         CalendarContract.CalendarAlerts.ALARM_TIME + "=?", new String[] {intent.getData().getLastPathSegment()}, null)) {

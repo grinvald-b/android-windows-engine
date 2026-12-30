@@ -126,6 +126,7 @@ jobs:
           bash tests/app/build.sh overlay/data/checks.apk tests/checks
           TARGET=37 PACKAGE=org.example.checks37 bash tests/app/build.sh overlay/data/checks37.apk tests/checks
           PACKAGE=org.example.reads WITHOUT='WRITE_CONTACTS|WRITE_CALENDAR' bash tests/app/build.sh overlay/data/reads.apk tests/checks
+          PACKAGE=org.example.lost bash tests/app/build.sh overlay/data/lost.apk tests/checks
           PACKAGE=org.example.writes WITHOUT='READ_CONTACTS|READ_CALENDAR' bash tests/app/build.sh overlay/data/writes.apk tests/checks
           bash tests/app/build.sh overlay/data/speed.apk tests/speed
           bash tests/app/build.sh overlay/data/apart.apk tests/apart
@@ -395,9 +396,10 @@ jobs:
               if (-not (Test-Path more)) { New-Item -ItemType Directory more | Out-Null }
               Copy-Item 'תיקייה שלי/root/data/checks.apk' more/org.example.checks.apk
               New-Item -ItemType Directory notes | Out-Null; $env:ANDROID_RUN_NOTES = "$PWD/notes"  # (what the keepers and the calendar say)
-              foreach ($one in 'reads', 'writes') { Copy-Item "תיקייה שלי/root/data/$one.apk" "more/org.example.$one.apk" }
+              foreach ($one in 'reads', 'writes', 'lost') { Copy-Item "תיקייה שלי/root/data/$one.apk" "more/org.example.$one.apk" }
               ./tests/more.ps1 @run tests/people.txt more pictures/people -Lines 120 -Together 1; $bad += $LASTEXITCODE
-              if ($LASTEXITCODE) { Get-ChildItem notes | Select-Object -Last 8 | ForEach-Object { "==== note $($_.Name)"; Get-Content $_ -Encoding utf8 | Where-Object { $_ -match '^engine: |Calendar|xception|^\s+at engine' -and $_ -notmatch 'not done|aconfig' } | Select-Object -Last 40 } }
+              ./tests/reminded.ps1 @run; $bad += $LASTEXITCODE
+              if ($bad) { Get-ChildItem notes | Select-Object -Last 8 | ForEach-Object { "==== note $($_.Name)"; Get-Content $_ -Encoding utf8 | Where-Object { $_ -match '^engine: |Calendar|xception|^\s+at engine' -and $_ -notmatch 'not done|aconfig' } | Select-Object -Last 40 } }
             }
             'person' {
               if (-not (Test-Path more)) { New-Item -ItemType Directory more | Out-Null }
