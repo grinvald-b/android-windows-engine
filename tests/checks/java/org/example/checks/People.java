@@ -58,6 +58,19 @@ final class People {
         }, "reminds").start();
     }
 
+    /** What another calendar than the phone's own hears when it is time. */
+    public static final class Reminded extends android.content.BroadcastReceiver {
+        @Override public void onReceive(android.content.Context context, android.content.Intent intent) {
+            android.content.Context app = context.getApplicationContext();
+            new Thread(() -> say("reminded", () -> {
+                try (Cursor c = app.getContentResolver().query(CalendarContract.CalendarAlerts.CONTENT_URI, new String[] {CalendarContract.CalendarAlerts.TITLE},
+                        CalendarContract.CalendarAlerts.ALARM_TIME + "=?", new String[] {intent.getData().getLastPathSegment()}, null)) {
+                    return c != null && c.moveToFirst() ? c.getString(0) : "of nothing";
+                }
+            }), "reminded").start();
+        }
+    }
+
     static final int PICKED = 81;
 
     /** The person chooses one phone of theirs for this app, which may not see the others. */

@@ -97,8 +97,17 @@ final class Dates {
             synchronized (Dates.class) {
                 sTells = false;
             }
-            Door.tell(APP, new Intent(Intent.ACTION_PROVIDER_CHANGED, CalendarContract.CONTENT_URI), null);
+            tell(new Intent(Intent.ACTION_PROVIDER_CHANGED, CalendarContract.CONTENT_URI));
         }, REST);
+    }
+
+    /** All calendars hear it, also those that are closed: so it is on a phone, and only who may read the events. */
+    static void tell(Intent intent) {
+        if (!here()) return;
+        Intent all = new Intent(intent).addFlags(Broadcasts.TO_CLOSED);
+        for (String app : Packages.sThis.listeners(all)) {
+            if (Permissions.check(app, android.Manifest.permission.READ_CALENDAR) == android.content.pm.PackageManager.PERMISSION_GRANTED) Door.tell(app, all, null);
+        }
     }
 
     private Dates() {}

@@ -126,6 +126,8 @@ final class Broadcasts {
         }
     }
 
+    static final int TO_CLOSED = 0x01000000;  // Intent.FLAG_RECEIVER_INCLUDE_BACKGROUND
+
     private static boolean may(String by, boolean exported, String permission) {
         return by == null || exported && (permission == null || Permissions.check(by, permission) == PackageManager.PERMISSION_GRANTED);
     }
@@ -156,7 +158,8 @@ final class Broadcasts {
                         false, false, true, 0, Activities.TOP, uid, name));
             }
         }
-        if (intent.getComponent() != null || only != null) {
+        // Who is closed hears what is for it, and of the rest what the phone itself says to all (Dates.tell).
+        if (intent.getComponent() != null || only != null || (intent.getFlags() & TO_CLOSED) != 0 && (by == null || Guests.ofPhone(Installed.get(by)))) {
             for (ResolveInfo found : mPackages.find(Packages.RECEIVER, intent, type, 0)) {
                 if (by != null && !found.activityInfo.packageName.equals(mPackages.mApp.packageName)
                         || !may(by, found.activityInfo.exported, found.activityInfo.permission)) continue;
@@ -168,6 +171,7 @@ final class Broadcasts {
             }
         }
         if (last != null) finish(from, last, intent, code, data, extras, uid, name);
+        if (by == null && only == null && android.provider.CalendarContract.ACTION_EVENT_REMINDER.equals(intent.getAction())) Dates.tell(intent);
     }
 
     // ---------------------------------------------------------------- intents for later

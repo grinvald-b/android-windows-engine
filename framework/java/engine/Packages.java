@@ -307,6 +307,18 @@ final class Packages {
         return found;
     }
 
+    /** The other apps that want to hear this also while they are closed. */
+    List<String> listeners(Intent intent) {
+        List<String> result = new ArrayList<>();
+        for (Installed app : Installed.all()) {
+            if (app.app.packageName.equals(mPackage.packageName)) continue;
+            List<ResolveInfo> found = new ArrayList<>();
+            find(app, RECEIVER, intent, null, null, 0, found);
+            if (!found.isEmpty()) result.add(app.app.packageName);
+        }
+        return result;
+    }
+
     private void find(Installed app, int kind, Intent wanted, ComponentName name, String type, long flags,
             List<ResolveInfo> result) {
         boolean own = app == mMain;
