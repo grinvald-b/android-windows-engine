@@ -286,6 +286,8 @@
 - **Repro (Claude):** פעם אחת, בטבלת התאימות של `df1ad6a`: Go הפסיקה את האפליקציה אחרי SIGSEGV בכתובת קוד שהיא לא מכירה, ב־goroutine של `bgscavenge`.
 - **ניסיון שחזור (Claude):** [עשר מכונות](https://github.com/grinvald-b/android-windows-engine/commit/fd90d55b867edec9f5cf966c63076680601cdb5d/checks/159218063769), בכל פעם כפתיחה ראשונה: 3,958 פתיחות בלי אף קריסה. הגרסה שנבדקה לא כוללת את התיקון של QA-071.
 - **Root Cause (Claude):** לא ידוע. לא משנים קוד על סמך השערה.
+- **Same cause as QA-168 (Claude):** the root cause and the fix are written there.
+
 
 ### [ARCH-011] בדיקת Windows חוזרת תלויה במטמון זמני של משימה קודמת
 - **Status:** `FIXED`
@@ -1185,6 +1187,11 @@ STATUS: BAND-AID DETECTED
 - **Severity:** `HIGH` (rare: it worked in the table before)
 - **Found (Claude):** `com.android.xrayfa` 1.7.4 in the table of cef9229e: `unexpected fault address 0x21800000000`, `pc=0x21800000000`, goroutine 4 on the first thread, soon after the start.
 - **Known:** the place to go on has the upper half of a real address of that process (0x218...) and a lower half of zero, so 32 bits of it were written over. The word that the kernel clears when a thread ends was looked at first: `set_tid_address(0)` is followed. Not reproduced yet.
+- **Seen again (Claude):** SIGABRT inside Go in the second opening, in the [table of 119aa982](https://github.com/grinvald-b/android-windows-engine/commit/119aa982ef9ed420e400e6a7532c61df9fdc9a28/checks). Same as QA-073: goroutine 4, a stack of 2 KB, a word near its upper end written over.
+- **Measured (Claude):** [efa97aa](https://github.com/grinvald-b/android-windows-engine/commit/efa97aa7fbeb8699571354334a5199ce66aac621/checks) tells every place in Android code at which Windows reports an error. No trap that the engine left ran at all, so my first suspicion was wrong. But one place inside Go did: `libgojni.so+0x1d2b83e`, `mov r14, fs:[r14]`, with the stack pointer 0x2e8 under a 2 KB boundary.
+- **Root Cause:** Windows sometimes clears the base of `fs`. The next access through `fs` fails, Windows writes its report below the stack pointer of the program (more than a kilobyte, and its own functions run there too), and the engine then sets the base again. On a goroutine stack of 2 KB the report runs over the upper end of the neighbour stack. The engine replaces `fs` accesses in Go code by jumps just because of that, but an instruction of 4 bytes needs its successor moved too, and a `call` was never moved. Go's compiler puts exactly this pair (`mov r14, fs:[r14]`, `call`) at the start of every function that assembly calls.
+- **Fix Strategy:** the pair can be replaced as one: a `call` to the stub that ends where the old `call` ended pushes the same return address, and the stub does the access and jumps to the function. That covers every such pair in any library of Go. The engine also tells how many accesses still go through a fault, so a test can demand none.
+
 
 ### [QA-169] The test of real apps in the new roles says PASS for what it did not see
 - **Status:** `FIXED`
