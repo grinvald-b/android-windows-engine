@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 package engine;
 
+import android.net.connectivity.android.net.nsd.INsdManagerCallback;  // (so the module of the network is named inside)
+import android.net.connectivity.android.net.nsd.INsdServiceConnector;
 import android.net.nsd.AdvertisingRequest;
 import android.net.nsd.DiscoveryRequest;
-import android.net.nsd.INsdManagerCallback;
-import android.net.nsd.INsdServiceConnector;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import android.os.Handler;
