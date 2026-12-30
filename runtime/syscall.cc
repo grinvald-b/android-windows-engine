@@ -146,7 +146,7 @@ int64_t TransferV(int fd, uint64_t list, uint64_t count, int64_t offset, bool wr
 }
 
 // process_vm_readv and _writev within the program: a copy that ends at memory which is not there, instead of a signal.
-int64_t CopyMemory(uint64_t here, uint64_t here_count, uint64_t there, uint64_t there_count, bool write) {
+int64_t CopyWithin(uint64_t here, uint64_t here_count, uint64_t there, uint64_t there_count, bool write) {
   if (here_count > 1024 || there_count > 1024) return -kEINVAL;
   if (!Usable(here, here_count * sizeof(Iov), kProtRead) || !Usable(there, there_count * sizeof(Iov), kProtRead)) return -kEFAULT;
   const std::vector<Iov> mine(reinterpret_cast<const Iov*>(here), reinterpret_cast<const Iov*>(here) + here_count);
@@ -579,7 +579,7 @@ int64_t Dispatch(Thread* t) {
     case 311:
       if (f != 0) return -kEINVAL;
       if (fd != ProcessOf(t) && FindThread(fd) == nullptr) return -kESRCH;  // (nobody reads the memory of another process here)
-      return CopyMemory(b, c, d, e, r.rax == 311);
+      return CopyWithin(b, c, d, e, r.rax == 311);
     case 200:
     case 234:
     case 297: {
