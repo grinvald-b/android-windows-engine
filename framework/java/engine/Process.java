@@ -56,13 +56,14 @@ final class Process {
     void getMyMemoryState(ActivityManager.RunningAppProcessInfo out) {
         out.importance = ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND;
         out.uid = mPackages.mApp.uid;
+        out.lastTrimLevel = Pressure.low() ? android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL : 0;
     }
 
     void getMemoryInfo(ActivityManager.MemoryInfo out) {
         out.totalMem = out.advertisedMem = android.os.Process.getTotalMemory();
         out.availMem = android.os.Process.getFreeMemory();
         out.threshold = 200L << 20;
-        out.lowMemory = out.availMem < out.threshold;
+        out.lowMemory = out.availMem < out.threshold || Pressure.low();
     }
 
     /** How much memory processes take.  An app sees only itself, as on a phone. */

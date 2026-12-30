@@ -352,6 +352,7 @@ jobs:
             'install' {
               ./tests/install.ps1 @run; $bad += $LASTEXITCODE
               ./tests/background.ps1 @run; $bad += $LASTEXITCODE
+              ./tests/low.ps1 @run; $bad += $LASTEXITCODE
               'org.fossify.clock' | Out-File clock.txt -Encoding ascii; python tests/fetch_apps.py clock.txt clock
               ./tests/wake.ps1 @run pictures/wake clock/org.fossify.clock.apk; $bad += $LASTEXITCODE
               ./tests/message.ps1 @run pictures/message; $bad += $LASTEXITCODE

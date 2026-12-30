@@ -247,6 +247,10 @@ public final class ChecksActivity extends Activity {
             mList.postDelayed(() -> { if (mAsked != 0) say("FAIL ask: no answer came", Color.RED); }, 14_000);
             return;
         }
+        if ("low".equals(only)) {  // (tests/low.ps1 takes the memory of the computer)
+            say("waits until there is hardly any memory", Color.BLACK);
+            return;
+        }
         if ("turned".equals(only)) {  // (tests/home.txt: buttons whose corner 0,0 is not the upper left one)
             android.widget.LinearLayout buttons = new android.widget.LinearLayout(this);
             buttons.setOrientation(android.widget.LinearLayout.VERTICAL);
@@ -465,6 +469,18 @@ public final class ChecksActivity extends Activity {
         for (int i = 0; right && i < 2; i++) right = checkSelfPermission(names[i]) == results[i];
         say((right ? "PASS" : "FAIL") + " ask: " + Arrays.toString(results) + " after " + after + " ms", Color.BLACK);
         mAsked = -1;
+    }
+
+    @Override
+    public void onLowMemory() {
+        super.onLowMemory();
+        say("LOW MEMORY", Color.BLACK);
+        if (!"low".equals(getIntent().getStringExtra("only"))) return;
+        try {
+            java.nio.file.Files.write(new java.io.File(getFilesDir(), "low.txt").toPath(), new byte[] {1});
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private void say(String words, int color) {

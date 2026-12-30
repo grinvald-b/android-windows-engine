@@ -85,6 +85,7 @@ final class Activities {
                 0, false, false, false, false, config, CompatibilityInfo.DEFAULT_COMPATIBILITY_INFO,
                 new HashMap<>(), new Bundle(), "unknown", null, null,
                 Compat.disabledFor(mPackages.mApp.targetSdkVersion), new long[0], new long[0], false, null, mShared.getReadOnlyFileDescriptor(), now, SystemClock.uptimeMillis());
+        Pressure.watch();
         if (!first) {
             Kin.arrived(app);
             return;
@@ -990,12 +991,14 @@ final class Activities {
         } catch (Exception e) {
             throw new IllegalStateException(e);  // the app is in this process
         }
-        if (level == android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
-            Main.handler().postDelayed(() -> new Thread(() -> {  // (what the app let go of just now)
-                System.gc();
-                System.runFinalization();
-                Native.giveBack();
-            }, "engine-memory").start(), 1000);
+        if (level == android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) Pressure.giveBack();
+    }
+
+    void lowMemory() {
+        try {
+            mApp.scheduleLowMemory();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);  // the app is in this process
         }
     }
 

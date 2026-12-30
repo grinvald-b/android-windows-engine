@@ -482,6 +482,9 @@ public final class Main {
                     case "memory":
                         Explore.measure();
                         break;
+                    case "low":  // as if Windows had hardly any memory left
+                        Pressure.tell();
+                        break;
                     case "web":  // what the web pages of the app hold
                         Explore.web();
                         break;

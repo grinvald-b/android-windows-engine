@@ -782,6 +782,16 @@ class Shell : public File {
                 (!none && (s.BatteryFlag & 8) ? " 1" : " 0") + (s.SystemStatusFlag == 1 ? " 1" : " 0");
       result = 0;
     }
+    if (request[0] == "memory") {
+      // Windows says itself when hardly any memory is left.  And what it can promise all programs together may come
+      // to its end before: then the file for it could not grow any more either.
+      static const HANDLE low = CreateMemoryResourceNotification(LowMemoryResourceNotification);
+      BOOL is_low = FALSE;
+      MEMORYSTATUSEX m = {sizeof m};
+      if (!low || !QueryMemoryResourceNotification(low, &is_low) || !GlobalMemoryStatusEx(&m)) return -kEIO;
+      answer_ = is_low || m.ullAvailPageFile < m.ullTotalPageFile / 20 ? "low" : "enough";
+      result = 0;
+    }
     if (request[0] == "threads") {
       ShowThreads();
       result = 0;
