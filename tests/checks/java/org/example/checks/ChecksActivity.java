@@ -158,7 +158,7 @@ public final class ChecksActivity extends Activity {
         scroll.addView(mList);
         all.addView(scroll);
         setContentView(all);
-        if (Intent.ACTION_SEND.equals(getIntent().getAction())) {
+        if (Intent.ACTION_SEND.equals(getIntent().getAction()) && !getIntent().hasExtra("only")) {  // (tests/hands.ps1)
             Dragging.shared(this, getIntent());
             return;
         }

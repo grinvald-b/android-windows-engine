@@ -135,8 +135,12 @@ DWORD WINAPI Cover(void* argument) {
       up = ButtonDown() ? 0 : up + 1;
       if (up > 2 || GetTickCount64() - since > kPatience) break;
     }
+    Log("what was dragged over the app: %zu files, %zu letters%s, after %llu ms", w.out->places.size(), w.out->words.size(),
+        target.over ? "" : target.inside ? ", and the app is gone" : ", it never came to the window that takes it", GetTickCount64() - since);
     RevokeDragDrop(window);
     DestroyWindow(window);
+  } else {
+    Log("no window to drop on: error %lu", GetLastError());
   }
   OleUninitialize();
   return 0;
@@ -155,6 +159,7 @@ class Hover : public IDropTarget {
   ULONG STDMETHODCALLTYPE Release() override { return 1; }
   HRESULT STDMETHODCALLTYPE DragEnter(IDataObject*, DWORD, POINTL, DWORD* effect) override {
     *effect &= DROPEFFECT_COPY;
+    Log("something of another program is dragged over the window");
     tell_(whom_);
     return S_OK;
   }
