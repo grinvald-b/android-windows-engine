@@ -1591,3 +1591,9 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Root Cause:** the service `servicediscovery` was not there, and `getSystemService(NsdManager.class)` gave null.
 - **Fix Strategy:** the service itself, with DNS-SD over mDNS (`framework/java/engine/Neighbours.java`): search, resolve, follow, offer, a number for a name that is taken, and nothing open while no app asks. Check "neighbours" in the app `checks`: two offers with the same Hebrew name, found, resolved with port, address and words, connected to, taken back and lost.
 - **Not covered:** the picker of Android 17 for apps that may not see the local network (such a search is refused), and another Android app on the same computer, which Windows keeps apart.
+
+### [QA-202] A browser cannot ask to become the default browser
+- **Status:** `OPEN`
+- **Severity:** `LOW` (the person could choose it only in the settings; "set as default" in browsers did nothing but say that this is not here)
+- **Root Cause:** there was no role service: every role was "not available", and the request was answered with a message.
+- **Fix Strategy:** `IRoleManager` over the setting that decides already who opens links (`framework/java/engine/Roles.java`). In a box the process outside asks the person and writes the setting, so that an app cannot take the role by itself. Roles that nobody can have here (messages, calls) stay unavailable, as on a tablet without a card: `org.fossify.messages` closes itself because of that, which is right. Test: `tests/box.ps1`, "links".
