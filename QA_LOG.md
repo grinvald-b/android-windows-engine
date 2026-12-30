@@ -1206,3 +1206,10 @@ STATUS: BAND-AID DETECTED
 - **Root Cause:** Since Android 17 `IAppWidgetService.isRequestPinAppWidgetSupported` has the name of the app as a parameter. Services are matched by name and parameters, so the method without it was never called, and the answer was that of a missing method: false.
 - **Fix Strategy:** The method has the parameters of the interface, as read from the boot jar.
 - **Fix:** [`9d5443f`](https://github.com/grinvald-b/android-windows-engine/commit/9d5443f0). Running.
+
+### [QA-172] A widget that was never confirmed is on the home screen after it was closed
+- **Status:** `OPEN`
+- **Severity:** `LOW`
+- **Found (Claude):** `roles-1` on [6073257](https://github.com/grinvald-b/android-windows-engine/commit/607325759e9b2ef0bcdfc4d86e7a25082ba3eb00/checks): the digital clock of Fossify asks first; the home screen was ended before the answer. When it opened again, the widget was there.
+- **Root Cause:** a widget that asks has its number from the system before the answer. The home screen shows every number that the system has for it, and only the answer to its question takes a refused one away. If the home screen ends in between, no answer comes any more, and the number stays.
+- **Fix Strategy:** the number that waits for an answer is kept apart: it is not shown while it waits, and a home screen that begins anew, so that no answer can come, gives it back.
