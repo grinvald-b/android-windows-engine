@@ -209,6 +209,8 @@ final class Services {
         return new ArrayList<>(wrong.values());
     }
 
+    private static final java.util.regex.Pattern RIGHT = java.util.regex.Pattern.compile("check\\w*Permission\\w*");
+
     private static final class Side implements InvocationHandler {
         private final Service mBinder;
         private final Class<?> mType;
@@ -277,10 +279,13 @@ final class Services {
                     throw e.getCause();
                 }
             }
+            // The empty value of a number is 0, which is "granted".  What nobody decides is not permitted.
+            boolean right = method.getReturnType() == int.class && RIGHT.matcher(name).matches();
             synchronized (sReported) {
                 String full = mType.getName() + '.' + name;
-                if (Main.sVerbose && sReported.add(full)) System.err.println("engine: not done: " + full);
+                if ((Main.sVerbose || right) && sReported.add(full)) System.err.println("engine: not done: " + full + (right ? ", and so it is refused" : ""));
             }
+            if (right) return android.content.pm.PackageManager.PERMISSION_DENIED;
             return empty(method.getReturnType());
         }
     }

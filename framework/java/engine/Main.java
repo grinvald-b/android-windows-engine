@@ -174,6 +174,7 @@ public final class Main {
         Services.add("android.app.ISearchManager", new Search(packages));
         Services.add("android.os.IDeviceIdleController", new Device.Idle());
         Services.add("android.permission.IPermissionManager", new Permissions());
+        Services.add("android.permission.IPermissionChecker", new Permissions.Checker());
         Services.add("com.android.internal.app.IAppOpsService", new Operations());
         Services.add("android.app.IActivityClientController", activities);
         Services.add("android.system.keystore2.IKeystoreService", new Keys());

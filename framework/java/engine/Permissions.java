@@ -189,6 +189,27 @@ final class Permissions {
         return names == null ? PackageManager.PERMISSION_DENIED : user == Main.UID ? check(permission) : check(names[0], permission);
     }
 
+    /** Android's service "permission_checker", for Java and for native code: whether all for whom some data is may have it. */
+    static final class Checker {
+        int checkPermission(String right, android.content.AttributionSourceState who, String why, boolean deliver, boolean start, boolean from, int operation) {
+            // Each app of the chain needs it: who asks here, and for whom that one asks.  What gives the data itself (from) does not.
+            boolean gives = from;
+            for (android.content.AttributionSourceState one = who; one != null; one = one.next == null || one.next.length == 0 ? null : one.next[0]) {
+                int uid = one.uid < 0 ? android.os.Process.myUid() : one.uid;  // (native code leaves it to the service)
+                if (!gives && check(uid, right) != PackageManager.PERMISSION_GRANTED) return 2;  // PERMISSION_HARD_DENIED
+                gives = false;
+            }
+            return 0;
+        }
+
+        void finishDataDelivery(int operation, android.content.AttributionSourceState who, boolean from) {}
+
+        /** (Only the permission is a question to the person here.  What Android counts besides is always allowed.) */
+        int checkOp(int operation, android.content.AttributionSourceState who, String why, boolean deliver, boolean start) {
+            return 0;
+        }
+    }
+
     /** The same by the name of an app. */
     static int checkOf(String app, String permission) {
         return app != null && app.equals(Packages.sThis.mPackage.packageName) ? check(permission) : check(app, permission);
