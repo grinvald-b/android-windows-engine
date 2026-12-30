@@ -1621,7 +1621,12 @@ public final class ChecksActivity extends Activity {
                 }
             });
             t.start();
-            try (Socket s = new Socket("127.0.0.1", server.getLocalPort())) {
+            // (By its name: Android's own file says that it is 127.0.0.1, and an app asks the first address only.)
+            InetAddress[] here = InetAddress.getAllByName("localhost");
+            must(here.length == 1 && "127.0.0.1".equals(here[0].getHostAddress()), "localhost is " + java.util.Arrays.toString(here));
+            must("localhost".equals(InetAddress.getByAddress(new byte[] {127, 0, 0, 1}).getHostName()), "127.0.0.1 has another name");
+            try (Socket s = new Socket()) {
+                s.connect(new java.net.InetSocketAddress("localhost", server.getLocalPort()), 5000);
                 for (int i = 0; i < 50; i++) {
                     s.getOutputStream().write(i);
                     must(s.getInputStream().read() == i + 1, "another byte");

@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <deque>
+#include <sstream>
 
 #ifndef SIO_UDP_CONNRESET
 #define SIO_UDP_CONNRESET _WSAIOW(IOC_VENDOR, 12)
@@ -785,6 +786,52 @@ std::string Narrow(const wchar_t* w) {
 
 const std::string kFound("222\0", 4), kNotFound("401\0\0\0\0\0", 8);
 
+// The names that Android itself knows, from its own file: an address and its names in each line.  Its "localhost" is
+// 127.0.0.1 and nothing else.  Windows says ::1 first, and for 127.0.0.1 it has the name of the computer.
+struct KnownNames {
+  int family = 0;
+  std::string address;
+  std::vector<std::string> names;
+};
+const std::vector<KnownNames>& OwnNames() {
+  static const std::vector<KnownNames> all = [] {
+    std::vector<KnownNames> out;
+    FileRef file;
+    std::string text(1 << 16, '\0');
+    int64_t n = OpenPath(-100, "/system/etc/hosts", 0, 0, &file);
+    if (n == 0) n = file->Read(text.data(), text.size(), 0);
+    if (n < 0) Log("Android's own names cannot be read: %lld", static_cast<long long>(-n));
+    text.resize(static_cast<size_t>(std::max<int64_t>(n, 0)));
+    std::istringstream lines(text);
+    for (std::string line; std::getline(lines, line);) {
+      std::istringstream words(line.substr(0, line.find('#')));
+      KnownNames one;
+      in6_addr any;
+      if (!(words >> one.address)) continue;
+      if (inet_pton(AF_INET, one.address.c_str(), &any) == 1) one.family = kInet;
+      if (inet_pton(AF_INET6, one.address.c_str(), &any) == 1) one.family = kInet6;
+      for (std::string name; words >> name;) one.names.push_back(name);
+      if (one.family != 0 && !one.names.empty()) out.push_back(one);
+    }
+    return out;
+  }();
+  return all;
+}
+
+// The lines with this name; family 0: of both.
+std::vector<const KnownNames*> OwnNamesLike(const std::string& name, int family) {
+  std::vector<const KnownNames*> out;
+  for (const KnownNames& one : OwnNames()) {
+    if (family != 0 && family != one.family) continue;
+    for (const std::string& n : one.names) {
+      if (_stricmp(n.c_str(), name.c_str()) != 0) continue;
+      out.push_back(&one);
+      break;
+    }
+  }
+  return out;
+}
+
 // What Android's netd service does: "getaddrinfo name service flags family type
 // protocol network", "gethostbyname network name family" and "gethostbyaddr
 // address size family network", each with an answer in its own form.
@@ -806,33 +853,51 @@ std::string FindName(const std::string& request) {
     const std::wstring name = Wide(w[1]), service = Wide(w[2]);
     const wchar_t* n = w[1] == "^" ? nullptr : name.c_str();
     const wchar_t* s = w[2] == "^" ? nullptr : service.c_str();
+    std::string out = kFound;
+    const auto put = [&](const std::string* known) {  // (known: its name in Android's file)
+      for (ADDRINFOW* a = list; a != nullptr; a = a->ai_next) {
+        if (a->ai_family != AF_INET && a->ai_family != AF_INET6) continue;
+        sockaddr_storage address = {};
+        memcpy(&address, a->ai_addr, std::min(a->ai_addrlen, sizeof address));
+        const std::string bytes = FromWindows(address);
+        for (int t = kStream; t <= kDatagram; t++) {
+          if (type > 0 && t != type) continue;
+          PutNumber(&out, 1);
+          PutNumber(&out, std::max(flags, 0));
+          PutNumber(&out, a->ai_family == AF_INET6 ? kInet6 : kInet);
+          PutNumber(&out, t);
+          PutNumber(&out, t == kStream ? 6 : 17);
+          PutNumber(&out, static_cast<uint32_t>(bytes.size()));
+          out += bytes;
+          const std::string canonical = !a->ai_canonname ? "" : known ? *known : Narrow(a->ai_canonname);
+          PutNumber(&out, canonical.empty() ? 0 : static_cast<uint32_t>(canonical.size() + 1));
+          if (!canonical.empty()) out.append(canonical.c_str(), canonical.size() + 1);
+        }
+      }
+      FreeAddrInfoW(list);
+      list = nullptr;
+    };
+    if (n != nullptr) {
+      bool found = false;
+      for (const KnownNames* own : OwnNamesLike(w[1], atoi(w[4].c_str()))) {
+        ADDRINFOW only = hints;
+        only.ai_flags = (hints.ai_flags & ~AI_ADDRCONFIG) | AI_NUMERICHOST;
+        if (GetAddrInfoW(Wide(own->address).c_str(), s, &only, &list) != 0) continue;
+        put(&own->names[0]);
+        found = true;
+      }
+      if (found) {
+        PutNumber(&out, 0);
+        return out;
+      }
+    }
     int e = GetAddrInfoW(n, s, &hints, &list);
     if (e != 0) {  // a computer whose only network is itself
       hints.ai_flags &= ~AI_ADDRCONFIG;
       e = GetAddrInfoW(n, s, &hints, &list);
     }
     if (e != 0) return kNotFound;
-    std::string out = kFound;
-    for (ADDRINFOW* a = list; a != nullptr; a = a->ai_next) {
-      if (a->ai_family != AF_INET && a->ai_family != AF_INET6) continue;
-      sockaddr_storage address = {};
-      memcpy(&address, a->ai_addr, std::min(a->ai_addrlen, sizeof address));
-      const std::string bytes = FromWindows(address);
-      for (int t = kStream; t <= kDatagram; t++) {
-        if (type > 0 && t != type) continue;
-        PutNumber(&out, 1);
-        PutNumber(&out, std::max(flags, 0));
-        PutNumber(&out, a->ai_family == AF_INET6 ? kInet6 : kInet);
-        PutNumber(&out, t);
-        PutNumber(&out, t == kStream ? 6 : 17);
-        PutNumber(&out, static_cast<uint32_t>(bytes.size()));
-        out += bytes;
-        const std::string canonical = a->ai_canonname ? Narrow(a->ai_canonname) : "";
-        PutNumber(&out, canonical.empty() ? 0 : static_cast<uint32_t>(canonical.size() + 1));
-        if (!canonical.empty()) out.append(canonical.c_str(), canonical.size() + 1);
-      }
-    }
-    FreeAddrInfoW(list);
+    put(nullptr);
     PutNumber(&out, 0);
     return out;
   }
@@ -856,8 +921,15 @@ std::string FindName(const std::string& request) {
     const int family = atoi(w[3].c_str()) == kInet6 ? kInet6 : kInet;
     hints.ai_family = windows_family(family);
     hints.ai_socktype = SOCK_STREAM;
-    if (GetAddrInfoW(Wide(w[2]).c_str(), nullptr, &hints, &list)) return kNotFound;
     std::vector<std::string> found;
+    const std::vector<const KnownNames*> own = OwnNamesLike(w[2], family);
+    for (const KnownNames* one : own) {
+      char bytes[16] = {};
+      inet_pton(windows_family(family), one->address.c_str(), bytes);
+      found.emplace_back(bytes, family == kInet6 ? 16 : 4);
+    }
+    if (!found.empty()) return host(own[0]->names[0], family, found);
+    if (GetAddrInfoW(Wide(w[2]).c_str(), nullptr, &hints, &list)) return kNotFound;
     for (ADDRINFOW* a = list; a != nullptr && found.size() < 30; a = a->ai_next) {
       const char* p = reinterpret_cast<const char*>(a->ai_addr);
       found.emplace_back(family == kInet6 ? p + 8 : p + 4, family == kInet6 ? 16 : 4);
@@ -871,6 +943,12 @@ std::string FindName(const std::string& request) {
     address.ss_family = windows_family(family);
     char* p = reinterpret_cast<char*>(&address) + (family == kInet6 ? 8 : 4);
     if (inet_pton(address.ss_family, w[1].c_str(), p) != 1) return kNotFound;
+    for (const KnownNames& own : OwnNames()) {
+      char bytes[16] = {};
+      const size_t size = family == kInet6 ? 16 : 4;
+      if (own.family != family || inet_pton(address.ss_family, own.address.c_str(), bytes) != 1 || memcmp(bytes, p, size) != 0) continue;
+      return host(own.names[0], family, {std::string(p, size)});
+    }
     wchar_t name[NI_MAXHOST];
     if (GetNameInfoW(reinterpret_cast<sockaddr*>(&address),
                      family == kInet6 ? sizeof(sockaddr_in6) : sizeof(sockaddr_in), name, NI_MAXHOST,
