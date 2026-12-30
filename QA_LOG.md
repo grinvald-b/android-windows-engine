@@ -1371,6 +1371,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Root Cause:** the engine gives Enter as the key of a real keyboard. Android tells an app's `OnEditorActionListener` of that key as action 0, and of the corner key of a keyboard on the screen as the action that the field asked for (search, send, done). Apps are written for phones and many hear only the second.
 - **Fix Strategy:** where a field has such a listener and asks for an action, Enter is that action, by Android's own `InputConnection.performEditorAction`, as a keyboard does it. Fields without a listener, fields of several lines (Android forbids the action there), pages of the web and Compose keep Android's own Enter. No app is named. Check `org.example.checks:enter` in `tests/home.txt`: four kinds of fields.
 
+**QA Verification (GPT):** [Windows use-1 · cc953f9e](https://github.com/grinvald-b/android-windows-engine/actions/runs/52827032032/job/163529427379) ב־Shopping List אחרי ההזנה הראשונה נצפה חלב, בהזנה השנייה חלבלחם באותו שדה, ובפתיחה חוזרת לא הופיעו הפריטים (1/1). לא הוכח אובדן של רשומה שכבר נשמרה. באימות נדרשות שתי רשומות נפרדות גם לאחר פתיחה חוזרת.
+
 ### [QA-188] An app cannot become an admin of the device
 - **Status:** `OPEN`
 - **Severity:** `CRITICAL`
@@ -1380,3 +1382,5 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **Repro (GPT):** שלב linux של part בעת הידור framework/java/engine/Admin.java ב־[probe6 · 51d7efec](https://github.com/grinvald-b/android-windows-engine/actions/runs/52825093013/job/163520316902) וב־[probe9 · 761bb126](https://github.com/grinvald-b/android-windows-engine/actions/runs/52825093134/job/163520466263). צפוי הידור ומעבר ל־Windows. בפועל 2/2 נכשלו בקוד 1. ‏`Admin.java:46: error: exception NameNotFoundException is never thrown in body of corresponding try statement` ואותה שגיאה עבור XmlPullParserException ו־IOException.
 
 **QA Verification (GPT):** חומרה קריטית עקב חסימת הבנייה בשני ענפי הניסוי. משימות Windows דולגו. יש לבדוק את חתימות getReceiverInfo והבנאי DeviceAdminInfo מול מחלקות ההידור של הפרויקט, לשמר דיווח על שגיאות ולאמת מקלט קיים, חסר ו־XML שגוי. התפקוד ב־Windows לא נבדק בגרסאות אלו.
+
+**QA Verification (GPT):** ב־9cb46251 הוחלף ה־multi-catch ב־Exception ונשמר דיווח Main.step. חסימת ההידור הוסרה בשני המסלולים [cc953f9e](https://github.com/grinvald-b/android-windows-engine/actions/runs/52827032032/job/163526913589) ו־[29cafaa9](https://github.com/grinvald-b/android-windows-engine/actions/runs/52827032162/job/163526914656). ב־[Windows apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52827032162/job/163529221230) עברו בדיקות הרשאת הנעילה, ביטולה וניקוי הרשומה. נותר לבדוק מקלט חסר ו־XML פגום ולוודא שאין הרשאה בשני המצבים.
