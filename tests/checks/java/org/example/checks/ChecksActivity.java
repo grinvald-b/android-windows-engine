@@ -530,6 +530,7 @@ public final class ChecksActivity extends Activity {
         check(only, "voice message", this::voice);
         check(only, "graphics", this::graphics);
         check(only, "drawing threads", this::drawingThreads);
+        check(only, "long program", this::longProgram);
         check(only, "old graphics", this::oldGraphics);
         check(only, "clock of the frames", this::frameClock);
         check(only, "texture view", this::texture);
@@ -2734,6 +2735,84 @@ public final class ChecksActivity extends Activity {
         for (Future<?> f : all) f.get(20, TimeUnit.SECONDS);
         pool.shutdown();
         return drawn + " drawings while " + ended + " threads ended";
+    }
+
+    /** A program for drawing that is very long: who made it waits, and whoever else draws goes on. */
+    private String longProgram() throws Exception {
+        sDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
+        int[] v = new int[2];
+        must(EGL14.eglInitialize(sDisplay, v, 0, v, 1), "EGL does not start");
+        EGLConfig[] configs = new EGLConfig[1];
+        must(EGL14.eglChooseConfig(sDisplay, new int[] {EGL14.EGL_RENDERABLE_TYPE, 4, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
+                EGL14.EGL_NONE}, 0, configs, 0, 1, v, 0) && v[0] > 0, "no configuration");
+        // (Another one each time: a program that was seen before is kept.)
+        StringBuilder code = new StringBuilder("precision highp float; uniform vec4 u; void main() { vec4 c = gl_FragCoord * u + "
+                + System.nanoTime() % 1000 + ".5;\n");
+        for (int i = 0; i < 2500; i++) code.append("c = fract(c.yzwx * 1.").append(i + 1).append(" + sin(c * ").append(i).append(".5) * u);\n");
+        code.append("gl_FragColor = vec4(c.x * 0.0, 1.0, 0.0, 1.0); }");
+        java.util.concurrent.CompletableFuture<Long> made = new java.util.concurrent.CompletableFuture<>();
+        Thread maker = new Thread(() -> {
+            try {
+                current(configs[0]);
+                long began = SystemClock.uptimeMillis();
+                int program = GLES20.glCreateProgram();
+                String[] both = {"attribute vec2 p; void main() { gl_Position = vec4(p, 0, 1); }", code.toString()};
+                for (int i = 0; i < 2; i++) {
+                    int shader = GLES20.glCreateShader(i == 0 ? GLES20.GL_VERTEX_SHADER : GLES20.GL_FRAGMENT_SHADER);
+                    GLES20.glShaderSource(shader, both[i]);
+                    GLES20.glCompileShader(shader);
+                    GLES20.glAttachShader(program, shader);
+                }
+                GLES20.glBindAttribLocation(program, 0, "p");
+                GLES20.glLinkProgram(program);
+                int[] good = new int[1];
+                GLES20.glGetProgramiv(program, GLES20.GL_LINK_STATUS, good, 0);
+                must(good[0] == 1, "it is refused: " + GLES20.glGetProgramInfoLog(program));
+                GLES20.glUseProgram(program);
+                java.nio.FloatBuffer all = ByteBuffer.allocateDirect(24).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer();
+                all.put(new float[] {-1, -1, 3, -1, -1, 3}).position(0);
+                GLES20.glEnableVertexAttribArray(0);
+                GLES20.glVertexAttribPointer(0, 2, GLES20.GL_FLOAT, false, 0, all);
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 3);
+                must(green() == -1, "it draws another colour");
+                made.complete(SystemClock.uptimeMillis() - began);
+            } catch (Throwable e) {
+                made.completeExceptionally(e);
+            }
+        }, "long program");
+        current(configs[0]);
+        maker.start();
+        long longest = 0, before = SystemClock.uptimeMillis();
+        int drawn = 0;
+        for (; !made.isDone() && drawn < 1_000_000; drawn++) {
+            GLES20.glClearColor(0, drawn % 2, 0, 1);
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
+            must(green() == -(drawn % 2), "another colour");
+            long now = SystemClock.uptimeMillis();
+            longest = Math.max(longest, now - before);
+            before = now;
+        }
+        long took = made.get(1, TimeUnit.SECONDS);
+        maker.join();
+        EGL14.eglMakeCurrent(sDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);
+        String told = "made in " + took + " ms; " + drawn + " other drawings in that time, " + longest + " ms at most between two";
+        must(took < 60_000 && longest < 1000, told);
+        return told;
+    }
+
+    /** A small picture of its own for this thread to draw on. */
+    private static void current(EGLConfig config) {
+        EGLContext context = EGL14.eglCreateContext(sDisplay, config, EGL14.EGL_NO_CONTEXT,
+                new int[] {EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE}, 0);
+        EGLSurface surface = EGL14.eglCreatePbufferSurface(sDisplay, config,
+                new int[] {EGL14.EGL_WIDTH, 16, EGL14.EGL_HEIGHT, 16, EGL14.EGL_NONE}, 0);
+        must(EGL14.eglMakeCurrent(sDisplay, surface, surface, context), "not current");
+    }
+
+    private static byte green() {
+        ByteBuffer pixel = ByteBuffer.allocateDirect(4);
+        GLES20.glReadPixels(5, 5, 1, 1, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixel);
+        return pixel.get(1);
     }
 
     /** Textures as games bring them; the context of draw() is current. */
