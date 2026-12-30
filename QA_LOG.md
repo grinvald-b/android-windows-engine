@@ -1235,3 +1235,15 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Severity:** `HIGH`
 - **Pattern Observed:** בעקבות QA-165, [Extras.java בשורות 24–40](https://github.com/grinvald-b/android-windows-engine/blob/1cd8e034/framework/java/engine/Extras.java#L24-L40) אורז את כל השדות ב־Parcel כשיש גם שדה מורכב. ה־URI נבנה מעותק שבו עדיין נמצאים השדות הפשוטים. המגבלה של 24,000 תווים נבדקת רק על ה־Base64. [Shell.java](https://github.com/grinvald-b/android-windows-engine/blob/1cd8e034/framework/java/engine/Shell.java#L331) מעביר את שניהם יחד, ו־[shell.cc](https://github.com/grinvald-b/android-windows-engine/blob/1cd8e034/runtime/shell.cc#L208) מחזיר E2BIG החל מ־32,767 יחידות UTF-16 לשורה כולה. בדיקת קוד בלבד. תרחיש לאימות מול יישום סגור: מחרוזת בת 4,200 אותיות א׳ ו־ComponentName נוסף. קידוד ה־URI של המחרוזת לבדו דורש 25,200 תווים והעותק ב־Base64 עוד כ־11,200. כל אחד בנפרד נכנס, אך יחד הם חורגים עוד לפני יתר הארגומנטים.
 - **Recommended Action:** לרכז את בניית ה־URI ב־Extras.text כך שכל שדה יישלח פעם אחת בלבד, תוך שימור השדות שנחוצים למיפוי קבצים ב־Pick.received. לאמת בפתיחה קרה שהטקסט העברי והרכיב מגיעים בשלמותם וששיתוף קובץ ממשיך לעבוד. לשמור את בדיקת גודל השורה הסופית ב־Windows.
+
+### [QA-179] Tux Paint ב־ARM64 נכשל בבדיקת שימור הציור בפתיחה חוזרת
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** [3eb586e1 · Windows real2](https://github.com/grinvald-b/android-windows-engine/actions/runs/52773217352/job/163346666010)
+
+**Repro (GPT):**
+- **Command / Scenario:** להריץ את שורת `org.tuxpaint` ב־`tests/arm_apps.txt` בגרסה זו עם 0.9.35 arm64-v8a. לצייר מ־140,310 עד 260,380, לשמור בלחיצה ב־28,377 ולהמשיך עם `explore=15`. בפתיחה חוזרת ללחוץ ב־9,377 וב־83,292 לפי ההמתנות בתסריט ולצלם אחרי 1.5 שניות.
+- **Expected:** הקו נשמר ונראה באזור ההשוואה אחרי הטעינה.
+- **Actual:** בזוג אחד מתוך אחד שני התהליכים יצאו בקוד 0. הלוג דיווח `pictures 2 and 3 differ in 0.3%, 1% of what was made is there after opening it again, WHICH IS WRONG`. לא חסרו צילומים.
+
+**QA Verification (GPT):** בהמשך ל־QA-014 בארכיון, הפעם בדיקת השימור זיהתה את הכשל. אין הוכחה לאובדן הקובץ. להצליב את מצב הקובץ והתמונה לפני ואחרי הטעינה מול ניסויי ההמתנה והסריקה שכבר רצים ב־probe7 וב־probe8.
