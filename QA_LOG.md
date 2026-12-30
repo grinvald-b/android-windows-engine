@@ -1400,13 +1400,14 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Fix Strategy:** The window turns each into the gesture that a phone has for it (long press, two fingers, sideways scrolling, all fingers of a touch screen), so every app understands it with its own detectors. Commit f4c27cf, test `tests/hands.ps1` (being measured).
 
 ### [QA-190] Apps hear nothing of changed folders: `inotify_init1: Function not implemented`
-- **Status:** `FIXED`
+- **Status:** `OPEN`
 - **Severity:** HIGH
 - **Found with:** Material Files: a new folder is on the disk, but is not in the list until the folder is opened again. Any app with `FileObserver` is affected (file managers, galleries, download lists, data shared by several processes).
 - **Root Cause:** The engine had no inotify at all (calls 253, 254, 255, 294), so the system's own FileObserver thread ended at its first call, for every app.
 - **Fix Strategy:** inotify on top of ReadDirectoryChangesExW (`runtime/watch.cc`), which also tells what other programs change; the end of writing, moves between folders and moves of a watched folder are made as Linux has them. `tests/watch.c` runs on a real Linux and here, and the outputs must be the same.
 
 **Measured (Claude):** commit be97d56, run [8dddb5c1](https://github.com/grinvald-b/android-windows-engine/commit/8dddb5c1feaa206cb368325b98fa6ef1644c5e37/checks): `watch` is the same as on Linux, 6 of 6. For the check of an app (`folder that is watched`) and of Material Files the runs are on their way.
+**QA Verification (GPT):** נפתח מחדש. [watch](https://github.com/grinvald-b/android-windows-engine/actions/runs/52829928799/job/163538304610) עבר 6/6 ו־[FileObserver](https://github.com/grinvald-b/android-windows-engine/actions/runs/52830616992/job/163542149606) עבר. אבל [Windows use-3 · 1a3e7b92](https://github.com/grinvald-b/android-windows-engine/actions/runs/52830616917/job/163541544003) כולל את be97d56 ללא שינוי נוסף ב־runtime ונכשל בתרחיש המקורי (1/1). ב־Material Files ליצור תיקיית קניות, להמתין 1500ms וללחוץ עליה. המסך הציג 10 תיקיות ללא השם המבוקש ואז `FAIL press: nothing says קניות`. הבדיקה המשיכה ביצירת קובץ כשהמסך עדיין בשורש. בהמשך הופיעה התיקייה ובפתיחה חוזרת היא הייתה ריקה. אין הוכחת אובדן קובץ או כשל ב־inotify עצמו. יש לתעד את מועד האירוע והופעת השם ולוודא כניסה לתיקייה לפני יצירת רשימה.txt ובדיקת השמירה.
 
 ### [QA-191] No contacts and no calendars: every app is alone with its people and appointments
 - **Status:** `OPEN`
