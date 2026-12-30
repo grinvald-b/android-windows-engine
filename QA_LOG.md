@@ -1530,6 +1530,10 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 **QA Verification (GPT):** [894c7bd7 · apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52848391446/job/163601818799) התקבל `DRAGGED None` בכל שלושת התרחישים, קובץ לתצוגה מקבלת, קובץ לשיתוף וטקסט לשדה.
 
+- **Root Cause (measured in dc4a3970 and c4ad170a):** the window of the app lives in an AppContainer, and OLE of the program that drags cannot call an object in there. The line "something of another program is dragged over the window" was never written in either run, so `DragEnter` never arrived and the process outside was never asked.
+- **Fix Strategy:** nothing in the box takes part any more. The process outside hears from Windows (`EVENT_SYSTEM_CAPTURESTART`) that another program holds the mouse, lays its own drop target over the app until the button is up, and then tells the app what was let go. First attempt at this root cause; the earlier one was another design.
+
+
 ### [QA-197] There is no download service: an app that uses DownloadManager gets nothing
 - **Status:** `OPEN`
 - **Severity:** `CRITICAL`
@@ -1544,6 +1548,9 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 **QA Verification (GPT):** ב־ab1dae97 הועברה הקריאה ל־Downloads.begin ב־Activities.java לתור הראשי באמצעות Main.post. [Linux ב־c4ad170a](https://github.com/grinvald-b/android-windows-engine/actions/runs/52852943375/job/163614915130) עבר. ב־Windows נבחרו רק apart ו־people. חסר אימות `org.example.checks:loads` מתוך `tests/home.txt` ב־Windows באותה גרסה. יש לבדוק חידוש מהיסט חיובי לאחר ניתוק, התאמת כל 300000 הבתים, דחיית יעד זר ומחיקת הקובץ והרשומה. הרצה חוזרת של אותן שתי משימות לא תכסה את התרחיש.
 
+- **checks:loads in dc4a3970:** the loads themselves are right in the log (404, 400, resumed from byte 200000 with all 300000 bytes the same, foreign target refused, file and row gone). The two failing lines were a test fault: Android gives the reason of `DownloadManager` only as a number and the word "placeholder" as text, and the check asked for text.
+
+
 ### [QA-198] There is no picture in picture: a film ends when its window is put away
 - **Status:** `OPEN`
 - **Severity:** `HIGH`
@@ -1556,6 +1563,10 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 **QA Verification (GPT):** [c4ad170a · apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52852943375/job/163617400419) בתרחיש החלון הקטן נרשמו `FAIL the person moves it 648,501 then 465,363` ו־`FAIL its cross ends it HANDS small stopped`. 1/1. יש לבדוק את יעד ההזזה ואת סיום החלון לאחר לחיצה על X מול מצב התהליך.
 
+- **Two failures of c4ad170a, Root Cause:** (1) moving: Windows measures from where the mouse is when the moving begins, and what it went until then was lost (17,12 pixels, exactly one step). (2) the cross: a screen learns its mode from the configuration of the whole process, and closing sent only the one of the screen, so `onPictureInPictureModeChanged(false)` was not called after `onStop()`.
+- **Fix Strategy:** the window first makes up for the way of the mouse; the process hears the new configuration before the screen does.
+
+
 ### [QA-199] One time of a repeating event is taken out, and all the others go instead of it
 - **Status:** `VERIFIED`
 - **Severity:** `HIGH` (the calendar shows something else than the person has in it)
@@ -1564,3 +1575,10 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Fix Strategy:** a calendar of a phone is always one that something syncs, and that gives the names. For calendars of the type LOCAL the engine is that something: in the process of the provider, repeating events without a name get one (`Dates.java`), as sync adapter. This helps every calendar app, and the provider stays Android's own.
 
 **QA Verification (GPT):** בדיקת diff של 5e2ee747 מול ab1dae97 ובדיקת לוג [c4ad170a · Windows people](https://github.com/grinvald-b/android-windows-engine/actions/runs/52852943375/job/163617400472). Dates.java מקצה מזהה לסדרות מקומיות חסרות מזהה. app.yml הוסיף אבחון. ב־people.txt הוחלפה הדרישה השגויה להיעדר הטיסה מכל החודש בבדיקה מפורשת של שלושת הימים. בפלט engine.calendar-one לאחר ״רק את זה״ ב־2 בינואר 2030 הטיסה נעדרה מה־2 ונשמרה ב־3 וב־4. התרחיש עבר פעם אחת, המשימה הכוללת נכשלה בנפרד.
+
+### [QA-200] An event that another app writes does not remind anybody while the calendar is closed
+- **Status:** `OPEN`
+- **Severity:** `HIGH` (a missed appointment)
+- **Found by:** `org.example.checks-reminds` in 05450634 and c4ad170a.
+- **Root Cause:** the calendar app is opened for the news ("the way to engine.calendar is open"), but `Broadcasts.send` gives receivers of the manifest only what names the app. On a phone the system marks such news with `FLAG_RECEIVER_INCLUDE_BACKGROUND`, and here nobody marked it. For the same reason other calendars never heard `EVENT_REMINDER`.
+- **Fix Strategy:** the flag means here what it means in Android, only from the phone's own parts; `PROVIDER_CHANGED` and `EVENT_REMINDER` go to every calendar that has a receiver for it and may read events. The test now also has a second calendar that must hear the reminder.
