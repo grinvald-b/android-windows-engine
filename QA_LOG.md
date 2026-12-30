@@ -1408,3 +1408,16 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 **Measured (Claude):** commit be97d56, run [8dddb5c1](https://github.com/grinvald-b/android-windows-engine/commit/8dddb5c1feaa206cb368325b98fa6ef1644c5e37/checks): `watch` is the same as on Linux, 6 of 6. For the check of an app (`folder that is watched`) and of Material Files the runs are on their way.
 
+### [QA-191] No contacts and no calendars: every app is alone with its people and appointments
+- **Status:** `OPEN`
+- **Severity:** HIGH
+- **Found with:** review of what a phone has: `ContactsContract` and `CalendarContract` have no provider in the engine, so chat, mail, calendar and dialer apps get a null cursor also when the person allows it.
+- **Root Cause:** Android's two shared keepers (ContactsProvider and CalendarProvider) are apps of the system image, in `/system/priv-app`, which `tools/make_root.sh` and `setup/Phone.cs` leave out; and only microG is reached in a process of its own.
+- **Fix Strategy:** both apps are taken out of the image as they are, run each in its own box, and are reached through the same door as microG, with the permission that the person gave each app. Changes of theirs are told to every app that has asked them for something.
+
+### [QA-192] A new file that the person saves is not there until the app writes it
+- **Status:** `OPEN`
+- **Severity:** MEDIUM
+- **Found with:** Money Manager Ex: "Invalid file name" after choosing where a new database goes.
+- **Root Cause:** on a phone the screen for saving makes the document and gives the app one that exists, and is empty; the window of Windows gives only a name, and the engine passed it on, so a question for its name and size ends with FileNotFoundException.
+- **Fix Strategy:** `Pick` makes the file before the app gets its address, for all apps that save.
