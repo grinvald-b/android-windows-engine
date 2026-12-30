@@ -487,6 +487,7 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
   - **המנוע** ([`f3f1190`](https://github.com/grinvald-b/android-windows-engine/commit/f3f1190cea439167c24b9199ab443ab9034e48e5/checks), `use-1`): `open, open, letter, open, idle`. במשך 120 שניות אין הודעה, וכשמגיע מכתב נוסף מודיעים על שניהם.
   - לכן זו התנהגות של K-9 עצמה, ולא של המנוע, והבדיקה ממתינה ל־`IDLE` לפני שהיא שולחת. השלב הזה נשאר בבדיקות הקבועות ([`b74a9fb`](https://github.com/grinvald-b/android-windows-engine/commit/b74a9fb816cbbe6ba949d020da6ce52168c1ff4f)).
 - **הבדל אחד שנמצא בדרך:** ב־Android אמיתי K-9 לא מחכה למכתבים עד שהאדם מאשר לה בהגדרות "שעונים מעוררים ותזכורות" (`SCHEDULE_EXACT_ALARM`). המנוע מרשה את זה לכל אפליקציה בלי לשאול. באמולטור האישור ניתן לפני הבדיקה.
+- **ההשוואה רצה פעם שנייה** בצורתה הסופית, שנשארת במאגר ([`ffe37d9`](https://github.com/grinvald-b/android-windows-engine/commit/ffe37d9bb274f57affdbbb226a3ca983d7b383ad/checks), ענף `letters`), עם אותה תוצאה. באמולטור K-9 נסגרה פעמיים בזמן ההגדרה ונפתחה מחדש; Android לא רשם סיבה לסגירה, והיא לא ידועה.
 
 ## ביקורת 8 — סף 80 אימותים
 QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
@@ -1111,6 +1112,7 @@ STATUS: BAND-AID DETECTED
 - **QA Verification (GPT):** HIGH · [744b671](https://github.com/grinvald-b/android-windows-engine/actions/runs/52674786469/job/163016104324) ו־[2d735d7](https://github.com/grinvald-b/android-windows-engine/actions/runs/52676061816/job/163020481087) עברו short waits ב־Windows. מדידות sleep, wait, park ו־poll היו 1.5–1.6 מ״ש והודעת 2 מ״ש הגיעה אחרי 2.6–2.7 מ״ש. בדקתי מול 8a0a6e6 את השימוש בטיימר ברזולוציה גבוהה ובהמתנה לאירוע ב־runtime/timer.cc ואת החיבורים ל־futex, signal, syscall ו־file. בדיקת short waits נשמרה. משימות phone כשלו בבדיקות אחרות.
 - **תיקון:** [`a93852d`](https://github.com/grinvald-b/android-windows-engine/commit/a93852d9a1b5b642a1e21d79a5d22a0caa729355). ב־[`744b671`](https://github.com/grinvald-b/android-windows-engine/commit/744b6713280f65a37b4e619a2f1ecfd25b6de56f/checks): `sleep` 1.5, `wait` 1.5, `park` 1.5, `poll` 1.6, הודעה בעוד שתיים 2.6 אלפיות (היה 14–16; באמולטור 1.1 ו־2.2). גם `timerfd` והמתנות ארוכות נגמרות עכשיו בזמן. ב־[`577a1e7`](https://github.com/grinvald-b/android-windows-engine/commit/577a1e778e09b56601c7cf0bb5750e1c801dfba1/checks) עומס, מהירות, סרט, שעון, חלונות, דפדפן ואפליקציות אמיתיות ירוקים.
 - **לא נבדק:** צריכת המעבד במנוחה לא נמדדה בנפרד לפני התיקון ואחריו.
+- **הרגרסיה המלאה** על [`b74a9fb`](https://github.com/grinvald-b/android-windows-engine/commit/b74a9fb816cbbe6ba949d020da6ce52168c1ff4f/checks): הכול ירוק חוץ מ־`aot`. שם הבדיקות החדשות האריכו את הסבב, והוא נחתך אחרי 100 שניות באמצע `what a phone says`. בדרך נמצא חור בבדיקה: סבב שנחתך לפני שורת הסיכום יכול היה לעבור. ב־[`8091da9`](https://github.com/grinvald-b/android-windows-engine/commit/8091da93316d22ef2fa63b723dfdb2b32265116b) יש לו 140 שניות, וסבב בלי `CHECKS … passed` נכשל, ב־`aot` וב־`phone`.
 
 ### [QA-158] בדיקת המשימה הפעילה מחזירה isRunning=false
 - **Status:** `OPEN`
