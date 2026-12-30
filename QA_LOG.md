@@ -1367,7 +1367,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **Two heavy apps at once (Claude):** `tests/heaps.ps1` in job install of [52f143b1](https://github.com/grinvald-b/android-windows-engine/commit/52f143b16ea3a0e155eb60109f42e3ccfd9b4db9/checks): 340 MB and 150 MB of living objects, 1689 + 975 MB of what Windows promises, both come back three times with nothing lost; an ordinary app that wants 340 MB is told at 247, as on a phone.
 
 ### [QA-187] Enter does nothing in the fields of many apps
-- **Status:** `NEEDS_ARCH_REVIEW`
+- **Status:** `FIXED`
 - **Severity:** HIGH: searches, short messages and lists where a person types and presses Enter
 - **Seen:** `com.woefe.shoppinglist` in [e3a3c8ce](https://github.com/grinvald-b/android-windows-engine/commit/e3a3c8ced15a45bdaf686527c1053133bbed6b05/checks): a word and Enter, and the list stays empty; the second word is written behind the first one.
 - **Root Cause:** the engine gives Enter as the key of a real keyboard. Android tells an app's `OnEditorActionListener` of that key as action 0, and of the corner key of a keyboard on the screen as the action that the field asked for (search, send, done). Apps are written for phones and many hear only the second.
@@ -1383,6 +1383,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **Architectural review (Claude), after two corrections that did not pass:** both corrections were about the action that a field asks for. The part that still failed is the ordinary Enter in a field of several lines, and it has another cause, which both corrections stepped around.
 **Root Cause:** the keyboard of the engine had no letters at all. `Inputs.keys()` laid the map of Android's `Virtual.kcm` over what Android calls an "empty map", and that is no map; the call returned null and the engine went on without a word. `KeyEvent.getUnicodeChar()` was 0 for every key, so Enter gave no line, and shortcuts of apps that ask for the letter of a key did not work either. Measured in 9e139759, check "keys type": `a, 1, space, enter, tab, enter and A type 0 0 0 0 0 0 0`.
 **Fix Strategy:** the base is a real map without keys (made as Android makes one that comes from another process), so the text of Android is laid over it. When the map has no letters the engine says so. New check "keys type" in job phone. No field and no app is named. Commit 604d2855 and later; being measured.
+
+**Measured (Claude):** [138a042a](https://github.com/grinvald-b/android-windows-engine/commit/138a042a8d278d3c96719cbf35efa599f42a0cbb/checks): `org.example.checks-enter` in job home passed, with all four kinds of fields, and "keys type" in job phone passed: a, 1, space, Enter, Tab and A have their letters.
 
 
 ### [QA-188] An app cannot become an admin of the device
@@ -1415,7 +1417,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 
 ### [QA-190] Apps hear nothing of changed folders: `inotify_init1: Function not implemented`
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** HIGH
 - **Found with:** Material Files: a new folder is on the disk, but is not in the list until the folder is opened again. Any app with `FileObserver` is affected (file managers, galleries, download lists, data shared by several processes).
 - **Root Cause:** The engine had no inotify at all (calls 253, 254, 255, 294), so the system's own FileObserver thread ended at its first call, for every app.
@@ -1425,6 +1427,9 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **QA Verification (GPT):** נפתח מחדש. [watch](https://github.com/grinvald-b/android-windows-engine/actions/runs/52829928799/job/163538304610) עבר 6/6 ו־[FileObserver](https://github.com/grinvald-b/android-windows-engine/actions/runs/52830616992/job/163542149606) עבר. אבל [Windows use-3 · 1a3e7b92](https://github.com/grinvald-b/android-windows-engine/actions/runs/52830616917/job/163541544003) כולל את be97d56 ללא שינוי נוסף ב־runtime ונכשל בתרחיש המקורי (1/1). ב־Material Files ליצור תיקיית קניות, להמתין 1500ms וללחוץ עליה. המסך הציג 10 תיקיות ללא השם המבוקש ואז `FAIL press: nothing says קניות`. הבדיקה המשיכה ביצירת קובץ כשהמסך עדיין בשורש. בהמשך הופיעה התיקייה ובפתיחה חוזרת היא הייתה ריקה. אין הוכחת אובדן קובץ או כשל ב־inotify עצמו. יש לתעד את מועד האירוע והופעת השם ולוודא כניסה לתיקייה לפני יצירת רשימה.txt ובדיקת השמירה.
 
 **QA Verification (GPT):** [3794d70f · use-3](https://github.com/grinvald-b/android-windows-engine/actions/runs/52834709892/job/163555787788) התיקייה קניות והקובץ רשימה.txt נצפו גם אחרי פתיחה חוזרת. מול 1a3e7b92 נוסף ב־tests/use_apps.txt שלב swipe לפני בדיקת הופעת התיקייה וההמתנה התארכה. כך אומתה שמירה אך אין בידוד של רענון אוטומטי. נדרש תרחיש ללא מחוות רענון, עם המתנה מוגבלת להופעת השם.
+
+**Measured (Claude):** Material Files in job use-3 of [eae78616](https://github.com/grinvald-b/android-windows-engine/commit/eae786169bd24014d345ca303ffff33093d04b3d/checks) passed: the new folder is in the list at once, without opening it again, and the count of folders went from 10 on. use-1, use-2 and use-3 were green there.
+
 
 ### [QA-191] No contacts and no calendars: every app is alone with its people and appointments
 - **Status:** `OPEN`
@@ -1443,11 +1448,14 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 
 ### [QA-192] A new file that the person saves is not there until the app writes it
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** MEDIUM
 - **Found with:** Money Manager Ex: "Invalid file name" after choosing where a new database goes.
 - **Root Cause:** on a phone the screen for saving makes the document and gives the app one that exists, and is empty; the window of Windows gives only a name, and the engine passed it on, so a question for its name and size ends with FileNotFoundException.
 - **Fix Strategy:** `Pick` makes the file before the app gets its address, for all apps that save.
+
+**Measured (Claude):** Money Manager Ex in job use-3 of [eae78616](https://github.com/grinvald-b/android-windows-engine/commit/eae786169bd24014d345ca303ffff33093d04b3d/checks) passed: a new database is made at the chosen place, and is there after the app was opened again.
+
 
 ### [QA-193] העברת תמונת PNG בין Windows ליישום נכשלת בשני הכיוונים
 - **Status:** `VERIFIED`
@@ -1493,3 +1501,13 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Root Cause:** a provider asks the service `permission_checker` about the chain of those for whom the data is. The engine's answer to it was written for recordings, where the app asks about itself, and looked only at the permission of the process that asks. That process was the keeper, which may do everything.
 - **Fix Strategy:** every app of the chain needs the permission, as in Android's PermissionCheckerService; only the one that gives the data does not. It holds for all providers, for recordings and for the camera. The check `people-closed` was right and is not changed. Being measured in 7cad44c9.
 **QA Verification (GPT):** [138a042a · people](https://github.com/grinvald-b/android-windows-engine/actions/runs/52843276981/job/163585012230) בתרחיש people-closed עם סירוב לאנשי קשר וליומן התקבלו נתוני בדיקה משני הספקים במקום הודעות not allowed. ב־7cad44c9 נשמרו שני הסירובים והציפיות ב־tests/people.txt. [הבנייה](https://github.com/grinvald-b/android-windows-engine/actions/runs/52846259552/job/163592258587) נכשלה במיזוג משאבי calendar ו־today והבדיקה ב־Windows דולגה. התיקון לא אומת. יש לוודא סירוב לקריאה ולכתיבה גם כשמעניקים רק אחת משתי ההרשאות, ולאחר שלילתה בזמן שהספק פעיל. אין לכלול תוכן רשומות בלוג במקרה של כשל.
+
+### [QA-196] Nothing can be dragged, in an app or into it
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Found by:** Claude, in a review of what is missing for daily use.
+- **Steps:** (1) an app that calls `View.startDragAndDrop`; (2) a file dragged from the Explorer of Windows onto the window of an app.
+- **Expected:** (1) the views hear of the drag and the picture is under the finger; (2) the app gets the file.
+- **Actual:** (1) `startDragAndDrop` gives false; (2) Windows shows the sign "not allowed".
+- **Root Cause:** the window service had no `performDrag` and no result of a drop, and a `Surface` made of a `SurfaceControl` was empty for every app, so nothing could be drawn under the finger. The window of Windows was no target for a drop, and a process in a box may not read the files of the person.
+- **Fix Strategy:** Android's own rules of a drag (`Drags.java`) for both, and a queue behind each layer that an app draws in itself. For Windows the process outside of the box puts an unseen window over the app while the mouse button is down: it takes the drop itself, so the app gets the files that the person let go, and cannot ask for others. A view that wants files gets them; otherwise the app gets them as shared by another app. Being measured in 80c8fa63, job apart, with a real mouse.
