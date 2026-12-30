@@ -1446,6 +1446,11 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **Root Cause:** (1) a keeper told of a change only those apps that had asked this very process for something and that have a window known to the engine. The keeper ends when nobody uses it, and the next one knows nobody, so an open list of contacts did not change after a person was saved. (2) It ended 4 seconds after the last question, also in the middle of one, so each screen waited 2 seconds for it to begin again.
 **Fix Strategy:** (1) the keepers ask the phone process for the apps that are open now, and tell all of them; the app itself knows what it wants to hear. (2) A keeper stays while its content is used, and up to two minutes after that while the app that asked is still open, as a phone keeps such a process. For every app and every provider. Being measured in 7cad44c9.
 
+**Measured (Claude), 9a28691f, job people:** the keeper of calendars fell with a `NullPointerException` when an app asked it in the moment of its start.
+- **Root Cause:** the first calendar was made before the provider was published, and `currentApplication()` is there only a moment later. It was marked as made before it was, so there was no second attempt.
+- **Fix Strategy:** first the provider, which waits until the app of the keeper is there, then the first calendar, which counts as begun only when it is there.
+- Two faults of the tests: the step `field=` did not count fields for phone numbers (the exploring may not write there, and shared the list), and the name "Bank, the near one" is shown by Android's own provider as "the near one Bank".
+
 
 ### [QA-192] A new file that the person saves is not there until the app writes it
 - **Status:** `FIXED`
@@ -1502,6 +1507,11 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Fix Strategy:** every app of the chain needs the permission, as in Android's PermissionCheckerService; only the one that gives the data does not. It holds for all providers, for recordings and for the camera. The check `people-closed` was right and is not changed. Being measured in 7cad44c9.
 **QA Verification (GPT):** [138a042a · people](https://github.com/grinvald-b/android-windows-engine/actions/runs/52843276981/job/163585012230) בתרחיש people-closed עם סירוב לאנשי קשר וליומן התקבלו נתוני בדיקה משני הספקים במקום הודעות not allowed. ב־7cad44c9 נשמרו שני הסירובים והציפיות ב־tests/people.txt. [הבנייה](https://github.com/grinvald-b/android-windows-engine/actions/runs/52846259552/job/163592258587) נכשלה במיזוג משאבי calendar ו־today והבדיקה ב־Windows דולגה. התיקון לא אומת. יש לוודא סירוב לקריאה ולכתיבה גם כשמעניקים רק אחת משתי ההרשאות, ולאחר שלילתה בזמן שהספק פעיל. אין לכלול תוכן רשומות בלוג במקרה של כשל.
 **QA Verification (GPT):** [9a28691f · Windows people](https://github.com/grinvald-b/android-windows-engine/actions/runs/52846998738/job/163597290022) שחזור חוזר 1/1 לאחר e24f6c92. נבדק diff של Checker והתרחיש people-closed נותר עם refused=contacts ו־refused=calendar. התקבלו `PEOPLE calendar: not allowed` ו־`PEOPLE that is all`, אך גם `PEOPLE contacts: new` במקום סירוב. התוצאה `ITS LOG HAS NO PEOPLE.contacts:.not.allowed`. ב־People.java זהו מסלול יצירת איש קשר ושאילתה. נותר OPEN. יש לאמת בנפרד חסימת קריאה וכתיבה במאגר דמה ולבדוק מיישום מורשה שלא נוספה רשומה לאחר הסירוב, ללא רישום תוכן הרשומות.
+
+**The first fix was not enough (Claude), one failed attempt:** in 9a28691f, job people, `people-closed` still read and wrote contacts; appointments were refused, by the door of the keeper and not by the provider.
+- **Root Cause, exactly:** `permission_checker` has two doors. Native code asks `NativeServices.Checker`, which e24f6c9 repaired. Java asks through `ServiceManager`, whose table gives an object of `Services.java`, and nobody had written work for `IPermissionChecker` there. A question without work gets the empty value of its type, and 0 is `PERMISSION_GRANTED`.
+- **Fix Strategy:** one class decides for both doors. And in general: a question whether something is permitted that nobody answers is answered with no, and is always in the log, so that no other interface can say yes by being forgotten.
+
 
 ### [QA-196] Nothing can be dragged, in an app or into it
 - **Status:** `OPEN`
