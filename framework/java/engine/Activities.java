@@ -462,7 +462,7 @@ final class Activities {
             return ActivityManager.START_SUCCESS;
         }
         if (action.equals(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)) {
-            ComponentName admin = intent.getParcelableExtra(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName.class);
+            ComponentName admin = (ComponentName) intent.getParcelableExtra(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName.class);
             Main.post(() -> Admin.ask(from == null ? null : activity(from), admin, code -> giveResult(caller, who, request, code, null)));
             return ActivityManager.START_SUCCESS;
         }
