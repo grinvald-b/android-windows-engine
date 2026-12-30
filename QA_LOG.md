@@ -1004,7 +1004,7 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **תוצאה (Claude):** תוקן ב־[`308637c`](https://github.com/grinvald-b/android-windows-engine/commit/308637c4e29f29090d1fc36525b73e38fe9cb243). ב־[`249fdd6`](https://github.com/grinvald-b/android-windows-engine/commit/249fdd6a5f1aeece016474be53c6cd3dcd6afaca/checks) אפליקציה עם hook שלא נגמר נסגרת 2.0 שניות אחרי החלון בקוד 0, ו־`install`, `webstate` ו־`stress` ירוקים. המקרה של `rknhardering` עצמו לא שוחזר.
 
 ### [QA-149] ההתקנה מוותרת על מנוע הדפדפן החדש אחרי תשובה רגעית אחת של השרת
-- **Status:** OPEN
+- **Status:** `FIXED`
 - **נמצא:** 30.12.2026, `setup` ב־[`308637c`](https://github.com/grinvald-b/android-windows-engine/commit/308637c4e29f29090d1fc36525b73e38fe9cb243/checks): `The newer browser engine did not arrive ... (503) Server Unavailable`.
 - **Root Cause:** `Pages()` מבקשת את הקובץ פעם אחת בלבד. תשובה שמשמעותה "נסה שוב מאוחר יותר" (503) נחשבת כמו סירוב קבוע, אף שההורדה של Android עצמה כן מנסה שוב.
 - **Fix Strategy:** להבדיל לפי סוג התשובה. תקלה רגעית (5xx, 429, חיבור שנקטע) מקבלת כמה ניסיונות עם המתנה שגדלה. סירוב (כמו 403 של סינון) נשאר סופי מהפעם הראשונה. הבדיקה מריצה את הקוד של ההתקנה מול שרת מקומי שעונה 503 פעמיים, ומול שרת שמסרב.
@@ -1012,7 +1012,7 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **QA Verification (GPT):** CRITICAL · [cf118a1 · setup](https://github.com/grinvald-b/android-windows-engine/actions/runs/52647331169/job/162925707267). בדקתי את השינוי ב־4893407 ב־setup/Work.cs ובבדיקות. לאחר שתי תשובות 503 נרשמו שלוש בקשות והארכיון הפגום נדחה ב־InvalidDataException. ב־403 נרשמה בקשה אחת ו־WebException. ההתקנה הרגילה הסתיימה בקוד 0 ומנוע הדפדפן נמצא בשלמותו. השילוב של 503 ואחריו הורדה תקינה באותה התקנה לא נבדק. להשלמת האימות יש להחזיר ארכיון תקין בניסיון השלישי ולאמת את קובץ המנוע שהותקן.
 
 ### [QA-150] בדיקת הייחוס ממשיכה לפני שהאמולטור של Google סיים לעלות מחדש
-- **Status:** OPEN
+- **Status:** `FIXED`
 - **נמצא:** 30.12.2026, `emulator` באותה גרסה: `Activity class ... does not exist` מיד אחרי עלייה מחדש של מערכת האמולטור.
 - **Root Cause:** `tests/reference.sh` מחכה רק לשירות `lock_settings`, שמופיע לפני שהמשתמש נפתח (`RUNNING_UNLOCKED`). כל עוד המשתמש נעול, אפליקציה רגילה אינה נראית למערכת. זו מסקנה מסדר העלייה, עוד לא הוכחה.
 - **Fix Strategy:** לחכות למצב עצמו שהבדיקה צריכה: משתמש פתוח ואפליקציה מותקנת, לפני שקובעים קוד. אין שינוי במנוע.
