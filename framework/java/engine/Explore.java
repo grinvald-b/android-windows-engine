@@ -116,13 +116,20 @@ final class Explore {
         List<String> names = new ArrayList<>(sizes.keySet());
         names.sort(java.util.Comparator.comparingLong(one -> mSizes.getOrDefault(one, 0L) - sizes.get(one)));
         StringBuilder all = new StringBuilder("memory after " + mCount + " touches, " + WindowManagerGlobal.getInstance().getWindowViews().size() + " windows:");
-        names.removeIf(one -> one.startsWith("#") || one.startsWith("(large"));
+        // What may be written is promised by Windows from the start, though most of it is never used: "=" before its name.
+        List<String> promised = new ArrayList<>(names);
+        promised.removeIf(one -> !one.startsWith("="));
+        names.removeIf(one -> one.startsWith("#") || one.startsWith("(large") || one.startsWith("="));
         for (String one : names.subList(0, Math.min(14, names.size()))) {
             all.append("\n  ").append(one).append(' ').append(sizes.get(one)).append(" KB, more by ").append(sizes.get(one) - mSizes.getOrDefault(one, 0L));
         }
         names.sort(java.util.Comparator.comparingLong(one -> -sizes.get(one)));
         all.append("\n  largest:");
         for (String one : names.subList(0, Math.min(16, names.size()))) all.append(' ').append(one).append(' ').append(sizes.get(one)).append(';');
+        all.append("\n  promised:");
+        for (String one : promised.subList(0, Math.min(10, promised.size()))) {
+            all.append(' ').append(one.substring(1)).append(' ').append(sizes.get(one)).append(" (").append(sizes.get(one) - mSizes.getOrDefault(one, 0L)).append(");");
+        }
         all.append("\n  objects: layers ").append(Layers.count());
         sizes.forEach((one, count) -> {
             if (one.startsWith("#") || one.startsWith("(large")) all.append(' ').append(one.substring(1)).append(' ').append(count).append(" (").append(count - mSizes.getOrDefault(one, 0L)).append(')');
@@ -155,18 +162,21 @@ final class Explore {
 
     /** What is in the memory and belongs to this process alone, by the name of its place. */
     private static void mapped(Map<String, Long> sizes) {
-        String name = "";
+        String name = "", may = "";
         try {
             for (String line : java.nio.file.Files.readAllLines(java.nio.file.Paths.get("/proc/self/smaps"))) {
                 // (no regular expression: each one is native memory of its own, and there are 100,000 lines)
                 java.util.StringTokenizer words = new java.util.StringTokenizer(line);
                 String first = words.nextToken();
-                if (first.equals("Size:") && name.equals("[anon:scudo:secondary]")) {  // (each large piece has a place of its own)
-                    sizes.merge("(large pieces of " + words.nextToken() + " KB)", 1L, Long::sum);
+                if (first.equals("Size:")) {
+                    String size = words.nextToken();
+                    if (may.startsWith("rw") && may.endsWith("p")) sizes.merge("=" + name, Long.parseLong(size), Long::sum);
+                    if (name.equals("[anon:scudo:secondary]")) sizes.merge("(large pieces of " + size + " KB)", 1L, Long::sum);  // (each has a place of its own)
                 } else if (first.equals("Private_Dirty:")) {
                     sizes.merge(name, Long.parseLong(words.nextToken()), Long::sum);
                 } else if (first.contains("-")) {
-                    for (int i = 0; i < 4; i++) words.nextToken();
+                    may = words.nextToken();
+                    for (int i = 0; i < 3; i++) words.nextToken();
                     name = words.hasMoreTokens() ? words.nextToken() : "without a name";
                 }
             }
