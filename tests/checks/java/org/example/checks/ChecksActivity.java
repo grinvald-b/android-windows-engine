@@ -548,6 +548,7 @@ public final class ChecksActivity extends Activity {
         if (only != null) check(only, "printing", () -> Paper.print(this));  // (needs the printer of tests/print.ps1)
         if (only != null) check(only, "what was printed", () -> Paper.show(this));
         check(only, "performance hints", this::performanceHints);
+        check(only, "short waits", this::shortWaits);
         check(only, "where it is", this::whereItIs);
         check(only, "what a phone says", this::whatAPhoneSays);
         check(only, "shared libraries", this::sharedLibraries);
@@ -3081,6 +3082,46 @@ public final class ChecksActivity extends Activity {
     }
 
     /** Native code that asked for every frame gets them again after a time in which it read none and its queue was full. */
+    private interface Waiting {
+        void once() throws Exception;
+    }
+
+    /** How long a wait takes in the middle of 60, in milliseconds. */
+    private static double middle(Waiting what) throws Exception {
+        long[] took = new long[60];
+        for (int i = 0; i < took.length; i++) {
+            long began = System.nanoTime();
+            what.once();
+            took[i] = System.nanoTime() - began;
+        }
+        java.util.Arrays.sort(took);
+        return took[took.length / 2] / 1e6;
+    }
+
+    /** Who asks to be woken in a millisecond is not woken in ten: games, sound and drawing keep their time so. */
+    private String shortWaits() throws Exception {
+        double[] all = new double[5];
+        all[0] = middle(() -> Thread.sleep(1));
+        Object lock = new Object();
+        all[1] = middle(() -> { synchronized (lock) { lock.wait(1); } });
+        all[2] = middle(() -> java.util.concurrent.locks.LockSupport.parkNanos(1_000_000));
+        android.system.StructPollfd none = new android.system.StructPollfd();
+        java.io.FileDescriptor[] pipe = Os.pipe();
+        none.fd = pipe[0]; none.events = (short) OsConstants.POLLIN;
+        all[3] = middle(() -> Os.poll(new android.system.StructPollfd[] {none}, 1));
+        android.os.HandlerThread thread = new android.os.HandlerThread("short waits");
+        thread.start();
+        android.os.Handler handler = new android.os.Handler(thread.getLooper());
+        java.util.concurrent.Semaphore come = new java.util.concurrent.Semaphore(0);
+        all[4] = middle(() -> { handler.postDelayed(come::release, 2); come.acquire(); });
+        thread.quit();
+        Os.close(pipe[0]); Os.close(pipe[1]);
+        String told = String.format(java.util.Locale.ROOT, "sleep %.1f, wait %.1f, park %.1f, poll %.1f, message in two %.1f ms",
+                all[0], all[1], all[2], all[3], all[4]);
+        for (double one : all) must(one < 5, told);
+        return told;
+    }
+
     private String frameClock() throws Exception {
         if (!"engine".equals(android.os.Build.BRAND)) return "only here, as what is asked is not for apps";
         java.lang.reflect.Field all = Class.forName("engine.NativeServices").getDeclaredField("sAll");  // (Java code does not get those)
