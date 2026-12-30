@@ -264,6 +264,10 @@ public final class ChecksActivity extends Activity {
             Playing.begin(this);
             return;
         }
+        if ("reminds".equals(only)) {
+            People.reminds(this);
+            return;
+        }
         if ("person".equals(only)) {  // (tests/phone.ps1 chooses somebody)
             mList.postDelayed(() -> People.pick(this), 1500);
             return;
@@ -1188,13 +1192,19 @@ public final class ChecksActivity extends Activity {
 
     /** What every phone has and this one does not: the app hears "no", as if the person had left that screen. */
     private String notHere() throws Exception {
-        Intent pick = new Intent(Intent.ACTION_PICK).setType("vnd.android.cursor.dir/phone_v2");
-        must(getPackageManager().resolveActivity(pick, 0) == null, "it says that there are contacts");
+        Intent pick = new Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE);
+        must(getPackageManager().resolveActivity(pick, 0) == null, "it says that there is a question about Bluetooth");
         mGiven = new java.util.concurrent.CompletableFuture<>();
         runOnUiThread(() -> startActivityForResult(pick, 77));
         agree(mGiven);
         int code = get(mGiven, "an answer");
         must(code == RESULT_CANCELED, "the answer is " + code);
+        // And these are here.
+        String[][] parts = {{"engine.contacts", Intent.ACTION_PICK, "vnd.android.cursor.dir/phone_v2"}, {"engine.calendar", Intent.ACTION_INSERT, "vnd.android.cursor.dir/event"}};
+        for (String[] part : parts) {
+            android.content.pm.ResolveInfo opens = getPackageManager().resolveActivity(new Intent(part[1]).setType(part[2]), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+            must(opens != null && opens.activityInfo.packageName.equals(part[0]), part[1] + " of " + part[2] + " is for " + opens);
+        }
         Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
         android.content.pm.ResolveInfo found = getPackageManager().resolveActivity(home, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
         must(found != null && found.activityInfo.packageName.equals("engine.home"), "the home screen is " + found);

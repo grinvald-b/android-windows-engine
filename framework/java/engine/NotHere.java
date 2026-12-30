@@ -18,7 +18,7 @@ import java.util.Map;
  * without choosing.  An app that asks beforehand (resolveActivity) gets the truth: nothing opens it.
  */
 final class NotHere {
-    private static final String[] CONTACTS = {"אפליקציית אנשי קשר", "app for contacts"}, CALENDAR = {"אפליקציית יומן", "app for a calendar"},
+    private static final String[] CONTACTS = {"אפליקציית אנשי קשר", "app for contacts"},
             WALLPAPERS = {"רקעים חיים", "live wallpapers"}, CERTIFICATES = {"תעודות אישיות", "personal certificates"},
             VPN = {"VPN של אפליקציות", "VPN by apps"}, CAMERA = {"אפליקציית מצלמה של הטלפון", "camera app of its own"},
             BLUETOOTH = {"Bluetooth", "Bluetooth"};
@@ -44,7 +44,7 @@ final class NotHere {
                 && !action.equals(Intent.ACTION_INSERT_OR_EDIT)) return null;
         String about = intent.getType() + " " + intent.getData();
         if (about.matches("(?s)vnd\\.android\\.cursor\\.\\w+/(contact|raw_contact|person|phone|email|postal-address).*|.*content://(com\\.android\\.)?contacts\\b.*")) return CONTACTS;
-        return about.matches("(?s)vnd\\.android\\.cursor\\.\\w+/event.*|.*content://com\\.android\\.calendar\\b.*") ? CALENDAR : null;
+        return null;
     }
 
     /** False: it is another intent. */

@@ -19,6 +19,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.view.WindowInsets;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -213,6 +214,38 @@ final class Ui {
         t.setFocusable(true);
         t.setOnClickListener(click);
         return t;
+    }
+
+    /** A button that is only a picture. */
+    static ImageView sign(Activity a, int icon, int words, View.OnClickListener click) {
+        ImageView v = new ImageView(a);
+        v.setImageResource(icon);
+        v.setImageTintList(ColorStateList.valueOf(Tones.of(a, R.color.text)));
+        v.setContentDescription(a.getText(words));
+        v.setTooltipText(a.getText(words));
+        v.setBackground(touch(a, Color.TRANSPARENT, 22));
+        int inside = dp(a, 10);
+        v.setPadding(inside, inside, inside, inside);
+        v.setFocusable(true);
+        v.setOnClickListener(click);
+        v.setLayoutParams(new LinearLayout.LayoutParams(dp(a, 44), dp(a, 44)));
+        return v;
+    }
+
+    /** A place to write in. */
+    static EditText field(Context c, int hint, String text, int type) {
+        EditText field = new EditText(c);
+        field.setInputType(type);
+        field.setHint(hint);
+        field.setText(text);
+        field.setTextSize(16);
+        field.setTextColor(Tones.of(c, R.color.text));
+        field.setHintTextColor(Tones.of(c, R.color.soft));
+        field.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        field.setBackground(round(c, Tones.of(c, R.color.card), 14));
+        field.setMinHeight(dp(c, 48));
+        pad(field, 16, 8, 16, 8);
+        return field;
     }
 
     /** A picture on a coloured square with round corners. */

@@ -34,7 +34,7 @@ public final class PersonEditActivity extends Activity {
         }
 
         EditText add(People.Way way) {
-            EditText field = ContactsActivity.field(PersonEditActivity.this, hint, way.value, input);
+            EditText field = Ui.field(PersonEditActivity.this, hint, way.value, input);
             field.setTextDirection(View.TEXT_DIRECTION_LTR);
             fields.add(field);
             old.add(way);
@@ -99,8 +99,8 @@ public final class PersonEditActivity extends Activity {
     private void show(LinearLayout body, People.Person person) {
         mPerson = person;
         int words = InputType.TYPE_CLASS_TEXT;
-        mName = ContactsActivity.field(this, R.string.person_name, person.name, words | InputType.TYPE_TEXT_VARIATION_PERSON_NAME | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        mNote = ContactsActivity.field(this, R.string.person_note, person.note, words | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        mName = Ui.field(this, R.string.person_name, person.name, words | InputType.TYPE_TEXT_VARIATION_PERSON_NAME | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        mNote = Ui.field(this, R.string.person_note, person.note, words | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         mPhones = new Ways(R.string.person_phone, InputType.TYPE_CLASS_PHONE, Phone.TYPE_MOBILE);
         mMails = new Ways(R.string.person_mail, words | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, Email.TYPE_HOME);
         for (People.Way way : person.phones) mPhones.add(way);

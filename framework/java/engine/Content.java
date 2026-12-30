@@ -74,7 +74,10 @@ final class Content {
 
     void notifyChange(Uri[] uris, IContentObserver from, boolean self, int flags, int user, int target, String app) {
         tell(uris, from, self, flags);
-        if (Guests.keeps(Installed.get(Packages.sThis.mPackage.packageName))) Door.changed(uris, flags);
+        if (Guests.keeps(Installed.get(Packages.sThis.mPackage.packageName))) {
+            Door.changed(uris, flags);
+            Dates.changed();
+        }
     }
 
     private void tell(Uri[] uris, IContentObserver from, boolean self, int flags) {

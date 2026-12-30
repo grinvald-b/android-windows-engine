@@ -32,6 +32,32 @@ final class People {
         }, "people").start();
     }
 
+    /** An event that begins in a minute and says so: the calendar has to tell of it, although nobody opened it. */
+    static void reminds(Activity activity) {
+        new Thread(() -> {
+            say("reminds", () -> {
+                ContentResolver all = activity.getContentResolver();
+                long calendar;
+                try (Cursor c = all.query(CalendarContract.Calendars.CONTENT_URI, new String[] {CalendarContract.Calendars._ID}, null, null, null)) {
+                    if (c == null || !c.moveToFirst()) return "there is no calendar";
+                    calendar = c.getLong(0);
+                }
+                ContentValues event = new ContentValues();
+                event.put(CalendarContract.Events.CALENDAR_ID, calendar);
+                event.put(CalendarContract.Events.TITLE, "עוד רגע");
+                event.put(CalendarContract.Events.DTSTART, System.currentTimeMillis() + 60_000);
+                event.put(CalendarContract.Events.DTEND, System.currentTimeMillis() + 3_600_000);
+                event.put(CalendarContract.Events.EVENT_TIMEZONE, "Asia/Jerusalem");
+                Uri made = all.insert(CalendarContract.Events.CONTENT_URI, event);
+                ContentValues reminder = new ContentValues();
+                reminder.put(CalendarContract.Reminders.EVENT_ID, ContentUris.parseId(made));
+                reminder.put(CalendarContract.Reminders.MINUTES, 0);
+                reminder.put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT);
+                return all.insert(CalendarContract.Reminders.CONTENT_URI, reminder) == null ? "no" : "written";
+            });
+        }, "reminds").start();
+    }
+
     static final int PICKED = 80;
 
     /** The person chooses one phone of theirs for this app, which may not see the others. */

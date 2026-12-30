@@ -71,11 +71,11 @@ public final class ContactsActivity extends Activity {
 
         LinearLayout all = Ui.column(this), bar = Ui.bar(this, getText(mChooses ? R.string.choose_person : R.string.contacts));
         all.setBackgroundColor(Tones.of(this, R.color.bg));
-        bar.addView(sign(this, R.drawable.plus, R.string.new_person, v -> startActivity(new Intent(this, PersonEditActivity.class))));
-        if (!mChooses) bar.addView(sign(this, R.drawable.more, R.string.more, this::more));
+        bar.addView(Ui.sign(this, R.drawable.plus, R.string.new_person, v -> startActivity(new Intent(this, PersonEditActivity.class))));
+        if (!mChooses) bar.addView(Ui.sign(this, R.drawable.more, R.string.more, this::more));
         all.addView(bar);
 
-        EditText find = field(this, R.string.find_person, "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        EditText find = Ui.field(this, R.string.find_person, "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         find.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         find.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -124,36 +124,6 @@ public final class ContactsActivity extends Activity {
     }
 
     // ---------------------------------------------------------------- pieces that the three screens share
-    static ImageView sign(Activity a, int icon, int words, View.OnClickListener click) {
-        ImageView v = new ImageView(a);
-        v.setImageResource(icon);
-        v.setImageTintList(ColorStateList.valueOf(Tones.of(a, R.color.text)));
-        v.setContentDescription(a.getText(words));
-        v.setTooltipText(a.getText(words));
-        v.setBackground(Ui.touch(a, Color.TRANSPARENT, 22));
-        int inside = Ui.dp(a, 10);
-        v.setPadding(inside, inside, inside, inside);
-        v.setFocusable(true);
-        v.setOnClickListener(click);
-        v.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(a, 44), Ui.dp(a, 44)));
-        return v;
-    }
-
-    static EditText field(Context c, int hint, String text, int type) {
-        EditText field = new EditText(c);
-        field.setInputType(type);
-        field.setHint(hint);
-        field.setText(text);
-        field.setTextSize(16);
-        field.setTextColor(Tones.of(c, R.color.text));
-        field.setHintTextColor(Tones.of(c, R.color.soft));
-        field.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
-        field.setBackground(Ui.round(c, Tones.of(c, R.color.card), 14));
-        field.setMinHeight(Ui.dp(c, 48));
-        Ui.pad(field, 16, 8, 16, 8);
-        return field;
-    }
-
     /** The first letter of a name in a circle, whose colour is always the same for that name. */
     static TextView face(Context c, String name, float size) {
         TextView v = new TextView(c);

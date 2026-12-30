@@ -38,4 +38,5 @@ app engine.browser browser "$all/browser/java" "$all/home/java/engine/home/Ui.ja
 app engine.devices devices "$all/devices/java" "$all/home/java/engine/home/Ui.java" "$all/home/java/engine/home/Tones.java"
 app engine.files files "$all/files/java" "$all/home/java/engine/home/Ui.java" "$all/home/java/engine/home/Tones.java"
 app engine.contacts contacts "$all/contacts/java" "$all/home/java/engine/home/Ui.java" "$all/home/java/engine/home/Tones.java"
+app engine.calendar calendar "$all/calendar/java" "$all/home/java/engine/home/Ui.java" "$all/home/java/engine/home/Tones.java"
 rm -rf "$tmp"

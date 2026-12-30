@@ -389,7 +389,7 @@ jobs:
             }
             'people' {  # contacts and calendars, which all apps share
               New-Item -ItemType Directory -Force "$($run[1])/data/sent/test" | Out-Null
-              Copy-Item tests/people.vcf "$($run[1])/data/sent/test/"
+              Copy-Item tests/people.vcf, tests/plan.ics "$($run[1])/data/sent/test/"
               if (-not (Test-Path more)) { New-Item -ItemType Directory more | Out-Null }
               Copy-Item 'תיקייה שלי/root/data/checks.apk' more/org.example.checks.apk
               ./tests/more.ps1 @run tests/people.txt more pictures/people -Lines 120 -Together 1; $bad += $LASTEXITCODE
