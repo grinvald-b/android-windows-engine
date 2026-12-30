@@ -1339,3 +1339,13 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Actual:** only an app that nobody sees was asked to give back memory. One in front of the person was never told; with several large apps the computer comes to the end of its memory and none of them helps.
 - **Root Cause:** the state of Windows' memory reached apps only as numbers that they have to ask for (`MemAvailable`); nothing watched it, and nothing looked at how much Windows can still promise, which comes to its end before the memory itself does.
 - **Fix Strategy:** one watcher in each app asks Windows every 5 seconds (its own notice of low memory, or less than a twentieth of what it can promise) and then does what Android does: `scheduleLowMemory()` to all of the app, and what was let go of goes back to Windows. The same answer is given by `getMemoryInfo` and `getMyMemoryState`.
+
+### [QA-186] Every app takes 1.5 GB from what Windows can promise, for a Java heap that it hardly uses
+- **Status:** `OPEN`
+- **Severity:** HIGH
+- **Found by:** Claude, while measuring QA-184
+- **Measured:** [88d72538](https://github.com/grinvald-b/android-windows-engine/commit/88d725382d6f82ecb177a4725bd571dcce264fc5/checks), a small game at rest: 2066 MB of private memory, of which 1048 MB are ART's region space and 524 MB its place for large objects. The heap itself has 28 MB.
+- **Expected:** many apps open together on a computer with 8 GB.
+- **Actual:** about four apps come to the end of what Windows promises, though most of it was never touched.
+- **Root Cause:** ART reserves twice the largest heap (`-Xmx512m`) and 512 MB for large objects. On Linux that costs nothing until it is used; Windows counts it at once, and the engine cannot leave it to the first use (an exception there would write over the 128 bytes below the stack pointer that code of Android keeps values in). A phone gives ordinary apps half of that heap (`dalvik.vm.heapgrowthlimit`), and gives the rest back when the app begins; here the limit was only told to apps (`getMemoryClass` 256) and never set.
+- **Fix Strategy:** the same limits as on a phone, with ART's own switches: 256 MB, and 512 for an app with `largeHeap`; ART then gives the rest back. Large objects get memory of their own when they are made. The special case for small computers (256 MB for all) is no longer needed and goes.
