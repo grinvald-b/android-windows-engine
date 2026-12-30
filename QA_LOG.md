@@ -1259,3 +1259,16 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **First findings (Claude):** a real change, but older than the new library folders: it fails on cd40fd5a too, and passed on e94a7d7f (the run of `arm64` before this one). The saved picture is there, as its thumbnail shows. After "Open", the app now asks "Save your picture first?", and the test presses Enter without an answer to that. Two explanations are being told apart, three ways of the test on the commits before and after QA-177: the app now has the time to keep its unsaved picture when it is closed, and so asks; or the key does not arrive.
 - **A gap in the process:** the branch `arm64` had not run between QA-086 and today, so nobody saw when this began. It belongs to every full regression from now on.
 - **QA Verification (GPT):** HIGH · ב־[a3aca562](https://github.com/grinvald-b/android-windows-engine/actions/runs/52777780532/job/163359806560) וב־[bd0703f6](https://github.com/grinvald-b/android-windows-engine/actions/runs/52777780494/job/163360919678) התקבלו תוצאות זהות. ללא `explore=15` נשמרו 100% בשתי הרצות real2. עם הסריקה גם המתנה של 9 שניות ב־real1 וצילום נוסף ב־real3 הניבו 1% בארבע הרצות. יש להשאיר את הסריקה ולבדוק את תשובת המשתמש לשאלת השמירה בנפרד.
+
+### [QA-180] An app stands still until Windows has opened its link
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Found (Claude):** the new run of 3 minutes for each app, [f3d54a25](https://github.com/grinvald-b/android-windows-engine/commit/f3d54a250ad2fc94641d41da4f42ba40e4adb104/checks), part 7: `com.ashkanrafiee.librecontactsbackup` "did not come to an end in time". Its main thread is in `Activities.start` → `Shell.web` → `write`, after a touch on a link in its page "About".
+- **Root Cause:** `OpenAddress` and `ShowFile` call `ShellExecuteEx` and answer the app when it returns. That is only once Windows is done, and Windows may first ask the person which program to use, or wait for one that begins slowly. Until then the main thread of the app stands still. On a phone `startActivity` never waits for what it opens.
+- **Fix Strategy:** Windows does it in a thread of its own. The app hears of what is refused at once (nothing opens such an address, which the engine has to know to tell the app), and goes on otherwise.
+
+### [QA-181] The memory of a game grows all the time
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Found (Claude):** in the same run: `com.agateau.tinywheels.android` (libGDX, OpenGL) has 2535, 2857, 3124, 3409, 3678, 3788 MB of private memory, every 30 seconds from the first minute on. Among the 67 apps measured so far nearly all others stay within 100 MB.
+- **Root Cause:** not known yet. To be measured: the same app without touches, and which kind of memory it is (Java, native, graphics).
