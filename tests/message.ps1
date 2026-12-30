@@ -46,15 +46,24 @@ function Get-Message([string]$Text) {
     if ($says -match [regex]::Escape($Text)) { return $one }
   }
 }
+# The same once it is on the screen and stands still.  Before that, and after it went, Windows has its window and its
+# words, but no place for them: the rectangle is empty, which is told as an infinite one.
+function Get-ShownMessage([string]$Text) {
+  $one = Get-Message $Text; if (-not $one) { $script:place = $null; return }
+  try { $at = $one.Current.BoundingRectangle } catch [Windows.Automation.ElementNotAvailableException] { $script:place = $null; return }
+  $size = [Windows.Forms.Screen]::PrimaryScreen.Bounds.Size; $was = $script:place; $script:place = $at
+  if (-not $at.IsEmpty -and $at.Width -gt 0 -and $at.Height -gt 0 -and $at.IntersectsWith([Windows.Rect]::new(0, 0, $size.Width, $size.Height)) -and $at -eq $was) { $one }
+}
 function Invoke-Part($Part) { $Part.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
 # What the person does with the message of grandma; it says what the app heard.
 function Use-Message([string]$Name, [scriptblock]$What) {
   $app = Start-Notices
-  $message = Wait-For { Get-Message 'סבתא' } 60
+  $script:place = $null; $message = Wait-For { Get-ShownMessage 'סבתא' } 60; $at = $script:place
   $listed = @(Get-Messages)
   Save-Screen $Name | Write-Host
+  if (-not $message) { Write-Host "   for '$Name' no message came to stand on the screen; its last place: $at" }
   if ($message) {  # (ChecksActivity draws it in one color, 0xFFE58A3C)
-    $at = $message.Current.BoundingRectangle; $screen = [Drawing.Bitmap]::FromFile("$Out/$Name.png"); $script:face = 0
+    $screen = [Drawing.Bitmap]::FromFile("$Out/$Name.png"); $script:face = 0
     for ($y = [Math]::Max(0, [int]$at.Top); $y -lt [Math]::Min($screen.Height, $at.Bottom); $y++) {
       for ($x = [Math]::Max(0, [int]$at.Left); $x -lt [Math]::Min($screen.Width, $at.Right); $x++) {
         $c = $screen.GetPixel($x, $y); if ([Math]::Abs($c.R - 0xE5) + [Math]::Abs($c.G - 0x8A) + [Math]::Abs($c.B - 0x3C) -lt 12) { $script:face++ }
