@@ -939,6 +939,35 @@ UINT PngFormat() {
   return format;
 }
 
+// As a file of PNG or BMP, if it is still the one with that number.
+int64_t ReadPicture(DWORD number, std::string* all) {
+  if (!OpenIt(nullptr)) return -11;  // EAGAIN
+  const bool same = GetClipboardSequenceNumber() == number;
+  HANDLE memory = same ? GetClipboardData(PngFormat()) : nullptr;
+  const bool png = memory != nullptr;
+  if (same && !png) memory = GetClipboardData(CF_DIB);
+  if (!memory) Log("no picture of the clipboard: number %lu, now %lu, error %lu", number, GetClipboardSequenceNumber(), GetLastError());
+  if (const char* from = memory ? static_cast<const char*>(GlobalLock(memory)) : nullptr) {
+    const size_t size = GlobalSize(memory);
+    if (png) {
+      all->append(from, size);
+    } else if (size > sizeof(BITMAPINFOHEADER)) {
+      // In the clipboard it is a BMP file without its first 14 bytes, which say where the points begin.
+      BITMAPINFOHEADER header;
+      memcpy(&header, from, sizeof header);
+      uint32_t begin = 14 + header.biSize;
+      if (header.biSize == sizeof header && header.biCompression == BI_BITFIELDS) begin += 12;
+      if (header.biBitCount <= 8) begin += 4 * (header.biClrUsed ? header.biClrUsed : 1u << header.biBitCount);
+      const uint32_t whole = static_cast<uint32_t>(14 + size), none = 0;
+      all->append("BM", 2).append(reinterpret_cast<const char*>(&whole), 4).append(reinterpret_cast<const char*>(&none), 4);
+      all->append(reinterpret_cast<const char*>(&begin), 4).append(from, size);
+    }
+    GlobalUnlock(memory);
+  }
+  CloseClipboard();
+  return 0;
+}
+
 class Picture : public File {
  public:
   int64_t Read(void* data, uint64_t size, int64_t) override {
@@ -1020,67 +1049,15 @@ class Picture : public File {
   }
 
  private:
-  // Some programs give only a bitmap of GDI, and Windows makes the bytes of a file from it when they are asked for.  It
-  // does not do so for a program in a box, which can still ask the bitmap itself for its points.
-  void TakeBitmap() {
-    HBITMAP bitmap = static_cast<HBITMAP>(GetClipboardData(CF_BITMAP));
-    BITMAP is = {};
-    if (!bitmap || !GetObjectW(bitmap, sizeof is, &is) || is.bmWidth <= 0 || is.bmHeight <= 0 || is.bmWidth > 16384 || is.bmHeight > 16384) {
-      Log("and no bitmap: %p, %ld x %ld, error %lu", static_cast<void*>(bitmap), is.bmWidth, is.bmHeight, GetLastError());
-      return;
-    }
-    BITMAPINFOHEADER header = {};
-    header.biSize = sizeof header;
-    header.biWidth = is.bmWidth;
-    header.biHeight = is.bmHeight;
-    header.biPlanes = 1;
-    header.biBitCount = 24;  // (no program fills the fourth byte with care)
-    const uint32_t row = (static_cast<uint32_t>(is.bmWidth) * 3 + 3) / 4 * 4, begin = 14 + sizeof header, none = 0;
-    header.biSizeImage = row * is.bmHeight;
-    std::string points(header.biSizeImage, 0);
-    BITMAPINFO info = {};
-    info.bmiHeader = header;
-    HDC screen = GetDC(nullptr);
-    const int rows = GetDIBits(screen, bitmap, 0, is.bmHeight, points.data(), &info, DIB_RGB_COLORS);
-    ReleaseDC(nullptr, screen);
-    if (rows != is.bmHeight) {
-      Log("the bitmap of the clipboard gives %d of %ld rows, error %lu", rows, is.bmHeight, GetLastError());
-      return;
-    }
-    const uint32_t whole = begin + header.biSizeImage;
-    all_.append("BM", 2).append(reinterpret_cast<const char*>(&whole), 4).append(reinterpret_cast<const char*>(&none), 4);
-    all_.append(reinterpret_cast<const char*>(&begin), 4).append(reinterpret_cast<const char*>(&header), sizeof header).append(points);
-  }
-
   int64_t Take() {
-    if (!OpenIt(nullptr)) return -11;  // EAGAIN
-    const bool same = GetClipboardSequenceNumber() == number_;
-    HANDLE memory = same ? GetClipboardData(PngFormat()) : nullptr;
-    const bool png = memory != nullptr;
-    if (same && !png) memory = GetClipboardData(CF_DIB);
-    if (!memory) {
-      Log("no picture of the clipboard: number %lu, now %lu, error %lu", number_, GetClipboardSequenceNumber(), GetLastError());
-      if (same) TakeBitmap();
-    }
-    if (const char* from = memory ? static_cast<const char*>(GlobalLock(memory)) : nullptr) {
-      const size_t size = GlobalSize(memory);
-      if (png) {
-        all_.append(from, size);
-      } else if (size > sizeof(BITMAPINFOHEADER)) {
-        // In the clipboard it is a BMP file without its first 14 bytes, which say where the points begin.
-        BITMAPINFOHEADER header;
-        memcpy(&header, from, sizeof header);
-        uint32_t begin = 14 + header.biSize;
-        if (header.biSize == sizeof header && header.biCompression == BI_BITFIELDS) begin += 12;
-        if (header.biBitCount <= 8) begin += 4 * (header.biClrUsed ? header.biClrUsed : 1u << header.biBitCount);
-        const uint32_t whole = static_cast<uint32_t>(14 + size), none = 0;
-        all_.append("BM", 2).append(reinterpret_cast<const char*>(&whole), 4).append(reinterpret_cast<const char*>(&none), 4);
-        all_.append(reinterpret_cast<const char*>(&begin), 4).append(from, size);
-      }
-      GlobalUnlock(memory);
-    }
-    CloseClipboard();
-    return 0;
+    if (const int64_t e = ReadPicture(number_, &all_)) return e;
+    if (all_.size() > 4 || !Boxed()) return 0;
+    // Some programs give only a bitmap of GDI.  Windows makes the bytes of a file from it when they are asked for, but not
+    // for a program in a box ("access denied"), so the process outside asks, if this app is the one in front.
+    std::string bytes;
+    const int64_t e = AskOutside({"picture", std::to_string(number_)}, &bytes);
+    if (e == 0) all_ += bytes;
+    return e == -11 ? e : 0;
   }
 
   std::string all_;
@@ -1643,6 +1620,11 @@ int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer)
   if (what == "told" && words.size() == 2) {
     MessageGone(atoi(words[1].c_str()));
     return 0;
+  }
+  if (what == "picture" && words.size() == 2) {  // (as on a phone, only the app in front may see what was copied)
+    const HWND window = ShellShown();
+    if (!window || GetForegroundWindow() != window) return -kEPERM;
+    return ReadPicture(strtoul(words[1].c_str(), nullptr, 10), answer);
   }
   if (what == "allows") {
     *answer = WindowsAllows();

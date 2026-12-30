@@ -170,6 +170,9 @@ public final class Main {
         Services.add("android.media.session.ISessionManager", new Sessions());
         Services.add("android.media.IMediaRouterService", new Routes(audio));
         Services.add("android.os.storage.IStorageManager", new Storage());
+        Services.add("android.app.usage.IStorageStatsManager", new Storage.Stats(app.app));
+        Services.add("android.app.ISearchManager", new Search(packages));
+        Services.add("android.os.IDeviceIdleController", new Device.Idle());
         Services.add("android.permission.IPermissionManager", new Permissions());
         Services.add("com.android.internal.app.IAppOpsService", new Operations());
         Services.add("android.app.IActivityClientController", activities);

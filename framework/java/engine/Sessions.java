@@ -127,8 +127,12 @@ final class Sessions {
     }
 
     void dispatchAdjustVolume(String app, String other, int stream, int delta, int flags) {
-        AudioManager audio = ActivityThread.currentApplication().getSystemService(AudioManager.class);
+        AudioManager audio = audio();
         audio.adjustStreamVolume(stream < 0 ? AudioManager.STREAM_MUSIC : stream, delta, flags);
+    }
+
+    private static AudioManager audio() {
+        return (AudioManager) ActivityThread.currentApplication().getSystemService(android.content.Context.AUDIO_SERVICE);
     }
 
     private static Session first() {
@@ -374,7 +378,7 @@ final class Sessions {
             if (mKind == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE) {
                 return new MediaController.PlaybackInfo(mKind, mControl, mMost, mVolume, mSound, mControlId);
             }
-            AudioManager audio = ActivityThread.currentApplication().getSystemService(AudioManager.class);
+            AudioManager audio = audio();
             return new MediaController.PlaybackInfo(mKind, android.media.VolumeProvider.VOLUME_CONTROL_ABSOLUTE,
                     audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC), audio.getStreamVolume(AudioManager.STREAM_MUSIC), mSound, null);
         }
@@ -454,7 +458,7 @@ final class Sessions {
                 mOf.ask(cb -> cb.onAdjustVolume(app, process, user, direction));
                 return;
             }
-            ActivityThread.currentApplication().getSystemService(AudioManager.class).adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, flags);
+            audio().adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, flags);
         }
 
         void setVolumeTo(String app, String other, int value, int flags) {
@@ -463,7 +467,7 @@ final class Sessions {
                 mOf.ask(cb -> cb.onSetVolumeTo(app, process, user, value));
                 return;
             }
-            ActivityThread.currentApplication().getSystemService(AudioManager.class).setStreamVolume(AudioManager.STREAM_MUSIC, value, flags);
+            audio().setStreamVolume(AudioManager.STREAM_MUSIC, value, flags);
         }
 
         void prepare(String app) {

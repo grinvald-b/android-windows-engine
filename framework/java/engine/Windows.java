@@ -736,7 +736,9 @@ final class Windows {
         if (action == KeyEvent.ACTION_DOWN) {
             if (typed != 0) {
                 KeyEvent plain = new KeyEvent(time, time, action, code, repeat, meta);
-                if (plain.getUnicodeChar() != typed) {
+                // (A key that means another letter in the language of the keyboard is still that key for a game or a player, whose
+                // shortcuts are places on the keyboard.  Only where words are written it is the letter.)
+                if (plain.getUnicodeChar() != typed && (sFocus != null && field() != null || code == KeyEvent.KEYCODE_UNKNOWN)) {
                     type(typed, time);
                     return;
                 }

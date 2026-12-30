@@ -103,6 +103,7 @@ final class Hands extends View {
             return true;
         }
         if (code == android.view.KeyEvent.KEYCODE_L) {  // wide, or as the person likes
+            say("key L");
             Activity a = (Activity) getContext();
             boolean wide = a.getRequestedOrientation() == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
             a.setRequestedOrientation(wide ? ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);

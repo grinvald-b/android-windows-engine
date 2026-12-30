@@ -535,6 +535,46 @@ public final class ChecksActivity extends Activity {
 
     private boolean mTold;
 
+    /** How much of the disk is whose. */
+    private String room() throws Exception {
+        android.app.usage.StorageStatsManager all = getSystemService(android.app.usage.StorageStatsManager.class);
+        java.util.UUID disk = android.os.storage.StorageManager.UUID_DEFAULT;
+        long whole = all.getTotalBytes(disk), left = all.getFreeBytes(disk);
+        must(whole > left && left > 0, "there are " + left + " of " + whole);
+        long before = all.queryStatsForUid(disk, android.os.Process.myUid()).getDataBytes();
+        java.io.File file = new java.io.File(getFilesDir(), "room");
+        java.nio.file.Files.write(file.toPath(), new byte[1 << 20]);
+        android.app.usage.StorageStats now = all.queryStatsForPackage(disk, getPackageName(), android.os.Process.myUserHandle());
+        file.delete();
+        must(now.getDataBytes() >= before + (1 << 20) && now.getAppBytes() > 0, "it has " + now.getDataBytes() + " and had " + before + ", and is " + now.getAppBytes());
+        try {
+            all.queryStatsForPackage(disk, "com.android.settings", android.os.Process.myUserHandle());
+        } catch (SecurityException e) {
+            return "ok";
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return "ok, there is no other";
+        }
+        throw new AssertionError("it knows how much another app has");
+    }
+
+    /** Dark or light only for this app, and also after it is opened again.  (No screen is opened for it: what is asked is a new context.) */
+    private String ownNight() throws Exception {
+        android.app.UiModeManager looks = getSystemService(android.app.UiModeManager.class);
+        int all = looks.getNightMode();
+        try {
+            for (int mode : new int[] {android.app.UiModeManager.MODE_NIGHT_YES, android.app.UiModeManager.MODE_NIGHT_NO}) {
+                looks.setApplicationNightMode(mode);
+                int want = mode == android.app.UiModeManager.MODE_NIGHT_YES ? 0x20 : 0x10, is = 0;
+                for (int i = 0; i < 50 && is != want; i++, Thread.sleep(100)) is = getApplicationContext().getResources().getConfiguration().uiMode & 0x30;
+                must(is == want, "with " + mode + " the app is " + Integer.toHexString(is));
+                must(looks.getNightMode() == all, "the others changed too");
+            }
+        } finally {
+            looks.setApplicationNightMode(android.app.UiModeManager.MODE_NIGHT_AUTO);
+        }
+        return "ok";
+    }
+
     private void check(String only, String name, Check check) {
         if (only != null && !Arrays.asList(only.split(",")).contains(name)) return;
         long start = SystemClock.uptimeMillis();
@@ -596,6 +636,9 @@ public final class ChecksActivity extends Activity {
         if (only != null) check(only, "all files", this::allFiles);  // the person has allowed it in the settings
         check(only, "operations", this::operations);
         check(only, "given folder", this::givenFolder);
+        check(only, "search", () -> SearchActivity.check(this));
+        check(only, "room", this::room);
+        check(only, "own night", this::ownNight);
         check(only, "media session", () -> Playing.session(this));
         check(only, "media library", this::library);
         check(only, "sounds of Android", this::androidSounds);

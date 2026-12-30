@@ -7,8 +7,23 @@ import android.content.res.Configuration;
 
 /** IUiModeManager: light or dark. */
 final class Look {
-    /** As the person chose in the settings, or else as Windows is. */
+    private static String own() {
+        return "engine_night_" + Packages.sThis.mApp.packageName;
+    }
+
+    /** What the app shows: as was chosen in the app itself, or else as all others. */
     static int night() {
+        String chosen = Packages.sThis == null ? null : Store.get("secure", own());
+        return "2".equals(chosen) ? Configuration.UI_MODE_NIGHT_YES : "1".equals(chosen) ? Configuration.UI_MODE_NIGHT_NO : all();
+    }
+
+    void setApplicationNightMode(int mode) {
+        Store.set("secure", own(), mode == UiModeManager.MODE_NIGHT_YES ? "2" : mode == UiModeManager.MODE_NIGHT_NO ? "1" : null);
+        Main.post(Look::refresh);
+    }
+
+    /** As the person chose in the settings, or else as Windows is. */
+    private static int all() {
         String chosen = Store.get("secure", "ui_night_mode");
         boolean dark = "2".equals(chosen) || !"1".equals(chosen) && "1".equals(System.getenv("WINDOWS_DARK"));
         return dark ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO;
@@ -43,7 +58,7 @@ final class Look {
 
     /** (On a phone "auto" means by the sun.  Here it is as Windows is, so the answer is what there is now.) */
     int getNightMode(int display) {
-        return night() == Configuration.UI_MODE_NIGHT_YES ? UiModeManager.MODE_NIGHT_YES : UiModeManager.MODE_NIGHT_NO;
+        return all() == Configuration.UI_MODE_NIGHT_YES ? UiModeManager.MODE_NIGHT_YES : UiModeManager.MODE_NIGHT_NO;
     }
 
     /** The hours of the night if somebody chose none, in millionths of a second. */

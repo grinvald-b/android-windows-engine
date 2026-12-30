@@ -30,13 +30,18 @@
     <uses-library android:name="org.example.nowhere" android:required="false" />
     <activity android:name=".CoverActivity" />
     <activity android:name=".AgainActivity" />
+    <activity android:name=".SearchActivity" android:exported="false">
+      <intent-filter><action android:name="android.intent.action.SEARCH" /></intent-filter>
+      <meta-data android:name="android.app.searchable" android:resource="@xml/searchable" />
+    </activity>
     <activity android:name=".Film" android:exported="true" android:theme="@android:style/Theme.Material.Light.NoActionBar" />
-    <activity android:name=".ChecksActivity" android:exported="true" android:configChanges="locale|layoutDirection">
+    <activity android:name=".ChecksActivity" android:exported="true" android:configChanges="locale|layoutDirection|uiMode">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
       <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+      <meta-data android:name="android.app.default_searchable" android:value=".SearchActivity" />
     </activity>
     <activity android:name=".ChecksActivity$Back" android:exported="false" android:enableOnBackInvokedCallback="true" />
     <activity android:name=".Bank$Back" android:exported="true" android:launchMode="singleTask">

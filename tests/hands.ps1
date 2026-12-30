@@ -116,12 +116,13 @@ try {
   Check 'a finger taps, once' (([regex]::Matches($said, 'HANDS tap')).Count -eq 1 -and $said -match 'fingers 1') $said
   $said = Read-Hands {
     [Hand]::Touch((($x - 30), $y, ($x + 30), $y), ([uint32[]]($down, $down)))
-    foreach ($i in 1..12) { Start-Sleep -Milliseconds 20; [Hand]::Touch((($x - 30 - 6 * $i), $y, ($x + 30 + 6 * $i), $y), ([uint32[]]($move, $move))) }
+    # (Android counts only from 27 mm between the fingers on, 170 points of this window.)
+    foreach ($i in 1..15) { Start-Sleep -Milliseconds 20; [Hand]::Touch((($x - 30 - 10 * $i), $y, ($x + 30 + 10 * $i), $y), ([uint32[]]($move, $move))) }
     Start-Sleep -Milliseconds 20
-    [Hand]::Touch((($x - 102), $y, ($x + 102), $y), ([uint32[]]($up, $up)))
+    [Hand]::Touch((($x - 180), $y, ($x + 180), $y), ([uint32[]]($up, $up)))
   }
   $scale = Get-Scale $said
-  Check 'two fingers make larger' ($scale -gt 1.8 -and $scale -lt 3.5 -and $said -match 'wrong:$') $said
+  Check 'two fingers make larger' ($scale -gt 1.6 -and $scale -lt 3.5 -and $said -match 'wrong:$') $said
   # What plays is in the controls of Windows, and their buttons and the keys of a keyboard reach the app, also when it is not in front.
   $b = Open-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=plays;end', 'org.example.checks'
   $lines.Clear(); $watch = [Diagnostics.Stopwatch]::StartNew()

@@ -165,6 +165,17 @@ final class Device {
         }
     }
 
+    /** IDeviceIdleController: nothing here sleeps while an app is open, so none has to be on a list for that. */
+    static final class Idle {
+        boolean isPowerSaveWhitelistApp(String app) {
+            return true;
+        }
+
+        boolean isPowerSaveWhitelistExceptIdleApp(String app) {
+            return true;
+        }
+    }
+
     /** No app learns the number of a phone. */
     static final class Number {
         String getSerial() {
