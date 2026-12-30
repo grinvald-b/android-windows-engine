@@ -267,7 +267,7 @@ final class Keyboards {
         }
         Main.step(show ? "the keyboard comes" : "the keyboard goes");
         Door.keys(seat.keyboard.getPackageName(), show ? SHOW : HIDE, in -> {});
-        if (!show) changed();
+        changed();  // (its picture and its place may be those from before: then nothing else tells the windows)
     }
 
     private static void leave() {
