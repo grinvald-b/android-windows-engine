@@ -101,7 +101,7 @@ try {
 foreach ($one in @{ only = 'works long'; least = 14; most = 40; code = 0; saved = 1 }, @{ only = 'is busy'; least = 6; most = 30; code = 0; saved = 1 },
                  @{ only = 'hangs'; least = 9; most = 20; code = 1; saved = 0 }) {
   $before = @(Get-Content $late -ErrorAction Ignore).Count; $busy = "$Root/data/user/0/org.example.checks/files/busy.txt"; Remove-Item $busy -ErrorAction Ignore
-  $app = Start-App "--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=$($one.only -replace ' ', '%20');end" 'org.example.checks'
+  $app = Start-App "--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=$($one.only -replace ' ', '%20');end", 'org.example.checks'
   $process = $app.Process; $script:w = [IntPtr]::Zero
   try {
     [void](Wait-For { $script:w = [W]::FindWindow('AndroidEngineWindow', [NullString]::Value); $script:w -ne [IntPtr]::Zero } 15)
