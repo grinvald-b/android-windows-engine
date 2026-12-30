@@ -420,7 +420,7 @@ int Wake() {
     const bool exact = due.exact <= now + kEarly + 2 * kSecond, later = due.later <= now + 2 * kSecond;
     if (!exact && !boots && (!later || opened >= kMostAtOnce) || IsRunning(due.app)) continue;
     if (!exact && opened > 0) Sleep(3000);  // (one after the other: the person may work on something)
-    const int64_t r = OpenAppWithoutWindow(due.app, boots);
+    const int64_t r = OpenAppWithoutWindow(due.app, boots ? "--booted" : nullptr);
     Log("%s is opened %s: %lld", due.app.c_str(), boots ? "as it waited when the computer was turned off" : "for what it does later", static_cast<long long>(r));
     notes[due.app] = now;
     if (exact && !due.rings) {

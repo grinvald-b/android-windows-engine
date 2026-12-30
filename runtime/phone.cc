@@ -367,7 +367,7 @@ int32_t Find(const std::string& who, const std::string& whom, Entry* out) {
       g_started[whom] = now;
     }
     if (g_verbose) Log("phone: %s asks for %s, which is opened", who.c_str(), whom.c_str());
-    if (const int64_t e = OpenAppWithoutWindow(whom, false)) {
+    if (const int64_t e = OpenAppWithoutWindow(whom, "--asked")) {
       Lock lock(&g_lock);
       g_started.erase(whom);
       return static_cast<int32_t>(e);

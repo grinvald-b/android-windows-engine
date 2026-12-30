@@ -13,6 +13,8 @@ $Exe = Resolve-Path $Exe; $Root = Resolve-Path $Root
 New-Item -ItemType Directory -Force $Out | Out-Null; $Out = Resolve-Path $Out
 $boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
 $image = if (Test-Path "$Root/data/boot/x86_64/boot.art") { '/data/boot/boot.art' } else { '/none' }  # (aot.ps1 -Make)
+# What the apps say that another one opens.
+$notes = "$Out/notes"; New-Item -ItemType Directory -Force $notes | Out-Null; $env:ANDROID_RUN_NOTES = (Resolve-Path $notes).Path
 $script:logs = @(); $script:said = @()
 function Start-App([string[]]$Words) {
   $info = [Diagnostics.ProcessStartInfo]::new($Exe)
@@ -317,7 +319,7 @@ try {
   $seen = @([string]$said[-1].Result -split "`n" -match '^texts at')
   Check 'the settings have the keyboards of apps' ($seen[0] -match 'המקלדת של המחשב.*Three keys') $seen[0]
   Check 'the person hears what a keyboard can see' ($seen[1] -match 'סיסמאות') $seen[1]
-  Check 'and chooses it' ([IO.File]::ReadAllText($settings) -match 'default_input_method\torg\.example\.checks%2F\.Typing') (@(Get-Content $settings) -match 'input_method')
+  Check 'and chooses it' ([IO.File]::ReadAllText($settings) -match 'default_input_method\torg\.example\.checks%2F\.Typing') ((@(Get-Content $settings) -match 'input_method') -join ' ')
   $app = Start-App '--window', '--intent=intent:#Intent;component=org.example.checks37/org.example.checks.ChecksActivity;S.only=field;end', 'org.example.checks37', 'wait=45000', 'texts', 'quit'
   $mine += $app.Id; $types = $said.Count - 1; $w = Wait-For 30 { Get-Window $app.Id }
   if ($w) {
@@ -343,7 +345,7 @@ try {
   $all = { if (Test-Path $wall) { [IO.File]::ReadAllText($wall) } else { '' } }
   # The colour of the place where there is the least on the home screen: its edge under the middle.  (The line may be there, so what most of it has.)
   $edge = {
-    param($Name) $b = [Drawing.Bitmap]::new("$Out/$Name.png")
+    param($Name) $b = [Drawing.Bitmap]::new("$Out/$Name.png"); if ($b.Width -lt 10) { $b.Dispose(); return 'no window' }
     $most = ([int]($b.Height * 0.52)..[int]($b.Height * 0.64) | ForEach-Object { $b.GetPixel(4, $_) } | Group-Object | Sort-Object Count -Descending)[0].Group[0]
     $b.Dispose(); '{0},{1},{2}' -f $most.R, $most.G, $most.B
   }
@@ -366,9 +368,9 @@ try {
   $phone = Start-App '--window', '--intent=intent:#Intent;component=engine.home/.LiveActivity;end', 'engine.home', 'wait=4000', 'press=Moving_line', 'wait=8000', 'press=קביעה_כטפט', 'wait=2000', 'quit'
   $mine += $phone.Id; $w = Wait-For 30 { Get-Window $phone.Id }; if ($w) { [void](Set-Front $w) }
   [void]$phone.WaitForExit(60000); if (-not $phone.HasExited) { $phone.Kill() }
-  Check 'the person chooses it' ([IO.File]::ReadAllText($settings) -match 'engine_wall\tl\S*org\.example\.checks') (@(Get-Content $settings) -match 'engine_wall')
+  Check 'the person chooses it' ([IO.File]::ReadAllText($settings) -match 'engine_wall\tl\S*org\.example\.checks') ((@(Get-Content $settings) -match 'engine_wall') -join ' ')
   [void](Wait-For 20 { (Get-Others).Count -eq 0 }); Remove-Item $wall -ErrorAction Ignore
-  $phone = Start-App '--window', 'engine.home', 'wait=60000', 'quit'; $mine += $phone.Id
+  $phone = Start-App '--window', 'engine.home', 'wait=150000', 'quit'; $mine += $phone.Id
   $w = Wait-For 30 { Get-Window $phone.Id }; if ($w) { [void](Set-Front $w) }
   [void](Wait-For 30 { (& $all) -match 'drawn 40' }); Start-Sleep -Seconds 1; Save (Get-Picture $w) 'w4'; Start-Sleep -Milliseconds 700; Save (Get-Picture $w) 'w5'
   Check 'the home screen has it' ((& $edge 'w4') -match '^\d,1[678]\d,7\d$' -and (& $all) -match '^begins\r?\n') "$(& $edge 'w4') $((& $all) -replace '\r?\n', ' // ')"
@@ -389,7 +391,7 @@ try {
     $told = @([string]$said[-1].Result -split "`n" -match '^WALL')[0]
     Check "an app gives a picture, time $time" ($told -match 'supported true, for a lock screen 0, for the home screen true') $told
     $has = Wait-For 20 { [IO.File]::ReadAllText($settings) -match 'engine_wall\tp0\r?\n' }
-    Check "the phone takes it, time $time" ([bool]$has) (@(Get-Content $settings) -match 'engine_wall')
+    Check "the phone takes it, time $time" ([bool]$has) ((@(Get-Content $settings) -match 'engine_wall') -join ' ')
     if ($time -eq 1) {
       [void](Set-Front $w); Start-Sleep -Seconds 3; Save (Get-Picture $w) 'w7'
       Check 'the home screen has the picture' ((& $edge 'w7') -match '^1\d\d,\d,\d$') (& $edge 'w7')
@@ -469,6 +471,10 @@ $missed = @($said | ForEach-Object { "$($_.Result)" -split "`n" -match '^FAIL (p
 Check 'every press found its button' ($missed.Count -eq 0) ($missed -join '; ')
 foreach ($log in $logs) { $log.Result -split "`n" -match 'a page calls |another app opens |nothing opens |open app (engine\.browser|org\.example\.checks) ' | ForEach-Object { 'MARK ' + $_.Substring(0, [Math]::Min(200, $_.Length)).Trim() } }
 if ($failed) {
+  foreach ($n in Get-ChildItem $notes | Sort-Object LastWriteTime) {
+    $lines = @(Get-Content $n | Where-Object { $_ -match 'engine: |Exception|^\s+at |FATAL|AndroidRuntime' -and $_ -notmatch 'UnknownHost' })
+    "==== note $($n.Name)"; $lines | Select-Object -Last 45 | ForEach-Object { $_.Substring(0, [Math]::Min(230, $_.Length)) }
+  }
   foreach ($log in $logs) {
     '==== log'
     ($log.Result -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^[VDI]/|not done|Aconfig|hiddenapi' } | Select-Object -Last 60 | ForEach-Object { $_.Substring(0, [Math]::Min(220, $_.Length)) }) -join "`n"

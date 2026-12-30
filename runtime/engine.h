@@ -584,7 +584,7 @@ bool ForgetMessages(const std::wstring& box);     // it was removed
 std::vector<std::wstring> MessageNames(const std::wstring& begin);  // the boxes that Windows knows messages of
 void ShellCrashed();                              // tells the person
 HWND WindowOfApp(const std::string& app, DWORD* process);  // null: it is not open
-int64_t OpenAppWithoutWindow(const std::string& app, bool booted);
+int64_t OpenAppWithoutWindow(const std::string& app, const char* why);  // why: "--booted", "--asked" (by another app) or nullptr
 
 // wake.cc: apps that are closed, and want to work later.
 void TellOfDoor(const std::string& app);  // it runs: others want to call it

@@ -1033,8 +1033,8 @@ int64_t StartPhone() { return StartEngine({"--phone"}); }
 
 HWND WindowOfApp(const std::string& app, DWORD* process) { return WindowOf(app, process); }
 void TellOfDoor(const std::string& app) { ChooseNotice({"notice", app, "0", "-5"}); }  // (OPEN, in Widgets.java)
-int64_t OpenAppWithoutWindow(const std::string& app, bool booted) {
-  return booted ? StartApp({"app", app, "--woken", "--booted"}) : StartApp({"app", app, "--woken"});
+int64_t OpenAppWithoutWindow(const std::string& app, const char* why) {
+  return why ? StartApp({"app", app, "--woken", why}) : StartApp({"app", app, "--woken"});
 }
 
 bool ShellAsksWithoutBox(const std::string& app) {

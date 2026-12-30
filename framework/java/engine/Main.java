@@ -24,6 +24,8 @@ public final class Main {
     static boolean sWoken;
     /** And it is the first time since the person came to the computer: the app hears what it hears when a phone has started. */
     static boolean sBooted;
+    /** Another app wants something of this one, which was opened for that: it has to be there for others (Door.java). */
+    static boolean sAsked;
     private static Handler sHandler;
 
     static Handler handler() {
@@ -60,6 +62,7 @@ public final class Main {
                     break;
                 case "woken": sWoken = true; break;
                 case "booted": sBooted = true; break;
+                case "asked": sAsked = true; break;
                 case "pick": Pick.sAnswer = option[1]; break;
                 case "process": Kin.sName = option[1]; break;
                 case "install": install = true; break;  // and nothing more: the app has not run yet

@@ -89,7 +89,7 @@ final class Activities {
             Kin.arrived(app);
             return;
         }
-        if (opens() || Widgets.placed() || Listeners.any()) Door.begin();
+        if (Main.sAsked || opens() || Widgets.placed() || Listeners.any()) Door.begin();
         Listeners.begin();
         Messages.begin();
         if (!Main.sWoken) Alarms.used();
