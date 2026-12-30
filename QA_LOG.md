@@ -708,7 +708,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **בדיקות:** אין דרך לבדוק. לא יסומן כתוקן.
 
 ### [QA-124] טביעת אצבע חדשה לא מבטלת מפתחות (KS-6)
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** Claude | **Commit / Build:** `f666ddb`, קריאת קוד (אודיט).
 
@@ -716,6 +716,7 @@ QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
 - **Root Cause (Claude):** מספר הזהות של הגוף חושב רק מסוגי הביומטריה (אצבע, פנים), ולא מהאצבעות עצמן. מספר הנעילה היה קבוע גם כשה־PIN הוסר.
 - **Fix Strategy (Claude):** התהליך החיצוני שומר אילו אצבעות היו, ונותן מספר חדש כשנוספה אצבע או כשהוגדרה נעילה מחדש. מגבלה: הסרה והגדרה של PIN כשאף אפליקציה לא פעלה ביניהן לא מתגלה.
 - **בדיקות:** `keys after another finger`, `keys after another lock`
+- **Fix (Claude):** the strategy above is in since [874c363b](https://github.com/grinvald-b/android-windows-engine/commit/874c363b); only this status had stayed. Both tests run in the job `keys`, which passed in [5a798e4d](https://github.com/grinvald-b/android-windows-engine/commit/5a798e4d2bda2a16e76cb2bbeb045b48c6f087b9/checks). The numbers of the fingers are given by the test; a real finger that is added in Windows was not tried.
 
 ### [QA-125] אי אפשר לייבא מפתח עטוף משרת (KS-8)
 - **Status:** `FIXED`
