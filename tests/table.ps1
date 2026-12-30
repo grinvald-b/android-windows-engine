@@ -141,6 +141,7 @@ function Get-Why($Run) {
   if ($Run.Code -eq 'too long') { return 'it did not come to an end in time' }
   "exit code $($Run.Code)"
 }
+$missing = @{}  # what of Android was asked for in vain, and by whom
 $rows = foreach ($r in $results | Sort-Object App) {
   $row = [ordered]@{ app = $r.App; downloaded = $r.There; code = $r.Code; installed = [bool]$r.Installed; screen = $true; opened = $false; used = $false; again = $false; boxed = $false; asked = 0; first = $null; look = $false; why = ''; note = '' }
   if (-not $r.There) {
@@ -196,6 +197,10 @@ $rows = foreach ($r in $results | Sort-Object App) {
       if ($row.look) { Write-Host ("PNG pictures/$(Split-Path $file -Leaf) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($file))) }  # (for who looks at it)
     }
   }
+  foreach ($what in @("$($r.One.Log)`n$($r.Two.Log)" -split "`n" | ForEach-Object { if ($_ -match 'engine: not done: ([\w.$]+)') { $Matches[1] } } | Select-Object -Unique)) {
+    if (-not $missing.ContainsKey($what)) { $missing[$what] = [Collections.Generic.List[string]]::new() }
+    $missing[$what].Add($r.App)
+  }
   [pscustomobject]$row
   if ($r.Broken) { Write-Host "######## $($r.App): its installation is not whole: $($r.Broken -join '; ')"; Write-Host (("$($r.Install.Log)" -split "`n" -match '^engine: ' | Select-Object -Last 20) -join "`n") }
   # An app that goes on but told an error: all that it said, and what the log has about exceptions.
@@ -238,6 +243,7 @@ $rows = foreach ($r in $results | Sort-Object App) {
 @($rows | ForEach-Object { $_ | ConvertTo-Json -Compress }) | Out-File $Report -Encoding utf8
 $rows | Format-Table app, code, installed, opened, used, again, boxed, asked, first -AutoSize | Out-String -Width 200
 if ($Seconds -gt 60) { 'Memory in MB, every 30 seconds from the first minute on:'; $rows | Where-Object { $_.memory } | ForEach-Object { "MEMORY $($_.app) $($_.memory -join ' ')" } }
+'What these apps asked of Android and nobody does here yet:'; $missing.GetEnumerator() | Sort-Object { -$_.Value.Count } | ForEach-Object { "MISSING $($_.Value.Count) $($_.Key) $(@($_.Value | Select-Object -First 4) -join ' ')" }
 "$($names.Count) apps in the list, $(@($rows).Count) in the report"
 # An app that fails is a result and not a mistake of this test; a missing line is.
 if (@($rows).Count -ne $names.Count) { exit 1 }
