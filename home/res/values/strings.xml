@@ -237,6 +237,13 @@
   <string name="wall_pink">Pink</string>
   <string name="wall_own">A picture of mine</string>
   <string name="wall_own_note">The colours of the phone go by it</string>
+  <string name="live">Live wallpapers</string>
+  <string name="live_note">Wallpapers that move, from apps</string>
+  <string name="live_now">This is the wallpaper now</string>
+  <string name="live_none">No app here has a live wallpaper. After you install one, it is in this list.</string>
+  <string name="live_set">Set as wallpaper</string>
+  <string name="live_gone">This wallpaper is not there any more</string>
+  <string name="live_no_settings">The settings of this wallpaper cannot be opened</string>
   <string name="wall_own_now">In use. Touch to choose another one</string>
   <string name="wall_failed">This picture could not be opened.</string>
   <string name="moves">Animations</string>

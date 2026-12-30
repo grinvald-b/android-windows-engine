@@ -149,6 +149,10 @@ final class Store {
             result.putString("value", Shell.windows(name, extras == null ? null : extras.getString("value")));
             return result;
         }
+        if (method.equals("WALLPAPER")) {  // the same: which app draws the wallpaper of the home screen
+            Walls.choose(name == null ? null : android.content.ComponentName.unflattenFromString(name), extras != null && extras.getBoolean("look"));
+            return result;
+        }
         int line = method.indexOf('_');
         if (line < 0) return result;
         String table = method.substring(line + 1);

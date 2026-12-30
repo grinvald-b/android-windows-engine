@@ -180,17 +180,6 @@ final class Device {
      * ITelephony of a phone without a SIM card and out of reach of any network.  (Most of its
      * methods may say null then, and that is what a method says that is not here.)
      */
-    /** IWallpaperManager: none can be set, but one would be as large as the screen. */
-    static final class Wallpaper {
-        int getWidthHint(int display) {
-            return Screen.sWidth;
-        }
-
-        int getHeightHint(int display) {
-            return Screen.sHeight;
-        }
-    }
-
     /** IUsageStatsManager: no app is put to sleep. */
     static final class Usage {
         int getAppStandbyBucket(String app, String caller, int user) {

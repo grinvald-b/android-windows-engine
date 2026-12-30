@@ -187,6 +187,10 @@ public final class ChecksActivity extends Activity {
             later(getIntent().getStringExtra("what"), Long.parseLong(getIntent().getStringExtra("seconds")));
             return;
         }
+        if ("picture".equals(only) || "live".equals(only)) {  // (tests/phone.ps1: a wallpaper)
+            Moving.give(this, "live".equals(only));
+            return;
+        }
         if ("notices".equals(only)) {  // (tests/phone.ps1: the person finds them on the home screen)
             notices();
             return;

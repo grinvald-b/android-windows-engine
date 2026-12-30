@@ -43,6 +43,18 @@ final class Windows {
         boolean visible;
         int width = -1, height = -1;  // what it asked for
         int place;  // that of its activity: those of a later one are over it
+
+        Rect room;  // of a wallpaper: the screen that it is for
+
+        /** The wallpaper that this app draws for the home screen.  It is in no window of Windows here (Walls.java). */
+        boolean wall() {
+            return attrs.type == WindowManager.LayoutParams.TYPE_WALLPAPER;
+        }
+
+        /** It wants to have the wallpaper under it. */
+        boolean over() {
+            return visible && (attrs.flags & WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER) != 0;
+        }
     }
 
     private static final List<Window> sWindows = new ArrayList<>();
@@ -109,6 +121,12 @@ final class Windows {
 
     // ---------------------------------------------------------------- IWindowSession
     static final class Session {
+        /** As a wallpaper adds its window. */
+        int addToDisplay(IWindow window, WindowManager.LayoutParams attrs, int visibility, int display, int insets,
+                InputChannel channel, WindowRelayoutResult result) {
+            return addToDisplayAsUser(window, attrs, visibility, display, 0, insets, channel, result);
+        }
+
         int addToDisplayAsUser(IWindow window, WindowManager.LayoutParams attrs, int visibility, int display,
                 int user, int insets, InputChannel channel, WindowRelayoutResult result) {
             Window w = new Window();
@@ -210,6 +228,12 @@ final class Windows {
             int height, int insets) {
         Configuration config = Screen.configuration();
         Rect screen = config.windowConfiguration.getBounds();
+        if (w.wall()) {  // (as large as the home screen, whatever the window of this app is)
+            screen = w.room = Walls.place();
+            config.windowConfiguration.setBounds(screen);
+            config.windowConfiguration.setAppBounds(screen);
+            config.windowConfiguration.setMaxBounds(screen);
+        }
         InsetsState state = new InsetsState();
         state.setDisplayFrame(screen);
         ClientWindowFrames frames = new ClientWindowFrames();
@@ -235,6 +259,16 @@ final class Windows {
             windows = new ArrayList<>(sWindows);
         }
         synchronized (Layers.class) {
+            boolean walls = false;
+            for (Window w : windows) {
+                if (!w.wall()) continue;
+                walls = true;
+                if (w.visible && w.control != 0) Walls.put(w.control, w.room, w.frame, w.width, w.height);
+            }
+            if (walls) {
+                windows.removeIf(Window::wall);
+                if (windows.isEmpty() && !Desktop.there()) return;
+            }
             // After a change of size, the old picture stays until the windows have the new one.
             for (Window w : windows) {
                 Bitmap content = w.visible ? Layers.content(w.control) : null;
@@ -249,7 +283,12 @@ final class Windows {
             }
             Canvas canvas = new Canvas(picture);
             canvas.drawColor(0xff000000);
+            boolean under = false;  // the wallpaper is there already
             for (Window w : windows) {
+                if (!under && w.over()) {
+                    Walls.draw(canvas);
+                    under = true;
+                }
                 if (!w.visible || Layers.content(w.control) == null) continue;
                 if ((w.attrs.flags & WindowManager.LayoutParams.FLAG_DIM_BEHIND) != 0) {
                     canvas.drawColor((int) (w.attrs.dimAmount * 255) << 24);
@@ -299,7 +338,9 @@ final class Windows {
     /** The front window has the keyboard. */
     private static void focus() {
         Window front = null;
+        boolean wall = false;
         synchronized (sWindows) {
+            for (Window w : sWindows) wall |= w.over();
             boolean secret = false;
             for (Window w : sWindows) secret |= w.visible && (w.attrs.flags & WindowManager.LayoutParams.FLAG_SECURE) != 0;
             if (secret != sSecret) Desktop.secret(sSecret = secret);
@@ -307,6 +348,7 @@ final class Windows {
                 if (w.visible && (w.attrs.flags & WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) == 0) front = w;
             }
         }
+        Walls.look(wall);
         if (front == sFocus) return;
         send(sFocus, false);
         sFocus = front;
@@ -342,7 +384,7 @@ final class Windows {
         synchronized (sWindows) {
             for (Window w : sWindows) {
                 int flags = w.attrs.flags;
-                if (!w.visible || (flags & WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) != 0) continue;
+                if (!w.visible || w.wall() || (flags & WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) != 0) continue;
                 boolean modal = (flags & (WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)) == 0;
                 if (modal || w.frame.contains((int) x, (int) y)) found = w;
@@ -367,6 +409,7 @@ final class Windows {
         if (action != MotionEvent.ACTION_MOVE && action != MotionEvent.ACTION_DOWN) sTouched = null;
         MotionEvent event = MotionEvent.obtain(sDown, time, action, x - w.frame.left, y - w.frame.top, 0);
         event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        if (w.over()) Walls.touched(event);
         dispatch(w, event);
     }
 

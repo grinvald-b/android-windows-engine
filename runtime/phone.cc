@@ -313,9 +313,10 @@ Listed* g_listed;
 std::atomic<int> g_clerks, g_idle;
 
 // What another app may know: only Google's services are for all, and those may call every app.  The home screen, which is
-// a part of the phone and has no box, calls the apps whose widgets it shows (Widgets.java).
+// a part of the phone and has no box, calls the apps whose widgets or wallpaper it shows (Widgets.java, Walls.java), and
+// every app may give it a picture for a wallpaper.  What else it lets others do, Door.java looks at, as in each app.
 bool MayFind(const std::string& who, const std::string& whom) {
-  return who == whom || OfGoogle(whom) || OfGoogle(who) || who == "engine.home";
+  return who == whom || OfGoogle(whom) || OfGoogle(who) || who == "engine.home" || whom == "engine.home";
 }
 
 // Every app tells its notifications to those that the person lets read them.  These may ask the ones that are open, and
@@ -353,7 +354,10 @@ int32_t Find(const std::string& who, const std::string& whom, Entry* out) {
     asked = true;
     if (g_verbose) Log("phone: %s asks for %s, which is opened", who.c_str(), whom.c_str());
     DWORD running;
-    if (WindowOfApp(whom, &running)) continue;  // (it is about to say what others may call)
+    if (WindowOfApp(whom, &running)) {  // it is about to say what others may call, or did not have to until now
+      TellOfDoor(whom);
+      continue;
+    }
     if (const int64_t e = OpenAppWithoutWindow(whom, false)) {
       Lock lock(&g_lock);
       g_started.erase(whom);

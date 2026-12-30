@@ -237,6 +237,13 @@
   <string name="wall_pink">ורוד</string>
   <string name="wall_own">תמונה משלי</string>
   <string name="wall_own_note">גם צבעי הטלפון ייקבעו לפיה</string>
+  <string name="live">טפטים חיים</string>
+  <string name="live_note">טפטים שזזים, מאפליקציות</string>
+  <string name="live_now">זה הטפט עכשיו</string>
+  <string name="live_none">לאף אפליקציה כאן אין טפט חי. אחרי שתותקן אחת, היא תופיע ברשימה הזאת.</string>
+  <string name="live_set">קביעה כטפט</string>
+  <string name="live_gone">הטפט הזה כבר לא קיים</string>
+  <string name="live_no_settings">אי אפשר לפתוח את ההגדרות של הטפט הזה</string>
   <string name="wall_own_now">בשימוש. נגיעה מחליפה לתמונה אחרת</string>
   <string name="wall_failed">לא הצלחנו לפתוח את התמונה.</string>
   <string name="moves">אנימציות</string>

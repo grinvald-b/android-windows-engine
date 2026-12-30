@@ -311,6 +311,67 @@ try {
   Get-Others | Stop-Process -Force -ErrorAction Ignore
   Get-ChildItem "$Root/data" -Filter 'r?.png' | ForEach-Object { Move-Item -Force $_.FullName $Out }
 
+  # Wallpapers.  A closed app draws one: the person looks at it, says yes, touches it, and it rests while another window is in front.
+  $kept = [IO.File]::ReadAllText($settings); $wall = "$Root/data/user/0/org.example.checks/files/wall.txt"; if (Test-Path $wall) { Remove-Item $wall }
+  $all = { if (Test-Path $wall) { [IO.File]::ReadAllText($wall) } else { '' } }
+  # The colour of the place where there is the least on the home screen: its edge under the middle.  (The line may be there, so what most of it has.)
+  $edge = {
+    param($Name) $b = [Drawing.Bitmap]::new("$Out/$Name.png")
+    $most = ([int]($b.Height * 0.52)..[int]($b.Height * 0.64) | ForEach-Object { $b.GetPixel(4, $_) } | Group-Object | Sort-Object Count -Descending)[0].Group[0]
+    $b.Dispose(); '{0},{1},{2}' -f $most.R, $most.G, $most.B
+  }
+  function Find-Live { Get-Others | ForEach-Object { Get-Window $_.Id } | Where-Object { [W]::Title($_) -notmatch 'Checks' } | Select-Object -First 1 }
+  $phone = Start-App '--window', '--intent=intent:#Intent;component=engine.home/.LiveActivity;end', 'engine.home', 'wait=4000', 'texts', 'shot=/data/w1.png', 'press=Moving_line', 'wait=14000', 'texts', 'shot=/data/w2.png', 'quit'
+  $mine += $phone.Id; $w = Wait-For 30 { Get-Window $phone.Id }; if ($w) { [void](Set-Front $w) }
+  [void]$phone.WaitForExit(60000); if (-not $phone.HasExited) { $phone.Kill() }
+  Get-ChildItem "$Root/data" -Filter 'w?.png' | ForEach-Object { Move-Item -Force $_.FullName $Out }
+  $seen = @([string]$said[-1].Result -split "`n" -match '^texts at')
+  Check 'the live wallpapers are in a list' ($seen[0] -match 'Moving line.*Checks') $seen[0]
+  $color = & $edge 'w2'; $line = (& $all) -replace '\r?\n', ' // '
+  Check 'the person sees it before it is chosen' ($seen[1] -match 'קביעה כטפט' -and $color -match '^0,20\d,8\d$') "$color $line"
+  Check 'it knows that it is only looked at' ($line -match '^begins to be looked at // size (\d+)x(\d+) density') $line
+  [void](Wait-For 20 { (Get-Others).Count -eq 0 }); Check 'its app ends with the home screen' ((Get-Others).Count -eq 0 -and (& $all) -match 'ends\s*$') ((& $all) -replace '\r?\n', ' // ')
+  $app = Start-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=live;end', 'org.example.checks', 'wait=9000', 'quit'; $mine += $app.Id
+  $w = Wait-For 40 { Find-Live }; if ($w) { [void](Set-Front $w); Start-Sleep -Seconds 10; $picture = Get-Picture $w; Save $picture 'w3' }
+  Check 'an app shows its own to the person' ($w -and (& $edge 'w3') -match '^0,20\d,8\d$') $(if ($w) { & $edge 'w3' })
+  Get-Others | Stop-Process -Force -ErrorAction Ignore; if (-not $app.WaitForExit(20000)) { $app.Kill() }
+  Remove-Item $wall -ErrorAction Ignore
+  $phone = Start-App '--window', '--intent=intent:#Intent;component=engine.home/.LiveActivity;end', 'engine.home', 'wait=4000', 'press=Moving_line', 'wait=8000', 'press=קביעה_כטפט', 'wait=2000', 'quit'
+  $mine += $phone.Id; $w = Wait-For 30 { Get-Window $phone.Id }; if ($w) { [void](Set-Front $w) }
+  [void]$phone.WaitForExit(60000); if (-not $phone.HasExited) { $phone.Kill() }
+  Check 'the person chooses it' ([IO.File]::ReadAllText($settings) -match 'engine_wall\tl\S*org\.example\.checks') (@(Get-Content $settings) -match 'engine_wall')
+  [void](Wait-For 20 { (Get-Others).Count -eq 0 }); Remove-Item $wall -ErrorAction Ignore
+  $phone = Start-App '--window', 'engine.home', 'wait=60000', 'quit'; $mine += $phone.Id
+  $w = Wait-For 30 { Get-Window $phone.Id }; if ($w) { [void](Set-Front $w) }
+  [void](Wait-For 30 { (& $all) -match 'drawn 40' }); Start-Sleep -Seconds 1; Save (Get-Picture $w) 'w4'; Start-Sleep -Milliseconds 700; Save (Get-Picture $w) 'w5'
+  Check 'the home screen has it' ((& $edge 'w4') -match '^\d,1[678]\d,7\d$' -and (& $all) -match '^begins\r?\n') "$(& $edge 'w4') $((& $all) -replace '\r?\n', ' // ')"
+  $one = [Drawing.Bitmap]::new("$Out/w4.png"); $two = [Drawing.Bitmap]::new("$Out/w5.png")
+  $moved = @(0..([Math]::Min($one.Height, $two.Height) - 1) | Where-Object { $one.GetPixel(4, $_) -ne $two.GetPixel(4, $_) }).Count; $one.Dispose(); $two.Dispose()
+  Check 'and it moves' ($moved -ge 12) "$moved lines"
+  $c = [W]::Client($w); Click $w 6 ([int](($c.B - $c.T) * 0.6)); [void](Wait-For 10 { (& $all) -match 'touched' }); Start-Sleep -Seconds 1; Save (Get-Picture $w) 'w6'
+  Check 'it hears of a touch' ((& $all) -match 'touched' -and (& $edge 'w6') -match '^3\d,8\d,2[12]\d$') (& $edge 'w6')
+  $other = Start-Process notepad -PassThru; [void](Wait-For 15 { $other.Refresh(); $other.MainWindowHandle -ne [IntPtr]::Zero }); [void](Set-Front $other.MainWindowHandle)
+  [void](Wait-For 15 { (& $all) -match 'not seen after' }); $rests = & $all; Start-Sleep -Seconds 4
+  Check 'it rests while the person works in another window' ($rests -match 'not seen after' -and (& $all) -eq $rests) ((& $all) -replace '\r?\n', ' // ')
+  $other.Kill(); [void](Set-Front $w); [void](Wait-For 15 { (& $all).Length -gt $rests.Length })
+  Check 'and goes on after that' ((& $all).Substring($rests.Length) -match '^seen') ((& $all).Substring($rests.Length) -replace '\r?\n', ' // ')
+  # Another app gives a picture, while the home screen is open, and then while it is closed.
+  foreach ($time in 1, 2) {
+    $app = Start-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=picture;end', 'org.example.checks', 'wait=9000', 'quit'; $mine += $app.Id
+    if (-not $app.WaitForExit(50000)) { $app.Kill() }
+    $told = @([string]$said[-1].Result -split "`n" -match '^WALL')[0]
+    Check "an app gives a picture, time $time" ($told -match 'supported true, for a lock screen 0, for the home screen true') $told
+    $has = Wait-For 20 { [IO.File]::ReadAllText($settings) -match 'engine_wall\tp0\r?\n' }
+    Check "the phone takes it, time $time" ([bool]$has) (@(Get-Content $settings) -match 'engine_wall')
+    if ($time -eq 1) {
+      [void](Set-Front $w); Start-Sleep -Seconds 3; Save (Get-Picture $w) 'w7'
+      Check 'the home screen has the picture' ((& $edge 'w7') -match '^1\d\d,\d,\d$') (& $edge 'w7')
+      Check 'the live one ends' ((& $all) -match 'ends\s*$') ((& $all) -replace '\r?\n', ' // ')
+      if (-not $phone.HasExited) { $phone.Kill() }; Get-Others | Stop-Process -Force -ErrorAction Ignore; [IO.File]::WriteAllText($settings, $kept); Start-Sleep -Seconds 1
+    }
+  }
+  Get-Others | Stop-Process -Force -ErrorAction Ignore; [IO.File]::WriteAllText($settings, $kept)
+
   # A person comes into a bank: the app opens a site in the browser, they say yes there, and are in the app again.
   . "$PSScriptRoot/place.ps1"
   $env:ANDROID_RUN_WHO = "$Out/who"

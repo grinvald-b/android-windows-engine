@@ -587,6 +587,7 @@ HWND WindowOfApp(const std::string& app, DWORD* process);  // null: it is not op
 int64_t OpenAppWithoutWindow(const std::string& app, bool booted);
 
 // wake.cc: apps that are closed, and want to work later.
+void TellOfDoor(const std::string& app);  // it runs: others want to call it
 bool ReadsNotices(const std::string& app);  // whether the person lets it read the notifications of others
 int64_t PlanWakes();                     // reads what all of them want
 int ForgetWakes();                       // an exit code

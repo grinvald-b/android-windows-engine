@@ -10,7 +10,8 @@ import android.provider.Settings;
 
 /**
  * The colours of the phone go by its wallpaper, as on new phones.  What is kept is the colour of that
- * ("engine_wall": degrees on the circle of colours, and "p" before them for a picture of the person).
+ * ("engine_wall": degrees on the circle of colours, "p" before them for a picture of the person, and "l" for an app that
+ * draws it, whose name comes after a space: Walls.java).
  */
 final class Tones {
     static final String KEPT = "engine_wall";
@@ -26,7 +27,7 @@ final class Tones {
 
     static int hue(String kept) {
         try {
-            return kept.isEmpty() ? FIRST : Math.floorMod(Integer.parseInt(kept.startsWith("p") ? kept.substring(1) : kept), 360);
+            return kept.isEmpty() ? FIRST : Math.floorMod(Integer.parseInt(kept.replaceFirst("^[pl]", "").replaceFirst(" .*", "")), 360);
         } catch (NumberFormatException e) {
             android.util.Log.w("home", "no colour: " + kept);
             return FIRST;

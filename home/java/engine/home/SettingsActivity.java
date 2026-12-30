@@ -616,7 +616,7 @@ public final class SettingsActivity extends Activity {
         Ui.pad(row, 12, 14, 12, 14);
         for (int i = 0; i < WALLS.length; i++) {
             int hue = WALLS[i];
-            boolean chosen = !now.startsWith("p") && Tones.hue(now) == hue;
+            boolean chosen = !now.startsWith("p") && !now.startsWith("l") && Tones.hue(now) == hue;
             ImageView one = new ImageView(this);
             one.setImageDrawable(new Wallpaper(this, String.valueOf(hue)));
             Ui.corners(one, chosen ? 14 : 24);  // (chosen, it has another shape too)
@@ -635,6 +635,9 @@ public final class SettingsActivity extends Activity {
         line(card, Ui.item(this, Ui.tile(this, R.drawable.palette, 0xFF0F9D77, 38), getText(R.string.wall_own),
                 getText(now.startsWith("p") ? R.string.wall_own_now : R.string.wall_own_note), null,
                 v -> startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), PICTURE)));
+        line(card, Ui.item(this, Ui.tile(this, R.drawable.palette, 0xFF8A5CE0, 38), getText(R.string.live),
+                getText(now.startsWith("l") ? R.string.live_now : R.string.live_note), null,
+                v -> startActivity(new Intent(this, LiveActivity.class))));
     }
 
     private static final int PICTURE = 1;

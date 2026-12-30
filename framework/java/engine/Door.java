@@ -43,7 +43,8 @@ final class Door extends Binder {
             STOP = FIRST_CALL_TRANSACTION + 3, ACTIVITY = FIRST_CALL_TRANSACTION + 4, INFO = FIRST_CALL_TRANSACTION + 5,
             SEND = FIRST_CALL_TRANSACTION + 6, PROVIDER = FIRST_CALL_TRANSACTION + 7, BROADCAST = FIRST_CALL_TRANSACTION + 8,
             ACCOUNTS = FIRST_CALL_TRANSACTION + 9, WIDGET = FIRST_CALL_TRANSACTION + 10,
-            HEARD = FIRST_CALL_TRANSACTION + 11, LISTEN = FIRST_CALL_TRANSACTION + 12;
+            HEARD = FIRST_CALL_TRANSACTION + 11, LISTEN = FIRST_CALL_TRANSACTION + 12, WALL = FIRST_CALL_TRANSACTION + 13,
+            TOUCH = FIRST_CALL_TRANSACTION + 14;
     private static final String ANSWER = "engine.Door.Answer";
     /** What the list of apps is asked.  (Numbers above those of interfaces: Android does not ask then who made the object.) */
     private static final int PUT = 0x01000001, FIND = 0x01000002, WHOSE = 0x01000003, ALL = 0x01000004;
@@ -239,6 +240,7 @@ final class Door extends Binder {
         /** As on a phone, what is still bound comes back a little later, unless it does nothing but end. */
         @Override public void binderDied() {
             Main.step(app + " has ended");
+            Walls.ended(app);
             List<Answer> waiting;
             synchronized (answers) {
                 waiting = new ArrayList<>(answers);
@@ -447,6 +449,38 @@ final class Door extends Binder {
         });
     }
 
+    /** The home screen says something of the wallpaper to the app that draws it, or an app gives the home screen a picture (Walls.asked). */
+    static void wall(String app, int what, int[] numbers, String part, IBinder home) {
+        Other other = other(app);
+        other.work.execute(() -> {
+            try {
+                other.ask(WALL, in -> {
+                    in.writeInt(what);
+                    in.writeIntArray(numbers);
+                    in.writeString(part);
+                    in.writeStrongBinder(home);
+                });
+            } catch (RemoteException | RuntimeException e) {
+                System.err.println("engine: " + app + " does not hear of the wallpaper: " + e);
+            }
+        });
+    }
+
+    /** The person touched the wallpaper that another app draws. */
+    static void touch(String app, android.view.MotionEvent event, Runnable after) {
+        Other other = other(app);
+        other.work.execute(() -> {
+            try {
+                other.ask(TOUCH, in -> in.writeTypedObject(event, 0));
+            } catch (RemoteException | RuntimeException e) {
+                System.err.println("engine: " + app + " does not hear of a touch: " + e);
+            } finally {
+                event.recycle();
+                after.run();
+            }
+        });
+    }
+
     /** This app reads notifications and wants another one to clear one of its own. */
     static void clear(IBinder clears, String app, String key) {
         other(app).work.execute(() -> {
@@ -596,7 +630,7 @@ final class Door extends Binder {
     }
 
     @Override protected boolean onTransact(int code, Parcel in, Parcel out, int flags) {
-        if (code < BIND || code > LISTEN) return super.onTransact(code, in, out, flags);
+        if (code < BIND || code > TOUCH) return super.onTransact(code, in, out, flags);
         try {
             return serve(code, in, out);
         } catch (Exception e) {
@@ -640,6 +674,10 @@ final class Door extends Binder {
             if (!Listeners.isOne(app)) throw new SecurityException(app + " may not read notifications");
             Notices.tellAll();
             result = 0;
+        } else if (code == WALL) {
+            result = Walls.asked(app, in.readInt(), in.createIntArray(), in.readString(), in.readStrongBinder());
+        } else if (code == TOUCH) {
+            result = Walls.touchedBy(app, (android.view.MotionEvent) in.readTypedObject(android.view.MotionEvent.CREATOR));
         } else if (code == BROADCAST) {
             Broadcasts.sThis.hear(app, intent(in), in.readString());
         } else if (code == UNBIND) {

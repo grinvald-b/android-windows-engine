@@ -72,16 +72,19 @@ public final class HomeActivity extends Activity {
     private Shade mShade;
     private Board mBoard;
     private String mWall;
+    private static HomeActivity sSeen;  // while a person sees it
     private boolean mRead;
     private String mSeen = "";
 
     @Override protected void onCreate(Bundle state) {
+        boolean live = LiveActivity.chosen(this) != null;
+        if (live) LiveActivity.under(this);
         super.onCreate(state);
         LinearLayout all = Ui.column(this);
         mWall = Wallpaper.now(this);
         Tones.changed();
-        all.setBackground(new Wallpaper(this, Tones.kept(this)));
-        getWindow().getDecorView().setBackgroundColor(Wallpaper.ground(night(), Tones.hue(Tones.kept(this))));
+        all.setBackground(live ? Wallpaper.shade() : new Wallpaper(this, Tones.kept(this)));
+        if (!live) getWindow().getDecorView().setBackgroundColor(Wallpaper.ground(night(), Tones.hue(Tones.kept(this))));
 
         mClock = Ui.text(this, "", 58, Color.WHITE);
         mClock.setTypeface(android.graphics.Typeface.create("sans-serif-light", 0));
@@ -224,8 +227,16 @@ public final class HomeActivity extends Activity {
         mSearchPlace.requestLayout();
     }
 
+    /** There is another wallpaper.  From any thread. */
+    static void repaint() {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            if (sSeen != null) sSeen.recreate();
+        });
+    }
+
     @Override protected void onResume() {
         super.onResume();
+        sSeen = this;
         if (!mWall.equals(Wallpaper.now(this))) {
             recreate();  // (the settings gave it another wallpaper, so other colours)
             return;
@@ -263,6 +274,7 @@ public final class HomeActivity extends Activity {
 
     @Override protected void onPause() {
         super.onPause();
+        if (sSeen == this) sSeen = null;
         mMain.removeCallbacks(mTick);
         mMain.removeCallbacks(mLook);
     }

@@ -49,11 +49,27 @@ final class Wallpaper extends Drawable {
 
     /** Takes a picture; gives what is kept about it.  Not on the thread of the screen. */
     static String take(Context c, Uri from) throws IOException {
+        return take(c, from, null);
+    }
+
+    /** crop: the part of it that is wanted, or null for all. */
+    static String take(Context c, Uri from, Rect crop) throws IOException {
         Bitmap picture = ImageDecoder.decodeBitmap(ImageDecoder.createSource(c.getContentResolver(), from), (decoder, info, source) -> {
             decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
-            int size = Math.max(info.getSize().getWidth(), info.getSize().getHeight());
-            if (size > MOST) {
-                decoder.setTargetSize(Math.max(1, info.getSize().getWidth() * MOST / size), Math.max(1, info.getSize().getHeight() * MOST / size));
+            int w = info.getSize().getWidth(), h = info.getSize().getHeight();
+            Rect part = new Rect(0, 0, w, h);
+            if (crop != null && !crop.isEmpty() && !part.intersect(crop)) part.set(0, 0, w, h);
+            int size = Math.max(part.width(), part.height());
+            float scale = size > MOST ? MOST / (float) size : 1;
+            if (scale < 1) {
+                w = Math.max(1, (int) (w * scale));
+                h = Math.max(1, (int) (h * scale));
+                decoder.setTargetSize(w, h);
+            }
+            if (part.width() < info.getSize().getWidth() || part.height() < info.getSize().getHeight()) {
+                int left = Math.min(w - 1, (int) (part.left * scale)), top = Math.min(h - 1, (int) (part.top * scale));
+                decoder.setCrop(new Rect(left, top, Math.max(left + 1, Math.min(w, (int) (part.right * scale))),
+                        Math.max(top + 1, Math.min(h, (int) (part.bottom * scale)))));
             }
         });
         File part = new File(file(c).getPath() + ".new");
@@ -75,6 +91,12 @@ final class Wallpaper extends Drawable {
         color = Tones.turned(color, mHue);
         p.setShader(new RadialGradient(x, y, size, color, color & 0xFFFFFF, Shader.TileMode.CLAMP));
         c.drawPaint(p);
+    }
+
+    /** What is over a wallpaper of an app, so that the white words can be read on any. */
+    static Drawable shade() {
+        return new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[] {0x73000000, 0x1F000000, 0x1F000000, 0x4D000000});
     }
 
     static int ground(boolean night, int hue) {
