@@ -28,14 +28,14 @@ public sealed class Follower {
   const long Most = 64 << 20;
   volatile bool came;
   public bool Came { get { return came; } }
-  public Follower(StreamReader from, string end) {
+  public Follower(StreamReader from, string what) {
     Whole = Task.Run(() => {
       var all = new StringBuilder();
       long length = 0;
       for (string line; (line = from.ReadLine()) != null;) {
         length += line.Length + 1;
         if (length < Most) all.Append(line).Append('\n');
-        if (line.EndsWith(end)) came = true;
+        if (line.Contains(what)) came = true;
       }
       if (length >= Most) all.Append("FAIL it said " + (length >> 20) + " million letters\n");
       return all.ToString();
