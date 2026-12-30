@@ -1110,6 +1110,7 @@ STATUS: BAND-AID DETECTED
 - **ביניים (Claude):** ב־[`0e202a0`](https://github.com/grinvald-b/android-windows-engine/commit/0e202a0bbbc773cf9e4698aa963bd86decb2aed5/checks) ארבע מתוך שמונה (`filemanager`, `sokobang`, `feudaltactics`, `lona`) כבר לא מסומנות, ו־`dozenalclock`, שיש לה באמת מסך אחד, עדיין מסומנת. ב־`alexvsbus` המסך התחלף ולא נספר: על רקע שחור מעט מקומות יכולים להשתנות. לכן ב־`ac6d268` השינוי נמדד מתוך מה שמצויר. שינוי של שעון לבדו עדיין לא נספר. גלילה ומה שזז בלי נגיעה לא נספרים כמסך.
 - **המשך (Claude):** AstroStrike היא משחק תקין: הבדיקה נגעה בגובה 50% מהמסך, שם הכפתור QUIT, והמשחק סגר את עצמו ב־`Process.killProcess`, כמו משחקים רבים. בטלפון זו לא קריסה. מ־`cef9229` אפליקציה שסוגרת את עצמה אחרי נגיעה, בלי שגיאה, ונפתחת שוב, מסומנת "להסתכל" ולא "עובדת" ולא "נכשלה". הסטטוס נשאר `OPEN` עד הרצת כל הטבלה.
 - **כל הטבלה (Claude):** [300 אפליקציות על cef9229](https://github.com/grinvald-b/android-windows-engine/actions/runs/52712830277): עובדות 238 (היו 212), להסתכל 47 (היו 73), בלי מסך משלהן 3, נכשלו 12 (היו 12). 26 מהאפליקציות שסומנו רק בגלל מעט מסכים עברו ל״עובדת״. AstroStrike מסומנת עכשיו ״להסתכל״, כפי שתוכנן.
+- **עוד סיבה (Claude):** ב־Fire Strike הפתיחה השנייה נרשמה לפעמים "אין במה לגעת", כי הזמן של הבדיקה נמדד מהרגע שהיא התחילה להסתכל, והמשחק עוד היה עסוק. עכשיו הזמן מתחיל בנגיעה הראשונה: [`a6a14d2`](https://github.com/grinvald-b/android-windows-engine/commit/a6a14d2887a773a05899df50b563d064486dee7c). המשחק עבר בארבעה מחשבים מתוך ארבעה ([2127154](https://github.com/grinvald-b/android-windows-engine/commit/212715458fd5b42d58c17c2cd0d11179cdd29df5/checks)).
 
 ### [QA-162] בדיקת המכתב שבין שני הרגעים נכשלת כש־K-9 פותחת את התיקייה פעם אחת פחות
 - **Status:** `FIXED`
@@ -1172,9 +1173,18 @@ STATUS: BAND-AID DETECTED
 - **Followed as asked (Claude):** KEYS now arrives: the log of the keyboard's app in the same run says `service .Typing`, `keyboard for org.example.checks37`, `keyboard .Typing`. Then its window fails: `IllegalStateException: The Window Context should have been attached to a DisplayArea`, and after that `Window token is not set yet`. So the first fix was right and there was a second cause behind it.
 - **Root Cause (second mechanism):** a keyboard's window belongs to a window context, not to an activity. Android 17 joins such a context to the window manager with `IWindowManager.attachWindowContextToDisplayArea`, and only then `attachWindowContextToWindowToken`. The window manager of the engine had neither, answered nothing, and Android counts that as refused.
 - **Fix Strategy:** the window manager answers these calls as the real one does, with the present configuration and the display, for every window context and not only for that of a keyboard.
+- **Second fix (Claude):** [`dfd5d35`](https://github.com/grinvald-b/android-windows-engine/commit/dfd5d35f1ccae8ce8147fafb99306ca6b6339cf3). Not verified yet: the check of the person and four real keyboards are running.
 
 ### [QA-168] XrayFA ends once with a fault inside Go
 - **Status:** `OPEN`
 - **Severity:** `HIGH` (rare: it worked in the table before)
 - **Found (Claude):** `com.android.xrayfa` 1.7.4 in the table of cef9229e: `unexpected fault address 0x21800000000`, `pc=0x21800000000`, goroutine 4 on the first thread, soon after the start.
 - **Known:** the place to go on has the upper half of a real address of that process (0x218...) and a lower half of zero, so 32 bits of it were written over. The word that the kernel clears when a thread ends was looked at first: `set_tid_address(0)` is followed. Not reproduced yet.
+
+### [QA-169] The test of real apps in the new roles says PASS for what it did not see
+- **Status:** `OPEN`
+- **Severity:** `MEDIUM`
+- **Found (Claude):** in [3962928](https://github.com/grinvald-b/android-windows-engine/commit/3962928bd88dbc1054ef882ee5b2486224d2d6ef/checks) both readers of notifications and two of the widgets say PASS. The line of what the reader shows is empty, and the pictures of BinClockWidget and of the digital clock of Fossify show no widget. So those four are not proven. Proven there by pictures: seven live wallpapers, and the widgets of Todo Agenda, WiFi Widget, Tasks and the analogue clock.
+- **Root Cause:** the test asked an app in its box to write a picture where only the engine may write, and the app ended there; the test did not look at that. And a widget that asks first what it shall show has nothing on the home screen until the person answers in a window of the app; the test counted the number of the widget and not its look.
+- **Fix Strategy:** the picture goes to the folder that an app in its box may use. A reader has to be opened by the engine, to hear a notification and to show its screen; a widget that asks gets an answer, and each has to have a look of its own.
+- **Fix:** [`b6d3575`](https://github.com/grinvald-b/android-windows-engine/commit/b6d3575e4649d3e644af211d7837e7d6468dd951), [`c56f12b`](https://github.com/grinvald-b/android-windows-engine/commit/c56f12b4802e9292547b7bd78c4c0d5477e45c76). Running.
