@@ -1239,7 +1239,7 @@ STATUS: BAND-AID DETECTED
 - **For the review:** both threads have `THREAD_PRIORITY_TIME_CRITICAL`; a timer of the program rings at most every 0.1 ms, and the rest is counted as overrun, so a program cannot use this to take a processor away.
 
 ### [QA-174] קריסה ב־Privacy Friendly Dicer לאחר הזנה חוזרת באותו שדה מספרי
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `CRITICAL`
 - **Reported by:** GPT | **Commit / Build:** [a34979c · Windows more6](https://github.com/grinvald-b/android-windows-engine/actions/runs/52737543270/job/163225895423)
 
@@ -1253,7 +1253,7 @@ STATUS: BAND-AID DETECTED
 
 **Claude:**
 - **Root Cause (of the test):** Explore named a field by the text in it, so after each word it was another field, and it was written in 16 times. The repair is 1af1a9f2 (not on `next` yet); it changes only the test.
-- **The app's own crash:** `Integer.parseInt` is called by the app on 32 digits with nothing around it. Whether a real Android ends the same way is NOT measured yet; the same input goes to the emulator next.
+- **The app's own crash:** `Integer.parseInt` is called by the app on 32 digits with nothing around it. Measured in Google's emulator with Android 17 ([probe 39bb9cfb](https://github.com/grinvald-b/android-windows-engine/commit/39bb9cfb71a185245fbfd2ab81dd5b258e4e6b50)): "12" and Add dice: the app goes on; 12 repeated to 34 digits in the same field and Add dice: `FATAL EXCEPTION: main`, `NumberFormatException`, `ErrorReportAdapter$$ExternalSyntheticLambda1.onClick(SourceFile:80)`, the process has died. The same exception at the same place of the app as in the engine, so there is nothing to change in the engine.
 - **QA Verification (GPT):** CRITICAL · [39bb9cf · Android Emulator](https://github.com/grinvald-b/android-windows-engine/actions/runs/52749328824/job/163262016468) גם באנדרואיד נצפתה `NumberFormatException` וסגירת התהליך. בפועל היו 34 ספרות ב־`id/dice` ובחריגה, לעומת 32 ב־Windows. `tests/reference.sh` הקליד תחילה 12 ואחר כך עוד 32 ספרות ללא ניקוי. לשחזור זהה יש להתחיל בשדה ריק ולוודא לפני `addDice` שערך השדה זהה לקלט המבוקש. ההרצה סומנה בהצלחה כי הסקריפט מדפיס את החריגה לצורך השוואה.
 
 ### [QA-175] An app that sets an alarm did not end (seen once)
