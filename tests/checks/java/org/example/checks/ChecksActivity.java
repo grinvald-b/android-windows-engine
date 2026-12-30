@@ -2737,7 +2737,11 @@ public final class ChecksActivity extends Activity {
         return drawn + " drawings while " + ended + " threads ended";
     }
 
-    /** A program for drawing that is very long: who made it waits, and whoever else draws goes on. */
+    /**
+     * A program for drawing that is very long: who made it waits, and whoever else draws goes on.  The first drawing with it
+     * is another matter: there the driver makes its own machine code, and there is one card for everybody.  (Without a real
+     * card Windows' own software does all of it at that moment, and that is told and not judged so strictly.)
+     */
     private String longProgram() throws Exception {
         sDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
         int[] v = new int[2];
@@ -2751,6 +2755,7 @@ public final class ChecksActivity extends Activity {
         for (int i = 0; i < 2500; i++) code.append("c = fract(c.yzwx * 1.").append(i + 1).append(" + sin(c * ").append(i).append(".5) * u);\n");
         code.append("gl_FragColor = vec4(c.x * 0.0, 1.0, 0.0, 1.0); }");
         java.util.concurrent.CompletableFuture<Long> made = new java.util.concurrent.CompletableFuture<>();
+        java.util.concurrent.atomic.AtomicBoolean linked = new java.util.concurrent.atomic.AtomicBoolean();
         Thread maker = new Thread(() -> {
             try {
                 current(configs[0]);
@@ -2768,6 +2773,8 @@ public final class ChecksActivity extends Activity {
                 int[] good = new int[1];
                 GLES20.glGetProgramiv(program, GLES20.GL_LINK_STATUS, good, 0);
                 must(good[0] == 1, "it is refused: " + GLES20.glGetProgramInfoLog(program));
+                linked.set(true);
+                Thread.sleep(100);  // (whoever draws just now ends it before the first drawing)
                 GLES20.glUseProgram(program);
                 java.nio.FloatBuffer all = ByteBuffer.allocateDirect(24).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer();
                 all.put(new float[] {-1, -1, 3, -1, -1, 3}).position(0);
@@ -2782,21 +2789,23 @@ public final class ChecksActivity extends Activity {
         }, "long program");
         current(configs[0]);
         maker.start();
-        long longest = 0, before = SystemClock.uptimeMillis();
+        long longest = 0, first = 0, before = SystemClock.uptimeMillis();
         int drawn = 0;
         for (; !made.isDone() && drawn < 1_000_000; drawn++) {
+            boolean making = !linked.get();
             GLES20.glClearColor(0, drawn % 2, 0, 1);
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
             must(green() == -(drawn % 2), "another colour");
             long now = SystemClock.uptimeMillis();
-            longest = Math.max(longest, now - before);
+            if (making) longest = Math.max(longest, now - before);
+            else first = Math.max(first, now - before);
             before = now;
         }
         long took = made.get(1, TimeUnit.SECONDS);
         maker.join();
         EGL14.eglMakeCurrent(sDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);
-        String told = "made in " + took + " ms; " + drawn + " other drawings in that time, " + longest + " ms at most between two";
-        must(took < 60_000 && longest < 1000, told);
+        String told = "made in " + took + " ms; " + drawn + " other drawings in that time, " + longest + " ms at most between two, and " + first + " when it was first used";
+        must(took < 60_000 && longest < 1000 && first < 10_000, told);
         return told;
     }
 

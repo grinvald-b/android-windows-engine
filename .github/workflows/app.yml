@@ -314,7 +314,7 @@ jobs:
               # the time, and one of its answers must be near (16 MB) to what the app was told.
               $drive = [IO.Path]::GetPathRoot((Resolve-Path $run[1]).Path)
               $asks = Start-Job { while ($true) { [IO.DriveInfo]::new($using:drive).AvailableFreeSpace; Start-Sleep -Milliseconds 100 } }
-              $said = ./tests/show.ps1 @run pictures/checks 200 /data/checks.apk wait=100000 shot; $bad += $LASTEXITCODE; $said
+              $said = ./tests/show.ps1 @run pictures/checks 230 /data/checks.apk wait=140000 shot; $bad += $LASTEXITCODE; $said
               $free = @(Receive-Job $asks); Remove-Job $asks -Force
               $disk = [IO.DriveInfo]::new($drive).TotalSize; $disk -= $disk % 4096
               if ("$said" -notmatch " a disk of $disk bytes, (\d+) free for apps") { $bad++; "FAIL  the disk has $disk bytes" }
