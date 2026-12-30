@@ -316,7 +316,7 @@ std::atomic<int> g_clerks, g_idle;
 // a part of the phone and has no box, calls the apps whose widgets or wallpaper it shows (Widgets.java, Walls.java), and
 // every app may give it a picture for a wallpaper.  What else it lets others do, Door.java looks at, as in each app.
 bool MayFind(const std::string& who, const std::string& whom) {
-  return who == whom || OfGoogle(whom) || OfGoogle(who) || who == "engine.home" || whom == "engine.home";
+  return who == whom || OfGoogle(whom) || OfGoogle(who) || who == "engine.home" || whom == "engine.home" || IsKeyboard(whom);
 }
 
 // Every app tells its notifications to those that the person lets read them.  These may ask the ones that are open, and

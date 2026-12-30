@@ -44,7 +44,7 @@ final class Door extends Binder {
             SEND = FIRST_CALL_TRANSACTION + 6, PROVIDER = FIRST_CALL_TRANSACTION + 7, BROADCAST = FIRST_CALL_TRANSACTION + 8,
             ACCOUNTS = FIRST_CALL_TRANSACTION + 9, WIDGET = FIRST_CALL_TRANSACTION + 10,
             HEARD = FIRST_CALL_TRANSACTION + 11, LISTEN = FIRST_CALL_TRANSACTION + 12, WALL = FIRST_CALL_TRANSACTION + 13,
-            TOUCH = FIRST_CALL_TRANSACTION + 14;
+            TOUCH = FIRST_CALL_TRANSACTION + 14, KEYS = FIRST_CALL_TRANSACTION + 15;
     private static final String ANSWER = "engine.Door.Answer";
     /** What the list of apps is asked.  (Numbers above those of interfaces: Android does not ask then who made the object.) */
     private static final int PUT = 0x01000001, FIND = 0x01000002, WHOSE = 0x01000003, ALL = 0x01000004;
@@ -120,7 +120,7 @@ final class Door extends Binder {
     }
 
     // ---------------------------------------------------------------- what this app asks of another
-    private interface Words {
+    interface Words {
         void to(Parcel in);
     }
 
@@ -241,6 +241,7 @@ final class Door extends Binder {
         @Override public void binderDied() {
             Main.step(app + " has ended");
             Walls.ended(app);
+            Keyboards.ended(app);
             List<Answer> waiting;
             synchronized (answers) {
                 waiting = new ArrayList<>(answers);
@@ -481,6 +482,21 @@ final class Door extends Binder {
         });
     }
 
+    /** The keyboard that the person chose, which is an app too.  (Keyboards.java) */
+    static void keys(String app, int what, Words words) {
+        Other other = other(app);
+        other.work.execute(() -> {
+            try {
+                other.ask(KEYS, in -> {
+                    in.writeInt(what);
+                    words.to(in);
+                });
+            } catch (RemoteException | RuntimeException e) {
+                System.err.println("engine: the keyboard " + app + " does not hear " + what + ": " + e);
+            }
+        });
+    }
+
     /** This app reads notifications and wants another one to clear one of its own. */
     static void clear(IBinder clears, String app, String key) {
         other(app).work.execute(() -> {
@@ -678,6 +694,8 @@ final class Door extends Binder {
             result = Walls.asked(app, in.readInt(), in.createIntArray(), in.readString(), in.readStrongBinder());
         } else if (code == TOUCH) {
             result = Walls.touchedBy(app, (android.view.MotionEvent) in.readTypedObject(android.view.MotionEvent.CREATOR));
+        } else if (code == KEYS) {
+            result = Keyboards.asked(app, in.readInt(), in);
         } else if (code == BROADCAST) {
             Broadcasts.sThis.hear(app, intent(in), in.readString());
         } else if (code == UNBIND) {

@@ -196,6 +196,7 @@ public final class Main {
         Services.add("com.android.internal.appwidget.IAppWidgetService", new Widgets());
         Services.add("android.app.ILocaleManager", new Languages());
         Services.add("android.app.IWallpaperManager", new Walls());
+        Services.add("com.android.internal.view.IInputMethodManager", new Keyboards());
         Services.add("android.app.usage.IUsageStatsManager", new Device.Usage());
         Services.add("android.view.IWindowManager", new Windows.Manager());
         Services.add("android.view.IWindowSession", new Windows.Session());

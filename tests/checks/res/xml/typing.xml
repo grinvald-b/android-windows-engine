@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 The android-windows-engine authors
+     SPDX-License-Identifier: Apache-2.0 -->
+<input-method xmlns:android="http://schemas.android.com/apk/res/android">
+  <subtype android:imeSubtypeLocale="iw" android:imeSubtypeMode="keyboard" android:languageTag="he" />
+</input-method>

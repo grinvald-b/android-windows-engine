@@ -347,4 +347,16 @@
   <string name="listeners_allow">Allow</string>
   <string name="listeners_none">No app here asks for this.</string>
   <string name="find_listeners">notifications access listener read watch</string>
+  <string name="keyboards">On-screen keyboards</string>
+  <string name="keyboards_short">A keyboard of an app, for a touch screen</string>
+  <string name="keyboards_note">You always type with the keyboard of the computer. For a touch screen, or for emoji and voice, a keyboard of an app can be on the screen too.</string>
+  <string name="keyboards_ask">This keyboard can see all that you type with it in any app, also passwords and card numbers. Choose it only if you trust it.</string>
+  <string name="keyboards_use">Use it</string>
+  <string name="keyboards_settings">Settings of this keyboard</string>
+  <string name="keyboards_no_settings">The settings of this keyboard cannot be opened</string>
+  <string name="keyboards_computer">Keyboard of the computer</string>
+  <string name="keyboards_too">Works in every app, also next to the one on the screen</string>
+  <string name="keyboards_only">Works in every app</string>
+  <string name="keyboards_none">No app here is a keyboard. The store has some.</string>
+  <string name="find_keyboards">keyboard input method type language emoji</string>
 </resources>

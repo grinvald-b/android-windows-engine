@@ -6,6 +6,7 @@ import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Rect;
+import android.graphics.Region;
 import android.os.IBinder;
 import android.os.SystemClock;
 import android.view.IWindow;
@@ -14,12 +15,15 @@ import android.view.InputChannel;
 import android.view.InputDevice;
 import android.view.InputEvent;
 import android.view.InputEventReceiver;
+import android.view.InsetsSource;
 import android.view.InsetsSourceControl;
 import android.view.InsetsState;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.SurfaceControl;
 import android.view.View;
+import android.view.ViewTreeObserver;
+import android.view.WindowInsets;
 import android.view.WindowLayout;
 import android.view.WindowManager;
 import android.view.WindowManagerGlobal;
@@ -45,6 +49,8 @@ final class Windows {
         int place;  // that of its activity: those of a later one are over it
 
         Rect room;  // of a wallpaper: the screen that it is for
+        boolean keys;  // of the keyboard that this app is for another one (Keyboards.java): it is in no window of Windows here
+        int types = WindowInsets.Type.defaultVisible();  // what it wants to see around it
 
         /** The wallpaper that this app draws for the home screen.  It is in no window of Windows here (Walls.java). */
         boolean wall() {
@@ -137,6 +143,8 @@ final class Windows {
             w.channel = channel;
             synchronized (sWindows) {
                 w.place = place(attrs.token);
+                w.keys = attrs.type == WindowManager.LayoutParams.TYPE_INPUT_METHOD || attrs.type == WindowManager.LayoutParams.TYPE_INPUT_METHOD_DIALOG;
+                for (Window parent : sWindows) w.keys |= parent.keys && parent.client == attrs.token;
                 int at = sWindows.size();
                 // A dialog of a screen that another one covers is covered too, also if it comes only now.
                 for (; at > 0; at--) {
@@ -205,6 +213,30 @@ final class Windows {
             compose();
         }
 
+        /** What the app wants to see around its window.  Of that there is only the keyboard. */
+        void updateRequestedVisibleTypes(IWindow window, int types, android.view.inputmethod.ImeTracker.Token about) {
+            Window w = find(window.asBinder());
+            if (w == null) return;
+            w.types = types;
+            if (w == sFocus) Keyboards.types(wantsKeys(w));
+        }
+
+        /** How much of its window a keyboard needs, and which part is to be touched. */
+        void setInsets(IWindow window, int touchable, Rect content, Rect visible, Region region) {
+            Window w = find(window.asBinder());
+            if (w == null || !w.keys || w.attrs.type != WindowManager.LayoutParams.TYPE_INPUT_METHOD) return;
+            Region all = new Region();
+            if (touchable == ViewTreeObserver.InternalInsetsInfo.TOUCHABLE_INSETS_REGION) {
+                all.set(region);
+                all.translate(w.frame.left, w.frame.top);
+            } else {
+                int top = touchable == ViewTreeObserver.InternalInsetsInfo.TOUCHABLE_INSETS_CONTENT ? content.top
+                        : touchable == ViewTreeObserver.InternalInsetsInfo.TOUCHABLE_INSETS_VISIBLE ? visible.top : 0;
+                all.set(w.frame.left, w.frame.top + top, w.frame.right, w.frame.bottom);
+            }
+            Keyboards.place(w.frame.top + content.top, all);
+        }
+
         boolean prepareFrame(IWindow window, int seq) {
             return true;
         }
@@ -228,14 +260,22 @@ final class Windows {
             int height, int insets) {
         Configuration config = Screen.configuration();
         Rect screen = config.windowConfiguration.getBounds();
-        if (w.wall()) {  // (as large as the home screen, whatever the window of this app is)
-            screen = w.room = Walls.place();
+        Rect room = w.wall() ? Walls.place() : w.keys ? Keyboards.room() : null;
+        if (room != null) {  // (as large as the home screen, or the app that it types for, whatever the window of this app is)
+            screen = w.room = room;
             config.windowConfiguration.setBounds(screen);
             config.windowConfiguration.setAppBounds(screen);
             config.windowConfiguration.setMaxBounds(screen);
         }
         InsetsState state = new InsetsState();
         state.setDisplayFrame(screen);
+        int top = w.wall() || w.keys ? 0 : Keyboards.top();
+        if (top > 0) {
+            InsetsSource keyboard = new InsetsSource(InsetsSource.ID_IME, WindowInsets.Type.ime());
+            keyboard.setFrame(new Rect(0, top, screen.width(), screen.height()));
+            keyboard.setVisible(true);
+            state.addSource(keyboard);
+        }
         ClientWindowFrames frames = new ClientWindowFrames();
         new WindowLayout().computeFrames(attrs, state, new Rect(screen), screen, 1,
                 width < 0 ? screen.width() : width, height < 0 ? screen.height() : height, insets, 1f, frames);
@@ -265,7 +305,9 @@ final class Windows {
                 walls = true;
                 if (w.visible && w.control != 0) Walls.put(w.control, w.room, w.frame, w.width, w.height);
             }
+            if (keys(windows)) walls = true;
             if (walls) {
+                windows.removeIf(w -> w.keys);
                 windows.removeIf(Window::wall);
                 if (windows.isEmpty() && !Desktop.there()) return;
             }
@@ -299,15 +341,36 @@ final class Windows {
                 Layers.draw(canvas, w.control, true);
                 canvas.restore();
             }
+            Keyboards.draw(canvas);
             canvas.setBitmap(null);
             sPicture = picture;
             Desktop.show(picture);
         }
     }
 
+    /** The windows of the keyboard that this app is go to the app that the person types in.  Whether there are some. */
+    private static boolean keys(List<Window> windows) {
+        Bitmap picture = null;
+        boolean any = false, due = false;
+        for (Window w : windows) {
+            if (!w.keys) continue;
+            if (!any) due = Keyboards.due();
+            any = true;
+            if (!due || !w.visible || w.room == null || Layers.content(w.control) == null) continue;
+            if (picture == null) picture = Bitmap.createBitmap(w.room.width(), w.room.height(), Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(picture);
+            Rect outer = w.attrs.surfaceInsets;
+            canvas.translate(w.frame.left - outer.left, w.frame.top - outer.top);
+            Layers.draw(canvas, w.control, true);
+        }
+        if (picture != null) Keyboards.put(picture);
+        return any;
+    }
+
     private static long sResized;
 
     static void resized() {
+        Keyboards.resized();
         sResized = SystemClock.uptimeMillis();
         Main.handler().postDelayed(Windows::compose, 750);
     }
@@ -345,7 +408,7 @@ final class Windows {
             for (Window w : sWindows) secret |= w.visible && (w.attrs.flags & WindowManager.LayoutParams.FLAG_SECURE) != 0;
             if (secret != sSecret) Desktop.secret(sSecret = secret);
             if (sActive) for (Window w : sWindows) {
-                if (w.visible && (w.attrs.flags & WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) == 0) front = w;
+                if (w.visible && !w.keys && (w.attrs.flags & WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) == 0) front = w;
             }
         }
         Walls.look(wall);
@@ -353,6 +416,11 @@ final class Windows {
         send(sFocus, false);
         sFocus = front;
         send(front, true);
+        Keyboards.types(wantsKeys(front));
+    }
+
+    private static boolean wantsKeys(Window w) {
+        return w != null && (w.types & WindowInsets.Type.ime()) != 0;
     }
 
     private static void send(Window w, boolean focus) {
@@ -380,11 +448,15 @@ final class Windows {
     private static boolean sActive = true;
 
     private static Window under(float x, float y) {
+        return under(x, y, false);
+    }
+
+    private static Window under(float x, float y, boolean keys) {
         Window found = null;
         synchronized (sWindows) {
             for (Window w : sWindows) {
                 int flags = w.attrs.flags;
-                if (!w.visible || w.wall() || (flags & WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) != 0) continue;
+                if (!w.visible || w.wall() || w.keys != keys || (flags & WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) != 0) continue;
                 boolean modal = (flags & (WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)) == 0;
                 if (modal || w.frame.contains((int) x, (int) y)) found = w;
@@ -402,14 +474,29 @@ final class Windows {
     static void touch(int action, float x, float y, long time) {
         if (action == MotionEvent.ACTION_DOWN) {
             sDown = time;
-            sTouched = under(x, y);
+            sTouched = null;
         }
+        if (Keyboards.touch(action, x, y, sDown, time)) return;
+        if (action == MotionEvent.ACTION_DOWN) sTouched = under(x, y);
         Window w = sTouched;
         if (w == null) return;
         if (action != MotionEvent.ACTION_MOVE && action != MotionEvent.ACTION_DOWN) sTouched = null;
         MotionEvent event = MotionEvent.obtain(sDown, time, action, x - w.frame.left, y - w.frame.top, 0);
         event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
         if (w.over()) Walls.touched(event);
+        dispatch(w, event);
+    }
+
+    private static Window sKey;
+
+    /** The person touches this app where it is the keyboard of another one.  On the main thread. */
+    static void keyboardTouch(int action, float x, float y, long down, long time) {
+        if (action == MotionEvent.ACTION_DOWN) sKey = under(x, y, true);
+        Window w = sKey;
+        if (w == null) return;
+        if (action != MotionEvent.ACTION_MOVE && action != MotionEvent.ACTION_DOWN) sKey = null;
+        MotionEvent event = MotionEvent.obtain(down, time, action, x - w.frame.left, y - w.frame.top, 0);
+        event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
         dispatch(w, event);
     }
 

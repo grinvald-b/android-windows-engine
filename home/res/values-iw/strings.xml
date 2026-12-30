@@ -347,4 +347,16 @@
   <string name="listeners_allow">לאפשר</string>
   <string name="listeners_none">אף אפליקציה כאן לא מבקשת את זה.</string>
   <string name="find_listeners">התראות גישה קריאה האזנה שעון</string>
+  <string name="keyboards">מקלדות על המסך</string>
+  <string name="keyboards_short">מקלדת של אפליקציה, למסך מגע</string>
+  <string name="keyboards_note">במקלדת של המחשב אפשר להקליד תמיד. למסך מגע, לאמוג\'י או להכתבה אפשר להוסיף על המסך גם מקלדת של אפליקציה.</string>
+  <string name="keyboards_ask">המקלדת הזאת יכולה לראות כל מה שמקלידים בה בכל אפליקציה, גם סיסמאות ומספרי כרטיסים. כדאי לבחור בה רק אם סומכים עליה.</string>
+  <string name="keyboards_use">להשתמש בה</string>
+  <string name="keyboards_settings">הגדרות של המקלדת הזאת</string>
+  <string name="keyboards_no_settings">אי אפשר לפתוח את ההגדרות של המקלדת הזאת</string>
+  <string name="keyboards_computer">המקלדת של המחשב</string>
+  <string name="keyboards_too">עובדת בכל אפליקציה, גם ליד זאת שעל המסך</string>
+  <string name="keyboards_only">עובדת בכל אפליקציה</string>
+  <string name="keyboards_none">אין כאן אפליקציה שהיא מקלדת. יש כאלה בחנות.</string>
+  <string name="find_keyboards">מקלדת הקלדה שיטת קלט שפה אמוג\'י</string>
 </resources>

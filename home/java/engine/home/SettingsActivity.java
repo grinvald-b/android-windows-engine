@@ -59,7 +59,8 @@ public final class SettingsActivity extends Activity {
                 "action.MANAGE_WRITE_SETTINGS", "REQUEST_SCHEDULE_EXACT_ALARM", "IGNORE_BATTERY_OPTIMIZATION_SETTINGS");
         actions("privacy", "PRIVACY_SETTINGS", "LOCATION_SOURCE_SETTINGS", "SECURITY_SETTINGS");
         actions("storage", "INTERNAL_STORAGE_SETTINGS", "MEMORY_CARD_SETTINGS");
-        actions("time", "DATE_SETTINGS", "LOCALE_SETTINGS", "INPUT_METHOD_SETTINGS", "HARD_KEYBOARD_SETTINGS");
+        actions("time", "DATE_SETTINGS", "LOCALE_SETTINGS", "HARD_KEYBOARD_SETTINGS");
+        actions("keyboards", "INPUT_METHOD_SETTINGS", "INPUT_METHOD_SUBTYPE_SETTINGS");
         actions("language", "APP_LOCALE_SETTINGS");
         actions("listeners", "ACTION_NOTIFICATION_LISTENER_SETTINGS", "NOTIFICATION_LISTENER_DETAIL_SETTINGS");
         actions("files", "MANAGE_ALL_FILES_ACCESS_PERMISSION", "MANAGE_APP_ALL_FILES_ACCESS_PERMISSION");
@@ -120,6 +121,7 @@ public final class SettingsActivity extends Activity {
             case "screen": screen(); break;
             case "past": past(); break;
             case "listeners": listeners(); break;
+            case "keyboards": keyboards(); break;
             case "time": time(); break;
             case "about": about(); break;
             case "accounts": accounts(); break;
@@ -235,6 +237,7 @@ public final class SettingsActivity extends Activity {
             {R.string.screen, R.string.find_screen, R.drawable.lamp, 0xFF8A5CE0, "screen"},
             {R.string.past, R.string.find_past, R.drawable.clock, 0xFFD64C8B, "past"},
             {R.string.listeners, R.string.find_listeners, R.drawable.bell, 0xFF2A9BB5, "listeners"},
+            {R.string.keyboards, R.string.find_keyboards, R.drawable.keyboard, 0xFF6C5CE7, "keyboards"},
             {R.string.battery, R.string.find_battery, R.drawable.battery, 0xFF1E8E5A, "battery"},
             {R.string.battery_saver, R.string.find_battery, R.drawable.battery, 0xFF55607A, "ms-settings:batterysaver"},
             {R.string.storage, R.string.find_storage, R.drawable.storage, 0xFFB9791B, "storage"},
@@ -706,6 +709,8 @@ public final class SettingsActivity extends Activity {
             fill();
         }));
         card = card();
+        go(card, R.drawable.keyboard, 0xFF6C5CE7, R.string.keyboards, getText(R.string.keyboards_short), "keyboards");
+        card = card();
         windows(card, R.drawable.clock, 0xFF55607A, R.string.time_open, null, "dateandtime");
         windows(card, R.drawable.globe, 0xFF55607A, R.string.language_windows, getText(R.string.language_windows_note), "regionlanguage");
     }
@@ -778,6 +783,59 @@ public final class SettingsActivity extends Activity {
     }
 
     private static final String LISTENERS = "enabled_notification_listeners";
+
+    /** The keyboard of the computer, and those of apps, of which one can be on the screen too.  (framework/java/engine/Keyboards.java) */
+    private void keyboards() {
+        page(R.string.keyboards);
+        note(getText(R.string.keyboards_note));
+        PackageManager packages = getPackageManager();
+        String kept = Settings.Secure.getString(getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD);
+        android.content.ComponentName chosen = kept == null ? null : android.content.ComponentName.unflattenFromString(kept);
+        LinearLayout list = null, none = card();
+        boolean any = false;
+        for (android.content.pm.ResolveInfo one : packages.queryIntentServices(new Intent(android.view.inputmethod.InputMethod.SERVICE_INTERFACE), PackageManager.GET_META_DATA)) {
+            if (!"android.permission.BIND_INPUT_METHOD".equals(one.serviceInfo.permission)) continue;
+            android.view.inputmethod.InputMethodInfo info;
+            try {
+                info = new android.view.inputmethod.InputMethodInfo(this, one);
+            } catch (Exception e) {  // (an app can have anything in its file for that)
+                android.util.Log.w("home", one.serviceInfo + " is no keyboard: " + e);
+                continue;
+            }
+            android.content.ComponentName name = info.getComponent();
+            boolean on = name.equals(chosen);
+            any |= on;
+            String label = one.loadLabel(packages).toString(), app = one.serviceInfo.applicationInfo.loadLabel(packages).toString();
+            if (list == null) list = card();
+            line(list, Ui.item(this, picture(one.serviceInfo.applicationInfo), label, app.equals(label) ? null : app, toggle(on), v -> {
+                if (on) keyboard(null);
+                else Ui.dialog(this).setTitle(label).setMessage(R.string.keyboards_ask).setNegativeButton(R.string.cancel, null)
+                        .setPositiveButton(R.string.keyboards_use, (d, which) -> keyboard(name.flattenToShortString())).show();
+            }));
+            if (on && info.getSettingsActivity() != null) {
+                line(list, Ui.item(this, null, getText(R.string.keyboards_settings), null, null, v -> {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_MAIN).setClassName(name.getPackageName(), info.getSettingsActivity()));
+                    } catch (android.content.ActivityNotFoundException | SecurityException e) {
+                        android.widget.Toast.makeText(this, R.string.keyboards_no_settings, android.widget.Toast.LENGTH_LONG).show();
+                    }
+                }));
+            }
+        }
+        line(none, Ui.item(this, Ui.tile(this, R.drawable.keyboard, 0xFF55607A, 38), getText(R.string.keyboards_computer),
+                getText(any ? R.string.keyboards_too : R.string.keyboards_only), null, null));
+        if (list == null) note(getText(R.string.keyboards_none));
+    }
+
+    /** Null: only that of the computer. */
+    private void keyboard(String name) {
+        android.content.ContentResolver to = getContentResolver();
+        Settings.Secure.putString(to, Settings.Secure.ENABLED_INPUT_METHODS, name);
+        // (Else a keyboard of Android stays away, because the computer has keys.)
+        Settings.Secure.putString(to, "show_ime_with_hard_keyboard", name == null ? null : "1");
+        Settings.Secure.putString(to, Settings.Secure.DEFAULT_INPUT_METHOD, name);
+        fill();
+    }
 
     private void past() {
         page(R.string.past);

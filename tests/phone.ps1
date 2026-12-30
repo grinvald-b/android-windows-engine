@@ -311,6 +311,33 @@ try {
   Get-Others | Stop-Process -Force -ErrorAction Ignore
   Get-ChildItem "$Root/data" -Filter 'r?.png' | ForEach-Object { Move-Item -Force $_.FullName $Out }
 
+  # A keyboard of an app on the screen: the person chooses it in the settings, and types with it in another app.
+  $phone = Start-App '--window', '--intent=intent:#Intent;action=android.settings.INPUT_METHOD_SETTINGS;component=engine.home/.SettingsActivity;end', 'engine.home', 'wait=3000', 'texts', 'press=Three_keys', 'wait=1500', 'shot=/data/b1.png', 'texts', 'press=להשתמש_בה', 'wait=2000', 'shot=/data/b2.png', 'texts', 'quit'
+  $mine += $phone.Id; [void]$phone.WaitForExit(40000); if (-not $phone.HasExited) { $phone.Kill() }
+  $seen = @([string]$said[-1].Result -split "`n" -match '^texts at')
+  Check 'the settings have the keyboards of apps' ($seen[0] -match 'המקלדת של המחשב.*Three keys') $seen[0]
+  Check 'the person hears what a keyboard can see' ($seen[1] -match 'סיסמאות') $seen[1]
+  Check 'and chooses it' ([IO.File]::ReadAllText($settings) -match 'default_input_method\torg\.example\.checks%2F\.Typing') (@(Get-Content $settings) -match 'input_method')
+  $app = Start-App '--window', '--intent=intent:#Intent;component=org.example.checks37/org.example.checks.ChecksActivity;S.only=field;end', 'org.example.checks37', 'wait=45000', 'texts', 'quit'
+  $mine += $app.Id; $types = $said.Count - 1; $w = Wait-For 30 { Get-Window $app.Id }
+  if ($w) {
+    [void](Set-Front $w); Start-Sleep -Seconds 5
+    $c = [W]::Client($w); $width = $c.R - $c.L; $height = $c.B - $c.T
+    Click $w ([int]($width / 2)) ([int]($height * 0.1)); Start-Sleep -Seconds 10; Save (Get-Picture $w) 'b3'
+    foreach ($n in 1, 2) { Click $w ([int]($width / 6)) ([int]($height * 0.85)); Start-Sleep -Milliseconds 1500 }
+    Click $w ([int]($width / 2)) ([int]($height * 0.85)); Start-Sleep -Seconds 2; Save (Get-Picture $w) 'b4'
+    Click $w ([int]($width * 5 / 6)) ([int]($height * 0.85)); Start-Sleep -Seconds 2; Save (Get-Picture $w) 'b5'
+    Click $w ([int]($width / 2)) ([int]($height * 0.1)); Start-Sleep -Seconds 3; Save (Get-Picture $w) 'b6'
+  }
+  if (-not $app.WaitForExit(50000)) { $app.Kill() }
+  $told = @([string]$said[$types].Result -split "`n" -match '^(FIELD|KEYBOARD)' | ForEach-Object Trim); $line = $told -join ' // '
+  Check 'the app makes room for the keyboard' ($line -match 'FIELD keyboard (29|30|31) true') $line
+  Check 'what the person types there is in the field' ($line -match 'FIELD text \[שלום שלום \]') $line
+  Check 'the keyboard goes when the person puts it away, and comes again' ($line -match 'keyboard (29|30|31) true.*FIELD text.*keyboard 0 false.*keyboard (29|30|31) true') $line
+  Get-ChildItem "$Root/data" -Filter 'b?.png' | ForEach-Object { Move-Item -Force $_.FullName $Out }
+  Get-Others | Stop-Process -Force -ErrorAction Ignore
+  [IO.File]::WriteAllLines($settings, @(Get-Content $settings -Encoding utf8 | Where-Object { $_ -notmatch 'input_method|show_ime' }))
+
   # Wallpapers.  A closed app draws one: the person looks at it, says yes, touches it, and it rests while another window is in front.
   $kept = [IO.File]::ReadAllText($settings); $wall = "$Root/data/user/0/org.example.checks/files/wall.txt"; if (Test-Path $wall) { Remove-Item $wall }
   $all = { if (Test-Path $wall) { [IO.File]::ReadAllText($wall) } else { '' } }

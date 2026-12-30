@@ -37,10 +37,6 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.RandomAccessFile;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 
@@ -58,7 +54,7 @@ final class Walls {
     // What the home screen says to the app that draws (asked()), and what an app says to the home screen.
     private static final int SHOW = 1, SEEN = 2, END = 3, PICTURE = 4;
     private static final int EVERY = 33;  // milliseconds from a picture to the next one
-    private static final String NEW_PICTURE = "wallpaper.new", CROP = "crop", APP = "app";
+    private static final String NEW_PICTURE = "wallpaper.new", CROP = "crop", APP = "app", FOLDER = "wallpaper";
 
     private static String own() {
         return Packages.sThis.mPackage.packageName;
@@ -296,7 +292,7 @@ final class Walls {
     private static boolean arrived(Shown shown) {
         try {
             if (shown.frames == null) {
-                File file = Frames.file(shown.name.getPackageName(), shown.width, shown.height);
+                File file = Frames.file(FOLDER, shown.name.getPackageName(), shown.width, shown.height);
                 if (!file.exists()) return false;
                 shown.frames = new Frames(file, shown.width, shown.height, false);
             }
@@ -414,7 +410,7 @@ final class Walls {
 
         void begin() {
             try {
-                Frames.make(mWidth, mHeight);
+                Frames.make(FOLDER, mWidth, mHeight);
                 // Without a window of its own, the app has the screen of the home screen.
                 if (!Desktop.there()) Activities.sThis.resize(mWidth, mHeight, mDensity);
                 mHome.linkToDeath(() -> Main.post(this::end), 0);
@@ -510,7 +506,7 @@ final class Walls {
     /** The size that the home screen wants, for the window of a wallpaper. */
     static Rect place() {  // (each process of the app may have it)
         try {
-            int[] size = Frames.now();
+            int[] size = Frames.now(FOLDER);
             return new Rect(0, 0, size[0], size[1]);
         } catch (IOException e) {
             System.err.println("engine: a wallpaper without a size: " + e);
@@ -537,81 +533,11 @@ final class Walls {
         Layers.draw(canvas, control, true);
         try {
             if (sOut == null || sOut.width != room.width() || sOut.height != room.height()) {
-                sOut = new Frames(Frames.file(own(), room.width(), room.height()), room.width(), room.height(), true);
+                sOut = new Frames(Frames.file(FOLDER, own(), room.width(), room.height()), room.width(), room.height(), true);
             }
             sOut.write(picture);
         } catch (Exception e) {
             System.err.println("engine: a picture of the wallpaper goes nowhere: " + e);
-        }
-    }
-
-    /**
-     * The pictures of a wallpaper: a file in the box of its app, which the home screen reads.  First the number of the last
-     * picture, then room for two, so that nobody reads the one that is being written.
-     */
-    private static final class Frames {
-        private static final int HEADER = 64;
-        final int width, height;
-        private final ByteBuffer mAll;
-
-        /** In the box: "size" says which one is in use, for each process of the app. */
-        private static File folder(String app) {
-            return new File("/data/system/boxes/" + app + "/wallpaper");
-        }
-
-        static File file(String app, int width, int height) {
-            return new File(folder(app), width + "x" + height);
-        }
-
-        static int[] now() throws IOException {
-            String[] size = Files.readString(new File(folder(own()), "size").toPath()).trim().split("x");
-            return new int[] {Integer.parseInt(size[0]), Integer.parseInt(size[1])};
-        }
-
-        static void make(int width, int height) throws IOException {
-            if (width <= 0 || height <= 0 || width > 16384 || height > 16384) throw new IOException("a wallpaper of " + width + "x" + height);
-            File folder = folder(own()), file = file(own(), width, height);
-            Files.createDirectories(folder.toPath());
-            File[] old = folder.listFiles();
-            for (File one : old == null ? new File[0] : old) {
-                if (!one.equals(file) && !one.delete()) Main.step("an old wallpaper is still in use: " + one);
-            }
-            try (RandomAccessFile out = new RandomAccessFile(file, "rw")) {
-                out.setLength(HEADER + 8L * width * height);
-            }
-            Durable.write(new File(folder, "size"), (width + "x" + height).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        }
-
-        Frames(File file, int width, int height, boolean write) throws IOException {
-            this.width = width;
-            this.height = height;
-            long size = HEADER + 8L * width * height;
-            try (RandomAccessFile open = new RandomAccessFile(file, write ? "rw" : "r")) {
-                if (open.length() != size) throw new IOException(file + " has another size");
-                mAll = open.getChannel().map(write ? FileChannel.MapMode.READ_WRITE : FileChannel.MapMode.READ_ONLY, 0, size).order(ByteOrder.nativeOrder());
-            }
-        }
-
-        int number() {
-            return mAll.getInt(0);
-        }
-
-        private ByteBuffer room(int number) {
-            ByteBuffer room = mAll.duplicate();
-            room.position(HEADER + (number & 1) * 4 * width * height);
-            return room.slice();
-        }
-
-        void read(int number, Bitmap picture) {
-            picture.copyPixelsFromBuffer(room(number));
-        }
-
-        void write(Bitmap picture) {
-            int number = number() + 1;
-            if (number <= 0) number = 2;
-            picture.copyPixelsToBuffer(room(number));
-            java.lang.invoke.VarHandle.releaseFence();
-            mAll.putInt(0, number);
         }
     }
 }

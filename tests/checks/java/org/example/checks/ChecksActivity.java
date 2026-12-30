@@ -191,6 +191,10 @@ public final class ChecksActivity extends Activity {
             Moving.give(this, "live".equals(only));
             return;
         }
+        if ("field".equals(only)) {  // (tests/phone.ps1: a keyboard on the screen)
+            Typing.field(this);
+            return;
+        }
         if ("notices".equals(only)) {  // (tests/phone.ps1: the person finds them on the home screen)
             notices();
             return;
