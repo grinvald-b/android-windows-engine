@@ -518,7 +518,6 @@ int64_t AskCertificate(const std::vector<std::string>& request, std::string* ans
     Lock lock(&g_lock);
     owner = g_window;
   }
-  if (!owner) return -6;  // ENXIO
   const bool hebrew = request[4] == "iw";
   std::string site = request[1].substr(0, 200);
   for (char& c : site) if (static_cast<unsigned char>(c) < ' ') c = ' ';

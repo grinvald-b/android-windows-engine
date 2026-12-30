@@ -143,6 +143,10 @@ int64_t CertificateAsk(const std::string& app, HWND owner, const std::wstring& t
     if (CertAddCertificateContextToStore(some.get(), c, CERT_STORE_ADD_ALWAYS, nullptr)) count++;
   }
   if (count == 0) return 0;
+  if (!owner) {  // (the app was closed meanwhile, or runs without a window)
+    Log("there is no window to ask for a certificate: none is given");
+    return 0;
+  }
   Question q = {some.get(), owner, title, words, nullptr};
   HANDLE thread = CreateThread(nullptr, 1 << 20, Choose, &q, 0, nullptr);
   if (!thread) return -kENOMEM;
