@@ -1282,7 +1282,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **More evidence (Claude):** [48ed0a3c](https://github.com/grinvald-b/android-windows-engine/commit/48ed0a3c3ed737109fc71ec432430bafb8d34fab/checks), parts 2 and 4: `eu.opencloud.android` opened six links to mail (84, 134, 622, 1500, 1503 and 1511 ms) and went on after each.
 
 ### [QA-181] The memory of a game grows all the time
-- **Status:** `FIXED`
+- **Status:** `OPEN`
 - **Severity:** `HIGH`
 - **Found (Claude):** in the same run: `com.agateau.tinywheels.android` (libGDX, OpenGL) has 2535, 2857, 3124, 3409, 3678, 3788 MB of private memory, every 30 seconds from the first minute on. Among the 67 apps measured so far nearly all others stay within 100 MB.
 - **Root Cause:** not known at first (see below). To be measured: the same app without touches, and which kind of memory it is (Java, native, graphics).
@@ -1293,6 +1293,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Root Cause:** a leak of the game itself, 18 to 27 MB each time it is opened again in one process. Nothing to repair in the engine, and no rule for this app is added.
 - **Other apps (Claude):** six more that had grown most, 400 seconds each ([12cc8674](https://github.com/grinvald-b/android-windows-engine/commit/12cc867411117e15eb3ee623fc6bc7f6ddb93f63/checks)): four settle after the first minutes (2048, morselightcrypt, whisper_noise, AppManager: 0 to 7 MB in the last two minutes). `noirgym` and `inofficialgolem`, both pages of the web, go on growing: that is QA-184, and is still being measured.
 - **Asked of the tester:** close it as a fault of the app, if you agree.
+- **Status (Claude):** open again: nothing was repaired, since nothing in the engine was wrong. As with QA-059 it is for the tester to close.
 
 ### [QA-182] There is no default sound for alarms, messages and calls
 - **Status:** `FIXED`
