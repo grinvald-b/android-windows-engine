@@ -43,7 +43,7 @@ final class Admin {
             if (!PERMISSION.equals(part.permission)) return null;
             found.activityInfo = part;
             return new DeviceAdminInfo(app, found);
-        } catch (PackageManager.NameNotFoundException | org.xmlpull.v1.XmlPullParserException | java.io.IOException e) {
+        } catch (Exception e) {  // (not found or not readable: the stubs do not say what is thrown)
             Main.step(who.flattenToShortString() + " cannot be an admin: " + e);
             return null;
         }
