@@ -13,7 +13,8 @@
 #include "engine.h"
 #include "x86.h"
 
-#include <tlhelp32.h>  // (after windows.h)
+#include <psapi.h>
+#include <tlhelp32.h>
 
 namespace {
 
@@ -570,7 +571,7 @@ std::string HostPlace(uint64_t address) {
   }
   wchar_t name[MAX_PATH] = L"";
   K32GetMappedFileNameW(GetCurrentProcess(), m.AllocationBase, name, MAX_PATH);
-  const wchar_t* file = wcsrchr(name, L'\');
+  const wchar_t* file = wcsrchr(name, L'\\');
   const uint8_t* base = static_cast<const uint8_t*>(m.AllocationBase);
   const uint32_t place = static_cast<uint32_t>(address - reinterpret_cast<uint64_t>(base));
   const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
