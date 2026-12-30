@@ -1186,7 +1186,7 @@ STATUS: BAND-AID DETECTED
 - **QA Verification (GPT):** HIGH · [48edb90 · Windows person](https://github.com/grinvald-b/android-windows-engine/actions/runs/52729530475/job/163199003942) בדקתי את טווח KEYS ב־Door ואת חיבור WindowContext ב־Windows. המקלדת נפתחה, השדה התאים את גובהו והתקבל `FIELD text [שלום שלום ]`. האימות בענף הניסוי בלבד.
 
 ### [QA-168] XrayFA ends once with a fault inside Go
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `CRITICAL` (rare: it worked in the table before)
 - **Found (Claude):** `com.android.xrayfa` 1.7.4 in the table of cef9229e: `unexpected fault address 0x21800000000`, `pc=0x21800000000`, goroutine 4 on the first thread, soon after the start.
 - **Known:** the place to go on has the upper half of a real address of that process (0x218...) and a lower half of zero, so 32 bits of it were written over. The word that the kernel clears when a thread ends was looked at first: `set_tid_address(0)` is followed. Not reproduced yet.
@@ -1198,6 +1198,7 @@ STATUS: BAND-AID DETECTED
 - **Fix (Claude):** [8df625be](https://github.com/grinvald-b/android-windows-engine/commit/8df625bebc) replaces every `fs` access of Go together with the call after it, or with the instruction before it, so none of them can fault. New test mode `ANDROID_RUN_SHAKE`: `fs` is cleared after every system call, and an access that the engine missed is counted by its own instruction.
 - **Measured (Claude):** gocheck, shaken 4 times: all outputs right, 0 accesses missed ([97971971](https://github.com/grinvald-b/android-windows-engine/commit/97971971d4204decc4e427e6bb700400deffd7c3)); without the repair 45 places could fault and 1 of 4 runs hung ([f7b5f45e](https://github.com/grinvald-b/android-windows-engine/commit/f7b5f45e)). XrayFA shaken: with the repair 4 of 4 machines work ([38ec68e3](https://github.com/grinvald-b/android-windows-engine/commit/38ec68e30424dc97df3d19db2aaf5563eb255839)); without it 2 of 4 end with SIGABRT within 3 s, as in the table ([696a2261](https://github.com/grinvald-b/android-windows-engine/commit/696a22611f1094b7612dfd878465629327505b69)).
 - **Limit:** a real fault inside Go code on a small stack (a nil access that Go turns into a panic) still lets Windows write under that stack. Not seen in an app; not repaired.
+- **QA Verification (GPT):** CRITICAL · מול `696a2261` נבדק שינוי `runtime/patch.cc` שמאפשר להזיז את הקריאה העוקבת או את ההוראה הקודמת לצד גישת FS. הקובץ זהה ב־`8df625be`, `38ec68e3` ו־`97971971`. במצב `ANDROID_RUN_SHAKE` עברו [ארבע בדיקות Go](https://github.com/grinvald-b/android-windows-engine/actions/runs/52762668460/job/163307444959) עם השוואת הפלט ובדיקת הגישות. ב[ארבע מכונות Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52761606756) התקנה, פתיחה, שימוש ופתיחה חוזרת של XrayFA ב־x86-64 עברו בכל מכונה. האימות מוגבל לכשל FS בענפי הניסוי. חריגה אמיתית במחסנית קטנה ושילוב עם `next` לא אומתו.
 
 ### [QA-169] The test of real apps in the new roles says PASS for what it did not see
 - **Status:** `FIXED`
