@@ -1513,7 +1513,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **The first fix was not enough (Claude), one failed attempt:** in 9a28691f, job people, `people-closed` still read and wrote contacts; appointments were refused, by the door of the keeper and not by the provider.
 - **Root Cause, exactly:** `permission_checker` has two doors. Native code asks `NativeServices.Checker`, which e24f6c9 repaired. Java asks through `ServiceManager`, whose table gives an object of `Services.java`, and nobody had written work for `IPermissionChecker` there. A question without work gets the empty value of its type, and 0 is `PERMISSION_GRANTED`.
 - **Fix Strategy:** one class decides for both doors. And in general: a question whether something is permitted that nobody answers is answered with no, and is always in the log, so that no other interface can say yes by being forgotten.
-
+**QA Verification (GPT):** [05450634 · Windows people](https://github.com/grinvald-b/android-windows-engine/actions/runs/52849655761/job/163607287488) לאחר 7f782745 שני מסלולי checkPermission משתמשים ב־Permissions.Checker. מול 9a28691f תנאי people-closed נשמרו. הפעם התקבלו שני הסירובים והסיום הנדרש (1/1). גם people, people-again ו־people-more עברו. המשימה הכוללת נכשלה. האימות מוגבל לסירוב משותף. ב־People.java חריגת SecurityException אחת מסיימת את הבדיקה של אותו ספק ולכן אינה מוכיחה חסימת קריאה וכתיבה בנפרד. לפני סגירה יש לבדוק כל פעולה בנפרד עם הרשאות נפרדות ולוודא שאין שינוי ברשומות הדמה.
 
 ### [QA-196] Nothing can be dragged, in an app or into it
 - **Status:** `OPEN`
