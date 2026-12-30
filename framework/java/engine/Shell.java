@@ -36,8 +36,8 @@ final class Shell {
      * This process becomes the app.  False: it is open already in another
      * process, whose window came to the front and got the intent.
      */
-    static boolean own(String name, Intent intent) {
-        byte[] bytes = ("own\0" + name + "\0" + (intent == null ? "" : Extras.text(intent)))
+    static boolean own(String name, String intent) {
+        byte[] bytes = ("own\0" + name + "\0" + (intent == null ? "" : intent))
                 .getBytes(StandardCharsets.UTF_8);
         try {
             FileDescriptor shell = Os.open("/dev/engine/shell", OsConstants.O_WRONLY, 0);
@@ -308,15 +308,29 @@ final class Shell {
         }
     }
 
+    /** The longest that is asked and answered here at once (runtime/engine.h: kMostAsked). */
+    private static final int MOST = 2 << 20;
+
+    /** An intent that was too long for the command line of this process.  It waits only once. */
+    static String waiting(String id) throws android.system.ErrnoException, java.io.IOException {
+        byte[] bytes = ("waiting\0" + id).getBytes(StandardCharsets.UTF_8), answer = new byte[MOST];
+        FileDescriptor shell = Os.open("/dev/engine/shell", OsConstants.O_RDWR, 0);
+        try {
+            Os.write(shell, bytes, 0, bytes.length);
+            return new String(answer, 0, Os.read(shell, answer, 0, answer.length), StandardCharsets.UTF_8);
+        } finally {
+            Os.close(shell);
+        }
+    }
+
     /** What another process asked this app to open, or null. */
     static Intent asked() {
-        byte[] bytes = new byte[65536];
+        byte[] bytes = new byte[MOST];
         try {
             FileDescriptor shell = Os.open("/dev/engine/shell", OsConstants.O_RDONLY, 0);
             try {
                 int size = Os.read(shell, bytes, 0, bytes.length);
-                return size <= 0 ? null : Pick.received(Intent.parseUri(new String(bytes, 0, size, StandardCharsets.UTF_8),
-                        Intent.URI_INTENT_SCHEME));
+                return size <= 0 ? null : Extras.read(new String(bytes, 0, size, StandardCharsets.UTF_8));
             } finally {
                 Os.close(shell);
             }

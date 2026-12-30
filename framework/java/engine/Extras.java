@@ -5,19 +5,29 @@ package engine;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.Parcel;
+import android.os.TransactionTooLargeException;
 import android.util.Base64;
 
 /**
  * An intent on its way to another process, as the text of Intent.toUri().  That text has only extras that are a word or a
- * number.  If there are others (a component, a list, an intent in an intent), all extras go along as Android itself
- * writes them, in one more extra, and the process that shows the screen takes them out of it.
+ * number, and a letter that is not English takes six in it.  If there are others (a component, a list, an intent in an
+ * intent) or if they are long, they go along as Android itself writes them, in one extra in place of all, and the process
+ * that shows the screen takes them out of it.
  */
 final class Extras {
     private static final String WHOLE = "engine.extras";
-    /** A new process gets the intent on its command line, which has at most 32767 letters in Windows. */
-    private static final int MOST = 24000;
+    private static final int SHORT = 4000;
+    /** What Android gives another process at once is a mebibyte.  (These are its letters in Base64; engine.h has room for them.) */
+    private static final int MOST = 1400000;
 
     static String text(Intent intent) {
+        String text = words(intent);
+        // As on a phone, the app hears of it.
+        if (text.length() > MOST) throw new RuntimeException("Failure from system", new TransactionTooLargeException("data parcel size " + text.length() + " bytes"));
+        return text;
+    }
+
+    private static String words(Intent intent) {
         Bundle extras = intent.getExtras();
         boolean simple = true;
         Bundle whole = new Bundle();
@@ -31,13 +41,28 @@ final class Extras {
                 System.err.println("engine: the other app does not get " + key + ": " + e);
             }
         }
-        if (simple) return intent.toUri(Intent.URI_INTENT_SCHEME);
-        String words = Base64.encodeToString(bytes(whole), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
-        if (words.length() > MOST) {
-            System.err.println("engine: the other app gets only the words and numbers of " + intent + ": the rest is too long, " + words.length());
-            return intent.toUri(Intent.URI_INTENT_SCHEME);
+        if (simple) {
+            String text = intent.toUri(Intent.URI_INTENT_SCHEME);
+            if (text.length() <= SHORT) return text;
         }
-        return new Intent(intent).putExtra(WHOLE, words).toUri(Intent.URI_INTENT_SCHEME);
+        Intent other = new Intent(intent).replaceExtras((Bundle) null);
+        // (This one is for the engine there and not for the app: Pick.received().)
+        String files = whole.getString(Pick.STREAMS);
+        if (files != null) {
+            whole.remove(Pick.STREAMS);
+            other.putExtra(Pick.STREAMS, files);
+        }
+        return other.putExtra(WHOLE, Base64.encodeToString(bytes(whole), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING))
+                .toUri(Intent.URI_INTENT_SCHEME);
+    }
+
+    /** The other side of text(), for an app that is open and for one that opens. */
+    static Intent read(String text) {
+        try {
+            return Pick.received(Intent.parseUri(text, Intent.URI_INTENT_SCHEME));
+        } catch (Exception e) {  // (no intent: URISyntaxException)
+            throw new IllegalArgumentException(e);
+        }
     }
 
     private static Bundle only(Bundle all, String key) {

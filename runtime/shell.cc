@@ -40,6 +40,8 @@
 #include <deque>
 #include <map>
 
+extern "C" BOOLEAN NTAPI SystemFunction036(PVOID, ULONG);  // RtlGenRandom
+
 namespace {
 
 std::wstring Wide(const std::string& s) {
@@ -246,10 +248,62 @@ int64_t StartEngine(const std::vector<std::string>& more) {
   return 0;
 }
 
+// A command line of Windows has at most 32767 letters, and an intent may hold a whole article.  A long one waits in a file
+// next to the Android folder, where no app can look.  The new process gets its name, which nobody can guess, and asks for
+// it once.
+std::wstring Waiting(const std::string& id) { return HostRoot() + L".waiting\\" + Wide(id); }
+
+int64_t LeaveIntent(const std::string& intent, std::string* id) {
+  unsigned char b[16];
+  if (!SystemFunction036(b, sizeof b)) return -kEIO;
+  for (unsigned char c : b) {
+    id->push_back("0123456789abcdef"[c >> 4]);
+    id->push_back("0123456789abcdef"[c & 15]);
+  }
+  CreateDirectoryW((HostRoot() + L".waiting").c_str(), nullptr);
+  // Those that nobody came for: the process ended before.
+  FILETIME now;
+  GetSystemTimeAsFileTime(&now);
+  const auto ticks = [](const FILETIME& t) { return static_cast<int64_t>(t.dwHighDateTime) << 32 | t.dwLowDateTime; };
+  WIN32_FIND_DATAW one;
+  const HANDLE all = FindFirstFileW(Waiting("*").c_str(), &one);
+  for (bool more = all != INVALID_HANDLE_VALUE; more; more = FindNextFileW(all, &one)) {
+    if (!(one.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && ticks(now) - ticks(one.ftLastWriteTime) > 3600 * 10000000ll) {
+      DeleteFileW((HostRoot() + L".waiting\\" + one.cFileName).c_str());
+    }
+  }
+  if (all != INVALID_HANDLE_VALUE) FindClose(all);
+  const HANDLE h = CreateFileW(Waiting(*id).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, 0, nullptr);
+  DWORD n = 0;
+  const bool good = h != INVALID_HANDLE_VALUE && WriteFile(h, intent.data(), static_cast<DWORD>(intent.size()), &n, nullptr) && n == intent.size();
+  if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+  if (!good) DeleteFileW(Waiting(*id).c_str());
+  return good ? 0 : -kEIO;
+}
+
+int64_t TakeIntent(const std::string& id, std::string* intent) {
+  if (id.size() != 32 || id.find_first_not_of("0123456789abcdef") != std::string::npos) return -kEINVAL;
+  const HANDLE h = CreateFileW(Waiting(id).c_str(), GENERIC_READ | DELETE, 0, nullptr, OPEN_EXISTING, FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return -kENOENT;
+  DWORD n = 0;
+  intent->resize(std::min<DWORD>(GetFileSize(h, nullptr), kMostAsked));
+  const bool good = ReadFile(h, intent->data(), static_cast<DWORD>(intent->size()), &n, nullptr) && n == intent->size() && n != 0;
+  CloseHandle(h);
+  return good ? 0 : -kEIO;
+}
+
 int64_t StartApp(const std::vector<std::string>& request) {
   std::vector<std::string> words = {"--window"};
   if (GetEnvironmentVariableW(L"ANDROID_RUN_NOTES", nullptr, 0) != 0) words.push_back("--verbose");
-  words.insert(words.end(), request.begin() + 2, request.end());
+  for (auto word = request.begin() + 2; word != request.end(); ++word) {
+    if (word->size() > 8000 && word->compare(0, 9, "--intent=") == 0) {
+      std::string id;
+      if (const int64_t e = LeaveIntent(word->substr(9), &id)) return e;
+      words.push_back("--waiting=" + id);
+    } else {
+      words.push_back(*word);
+    }
+  }
   words.push_back(request[1]);
   return StartEngine(words);
 }
@@ -576,7 +630,7 @@ class Shell : public File {
   }
 
   int64_t Write(const void* data, uint64_t size, int64_t) override {
-    if (size > 1 << 19) return -kEINVAL;
+    if (size > kMostAsked) return -kEINVAL;
     // What is done with a key is bytes and not words.  So is the answer, and its length comes first.
     if (constexpr char kKeys[] = "keys"; size > sizeof kKeys && memcmp(data, kKeys, sizeof kKeys) == 0) {
       const std::string asked(static_cast<const char*>(data) + sizeof kKeys, size - sizeof kKeys);
@@ -639,6 +693,7 @@ class Shell : public File {
         if (result >= 0) answer_ = std::to_string(result);
       }
     }
+    if (request[0] == "waiting" && request.size() == 2) result = Boxed() ? AskOutside(request, &answer_) : TakeIntent(request[1], &answer_);
     if (request[0] == "over" && request.size() == 2) {
       result = Boxed() ? AskOutside(request, &answer_) : 0;
       if (!Boxed()) answer_ = PlaceOver(g_app, request[1]) ? "1" : "0";
@@ -929,7 +984,7 @@ void ShellFront(HWND window) {
 }
 
 bool ShellAsked(const COPYDATASTRUCT* data) {
-  if (data->dwData != kOpen || data->cbData > 65536) return false;
+  if (data->dwData != kOpen || data->cbData > kMostAsked) return false;
   if (data->cbData == 0) return false;  // only to the front
   Lock lock(&g_lock);
   g_asked.emplace_back(static_cast<const char*>(data->lpData), data->cbData);
@@ -1364,6 +1419,7 @@ int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer)
     return 0;
   }
   if (what == "due" && words.size() == 1) return PlanWakes();
+  if (what == "waiting" && words.size() == 2) return TakeIntent(words[1], answer);
   if (what == "agree" && words.size() == 6) return AgreeFiles(words[1], words[2] == "1", words[3] == "iw", words[4], words[5]);
   if (what == "folder" && words.size() == 4) return AgreeFolder(words[1] == "iw", words[2], words[3]);
   if (what == "dark") return WindowsIsDark();

@@ -279,6 +279,7 @@ jobs:
             'apart' {
               ./tests/apart.ps1 @run "$($run[1])/data/apart.apk"; $bad += $LASTEXITCODE
               ./tests/box.ps1 @run "$($run[1])/data/apart.apk" pictures/box; $bad += $LASTEXITCODE
+              ./tests/much.ps1 @run much; $bad += $LASTEXITCODE
             }
             '^keys$' {
               ./tests/disk.ps1 @run; $bad += $LASTEXITCODE

@@ -442,7 +442,7 @@ DWORD WINAPI Serve(void* connection) {
   std::vector<std::string> words;
   bool good = process && IsProcessInJob(process, g_job, &ours) && ours && ReadAll(pipe, &count, 4) && count > 0 && count <= 64;
   for (uint32_t i = 0; good && i < count; i++) {
-    good = ReadAll(pipe, &size, 4) && (all += size) <= 1 << 20 && size <= 1 << 20;
+    good = ReadAll(pipe, &size, 4) && size <= kMostAsked && (all += size) <= kMostAsked;
     if (!good) break;
     words.emplace_back(size, 0);
     good = ReadAll(pipe, words.back().data(), size);

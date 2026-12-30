@@ -146,6 +146,17 @@ public final class Parts {
             return "text/plain";
         }
 
+        /** What Much shares. */
+        @Override public android.os.ParcelFileDescriptor openFile(Uri uri, String mode) throws java.io.FileNotFoundException {
+            java.io.File file = new java.io.File(getContext().getCacheDir(), "shelf.txt");
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
+                out.write(("תוכן של " + uri.getLastPathSegment()).getBytes("UTF-8"));
+            } catch (java.io.IOException e) {
+                throw new java.io.FileNotFoundException(e.toString());
+            }
+            return android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY);
+        }
+
         @Override public Uri insert(Uri uri, ContentValues values) {
             return Uri.withAppendedPath(uri, values.getAsString("name"));
         }

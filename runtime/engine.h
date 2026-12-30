@@ -479,6 +479,8 @@ bool ForgetBox(const std::string& app);  // it was removed
 int ForgetBoxes();                       // all those of this Android folder; an exit code
 // Inside: asks the process outside.  Its result; Windows' last error is set as it was there.
 int64_t AskOutside(const std::vector<std::string>& words, std::string* answer = nullptr, HANDLE* handle = nullptr);
+// The longest that is asked at once: an intent of Android's own limit, a mebibyte, as text (Extras.java).
+constexpr uint32_t kMostAsked = 2 << 20;
 // The same for what goes on for longer: the connection after the question, or INVALID_HANDLE_VALUE.
 HANDLE CallOutside(const std::vector<std::string>& words);
 bool ReadAll(HANDLE h, void* data, size_t size);

@@ -94,7 +94,7 @@ final class Activities {
         Messages.begin();
         if (!Main.sWoken) Alarms.used();
         if (Main.sIntent != null) {
-            if (start(null, Main.sIntent, null, null, null, -1) >= 0) return;
+            if (start(null, Extras.read(Main.sIntent), null, null, null, -1) >= 0) return;
             System.err.println("engine: the app does not open " + Main.sIntent);
         }
         if (Main.sWoken) {

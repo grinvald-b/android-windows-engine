@@ -19,7 +19,8 @@ public final class Main {
     /** The user of this process: that of the app, or for an isolated service one that has no rights. */
     private static int sUser;
     /** What to open, if not the first screen. */
-    static android.content.Intent sIntent;
+    /** What the app is opened for, as Extras writes it, or null. */
+    static String sIntent;
     /** Windows opened the app for what it does later (runtime/wake.cc), and nobody sees it. */
     static boolean sWoken;
     /** And it is the first time since the person came to the computer: the app hears what it hears when a phone has started. */
@@ -58,8 +59,9 @@ public final class Main {
                 case "software": Screen.sAccelerated = false; break;
                 case "card": Screen.sAccelerated = null; break;
                 case "intent":
-                    sIntent = android.content.Intent.parseUri(option[1], android.content.Intent.URI_INTENT_SCHEME);
+                    sIntent = option[1];
                     break;
+                case "waiting": sIntent = Shell.waiting(option[1]); break;
                 case "woken": sWoken = true; break;
                 case "booted": sBooted = true; break;
                 case "asked": sAsked = true; break;

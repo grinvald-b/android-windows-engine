@@ -196,6 +196,8 @@ final class Pick {
     }
 
     // ---------------------------------------------------------------- sending, and showing files
+    static final String STREAMS = "engine.streams";
+
     private static List<Uri> streams(Intent intent) {
         List<Uri> result = new ArrayList<>();
         Bundle extras = intent.getExtras();
@@ -265,7 +267,7 @@ final class Pick {
                     other.removeExtra(Intent.EXTRA_STREAM);
                     StringBuilder list = new StringBuilder();
                     for (Uri uri : copies) list.append(list.length() == 0 ? "" : "\n").append(uri);
-                    other.putExtra("engine.streams", list.toString());
+                    other.putExtra(STREAMS, list.toString());
                 }
                 Shell.app(name, other);
             } catch (Exception e) {
@@ -278,11 +280,11 @@ final class Pick {
 
     /** The other side of app(). */
     static Intent received(Intent intent) {
-        String list = intent == null ? null : intent.getStringExtra("engine.streams");
+        String list = intent == null ? null : intent.getStringExtra(STREAMS);
         if (list == null) return intent;
         ArrayList<Uri> uris = new ArrayList<>();
         for (String one : list.split("\n")) uris.add(Uri.parse(one));
-        intent.removeExtra("engine.streams");
+        intent.removeExtra(STREAMS);
         if (Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction())) intent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
         else intent.putExtra(Intent.EXTRA_STREAM, uris.get(0));
         ClipData clip = new ClipData("", new String[] {String.valueOf(intent.getType())}, new ClipData.Item(uris.get(0)));

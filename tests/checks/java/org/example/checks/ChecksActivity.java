@@ -215,6 +215,14 @@ public final class ChecksActivity extends Activity {
             Typing.field(this);
             return;
         }
+        if ("gives much".equals(only)) {  // (tests/much.ps1)
+            mList.postDelayed(() -> Much.give(this), 1000);
+            return;
+        }
+        if ("much".equals(only)) {
+            Much.got(this);
+            return;
+        }
         if ("offer".equals(only)) {  // (tests/phone.ps1: a widget)
             mList.post(() -> Widget.offer(this));
             return;
