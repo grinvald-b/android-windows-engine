@@ -1437,7 +1437,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 **QA Verification (GPT):** כשל ב־1/1 הרצות שנבדקו בגרסה זו. יש לבדוק כל כיוון עם תמונת מקור עצמאית ולתעד את סדר שינויי הלוח ללא תוכנו. טרם נקבע אם הכשל השני תלוי בראשון.
 
-### [QA-193] What an app plays cannot be controlled from outside its own buttons
+### [QA-194] What an app plays cannot be controlled from outside its own buttons
 - **Status:** `OPEN`
 - **Found by:** Claude, from the ranking of calls that are not done (34 real apps).
 - **Steps:** a player that uses MediaSession with MediaController; press "play" in its screen, in its notification or on a keyboard with media keys.
