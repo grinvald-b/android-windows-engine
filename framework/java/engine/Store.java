@@ -21,6 +21,9 @@ final class Store {
     private static final Map<String, TreeMap<String, String>> sTables = new HashMap<>();
     private static long sStamp = -1;
     private static String sNumber;
+    /** Those that Android's own phone begins with. */
+    private static final Map<String, String> SOUNDS = Map.of("ringtone", "ringtones/Ring_Synth_04.ogg",
+            "notification_sound", "notifications/pixiedust.ogg", "alarm_alert", "alarms/Alarm_Classic.ogg");
 
     private static void put(String table, String name, String value) {
         sTables.computeIfAbsent(table, t -> new TreeMap<>()).put(name, value);
@@ -52,14 +55,16 @@ final class Store {
         put("system", "sound_effects_enabled", "1");
         put("system", "time_12_24", "24");
         put("system", "font_scale", "1.0");
-        put("system", "ringtone", Library.sound("ringtones/Ring_Synth_04.ogg"));  // (those that Android's own phone begins with)
-        put("system", "notification_sound", Library.sound("notifications/pixiedust.ogg"));
-        put("system", "alarm_alert", Library.sound("alarms/Alarm_Classic.ogg"));
+        SOUNDS.forEach((name, file) -> {
+            String place = Library.sound(file);
+            if (place != null) put("system", name, place);
+        });
         if (!FILE.exists()) return;
         try {
             for (String line : Files.readAllLines(FILE.toPath(), StandardCharsets.UTF_8)) {
                 String[] parts = line.split("\t", 3);
                 if (parts.length == 3) put(parts[0], parts[1], Uri.decode(parts[2]));
+                if (parts.length == 2) put(parts[0], parts[1], null);
             }
         } catch (IOException | RuntimeException e) {
             System.err.println("engine: the settings were not read: " + e);
@@ -69,7 +74,9 @@ final class Store {
     private static void save() {
         StringBuilder text = new StringBuilder();
         sTables.forEach((table, values) -> values.forEach((name, value) -> {
-            if (value != null) text.append(table).append('\t').append(name).append('\t').append(Uri.encode(value)).append('\n');
+            text.append(table).append('\t').append(name);
+            if (value != null) text.append('\t').append(Uri.encode(value));  // (nothing: the person chose no sound, not the one of the beginning)
+            text.append('\n');
         }));
         try {
             Durable.write(FILE, text.toString().getBytes(StandardCharsets.UTF_8));
@@ -111,7 +118,7 @@ final class Store {
             return;
         }
         load();
-        if (value == null) {
+        if (value == null && !(table.equals("system") && SOUNDS.containsKey(name))) {
             sTables.computeIfAbsent(table, t -> new TreeMap<>()).remove(name);
         } else {
             put(table, name, value);
@@ -205,7 +212,7 @@ final class Store {
                 synchronized (Store.class) {
                     load();
                     sTables.getOrDefault(table, new TreeMap<>()).forEach((key, value) -> {
-                        if (prefix == null || key.startsWith(prefix)) found.put(key, value);
+                        if (value != null && (prefix == null || key.startsWith(prefix))) found.put(key, value);
                     });
                 }
                 result.putSerializable("value", found);

@@ -38,6 +38,8 @@ engine.home:settings-wifi intent=intent:#Intent;component=engine.home/.SettingsA
 engine.home:settings-bluetooth intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=bluetooth;end wait=2000 shot texts said=הפעילו.כדי.להשתמש tap=200,104 wait=1500 shot texts said=האוזניות.שלי....מחובר tap=200,104 wait=1500
 engine.home:settings-notifications intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=notifications;end shot texts said=נא.לא.להפריע press=נא_לא_להפריע wait=800 shot changes=1,2 press=נא_לא_להפריע wait=800
 engine.home:settings-sound intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=sound;end wait=1500 shot texts said=מדיה.*צלצול.*שעון.מעורר tap=100,285 wait=800 shot changes=1,2
+engine.home:settings-ring intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=sound;end wait=1500 swipe=200,600,200,150 wait=1200 shot texts said=(?s)Ring.Synth.04.*pixiedust.*Alarm.Classic press=צליל_לשעון_המעורר wait=1500 texts said=Argon shot press=Argon wait=1000 press=אישור wait=1500 shot
+engine.home:settings-ring-kept intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=sound;end wait=1500 swipe=200,600,200,150 wait=1200 shot texts said=(?s)pixiedust.*Argon
 engine.home:settings-battery intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=battery;end shot texts said=סוללה
 engine.home:settings-storage intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=storage;end wait=6000 shot texts said=פנויים.*בשימוש.*[MG]B
 engine.home:settings-time intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=time;end shot press=שעון_24_שעות wait=800 shot texts said=1:00.PM press=שעון_24_שעות wait=800 texts

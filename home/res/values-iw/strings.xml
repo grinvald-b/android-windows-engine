@@ -226,6 +226,10 @@
   <string name="sound_media">מדיה</string>
   <string name="sound_ring">צלצול</string>
   <string name="sound_alarm">שעון מעורר</string>
+  <string name="ring_calls">צלצול לשיחות</string>
+  <string name="ring_notes">צליל להתראות</string>
+  <string name="ring_alarms">צליל לשעון המעורר</string>
+  <string name="ring_none">ללא</string>
   <string name="sound_open_note">רמקולים, אוזניות ומיקרופון</string>
   <string name="display_more">טפט, עיצוב כהה, גודל הטקסט</string>
   <string name="wallpaper">טפט וצבעים</string>

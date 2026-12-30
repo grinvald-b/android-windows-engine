@@ -643,7 +643,7 @@ public final class SettingsActivity extends Activity {
                 v -> startActivity(new Intent(this, LiveActivity.class))));
     }
 
-    private static final int PICTURE = 1;
+    private static final int PICTURE = 1, RING = 16;  // (and the kind of the sound)
 
     private void wall(String kept) {
         Settings.Global.putString(getContentResolver(), Tones.KEPT, kept);
@@ -653,6 +653,12 @@ public final class SettingsActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request >= RING && result == RESULT_OK && data != null) {
+            android.media.RingtoneManager.setActualDefaultRingtoneUri(this, request - RING,
+                    data.getParcelableExtra(android.media.RingtoneManager.EXTRA_RINGTONE_PICKED_URI, android.net.Uri.class));
+            fill();
+            return;
+        }
         if (request != PICTURE || result != RESULT_OK || data == null || data.getData() == null) return;
         new Thread(() -> {
             try {
@@ -681,6 +687,18 @@ public final class SettingsActivity extends Activity {
         line(card, column);
     }
 
+    /** The sound that apps play for one kind of news, unless they have one of their own.  The list is the one that apps open too. */
+    private void ring(LinearLayout card, int words, int kind) {
+        android.net.Uri now = android.media.RingtoneManager.getActualDefaultRingtoneUri(this, kind);
+        android.media.Ringtone sound = now == null ? null : android.media.RingtoneManager.getRingtone(this, now);
+        line(card, Ui.item(this, null, getText(words), sound == null ? getText(R.string.ring_none) : sound.getTitle(this), null,
+                v -> startActivityForResult(new Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER)
+                        .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TYPE, kind)
+                        .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TITLE, getText(words))
+                        .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, false)
+                        .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, now), RING + kind)));
+    }
+
     private void sound() {
         page(R.string.sound);
         mBody.addView(Ui.heading(this, getText(R.string.sound_computer)));
@@ -691,6 +709,10 @@ public final class SettingsActivity extends Activity {
         stream(card, R.string.notifications, android.media.AudioManager.STREAM_NOTIFICATION);
         stream(card, R.string.sound_ring, android.media.AudioManager.STREAM_RING);
         stream(card, R.string.sound_alarm, android.media.AudioManager.STREAM_ALARM);
+        card = card();
+        ring(card, R.string.ring_calls, android.media.RingtoneManager.TYPE_RINGTONE);
+        ring(card, R.string.ring_notes, android.media.RingtoneManager.TYPE_NOTIFICATION);
+        ring(card, R.string.ring_alarms, android.media.RingtoneManager.TYPE_ALARM);
         quiet(card());
         windows(card(), R.drawable.settings, 0xFF55607A, R.string.sound_open, getText(R.string.sound_open_note), "sound");
     }

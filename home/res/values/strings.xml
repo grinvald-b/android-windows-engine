@@ -226,6 +226,10 @@
   <string name="sound_media">Media</string>
   <string name="sound_ring">Ringing</string>
   <string name="sound_alarm">Alarm</string>
+  <string name="ring_calls">Phone ringtone</string>
+  <string name="ring_notes">Notification sound</string>
+  <string name="ring_alarms">Alarm sound</string>
+  <string name="ring_none">None</string>
   <string name="sound_open_note">Speakers, headphones and microphone</string>
   <string name="display_more">Wallpaper, dark theme, text size</string>
   <string name="wallpaper">Wallpaper and colours</string>
