@@ -69,7 +69,7 @@ final class Rings {
         List<String> names = new ArrayList<>();
         List<Uri> places = new ArrayList<>();
         if (intent.getBooleanExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)) {
-            Uri usual = intent.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI);
+            Uri usual = (Uri) intent.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI);
             names.add(word("ringtone_default"));
             places.add(usual != null ? usual : alarm ? Settings.System.DEFAULT_ALARM_ALERT_URI
                     : note ? Settings.System.DEFAULT_NOTIFICATION_URI : Settings.System.DEFAULT_RINGTONE_URI);
@@ -86,7 +86,7 @@ final class Rings {
             names.add(sounds.getString(RingtoneManager.TITLE_COLUMN_INDEX));
             places.add(place);
         }
-        Uri before = intent.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI);
+        Uri before = (Uri) intent.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI);
         int[] chosen = {-1};
         for (int i = 0; i < places.size() && chosen[0] < 0; i++) if (same(before, places.get(i))) chosen[0] = i;
         CharSequence title = intent.getCharSequenceExtra(RingtoneManager.EXTRA_RINGTONE_TITLE);
