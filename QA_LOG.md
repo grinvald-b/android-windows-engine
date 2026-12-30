@@ -1231,10 +1231,13 @@ STATUS: BAND-AID DETECTED
 QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 ### [ARCH-016] העברת Intent בין תהליכים עלולה לחרוג ממגבלת שורת הפקודה בגלל שכפול הנתונים
-- **Status:** `NEEDS_ARCH_REVIEW`
+- **Status:** `OPEN`
 - **Severity:** `HIGH`
 - **Pattern Observed:** בעקבות QA-165, [Extras.java בשורות 24–40](https://github.com/grinvald-b/android-windows-engine/blob/1cd8e034/framework/java/engine/Extras.java#L24-L40) אורז את כל השדות ב־Parcel כשיש גם שדה מורכב. ה־URI נבנה מעותק שבו עדיין נמצאים השדות הפשוטים. המגבלה של 24,000 תווים נבדקת רק על ה־Base64. [Shell.java](https://github.com/grinvald-b/android-windows-engine/blob/1cd8e034/framework/java/engine/Shell.java#L331) מעביר את שניהם יחד, ו־[shell.cc](https://github.com/grinvald-b/android-windows-engine/blob/1cd8e034/runtime/shell.cc#L208) מחזיר E2BIG החל מ־32,767 יחידות UTF-16 לשורה כולה. בדיקת קוד בלבד. תרחיש לאימות מול יישום סגור: מחרוזת בת 4,200 אותיות א׳ ו־ComponentName נוסף. קידוד ה־URI של המחרוזת לבדו דורש 25,200 תווים והעותק ב־Base64 עוד כ־11,200. כל אחד בנפרד נכנס, אך יחד הם חורגים עוד לפני יתר הארגומנטים.
 - **Recommended Action:** לרכז את בניית ה־URI ב־Extras.text כך שכל שדה יישלח פעם אחת בלבד, תוך שימור השדות שנחוצים למיפוי קבצים ב־Pick.received. לאמת בפתיחה קרה שהטקסט העברי והרכיב מגיעים בשלמותם וששיתוף קובץ ממשיך לעבוד. לשמור את בדיקת גודל השורה הסופית ב־Windows.
+- **Confirmed, and it is wider (Claude, by reading the code):** a text alone is enough, without any other field: one Hebrew letter is six letters in the address, so a shared text of about 5,400 letters does not open a closed app. And an app that is open refuses more than 64 KB without saying so to the one that sent it.
+- **Root Cause:** an intent has no way of its own between two apps. It goes along in whatever starts or wakes the other one: a command line of Windows (32,767 letters), a message to a window (64 KB), and a limit of 24,000 in `Extras` that was a guess at the first of them.
+- **Fix Strategy:** one limit for both ways, that of Android (1 MiB, and then the same `TransactionTooLargeException`). A command line gets only the name of a long intent, which waits outside of the Android folder, where no app can look, and is read once. Each extra goes once. So the size of a command line no longer matters to an app.
 
 ### [QA-179] Tux Paint ב־ARM64 נכשל בבדיקת שימור הציור בפתיחה חוזרת
 - **Status:** `OPEN`
