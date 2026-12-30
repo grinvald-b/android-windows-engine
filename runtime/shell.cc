@@ -791,7 +791,7 @@ class Shell : public File {
     if (request[0] == "boxed") result = Boxed() ? 0 : -kENOENT;
     if (request[0] == "giveup" && request.size() == 2 && Boxed()) result = AskOutside(request);
     if (request[0] == "lock" && request.size() == 1) result = Boxed() ? AskOutside(request) : ShellAnswers(request, &answer_);
-    if ((request[0] == "allow" || request[0] == "setting" || request[0] == "agree" || request[0] == "folder") && Boxed()) {
+    if ((request[0] == "allow" || request[0] == "setting" || request[0] == "agree" || request[0] == "folder" || request[0] == "browser") && Boxed()) {
       AllowSetForegroundWindow(ASFW_ANY);
       Waits waits;
       result = AskOutside(request);
@@ -1666,17 +1666,43 @@ int64_t Allow(const std::string& name, bool hebrew, const std::string& label) {
   return yes ? 0 : -kEPERM;
 }
 
-// The volume and the ringer.  (Store.java has the form of the file.)
+// (Store.java has the form of the file.)
+int64_t Write(const std::string& table, const std::string& name, const std::string& value) {
+  static SRWLOCK one = SRWLOCK_INIT;
+  Lock lock(&one);
+  const std::string line = table + "\t" + name + "\t", path = "/data/system/settings.txt";
+  return Replace(path, Without(TextOf(path), line) + (value.empty() ? "" : line + value + "\n")) ? 0 : -kEIO;
+}
+
+// The volume and the ringer.
 int64_t ChangeSetting(const std::string& table, const std::string& name, const std::string& value) {
   const bool sound = table == "system" && (name.compare(0, 14, "engine_volume_") == 0 || name.compare(0, 12, "engine_mute_") == 0);
   const bool good = name.size() < 40 && value.size() < 10 &&
                     std::all_of(value.begin(), value.end(), [](char c) { return c >= '0' && c <= '9'; }) &&
                     name.find_first_not_of("abcdefghijklmnopqrstuvwxyz_0123456789") == std::string::npos;
   if (!good || (!sound && !(table == "global" && name == "mode_ringer"))) return -kEPERM;
-  static SRWLOCK one = SRWLOCK_INIT;
+  return Write(table, name, value);
+}
+
+// The app of this box wants to be the one that opens links (Roles.java).  After three times without a yes it is not asked any more
+// until the app is opened anew.
+int64_t BecomeBrowser(bool hebrew, const std::string& label) {
+  static SRWLOCK one = SRWLOCK_INIT;  // question at a time
+  static int refused = 0;
   Lock lock(&one);
-  const std::string line = table + "\t" + name + "\t", path = "/data/system/settings.txt";
-  return Replace(path, Without(TextOf(path), line) + (value.empty() ? "" : line + value + "\n")) ? 0 : -kEIO;
+  if (refused >= 3) return -kEPERM;
+  const std::wstring shown = Said(Wide(label), hebrew, 60);
+  CrashNote q;
+  q.title = hebrew ? L"דפדפן ברירת מחדל" : L"Default browser";
+  q.words = hebrew ? L"לפתוח קישורים מהאינטרנט תמיד באפליקציה " + shown + L"?" : L"Always open web links in " + shown + L"?";
+  q.words += L"\n\n" + Wide(g_app);
+  q.yes = hebrew ? L"אישור" : L"Allow";
+  q.no = hebrew ? L"לא" : L"Don't allow";
+  if (const int64_t answer = AskPerson(&q)) {
+    refused++;
+    return answer;
+  }
+  return Write("global", "engine_links", g_app);
 }
 
 }  // namespace
@@ -1823,6 +1849,7 @@ int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer)
   if (what == "giveup" && words.size() == 2) return GiveUp(words[1]);
   if (what == "lock" && words.size() == 1) return LockComputer();
   if (what == "allow" && words.size() == 4) return Allow(words[1], words[2] == "iw", words[3]);
+  if (what == "browser" && words.size() == 3) return BecomeBrowser(words[1] == "iw", words[2]);
   if (what == "setting" && words.size() == 4) return ChangeSetting(words[1], words[2], words[3]);
   if (what == "crashed" && words.size() == 3) {
     AskToOpenAgain(g_app, words[1], words[2]);

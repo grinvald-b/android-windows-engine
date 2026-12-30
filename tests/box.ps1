@@ -253,6 +253,26 @@ try {
   if ($window -ne [IntPtr]::Zero) { [void][W]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
   Check 'closing the admin ends it' ($b.Process.WaitForExit(20000))
   if ($failed) { '==== log of the admin'; if (-not $b.Process.HasExited) { $b.Process.Kill($true) }; $b.Log.Result -split "`n" | Select-Object -Last 60 }
+  # A browser that wants to open all links: the person says no, and the second time yes.
+  $b = Open-App '--window', '--intent=intent:#Intent;component=org.example.apart/.LinksActivity;end', 'org.example.apart'
+  foreach ($answer in 7, 6) {
+    $dialog = [IntPtr]::Zero
+    foreach ($i in 1..200) { $dialog = [W]::Own('#32770', $b.Process.Id); if ($dialog -ne [IntPtr]::Zero -or $b.Process.HasExited) { break }; Start-Sleep -Milliseconds 200 }
+    Check "the person is asked about the links ($answer)" ($dialog -ne [IntPtr]::Zero)
+    Start-Sleep -Milliseconds 700
+    if ($dialog -ne [IntPtr]::Zero) { Save (Get-Picture $dialog) 'links'; [void][W]::PostMessage($dialog, 0x466, [IntPtr]$answer, [IntPtr]::Zero) }
+    foreach ($i in 1..50) { if (@($b.Said) -match $(if ($answer -eq 7) { 'after no' } else { 'after yes' })) { break }; Start-Sleep -Milliseconds 200 }
+  }
+  $lines = @(@($b.Said) -match ' links: '); $lines
+  Check 'a browser becomes the one for links only by the person' ($lines.Count -eq 5 -and -not ($lines -match '^FAIL')) "$($lines.Count) lines"
+  $window = [W]::Started('AndroidEngineWindow', $b.Process.Id)
+  if ($window -ne [IntPtr]::Zero) { [void][W]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
+  Check 'closing the browser ends it' ($b.Process.WaitForExit(20000))
+  $b = Open-App '--window', '--intent=intent:#Intent;component=org.example.apart/.LinksActivity;B.again=true;end', 'org.example.apart', 'wait=1500', 'quit'
+  Check 'it ends by itself' ($b.Process.WaitForExit(40000))
+  Check 'and stays the one for links' ("$(@($b.Said) -match ' links: ')" -match '^PASS') "$(@($b.Said) -match ' links: ')"
+  $kept = "$Root/data/system/settings.txt"  # (as before, for what follows)
+  [IO.File]::WriteAllLines((Resolve-Path $kept), [string[]]@(Get-Content $kept -Encoding utf8 | Where-Object { $_ -notmatch "^global`tengine_links`t" }))
   # The home screen is open and agrees.
   New-Item -ItemType Directory -Force "$Root/storage/emulated/0/Download" | Out-Null
   Copy-Item "$Root/data/hello.apk" "$Root/storage/emulated/0/Download/hello.apk"

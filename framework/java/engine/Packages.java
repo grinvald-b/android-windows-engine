@@ -276,7 +276,7 @@ final class Packages {
         if (Links.means(wanted) && (flags & PackageManager.MATCH_ALL) == 0) {
             others.removeIf(r -> r.filter != null && r.filter.countDataAuthorities() > 0 && !Links.opens(r.activityInfo.packageName, wanted.getData().getHost()));
         }
-        String browser = browser();
+        String browser = java.util.Objects.requireNonNullElse(Roles.browser(), "engine.browser");
         others.sort((a, b) -> a.match != b.match ? b.match - a.match
                 : Boolean.compare(browser.equals(b.activityInfo.packageName), browser.equals(a.activityInfo.packageName)));
         result.addAll(others);
@@ -285,12 +285,6 @@ final class Packages {
         if (Rings.means(wanted)) result.add(0, Rings.found());
         if (result.isEmpty() && only == null && Pick.chooses(wanted.getAction())) result.add(windows());
         return result;
-    }
-
-    /** Where links open: our browser, until the person chooses another in the settings. */
-    private static String browser() {
-        String chosen = Store.get("global", "engine_links");
-        return chosen == null || chosen.equals("phone") || chosen.equals("windows") || Installed.get(chosen) == null ? "engine.browser" : chosen;
     }
 
     /** A file is chosen in a window of Windows, but apps look first whether something can do it. */

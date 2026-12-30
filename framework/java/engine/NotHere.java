@@ -31,8 +31,7 @@ final class NotHere {
             Map.entry("android.bluetooth.adapter.action.REQUEST_DISABLE", BLUETOOTH),
             Map.entry("android.bluetooth.adapter.action.REQUEST_DISCOVERABLE", BLUETOOTH),
             Map.entry("android.media.action.IMAGE_CAPTURE", CAMERA),
-            Map.entry("android.media.action.VIDEO_CAPTURE", CAMERA),
-            Map.entry("android.app.role.action.REQUEST_ROLE", new String[] {"בחירה של אפליקציות ברירת מחדל", "choice of default apps"}));
+            Map.entry("android.media.action.VIDEO_CAPTURE", CAMERA));
 
     private static String[] what(Intent intent) {
         ComponentName part = intent.getComponent();
@@ -49,7 +48,7 @@ final class NotHere {
 
     /** False: it is another intent. */
     static boolean open(Intent intent, Pick.Result result) {
-        if (Certificates.open(intent, result)) return true;
+        if (Certificates.open(intent, result) || Roles.open(intent, result)) return true;
         String[] what = what(intent);
         if (what == null) return false;
         Main.step("not here: " + what[1] + ", for " + intent);

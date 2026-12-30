@@ -268,6 +268,11 @@ final class Shell {
         quiet("allow", group, hebrew ? "iw" : "en", label.replace('\0', ' '));
     }
 
+    /** From a box: the person is asked whether links open in this app from now on. */
+    static boolean browser(boolean hebrew, String label) {
+        return quiet("browser", hebrew ? "iw" : "en", label.replace('\0', ' '));
+    }
+
     /** From a box: the app wants that no more. */
     static void giveUp(String group) {
         quiet("giveup", group);
