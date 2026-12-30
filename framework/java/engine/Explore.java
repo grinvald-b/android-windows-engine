@@ -200,6 +200,7 @@ final class Explore {
             Main.OUT.println("explored: " + mCount + " touches, " + mTouched.size() + " things, " + mScreens.size() + " screens in " + mSeconds + " seconds");
             Main.OUT.flush();
             sWorks = false;
+            if (mPictures != null) picture();  // where it came to: an app that draws everything itself has only one screen by its views
             if (mTouched.isEmpty() && Main.sVerbose) Watch.tell("the app shows nothing to touch");
             mDone.run();
             return;
