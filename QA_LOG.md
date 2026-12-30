@@ -1057,6 +1057,7 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **Fix Strategy:** תוכנית שהתרגום שלה ארוך מ־100,000 אותיות תהודר בלי אופטימיזציה, בכל אפליקציה. אם הידור כזה נכשל (למשל כי נגמרו הרגיסטרים), היא תהודר כמו ש־ANGLE ביקש. תוכניות רגילות לא משתנות.
 - **תיקון 2:** [`6bc3eed`](https://github.com/grinvald-b/android-windows-engine/commit/6bc3eed0181afe0251d15b3e29aed11e41e4976a), תוכניות ארוכות בלי אופטימיזציה. `gymmane` עברה 8 מתוך 8 סיבובים ב־[`e10144e`](https://github.com/grinvald-b/android-windows-engine/commit/e10144e80b338c3520289c1053aa0d8381487000/checks).
 - **הבדיקה החדשה `long program` נכשלה, ובצדק:** ב־[`8a0a6e6`](https://github.com/grinvald-b/android-windows-engine/commit/8a0a6e6fc30392eb624765f6e44b5dc1a9a75572/checks) תוכנית של 2,500 שורות נוצרה ב־5.7 שניות, ובזמן הזה חוט אחר צייר 18,333 פעמים, אבל פעם אחת חיכה 3,054 אלפיות. עוד קריאה אחת עושה עבודה ארוכה כשהתור אצלה. הממצא נשאר פתוח עד שהיא תימצא.
+- **QA Verification (GPT):** HIGH · ב־[577a1e7 · Windows phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52673418290/job/163011639245) כשל `long program` חזר בניסיון אחד. `made in 6429 ms; 16917 other drawings in that time, 3014 ms at most between two`. כשל אחד בלוג שמופיע גם בסיכום. בדיקות window ו־stress עברו באותו commit, אך הפער של כשלוש שניות עדיין קיים.
 
 ### [QA-157] בדיקת פתיחת התראה נעצרת בהמרת קואורדינטה אינסופית ב־Windows
 - **Status:** `OPEN`
@@ -1095,3 +1096,4 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 -  if (near) TellNoMore(deadline);
 +  if (shortWait) TellNoMore(deadline);
 ```
+- **QA Verification (GPT):** CRITICAL · שבר הבנייה ב־fb577b9 תוקן. בדקתי שהמשתנה ב־runtime/file.cc שונה מ־near ל־soon בהגדרה ובכל ארבעת השימושים. [exe ב־577a1e7](https://github.com/grinvald-b/android-windows-engine/actions/runs/52673418290/job/163010019470) עבר. בלוג phone נמצא כשל QA-154, ולא מצאתי בו מדידה של short waits. השיפור בזמני ההמתנה טרם אומת.
