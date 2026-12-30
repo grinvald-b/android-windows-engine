@@ -304,6 +304,9 @@ int64_t RLimit(int resource, uint64_t old) {
   if (resource == 3) v[0] = 8 << 20;           // stack
   if (resource == 7) v[0] = v[1] = 32768;      // files
   if (resource == 4) v[0] = 0;                 // core
+  // Data: the largest place that is promised ahead (CommitWritable), for Windows counts what may be written at once
+  // and not when it is used, as Linux does.  The browser engine takes an eighth of it for its compiled code.
+  if (resource == 2) v[0] = 2ull << 30;
   return old == 0 || WriteGuest(old, v) ? 0 : -kEFAULT;
 }
 
