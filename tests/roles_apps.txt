@@ -9,7 +9,7 @@ keys helium314.keyboard
 keys dev.patrickgold.florisboard
 keys rkr.simplekeyboard.inputmethod
 keys com.galagidae.broadboard
-card fr.shiningcat.binclockwidget
+card fr.shiningcat.binclockwidget 50,94
 card org.andstatus.todoagenda
 card org.tasks
 card com.w2sv.wifiwidget
