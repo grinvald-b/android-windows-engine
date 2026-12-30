@@ -359,7 +359,7 @@ jobs:
               $fake = Start-Process python -ArgumentList '-u', 'tests/fake_devices.py', 'fake.txt' -PassThru -NoNewWindow
               New-Item -ItemType Directory -Force "$($run[1])/data/sent/test" | Out-Null
               'תוכן מ־Windows' | Out-File "$($run[1])/data/sent/test/שלי(2).txt" -Encoding utf8
-              Get-Content tests/home.txt | Where-Object { $_ -like 'engine.*' } | Out-File home.txt
+              Get-Content tests/home.txt | Where-Object { $_ -notlike 'org.example.checks *' } | Out-File home.txt  # (that one runs in the job apps)
               # (The settings show the languages of an app, so that one has to be installed.)
               if (-not (Test-Path more)) { New-Item -ItemType Directory more | Out-Null }
               Copy-Item 'תיקייה שלי/root/data/checks.apk' more/org.example.checks.apk
