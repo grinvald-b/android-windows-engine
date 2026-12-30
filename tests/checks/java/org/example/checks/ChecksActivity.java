@@ -272,6 +272,10 @@ public final class ChecksActivity extends Activity {
             Loading.begin(this);
             return;
         }
+        if ("rights".equals(only)) {
+            People.rights(this);
+            return;
+        }
         if ("reminds".equals(only)) {
             People.reminds(this);
             return;

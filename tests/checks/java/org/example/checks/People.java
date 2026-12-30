@@ -58,6 +58,39 @@ final class People {
         }, "reminds").start();
     }
 
+    /** Each right alone: an app may see and not change, or put something in and not see. */
+    static void rights(Activity activity) {
+        new Thread(() -> {
+            ContentResolver all = activity.getContentResolver();
+            say("sees contacts", () -> numbers(all, Phone.CONTENT_URI).isEmpty() ? "none" : "some");
+            say("adds a contact", () -> {
+                ContentValues one = new ContentValues();
+                one.putNull(ContactsContract.RawContacts.ACCOUNT_TYPE);
+                one.putNull(ContactsContract.RawContacts.ACCOUNT_NAME);
+                Uri made = all.insert(ContactsContract.RawContacts.CONTENT_URI, one);
+                return made == null ? "no" : "added, and taken away " + all.delete(made, null, null);
+            });
+            say("changes contacts", () -> {
+                ContentValues star = new ContentValues();
+                star.put(ContactsContract.Contacts.STARRED, 0);
+                return all.update(ContactsContract.Contacts.CONTENT_URI, star, ContactsContract.Contacts._ID + "=-5", null) + " changed";
+            });
+            say("sees calendars", () -> {
+                try (Cursor c = all.query(CalendarContract.Events.CONTENT_URI, new String[] {CalendarContract.Events._ID}, null, null, null)) {
+                    return c != null && c.getCount() > 0 ? "some" : "none";
+                }
+            });
+            say("changes events", () -> {
+                ContentValues title = new ContentValues();
+                title.put(CalendarContract.Events.TITLE, "changed");
+                return all.update(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, 999_999), title, null, null) + " changed";
+            });
+            say("deletes events", () -> all.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, 999_999), null, null) + " deleted");
+            System.err.println("PEOPLE that is all");
+            System.err.flush();
+        }, "rights").start();
+    }
+
     /** What another calendar than the phone's own hears when it is time. */
     public static final class Reminded extends android.content.BroadcastReceiver {
         @Override public void onReceive(android.content.Context context, android.content.Intent intent) {
