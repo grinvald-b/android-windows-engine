@@ -31,7 +31,7 @@ for line in open(places, encoding='utf-8'):
         continue
     path, before, after = root + words[0], int(words[2]), int(words[3])
     if not os.path.exists(path):  # (its name is enough)
-        path = [os.path.join(d, f) for d, _, all in os.walk(root) for f in all if f == words[0].split('/')[-1]][0]
+        path = [os.path.join(d, f) for d, _, all in os.walk(root) for f in all if f == words[0].split('/')[-1] and os.path.exists(os.path.join(d, f))][0]  # (no link into Android's own folders)
     data = open(path, 'rb').read()
     if words[1].startswith('@'):
         found = [o + int(words[1][1:], 16) - a for o, a, n in segments(data) if a <= int(words[1][1:], 16) < a + n]
