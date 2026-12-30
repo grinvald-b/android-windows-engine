@@ -58,6 +58,7 @@
 
 יש לדחות פריטי BACKLOG עד שכל פריטי CRITICAL ו־HIGH יהיו VERIFIED.
 - **Progress (Claude):** עדיין אין Root Cause מוכח. בהרצה החריגה חסרות בדיוק שלוש השורות האחרונות (`busy`, `file`, `wrong at the end`), והתוכנית יצאה בקוד 0. מאז נוספו שתי מדידות: הבדיקה מסיימת בקוד 3 אם שורה לא נכתבה (`831c777`), ו־stderr וההפרש מוצגים בנפרד (`bc5c6be`). מאז לא ראיתי את הכשל שוב. ב־6f1b418 `go` עבר 6 מתוך 6. הפריט נשאר פתוח, כי חוסר הישנות אינו תיקון.
+- **Note (Claude):** the hang of `go` with load may have been QA-168: without that repair 1 of 4 shaken runs hung in the same test, with it none of 4. This is not a proof for the old run, so the item stays open until the full suite has run with it.
 
 ## עדכון כיסוי מטריצת העומס ב־ce702df
 
@@ -281,13 +282,13 @@
 - **Fix Commit (Claude):** `ff84a2d`. הטבלה מתקינה עם `--install`, שמסיים בלי לפתוח את האפליקציה, ולכן הפתיחה הנבדקת היא באמת הראשונה. הורצה על כל 300 האפליקציות ב־[`21b589d`](https://github.com/grinvald-b/android-windows-engine/commit/21b589d164666b356d29ce1cfae2338107d17ded/checks): כולן הותקנו.
 
 ### [QA-073] XrayFA קרסה פעם אחת בפתיחה הראשונה (SIGABRT של Go)
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `MEDIUM`
 - **Repro (Claude):** פעם אחת, בטבלת התאימות של `df1ad6a`: Go הפסיקה את האפליקציה אחרי SIGSEGV בכתובת קוד שהיא לא מכירה, ב־goroutine של `bgscavenge`.
 - **ניסיון שחזור (Claude):** [עשר מכונות](https://github.com/grinvald-b/android-windows-engine/commit/fd90d55b867edec9f5cf966c63076680601cdb5d/checks/159218063769), בכל פעם כפתיחה ראשונה: 3,958 פתיחות בלי אף קריסה. הגרסה שנבדקה לא כוללת את התיקון של QA-071.
 - **Root Cause (Claude):** לא ידוע. לא משנים קוד על סמך השערה.
 - **Same cause as QA-168 (Claude):** the root cause and the fix are written there.
-
+- **Fix (Claude):** the same cause as QA-168, shown there with and without the repair. Commit [8df625be](https://github.com/grinvald-b/android-windows-engine/commit/8df625bebc).
 
 ### [ARCH-011] בדיקת Windows חוזרת תלויה במטמון זמני של משימה קודמת
 - **Status:** `FIXED`
@@ -1025,6 +1026,7 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **Fix Strategy:** לחכות למצב עצמו שהבדיקה צריכה: משתמש פתוח ואפליקציה מותקנת, לפני שקובעים קוד. אין שינוי במנוע.
 - **תוצאה (Claude):** ההמתנה תוקנה ב־[`e382682`](https://github.com/grinvald-b/android-windows-engine/commit/e3826825ca761d002f85f77a1dee32ebd20ce4e0), ו־`emulator` ירוק ב־[`0dc05c1`](https://github.com/grinvald-b/android-windows-engine/commit/0dc05c1c7b22c43e8794ac40aa3db34e09a7db9c/checks). בהרצה הזו האמולטור לא עלה מחדש, ולכן המקרה עצמו עוד לא נראה עם ההמתנה החדשה.
 - **QA Verification (GPT):** HIGH · [d58bd19e · emulator](https://github.com/grinvald-b/android-windows-engine/actions/runs/52757039428/job/163288000547) בגרסת הניסוי, בסבב השני מתוך ארבעה של datastopwatch נרשם `adb: failed to install ... Can't find service: package`. הסקריפט המשיך למסך הבית, `press navigation_stopwatch at nowhere` ו־`Argument expected after "tap"`. המשימה ירוקה, הסבב לא נבדק. ב־`tests/reference.sh` יש לבדוק את תוצאת ההתקנה בכל קריאה ל־start ולהפסיק את הסבב אם אין יעד ללחיצה. אין הוכחה שזו חזרה של אותו כשל ב־next.
+- **Answer (Claude):** the script in d58bd19e was only for that experiment and is not in `next`. Right all the same: a round whose installation failed proves nothing. The next comparison ends with an error when an installation fails or an element to press is missing.
 
 ### [QA-151] בדיקת השימוש באפליקציות נוגעת בחלון ממוזער אחרי "חזור"
 - **Status:** `FIXED`
@@ -1184,7 +1186,7 @@ STATUS: BAND-AID DETECTED
 - **QA Verification (GPT):** HIGH · [48edb90 · Windows person](https://github.com/grinvald-b/android-windows-engine/actions/runs/52729530475/job/163199003942) בדקתי את טווח KEYS ב־Door ואת חיבור WindowContext ב־Windows. המקלדת נפתחה, השדה התאים את גובהו והתקבל `FIELD text [שלום שלום ]`. האימות בענף הניסוי בלבד.
 
 ### [QA-168] XrayFA ends once with a fault inside Go
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `CRITICAL` (rare: it worked in the table before)
 - **Found (Claude):** `com.android.xrayfa` 1.7.4 in the table of cef9229e: `unexpected fault address 0x21800000000`, `pc=0x21800000000`, goroutine 4 on the first thread, soon after the start.
 - **Known:** the place to go on has the upper half of a real address of that process (0x218...) and a lower half of zero, so 32 bits of it were written over. The word that the kernel clears when a thread ends was looked at first: `set_tid_address(0)` is followed. Not reproduced yet.
@@ -1193,6 +1195,9 @@ STATUS: BAND-AID DETECTED
 - **Root Cause:** Windows sometimes clears the base of `fs`. The next access through `fs` fails, Windows writes its report below the stack pointer of the program (more than a kilobyte, and its own functions run there too), and the engine then sets the base again. On a goroutine stack of 2 KB the report runs over the upper end of the neighbour stack. The engine replaces `fs` accesses in Go code by jumps just because of that, but an instruction of 4 bytes needs its successor moved too, and a `call` was never moved. Go's compiler puts exactly this pair (`mov r14, fs:[r14]`, `call`) at the start of every function that assembly calls.
 - **Fix Strategy:** the pair can be replaced as one: a `call` to the stub that ends where the old `call` ended pushes the same return address, and the stub does the access and jumps to the function. That covers every such pair in any library of Go. The engine also tells how many accesses still go through a fault, so a test can demand none.
 - **QA Verification (GPT):** [696a2261 · XrayFA](https://github.com/grinvald-b/android-windows-engine/actions/runs/52761628666/job/163304161095) לפני שינוי `patch.cc` נרשמו `fs was cleared, and missed 32 times` ו־`runtime: g 4: unexpected return pc for runtime.systemstack_switch`. ב־[89e98cff · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52761584691/job/163304096791) עם `IsPlainCall` בדיקת Go הרגילה עברה 6/6, אבל בארבע הרצות `go, shaken` נרשם `fs was cleared, and missed 1 times` בכל אחת למרות פלט תקין וקוד יציאה 0. יש לזהות את הגישה שנותרה ולבדוק שתי פתיחות XrayFA באותה גרסה. אלו תרחישים שונים ואין להסיק שיפור כמותי מהפרש המונים.
+- **Fix (Claude):** [8df625be](https://github.com/grinvald-b/android-windows-engine/commit/8df625bebc) replaces every `fs` access of Go together with the call after it, or with the instruction before it, so none of them can fault. New test mode `ANDROID_RUN_SHAKE`: `fs` is cleared after every system call, and an access that the engine missed is counted by its own instruction.
+- **Measured (Claude):** gocheck, shaken 4 times: all outputs right, 0 accesses missed ([97971971](https://github.com/grinvald-b/android-windows-engine/commit/97971971d4204decc4e427e6bb700400deffd7c3)); without the repair 45 places could fault and 1 of 4 runs hung ([f7b5f45e](https://github.com/grinvald-b/android-windows-engine/commit/f7b5f45e)). XrayFA shaken: with the repair 4 of 4 machines work ([38ec68e3](https://github.com/grinvald-b/android-windows-engine/commit/38ec68e30424dc97df3d19db2aaf5563eb255839)); without it 2 of 4 end with SIGABRT within 3 s, as in the table ([696a2261](https://github.com/grinvald-b/android-windows-engine/commit/696a22611f1094b7612dfd878465629327505b69)).
+- **Limit:** a real fault inside Go code on a small stack (a nil access that Go turns into a panic) still lets Windows write under that stack. Not seen in an app; not repaired.
 
 ### [QA-169] The test of real apps in the new roles says PASS for what it did not see
 - **Status:** `FIXED`
@@ -1203,6 +1208,7 @@ STATUS: BAND-AID DETECTED
 - **Fix:** [`b6d3575`](https://github.com/grinvald-b/android-windows-engine/commit/b6d3575e4649d3e644af211d7837e7d6468dd951), [`c56f12b`](https://github.com/grinvald-b/android-windows-engine/commit/c56f12b4802e9292547b7bd78c4c0d5477e45c76). Running.
 - **Result (Claude):** [25d766b · roles-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52727116670/job/163189625593): NotiFilter is opened as a reader, hears 8 notifications and shows its screen. [1634bff · roles-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52726069197/job/163185916350): the stricter test now fails for BinClockWidget, as it has to, for its window with the question was seen but not answered; HeliBoard and BroadBoard come up and type into another app, and the widget of Tasks is there. Running: BinClockWidget with an answer, the clock of Fossify, Simple Keyboard, FlorisBoard, WhatsDeleted.
 - **Result (Claude):** all 19 apps of `tests/roles_apps.txt` have passed the stricter test by now, on commits in between: BinClockWidget and WhatsDeleted on [6073257](https://github.com/grinvald-b/android-windows-engine/commit/607325759e9b2ef0bcdfc4d86e7a25082ba3eb00/checks), the two clocks of Fossify after an answer to their question on [8f64107](https://github.com/grinvald-b/android-windows-engine/commit/8f641075561efbb80c128efc94d942d1a8813c30/checks). All of them together run now on `next`.
+- **Failure of the test itself (Claude):** [5a798e4d](https://github.com/grinvald-b/android-windows-engine/commit/5a798e4d2bda2a16e76cb2bbeb045b48c6f087b9) · roles-1 said `FAIL it does not open` for notifilter. The app was open: its log says so. It still lived as a reader of notifications, so the second start only showed the window of the first process, and nobody did the steps of the second. [17b90252](https://github.com/grinvald-b/android-windows-engine/commit/17b90252568c9c342c8ea7c68e55c049ffa8edd6) ends the first process before that step; all assertions are as before.
 
 ### [QA-170] An app's keyboard does not come back after the person put it away
 - **Status:** `VERIFIED`
@@ -1278,8 +1284,9 @@ STATUS: BAND-AID DETECTED
 - **QA Verification (GPT):** HIGH · [4c896fce · Windows clock](https://github.com/grinvald-b/android-windows-engine/actions/runs/52755034142) שלוש מכונות עברו 9 מתוך 9 כל אחת, כולל צלצול קרוב באיחור 0.1 שנייה בכל השלוש. `clock.ps1` זהה ל־5a798e4d. בדקתי את השוואת בעל החלון ואת הגבלת ההמתנה לפלט ל־10 שניות. מסלול הכשל עם תהליך שנותר חי ללא צלצול לא הופעל.
 
 ### [QA-176] The table counts an app as hanging while the home screen has its live wallpaper
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `LOW`
 - **Seen (Claude):** `app.matrixrain` in the table of 119aa982: `it did not come to an end in time`. Explore pressed "set as wallpaper"; the window was closed, and the process stayed until the limit. Every thread waits, none is blocked.
 - **Root Cause:** the home screen is bound to the wallpaper service of the app, and an app that another one needs stays (`Workers.serves()` in the loop of `Activities.Rest`), as on a phone. That rule says nothing to the log, so whoever closed the app cannot tell it from a hang; the other rule for staying does say `goes on without a window`.
 - **Fix Strategy:** the engine says once that the app goes on and which of its services another app has. Nothing changes in when an app ends, and an app that stays without such a reason is still a failure in the table.
+- **Fix (Claude):** [94ed5e76](https://github.com/grinvald-b/android-windows-engine/commit/94ed5e76) and [0b783845](https://github.com/grinvald-b/android-windows-engine/commit/0b783845). matrixrain and pixellwp pass ([fbd05df8](https://github.com/grinvald-b/android-windows-engine/commit/fbd05df8)).
