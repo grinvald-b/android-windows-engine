@@ -365,7 +365,7 @@ final class Explore {
     private int mLook, mStill;
     private boolean mMoves = true;  // what is new now is of the screen before: it was scrolled, or moves by itself
 
-    /** Which of the pictures seen until now this one is like: the same but for a clock, a mark or a message. */
+    /** Which of the pictures seen until now this one is like: the same but for a clock or a mark. */
     private int look() {
         int[] sums = new int[WIDE * HIGH], counts = new int[WIDE * HIGH];
         synchronized (Layers.class) {
@@ -383,15 +383,28 @@ final class Explore {
         }
         for (int i = 0; i < sums.length; i++) sums[i] /= 3 * Math.max(1, counts[i]);
         for (int i = 0; i < mLooks.size(); i++) {
-            int other = 0;
-            for (int j = 0; j < sums.length; j++) if (Math.abs(sums[j] - mLooks.get(i)[j]) > 12) other++;
-            if (other * 8 < sums.length) return mLook = mSame.get(i);
+            int other = 0, drawn = 0;  // (of what is drawn: a menu on a black screen has few places that can change)
+            int[] was = mLooks.get(i);
+            int ground = ground(sums), ground1 = ground(was);
+            for (int j = 0; j < sums.length; j++) {
+                if (Math.abs(sums[j] - was[j]) > 12) other++;
+                if (Math.abs(sums[j] - ground) > 12 || Math.abs(was[j] - ground1) > 12) drawn++;
+            }
+            if (other < 8 || other * 8 < drawn) return mLook = mSame.get(i);
         }
         if (mLooks.size() >= MOST_LOOKS) return mLook;
         if (!mMoves) mLook = mLooks.size();
         mLooks.add(sums);
         mSame.add(mLook);
         return mLook;
+    }
+
+    /** How light the most of a picture is. */
+    private static int ground(int[] all) {
+        int[] many = new int[32];
+        int best = 0;
+        for (int one : all) if (++many[one / 8] > many[best]) best = one / 8;
+        return best * 8 + 4;
     }
 
     private void picture() {
