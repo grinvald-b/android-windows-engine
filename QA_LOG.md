@@ -1404,6 +1404,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 **QA Verification (GPT):** [66ac1238 · Windows apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52837332933/job/163565111668) אותם ספי Ctrl+גלגלת עברו הפעם עם 1.95 ו־0.51. במגע מדומה בשתי אצבעות התקבל `scale 1.00` במקום 1.8–3.5, אחרי שבדיקת המעבר לרוחב נכשלה עם `400x688, then 400x688`. מגע באצבע אחת עבר. יש לבודד את מחוות ההגדלה בהרצה לפני שינוי הכיוון ולוודא שהחלון מגיב למעבר לרוחב בנפרד. נשאר פתוח.
 
+**QA Verification (GPT):** a0feac69 · [apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52839049169/job/163570716673) מעבר לרוחב 688×400 וחזרה לאורך עברו. גם הפעם נכשלה הגדלה במגע מדומה `HANDS up, fingers 2, scale 1.00 around 0,0` למרות שינוי כיוון תקין.
+
 ### [QA-190] Apps hear nothing of changed folders: `inotify_init1: Function not implemented`
 - **Status:** `OPEN`
 - **Severity:** HIGH
@@ -1441,6 +1443,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 **QA Verification (GPT):** [66ac1238 · Windows apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52837332933/job/163565111668) שני הכיוונים נכשלו שוב עם `Windows has something else in the clipboard now` ו־`UnicodeText,System.String,Text`. ב־tests/hands.ps1 נשמרו בדיקות הממדים והפיקסלים. הכשל נצפה בשתי גרסאות מתוך שתיים שנבדקו.
 
+**QA Verification (GPT):** a0feac69 · [apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52839049169/job/163570716673) כיוון Windows ליישום עבר עם PNG בגודל 300×200 ושני הפיקסלים הנכונים. בכיוון ההפוך נותר `FAIL a picture of the app is pasted into Windows` גם כאשר ההדבקה הראשונה הצליחה.
+
 ### [QA-194] What an app plays cannot be controlled from outside its own buttons
 - **Status:** `OPEN`
 - **Found by:** Claude, from the ranking of calls that are not done (34 real apps).
@@ -1449,3 +1453,5 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Actual:** nothing happens. `ISessionManager.createSession` gives an empty object, so there is no controller, no state, no queue and no media key.
 - **Root Cause:** the media session service of Android's system_server had no counterpart in the engine; every method of ISession and ISessionController was answered by the empty proxy.
 - **Fix Strategy:** build the service itself (Sessions.java: sessions, controllers, callbacks, queue, media keys, order of the active ones) and join it to the system media controls of Windows (runtime/media.cc), so that every player gets it with nothing made for a single app.
+
+**QA Verification (GPT):** a0feac69 · [phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52839049169/job/163570716527) ‏Playing.session בשורה 111 נכשל ב־`NullPointerException` בקריאה ל־`MediaMetadata.getString` אחרי `session.setMetadata(song())`. ב־apart נרשם `FAIL the controls of Windows have what plays`. כשל בדיקה, אין ראיה לקריסת נגן אמיתי. ב־9e139759 נשמרה בדיקת הכותרת ונוספה בדיקת null. ממתין לתוצאה.
