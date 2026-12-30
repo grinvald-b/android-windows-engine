@@ -265,6 +265,19 @@ final class Activities {
         Desktop.front();
     }
 
+    /** The person touched something of this app outside of its window, which may not be there: a widget. */
+    void open(Intent intent, String type) {
+        mRest = null;
+        int result = start(null, intent, type, null, null, -1);
+        if (top() == null) {
+            Main.step("no screen for what the person touched: " + result);
+            rest(false);
+            return;
+        }
+        mAway = false;
+        Desktop.front();
+    }
+
     /** The person closed the window while other apps wait for its screens: those go, and the apps hear of it. */
     private boolean served() {
         boolean any = false;

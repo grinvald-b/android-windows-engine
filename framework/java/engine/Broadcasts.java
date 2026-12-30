@@ -302,6 +302,18 @@ final class Broadcasts {
         return ActivityManager.START_SUCCESS;
     }
 
+    /** The person touched it outside of the window of this app (Widgets.java).  A screen of it needs the window. */
+    void touched(IIntentSender side, Intent more) throws Exception {
+        Sender sender = sender(side);
+        if (sender == null || sender.cancelled) {
+            System.err.println("engine: what the person touched is not there any more");
+        } else if (sender.kind == ActivityManager.INTENT_SENDER_ACTIVITY) {
+            Activities.sThis.open(take(sender, more), sender.types == null ? null : sender.types[sender.types.length - 1]);
+        } else {
+            fire(sender, 0, more, null, null, Kin.FIRST, null);
+        }
+    }
+
     int fire(Sender sender, int code, Intent more, String type, IIntentReceiver finished, Kin.House from, Bundle options)
             throws Exception {
         if (sender.cancelled) return ActivityManager.START_CANCELED;

@@ -366,8 +366,8 @@ final class Widgets {
             Main.post(() -> {
                 Activities.given();
                 try {
-                    chosen.send(ActivityThread.currentApplication(), 0, intent);
-                } catch (Exception e) {  // CanceledException (the classes to compile with do not say what a method throws)
+                    Broadcasts.sThis.touched((android.content.IIntentSender) chosen.getTarget(), intent);
+                } catch (Exception e) {
                     System.err.println("engine: a widget opens nothing: " + e);
                 }
             });

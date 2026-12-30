@@ -36,7 +36,7 @@ constexpr uint32_t kPut = 0x01000001, kFind = 0x01000002, kWhose = 0x01000003, k
 constexpr uint32_t kMostBytes = 4 << 20, kMostFiles = 256;
 constexpr uint32_t kStatusOnly = 8, kSystem = 1000;        // TF_STATUS_CODE; the user of Android's own system
 constexpr int32_t kDeadObject = -32, kFailedTransaction = INT32_MIN + 2;
-constexpr DWORD kPatience = 60000, kRest = 20000;
+constexpr DWORD kPatience = 60000, kRest = 20000, kLook = 250;
 const char* const kGoogle[] = {"com.google.android.gms", "com.android.vending"};
 
 bool OfGoogle(const std::string& app) { return app == kGoogle[0] || app == kGoogle[1]; }
@@ -331,8 +331,12 @@ int32_t Find(const std::string& who, const std::string& whom, Entry* out) {
     return 0;
   }
   const uint64_t until = GetTickCount64() + kPatience;
-  bool asked = false;
+  DWORD told = 0;
   for (;;) {
+    const auto starts = [&whom](uint64_t now) {  // (with the lock)
+      const auto it = g_started.find(whom);
+      return it != g_started.end() && now - it->second <= kPatience;
+    };
     {
       Lock lock(&g_lock);
       const auto it = g_list.find(whom);
@@ -342,22 +346,27 @@ int32_t Find(const std::string& who, const std::string& whom, Entry* out) {
       }
       const uint64_t now = GetTickCount64();
       if (who == whom || now >= until) return -kENOENT;
-      uint64_t& started = g_started[whom];
-      if (!asked && (started == 0 || now - started > kPatience)) {
-        started = now;
-      } else {
+      if (starts(now)) {
         SleepConditionVariableSRW(&g_changed, &g_lock, static_cast<DWORD>(until - now), 0);
-        asked = true;
         continue;
       }
     }
-    asked = true;
-    if (g_verbose) Log("phone: %s asks for %s, which is opened", who.c_str(), whom.c_str());
-    DWORD running;
-    if (WindowOfApp(whom, &running)) {  // it is about to say what others may call, or did not have to until now
-      TellOfDoor(whom);
+    DWORD running = 0;
+    if (WindowOfApp(whom, &running)) {
+      // It is about to say what others may call, or did not have to until now.  Or it is ending: then it never says it, and is opened again once it is gone.
+      if (running != told) TellOfDoor(whom);
+      told = running;
+      Lock lock(&g_lock);
+      if (!g_list.count(whom)) SleepConditionVariableSRW(&g_changed, &g_lock, kLook, 0);
       continue;
     }
+    {
+      Lock lock(&g_lock);
+      const uint64_t now = GetTickCount64();
+      if (g_list.count(whom) || starts(now)) continue;
+      g_started[whom] = now;
+    }
+    if (g_verbose) Log("phone: %s asks for %s, which is opened", who.c_str(), whom.c_str());
     if (const int64_t e = OpenAppWithoutWindow(whom, false)) {
       Lock lock(&g_lock);
       g_started.erase(whom);
