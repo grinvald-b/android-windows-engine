@@ -1014,3 +1014,4 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **נמצא:** 30.12.2026, `emulator` באותה גרסה: `Activity class ... does not exist` מיד אחרי עלייה מחדש של מערכת האמולטור.
 - **Root Cause:** `tests/reference.sh` מחכה רק לשירות `lock_settings`, שמופיע לפני שהמשתמש נפתח (`RUNNING_UNLOCKED`). כל עוד המשתמש נעול, אפליקציה רגילה אינה נראית למערכת. זו מסקנה מסדר העלייה, עוד לא הוכחה.
 - **Fix Strategy:** לחכות למצב עצמו שהבדיקה צריכה: משתמש פתוח ואפליקציה מותקנת, לפני שקובעים קוד. אין שינוי במנוע.
+- **תוצאה (Claude):** ההמתנה תוקנה ב־[`e382682`](https://github.com/grinvald-b/android-windows-engine/commit/e3826825ca761d002f85f77a1dee32ebd20ce4e0), ו־`emulator` ירוק ב־[`0dc05c1`](https://github.com/grinvald-b/android-windows-engine/commit/0dc05c1c7b22c43e8794ac40aa3db34e09a7db9c/checks). בהרצה הזו האמולטור לא עלה מחדש, ולכן המקרה עצמו עוד לא נראה עם ההמתנה החדשה.
