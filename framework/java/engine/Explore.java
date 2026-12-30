@@ -119,6 +119,7 @@ final class Explore {
         // What may be written is promised by Windows from the start, though most of it is never used: "=" before its name.
         List<String> promised = new ArrayList<>(names);
         promised.removeIf(one -> !one.startsWith("="));
+        promised.sort(java.util.Comparator.comparingLong(one -> -sizes.get(one)));
         names.removeIf(one -> one.startsWith("#") || one.startsWith("(large") || one.startsWith("="));
         for (String one : names.subList(0, Math.min(14, names.size()))) {
             all.append("\n  ").append(one).append(' ').append(sizes.get(one)).append(" KB, more by ").append(sizes.get(one) - mSizes.getOrDefault(one, 0L));
@@ -148,6 +149,21 @@ final class Explore {
         all.append("\n  threads:");
         threads.forEach((one, count) -> {
             if (count > 1) all.append(' ').append(one).append(" x").append(count).append(';');
+        });
+        // And where those of Java wait, by what kind of thread they are and the last calls that say something.
+        Map<String, Integer> places = new java.util.TreeMap<>();
+        Thread.getAllStackTraces().forEach((thread, calls) -> {
+            StringBuilder place = new StringBuilder(thread.getClass().getName());
+            int told = 0;
+            for (StackTraceElement call : calls) {
+                String type = call.getClassName();
+                if (type.equals("java.lang.Object") || type.equals("java.lang.Thread") || type.startsWith("java.util.concurrent.locks.") || type.contains(".Unsafe")) continue;
+                if (told++ < 4) place.append(" < ").append(type).append('.').append(call.getMethodName());
+            }
+            places.merge(place.toString(), 1, Integer::sum);
+        });
+        places.forEach((one, count) -> {
+            if (count > 2) all.append("\n  waiting x").append(count).append(": ").append(one);
         });
         Native.tellMemory();
         Native.giveBack();
