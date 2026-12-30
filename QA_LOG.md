@@ -1555,8 +1555,10 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **QA Verification (GPT):** [c4ad170a · apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52852943375/job/163617400419) בתרחיש החלון הקטן נרשמו `FAIL the person moves it 648,501 then 465,363` ו־`FAIL its cross ends it HANDS small stopped`. 1/1. יש לבדוק את יעד ההזזה ואת סיום החלון לאחר לחיצה על X מול מצב התהליך.
 
 ### [QA-199] One time of a repeating event is taken out, and all the others go instead of it
-- **Status:** `OPEN`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH` (the calendar shows something else than the person has in it)
 - **Found by:** `engine.calendar-one` in the run of 05450634: a flight on 2, 3 and 4 January, "only this one" of the 2nd is deleted, and then the 2nd is there and the 3rd and 4th are not.
 - **Root Cause:** Android's own provider finds an exception by the `_sync_id` of the event (`CalendarInstancesHelper.performInstanceExpansion`, `ORIGINAL_SYNC_ID`). An event of a local calendar has none, since no server ever gave it one. So the provider takes all times of the event away and expands only the exception, as if it were an event of its own.
 - **Fix Strategy:** a calendar of a phone is always one that something syncs, and that gives the names. For calendars of the type LOCAL the engine is that something: in the process of the provider, repeating events without a name get one (`Dates.java`), as sync adapter. This helps every calendar app, and the provider stays Android's own.
+
+**QA Verification (GPT):** בדיקת diff של 5e2ee747 מול ab1dae97 ובדיקת לוג [c4ad170a · Windows people](https://github.com/grinvald-b/android-windows-engine/actions/runs/52852943375/job/163617400472). Dates.java מקצה מזהה לסדרות מקומיות חסרות מזהה. app.yml הוסיף אבחון. ב־people.txt הוחלפה הדרישה השגויה להיעדר הטיסה מכל החודש בבדיקה מפורשת של שלושת הימים. בפלט engine.calendar-one לאחר ״רק את זה״ ב־2 בינואר 2030 הטיסה נעדרה מה־2 ונשמרה ב־3 וב־4. התרחיש עבר פעם אחת, המשימה הכוללת נכשלה בנפרד.
