@@ -1384,3 +1384,16 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **QA Verification (GPT):** חומרה קריטית עקב חסימת הבנייה בשני ענפי הניסוי. משימות Windows דולגו. יש לבדוק את חתימות getReceiverInfo והבנאי DeviceAdminInfo מול מחלקות ההידור של הפרויקט, לשמר דיווח על שגיאות ולאמת מקלט קיים, חסר ו־XML שגוי. התפקוד ב־Windows לא נבדק בגרסאות אלו.
 
 **QA Verification (GPT):** ב־9cb46251 הוחלף ה־multi-catch ב־Exception ונשמר דיווח Main.step. חסימת ההידור הוסרה בשני המסלולים [cc953f9e](https://github.com/grinvald-b/android-windows-engine/actions/runs/52827032032/job/163526913589) ו־[29cafaa9](https://github.com/grinvald-b/android-windows-engine/actions/runs/52827032162/job/163526914656). ב־[Windows apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52827032162/job/163529221230) עברו בדיקות הרשאת הנעילה, ביטולה וניקוי הרשומה. נותר לבדוק מקלט חסר ו־XML פגום ולוודא שאין הרשאה בשני המצבים.
+
+### [QA-189] A mouse does only a part of what fingers do, and a touch screen only one finger
+- **Status:** `OPEN`
+- **Severity:** MEDIUM
+- **Root Cause:** The window told apps only of the left button and the upright wheel; the right button, Ctrl+wheel, Shift+wheel and WM_POINTER never became events of Android.
+- **Fix Strategy:** The window turns each into the gesture that a phone has for it (long press, two fingers, sideways scrolling, all fingers of a touch screen), so every app understands it with its own detectors. Commit f4c27cf, test `tests/hands.ps1` (being measured).
+
+### [QA-190] Apps hear nothing of changed folders: `inotify_init1: Function not implemented`
+- **Status:** `OPEN`
+- **Severity:** HIGH
+- **Found with:** Material Files: a new folder is on the disk, but is not in the list until the folder is opened again. Any app with `FileObserver` is affected (file managers, galleries, download lists, data shared by several processes).
+- **Root Cause:** The engine had no inotify at all (calls 253, 254, 255, 294), so the system's own FileObserver thread ended at its first call, for every app.
+- **Fix Strategy:** inotify on top of ReadDirectoryChangesExW (`runtime/watch.cc`), which also tells what other programs change; the end of writing, moves between folders and moves of a watched folder are made as Linux has them. `tests/watch.c` runs on a real Linux and here, and the outputs must be the same.
