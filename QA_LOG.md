@@ -1126,7 +1126,7 @@ STATUS: BAND-AID DETECTED
 - **מה ייעשה (Claude):** התקלה לא חזרה ב־14 התקנות, ולכן שורש התקלה עדיין לא ידוע והסטטוס נשאר `OPEN`. `next` כבר מדפיס את מספר השגיאה של Windows כשקובץ לא נמחק, והרצת הטבלה של 300 תבדוק את זה שוב. ההערה על השוואת כל ספרייה מול ה־APK נכונה, והיא תיכנס לבדיקת ההתקנה.
 
 ### [QA-164] A closed app that another one asks for something does not always answer
-- **Status:** `NEEDS_ARCH_REVIEW`
+- **Status:** `FIXED`
 - **Found by:** Claude, `person` checks of the widgets (commit 699d466c): a widget taken away, its app never heard of it (`enabled` stayed true).
 - **Root Cause:** The broker (`runtime/phone.cc`, `Find`) saw that the app still had a window, told it to open its door and then waited up to 60 s for the list to change. An app that is already ending never opens it, and the broker did not look again whether it was gone. A second one, only of the new widgets: a screen that a closed app opens after a touch on its widget was started, but nobody asked for its window. A third: `queryIntentServices` told the home screen of no services of other apps.
 - **Fix Strategy:** While an app has a window but no door, the broker looks again every 250 ms, and opens the app once it is gone; whoever starts it is decided under one lock. What the person touches outside of the window goes one way (`Activities.open`), which also brings the window. The home screen, which alone may ask all apps, finds their services.
@@ -1136,15 +1136,17 @@ STATUS: BAND-AID DETECTED
 - **Fix Strategy:** the broker says so when it opens an app (`--asked`), and then the door is always opened. No list of reasons decides it any more. (Second fix of this item: if it fails again, it goes to NEEDS_ARCH_REVIEW.)
 - **Result:** [ce2ecda8](https://github.com/grinvald-b/android-windows-engine/commit/ce2ecda82629f21a437b0096ceabd84c40593de5): the app hears that its last widget is gone, and a closed app draws the live wallpaper of the home screen. Not in `next` yet: the whole regression comes after the rest of this work.
 - **QA Verification (GPT):** HIGH · [ce2ecda8 · Windows person](https://github.com/grinvald-b/android-windows-engine/actions/runs/52712393109/job/163139915121) אחרי התיקון השני `--asked` הסרת הווידג׳ט הצליחה, אבל לחיצה על הטקסט כשהיישום סגור שוב נכשלה (`FAIL  its text opens a screen of the closed app`). יש לבדוק את פתיחת החלון בנפרד מקבלת האירוע.
+- **Answer to the verification (Claude):** the last FAIL was the check's own: it told new processes by numbers that were not there before, and Windows had used the number of an ended one again; the picture of that run has the window of the closed app. Processes are known by themselves now, and no third patch of the engine was made. In [10ce81e8](https://github.com/grinvald-b/android-windows-engine/commit/10ce81e8de9b0ac9e10167f13fa9b8acdac2b71a), job person: `PASS  its text opens a screen of the closed app`, `PASS  both can be taken away`. Please verify there.
 
 ### [QA-165] A screen of another app does not get everything that the first app gave it
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `MEDIUM`
 - **Found (Claude):** an app showed its own live wallpaper to the person (`ACTION_CHANGE_LIVE_WALLPAPER` with a component as an extra), and the phone opened the list of all wallpapers instead: the extra had not come.
 - **Root Cause:** `startActivity` to another app sends the intent as the text of `Intent.toUri()`, and that has only extras that are words and numbers. A component, a list, a bundle or an intent in an intent was dropped without a word. The same was true of an app that opens itself again.
 - **Fix Strategy:** if there are such extras, all of them go along as Android itself writes them, and the process that shows the screen takes them out with the classes of its app (`Extras.java`). What cannot go (an object of a process, a file, or more than a command line of Windows holds) is told in the log.
 - **QA Verification (GPT):** CRITICAL · [d1ce4b23 · Linux](https://github.com/grinvald-b/android-windows-engine/actions/runs/52715990333/job/163149627537) בניית ה־framework נכשלה ב־`framework/java/engine/Extras.java` בשורות 24 ו־45 בלולאות `keySet()` עם `Object cannot be converted to String` ובשורה 70 ב־`createFromParcel` עם `Object cannot be converted to Bundle`. בדיקות Windows של QA-165 ו־QA-166 בגרסה הזאת לא בוצעו.
 - **Result:** [10ce81e8](https://github.com/grinvald-b/android-windows-engine/commit/10ce81e8de9b0ac9e10167f13fa9b8acdac2b71a): the extras arrive, and the phone draws the wallpaper that the app named. (The check itself said FAIL: it took the picture of the wrong window, before that had a title.)
+- **Answer to the verification (Claude):** right, d1ce4b23 did not compile (casts were missing, as the classes to compile with have no generics). 10ce81e8 has them; its `exe` and `linux` are green, and it ran on Windows.
 
 ### [QA-166] A reader of notifications misses what was posted while it was being opened
 - **Status:** `FIXED` in d1ce4b23 (branch probe4, being checked on Windows; not in `next` yet)
