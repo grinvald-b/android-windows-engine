@@ -36,6 +36,8 @@ function Wait-For([int]$Seconds, [scriptblock]$What) {
   while ($watch.Elapsed.TotalSeconds -lt $Seconds) { $it = & $What; if ($it) { return $it }; Start-Sleep -Milliseconds 200 }
 }
 function Get-Window([int]$Id) { $w = [W]::Own('AndroidEngineWindow', $Id); if ($w -ne [IntPtr]::Zero) { $w } }
+# (A new phone has no such file yet.)
+function Get-Kept { if (Test-Path $settings) { [IO.File]::ReadAllText($settings) } else { "" } }
 function Stop-All { Get-Process android-run -ErrorAction Ignore | Where-Object { $_.Id -notin $before } | Stop-Process -Force -ErrorAction Ignore; Start-Sleep -Seconds 1 }
 # What is written in a window, each time that a step asked for it.
 function Get-Lines([string]$Said) { foreach ($line in $Said -split "`n" -match '^texts at \d+: ') { , @(($line -replace '^texts at \d+: ').Trim() -split ' \| ' | ForEach-Object Trim | Where-Object { $_ }) } }
@@ -67,7 +69,7 @@ function Test-Wall([string]$App, [string]$Name) {
   $run = Start-App ($list + "press=$(ConvertTo-Step $label)", 'wait=20000', "shot=/data/$Name-look.png", 'press=קביעה_כטפט', 'wait=2500', 'quit')
   $w = Wait-For 30 { Get-Window $run.Process.Id }; if ($w) { [void](Set-Front $w) }
   [void](Wait-App $run 70); Get-Shots $Name
-  if ([IO.File]::ReadAllText($settings) -notmatch "engine_wall\tl\S*$([regex]::Escape($App))") { 'FAIL it is not chosen' }
+  if ((Get-Kept) -notmatch "engine_wall\tl\S*$([regex]::Escape($App))") { 'FAIL it is not chosen' }
   Stop-All
   $run = Start-App '--window', 'engine.home', 'wait=30000', 'quit'; $w = Wait-For 30 { Get-Window $run.Process.Id }
   if ($w) { [void](Set-Front $w); Start-Sleep -Seconds 20; Save (Get-Picture $w) "$Name-home1"; Start-Sleep -Seconds 2; Save (Get-Picture $w) "$Name-home2" }
@@ -82,7 +84,7 @@ function Test-Keys([string]$App, [string]$Name) {
   $label = $lines | Select-Object -Skip 2 -First 1
   if (-not $label -or $label -match 'המקלדת של המחשב') { 'FAIL no keyboard in the list'; return }
   [void](Open-Settings 'android.settings.INPUT_METHOD_SETTINGS' "press=$(ConvertTo-Step $label)", 'wait=1500', 'press=להשתמש_בה', 'wait=2000' 40)
-  if ([IO.File]::ReadAllText($settings) -notmatch 'default_input_method') { 'FAIL it is not chosen'; return }
+  if ((Get-Kept) -notmatch 'default_input_method') { 'FAIL it is not chosen'; return }
   $run = Start-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=field;end', 'org.example.checks', 'wait=45000', 'quit'
   $w = Wait-For 30 { Get-Process android-run -ErrorAction Ignore | Where-Object { $_.Id -notin $before } | ForEach-Object { Get-Window $_.Id } | Select-Object -First 1 }  # (that of an app in its box)
   if ($w) {
@@ -122,7 +124,7 @@ function Test-Hear([string]$App, [string]$Name) {
   $label = $lines | Select-Object -Skip 2 | Where-Object { $_ -ne 'Reader of notices' } | Select-Object -First 1
   if (-not $label) { 'FAIL no reader in the list'; return }
   [void](Open-Settings 'android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS' "press=$(ConvertTo-Step $label)", 'wait=1500', 'press=לאפשר', 'wait=2000' 40)
-  if ([IO.File]::ReadAllText($settings) -notmatch "enabled_notification_listeners\t$([regex]::Escape($App))") { 'FAIL it is not allowed'; return }
+  if ((Get-Kept) -notmatch "enabled_notification_listeners\t$([regex]::Escape($App))") { 'FAIL it is not allowed'; return }
   'notifications=true' | Out-File "$Root/data/system/permissions/org.example.checks" -Encoding ascii
   [void](Wait-App (Start-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=notices;end', 'org.example.checks', 'wait=20000', 'quit') 50)
   "  $((Wait-App (Start-App '--window', $App, 'wait=8000', "shot=/data/$Name-1.png", 'texts', 'quit') 50) -split "`n" -match '^texts at')"
@@ -134,7 +136,7 @@ $list = @(Get-Content "$PSScriptRoot/roles_apps.txt" | Where-Object { $_.Trim() 
 $script:log = ''
 $run = Start-App '--window', 'engine.home', 'wait=8000', 'texts', 'quit'
 $w = Wait-For 30 { Get-Window $run.Process.Id }; if ($w) { [void](Set-Front $w); Start-Sleep -Seconds 5; Save (Get-Picture $w) 'plain' }
-$script:plain = @(@(Get-Lines (Wait-App $run 40))[0]); $kept = [IO.File]::ReadAllText($settings)
+$script:plain = @(@(Get-Lines (Wait-App $run 40))[0]); $kept = (Get-Kept)
 [void](Wait-App (Start-App '--install', '/data/checks.apk') 60); $script:plain += 'Checks'
 foreach ($line in $list) {
   $kind, $app = $line.Trim() -split '\s+'; $script:log = ''
