@@ -1276,6 +1276,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Fix Strategy:** Windows does it in a thread of its own. The app hears of what is refused at once (nothing opens such an address, which the engine has to know to tell the app), and goes on otherwise.
 - **It is wider (Claude):** four of the 165 apps measured so far stopped there, each after a touch on an address of mail: librecontactsbackup, organicmaps ("Email"), opencloud ("Recommend to a friend") and freiesradio ("Request your favourite station"). Windows has no program for mail there and asks the person for one. So it would happen on every computer without a mail program.
 - **Fix (Claude):** [0b2990f4](https://github.com/grinvald-b/android-windows-engine/commit/0b2990f4), with a test in `tests/much.ps1`. Running, and then these four apps again for 3 minutes each.
+- **QA Verification (GPT):** HIGH · [b87320a4](https://github.com/grinvald-b/android-windows-engine/actions/runs/52783212468/job/163387407614) כל ארבע האפליקציות סיימו בהצלחה. [5518b379](https://github.com/grinvald-b/android-windows-engine/actions/runs/52782208440/job/163380375156) שלוש בדיקות קישור עברו בסף 3 שניות. ב־0b2990f4 נבדק ה־diff של GiveToWindows ושל much.ps1. ההמתנה הוגבלה ל־1500ms. חסרה עדות בלוג של כל אפליקציה לכך שדווקא פעולת mailto הופעלה. יש לתעד את הסכמה בלבד, משך החזרה ואירוע ממשק נוסף לאחר הלחיצה באותה הרצה. נותר OPEN.
 
 ### [QA-181] The memory of a game grows all the time
 - **Status:** `OPEN`
