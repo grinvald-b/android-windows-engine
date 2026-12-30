@@ -215,6 +215,24 @@ try {
   $still = ([string]$logs[$still].Result -split "`n" -match 'it comes without a sound').Count
   Check 'then all of its notifications are silent' ($loud -eq 1 -and $still -eq 4 -and $pages[0] -match 'התראות בשקט') "$loud before, $still now"
   [IO.File]::WriteAllLines($settings, @(Get-Content $settings -Encoding utf8 | Where-Object { $_ -notmatch '\tengine_silent_apps\t' }))
+  # An app sends the person to the settings for something, and hears of it once they are back from there.
+  $could = [IO.File]::ReadAllText($may)
+  $app = Start-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=settings;end', 'org.example.checks'; $mine += $app.Id; $answers = $logs.Count - 1
+  $a = Wait-For 30 { @($app) + (Get-Others) | ForEach-Object { Get-Window $_.Id } | Select-Object -First 1 }; [void][W]::SetForegroundWindow($a)
+  foreach ($time in 1, 2) {
+    $there = Wait-For 30 { Get-Others | ForEach-Object { Get-Window $_.Id } | Where-Object { $_ -ne $a -and [W]::GetForegroundWindow() -eq $_ } | Select-Object -First 1 }
+    Check "the settings come to the front, time $time" ($null -ne $there)
+    Start-Sleep -Seconds 3
+    if ($time -eq 1) { [IO.File]::WriteAllText($may, ($could -replace '(?m)^allfiles=.*\r?\n?').TrimEnd() + "`nallfiles=true`n") }  # (as the settings write it)
+    if ($there) { [void][W]::PostMessage($there, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
+    [void](Wait-For 10 { -not $there -or -not [W]::IsWindowVisible($there) }); [void][W]::SetForegroundWindow($a); Start-Sleep -Seconds 1
+  }
+  Start-Sleep -Seconds 2
+  [void][W]::PostMessage($a, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); if (-not $app.WaitForExit(15000)) { $app.Kill($true) }
+  $answers = [string]$said[$answers].Result
+  Check 'the answer comes when the person leaves the settings' ($answers -match 'PASS settings: the answer') (($answers -split "`n" -match 'settings:') -join ' ')
+  Check 'and an app that wants none goes on then' ($answers -match 'PASS settings: goes on') (($answers -split "`n" -match 'settings:') -join ' ')
+  [IO.File]::WriteAllText($may, $could)
   $looks = @($told -split "`n" -match '^LOOK' | ForEach-Object Trim)
   Check 'an open app hears at once of bold and larger text' (($looks -join ', ') -match 'weight 300 size 1\.0.*weight 0 size 1\.0.*weight 0 size 1\.2.*weight 0 size 1\.0') ($looks -join ', ')
   Check 'and of words with a high contrast' (($looks -join ', ') -match 'strong words true.*strong words false') ($looks -join ', ')

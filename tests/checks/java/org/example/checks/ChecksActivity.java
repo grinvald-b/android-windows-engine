@@ -191,6 +191,12 @@ public final class ChecksActivity extends Activity {
             notices();
             return;
         }
+        if ("settings".equals(only)) {  // (tests/phone.ps1 is the person there)
+            mSettings = 1;
+            mList.postDelayed(() -> startActivityForResult(new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    android.net.Uri.fromParts("package", getPackageName(), null)), 79), 1500);
+            return;
+        }
         if ("ask".equals(only)) {  // (tests/google.txt: another hand touches the answer)
             mAsked = SystemClock.uptimeMillis();
             requestPermissions(new String[] {"android.permission.READ_CALENDAR", "android.permission.POST_NOTIFICATIONS"}, 7);
@@ -379,7 +385,11 @@ public final class ChecksActivity extends Activity {
         // (Many apps go on only here, after the answer.)
         if (mAsked == -1) say(mResumed == 2 ? "PASS ask: goes on" : "FAIL ask: resumed " + mResumed, Color.BLACK);
         if (mAsked == -1) mAsked = 0;
+        if (mSettings == 2) say("PASS settings: goes on after them", Color.BLACK);
+        if (mSettings == 2) mSettings = 0;
     }
+
+    private int mSettings;  // 1: waits for the answer; 2: went there again, and wants none
 
     @Override public void onRequestPermissionsResult(int request, String[] names, int[] results) {
         long after = SystemClock.uptimeMillis() - mAsked;
@@ -1085,6 +1095,16 @@ public final class ChecksActivity extends Activity {
     private java.util.concurrent.CompletableFuture<Intent> mFolder;
 
     @Override protected void onActivityResult(int request, int code, Intent data) {
+        if (request == 79) {  // (tests/phone.ps1 allows it a while after the settings have come)
+            boolean may = android.os.Environment.isExternalStorageManager();
+            say((may && mSettings == 1 ? "PASS" : "FAIL") + " settings: the answer comes when they are left, allowed " + may, Color.BLACK);
+            mSettings = 0;
+            mList.postDelayed(() -> {
+                mSettings = 2;
+                startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));
+            }, 1500);
+            return;
+        }
         if (request == Person.REQUEST) Person.answered(code);
         else if (request == 78) mFolder.complete(code == RESULT_OK ? data : null);
         else if (request == 77) mGiven.complete(code); else super.onActivityResult(request, code, data);

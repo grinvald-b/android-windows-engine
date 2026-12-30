@@ -91,12 +91,14 @@ bool Forward(HANDLE memory, const std::string& intent) {
   HWND window = reinterpret_cast<HWND>(*static_cast<const LONG64 volatile*>(view));
   UnmapViewOfFile(view);
   if (!window || !IsWindow(window)) return false;
-  if (!IsWindowVisible(window)) ShowWindowAsync(window, SW_SHOW);
-  if (IsIconic(window)) ShowWindowAsync(window, SW_RESTORE);
-  ShellFront(window);
+  // First what it is opened for, then the front: an app that is only in front again takes it that the person came back
+  // with nothing, as from a site where they did not sign in.
   COPYDATASTRUCT data = {kOpen, static_cast<DWORD>(intent.size()), const_cast<char*>(intent.data())};
   DWORD_PTR result;
   SendMessageTimeoutW(window, WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&data), SMTO_ABORTIFHUNG, 3000, &result);
+  if (!IsWindowVisible(window)) ShowWindowAsync(window, SW_SHOW);
+  if (IsIconic(window)) ShowWindowAsync(window, SW_RESTORE);
+  ShellFront(window);
   return true;
 }
 

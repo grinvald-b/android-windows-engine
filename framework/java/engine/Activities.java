@@ -509,11 +509,15 @@ final class Activities {
         if (found != null && part == null && Intent.ACTION_VIEW.equals(action) && found.activityInfo.packageName.equals("engine.browser")
                 && "windows".equals(Store.get("global", "engine_links")) && intent.getData() != null && Shell.web(intent.getData())) {
             Tabs.opened(intent);
+            covered(from, caller, who, request);
             return ActivityManager.START_SUCCESS;  // the person wants links there
         }
         if (found == null) {
-            if (intent.getData() != null && Shell.web(intent.getData())) return ActivityManager.START_SUCCESS;
-            if (Pick.windows(intent) || NotHere.open(intent, (code, data) -> Main.post(() -> giveResult(caller, who, request, code, data)))) {
+            if (intent.getData() != null && Shell.web(intent.getData()) || Pick.windows(intent)) {
+                covered(from, caller, who, request);
+                return ActivityManager.START_SUCCESS;
+            }
+            if (NotHere.open(intent, (code, data) -> Main.post(() -> giveResult(caller, who, request, code, data)))) {
                 return ActivityManager.START_SUCCESS;
             }
             Main.step("nothing opens " + intent);
@@ -530,7 +534,8 @@ final class Activities {
         if (!info.packageName.equals(mPackages.mPackage.packageName)) {
             boolean opened = Pick.app(info.packageName, intent);
             if (opened && info.packageName.equals("engine.browser")) Tabs.opened(intent);
-            if (request >= 0) giveResult(caller, who, request, Activity.RESULT_CANCELED, null);
+            if (opened) covered(from, caller, who, request);
+            else giveResult(caller, who, request, Activity.RESULT_CANCELED, null);
             return opened ? ActivityManager.START_SUCCESS : ActivityManager.START_CANCELED;
         }
         synchronized (Activities.class) {
@@ -659,6 +664,49 @@ final class Activities {
         } else {
             to.results.add(result);
         }
+    }
+
+    /** Screens that opened one in another window, and what each of them hears as the result once the person is back. */
+    private final Map<Record, List<Runnable>> mCovered = new java.util.LinkedHashMap<>();
+    private boolean mLeft;  // since then
+
+    /**
+     * A screen of another app, or a program of Windows, has a window of its own.  On a phone it is over this app until the
+     * person leaves it: only then comes the result, and onResume, where many apps look what the person did there.
+     */
+    private void covered(Record from, Record caller, String who, int request) {
+        if (!Desktop.there()) {  // nobody goes and comes back
+            giveResult(caller, who, request, Activity.RESULT_CANCELED, null);
+            return;
+        }
+        Record by = request >= 0 && caller != null ? caller : from != null ? from : top();
+        if (by == null) return;
+        synchronized (mCovered) {
+            if (mCovered.isEmpty()) mLeft = false;
+            List<Runnable> results = mCovered.computeIfAbsent(by, r -> new ArrayList<>());
+            if (request >= 0) results.add(() -> giveResult(by, who, request, Activity.RESULT_CANCELED, null));
+        }
+        Main.step(by.info.name + " is behind another window");
+    }
+
+    /** The person went to another window, or is back in this one. */
+    void active(boolean now) {
+        Map<Record, List<Runnable>> back;
+        synchronized (mCovered) {
+            if (mCovered.isEmpty()) return;
+            if (!now) mLeft = true;
+            if (!now || !mLeft) return;
+            back = new java.util.LinkedHashMap<>(mCovered);
+            mCovered.clear();
+        }
+        // (Posted, as what the window was opened for is: that came before, and may have brought another screen.)
+        Main.post(() -> back.forEach((by, results) -> {
+            for (Runnable one : results) one.run();
+            // (With a result it has come to the front by that, and a stopped one does when it is shown.)
+            if (!results.isEmpty() || by != top() || by.stopped) return;
+            Main.step(by.info.name + " is in front again");
+            send(new PauseActivityItem(by.token), new ResumeActivityItem(by.token, true, false));
+        }));
     }
 
     // IActivityTaskManager

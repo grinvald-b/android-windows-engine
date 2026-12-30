@@ -330,6 +330,7 @@ final class Windows {
         sActive = active;
         Front.active(active);
         Tabs.active(active);
+        if (Activities.sThis != null) Activities.sThis.active(active);
         focus();
         if (active) Look.refresh();
     }
