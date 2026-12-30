@@ -1217,6 +1217,13 @@ public final class SettingsActivity extends Activity {
             }));
         }
         if (asks(info, ALL_FILES)) files(card, null, getText(R.string.all_files), mApp);
+        if (!packages.queryBroadcastReceivers(new Intent(android.app.admin.DeviceAdminReceiver.ACTION_DEVICE_ADMIN_ENABLED).setPackage(mApp), 0).isEmpty()) {
+            boolean on = Phone.admin(this, mApp);
+            line(card, Ui.item(this, null, getText(R.string.admin), getText(R.string.admin_note), toggle(on), v -> {
+                Phone.permission(this, mApp, "android.permission.BIND_DEVICE_ADMIN", !on);
+                fill();
+            }));
+        }
         if (card.getChildCount() == 0) line(card, Ui.item(this, null, getText(R.string.not_asked), null, null, null));
         if (groups.get("notifications") != null) {
             boolean silent = silent(this, mApp);

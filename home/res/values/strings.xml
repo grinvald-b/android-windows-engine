@@ -364,4 +364,6 @@
   <string name="keyboards_only">Works in every app</string>
   <string name="keyboards_none">No app here is a keyboard. The store has some.</string>
   <string name="find_keyboards">keyboard input method type language emoji</string>
+  <string name="admin">Device admin</string>
+  <string name="admin_note">May lock the screen of this computer</string>
 </resources>

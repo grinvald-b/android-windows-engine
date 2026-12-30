@@ -364,4 +364,6 @@
   <string name="keyboards_only">עובדת בכל אפליקציה</string>
   <string name="keyboards_none">אין כאן אפליקציה שהיא מקלדת. יש כאלה בחנות.</string>
   <string name="find_keyboards">מקלדת הקלדה שיטת קלט שפה אמוג\'י</string>
+  <string name="admin">מנהלת המכשיר</string>
+  <string name="admin_note">יכולה לנעול את המסך של המחשב</string>
 </resources>

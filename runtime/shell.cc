@@ -744,6 +744,8 @@ class Shell : public File {
     }
     if (request[0] == "due") result = Boxed() ? AskOutside(request) : PlanWakes();
     if (request[0] == "boxed") result = Boxed() ? 0 : -kENOENT;
+    if (request[0] == "giveup" && request.size() == 2 && Boxed()) result = AskOutside(request);
+    if (request[0] == "lock" && request.size() == 1) result = Boxed() ? AskOutside(request) : LockComputer();
     if ((request[0] == "allow" || request[0] == "setting" || request[0] == "agree" || request[0] == "folder") && Boxed()) {
       AllowSetForegroundWindow(ASFW_ANY);
       Waits waits;
@@ -1165,6 +1167,7 @@ constexpr Group kGroups[] = {
     {"notifications", L"לשלוח התראות", L"send you notifications"},
     {"nearby", L"למצוא מכשירים קרובים ולהתחבר אליהם", L"find and connect to nearby devices"},
     {"body", L"לקבל נתונים על הפעילות הגופנית", L"access your physical activity"},
+    {"admin", L"לנעול את המסך של המחשב, כמנהלת המכשיר", L"lock this computer's screen, as a device admin app"},
 };
 
 // Another process may read the file meanwhile: it finds the old one or the new one.
@@ -1301,6 +1304,35 @@ int64_t AgreeFolder(bool hebrew, const std::string& label, const std::string& pa
   q.no = hebrew ? L"לא" : L"Don't allow";
   if (const int64_t e = AskPerson(&q)) return e;
   return Replace("/data/system/folders/" + g_app, ShareFolder(below)) ? 0 : -kEIO;
+}
+
+// What the person allowed the app, and it wants no more: the next time it asks again.
+int64_t GiveUp(const std::string& name) {
+  const std::string path = "/data/system/permissions/" + g_app, before = TextOf(path);
+  const std::string line = name + "=true\n";
+  if (name != "admin" || ("\n" + before).find("\n" + line) == std::string::npos) return -kEINVAL;
+  return Replace(path, Without(before, name + "=")) ? 0 : -kEIO;
+}
+
+// An app that the person made an admin of the device locks the computer.
+int64_t LockComputer() {
+  if (("\n" + TextOf("/data/system/permissions/" + g_app)).find("\nadmin=true\n") == std::string::npos) return -kEPERM;
+  Log("%s locks the computer", g_app.c_str());
+  // (A test has more to do in this session of Windows, and only wants to know: a file for it gets a line.)
+  wchar_t test[MAX_PATH];
+  const DWORD length = GetEnvironmentVariableW(L"ANDROID_RUN_LOCK", test, MAX_PATH);
+  if (length != 0 && length < MAX_PATH) {
+    const HANDLE h = CreateFileW(test, FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return -kEIO;
+    const std::string line = g_app + "\n";
+    DWORD n = 0;
+    const bool good = WriteFile(h, line.data(), static_cast<DWORD>(line.size()), &n, nullptr);
+    CloseHandle(h);
+    return good ? 0 : -kEIO;
+  }
+  if (LockWorkStation()) return 0;
+  Log("LockWorkStation: error %lu", GetLastError());
+  return -kEIO;
 }
 
 int64_t Allow(const std::string& name, bool hebrew, const std::string& label) {
@@ -1472,6 +1504,8 @@ int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer)
     *answer = PickedLines(&paths);
     return result;
   }
+  if (what == "giveup" && words.size() == 2) return GiveUp(words[1]);
+  if (what == "lock" && words.size() == 1) return LockComputer();
   if (what == "allow" && words.size() == 4) return Allow(words[1], words[2] == "iw", words[3]);
   if (what == "setting" && words.size() == 4) return ChangeSetting(words[1], words[2], words[3]);
   if (what == "crashed" && words.size() == 3) {

@@ -247,6 +247,11 @@ public final class ChecksActivity extends Activity {
             mList.postDelayed(() -> { if (mAsked != 0) say("FAIL ask: no answer came", Color.RED); }, 14_000);
             return;
         }
+        if ("admin".equals(only)) {  // (tests/box.ps1 is the person, who says yes)
+            mAdmin = Admin.before(this);
+            Admin.ask(this);
+            return;
+        }
         if ("low".equals(only)) {  // (tests/low.ps1 takes the memory of the computer)
             say("waits until there is hardly any memory", Color.BLACK);
             return;
@@ -461,6 +466,7 @@ public final class ChecksActivity extends Activity {
         if (mSettings == 2) mSettings = 0;
     }
 
+    private String mAdmin;  // what was wrong
     private int mSettings;  // 1: waits for the answer; 2: went there again, and wants none
 
     @Override public void onRequestPermissionsResult(int request, String[] names, int[] results) {
@@ -1221,6 +1227,15 @@ public final class ChecksActivity extends Activity {
             mList.postDelayed(() -> {
                 mSettings = 2;
                 startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));
+            }, 1500);
+            return;
+        }
+        if (request == Admin.ASKED) {
+            mAdmin += Admin.after(this, code);
+            Admin.leave(this);
+            mList.postDelayed(() -> {  // (it hears of it on this thread too)
+                mAdmin += Admin.left(this);
+                say(mAdmin.isEmpty() ? "PASS admin: locks the screen until it leaves" : "FAIL admin: " + mAdmin, Color.BLACK);
             }, 1500);
             return;
         }

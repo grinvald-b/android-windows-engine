@@ -255,6 +255,16 @@ final class Shell {
         quiet("allow", group, hebrew ? "iw" : "en", label.replace('\0', ' '));
     }
 
+    /** From a box: the app wants that no more. */
+    static void giveUp(String group) {
+        quiet("giveup", group);
+    }
+
+    /** Locks the computer, if the person made this app an admin of the device. */
+    static boolean lock() {
+        return quiet("lock");
+    }
+
     /**
      * From a box: the process outside asks the person whether the app may change files that it did not make: "write",
      * "trash" or "favorite"; and for "delete" it deletes them too.  What native code of the app asks goes there as well.

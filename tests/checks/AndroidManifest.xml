@@ -67,6 +67,12 @@
     <service android:name=".Parts$Later" android:permission="android.permission.BIND_JOB_SERVICE" />
     <service android:name=".Parts$Watcher" android:permission="android.permission.BIND_JOB_SERVICE" />
     <receiver android:name=".Parts$Listener" android:exported="false" />
+    <receiver android:name=".Admin" android:exported="true" android:permission="android.permission.BIND_DEVICE_ADMIN">
+      <intent-filter>
+        <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+      </intent-filter>
+      <meta-data android:name="android.app.device_admin" android:resource="@xml/admin" />
+    </receiver>
     <receiver android:name=".Widget" android:exported="false" android:label="@string/widget">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

@@ -15,6 +15,12 @@ final class Phone {
                 new Class<?>[] {String.class, String.class, UserHandle.class}, app, permission, Process.myUserHandle());
     }
 
+    /** Whether this app may lock the screen (framework/java/engine/Admin.java). */
+    static boolean admin(Context c, String app) {
+        return (Boolean) call(android.app.admin.DevicePolicyManager.class, c.getSystemService(android.app.admin.DevicePolicyManager.class),
+                "packageHasActiveAdmins", new Class<?>[] {String.class}, app);
+    }
+
     /** The languages that the person chose for this app alone; an empty list: those of the phone. */
     static void languages(Context c, String app, android.os.LocaleList languages) {
         call(android.app.LocaleManager.class, c.getSystemService(android.app.LocaleManager.class), "setApplicationLocales",

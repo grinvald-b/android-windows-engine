@@ -461,6 +461,11 @@ final class Activities {
                             .putExtra(PackageManager.EXTRA_REQUEST_PERMISSIONS_RESULTS, results))));
             return ActivityManager.START_SUCCESS;
         }
+        if (action.equals(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)) {
+            ComponentName admin = intent.getParcelableExtra(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName.class);
+            Main.post(() -> Admin.ask(from == null ? null : activity(from), admin, code -> giveResult(caller, who, request, code, null)));
+            return ActivityManager.START_SUCCESS;
+        }
         if (action.equals(Installer.INSTALLED) && mPackages.mPackage.packageName.equals("engine.home")) {
             // For the app that wanted it, if it is still there.
             String to = intent.getPackage();

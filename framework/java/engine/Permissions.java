@@ -59,6 +59,7 @@ final class Permissions {
             "notifications", new String[] {"לשלוח התראות", "send you notifications"},
             "nearby", new String[] {"למצוא מכשירים קרובים ולהתחבר אליהם", "find and connect to nearby devices"},
             "body", new String[] {"לקבל נתונים על הפעילות הגופנית", "access your physical activity"});
+    private static final String[] ADMIN = {"לנעול את המסך של המחשב, כמנהלת המכשיר", "lock this computer's screen, as a device admin app"};
     /** No app can ask for these; the person gives them on a page of the settings.  Their names in the file of answers. */
     private static final Map<String, String> sPages = Map.of("MANAGE_EXTERNAL_STORAGE", "allfiles");
     /** Not for apps. */
@@ -66,7 +67,7 @@ final class Permissions {
             "WRITE_SETTINGS", "WRITE_SECURE_SETTINGS", "REQUEST_INSTALL_PACKAGES", "INSTALL_PACKAGES",
             "DELETE_PACKAGES", "PACKAGE_USAGE_STATS", "SCHEDULE_EXACT_ALARM", "READ_LOGS", "DUMP",
             "INTERACT_ACROSS_USERS", "INTERACT_ACROSS_USERS_FULL", "MANAGE_USERS", "READ_PRIVILEGED_PHONE_STATE",
-            "UPDATE_DEVICE_STATS", "BATTERY_STATS", "MANAGE_MEDIA", "ACCESS_NOTIFICATIONS", "REBOOT");
+            "BIND_DEVICE_ADMIN", "UPDATE_DEVICE_STATS", "BATTERY_STATS", "MANAGE_MEDIA", "ACCESS_NOTIFICATIONS", "REBOOT");
 
     /** What the person said about one app.  Its file is shared by all windows of the phone. */
     private static final class Answers {
@@ -248,6 +249,29 @@ final class Permissions {
                 done.accept(Arrays.stream(names).mapToInt(Permissions::check).toArray()));
     }
 
+    /** The person is asked about something that is no permission.  On the main thread. */
+    static void askFor(Activity activity, String group, Consumer<Boolean> done) {
+        List<String> groups = new ArrayList<>();
+        if (!sOwn.closed(group)) groups.add(group);
+        askNext(activity, groups, () -> done.accept(said(sOwn.pkg.packageName, group)));
+    }
+
+    /** What the person said of an app. */
+    static synchronized boolean said(String app, String group) {
+        Answers answers = of(app);
+        return answers != null && answers.said.getOrDefault(group, false);
+    }
+
+    /** This app wants something no more that the person allowed: the next time the person is asked again. */
+    static synchronized void giveUp(String group) {
+        if (Shell.boxed()) {
+            Shell.giveUp(group);
+            sOwn.again();
+        } else {
+            sOwn.put(group, false);
+        }
+    }
+
     private static void askNext(Activity activity, List<String> groups, Runnable done) {
         if (groups.isEmpty() || activity == null || activity.isFinishing()) {
             done.run();
@@ -258,6 +282,7 @@ final class Permissions {
         boolean hebrew = Installer.hebrew();
         CharSequence app = activity.getApplicationInfo().loadLabel(activity.getPackageManager());
         Boolean[] said = new Boolean[1];
+        String[] words = group.equals(Admin.GROUP) ? ADMIN : sWords.get(group);
         boolean again = Boolean.FALSE.equals(sOwn.load().said.get(group));
         Main.step("ask for " + group);
         if (Shell.boxed()) {
@@ -274,8 +299,8 @@ final class Permissions {
             return;
         }
         Installer.dialog(activity)
-                .setMessage(hebrew ? "לאפשר לאפליקציה \u2068" + app + "\u2069 " + sWords.get(group)[0] + "?"
-                        : "Allow " + app + " to " + sWords.get(group)[1] + "?")
+                .setMessage(hebrew ? "לאפשר לאפליקציה \u2068" + app + "\u2069 " + words[0] + "?"
+                        : "Allow " + app + " to " + words[1] + "?")
                 .setPositiveButton(hebrew ? "אישור" : "Allow", (dialog, which) -> said[0] = true)
                 .setNegativeButton(hebrew ? "לא" : "Don't allow", (dialog, which) -> said[0] = false)
                 .setOnDismissListener(dialog -> {
@@ -337,7 +362,7 @@ final class Permissions {
 
     /** The settings of the phone change what other apps may do; other apps cannot. */
     private static void change(String name, String permission, boolean yes) {
-        String group = group(permission) != null ? group(permission) : page(permission);
+        String group = Admin.PERMISSION.equals(permission) ? Admin.GROUP : group(permission) != null ? group(permission) : page(permission);
         Answers app = of(name);
         if (group == null || app == null) throw new IllegalArgumentException(name + " " + permission);
         if (!Installed.get(sOwn.pkg.packageName).system) throw new SecurityException("not a part of the system");

@@ -232,6 +232,27 @@ try {
   if ($window -ne [IntPtr]::Zero) { [void][W]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
   Check 'closing it ends it' ($b.Process.WaitForExit(20000))
   if ($failed) { '==== log of the questions'; if (-not $b.Process.HasExited) { $b.Process.Kill($true) }; $b.Log.Result -split "`n" | Select-Object -Last 60 }
+  # An app that the person makes an admin of the device locks the computer.  (Here a file says so: this session has more to do.)
+  $lock = "$env:USERPROFILE\lock"; $env:ANDROID_RUN_LOCK = $lock
+  $b = Open-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=admin;end', 'org.example.checks'
+  $dialog = [IntPtr]::Zero
+  foreach ($i in 1..300) {
+    $dialog = [W]::Own('#32770', $b.Process.Id)
+    if ($dialog -ne [IntPtr]::Zero -or $b.Process.HasExited) { break }
+    Start-Sleep -Milliseconds 200
+  }
+  Check 'nothing is locked before the person agrees' ($dialog -ne [IntPtr]::Zero -and -not (Test-Path $lock))
+  Start-Sleep -Milliseconds 700
+  if ($dialog -ne [IntPtr]::Zero) { Save (Get-Picture $dialog) 'admin'; [void][W]::PostMessage($dialog, 0x466, [IntPtr]6, [IntPtr]::Zero) }
+  foreach ($i in 1..100) { if (@($b.Said) -match ' admin: ') { break }; Start-Sleep -Milliseconds 200 }
+  Check 'an admin locks the screen, and only while it is one' ("$(@($b.Said) -match ' admin: ')" -match '^PASS admin: ') "$(@($b.Said) -match ' admin: ')"
+  Check 'the computer was told once to lock' ((Test-Path $lock) -and (Get-Content $lock -Raw) -eq "org.example.checks`n") "$(Get-Content $lock -ErrorAction Ignore)"
+  Check 'the file of answers has no admin any more' (-not (Select-String -Quiet 'admin=true' $answers)) "$(Get-Content $answers -ErrorAction Ignore)"
+  $env:ANDROID_RUN_LOCK = $null
+  $window = [W]::Started('AndroidEngineWindow', $b.Process.Id)
+  if ($window -ne [IntPtr]::Zero) { [void][W]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
+  Check 'closing the admin ends it' ($b.Process.WaitForExit(20000))
+  if ($failed) { '==== log of the admin'; if (-not $b.Process.HasExited) { $b.Process.Kill($true) }; $b.Log.Result -split "`n" | Select-Object -Last 60 }
   # The home screen is open and agrees.
   New-Item -ItemType Directory -Force "$Root/storage/emulated/0/Download" | Out-Null
   Copy-Item "$Root/data/hello.apk" "$Root/storage/emulated/0/Download/hello.apk"
