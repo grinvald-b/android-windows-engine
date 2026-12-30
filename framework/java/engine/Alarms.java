@@ -191,6 +191,12 @@ final class Alarms {
         Durable.write(Shell.own(name), lines);
     }
 
+    /** What the system itself says to the app again and again, also when it is closed.  every: 0: no more. */
+    static void repeat(PendingIntent intent, long every) {
+        if (every == 0) sThis.remove(intent, null);
+        else sThis.set(null, AlarmManager.RTC, System.currentTimeMillis() + every, -1, every, 0, intent, null, null, null, null);
+    }
+
     /** Is there one within seconds? */
     static boolean soon() {
         synchronized (sThis) {

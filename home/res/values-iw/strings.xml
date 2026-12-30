@@ -324,4 +324,13 @@
   <string name="links_app">פתיחת קישורים של האתרים שלה</string>
   <string name="works_closed">פעילות כשהיא סגורה</string>
   <string name="works_closed_note">תזכורות, שעון מעורר ובדיקת הודעות חדשות</string>
+  <string name="widgets">ווידג\'טים</string>
+  <string name="widgets_none">לאף אפליקציה כאן אין עדיין ווידג\'טים.</string>
+  <string name="widget_add">הוספה</string>
+  <string name="widget_fails">אי אפשר היה להוסיף את הווידג\'ט</string>
+  <string name="widget_settings">הגדרות הווידג\'ט</string>
+  <string name="wider">רחב יותר</string>
+  <string name="narrower">צר יותר</string>
+  <string name="higher">גבוה יותר</string>
+  <string name="lower">נמוך יותר</string>
 </resources>

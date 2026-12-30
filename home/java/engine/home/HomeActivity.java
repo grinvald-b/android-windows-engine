@@ -57,6 +57,8 @@ public final class HomeActivity extends Activity {
         ShortcutInfo pin;  // not an app but a part of one, which the person put here
     }
 
+    private static final int WIDGETS = 40;
+
     /** Kept between screens, by app and the time it was installed. */
     private static final Map<String, App> sApps = new HashMap<>();
 
@@ -68,6 +70,7 @@ public final class HomeActivity extends Activity {
     private View mSearchPlace;
     private GridView mGrid;
     private Shade mShade;
+    private Board mBoard;
     private String mWall;
     private boolean mRead;
     private String mSeen = "";
@@ -128,6 +131,10 @@ public final class HomeActivity extends Activity {
         mSearchPlace = search;
         all.addView(middle, Ui.wide());
 
+        mBoard = new Board(this);
+        all.addView(mBoard, Ui.margin(Ui.wide(), this, 0, 10, 0, 0));
+        Board.background(all, () -> widgets(null));
+
         mEmpty = Ui.text(this, getText(R.string.empty_home), 16, Color.WHITE);
         mEmpty.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         mEmpty.setLineSpacing(0, 1.25f);
@@ -144,6 +151,15 @@ public final class HomeActivity extends Activity {
         mGrid.setVerticalScrollBarEnabled(false);
         Ui.pad(mGrid, 12, 18, 12, 12);
         mGrid.setAdapter(mAdapter);
+        android.view.GestureDetector held = new android.view.GestureDetector(this, new android.view.GestureDetector.SimpleOnGestureListener() {
+            @Override public void onLongPress(MotionEvent event) {
+                if (mGrid.pointToPosition((int) event.getX(), (int) event.getY()) == GridView.INVALID_POSITION) widgets(null);
+            }
+        });
+        mGrid.setOnTouchListener((v, event) -> {
+            held.onTouchEvent(event);
+            return false;
+        });
         all.addView(mGrid, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
         LinearLayout dock = Ui.row(this);
@@ -164,6 +180,27 @@ public final class HomeActivity extends Activity {
         mGrid.requestFocus();
         if (state != null && state.getBoolean("shade")) mShade.openNow();
         mTick.run();
+    }
+
+    /** What can be put on the home screen: of all apps, or of one. */
+    private void widgets(String app) {
+        startActivityForResult(new Intent(this, WidgetsActivity.class).putExtra(Intent.EXTRA_PACKAGE_NAME, app), WIDGETS);
+    }
+
+    @Override protected void onActivityResult(int asked, int result, Intent data) {
+        super.onActivityResult(asked, result, data);
+        if (asked == Board.CONFIGURE) mBoard.configured(result == RESULT_OK);
+        else if (asked == WIDGETS && result == RESULT_OK) mBoard.add(data.getComponent());
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        mBoard.listen(true);
+    }
+
+    @Override protected void onStop() {
+        super.onStop();
+        mBoard.listen(false);
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -343,6 +380,7 @@ public final class HomeActivity extends Activity {
 
     private void filter() {
         String words = mSearch.getText().toString().trim().toLowerCase(Locale.getDefault());
+        mBoard.searching(!words.isEmpty());
         mShown.clear();
         for (App app : mAll) {
             if (words.isEmpty() || app.label.toLowerCase(Locale.getDefault()).contains(words)
@@ -394,8 +432,10 @@ public final class HomeActivity extends Activity {
             List<ShortcutInfo> found = new ArrayList<>(apps.getShortcuts(new LauncherApps.ShortcutQuery().setPackage(app.name).setActivity(app.screen)
                     .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST | LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC),
                     Process.myUserHandle()));
+            final boolean widgets = !android.appwidget.AppWidgetManager.getInstance(this)
+                    .getInstalledProvidersForPackage(app.name, Process.myUserHandle()).isEmpty();
             mMain.post(() -> {
-                if (!isFinishing() && !isDestroyed()) menu(app, apps, found);
+                if (!isFinishing() && !isDestroyed()) menu(app, apps, found, widgets);
             });
         }, "shortcuts").start();
     }
@@ -415,19 +455,21 @@ public final class HomeActivity extends Activity {
         }, "unpin").start();
     }
 
-    private void menu(App app, LauncherApps apps, List<ShortcutInfo> shortcuts) {
+    private void menu(App app, LauncherApps apps, List<ShortcutInfo> shortcuts, boolean widgets) {
         shortcuts.sort(Comparator.comparing(ShortcutInfo::isDynamic).thenComparingInt(ShortcutInfo::getRank));  // (first those of its file)
         List<ShortcutInfo> own = shortcuts.subList(0, Math.min(shortcuts.size(), 4));  // as many as other home screens show
         List<CharSequence> words = new ArrayList<>(List.of(getText(R.string.open)));
         for (ShortcutInfo one : own) words.add(one.getShortLabel());
         words.addAll(List.of(getText(R.string.details), getText(R.string.save_apk), getText(R.string.remove)));
+        if (widgets) words.add(getText(R.string.widgets));
         Ui.dialog(this).setTitle(app.label).setItems(words.toArray(new CharSequence[0]), (dialog, which) -> {
             Uri uri = Uri.fromParts("package", app.name, null);
             if (which == 0) open(app);
             else if (which <= own.size()) open(app, apps, own.get(which - 1));
             else if (which == own.size() + 1) startActivity(new Intent(this, SettingsActivity.class).setData(uri));
             else if (which == own.size() + 2) save(this, app.name);
-            else startActivity(new Intent(Intent.ACTION_DELETE, uri));
+            else if (which == own.size() + 3) startActivity(new Intent(Intent.ACTION_DELETE, uri));
+            else widgets(app.name);
         }).show();
     }
 

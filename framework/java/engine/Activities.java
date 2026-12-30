@@ -89,13 +89,7 @@ final class Activities {
             Kin.arrived(app);
             return;
         }
-        if (opens()) new Thread(() -> {
-            try {
-                Door.open();
-            } catch (Exception e) {
-                System.err.println("engine: other apps cannot ask this one: " + e);
-            }
-        }, "engine door").start();
+        if (opens() || Widgets.placed()) Door.begin();
         Messages.begin();
         if (!Main.sWoken) Alarms.used();
         if (Main.sIntent != null) {
@@ -738,6 +732,10 @@ final class Activities {
     @Kin.Shared
     int startActivityIntentSender(IApplicationThread app, android.content.IIntentSender target, IBinder token,
             Intent more, String type, IBinder from, String who, int request, int mask, int values, Bundle options) {
+        if (target.asBinder() instanceof Widgets.Stand widget) {
+            Record asks = find(from);
+            return widget.open(more, (code, data) -> giveResult(asks, who, request, code, data));
+        }
         ActivityManager.PendingIntentInfo info = Broadcasts.sThis.getInfoForIntentSender(target);
         if (info.getCreatorPackage() == null) return ActivityManager.START_CANCELED;
         Intent intent = Broadcasts.sThis.intent(target);

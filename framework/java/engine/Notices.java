@@ -338,6 +338,10 @@ final class Notices {
 
     /** The person chose a notification, one of its buttons, or to clear it or all of them. */
     static void chosen(int number, int what) {
+        if (what == Widgets.OPEN) {
+            Door.begin();
+            return;
+        }
         Main.step("the person chose " + what + " of notification " + number);
         boolean clears = what == ALL_GONE || what == GONE;
         List<Shown> chosen = new ArrayList<>();

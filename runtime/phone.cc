@@ -311,8 +311,11 @@ struct Listed {
 Listed* g_listed;
 std::atomic<int> g_clerks, g_idle;
 
-// What another app may know: only Google's services are for all, and those may call every app.
-bool MayFind(const std::string& who, const std::string& whom) { return who == whom || OfGoogle(whom) || OfGoogle(who); }
+// What another app may know: only Google's services are for all, and those may call every app.  The home screen, which is
+// a part of the phone and has no box, calls the apps whose widgets it shows (Widgets.java).
+bool MayFind(const std::string& who, const std::string& whom) {
+  return who == whom || OfGoogle(whom) || OfGoogle(who) || who == "engine.home";
+}
 
 int32_t Find(const std::string& who, const std::string& whom, Entry* out) {
   if (!MayFind(who, whom)) return -kEACCES;

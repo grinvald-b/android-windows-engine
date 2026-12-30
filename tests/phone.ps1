@@ -240,6 +240,45 @@ try {
   Get-ChildItem "$Root/data" -Filter 'n*.png' | ForEach-Object { Move-Item -Force $_.FullName $Out }
   if ($null -eq $before_may) { Remove-Item $may } else { [IO.File]::WriteAllText($may, $before_may) }
 
+  # A widget: put on the home screen while its app is closed.  Its button, its list and its text reach the app, and it has its look after the home screen was closed.
+  $may = "$Root/data/system/widgets.txt"; $box = "$Root/data/system/boxes/org.example.checks/widgets"
+  [void](Wait-For 20 { (Get-Others).Count -eq 0 })
+  Check 'the app of the widget is closed' ((Get-Others).Count -eq 0)
+  $phone = Start-App '--window', 'engine.home', 'wait=5000', 'long=Checks', 'wait=2000', "press=ווידג'טים", 'wait=2500', 'shot=/data/v1.png', 'texts', 'press=הוספה:_Counter', 'wait=12000', 'shot=/data/v2.png', 'texts',
+    'press=+', 'wait=3000', 'press=row_1', 'wait=3000', 'shot=/data/v3.png', 'texts', 'long=row_0', 'wait=1500', 'shot=/data/v4.png', 'texts', 'press=צר_יותר', 'wait=4000', 'shot=/data/v5.png', 'texts', 'quit'
+  $mine += $phone.Id; [void]$phone.WaitForExit(80000); if (-not $phone.HasExited) { $phone.Kill() }
+  $seen = @([string]$said[-1].Result -split "`n" -match '^texts at')
+  Check 'the widgets of an app are in a list' ($seen[0] -match 'Counter.*4 × 2.*Counts what is pressed.*Asking widget') $seen[0]
+  Check 'a widget has its look' ($seen[1] -match '0 pressed, wide, nothing.*row 0.*row 1') $seen[1]
+  Check 'its button and its list reach the app' ($seen[2] -match '2 pressed, wide, row-1') $seen[2]
+  Check 'a long press asks what to do with it' ($seen[3] -match 'צר יותר.*גבוה יותר.*הסרה ממסך הבית') $seen[3]
+  Check 'the app hears of another size' ($seen[4] -match '2 pressed, narrow, row-1') $seen[4]
+  Get-Others | Stop-Process -Force -ErrorAction Ignore; Start-Sleep -Seconds 1
+  $phone = Start-App '--window', 'engine.home', 'wait=6000', 'shot=/data/v6.png', 'texts', 'press=2_pressed,_narrow,_row-1', 'wait=9000', 'quit'
+  $mine += $phone.Id; $app = Wait-For 40 { Get-Others | Where-Object { Get-Window $_.Id } | Select-Object -First 1 }
+  Check 'its text opens a screen of the closed app' ($null -ne $app); Save-Screen 'v7'
+  [void]$phone.WaitForExit(40000); if (-not $phone.HasExited) { $phone.Kill() }
+  $seen = @([string]$said[-1].Result -split "`n" -match '^texts at')
+  Check 'the widget has its look before its app runs' ($seen[0] -match '2 pressed, narrow, row-1.*row 0') $seen[0]
+  Get-Others | Stop-Process -Force -ErrorAction Ignore; Start-Sleep -Seconds 1
+  # One that asks first, and both away.
+  $phone = Start-App '--window', 'engine.home', 'wait=5000', 'long=Checks', 'wait=2000', "press=ווידג'טים", 'wait=2500', 'shot=/data/v8.png', 'press=הוספה:_Asking_widget', 'wait=14000', 'texts', 'shot=/data/v9.png', 'quit'
+  $mine += $phone.Id; $app = Wait-For 40 { Get-Others | Where-Object { Get-Window $_.Id } | Select-Object -First 1 }
+  if ($app) { $a = Get-Window $app.Id; Start-Sleep -Seconds 2; $picture = Get-Picture $a; Save $picture 'v10'; Click $a ([int]($picture.Width / 2)) ([int]($picture.Height / 2)) }
+  Check 'a widget asks what it shall show' ($null -ne $app)
+  [void]$phone.WaitForExit(40000); if (-not $phone.HasExited) { $phone.Kill() }
+  $seen = @([string]$said[-1].Result -split "`n" -match '^texts at')
+  Check 'and shows what was chosen' ($seen[0] -match 'chosen for it') $seen[0]
+  Get-Others | Stop-Process -Force -ErrorAction Ignore; Start-Sleep -Seconds 1
+  $phone = Start-App '--window', 'engine.home', 'wait=5000', 'long=chosen_for_it', 'wait=1500', 'press=הסרה_ממסך_הבית', 'wait=1500', 'long=row_0', 'wait=1500', 'press=הסרה_ממסך_הבית', 'wait=5000', 'texts', 'quit'
+  $mine += $phone.Id; [void]$phone.WaitForExit(50000); if (-not $phone.HasExited) { $phone.Kill() }
+  $seen = @([string]$said[-1].Result -split "`n" -match '^texts at')
+  $left = @(Get-Content $may -ErrorAction Ignore).Count, @(Get-Content "$box/list" -ErrorAction Ignore).Count, @(Get-ChildItem $box -Filter *.look -ErrorAction Ignore).Count
+  $enabled = [string](Get-Content "$Root/data/user/0/org.example.checks/shared_prefs/widget.xml" -Raw -ErrorAction Ignore)
+  Check 'both can be taken away' ($seen[0] -notmatch 'pressed|chosen' -and "$left" -eq '1 0 0' -and $enabled -match 'name="enabled" value="false"') "$left $enabled"
+  Get-ChildItem "$Root/data" -Filter "v*.png" | ForEach-Object { Move-Item -Force $_.FullName $Out }
+  Get-Others | Stop-Process -Force -ErrorAction Ignore
+
   # A person comes into a bank: the app opens a site in the browser, they say yes there, and are in the app again.
   . "$PSScriptRoot/place.ps1"
   $env:ANDROID_RUN_WHO = "$Out/who"

@@ -1,1 +1,1 @@
-<resources><string name="name">Checks</string><string name="fixed">In the file</string></resources>
+<resources><string name="name">Checks</string><string name="fixed">In the file</string><string name="widget">Counter</string><string name="asking_widget">Asking widget</string><string name="widget_more">Counts what is pressed</string><string name="widget_waits">nothing yet</string></resources>

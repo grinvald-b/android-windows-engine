@@ -66,6 +66,20 @@
     <service android:name=".Parts$Later" android:permission="android.permission.BIND_JOB_SERVICE" />
     <service android:name=".Parts$Watcher" android:permission="android.permission.BIND_JOB_SERVICE" />
     <receiver android:name=".Parts$Listener" android:exported="false" />
+    <receiver android:name=".Widget" android:exported="false" android:label="@string/widget">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget" />
+    </receiver>
+    <receiver android:name=".Widget$Asking" android:exported="false" android:label="@string/asking_widget">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/asking_widget" />
+    </receiver>
+    <service android:name=".Widget$Rows" android:permission="android.permission.BIND_REMOTEVIEWS" />
+    <activity android:name=".Widget$Asks" android:exported="false" />
     <provider android:name=".Parts$Shelf" android:authorities="org.example.checks.shelf" android:exported="false" />
   </application>
 </manifest>

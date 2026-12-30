@@ -42,7 +42,7 @@ final class Door extends Binder {
     private static final int BIND = FIRST_CALL_TRANSACTION, UNBIND = FIRST_CALL_TRANSACTION + 1, START = FIRST_CALL_TRANSACTION + 2,
             STOP = FIRST_CALL_TRANSACTION + 3, ACTIVITY = FIRST_CALL_TRANSACTION + 4, INFO = FIRST_CALL_TRANSACTION + 5,
             SEND = FIRST_CALL_TRANSACTION + 6, PROVIDER = FIRST_CALL_TRANSACTION + 7, BROADCAST = FIRST_CALL_TRANSACTION + 8,
-            ACCOUNTS = FIRST_CALL_TRANSACTION + 9;
+            ACCOUNTS = FIRST_CALL_TRANSACTION + 9, WIDGET = FIRST_CALL_TRANSACTION + 10;
     private static final String ANSWER = "engine.Door.Answer";
     /** What the list of apps is asked.  (Numbers above those of interfaces: Android does not ask then who made the object.) */
     private static final int PUT = 0x01000001, FIND = 0x01000002, WHOSE = 0x01000003;
@@ -75,6 +75,17 @@ final class Door extends Binder {
         sPut = phone;
         Main.step("other apps can call this one");
         return phone;
+    }
+
+    /** The same, for whoever has no time to wait. */
+    static void begin() {
+        new Thread(() -> {
+            try {
+                open();
+            } catch (Exception e) {
+                System.err.println("engine: other apps cannot ask this one: " + e);
+            }
+        }, "engine door").start();
     }
 
     /** The door of another app, which is started if it does not run. */
@@ -398,6 +409,24 @@ final class Door extends Binder {
         });
     }
 
+    /** The home screen says something of a widget to the app that it is of (Widgets.asked). */
+    static void widget(String app, int what, Intent intent, byte[] kept) {
+        Intent wanted = intent == null ? null : new Intent(intent);
+        Other other = other(app);
+        if (what == Widgets.CHOSEN) Shell.yield();
+        other.work.execute(() -> {
+            try {
+                other.ask(WIDGET, in -> {
+                    in.writeInt(what);
+                    in.writeTypedObject(wanted, 0);
+                    in.writeByteArray(kept);
+                });
+            } catch (RemoteException | RuntimeException e) {
+                System.err.println("engine: " + app + " does not hear of its widget, " + wanted + ": " + e);
+            }
+        });
+    }
+
     /** The accounts that another app makes. */
     static IAccountManager accounts(String app) throws RemoteException {
         return other(app).accounts();
@@ -469,7 +498,7 @@ final class Door extends Binder {
     }
 
     private static int activity(String app, Intent intent, String type, IBinder answer) {
-        if (!Stage.means(intent.getComponent())) {
+        if (!Stage.means(intent.getComponent()) && !Widgets.configures(app, intent)) {
             ResolveInfo found = Packages.sThis.first(Packages.ACTIVITY, intent, type, 0);
             ActivityInfo info = found == null ? null : mayUse(app, found.activityInfo, found.activityInfo.permission);
             if (info == null) return ActivityManager.START_CLASS_NOT_FOUND;
@@ -502,7 +531,7 @@ final class Door extends Binder {
     }
 
     @Override protected boolean onTransact(int code, Parcel in, Parcel out, int flags) {
-        if (code < BIND || code > ACCOUNTS) return super.onTransact(code, in, out, flags);
+        if (code < BIND || code > WIDGET) return super.onTransact(code, in, out, flags);
         try {
             return serve(code, in, out);
         } catch (Exception e) {
@@ -536,6 +565,8 @@ final class Door extends Binder {
         } else if (code == SEND) {
             result = Broadcasts.sThis.sendFor(app, IIntentSender.Stub.asInterface(in.readStrongBinder()), in.readInt(), intent(in), in.readString(),
                     IIntentReceiver.Stub.asInterface(in.readStrongBinder()), in.readStrongBinder());
+        } else if (code == WIDGET) {
+            result = Widgets.asked(app, in.readInt(), intent(in), in.createByteArray());
         } else if (code == BROADCAST) {
             Broadcasts.sThis.hear(app, intent(in), in.readString());
         } else if (code == UNBIND) {

@@ -193,6 +193,7 @@ public final class Main {
         Services.add("android.content.IRestrictionsManager", users);
         Services.add("android.content.pm.ILauncherApps", new ShortcutList.Host());
         Services.add("android.content.pm.IShortcutService", new Shortcuts(packages));
+        Services.add("com.android.internal.appwidget.IAppWidgetService", new Widgets());
         Services.add("android.app.ILocaleManager", new Languages());
         Services.add("android.app.IWallpaperManager", new Device.Wallpaper());
         Services.add("android.app.usage.IUsageStatsManager", new Device.Usage());

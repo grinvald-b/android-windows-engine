@@ -324,4 +324,13 @@
   <string name="links_app">Open links of its sites</string>
   <string name="works_closed">Work while it is closed</string>
   <string name="works_closed_note">Reminders, alarms and looking for new messages</string>
+  <string name="widgets">Widgets</string>
+  <string name="widgets_none">No app here has widgets yet.</string>
+  <string name="widget_add">Add</string>
+  <string name="widget_fails">This widget could not be added</string>
+  <string name="widget_settings">Settings of the widget</string>
+  <string name="wider">Wider</string>
+  <string name="narrower">Narrower</string>
+  <string name="higher">Taller</string>
+  <string name="lower">Shorter</string>
 </resources>
