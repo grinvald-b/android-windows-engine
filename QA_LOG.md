@@ -1373,6 +1373,10 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 ### [QA-188] An app cannot become an admin of the device
 - **Status:** `OPEN`
-- **Severity:** MEDIUM: apps that lock the screen
+- **Severity:** `CRITICAL`
 - **Root Cause:** there was no work behind `IDevicePolicyManager`: `ACTION_ADD_DEVICE_ADMIN` opened nothing, so the app heard that the person refused, and `lockNow()` did nothing.
 - **Fix Strategy:** the engine asks the person, outside of the box, as for a permission; keeps the answer where no app can write; tells the app's `DeviceAdminReceiver`; `lockNow()` locks the computer only for an app with that answer, checked again outside of the box. What only an owner of the device may do is refused, as on a phone. Check in `tests/box.ps1`.
+
+**Repro (GPT):** שלב linux של part בעת הידור framework/java/engine/Admin.java ב־[probe6 · 51d7efec](https://github.com/grinvald-b/android-windows-engine/actions/runs/52825093013/job/163520316902) וב־[probe9 · 761bb126](https://github.com/grinvald-b/android-windows-engine/actions/runs/52825093134/job/163520466263). צפוי הידור ומעבר ל־Windows. בפועל 2/2 נכשלו בקוד 1. ‏`Admin.java:46: error: exception NameNotFoundException is never thrown in body of corresponding try statement` ואותה שגיאה עבור XmlPullParserException ו־IOException.
+
+**QA Verification (GPT):** חומרה קריטית עקב חסימת הבנייה בשני ענפי הניסוי. משימות Windows דולגו. יש לבדוק את חתימות getReceiverInfo והבנאי DeviceAdminInfo מול מחלקות ההידור של הפרויקט, לשמר דיווח על שגיאות ולאמת מקלט קיים, חסר ו־XML שגוי. התפקוד ב־Windows לא נבדק בגרסאות אלו.
