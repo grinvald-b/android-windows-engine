@@ -1,12 +1,14 @@
-name: arm64
-# Apps that have native code for ARM64 only, on Linux and on Windows.
+name: grows
+# The compatibility table: hundreds of apps of the store, each installed, opened in its box, used and
+# opened again.  It goes to the branch "compat", which has only the newest one.
 on:
   push:
-    branches: [arm64, next]
+    branches: [probe8]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: arm64-${{ github.ref }}
+  group: table-probe8
   cancel-in-progress: true
 defaults:
   run:
@@ -48,8 +50,21 @@ jobs:
     timeout-minutes: 15
     outputs:
       key: ${{ steps.packed.outputs.cache-primary-key }}
+      parts: ${{ steps.parts.outputs.parts }}
+      count: ${{ steps.parts.outputs.count }}
     steps:
       - uses: actions/checkout@v7
+      - run: bash tests/same_start.sh
+      - run: python3 tests/pick_apps.py 300 all.txt; grep -E "^(com\.noirgym\.app|org\.andstatus\.game2048|com\.javimetallab\.morselightcrypt|io\.gitlab\.the_phoenix_project0\.whisper_noise|io\.github\.muntashirakon\.AppManager|de\.eknoes\.inofficialgolem)\b" all.txt > picked.txt; cat picked.txt
+      # As many parts as there is work for: at most 20, and none without an app.
+      - id: parts
+        run: |
+          apps=$(grep -c . picked.txt) || { echo "::error::there is no app to test"; exit 1; }
+          count=6; echo "$apps apps in $count parts"
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          echo "parts=[$(seq -s, 1 $count)]" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with: {name: picked, path: picked.txt, retention-days: 7}
       - id: cache
         uses: actions/cache/restore@v6
         with:
@@ -95,44 +110,24 @@ jobs:
         run: |
           bash framework/build.sh root
           bash home/build.sh root
-          mkdir -p overlay/system/{framework,lib64} overlay/data overlay/vendor/lib64/egl more
+          mkdir -p overlay/system/{framework,lib64} overlay/data overlay/vendor/lib64/egl
           cp root/system/framework/engine.jar overlay/system/framework/
           cp root/system/lib64/{libengine,libengine_bridge,mapper.engine}.so overlay/system/lib64/
           cp root/vendor/lib64/egl/libGLES_engine.so overlay/vendor/lib64/egl/
           mkdir -p overlay/system/app && cp -r root/system/app/engine.{home,browser,devices,files} overlay/system/app/
           mkdir -p overlay/system/etc; cp tools/media_profiles.xml overlay/system/etc/media_profiles_V1_0.xml; cp tools/microg.xml overlay/system/etc/
           bash tools/fetch_translator.sh overlay
-          sudo cp -r overlay/system/. root/system/
-          bash tests/arm/build.sh more/org.example.arm.apk
-          BOTH=1 bash tests/arm/build.sh more/org.example.both.apk
-          bash tests/app/build.sh more/org.example.note.apk tests/note
-          ls -la root/system/lib64/libberberis* | head -5; cat root/system/etc/ld.config.arm64.txt | head -40
       - uses: actions/upload-artifact@v7
         with: {name: overlay, path: overlay, retention-days: 1}
-      - uses: actions/upload-artifact@v7
-        with: {name: arm-apps, path: more, retention-days: 1}
-      - name: On Linux
-        run: |
-          # Android tells Linux to start programs for ARM64 with the translator; so does this.
-          [ -d /proc/sys/fs/binfmt_misc ] && [ -e /proc/sys/fs/binfmt_misc/register ] || sudo mount -t binfmt_misc none /proc/sys/fs/binfmt_misc
-          for f in exe dyn; do curl -fsSL --retry 3 "https://raw.githubusercontent.com/DigitalisX64/platform_frameworks_libs_binary_translation/5d66dd11/prebuilt/system/etc/binfmt_misc/arm64_$f" | sudo tee /proc/sys/fs/binfmt_misc/register > /dev/null; done
-          ls /proc/sys/fs/binfmt_misc; head -9 /proc/sys/fs/binfmt_misc/arm64_dyn
-          # (What Java starts gets the names of the host; our engine changes them for a program of ARM64.)
-          sudo mkdir -p root/data/apps/arm-lib; sudo unzip -qjo more/org.example.arm.apk "lib/arm64-v8a/*" -d root/data/apps/arm-lib
-          MORE_ENV=BERBERIS_GUEST_LD_LIBRARY_PATH=/data/apps/arm-lib \
-          APPS=tests/arm.txt LIMIT=60 LINES_SHOWN=250 bash tests/apps_on_linux.sh root more pictures
-          echo ==== the whole log; grep -v 'hiddenapi: \|setting boot class path\|Aconfig' log.txt | cut -c1-400 | uniq | tail -400
-          for f in pictures/*.png; do [ ! -f "$f" ] || echo "PNG $f $(base64 -w0 "$f")"; done
-          [ -f pictures/org.example.arm-1.png ] && grep -q '^ARM64 [0-9]* passed' out.txt && ! grep -a '^FAIL ' out.txt
   windows:
     needs: [exe, linux]
-    if: success() || failure()
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 60
     strategy:
       fail-fast: false
+      max-parallel: 12
       matrix:
-        what: [test, real1, real2, real3, real4, real5, real6]
+        part: ${{ fromJSON(needs.linux.outputs.parts) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache/restore@v6
@@ -145,42 +140,53 @@ jobs:
         with: {name: exe}
       - uses: actions/download-artifact@v8
         with: {name: overlay, path: overlay}
+      - uses: actions/download-artifact@v8
+        with: {name: picked}
       - name: Unpack
         run: |
           mkdir -p 'תיקייה שלי/root'
           time tar -C 'תיקייה שלי/root' -xzf packed/root.tar.gz 2> /dev/null || true
-          cp -r overlay/. 'תיקייה שלי/root/'; cp -r android-run.exe angle 'תיקייה שלי/'; ls 'תיקייה שלי/root'
-      - uses: actions/download-artifact@v8
-        with: {name: arm-apps, path: more}
-      - uses: actions/cache@v6
-        if: matrix.what != 'test'
-        with:
-          path: real
-          key: ${{ matrix.what }}-${{ hashFiles('tests/arm_apps.txt', 'tests/fetch_apps.py') }}
+          cp -r overlay/. 'תיקייה שלי/root/'; cp -r android-run.exe angle 'תיקייה שלי/'
+          awk -v part=${{ matrix.part }} -v parts=${{ needs.linux.outputs.count }} '{ print $1 }' picked.txt > mine.txt; cat mine.txt
+          PYTHONUTF8=1 FETCH_ABI=x86_64,arm64-v8a python tests/fetch_apps.py mine.txt apps
       - name: Test
         shell: pwsh
-        env:
-          WHAT: ${{ matrix.what }}
-          FETCH_ABI: arm64-v8a
-          PYTHONUTF8: 1
         run: |
-          $run = 'תיקייה שלי/android-run.exe', 'תיקייה שלי/root'; $bad = 0
-          ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 4; $bad += $LASTEXITCODE
-          if ($env:WHAT -eq 'test') {
-            ./tests/more.ps1 @run tests/arm.txt more pictures/arm -Lines 400 -Together 1; $bad += $LASTEXITCODE
-            ./tests/together.ps1 @run more pictures/together; $bad += $LASTEXITCODE
-          } else {
-            $part = [int]($env:WHAT -replace '\D'); $at = 0
-            Get-Content tests/arm_apps.txt | Where-Object { $at++; ($at - $part) % 6 -eq 0 } | Out-File mine.txt
-            if (-not (Test-Path real)) { python tests/fetch_apps.py mine.txt real }
-            New-Item -ItemType Directory -Force "$($run[1])/data/system" | Out-Null
-            New-Item -ItemType File -Force "$($run[1])/data/system/arm64_first" | Out-Null
-            Copy-Item tests/arm/sample.pdf "$(New-Item -ItemType Directory -Force "$($run[1])/data/apps")/"
-            Copy-Item tests/arm/sample.pdf "$(New-Item -ItemType Directory -Force "$($run[1])/data/sent/test")/"
-            ./tests/look_app.ps1 real
-            ./tests/more.ps1 @run mine.txt real pictures/arm -Twice -Lines 160 -Limit 240; $bad += $LASTEXITCODE
+          $run = 'תיקייה שלי/android-run.exe', 'תיקייה שלי/root'
+          ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 1
+          Set-Content grows.txt (@("org.andstatus.game2048", "de.eknoes.inofficialgolem", "com.noirgym.app", "io.github.muntashirakon.AppManager", "io.gitlab.the_phoenix_project0.whisper_noise", "org.andstatus.game2048")[${{ matrix.part }} - 1] + " shot wait=8000 memory shot")
+          ./tests/more.ps1 @run grows.txt apps pictures/grows -Limit 560 -Lines 300
+          $code = $LASTEXITCODE
+          # What a person has to look at is in the log too.
+          Get-Content "report-${{ matrix.part }}.jsonl" | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.look -or -not $_.used -or -not $_.again } | ForEach-Object {
+            foreach ($file in Get-ChildItem "pictures/table/$($_.app)-*.png") { "PNG $($file.Name) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($file)) }
           }
-          exit [int]($bad -ne 0)
+          exit $code
       - uses: actions/upload-artifact@v7
         if: success() || failure()
-        with: {name: 'pictures-${{ matrix.what }}', path: pictures, retention-days: 14}
+        with: {name: 'report-${{ matrix.part }}', path: '*.jsonl', retention-days: 14}
+      - uses: actions/upload-artifact@v7
+        if: success() || failure()
+        with: {name: 'pictures-${{ matrix.part }}', path: pictures, retention-days: 14}
+  table:
+    needs: windows
+    if: success() || failure()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: {name: picked}
+      - uses: actions/download-artifact@v8
+        with: {pattern: 'report-*', path: reports}
+      - run: python3 tests/make_table.py picked.txt reports "$GITHUB_SHA" out
+      - name: Publish
+        if: github.ref_name == 'table' && hashFiles('tests/table_only.txt') == ''  # (a trial of a few apps is not the table)
+        run: |
+          cd out
+          git init -q -b compat .
+          git add .
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Compatibility table"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" compat
