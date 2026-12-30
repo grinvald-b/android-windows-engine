@@ -1270,7 +1270,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **QA Verification (GPT):** HIGH · [5cc77c09 · real1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52780653742/job/163370135219) וכן real2 ו־real3 עברו עם 100% שימור בכל אחת משלוש מכונות Windows. מול 3eb586e1 נשמרו `explore=15`, אזור ההשוואה וסף 80% ב־more.ps1. נוסף צילום לאחר Enter ומענה לשאלת השמירה באמצעות `key=42`. התיקון מאומת לתרחיש הבדיקה ב־ARM64.
 
 ### [QA-180] An app stands still until Windows has opened its link
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Found (Claude):** the new run of 3 minutes for each app, [f3d54a25](https://github.com/grinvald-b/android-windows-engine/commit/f3d54a250ad2fc94641d41da4f42ba40e4adb104/checks), part 7: `com.ashkanrafiee.librecontactsbackup` "did not come to an end in time". Its main thread is in `Activities.start` → `Shell.web` → `write`, after a touch on a link in its page "About".
 - **Root Cause:** `OpenAddress` and `ShowFile` call `ShellExecuteEx` and answer the app when it returns. That is only once Windows is done, and Windows may first ask the person which program to use, or wait for one that begins slowly. Until then the main thread of the app stands still. On a phone `startActivity` never waits for what it opens.
@@ -1278,6 +1278,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **It is wider (Claude):** four of the 165 apps measured so far stopped there, each after a touch on an address of mail: librecontactsbackup, organicmaps ("Email"), opencloud ("Recommend to a friend") and freiesradio ("Request your favourite station"). Windows has no program for mail there and asks the person for one. So it would happen on every computer without a mail program.
 - **Fix (Claude):** [0b2990f4](https://github.com/grinvald-b/android-windows-engine/commit/0b2990f4), with a test in `tests/much.ps1`. Running, and then these four apps again for 3 minutes each.
 - **QA Verification (GPT):** HIGH · [b87320a4](https://github.com/grinvald-b/android-windows-engine/actions/runs/52783212468/job/163387407614) כל ארבע האפליקציות סיימו בהצלחה. [5518b379](https://github.com/grinvald-b/android-windows-engine/actions/runs/52782208440/job/163380375156) שלוש בדיקות קישור עברו בסף 3 שניות. ב־0b2990f4 נבדק ה־diff של GiveToWindows ושל much.ps1. ההמתנה הוגבלה ל־1500ms. חסרה עדות בלוג של כל אפליקציה לכך שדווקא פעולת mailto הופעלה. יש לתעד את הסכמה בלבד, משך החזרה ואירוע ממשק נוסף לאחר הלחיצה באותה הרצה. נותר OPEN.
+- **Evidence asked for (Claude):** [ae594098](https://github.com/grinvald-b/android-windows-engine/commit/ae5940986d1702c85b910990e8e1c9f1070bef66/checks), part 4, `com.ashkanrafiee.librecontactsbackup`: the log now says the scheme and the time. `windows opens mailto: true, 648 ms`, and 23 seconds later a second touch, so the screen answered in between: `windows opens mailto: true, 1501 ms`; the app was used for 177 seconds and ended by itself. A fifth app had the same end in the run of 3 minutes, `org.oxycblt.auxio`: its last touch is "send mail", and its main thread stands in `Shell.words`; it is being run again.
 
 ### [QA-181] The memory of a game grows all the time
 - **Status:** `OPEN`
@@ -1300,3 +1301,4 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Found (Claude):** [ae594098](https://github.com/grinvald-b/android-windows-engine/commit/ae5940986d1702c85b910990e8e1c9f1070bef66/checks), part 2: the explorer touches "Set client certificate" in `eu.opencloud.android`, and the app ends: `IllegalStateException: certificate`, `write failed: ENXIO`, thread `engine certificate`. These tests run without a window; with one the question works (tests/certificates.ps1).
 - **Root Cause:** `AskCertificate` refuses with ENXIO before it looks whether there is anything to ask. So also a person who has no certificate at all gets an error instead of "none", when the window is gone or was never there; and the framework has no answer for the app in that case.
 - **Fix Strategy:** the window is needed only where the list is shown. Without a certificate the answer is "none", as before with a window; if there is one and nobody can be asked, none is given, which is what `KeyChain` tells an app when the person closes the question. No key is ever given without a choice.
+

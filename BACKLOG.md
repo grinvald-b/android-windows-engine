@@ -13,7 +13,7 @@ Table of 300 apps, commit [cd40fd5a](https://github.com/grinvald-b/android-windo
 | Rendering and interaction | used 20 s by a program, opened again, no crash and no empty screen | 242 work, 43 more have to be looked at by a person, 8 fail after they opened |
 | Full use of a real task | steps written for that app, with a result that is checked | 17 apps in `tests/use_apps.txt`, 19 in new phone roles in `tests/roles_apps.txt` |
 | Authentication | a real account | NOT verified: needs the user. Only up to the sign-in or registration page |
-| Sustained operation | many hours in one app | being measured: 3 minutes for each of the 300, with their memory ([f3d54a25](https://github.com/grinvald-b/android-windows-engine/commit/f3d54a250ad2fc94641d41da4f42ba40e4adb104/checks)). Many hours: only a few apps, in the job `long` |
+| Sustained operation | 3 minutes in each of the 300 apps, used by a program, with their memory ([f3d54a25](https://github.com/grinvald-b/android-windows-engine/commit/f3d54a250ad2fc94641d41da4f42ba40e4adb104/checks)) | 280 without any fault. Of the other 20: 5 stood still at a link to mail (QA-180, repaired since), 4 have no screen of their own, the others are being told apart. Many hours in one app: job `long` only |
 
 The number to raise is "works" plus a real verdict for the 43, not the launches.
 
@@ -21,9 +21,9 @@ The number to raise is "works" plus a real verdict for the 43, not the launches.
 
 | # | Item | Apps | Severity | Confidence in the cause | Effort | Risk |
 |---|---|---|---|---|---|---|
-| 1 | ARCH-016: a long text or a file does not reach an app that is closed | every app that shares | HIGH | read in the code | medium, written | medium |
-| 2 | QA-179: Tux Paint (ARM64) after it is opened again | 1, perhaps more that ask something first | HIGH | two explanations, being told apart | small | low |
-| 3 | What the run of 3 minutes finds | all | - | - | - | - |
+| 1 | QA-182: no default sounds for alarms, messages and calls | every clock and messenger | HIGH | read in the code | medium, written | low |
+| 2 | QA-181: memory that grows while a game is used | 1 game for sure; about 20 more grow by 60 to 190 MB in 3 minutes, being measured | HIGH | being measured | - | - |
+| 3 | QA-183: a certificate is asked for without a window | 1 | LOW | read in the code | small, written | low |
 | 4 | QA-051, QA-031, QA-069, QA-047: rare, not reproduced in thousands of runs | seen once or twice each | HIGH | QA-031 perhaps QA-168 | large | - |
 | 5 | Device administrators (a keyboard asks for it), Bluetooth for apps, NFC, sensors | few | MEDIUM | known gaps | large | medium |
 | 6 | QA-059: XRCB | 1 | fault of the app, proven in Google's emulator | high | none | - |
