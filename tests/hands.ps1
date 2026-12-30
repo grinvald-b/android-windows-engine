@@ -77,7 +77,7 @@ try {
   Check 'a short click with the right button is a long press' ($said -match 'HANDS long at .*fingers 1' -and $said -notmatch 'tap') $said
   $said = Read-Hands { [W]::Right($true); Start-Sleep -Milliseconds 40; [W]::Right($false); Start-Sleep -Milliseconds 40; [W]::Button($true); Start-Sleep -Milliseconds 60; [W]::Button($false) } '^HANDS up.*'
   Start-Sleep -Milliseconds 800
-  Check 'and the next click does not wait for it' (@($lines | Select-Object -Last 3) -match 'HANDS tap') (@($lines | Select-Object -Last 4) -join '; ')
+  Check 'and the next click does not wait for it' ([bool](@($lines | Select-Object -Last 3) -match 'HANDS tap')) (@($lines | Select-Object -Last 4) -join '; ')
   $said = Read-Hands { [W]::Wheel(120) } '^HANDS wheel'
   Check 'the wheel goes up' ($said -match 'wheel 0\.0 1\.0') $said
   $said = Read-Hands { [W]::Hold(0x10, $true); Start-Sleep -Milliseconds 50; [W]::Wheel(-120); Start-Sleep -Milliseconds 50; [W]::Hold(0x10, $false) } '^HANDS wheel'
