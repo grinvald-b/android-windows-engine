@@ -1250,3 +1250,12 @@ STATUS: BAND-AID DETECTED
 
 **QA Verification (GPT):** הלוג מראה שהקלט גדל בשתי ספרות בכל ביקור. ב־[cef9229](https://github.com/grinvald-b/android-windows-engine/actions/runs/52712829952/job/163142263888) שתי ההפעלות עברו, אך לא אומת קלט זהה. הקריסה נצפתה בקוד האפליקציה. לא הוכחה רגרסיה במנוע. יש להשוות את אותו רצף באנדרואיד ולבדוק מדוע Explore חוזר לאותו שדה גם אחרי הקלדה. לשמר את מקרה הגבול בנפרד מבדיקת שימוש רגיל.
 - **QA Verification (GPT):** [b395b9c · Windows more6](https://github.com/grinvald-b/android-windows-engine/actions/runs/52741630880/job/163238427764) ב־Explore.java זהות שדה עריכה מבוססת כעת על תיאור, רמז, מזהה או מיקום במקום על הערך המוקלד. שתי ההפעלות של Dicer הסתיימו בקוד 0, וכל חמש האפליקציות נבדקו. הלוג אינו מראה את רצף ההקלדה בשדה dice או את לחיצת Add dice. גם ב[הרצה עצמאית חוזרת](https://github.com/grinvald-b/android-windows-engine/actions/runs/52741630880/job/163247870650) באותה גרסה נבדקו 5 מתוך 5 ושתי ההפעלות של Dicer עברו (33.2 ו־13.3 שניות). גם בלוג החוזר לא תועד רצף הקלט המקורי. תיקון הסריקה אינו מאמת טיפול של האפליקציה במספר בן 32 ספרות.
+
+### [QA-174] An app that sets an alarm did not end (seen once)
+- **Status:** `OPEN`
+- **Seen:** job `clock` of the full check of [a34979c9](https://github.com/grinvald-b/android-windows-engine/commit/a34979c98a95b0330b6b139c88cb0ac187b94119), round 1 of 8: 30 s after `SET_ALARM` with `SKIP_UI` the process of the clock app was still there with its window, and no alarm was set (`due: exact 0`). The test then waited for its output without a limit, and the job was cancelled after 20 minutes.
+- **Repro:** not yet. The same rounds again: 40 of 40 with the timers of QA-173, 40 of 40 with those from before. So whether QA-173 has a part in it is NOT known.
+- **Test repaired:** 1b44bf14 (not on `next` yet): an app that does not end is a failure of its own, and says where each of its threads is.
+- **Now:** many more openings with both kinds of timers.
+- **Root Cause:** not known yet.
+- **Fix Strategy:** none before the cause is known.
