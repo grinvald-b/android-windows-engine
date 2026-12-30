@@ -452,6 +452,7 @@ FileRef NewBinder(bool of_hardware);  // binder.cc
 FileRef NewWindow();  // window.cc
 FileRef NewShell();
 FileRef NewClipboard();
+FileRef NewPicture();
 FileRef NewGl();       // gl.cc: null if there is none
 FileRef NewSound();    // sound.cc: null if there is no loudspeaker
 FileRef NewMicrophone(const std::string& name);  // "16000-1": rate and channels; null if there is none

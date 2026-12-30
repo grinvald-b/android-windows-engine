@@ -131,6 +131,9 @@ final class Activities {
         if (Documents.serves(name) && ActivityThread.currentApplication() != null) {
             provider = Documents.get(ActivityThread.currentApplication(), name).getIContentProvider();
         }
+        if (Pasted.AUTHORITY.equals(name) && ActivityThread.currentApplication() != null) {
+            provider = Pasted.get(ActivityThread.currentApplication()).getIContentProvider();
+        }
         if (Library.AUTHORITY.equals(name) && ActivityThread.currentApplication() != null) {
             provider = Library.get(ActivityThread.currentApplication()).getIContentProvider();
         }

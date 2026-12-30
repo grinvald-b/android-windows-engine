@@ -29,6 +29,10 @@
 //
 // /dev/engine/clipboard: reading gives the text that Windows holds.  One write is a
 // new text, after a letter: "t", or "s" for a secret.
+//
+// /dev/engine/picture: the same for a picture (framework/java/engine/Pasted.java).  Reading gives the
+// number of that copy and then a PNG or a BMP file, or nothing when there is no picture that another
+// program copied.  One write is width, height, the points (RGBA, from the top) and the same as a PNG file.
 #include "engine.h"
 
 #include <commctrl.h>
@@ -925,6 +929,133 @@ class Clipboard : public File {
 }  // namespace
 
 FileRef NewClipboard() { return std::make_shared<Clipboard>(); }
+
+namespace {
+
+std::atomic<DWORD> g_own_picture;  // the number of the last one that this app copied
+
+UINT PngFormat() {
+  static const UINT format = RegisterClipboardFormatW(L"PNG");
+  return format;
+}
+
+class Picture : public File {
+ public:
+  int64_t Read(void* data, uint64_t size, int64_t) override {
+    if (!known_) {
+      number_ = GetClipboardSequenceNumber();
+      known_ = true;
+      if (number_ == 0 || number_ == g_own_picture || !(IsClipboardFormatAvailable(PngFormat()) || IsClipboardFormatAvailable(CF_DIB))) return 0;
+      all_.assign(reinterpret_cast<const char*>(&number_), sizeof number_);
+    }
+    if (at_ == 4 && all_.size() == 4) {  // (who only wants the number does not wait for the points)
+      if (const int64_t e = Take()) return e;
+    }
+    const size_t n = std::min<size_t>(size, all_.size() - at_);
+    memcpy(data, all_.data() + at_, n);
+    at_ += n;
+    return n;
+  }
+
+  int64_t Write(const void* data, uint64_t size, int64_t) override {
+    uint32_t wide = 0, high = 0;
+    if (size > 8) {
+      memcpy(&wide, data, 4);
+      memcpy(&high, static_cast<const char*>(data) + 4, 4);
+    }
+    const uint64_t points = 4ull * wide * high;
+    if (wide == 0 || high == 0 || wide > 16384 || high > 16384 || 8 + points >= size) return -kEINVAL;
+    HWND owner;
+    {
+      Lock lock(&g_lock);
+      owner = g_window;
+    }
+    if (!owner) return -6;  // ENXIO
+    const uint8_t* from = static_cast<const uint8_t*>(data) + 8;
+    HGLOBAL dib = GlobalAlloc(GMEM_MOVEABLE, sizeof(BITMAPINFOHEADER) + points);
+    if (!dib) return -kENOMEM;
+    BITMAPINFOHEADER header = {};
+    header.biSize = sizeof header;
+    header.biWidth = static_cast<LONG>(wide);
+    header.biHeight = static_cast<LONG>(high);  // from the bottom: not every program knows the other way
+    header.biPlanes = 1;
+    header.biBitCount = 32;
+    header.biSizeImage = static_cast<DWORD>(points);
+    uint8_t* to = static_cast<uint8_t*>(GlobalLock(dib));
+    memcpy(to, &header, sizeof header);
+    to += sizeof header;
+    for (uint32_t y = high; y-- > 0;) {
+      for (const uint8_t* p = from + 4ull * wide * y, *end = p + 4ull * wide; p < end; p += 4, to += 4) {
+        to[0] = p[2];
+        to[1] = p[1];
+        to[2] = p[0];
+        to[3] = 0xFF;
+      }
+    }
+    GlobalUnlock(dib);
+    HGLOBAL png = Copy(from + points, size - 8 - points);
+    if (!OpenIt(owner)) {
+      GlobalFree(dib);
+      if (png) GlobalFree(png);
+      return -11;
+    }
+    EmptyClipboard();
+    if (png && !SetClipboardData(PngFormat(), png)) GlobalFree(png);
+    if (!SetClipboardData(CF_DIB, dib)) GlobalFree(dib);
+    // (The number is that of the whole, and other programs hear of it only once it is closed.)
+    g_own_picture = GetClipboardSequenceNumber();
+    CloseClipboard();
+    g_own_picture = GetClipboardSequenceNumber();
+    return size;
+  }
+
+  int64_t GetStat(Stat* out) override {
+    *out = {};
+    out->ino = 4;
+    out->nlink = 1;
+    out->mode = 0020666;
+    out->rdev = 0x0A00 | 203;
+    out->blksize = 4096;
+    return 0;
+  }
+
+ private:
+  int64_t Take() {
+    if (!OpenIt(nullptr)) return -11;  // EAGAIN
+    const bool same = GetClipboardSequenceNumber() == number_;
+    HANDLE memory = same ? GetClipboardData(PngFormat()) : nullptr;
+    const bool png = memory != nullptr;
+    if (same && !png) memory = GetClipboardData(CF_DIB);
+    if (const char* from = memory ? static_cast<const char*>(GlobalLock(memory)) : nullptr) {
+      const size_t size = GlobalSize(memory);
+      if (png) {
+        all_.append(from, size);
+      } else if (size > sizeof(BITMAPINFOHEADER)) {
+        // In the clipboard it is a BMP file without its first 14 bytes, which say where the points begin.
+        BITMAPINFOHEADER header;
+        memcpy(&header, from, sizeof header);
+        uint32_t begin = 14 + header.biSize;
+        if (header.biSize == sizeof header && header.biCompression == BI_BITFIELDS) begin += 12;
+        if (header.biBitCount <= 8) begin += 4 * (header.biClrUsed ? header.biClrUsed : 1u << header.biBitCount);
+        const uint32_t whole = static_cast<uint32_t>(14 + size), none = 0;
+        all_.append("BM", 2).append(reinterpret_cast<const char*>(&whole), 4).append(reinterpret_cast<const char*>(&none), 4);
+        all_.append(reinterpret_cast<const char*>(&begin), 4).append(from, size);
+      }
+      GlobalUnlock(memory);
+    }
+    CloseClipboard();
+    return 0;
+  }
+
+  std::string all_;
+  size_t at_ = 0;
+  DWORD number_ = 0;
+  bool known_ = false;
+};
+
+}  // namespace
+
+FileRef NewPicture() { return std::make_shared<Picture>(); }
 
 static bool allowed(const std::wstring& what) {
   const std::wstring place = L"Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\" + what;

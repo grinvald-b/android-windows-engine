@@ -14,12 +14,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
-/** IClipboard: apps and Windows copy and paste text together. */
+/** IClipboard: apps and Windows copy and paste text and pictures (Pasted.java) together. */
 @Kin.Shared
 final class Clipboard {
     private static final String DEVICE = "/dev/engine/clipboard";
     private static ClipData sClip;
     private static String sText = "";  // of sClip
+    private static int sPicture;  // the last one that came from Windows
     private static final List<IOnPrimaryClipChangedListener> sListeners = new ArrayList<>();
 
     /** What Windows holds.  Null: nothing to paste, or there is no Windows. */
@@ -74,6 +75,13 @@ final class Clipboard {
         if (text != null && !text.equals(sText)) {
             sText = text;
             sClip = ClipData.newPlainText("", text);
+        } else if (text == null) {
+            int picture = Pasted.number();
+            if (picture != 0 && picture != sPicture) {
+                sPicture = picture;
+                sText = "";
+                sClip = Pasted.clip(picture);
+            }
         }
         return sClip;
     }
@@ -107,8 +115,13 @@ final class Clipboard {
         clip.getDescription().setTimestamp(System.currentTimeMillis());
         synchronized (Clipboard.class) {
             sClip = clip;
-            sText = text(clip);
-            write(sText, secret);
+            if (Pasted.copy(clip)) {
+                sText = "";
+            } else {
+                Pasted.other();
+                sText = text(clip);
+                write(sText, secret);
+            }
         }
         tell();
     }
@@ -120,6 +133,7 @@ final class Clipboard {
     void clearPrimaryClip(String app, String tag, int user, int device) {
         synchronized (Clipboard.class) {
             sClip = null;
+            Pasted.other();
             sText = "";
             write("", false);
         }

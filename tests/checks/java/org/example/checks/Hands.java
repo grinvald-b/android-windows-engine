@@ -9,7 +9,7 @@ import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.View;
 
-/** Says what Android's own detectors understand of a mouse and of fingers (tests/hands.ps1). */
+/** Says what Android's own detectors understand of a mouse and of fingers, and what is pasted (tests/hands.ps1). */
 final class Hands extends View {
     private final GestureDetector mOne;
     private final ScaleGestureDetector mTwo;
@@ -25,6 +25,9 @@ final class Hands extends View {
     Hands(Context context) {
         super(context);
         setBackgroundColor(Color.WHITE);
+        setFocusable(true);
+        setFocusableInTouchMode(true);
+        post(this::requestFocus);
         mOne = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onSingleTapUp(MotionEvent e) {
                 say("tap");
@@ -65,6 +68,39 @@ final class Hands extends View {
                     + ", wrong:" + mWrong);
         }
         return true;
+    }
+
+    private android.net.Uri mPasted;
+
+    @Override public boolean onCheckIsTextEditor() {
+        return false;
+    }
+
+    /** Ctrl+V takes a picture of Windows, and Ctrl+C gives it back. */
+    @Override public boolean onKeyDown(int code, android.view.KeyEvent e) {
+        android.content.ClipboardManager all = getContext().getSystemService(android.content.ClipboardManager.class);
+        if (e.isCtrlPressed() && code == android.view.KeyEvent.KEYCODE_V) {
+            android.content.ClipData clip = all.getPrimaryClip();
+            if (clip == null || clip.getItemAt(0).getUri() == null) {
+                say("pasted no picture: " + clip);
+                return true;
+            }
+            mPasted = clip.getItemAt(0).getUri();
+            try (java.io.InputStream in = getContext().getContentResolver().openInputStream(mPasted)) {
+                android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeStream(in);
+                say("pasted " + clip.getDescription().getMimeType(0) + " " + b.getWidth() + "x" + b.getHeight() + " " + Integer.toHexString(b.getPixel(10, 10))
+                        + " " + Integer.toHexString(b.getPixel(b.getWidth() - 10, b.getHeight() - 10)) + ", its type " + getContext().getContentResolver().getType(mPasted));
+            } catch (Exception wrong) {
+                say("pasted nothing: " + wrong);
+            }
+            return true;
+        }
+        if (e.isCtrlPressed() && code == android.view.KeyEvent.KEYCODE_C) {
+            all.setPrimaryClip(android.content.ClipData.newUri(getContext().getContentResolver(), "a picture", mPasted));
+            say("copied " + mPasted);
+            return true;
+        }
+        return super.onKeyDown(code, e);
     }
 
     private static int ids(MotionEvent e) {
