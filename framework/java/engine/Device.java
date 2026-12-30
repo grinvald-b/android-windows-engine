@@ -10,12 +10,19 @@ final class Device {
 
     /** IAccessibilityManager: how a reader of the screen marks things, as every phone answers, and whether words have a strong contrast. */
     static final class Marks {
-        private static final int STRONG_WORDS = 4;  // AccessibilityManager's STATE_FLAG_HIGH_TEXT_CONTRAST_ENABLED
+        private static final int READER = 1, STRONG_WORDS = 4;  // AccessibilityManager's STATE_FLAG_ACCESSIBILITY_ENABLED and STATE_FLAG_HIGH_TEXT_CONTRAST_ENABLED
+        private static boolean sReader;
         /** And what each of them was told last. */
         private static final java.util.Map<android.view.accessibility.IAccessibilityManagerClient, Integer> sClients = new java.util.HashMap<>();
 
         private static int state() {
-            return "1".equals(Store.get("secure", CONTRAST)) ? STRONG_WORDS : 0;
+            return ("1".equals(Store.get("secure", CONTRAST)) ? STRONG_WORDS : 0) | (sReader ? READER : 0);
+        }
+
+        /** Something reads the screen: apps that draw everything themselves (Flutter) tell of their buttons only then. */
+        static void read() {
+            sReader = true;
+            changed();
         }
 
         /** The state in the upper half; the lower one is for the events that a reader of the screen wants, and there is none. */

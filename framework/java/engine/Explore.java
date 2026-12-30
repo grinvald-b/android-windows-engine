@@ -63,6 +63,7 @@ final class Explore {
     static void run(String how, Runnable done) {
         String[] parts = how.split(":", 2);
         sWorks = true;
+        Device.Marks.read();
         new Explore(Integer.parseInt(parts[0]), parts.length > 1 ? parts[1] : null, done).step();
     }
 
@@ -196,20 +197,21 @@ final class Explore {
     }
 
     private void step() {
-        if (SystemClock.uptimeMillis() > mEnd) {
+        long late = SystemClock.uptimeMillis() - mEnd;
+        if (late < 6000 && Desktop.there() && Activities.sThis.minimized()) {
+            // "Back" on its first screen put it away, as on a phone, and what is not seen cannot be touched: whoever uses it opens it again.
+            Main.step("it was put away, and is taken to the front again");
+            Desktop.front();
+            Main.handler().postDelayed(this::step, 3 * PAUSE);
+            return;
+        }
+        if (late > 0) {
             Main.OUT.println("explored: " + mCount + " touches, " + mTouched.size() + " things, " + mScreens.size() + " screens in " + mSeconds + " seconds");
             Main.OUT.flush();
             sWorks = false;
             if (mPictures != null) picture();  // where it came to: an app that draws everything itself has only one screen by its views
             if (mTouched.isEmpty() && Main.sVerbose) Watch.tell("the app shows nothing to touch");
             mDone.run();
-            return;
-        }
-        if (Desktop.there() && Activities.sThis.minimized()) {
-            // "Back" on its first screen put it away, as on a phone, and what is not seen cannot be touched: whoever uses it opens it again.
-            Main.step("it was put away, and is taken to the front again");
-            Desktop.front();
-            Main.handler().postDelayed(this::step, 3 * PAUSE);
             return;
         }
         if (mSeconds >= 300 && SystemClock.uptimeMillis() > mTold) {
