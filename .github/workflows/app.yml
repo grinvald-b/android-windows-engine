@@ -185,7 +185,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [apps, phone, window, browser, install, home, person, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, signin, web1, web2, web3, print, camera, aot, stress, speed, apart, keys, keysmany, engines, webstate, push, proxy, certificates, clock, film, use-1, use-2, use-3, long]
+        what: [apps, phone, window, browser, install, home, person, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, signin, web1, web2, web3, print, camera, aot, stress, speed, apart, keys, keysmany, engines, webstate, push, proxy, certificates, clock, film, use-1, use-2, use-3, roles-1, roles-2, long]
     env:
       MSYS_NO_PATHCONV: 1
       MSYS2_ARG_CONV_EXCL: '*'
@@ -228,10 +228,10 @@ jobs:
           enableCrossOsArchive: true
           fail-on-cache-miss: true
       - uses: actions/cache@v6
-        if: startsWith(matrix.what, 'more') || startsWith(matrix.what, 'use') || startsWith(matrix.what, 'hard') || matrix.what == 'chats' || contains(fromJSON('["google", "push", "signin"]'), matrix.what) || matrix.what == 'camera'
+        if: startsWith(matrix.what, 'more') || startsWith(matrix.what, 'roles') || startsWith(matrix.what, 'use') || startsWith(matrix.what, 'hard') || matrix.what == 'chats' || contains(fromJSON('["google", "push", "signin"]'), matrix.what) || matrix.what == 'camera'
         with:
           path: more
-          key: windows-${{ (matrix.what == 'push' || matrix.what == 'signin') && 'google' || matrix.what }}-${{ hashFiles(startsWith(matrix.what, 'use') && 'tests/use_apps.txt' || matrix.what == 'camera' && 'tests/camera_apps.txt' || startsWith(matrix.what, 'hard') && 'tests/hard_apps.txt' || contains(fromJSON('["google", "push", "signin"]'), matrix.what) && 'tests/google.txt' || 'tests/more_apps.txt', 'tests/fetch_*.py') }}
+          key: windows-${{ (matrix.what == 'push' || matrix.what == 'signin') && 'google' || matrix.what }}-${{ hashFiles(startsWith(matrix.what, 'roles') && 'tests/roles_apps.txt' || startsWith(matrix.what, 'use') && 'tests/use_apps.txt' || matrix.what == 'camera' && 'tests/camera_apps.txt' || startsWith(matrix.what, 'hard') && 'tests/hard_apps.txt' || contains(fromJSON('["google", "push", "signin"]'), matrix.what) && 'tests/google.txt' || 'tests/more_apps.txt', 'tests/fetch_*.py') }}
       - uses: gradle/actions/setup-gradle@v5
         if: contains(fromJSON('["google", "push", "signin"]'), matrix.what)
         with: {gradle-version: '8.13'}
@@ -252,7 +252,7 @@ jobs:
           $run = 'תיקייה שלי/android-run.exe', 'תיקייה שלי/root'; $bad = 0
           Start-Transcript told.txt -UseMinimalHeader | Out-Null
           # As the setup leaves a phone: the framework compiled for this PC.
-          if ($env:WHAT -match 'phone|browser|home|person|more|chats|hard|google|web|print|camera|stress|speed|long|use|clock') { ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 8; $bad += $LASTEXITCODE }
+          if ($env:WHAT -match 'phone|browser|home|person|more|chats|hard|google|web|print|camera|stress|speed|long|use|roles|clock') { ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 8; $bad += $LASTEXITCODE }
           switch -Regex ($env:WHAT) {
             'apps' {
               ./tests/app.ps1 @run expected pictures; $bad += $LASTEXITCODE
@@ -269,6 +269,10 @@ jobs:
               'engine.home:known wait=1 shot said=words.that.nobody.says known=engine unlogged=engine' | Out-File known.txt
               $said = ./tests/more.ps1 @run known.txt nothing pictures/nothing; $told = $LASTEXITCODE -eq 1 -and "$said" -cmatch '#+ engine\.home-known: exit \d+ +[\d.]+ s +FAIL,.*ITS LOG HAS engine'
               $said; "$(if ($told) { 'PASS' } else { 'FAIL'; $bad++ })  a known failure does not hide another one"
+            }
+            'roles-(\d)' {
+              if (-not (Test-Path more)) { $env:FETCH_ABI = 'x86_64,arm64-v8a'; Get-Content tests/roles_apps.txt | ForEach-Object { ($_ -split ' ')[1] } | Out-File names.txt -Encoding ascii; python tests/fetch_apps.py names.txt more }
+              ./tests/roles.ps1 @run more pictures/roles -Part "$($Matches[1])/2"; $bad += $LASTEXITCODE
             }
             'use-(\d)' { ./tests/use.ps1 @run pictures/use -Part "$($Matches[1])/3"; $bad += $LASTEXITCODE }
             'speed' { ./tests/speed.ps1 @run apps pictures/speed; $bad += $LASTEXITCODE }
