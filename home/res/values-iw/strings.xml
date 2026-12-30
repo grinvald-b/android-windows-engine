@@ -333,4 +333,11 @@
   <string name="narrower">צר יותר</string>
   <string name="higher">גבוה יותר</string>
   <string name="lower">נמוך יותר</string>
+  <string name="listeners">אפליקציות שקוראות התראות</string>
+  <string name="listeners_short">לשעון, ליומן התראות וכדומה</string>
+  <string name="listeners_note">אפליקציה כזו רואה את ההתראות של כל האפליקציות: מי כתב לך ומה, וגם קודים שאתרים שולחים. היא יכולה גם למחוק אותן.</string>
+  <string name="listeners_ask">היא תראה את כל ההתראות של כל האפליקציות, כולל שמות, הודעות וקודי כניסה. כדאי לאפשר רק לאפליקציה שסומכים עליה.</string>
+  <string name="listeners_allow">לאפשר</string>
+  <string name="listeners_none">אף אפליקציה כאן לא מבקשת את זה.</string>
+  <string name="find_listeners">התראות גישה קריאה האזנה שעון</string>
 </resources>

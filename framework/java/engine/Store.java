@@ -114,6 +114,7 @@ final class Store {
             put(table, name, value);
         }
         save();
+        if (name.equals(Listeners.ENABLED)) Listeners.tell();
         if (name.equals("engine_asleep_apps")) Shell.due();  // (what the apps that are closed wait for is another list now)
         if (LOOK.contains(name) || name.startsWith("engine_volume_") || name.startsWith("engine_mute_") || name.equals("animator_duration_scale")
                 || name.equals(Device.CONTRAST)) {

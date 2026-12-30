@@ -42,10 +42,11 @@ final class Door extends Binder {
     private static final int BIND = FIRST_CALL_TRANSACTION, UNBIND = FIRST_CALL_TRANSACTION + 1, START = FIRST_CALL_TRANSACTION + 2,
             STOP = FIRST_CALL_TRANSACTION + 3, ACTIVITY = FIRST_CALL_TRANSACTION + 4, INFO = FIRST_CALL_TRANSACTION + 5,
             SEND = FIRST_CALL_TRANSACTION + 6, PROVIDER = FIRST_CALL_TRANSACTION + 7, BROADCAST = FIRST_CALL_TRANSACTION + 8,
-            ACCOUNTS = FIRST_CALL_TRANSACTION + 9, WIDGET = FIRST_CALL_TRANSACTION + 10;
+            ACCOUNTS = FIRST_CALL_TRANSACTION + 9, WIDGET = FIRST_CALL_TRANSACTION + 10,
+            HEARD = FIRST_CALL_TRANSACTION + 11, LISTEN = FIRST_CALL_TRANSACTION + 12;
     private static final String ANSWER = "engine.Door.Answer";
     /** What the list of apps is asked.  (Numbers above those of interfaces: Android does not ask then who made the object.) */
-    private static final int PUT = 0x01000001, FIND = 0x01000002, WHOSE = 0x01000003;
+    private static final int PUT = 0x01000001, FIND = 0x01000002, WHOSE = 0x01000003, ALL = 0x01000004;
 
     // ---------------------------------------------------------------- the list of apps
     private static IBinder phone() {
@@ -427,6 +428,70 @@ final class Door extends Binder {
         });
     }
 
+    /** This app posted or removed a notification, and that one may read it. */
+    static void heard(String app, int what, android.service.notification.StatusBarNotification notice, android.app.NotificationChannel channel,
+            int reason, IBinder clears) {
+        Other other = other(app);
+        other.work.execute(() -> {
+            try {
+                other.ask(HEARD, in -> {
+                    in.writeInt(what);
+                    in.writeTypedObject(notice, 0);
+                    in.writeTypedObject(channel, 0);
+                    in.writeInt(reason);
+                    in.writeStrongBinder(clears);
+                });
+            } catch (RemoteException | RuntimeException e) {
+                System.err.println("engine: " + app + " does not hear of a notification: " + e);
+            }
+        });
+    }
+
+    /** This app reads notifications and wants another one to clear one of its own. */
+    static void clear(IBinder clears, String app, String key) {
+        other(app).work.execute(() -> {
+            Parcel in = Parcel.obtain(), out = Parcel.obtain();
+            try {
+                in.writeString(key);
+                clears.transact(FIRST_CALL_TRANSACTION, in, out, 0);
+                out.readException();
+            } catch (Exception e) {  // (also RemoteException, which the stubs do not declare)
+                System.err.println("engine: " + app + " does not clear its notification: " + e);
+            } finally {
+                in.recycle();
+                out.recycle();
+            }
+        });
+    }
+
+    /** This app reads notifications: all that are open say what they show. */
+    static void listen() {
+        new Thread(() -> {
+            Parcel in = Parcel.obtain(), out = Parcel.obtain();
+            try {
+                if (!open().transact(ALL, in, out, 0)) throw new RemoteException("nobody has a list of apps");
+                int result = out.readInt();
+                if (result != 0) throw new RemoteException("no list: " + result);
+                for (String app : new String(out.createByteArray(), StandardCharsets.UTF_8).split("\n")) {
+                    if (app.isEmpty() || app.equals(Packages.sThis.mPackage.packageName)) continue;
+                    Other other = other(app);
+                    other.work.execute(() -> {
+                        try {
+                            other.ask(LISTEN, words -> {});
+                        } catch (RemoteException | RuntimeException e) {
+                            System.err.println("engine: " + app + " does not say what it shows: " + e);
+                        }
+                    });
+                }
+            } catch (Exception e) {
+                System.err.println("engine: the notifications of other apps are not known: " + e);
+            } finally {
+                in.recycle();
+                out.recycle();
+            }
+        }, "engine listens").start();
+    }
+
     /** The accounts that another app makes. */
     static IAccountManager accounts(String app) throws RemoteException {
         return other(app).accounts();
@@ -475,7 +540,7 @@ final class Door extends Binder {
 
     // ---------------------------------------------------------------- what others ask of this app
     /** The app that calls, by the user that the phone knows it by. */
-    private static String caller() {
+    static String caller() {
         int user = getCallingUid();
         String[] names = user == Main.UID ? null : Packages.sThis.getPackagesForUid(user);
         if (names == null || names.length != 1) throw new SecurityException("user " + user + " is no other app");
@@ -531,7 +596,7 @@ final class Door extends Binder {
     }
 
     @Override protected boolean onTransact(int code, Parcel in, Parcel out, int flags) {
-        if (code < BIND || code > WIDGET) return super.onTransact(code, in, out, flags);
+        if (code < BIND || code > LISTEN) return super.onTransact(code, in, out, flags);
         try {
             return serve(code, in, out);
         } catch (Exception e) {
@@ -567,6 +632,14 @@ final class Door extends Binder {
                     IIntentReceiver.Stub.asInterface(in.readStrongBinder()), in.readStrongBinder());
         } else if (code == WIDGET) {
             result = Widgets.asked(app, in.readInt(), intent(in), in.createByteArray());
+        } else if (code == HEARD) {
+            Activities.given();
+            result = Listeners.heard(app, in.readInt(), (android.service.notification.StatusBarNotification) in.readTypedObject(android.service.notification.StatusBarNotification.CREATOR),
+                    (android.app.NotificationChannel) in.readTypedObject(android.app.NotificationChannel.CREATOR), in.readInt(), in.readStrongBinder());
+        } else if (code == LISTEN) {
+            if (!Listeners.isOne(app)) throw new SecurityException(app + " may not read notifications");
+            Notices.tellAll();
+            result = 0;
         } else if (code == BROADCAST) {
             Broadcasts.sThis.hear(app, intent(in), in.readString());
         } else if (code == UNBIND) {

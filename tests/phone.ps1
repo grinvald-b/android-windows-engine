@@ -279,6 +279,38 @@ try {
   Get-ChildItem "$Root/data" -Filter "v*.png" | ForEach-Object { Move-Item -Force $_.FullName $Out }
   Get-Others | Stop-Process -Force -ErrorAction Ignore
 
+  # An app that reads the notifications of others: only after the person allowed it in the settings, and it is closed when they come.
+  $listeners = '--intent=intent:#Intent;action=android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS;component=engine.home/.SettingsActivity;end'
+  $heard = "$Root/data/user/0/org.example.checks/files/heard.txt"; if (Test-Path $heard) { Remove-Item $heard }
+  $phone = Start-App '--window', $listeners, 'engine.home', 'wait=3000', 'press=Reader_of_notices', 'wait=1500', 'shot=/data/r1.png', 'texts', 'press=לאפשר', 'wait=2000', 'shot=/data/r2.png', 'quit'
+  $mine += $phone.Id; [void]$phone.WaitForExit(40000); if (-not $phone.HasExited) { $phone.Kill() }
+  $asks = @([string]$said[-1].Result -split "`n" -match '^texts at')[0]
+  Check 'the person allows an app to read notifications' ($asks -match 'קודי כניסה.*לאפשר' -and [IO.File]::ReadAllText($settings) -match 'enabled_notification_listeners\torg\.example\.checks%2F') $asks
+  $second = Start-App '--software', '/data/checks37.apk', 'quit'; [void]$second.WaitForExit(40000)
+  'notifications=true' | Out-File "$Root/data/system/permissions/org.example.checks37"
+  $posting = '--window', '--intent=intent:#Intent;component=org.example.checks37/org.example.checks.ChecksActivity;S.only=notices;end', 'org.example.checks37'
+  $app = Start-App $posting; $mine += $app.Id; $posts = $said.Count - 1
+  $a = Wait-For 30 { @($app) + (Get-Others) | ForEach-Object { Get-Window $_.Id } | Select-Object -First 1 }
+  $all = { if (Test-Path $heard) { [IO.File]::ReadAllText($heard) } else { '' } }
+  [void](Wait-For 40 { (& $all) -match 'posted .*סבתא' -and (& $all) -match 'removed' }); Start-Sleep -Seconds 3
+  if ($a) { [void][W]::PostMessage($a, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }; if (-not $app.WaitForExit(15000)) { $app.Kill($true) }
+  [void](Wait-For 15 { (& $all) -match 'removed .*סבתא' })
+  $told = [string]$said[$posts].Result; $now = & $all; $line = $now -replace '\r?\n', ' // '
+  Check 'it hears of them while it is closed' ($now -match '^connected' -and $now -match 'posted org\.example\.checks37 סבתא: מתי אתם מגיעים\? importance 4 picture True' -and
+    $now -match 'posted org\.example\.checks37 הורדה של תמונות: .* importance 2') $line
+  Check 'it can clear one' ($now -match 'removed org\.example\.checks37 משלוח 1 because 10' -and $told -match 'NOTICE gone 2') $line
+  Check 'and press a button of one' ($told -match 'NOTICE read') ($told -split "`n" -match 'NOTICE' -join '; ')
+  Check 'it hears that they went away with their app' ($now -match 'removed org\.example\.checks37 סבתא because') $line
+  $phone = Start-App '--window', $listeners, 'engine.home', 'wait=3000', 'press=Reader_of_notices', 'wait=2000', 'shot=/data/r3.png', 'quit'
+  $mine += $phone.Id; [void]$phone.WaitForExit(40000); if (-not $phone.HasExited) { $phone.Kill() }
+  Get-Others | Stop-Process -Force -ErrorAction Ignore; $before_off = & $all
+  $app = Start-App $posting; $mine += $app.Id
+  $a = Wait-For 30 { @($app) + (Get-Others) | ForEach-Object { Get-Window $_.Id } | Select-Object -First 1 }; Start-Sleep -Seconds 8
+  Check 'without that it hears nothing' ($a -and (& $all) -eq $before_off -and [IO.File]::ReadAllText($settings) -notmatch 'enabled_notification_listeners') (& $all).Substring($before_off.Length)
+  if ($a) { [void][W]::PostMessage($a, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }; if (-not $app.WaitForExit(15000)) { $app.Kill($true) }
+  Get-Others | Stop-Process -Force -ErrorAction Ignore
+  Get-ChildItem "$Root/data" -Filter 'r?.png' | ForEach-Object { Move-Item -Force $_.FullName $Out }
+
   # A person comes into a bank: the app opens a site in the browser, they say yes there, and are in the app again.
   . "$PSScriptRoot/place.ps1"
   $env:ANDROID_RUN_WHO = "$Out/who"

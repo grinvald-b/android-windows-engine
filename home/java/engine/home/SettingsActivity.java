@@ -61,6 +61,7 @@ public final class SettingsActivity extends Activity {
         actions("storage", "INTERNAL_STORAGE_SETTINGS", "MEMORY_CARD_SETTINGS");
         actions("time", "DATE_SETTINGS", "LOCALE_SETTINGS", "INPUT_METHOD_SETTINGS", "HARD_KEYBOARD_SETTINGS");
         actions("language", "APP_LOCALE_SETTINGS");
+        actions("listeners", "ACTION_NOTIFICATION_LISTENER_SETTINGS", "NOTIFICATION_LISTENER_DETAIL_SETTINGS");
         actions("files", "MANAGE_ALL_FILES_ACCESS_PERMISSION", "MANAGE_APP_ALL_FILES_ACCESS_PERMISSION");
         actions("about", "DEVICE_INFO_SETTINGS");
         actions("accounts", "SYNC_SETTINGS", "ADD_ACCOUNT_SETTINGS");
@@ -118,6 +119,7 @@ public final class SettingsActivity extends Activity {
             case "storage": storage(); break;
             case "screen": screen(); break;
             case "past": past(); break;
+            case "listeners": listeners(); break;
             case "time": time(); break;
             case "about": about(); break;
             case "accounts": accounts(); break;
@@ -232,6 +234,7 @@ public final class SettingsActivity extends Activity {
             {R.string.app_list, R.string.find_apps, R.drawable.apps, 0xFF0F9D77, "apps"},
             {R.string.screen, R.string.find_screen, R.drawable.lamp, 0xFF8A5CE0, "screen"},
             {R.string.past, R.string.find_past, R.drawable.clock, 0xFFD64C8B, "past"},
+            {R.string.listeners, R.string.find_listeners, R.drawable.bell, 0xFF2A9BB5, "listeners"},
             {R.string.battery, R.string.find_battery, R.drawable.battery, 0xFF1E8E5A, "battery"},
             {R.string.battery_saver, R.string.find_battery, R.drawable.battery, 0xFF55607A, "ms-settings:batterysaver"},
             {R.string.storage, R.string.find_storage, R.drawable.storage, 0xFFB9791B, "storage"},
@@ -462,6 +465,7 @@ public final class SettingsActivity extends Activity {
         page(R.string.notifications);
         quiet(card());
         go(card(), R.drawable.clock, 0xFFD64C8B, R.string.past, getText(R.string.past_short), "past");
+        go(card(), R.drawable.bell, 0xFF2A9BB5, R.string.listeners, getText(R.string.listeners_short), "listeners");
         PackageManager packages = getPackageManager();
         Map<String, ApplicationInfo> sorted = new TreeMap<>(Collator.getInstance());
         for (ApplicationInfo app : installed()) sorted.put(app.loadLabel(packages) + "\0" + app.packageName, app);
@@ -734,6 +738,44 @@ public final class SettingsActivity extends Activity {
     }
 
     /** The notifications of the last day that each app wrote down (framework/java/engine/Notices.java), the newest first. */
+    /** The apps that may read the notifications of all others.  On a phone too this is no question in a window: the person has to come here. */
+    private void listeners() {
+        page(R.string.listeners);
+        note(getText(R.string.listeners_note));
+        PackageManager packages = getPackageManager();
+        String kept = Settings.Secure.getString(getContentResolver(), LISTENERS);
+        java.util.TreeSet<String> now = new java.util.TreeSet<>(kept == null ? List.of() : List.of(kept.split(":")));
+        LinearLayout list = null;
+        for (android.content.pm.ResolveInfo one : packages.queryIntentServices(new Intent("android.service.notification.NotificationListenerService"), 0)) {
+            if (!"android.permission.BIND_NOTIFICATION_LISTENER_SERVICE".equals(one.serviceInfo.permission)) continue;
+            ApplicationInfo app = one.serviceInfo.applicationInfo;
+            String name = new android.content.ComponentName(app.packageName, one.serviceInfo.name).flattenToString();
+            boolean on = now.contains(name);
+            String label = app.loadLabel(packages).toString(), part = one.loadLabel(packages).toString();
+            if (list == null) list = card();
+            line(list, Ui.item(this, picture(app), label, part.equals(label) ? null : part, toggle(on), v -> {
+                if (on) {
+                    now.remove(name);
+                    listeners(now);
+                    return;
+                }
+                Ui.dialog(this).setTitle(label).setMessage(R.string.listeners_ask).setNegativeButton(R.string.cancel, null)
+                        .setPositiveButton(R.string.listeners_allow, (d, which) -> {
+                            now.add(name);
+                            listeners(now);
+                        }).show();
+            }));
+        }
+        if (list == null) note(getText(R.string.listeners_none));
+    }
+
+    private void listeners(java.util.Set<String> now) {
+        Settings.Secure.putString(getContentResolver(), LISTENERS, now.isEmpty() ? null : String.join(":", now));
+        fill();
+    }
+
+    private static final String LISTENERS = "enabled_notification_listeners";
+
     private void past() {
         page(R.string.past);
         String name = "notification_history_enabled";

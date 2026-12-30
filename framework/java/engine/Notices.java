@@ -14,6 +14,7 @@ import android.content.pm.ParceledListSlice;
 import android.graphics.PixelFormat;
 import android.os.Binder;
 import android.os.IBinder;
+import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.view.Gravity;
 import android.view.View;
@@ -70,6 +71,7 @@ final class Notices {
                 || (notice.flags & Notification.FLAG_GROUP_SUMMARY) != 0 && notice.getGroup() != null
                 || disturbs(notice) || silent();
         if (channel != null && channel.getImportance() == 0) return;
+        Listeners.posted(of(shown), channel);
         StringBuilder words = new StringBuilder(title.replace('\0', ' ')).append('\0').append(text.replace('\0', ' '));
         if (notice.actions != null) {
             for (Notification.Action action : notice.actions) {
@@ -155,9 +157,43 @@ final class Notices {
         return text == null ? "" : text.toString();
     }
 
-    private static synchronized void remove(String key) {
+    private static StatusBarNotification of(Shown shown) {
+        String name = Packages.sThis.mPackage.packageName;
+        return new StatusBarNotification(name, name, shown.id, shown.tag, android.os.Process.myUid(), android.os.Process.myPid(), shown.notice,
+                android.os.Process.myUserHandle(), null, shown.time);
+    }
+
+    /** For those that may read them: what this app shows now. */
+    static synchronized void tellAll() {
+        for (Shown shown : sNotices.values()) if (seen(shown.tag, shown.id)) Listeners.posted(of(shown), sChannels.get(String.valueOf(shown.notice.getChannelId())));
+    }
+
+    /** One that may read them clears one, as the person could. */
+    static void cleared(String key) {
+        PendingIntent told = null;
+        synchronized (Notices.class) {
+            for (Shown shown : new ArrayList<>(sNotices.values())) {
+                StatusBarNotification one = of(shown);
+                if (!one.getKey().equals(key) || !one.isClearable()) continue;
+                told = shown.notice.deleteIntent;
+                gone(shown.tag + '|' + shown.id, NotificationListenerService.REASON_LISTENER_CANCEL);
+            }
+        }
+        if (told != null) try {
+            told.send();
+        } catch (Exception e) {  // (CanceledException, which the classes to compile with do not say)
+            System.err.println("engine: an old notification");
+        }
+    }
+
+    private static void remove(String key) {
+        gone(key, NotificationListenerService.REASON_APP_CANCEL);
+    }
+
+    private static synchronized void gone(String key, int reason) {
         Shown shown = sNotices.remove(key);
         if (shown == null) return;
+        Listeners.removed(of(shown), sChannels.get(String.valueOf(shown.notice.getChannelId())), reason);
         Desktop.post(shown.number, 2, "");
         Shell.own(FACE + shown.number + ".png").delete();
         changed();
@@ -342,6 +378,10 @@ final class Notices {
             Door.begin();
             return;
         }
+        if (what == Listeners.CHANGED) {
+            Listeners.changed();
+            return;
+        }
         Main.step("the person chose " + what + " of notification " + number);
         boolean clears = what == ALL_GONE || what == GONE;
         List<Shown> chosen = new ArrayList<>();
@@ -360,7 +400,8 @@ final class Notices {
                     : action != null ? action.actionIntent : null;
             if (clears && stays) continue;
             if (clears || what == OPENED && (notice.flags & Notification.FLAG_AUTO_CANCEL) != 0) {
-                remove(shown.tag + '|' + shown.id);
+                gone(shown.tag + '|' + shown.id, what == ALL_GONE ? NotificationListenerService.REASON_CANCEL_ALL
+                        : what == GONE ? NotificationListenerService.REASON_CANCEL : NotificationListenerService.REASON_CLICK);
             }
             if (intent != null) Activities.given();
             try {
@@ -410,12 +451,38 @@ final class Notices {
         if (name.equals("engine.home") && Packages.sThis.mPackage.packageName.equals(name)) return new ParceledListSlice(ofAll());
         List<StatusBarNotification> all = new ArrayList<>();
         synchronized (Notices.class) {
-            for (Shown shown : sNotices.values()) {
-                all.add(new StatusBarNotification(name, name, shown.id, shown.tag, android.os.Process.myUid(),
-                        android.os.Process.myPid(), shown.notice, android.os.Process.myUserHandle(), null, shown.time));
-            }
+            for (Shown shown : sNotices.values()) all.add(of(shown));
         }
         return new ParceledListSlice(all);
+    }
+
+    // What the apps ask that may read them (Listeners.java).
+    ParceledListSlice getActiveNotificationsFromListener(android.service.notification.INotificationListener token, String[] keys, int trim) {
+        return new ParceledListSlice(Listeners.active(token.asBinder(), keys));
+    }
+
+    void cancelNotificationsFromListener(android.service.notification.INotificationListener token, String[] keys) {
+        Listeners.clear(token.asBinder(), keys);
+    }
+
+    int getInterruptionFilterFromListener(android.service.notification.INotificationListener token) {
+        return quiet() ? 2 : 1;  // (NotificationManager.INTERRUPTION_FILTER_PRIORITY, _ALL)
+    }
+
+    void requestBindListener(android.content.ComponentName name) {
+        Listeners.rebind(name);
+    }
+
+    void requestUnbindListener(android.service.notification.INotificationListener token) {
+        Listeners.unbind(token.asBinder());
+    }
+
+    boolean isNotificationListenerAccessGranted(android.content.ComponentName name) {
+        return Listeners.may(name);
+    }
+
+    boolean isNotificationListenerAccessGrantedForUser(android.content.ComponentName name, int user) {
+        return Listeners.may(name);
     }
 
     /** Whether "do not disturb" is on: 0, or 1 for only what is important. */

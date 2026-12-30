@@ -78,6 +78,11 @@
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/asking_widget" />
     </receiver>
+    <service android:name=".Reader" android:exported="false" android:label="Reader of notices" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+      <intent-filter>
+        <action android:name="android.service.notification.NotificationListenerService" />
+      </intent-filter>
+    </service>
     <service android:name=".Widget$Rows" android:permission="android.permission.BIND_REMOTEVIEWS" />
     <activity android:name=".Widget$Asks" android:exported="false" />
     <provider android:name=".Parts$Shelf" android:authorities="org.example.checks.shelf" android:exported="false" />

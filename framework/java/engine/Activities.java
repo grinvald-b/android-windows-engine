@@ -89,7 +89,8 @@ final class Activities {
             Kin.arrived(app);
             return;
         }
-        if (opens() || Widgets.placed()) Door.begin();
+        if (opens() || Widgets.placed() || Listeners.any()) Door.begin();
+        Listeners.begin();
         Messages.begin();
         if (!Main.sWoken) Alarms.used();
         if (Main.sIntent != null) {

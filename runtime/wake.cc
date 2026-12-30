@@ -55,18 +55,28 @@ std::string ReadText(const std::wstring& path) {
   return text;
 }
 
-// The apps that the person does not want to work while they are closed, each between two spaces.
-// (SettingsActivity.java writes them; Store.java has the form of the file.)
-std::string Asleep() {
-  const std::string text = "\n" + ReadText(HostRoot() + L"\\data\\system\\settings.txt"), name = "\nglobal\tengine_asleep_apps\t";
+// (Store.java has the form of the file.)
+std::string Setting(const std::string& table, const std::string& what) {
+  const std::string text = "\n" + ReadText(HostRoot() + L"\\data\\system\\settings.txt"), name = "\n" + table + "\t" + what + "\t";
   const size_t at = text.find(name);
-  if (at == std::string::npos) return "";
-  std::string apps = text.substr(at + name.size(), text.find('\n', at + 1) - at - name.size());
+  return at == std::string::npos ? "" : text.substr(at + name.size(), text.find('\n', at + 1) - at - name.size());
+}
+
+// The apps that the person does not want to work while they are closed, each between two spaces.
+// (SettingsActivity.java writes them.)
+std::string Asleep() {
+  std::string apps = Setting("global", "engine_asleep_apps");
+  if (apps.empty()) return "";
   for (size_t i; (i = apps.find("%20")) != std::string::npos;) apps.replace(i, 3, " ");
   return " " + apps + " ";
 }
 
 }  // namespace
+
+// The person lets this app read the notifications of others: <app>/<class>, one after the other.  (Listeners.java)
+bool ReadsNotices(const std::string& app) {
+  return ("%3A" + Setting("secure", "enabled_notification_listeners")).find("%3A" + app + "%2F") != std::string::npos;
+}
 
 // Lines with a word and a number.  An app may have written them, so nothing is believed but that.
 std::map<std::string, int64_t> ReadNumbers(const std::wstring& path) {

@@ -16,7 +16,8 @@
 //     them, and puts them into the one that gets them.
 //
 // The first object that an app sees of the phone, number 0 there, is the list of apps: an app says there what others
-// may call (kPut), asks for that of another one (kFind), and of whom an object is that it got (kWhose).
+// may call (kPut), asks for that of another one (kFind), and of whom an object is that it got (kWhose).  Who reads all
+// notifications asks for the names of all (kAll).
 #include "engine.h"
 
 #include <sddl.h>
@@ -31,7 +32,7 @@
 namespace {
 
 constexpr uint32_t kQuestions = 1, kNews = 2, kBoxOf = 3;  // what a connection is for
-constexpr uint32_t kPut = 0x01000001, kFind = 0x01000002, kWhose = 0x01000003;  // what the list of apps is asked (Door.java)
+constexpr uint32_t kPut = 0x01000001, kFind = 0x01000002, kWhose = 0x01000003, kAll = 0x01000004;  // what the list of apps is asked (Door.java)
 constexpr uint32_t kMostBytes = 4 << 20, kMostFiles = 256;
 constexpr uint32_t kStatusOnly = 8, kSystem = 1000;        // TF_STATUS_CODE; the user of Android's own system
 constexpr int32_t kDeadObject = -32, kFailedTransaction = INT32_MIN + 2;
@@ -317,8 +318,17 @@ bool MayFind(const std::string& who, const std::string& whom) {
   return who == whom || OfGoogle(whom) || OfGoogle(who) || who == "engine.home";
 }
 
+// Every app tells its notifications to those that the person lets read them.  These may ask the ones that are open, and
+// open none.
 int32_t Find(const std::string& who, const std::string& whom, Entry* out) {
-  if (!MayFind(who, whom)) return -kEACCES;
+  if (!MayFind(who, whom) && !ReadsNotices(whom)) {
+    if (!ReadsNotices(who)) return -kEACCES;
+    Lock lock(&g_lock);
+    const auto it = g_list.find(whom);
+    if (it == g_list.end()) return -kENOENT;
+    *out = it->second;
+    return 0;
+  }
   const uint64_t until = GetTickCount64() + kPatience;
   bool asked = false;
   for (;;) {
@@ -447,6 +457,16 @@ DWORD WINAPI Clerk(void*) {
             whose.resize((whose.size() + 3) & ~size_t{3});
             answer += whose;
           }
+        } else if (n.code == kAll && !who.empty() && ReadsNotices(who)) {
+          std::string names;
+          {
+            Lock lock(&g_lock);
+            for (const auto& [app, entry] : g_list) names += app + "\n";
+          }
+          put(static_cast<int32_t>(0));
+          put(static_cast<int32_t>(names.size()));  // (as Parcel.writeByteArray)
+          names.resize((names.size() + 3) & ~size_t{3});
+          answer += names;
         } else {
           put(result);
         }

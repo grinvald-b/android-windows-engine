@@ -333,4 +333,11 @@
   <string name="narrower">Narrower</string>
   <string name="higher">Taller</string>
   <string name="lower">Shorter</string>
+  <string name="listeners">Apps that read notifications</string>
+  <string name="listeners_short">For a watch, a diary of notifications and the like</string>
+  <string name="listeners_note">Such an app sees the notifications of all apps: who wrote to you and what, and codes that sites send you. It can also clear them.</string>
+  <string name="listeners_ask">It will see all notifications of all apps, with names, messages and codes for signing in. Allow it only if you trust it.</string>
+  <string name="listeners_allow">Allow</string>
+  <string name="listeners_none">No app here asks for this.</string>
+  <string name="find_listeners">notifications access listener read watch</string>
 </resources>
