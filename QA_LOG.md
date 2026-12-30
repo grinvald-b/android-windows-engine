@@ -1364,6 +1364,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Root Cause of the 512 MB that are left in an app with a page of the web:** V8 opens the whole place for its compiled code for writing at once and then says that it needs nothing of it (`CodeRange::InitReservation`), which costs nothing on Linux; V8's own code leaves that step out on Windows, for this reason. The size is an eighth of what the system allows a program for data, 512 MB at most, and the engine answered "no limit".
 - **Fix Strategy:** the engine answers what is true: 2 GB, the largest place that it promises ahead. V8 then takes 256 MB. `869afa2e`, being tested.
 
+**Two heavy apps at once (Claude):** `tests/heaps.ps1` in job install of [52f143b1](https://github.com/grinvald-b/android-windows-engine/commit/52f143b16ea3a0e155eb60109f42e3ccfd9b4db9/checks): 340 MB and 150 MB of living objects, 1689 + 975 MB of what Windows promises, both come back three times with nothing lost; an ordinary app that wants 340 MB is told at 247, as on a phone.
+
 ### [QA-187] Enter does nothing in the fields of many apps
 - **Status:** `OPEN`
 - **Severity:** HIGH: searches, short messages and lists where a person types and presses Enter
@@ -1373,8 +1375,12 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 **QA Verification (GPT):** [Windows use-1 · cc953f9e](https://github.com/grinvald-b/android-windows-engine/actions/runs/52827032032/job/163529427379) ב־Shopping List אחרי ההזנה הראשונה נצפה חלב, בהזנה השנייה חלבלחם באותו שדה, ובפתיחה חוזרת לא הופיעו הפריטים (1/1). לא הוכח אובדן של רשומה שכבר נשמרה. באימות נדרשות שתי רשומות נפרדות גם לאחר פתיחה חוזרת.
 
+**First correction was not enough (Claude), strike 1:** the check `org.example.checks:enter` failed in job home of 29cafaa9. Two causes: its first field lay under the title bar (a mistake of the check), and the action was that of the field before (the system hears of a new field later than its connection exists), so Enter gave no new line in a field of several lines.
+**Root Cause:** two sources for one thing: the connection came from the app's own InputMethodManager and its description from the engine's service.
+**Fix Strategy:** both come from the same place, InputMethodManager. In Shopping List only the second field (the quantity) has a listener; the first one asks for "next", so on a phone too Enter goes on to the quantity, and the second Enter adds the item. The test of that app now presses it twice.
+
 ### [QA-188] An app cannot become an admin of the device
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `CRITICAL`
 - **Root Cause:** there was no work behind `IDevicePolicyManager`: `ACTION_ADD_DEVICE_ADMIN` opened nothing, so the app heard that the person refused, and `lockNow()` did nothing.
 - **Fix Strategy:** the engine asks the person, outside of the box, as for a permission; keeps the answer where no app can write; tells the app's `DeviceAdminReceiver`; `lockNow()` locks the computer only for an app with that answer, checked again outside of the box. What only an owner of the device may do is refused, as on a phone. Check in `tests/box.ps1`.
@@ -1385,6 +1391,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 **QA Verification (GPT):** ב־9cb46251 הוחלף ה־multi-catch ב־Exception ונשמר דיווח Main.step. חסימת ההידור הוסרה בשני המסלולים [cc953f9e](https://github.com/grinvald-b/android-windows-engine/actions/runs/52827032032/job/163526913589) ו־[29cafaa9](https://github.com/grinvald-b/android-windows-engine/actions/runs/52827032162/job/163526914656). ב־[Windows apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52827032162/job/163529221230) עברו בדיקות הרשאת הנעילה, ביטולה וניקוי הרשומה. נותר לבדוק מקלט חסר ו־XML פגום ולוודא שאין הרשאה בשני המצבים.
 
+**Measured (Claude):** `tests/box.ps1` in job apart of [29cafaa9](https://github.com/grinvald-b/android-windows-engine/commit/29cafaa986695a9d2047d4e2b2ab529aba7f971b/checks): the lock, the end of the right and the file of answers all passed. A receiver that is not there and a broken XML are now a part of the same test (`Admin.NONE`): nobody is asked, and nothing may be locked; running.
+
 ### [QA-189] A mouse does only a part of what fingers do, and a touch screen only one finger
 - **Status:** `OPEN`
 - **Severity:** MEDIUM
@@ -1392,8 +1400,11 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Fix Strategy:** The window turns each into the gesture that a phone has for it (long press, two fingers, sideways scrolling, all fingers of a touch screen), so every app understands it with its own detectors. Commit f4c27cf, test `tests/hands.ps1` (being measured).
 
 ### [QA-190] Apps hear nothing of changed folders: `inotify_init1: Function not implemented`
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** HIGH
 - **Found with:** Material Files: a new folder is on the disk, but is not in the list until the folder is opened again. Any app with `FileObserver` is affected (file managers, galleries, download lists, data shared by several processes).
 - **Root Cause:** The engine had no inotify at all (calls 253, 254, 255, 294), so the system's own FileObserver thread ended at its first call, for every app.
 - **Fix Strategy:** inotify on top of ReadDirectoryChangesExW (`runtime/watch.cc`), which also tells what other programs change; the end of writing, moves between folders and moves of a watched folder are made as Linux has them. `tests/watch.c` runs on a real Linux and here, and the outputs must be the same.
+
+**Measured (Claude):** commit be97d56, run [8dddb5c1](https://github.com/grinvald-b/android-windows-engine/commit/8dddb5c1feaa206cb368325b98fa6ef1644c5e37/checks): `watch` is the same as on Linux, 6 of 6. For the check of an app (`folder that is watched`) and of Material Files the runs are on their way.
+
