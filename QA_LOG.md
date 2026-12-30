@@ -1538,3 +1538,13 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Fix Strategy:** the provider `downloads` in the engine (`Downloads.java`), for all apps, with the columns, numbers and rules of Android: redirects, going on from the byte where the line broke, `If-Match`, five tries, the network security rules of the app, only the folders that an app may write. An app does not end while it loads, and what was not done goes on when it is opened again. The check `org.example.checks:loads` has a server that hangs up in the middle.
 
 **QA Verification (GPT):** [b4e2109d · linux](https://github.com/grinvald-b/android-windows-engine/actions/runs/52851101535/job/163608668780) קריסה באתחול לפני יצירת התמונות. `NullPointerException: Application.getPackageName()` ב־`engine.Downloads.begin(Downloads.java:93)` מתוך `Activities.attachApplication(Activities.java:97)`. יציאה 1, משימת Windows דולגה. יש לאמת את סדר אתחול Application לפני הפעלת Downloads ובדיקה חוזרת של יצירת התמונות.
+
+### [QA-198] There is no picture in picture: a film ends when its window is put away
+- **Status:** `OPEN`
+- **Severity:** `MEDIUM`
+- **Found by:** Claude, in a review of what is missing for daily use. Film, video call and map apps use it.
+- **Steps:** an app with `supportsPictureInPicture` calls `enterPictureInPictureMode()`, or the person puts away the window of one with `setAutoEnterEnabled(true)`.
+- **Expected:** a small window that lies over all others, with a cross, a way back to the full size and the app's own buttons; the app hears `onPictureInPictureModeChanged`.
+- **Actual:** `PackageManager.FEATURE_PICTURE_IN_PICTURE` is not there, so the framework refuses without asking, and the app is stopped.
+- **Root Cause:** the small window belongs to the window manager and SystemUI of a phone. Here the window of an app had one shape only, and an app that is not in front was always a stopped one.
+- **Fix Strategy:** the window itself gets a second shape (`runtime/window.cc`), and the lifecycle a second state "seen but paused", with the windowing mode PINNED in the configuration, from which Android's own ActivityThread tells the app (`Pip.java`). The rules are those of ActivityClientController: only a screen that supports it, and only the shapes that Android allows.
