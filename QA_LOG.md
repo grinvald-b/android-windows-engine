@@ -1028,3 +1028,14 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **נמצא:** 30.12.2026: ב־[`f101e4a`](https://github.com/grinvald-b/android-windows-engine/commit/f101e4ab7d4085b4cda0a4e3bb9ca7cec847d00e/checks) 80 מתוך 87 אפליקציות עדיין מסומנות `few different screens`, גם אחרי QA-151. אף אחת לא נכשלה.
 - **Root Cause:** Flutter מציירת הכול בעצמה, ומוסרת את רשימת הכפתורים שלה רק כשהמערכת מודיעה שפועל קורא מסך (`AccessibilityManager.isEnabled`). המנוע ענה תמיד שאין כזה, ולכן `Explore.java` נגעה בנקודות קבועות במקום בכפתורים.
 - **Fix Strategy:** `Explore` היא מי שקוראת את המסך, ולכן בזמן שהיא פועלת המערכת אומרת זאת לאפליקציות, בדרך הרגילה של Android (`setState`). אצל משתמש דבר לא משתנה. הכלל לסימון אפליקציה לא משתנה.
+
+### [QA-153] מכתב שנשלח בזמן שאפליקציית הדואר עוד מתחילה להאזין אינו מתגלה
+- **Status:** OPEN
+- **נמצא:** 30.12.2026, `use-1` ב־[`b1337f1`](https://github.com/grinvald-b/android-windows-engine/commit/b1337f1e8d6e1856af695e72bb9232d58aff7898/checks): `FAIL and the person is told of a letter`. ברגרסיות הקודמות עבר.
+- **Root Cause:** הבדיקה שלחה את המכתב כשהופיעה ההתראה "ממתין לדואר", אבל ההתראה מופיעה לפני ההאזנה עצמה. לפי הקוד של K-9 (`ImapFolderPusher.runPushLoop`) היא קודם מסנכרנת ורק אז שולחת `IDLE`, ומכתב שמגיע ביניהם אינו נבדק. כך גם בטלפון. זו מסקנה מהקוד: היומן של הרגע הזה לא נשמר.
+- **Fix Strategy:** הבדיקה מחכה עד שהשרת מקבל `IDLE` מהתהליך החדש, בודקת שזה קורה, ורק אז שולחת. הדרישה שהאדם יקבל הודעה לא משתנה.
+
+### [QA-154] סגירת אפליקציה נתקעת כשהחוט שמצייר אינו חוזר
+- **Status:** OPEN
+- **נמצא:** 30.12.2026, `com.gymmane.app` ב־[`389b43b`](https://github.com/grinvald-b/android-windows-engine/commit/389b43b617bae75436861f4b815966c70bbcddd6/checks), אחרי "חזור": `engine: the app does not answer`.
+- **מה ידוע:** החוט הראשי מחכה ב־`HardwareRenderer.nSetStopped`, ו־`RenderThread` עומד בקריאה ישירה מ־`libhwui` ל־`libc`. סיבת השורש עוד נבדקת.
