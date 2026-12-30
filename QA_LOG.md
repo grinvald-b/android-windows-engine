@@ -1044,3 +1044,11 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **נמצא:** 30.12.2026, `com.gymmane.app` ב־[`389b43b`](https://github.com/grinvald-b/android-windows-engine/commit/389b43b617bae75436861f4b815966c70bbcddd6/checks), אחרי "חזור": `engine: the app does not answer`.
 - **מה ידוע:** החוט הראשי מחכה ב־`HardwareRenderer.nSetStopped`, ו־`RenderThread` עומד בקריאה ישירה מ־`libhwui` ל־`libc`. סיבת השורש עוד נבדקת.
 - **השערה שלא אושרה:** חוט שמסתיים מחזיק את המנעול של Windows ומחכה לתור של OpenGL, בזמן שמי שמצייר מחכה לאותו מנעול. נוספה בדיקה (`drawing threads`, [`df9a9aa0`](https://github.com/grinvald-b/android-windows-engine/commit/df9a9aa050580767c15498404eab7f40eab4d9d7)): 12 סבבים, כ־32,000 חוטים שהסתיימו בזמן ציור, בלי תקיעה ([`72cd339`](https://github.com/grinvald-b/android-windows-engine/commit/72cd3390f3a1a798e8c4769598192da6ebad088b/checks)). לכן לא נעשה תיקון לפיה. דוח התקיעה מראה מעכשיו גם את החוטים של Windows, והאפליקציה עצמה רצה שוב ושוב כדי לתפוס את הרגע.
+
+### [QA-155] בדיקת פתיחת התראה נעצרת בהמרת קואורדינטה אינסופית ב־Windows
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Reported by:** GPT | **Commit / Build:** [e0bb80f · daily · windows (install)](https://github.com/grinvald-b/android-windows-engine/actions/runs/52661419746/job/162973178344)
+
+**Repro (GPT):** ב־app.yml להריץ windows (install). ב־tests/message.ps1 לאחר מענה ולחיצה על כפתור, להפעיל Use-Message 'open'. מצופה שהלחיצה תיבדק מול NOTICE opened. בפועל אחרי שמירת open.png ולפני הלחיצה, שורה 58 נעצרה ב־`[int]$at.Top` עם `Cannot convert value "∞" to type "System.Int32"`, יציאה 1. פתיחת ההתראה לא נבדקה. זהו כשל בבדיקה, אין ראיה לכשל בהתקנה.
+- **QA Verification (GPT):** כשל באחת משתי הרצות שנבדקו באותו commit. [next](https://github.com/grinvald-b/android-windows-engine/actions/runs/52650440467/job/162936690357) עבר כולל NOTICE opened. Get-Message מחזיר רכיב לפי טקסט בלי לוודא שיש לו מלבן תקין. יש לאתר מחדש בתוך זמן ההמתנה הקיים עד שמתקבל מלבן שאינו ריק עם גבולות סופיים וחיתוך עם המסך, ולצלם את אותו רכיב. אם לא מתקבל מלבן תקין יש לדווח כשל מפורש ולשחרר משאבים. לשמור על בדיקות התמונה והפתיחה.
