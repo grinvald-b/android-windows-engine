@@ -1006,6 +1006,7 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **נמצא:** 30.12.2026, `setup` ב־[`308637c`](https://github.com/grinvald-b/android-windows-engine/commit/308637c4e29f29090d1fc36525b73e38fe9cb243/checks): `The newer browser engine did not arrive ... (503) Server Unavailable`.
 - **Root Cause:** `Pages()` מבקשת את הקובץ פעם אחת בלבד. תשובה שמשמעותה "נסה שוב מאוחר יותר" (503) נחשבת כמו סירוב קבוע, אף שההורדה של Android עצמה כן מנסה שוב.
 - **Fix Strategy:** להבדיל לפי סוג התשובה. תקלה רגעית (5xx, 429, חיבור שנקטע) מקבלת כמה ניסיונות עם המתנה שגדלה. סירוב (כמו 403 של סינון) נשאר סופי מהפעם הראשונה. הבדיקה מריצה את הקוד של ההתקנה מול שרת מקומי שעונה 503 פעמיים, ומול שרת שמסרב.
+- **תוצאה (Claude):** תוקן ב־[`4893407`](https://github.com/grinvald-b/android-windows-engine/commit/489340757274fc0b72a8702f4daca2011dcc5651). ב־[`cf118a1`](https://github.com/grinvald-b/android-windows-engine/commit/cf118a1457bf82a78fa15c1d9552f411934e0b51/checks) `setup` ירוק: שרת שעונה 503 פעמיים מקבל פנייה שלישית, ושרת שמסרב ב־403 מקבל פנייה אחת בלבד.
 
 ### [QA-150] בדיקת הייחוס ממשיכה לפני שהאמולטור של Google סיים לעלות מחדש
 - **Status:** OPEN
