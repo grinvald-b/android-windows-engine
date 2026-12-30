@@ -1,0 +1,46 @@
+name: translator-release
+# Publishes the translator that this branch built, the very bytes that the engine was tested with.
+on:
+  push:
+    branches: [translator-release]
+permissions:
+  contents: write
+  actions: read
+defaults:
+  run:
+    shell: bash
+env:
+  GH_TOKEN: ${{ github.token }}
+  BUILT_BY: 51477395741
+  TAG: translator-android17-2026-12-24-29380704
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: {name: translator, path: built, run-id: '${{ env.BUILT_BY }}', github-token: '${{ github.token }}'}
+      - name: What is in it
+        run: |
+          cd built; ls -l; sha256sum *; cat MANIFEST.txt; head -c 1500 SOURCES.json; echo
+          tar -tzf translator.tar.gz | sort
+          mkdir ../in; tar -C ../in -xzf translator.tar.gz
+          license=$(find ../in -iname 'LICENSE*' | head -1); [ -n "$license" ] && head -5 "$license"
+          grep -q 29380704 SOURCES.json
+      - name: Release
+        run: |
+          cd built; mv translator.tar.gz "$TAG.tar.gz"; cp ../changes.sh CHANGES.sh; sha256sum "$TAG.tar.gz" | tee SHA256SUMS
+          cat > ../notes.md <<'END'
+          The translator of ARM64 code that the engine uses, for Android 17 on x86-64.
+
+          It is a build of [Digitalis](https://github.com/DigitalisX64/platform_frameworks_libs_binary_translation) at commit `293807044be2ea9d714d6dd3a14dde50cddaf584`, which adds ARM64 to Berberis of the Android Open Source Project. Both are under the Apache License 2.0. This is not a release of the Digitalis project, and that project is not responsible for it.
+
+          - Made by GitHub Actions from pinned sources: `.github/workflows/translator.yml` in the branch `translator2`. `SOURCES.json` names each of them.
+          - Changed by us: only how much it writes to the log (`CHANGES.sh`).
+          - Since the official build of 2026-11-23, its sources correct wrong flags in optimized code, answer the ID registers of the processor, and no longer write endless warnings.
+
+          This is a part for the engine and not something to install.
+          END
+          gh release create "$TAG" "$TAG.tar.gz" SOURCES.json MANIFEST.txt CHANGES.sh SHA256SUMS --target "$(git ls-remote origin refs/heads/translator2 | cut -f1)" --latest=false --title "Translator of ARM64 code (Digitalis 29380704)" --notes-file ../notes.md
+          gh release view "$TAG" --json url,assets --jq '.url, (.assets[] | .name + " " + (.size|tostring))'
