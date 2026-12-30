@@ -1,3 +1,4 @@
+org.example.checks intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=files;end wait=8000
 org.example.checks:people-closed refused=contacts refused=calendar intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=people;end wait=8000 logged=PEOPLE.contacts:.not.allowed logged=PEOPLE.calendar:.not.allowed logged=PEOPLE.that.is.all
 org.example.checks:people granted=contacts granted=calendar intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=people;end wait=25000 logged=PEOPLE.contacts:.new.דנה.לוי.050-0000000,.by.the.name.דנה.לוי.050-0000000,.by.the.number.דנה.לוי,.told.true logged=PEOPLE.calendar:.new.חוג.0.חוג.7.חוג.14
 org.example.checks:people-again granted=contacts granted=calendar intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=people;end wait=15000 logged=PEOPLE.contacts:.there.דנה.לוי.050-0000000 logged=PEOPLE.calendar:.there.חוג.0.חוג.7.חוג.14

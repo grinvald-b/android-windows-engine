@@ -395,14 +395,79 @@ final class Door extends Binder {
         }
     }
 
-    /** Content that another app gives, or null. */
-    static IContentProvider provider(String app, String name) {
+    /** As long as this lives, so does this app: who gives it content hears by it when it has ended. */
+    private static final IBinder sLife = new Binder();
+
+    /**
+     * Content that another app gives, or null.  As on a phone, that app stays while this one uses it: until this one gives the
+     * connection back.  Should it end all the same, Android here forgets what it gave, and asks anew for the next question.
+     */
+    static android.app.ContentProviderHolder provider(ProviderInfo info, String name) {
         try {
-            IBinder side = other(app).ask(PROVIDER, in -> in.writeString(name), Parcel::readStrongBinder);
-            return side == null ? null : android.content.ContentProviderNative.asInterface(side);
+            IBinder[] sides = other(info.packageName).ask(PROVIDER, in -> {
+                in.writeString(name);
+                in.writeStrongBinder(sLife);
+            }, out -> new IBinder[] {out.readStrongBinder(), out.readStrongBinder()});
+            if (sides[0] == null) return null;
+            android.app.ContentProviderHolder there = new android.app.ContentProviderHolder(info);
+            there.provider = android.content.ContentProviderNative.asInterface(sides[0]);
+            there.connection = sides[1];
+            sides[0].linkToDeath(() -> Native.call(sGone, ActivityThread.currentActivityThread(), sides[0], false), 0);
+            return there;
         } catch (RemoteException e) {
-            System.err.println("engine: " + app + " does not give " + name + ": " + e);
+            System.err.println("engine: " + info.packageName + " does not give " + name + ": " + e);
             return null;
+        }
+    }
+
+    private static final java.lang.reflect.Method sGone = Native.method(ActivityThread.class, "handleUnstableProviderDied", IBinder.class, boolean.class);
+
+    /** Android here has let a provider go. */
+    static void release(IBinder connection) {
+        if (connection == null) return;  // (one of this app)
+        Parcel in = Parcel.obtain();
+        try {
+            connection.transact(Use.DONE, in, null, IBinder.FLAG_ONEWAY);
+        } catch (Exception e) {
+            // Its app has ended, and with it what it knew of this.
+        } finally {
+            in.recycle();
+        }
+    }
+
+    /** Another app uses content of this one. */
+    private static final class Use extends Binder implements IBinder.DeathRecipient {
+        static final int DONE = FIRST_CALL_TRANSACTION;
+        private static final java.util.Set<Use> sAll = new java.util.HashSet<>();
+        private final IBinder mWho;
+
+        Use(IBinder who) throws RemoteException {
+            mWho = who;
+            who.linkToDeath(this, 0);
+            synchronized (sAll) {
+                sAll.add(this);
+            }
+        }
+
+        @Override protected boolean onTransact(int code, Parcel in, Parcel out, int flags) {
+            if (code != DONE) return super.onTransact(code, in, out, flags);
+            mWho.unlinkToDeath(this, 0);
+            binderDied();
+            return true;
+        }
+
+        @Override public void binderDied() {
+            synchronized (sAll) {
+                if (!sAll.remove(this) || !sAll.isEmpty()) return;
+            }
+            Activities.idle();
+        }
+    }
+
+    /** Whether another app uses content of this one now. */
+    static boolean used() {
+        synchronized (Use.sAll) {
+            return !Use.sAll.isEmpty();
         }
     }
 
@@ -714,10 +779,16 @@ final class Door extends Binder {
             out.writeTypedObject(info, 0);
             return true;
         }
-        if (code == PROVIDER || code == ACCOUNTS) {
-            IBinder side = code == PROVIDER ? content(app, in.readString()) : Services.of(IAccountManager.class).asBinder();
+        if (code == PROVIDER) {
+            IBinder side = content(app, in.readString()), use = side == null ? null : new Use(in.readStrongBinder());
             out.writeNoException();
             out.writeStrongBinder(side);
+            out.writeStrongBinder(use);
+            return true;
+        }
+        if (code == ACCOUNTS) {
+            out.writeNoException();
+            out.writeStrongBinder(Services.of(IAccountManager.class).asBinder());
             return true;
         }
         if (code == ACTIVITY) {

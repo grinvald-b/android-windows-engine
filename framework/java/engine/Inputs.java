@@ -43,7 +43,7 @@ final class Inputs {
         none.writeInt(4);     // KeyCharacterMap.FULL
         for (int i = 0; i < 5; i++) none.writeInt(0);  // nothing is laid over it, and it has no keys and no other names for keys
         none.setDataPosition(0);
-        KeyCharacterMap empty = KeyCharacterMap.CREATOR.createFromParcel(none);
+        KeyCharacterMap empty = (KeyCharacterMap) KeyCharacterMap.CREATOR.createFromParcel(none);
         none.recycle();
         try {
             String text = new String(Files.readAllBytes(Paths.get("/system/usr/keychars/Virtual.kcm")));

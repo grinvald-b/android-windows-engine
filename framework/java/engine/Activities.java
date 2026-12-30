@@ -152,6 +152,15 @@ final class Activities {
         return holder;
     }
 
+    void removeContentProvider(android.os.IBinder connection, boolean stable) {
+        Door.release(connection);
+    }
+
+    /** (How often it is used, Android counts in the app itself, and says when that is no more.) */
+    boolean refContentProvider(android.os.IBinder connection, int stable, int unstable) {
+        return true;
+    }
+
     private final java.util.concurrent.CountDownLatch mPublished = new java.util.concurrent.CountDownLatch(1);
 
     /** The app has made its providers.  That is while it begins, and others may ask for them before. */
@@ -174,12 +183,7 @@ final class Activities {
         ProviderInfo info = mPackages.resolveContentProvider(name, 0, 0);
         if (info == null) return null;
         boolean own = info.packageName.equals(mPackages.mPackage.packageName);
-        if (Door.leadsTo(info.packageName)) {
-            ContentProviderHolder there = new ContentProviderHolder(info);
-            there.provider = Door.provider(info.packageName, name);
-            there.noReleaseNeeded = true;
-            return there.provider == null ? null : there;
-        }
+        if (Door.leadsTo(info.packageName)) return Door.provider(info, name);
         if (!own) return null;
         ActivityThread thread = ActivityThread.currentActivityThread();
         ContentProviderHolder holder = new ContentProviderHolder(info);
@@ -962,7 +966,7 @@ final class Activities {
     }
 
     private static final Runnable sEnd = () -> {
-        if (sThis.mAway && !Workers.sThis.known() && !Messages.stay() && !(sThis.mWoken && Notices.waits())) sThis.close(true);
+        if (sThis.mAway && !Door.used() && !Workers.sThis.known() && !Messages.stay() && !(sThis.mWoken && Notices.waits())) sThis.close(true);
     };
 
     /** The window is minimized, or back. */
