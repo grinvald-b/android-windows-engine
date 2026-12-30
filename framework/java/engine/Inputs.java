@@ -40,7 +40,8 @@ final class Inputs {
             Object full = Native.call(Native.method(KeyCharacterMap.class, "nativeObtainMapWithOverlay", long.class,
                     String.class, String.class), null, Native.call(Native.method(java.lang.reflect.Field.class,
                     "getLong", Object.class), Native.field(KeyCharacterMap.class, "mPtr"), empty), "virtual", text);
-            if (full != null) return (KeyCharacterMap) full;
+            if (full != null && ((KeyCharacterMap) full).get(android.view.KeyEvent.KEYCODE_A, 0) == 'a') return (KeyCharacterMap) full;
+            System.err.println("engine: the map of the keyboard has no letters: " + full + " of " + text.length());
         } catch (IOException e) {
             Log.e("engine", "no keyboard map", e);
         }

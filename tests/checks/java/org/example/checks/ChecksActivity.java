@@ -636,6 +636,15 @@ public final class ChecksActivity extends Activity {
         if (only != null) check(only, "all files", this::allFiles);  // the person has allowed it in the settings
         check(only, "operations", this::operations);
         check(only, "given folder", this::givenFolder);
+        check(only, "keys type", () -> {
+            StringBuilder said = new StringBuilder();
+            int[] codes = {android.view.KeyEvent.KEYCODE_A, android.view.KeyEvent.KEYCODE_1, android.view.KeyEvent.KEYCODE_SPACE,
+                    android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_TAB, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER};
+            for (int code : codes) said.append(new android.view.KeyEvent(0, code).getUnicodeChar()).append(' ');
+            said.append(new android.view.KeyEvent(0, 0, 0, android.view.KeyEvent.KEYCODE_A, 0, android.view.KeyEvent.META_SHIFT_ON).getUnicodeChar());
+            must("97 49 32 10 9 10 65".contentEquals(said), "a, 1, space, enter, tab, enter and A type " + said);
+            return "ok";
+        });
         check(only, "search", () -> SearchActivity.check(this));
         check(only, "room", this::room);
         check(only, "own night", this::ownNight);
