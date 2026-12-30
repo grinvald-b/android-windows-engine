@@ -265,7 +265,16 @@ try {
   $seen = @([string]$said[-1].Result -split "`n" -match '^texts at')
   Check 'the widget has its look before its app runs' ($seen[0] -match '2 pressed, narrow, row-1.*row 0') $seen[0]
   Get-Others | Stop-Process -Force -ErrorAction Ignore; Start-Sleep -Seconds 1
-  # One that asks first, and both away.
+  # One that asks first: without an answer it is not there, also when the home screen was closed meanwhile.
+  $had = @(Get-Content $may).Count
+  $phone = Start-App '--window', 'engine.home', 'wait=5000', 'long=Checks', 'wait=2000', "press=ווידג'טים", 'wait=2500', 'press=הוספה:_Asking_widget', 'wait=9000', 'quit'
+  $mine += $phone.Id; $app = Wait-For 40 { Get-Others | Where-Object { Get-Window $_.Id } | Select-Object -First 1 }
+  [void]$phone.WaitForExit(40000); if (-not $phone.HasExited) { $phone.Kill() }; $asked = @(Get-Content $may).Count
+  Get-Others | Stop-Process -Force -ErrorAction Ignore; Start-Sleep -Seconds 1
+  $phone = Start-App '--window', 'engine.home', 'wait=6000', 'quit'; $mine += $phone.Id; [void]$phone.WaitForExit(40000); if (-not $phone.HasExited) { $phone.Kill() }
+  Check 'without an answer there is no widget' ($app -and $asked -eq $had + 1 -and @(Get-Content $may).Count -eq $had) "$had, while it asks $asked, then $(@(Get-Content $may).Count)"
+  Get-Others | Stop-Process -Force -ErrorAction Ignore; Start-Sleep -Seconds 1
+  # Then with one, and both away.
   $phone = Start-App '--window', 'engine.home', 'wait=5000', 'long=Checks', 'wait=2000', "press=ווידג'טים", 'wait=2500', 'shot=/data/v8.png', 'press=הוספה:_Asking_widget', 'wait=14000', 'texts', 'shot=/data/v9.png', 'quit'
   $mine += $phone.Id; $app = Wait-For 40 { Get-Others | Where-Object { Get-Window $_.Id } | Select-Object -First 1 }
   if ($app) { $a = Get-Window $app.Id; Start-Sleep -Seconds 2; $picture = Get-Picture $a; Save $picture 'v10'; Click $a ([int]($picture.Width / 2)) ([int]($picture.Height / 2)) }

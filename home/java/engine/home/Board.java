@@ -31,6 +31,7 @@ final class Board extends ScrollView {
     private final AppWidgetHost mHost;
     private final SharedPreferences mSizes;
     private final Flow mFlow;
+    private static int sAsks;  // the widget whose app this process asked what it shall show
     private boolean mSearching;
 
     Board(Activity a) {
@@ -50,6 +51,11 @@ final class Board extends ScrollView {
                 fill();  // (the app is gone)
             }
         };
+        int asks = mSizes.getInt("asks", 0);
+        if (asks != 0 && asks != sAsks) {  // (the home screen that asked has ended: nobody can say yes any more)
+            mSizes.edit().remove("asks").apply();
+            mHost.deleteAppWidgetId(asks);
+        }
         fill();
     }
 
@@ -70,7 +76,8 @@ final class Board extends ScrollView {
 
     private void fill() {
         mFlow.removeAllViews();
-        for (int id : mHost.getAppWidgetIds()) add(id);
+        int asks = mSizes.getInt("asks", 0);
+        for (int id : mHost.getAppWidgetIds()) if (id != asks) add(id);
         show();
     }
 
@@ -95,6 +102,7 @@ final class Board extends ScrollView {
         final boolean may = (info.widgetFeatures & AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL) != 0
                 && (info.widgetFeatures & AppWidgetProviderInfo.WIDGET_FEATURE_RECONFIGURABLE) != 0;
         if (info.configure != null && !may) {
+            sAsks = id;
             mSizes.edit().putInt("asks", id).apply();
             mHost.startAppWidgetConfigureActivityForResult(mActivity, id, 0, CONFIGURE, null);
         } else {

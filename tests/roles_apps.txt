@@ -13,7 +13,7 @@ card fr.shiningcat.binclockwidget 50,94
 card org.andstatus.todoagenda
 card org.tasks
 card com.w2sv.wifiwidget
-card org.fossify.clock
+card org.fossify.clock 15,94
 hear co.adityarajput.notifilter
 hear com.gmail.anubhavdas54.whatsdeleted
 file org.fossify.filemanager
