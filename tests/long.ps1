@@ -17,7 +17,7 @@ $count = 0
 function Start-App([string]$Name, [string[]]$Words, [switch]$Window) {
   $script:count++
   $all = @("$Root", '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false',
-    '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', "-Ximage:$image", '-Xmx512m', 'engine.Main') + @(if ($Window) { '--window' }) + $Words
+    '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', "-Ximage:$image", '-Xmx512m', '-XX:HeapGrowthLimit=256m', '-XX:LargeObjectSpace=map', 'engine.Main') + @(if ($Window) { '--window' }) + $Words
   $said = "$logs/$count-$Name"
   $p = Start-Process $Exe -ArgumentList ($all | ForEach-Object { "`"$_`"" }) -PassThru -NoNewWindow -RedirectStandardOutput "$said.out" -RedirectStandardError "$said.err"
   [void]$p.Handle  # (without it there is no exit code later)

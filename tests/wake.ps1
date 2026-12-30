@@ -15,7 +15,7 @@ $opener = "$folder/Android.exe"; $made = -not (Test-Path $opener)
 if ($made) { Copy-Item "$PSScriptRoot/../Android.exe" $opener }
 $files = "$Root/data/user/0/org.example.checks/files"
 $words = @("$Root", '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot",
-  '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', '-Ximage:/data/boot/boot.art', '-Xmx512m', 'engine.Main')
+  '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', '-Ximage:/data/boot/boot.art', '-Xmx512m', '-XX:HeapGrowthLimit=256m', '-XX:LargeObjectSpace=map', 'engine.Main')
 $logs = @()
 function Start-Engine([string[]]$More) {
   $info = [Diagnostics.ProcessStartInfo]::new($Exe)

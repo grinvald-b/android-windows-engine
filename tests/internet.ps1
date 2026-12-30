@@ -16,7 +16,7 @@ $failed = 0
 function Get-Pages([string[]]$Pages, [string]$App = 'checks') {
   $info = [Diagnostics.ProcessStartInfo]::new($Exe)
   @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false',
-    "-Ximage:$image", '-Xmx512m', 'engine.Main', '--verbose',
+    "-Ximage:$image", '-Xmx512m', '-XX:HeapGrowthLimit=256m', '-XX:LargeObjectSpace=map', 'engine.Main', '--verbose',
     "--intent=intent:#Intent;component=org.example.$App/org.example.checks.ChecksActivity;S.pages=$([Uri]::EscapeDataString($Pages -join ','));end",
     "/data/$App.apk", 'wait=100000', 'quit') | ForEach-Object { $info.ArgumentList.Add($_) }
   $info.RedirectStandardOutput = $info.RedirectStandardError = $true

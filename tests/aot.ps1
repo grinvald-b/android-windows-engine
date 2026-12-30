@@ -52,12 +52,12 @@ foreach ($filter in @('speed-profile')) {  # ("speed", all of it, takes 325 MB a
   if ($Make) { continue }
   $files = Get-ChildItem "$Root/data/boot/x86_64"
   "$($files.Count) files, $([int](($files | Measure-Object Length -Sum).Sum / 1MB)) MB"; $files | Sort-Object Length -Descending | Select-Object -First 6 | ForEach-Object { "  $($_.Name) $($_.Length)" }
-  $start = '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', '-Xmx512m'
+  $start = '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', '-Xmx512m', '-XX:HeapGrowthLimit=256m', '-XX:LargeObjectSpace=map'
   foreach ($image in '/none', '/data/boot/boot.art') {
     foreach ($app in '/data/hello.apk', 'engine.home', '/data/checks.apk') {
       $name = "$filter-$(($image -split '/')[-1])-$(($app -split '/')[-1])"
       $steps = if ($app -like '*checks*') { @('wait=140000') } else { @() }
-      $r = Run 200 (@('/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', "-Ximage:$image", '-Xmx512m',
+      $r = Run 200 (@('/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', "-Ximage:$image", '-Xmx512m', '-XX:HeapGrowthLimit=256m', '-XX:LargeObjectSpace=map',
         'engine.Main', '--verbose', $app) + $steps + "shot=/data/shown/$name.png" + 'quit')
       if ($r.Code -ne 0 -or $r.Said -match '(?m)^FAIL (?!microphone|voice message)') { $bad++ }  # (these two need what show.ps1 prepares)
       if ($app -like '*checks*' -and $r.Said -notmatch '(?m)^CHECKS \d+ passed') { $bad++; 'FAIL  the checks did not come to their end' }

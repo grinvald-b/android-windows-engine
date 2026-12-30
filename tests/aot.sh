@@ -29,7 +29,7 @@ for filter in speed-profile speed; do
   sudo du -sh "$root/data/boot/x86_64"; ls -la "$root/data/boot/x86_64" | head -12
   for image in /none /data/boot/boot.art; do
     echo "==== run with $image"
-    time run /apex/com.android.art/bin/dalvikvm64 "-Xbootclasspath:$bcp" "-Xbootclasspath-locations:$bcp" -Xusejit:false "-Ximage:$image" -Xmx512m engine.Main --verbose /data/hello.apk shot=/data/1.png quit 2>&1 | grep -v 'not done\|hiddenapi' | cut -c1-300 | tail -25
+    time run /apex/com.android.art/bin/dalvikvm64 "-Xbootclasspath:$bcp" "-Xbootclasspath-locations:$bcp" -Xusejit:false "-Ximage:$image" -Xmx512m -XX:HeapGrowthLimit=256m -XX:LargeObjectSpace=map engine.Main --verbose /data/hello.apk shot=/data/1.png quit 2>&1 | grep -v 'not done\|hiddenapi' | cut -c1-300 | tail -25
   done
 done
 echo ==== log; grep -i 'image\|oat\|dex2oat' log.txt | cut -c1-400 | sort | uniq -c | sort -rn | head -60

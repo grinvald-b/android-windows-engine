@@ -46,7 +46,7 @@ function Send-Letter([string]$Subject) {
 }
 function Open-Mail([string[]]$Steps = @()) {
   Start-Process $Exe -PassThru -NoNewWindow -RedirectStandardError "$Out/letters.txt" -ArgumentList (@("$Root", '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot",
-    "-Xbootclasspath-locations:$boot", '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', '-Ximage:/data/boot/boot.art', '-Xmx512m', 'engine.Main', '--verbose', '--window', $app) + $Steps | ForEach-Object { "`"$_`"" })
+    "-Xbootclasspath-locations:$boot", '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', '-Ximage:/data/boot/boot.art', '-Xmx512m', '-XX:HeapGrowthLimit=256m', '-XX:LargeObjectSpace=map', 'engine.Main', '--verbose', '--window', $app) + $Steps | ForEach-Object { "`"$_`"" })
 }
 # Where the picture next to the clock is, and pressing its message.
 function Test-Told([double]$Seconds) {

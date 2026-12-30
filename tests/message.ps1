@@ -18,7 +18,7 @@ New-Item -ItemType Directory -Force (Split-Path $may) | Out-Null
 function Start-Notices {
   $info = [Diagnostics.ProcessStartInfo]::new($Exe)
   @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so',
-    '-Xforce-nb-testing', '-Ximage:/data/boot/boot.art', '-Xmx512m', 'engine.Main', '--verbose', '--window',
+    '-Xforce-nb-testing', '-Ximage:/data/boot/boot.art', '-Xmx512m', '-XX:HeapGrowthLimit=256m', '-XX:LargeObjectSpace=map', 'engine.Main', '--verbose', '--window',
     '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=notices;end', '/data/checks.apk') | ForEach-Object { $info.ArgumentList.Add($_) }
   $info.RedirectStandardError = $info.RedirectStandardOutput = $true
   $info.StandardErrorEncoding = $info.StandardOutputEncoding = [Text.UTF8Encoding]::new($false)

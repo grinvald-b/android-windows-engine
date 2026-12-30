@@ -41,7 +41,7 @@ function Open-App([string]$What, [string]$Says) {
   $boot = (Get-Content "$root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
   $image = if (Test-Path "$root/data/boot/x86_64/boot.art") { '/data/boot/boot.art' } else { '/none' }
   $said = & "$folder/android-run.exe" $root /apex/com.android.art/bin/dalvikvm64 "-Xbootclasspath:$boot" "-Xbootclasspath-locations:$boot" '-Xusejit:false' `
-    '-XX:NativeBridge=libengine_bridge.so' '-Xforce-nb-testing' "-Ximage:$image" '-Xmx512m' engine.Main --software `
+    '-XX:NativeBridge=libengine_bridge.so' '-Xforce-nb-testing' "-Ximage:$image" '-Xmx512m' '-XX:HeapGrowthLimit=256m' '-XX:LargeObjectSpace=map' engine.Main --software `
     '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=what%20it%20keeps;end' $script:word wait=20000 quit 2>&1 | Out-String
   $line = [regex]::Match($said, '(?m)^.*what it keeps.*$').Value.Trim()
   $good = $line -match $Says -and $line -match '^PASS'

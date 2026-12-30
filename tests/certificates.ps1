@@ -59,7 +59,7 @@ function Press-Ok([IntPtr]$Window) {
 function Test-App([string]$What, [string]$Expect, [byte]$Key, [string]$Kind) {
   $door.Kind = $Kind; $one = ''; while ($door.Seen.TryDequeue([ref]$one)) { }
   $info = [Diagnostics.ProcessStartInfo]::new($Exe)
-  @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false', "-Ximage:$image", '-Xmx512m', 'engine.Main', '--verbose',
+  @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false', "-Ximage:$image", '-Xmx512m', '-XX:HeapGrowthLimit=256m', '-XX:LargeObjectSpace=map', 'engine.Main', '--verbose',
     '--window', "--intent=intent:#Intent;component=$app/.ChecksActivity;S.certificate=https%3A%2F%2Fwho.test%2F;end", $app) | ForEach-Object { $info.ArgumentList.Add($_) }
   $info.RedirectStandardOutput = $info.RedirectStandardError = $true; $info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
   $p = [Diagnostics.Process]::Start($info); $log = $p.StandardError.ReadToEndAsync(); $lines = @(); $timer = [Diagnostics.Stopwatch]::StartNew()

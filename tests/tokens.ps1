@@ -19,7 +19,7 @@ $account = "$Root/data/system/boxes/$google/accounts.json"; $before = "$Root/dat
 # Opens the app until it has said all, and gives its lines.
 function Get-Said([string]$App, [string]$Other) {
   $info = [Diagnostics.ProcessStartInfo]::new($Exe)
-  @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false', "-Ximage:$image", '-Xmx512m', 'engine.Main', '--verbose',
+  @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false', "-Ximage:$image", '-Xmx512m', '-XX:HeapGrowthLimit=256m', '-XX:LargeObjectSpace=map', 'engine.Main', '--verbose',
     '--window', "--intent=intent:#Intent;component=$App/org.example.tokens.TokensActivity;S.other=$Other;end", $App) | ForEach-Object { $info.ArgumentList.Add($_) }
   $info.RedirectStandardOutput = $info.RedirectStandardError = $true; $info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
   $p = [Diagnostics.Process]::Start($info); $script:log = $p.StandardError.ReadToEndAsync(); $lines = @(); $timer = [Diagnostics.Stopwatch]::StartNew()

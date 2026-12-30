@@ -141,14 +141,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
   }
   // What the setup compiled for this PC, if that went well.
   const bool made = GetFileAttributesW((root + L"\\data\\boot\\made.txt").c_str()) != INVALID_FILE_ATTRIBUTES;
-  // (Windows sets aside about four times this for every app, used or not.)
-  MEMORYSTATUSEX memory = {sizeof memory};
-  const bool modest = GlobalMemoryStatusEx(&memory) && memory.ullTotalPhys < 12ull << 30;
+  // The heap of an app is as on a phone: 512 MB for one that asks for a large heap, 256 for all others.  Windows
+  // sets aside twice that for each, used or not, so what is over the limit goes back when the app begins; and each
+  // large object has memory of its own, instead of a place for 512 MB of them that is hardly ever used.
   std::wstring line;
   for (const std::wstring& w : {folder + L"\\android-run.exe", root, std::wstring(L"/apex/com.android.art/bin/dalvikvm64"),
                                 L"-Xbootclasspath:" + boot, L"-Xbootclasspath-locations:" + boot, std::wstring(L"-Xusejit:false"),
                                 std::wstring(L"-XX:NativeBridge=libengine_bridge.so"), std::wstring(L"-Xforce-nb-testing"),
-                                std::wstring(made ? L"-Ximage:/data/boot/boot.art" : L"-Ximage:/none"), std::wstring(modest ? L"-Xmx256m" : L"-Xmx512m"), std::wstring(L"engine.Main"), std::wstring(L"--window")}) {
+                                std::wstring(made ? L"-Ximage:/data/boot/boot.art" : L"-Ximage:/none"), std::wstring(L"-Xmx512m"),
+                                std::wstring(L"-XX:HeapGrowthLimit=256m"), std::wstring(L"-XX:LargeObjectSpace=map"), std::wstring(L"engine.Main"), std::wstring(L"--window")}) {
     Append(&line, w);
   }
   if (!intent.empty()) Append(&line, L"--intent=" + intent);

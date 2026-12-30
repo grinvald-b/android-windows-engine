@@ -41,7 +41,7 @@ function Wait-For([scriptblock]$What, [double]$Seconds) {
 }
 $told = "$Root/data/user/0/org.example.checks/files/low.txt"; Remove-Item $told -ErrorAction Ignore
 $info = [Diagnostics.ProcessStartInfo]::new($Exe)
-@("$Root", '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false', '-Ximage:/none', '-Xmx512m',
+@("$Root", '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false', '-Ximage:/none', '-Xmx512m', '-XX:HeapGrowthLimit=256m', '-XX:LargeObjectSpace=map',
   'engine.Main', '--verbose', '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=low;end', '/data/checks.apk') | ForEach-Object { $info.ArgumentList.Add($_) }
 $info.RedirectStandardError = $true; $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false); $info.Environment['ANDROID_RUN_LOG'] = '1'
 $process = [Diagnostics.Process]::Start($info); $said = $process.StandardError.ReadToEndAsync(); $script:w = [IntPtr]::Zero

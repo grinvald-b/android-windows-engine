@@ -120,13 +120,18 @@ final class Explore {
         List<String> promised = new ArrayList<>(names);
         promised.removeIf(one -> !one.startsWith("="));
         promised.sort(java.util.Comparator.comparingLong(one -> -sizes.get(one)));
-        names.removeIf(one -> one.startsWith("#") || one.startsWith("(large") || one.startsWith("="));
+        names.removeIf(one -> one.startsWith("#") || one.startsWith("(large") || one.startsWith("(place") || one.startsWith("="));
         for (String one : names.subList(0, Math.min(14, names.size()))) {
             all.append("\n  ").append(one).append(' ').append(sizes.get(one)).append(" KB, more by ").append(sizes.get(one) - mSizes.getOrDefault(one, 0L));
         }
         names.sort(java.util.Comparator.comparingLong(one -> -sizes.get(one)));
         all.append("\n  largest:");
         for (String one : names.subList(0, Math.min(16, names.size()))) all.append(' ').append(one).append(' ').append(sizes.get(one)).append(';');
+        List<String> large = new ArrayList<>(sizes.keySet());
+        large.removeIf(one -> !one.startsWith("(place of "));
+        large.sort(java.util.Comparator.comparingLong(one -> -Long.parseLong(one.split(" ")[2])));
+        all.append("\n  large places:");
+        for (String one : large.subList(0, Math.min(14, large.size()))) all.append(' ').append(one).append(" x").append(sizes.get(one)).append(';');
         all.append("\n  promised:");
         for (String one : promised.subList(0, Math.min(10, promised.size()))) {
             all.append(' ').append(one.substring(1)).append(' ').append(sizes.get(one)).append(" (").append(sizes.get(one) - mSizes.getOrDefault(one, 0L)).append(");");
@@ -201,7 +206,10 @@ final class Explore {
                 String first = words.nextToken();
                 if (first.equals("Size:")) {
                     String size = words.nextToken();
-                    if (may.startsWith("rw") && may.endsWith("p")) sizes.merge("=" + name, Long.parseLong(size), Long::sum);
+                    if (may.startsWith("rw") && may.endsWith("p")) {
+                        sizes.merge("=" + name, Long.parseLong(size), Long::sum);
+                        if (Long.parseLong(size) >= 32768) sizes.merge("(place of " + size + " KB, " + name + ")", 1L, Long::sum);
+                    }
                     if (name.equals("[anon:scudo:secondary]")) sizes.merge("(large pieces of " + size + " KB)", 1L, Long::sum);  // (each has a place of its own)
                 } else if (first.equals("Private_Dirty:")) {
                     sizes.merge(name, Long.parseLong(words.nextToken()), Long::sum);

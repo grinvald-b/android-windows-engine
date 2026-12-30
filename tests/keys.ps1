@@ -16,7 +16,7 @@ function Check([string]$What, [bool]$Good, [string]$More) { if (-not $Good) { $s
 # Opens the app for one check, until it says a line like this.  The process is ended then, with those that it started.
 function Run-Check([string]$Name, [string]$Until = '^(PASS|FAIL) ', [int]$More = 0) {
   $info = [Diagnostics.ProcessStartInfo]::new($Exe)
-  @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false', "-Ximage:$image", '-Xmx512m',
+  @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false', "-Ximage:$image", '-Xmx512m', '-XX:HeapGrowthLimit=256m', '-XX:LargeObjectSpace=map',
     'engine.Main', '--verbose', '--window', "--intent=intent:#Intent;component=$app/.ChecksActivity;S.only=$([uri]::EscapeDataString($Name));end", $app) |
     ForEach-Object { $info.ArgumentList.Add($_) }
   $info.RedirectStandardOutput = $info.RedirectStandardError = $true; $info.StandardOutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -39,7 +39,7 @@ function Get-Files { Get-ChildItem $folder -File | ForEach-Object { [pscustomobj
 
 Remove-Item -Recurse -Force $folder -ErrorAction Ignore
 $info = Start-Process $Exe -PassThru -Wait -NoNewWindow -ArgumentList "`"$Root`"", '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false',
-  "-Ximage:$image", '-Xmx512m', 'engine.Main', '/data/checks.apk', 'quit'
+  "-Ximage:$image", '-Xmx512m', '-XX:HeapGrowthLimit=256m', '-XX:LargeObjectSpace=map', 'engine.Main', '/data/checks.apk', 'quit'
 Check 'the app is installed' ($info.ExitCode -eq 0) "exit $($info.ExitCode)"
 if (-not $Only) {
 $line = Run-Check 'keys made'; Check 'keys are made' ($line -match '^PASS') $line

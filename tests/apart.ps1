@@ -26,7 +26,7 @@ $info = [Diagnostics.ProcessStartInfo]::new($Exe)
 # (The Android folder by a name that says where it is only from here: the box starts elsewhere.)
 $info.WorkingDirectory = Split-Path $Root
 @((Split-Path $Root -Leaf), '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false', "-Ximage:$image",
-  '-Xmx512m', 'engine.Main', '--verbose', '--software', '/data/apps/org.example.apart.apk', 'wait=45000', 'quit') | ForEach-Object { $info.ArgumentList.Add($_) }
+  '-Xmx512m', '-XX:HeapGrowthLimit=256m', '-XX:LargeObjectSpace=map', 'engine.Main', '--verbose', '--software', '/data/apps/org.example.apart.apk', 'wait=45000', 'quit') | ForEach-Object { $info.ArgumentList.Add($_) }
 $info.RedirectStandardOutput = $info.RedirectStandardError = $true
 $info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
 $info.Environment['ANDROID_RUN_LOG'] = '1'

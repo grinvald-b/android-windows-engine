@@ -56,7 +56,7 @@ function Get-Asked { $all = @(); $one = ''; while ($way.Asked.TryDequeue([ref]$o
 function Read-Pages([bool]$Box, [string[]]$Pages, [scriptblock]$Change, [string]$More = 'B.web=true;') {
   $info = [Diagnostics.ProcessStartInfo]::new($Exe)
   $intent = "--intent=intent:#Intent;component=$app/.ChecksActivity;S.pages=$([Uri]::EscapeDataString($Pages -join ','));$More$(if ($Change) { 'i.times=2;' })end"
-  @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false', "-Ximage:$image", '-Xmx512m', 'engine.Main', '--verbose') +
+  @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false', "-Ximage:$image", '-Xmx512m', '-XX:HeapGrowthLimit=256m', '-XX:LargeObjectSpace=map', 'engine.Main', '--verbose') +
     $(if ($Box) { '--window', $intent, $app } else { $intent, '/data/checks.apk', 'wait=100000', 'quit' }) | ForEach-Object { $info.ArgumentList.Add($_) }
   $info.RedirectStandardOutput = $info.RedirectStandardError = $true; $info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
   $p = [Diagnostics.Process]::Start($info); $log = $p.StandardError.ReadToEndAsync(); $lines = @(); $ended = $false; $timer = [Diagnostics.Stopwatch]::StartNew()
@@ -84,7 +84,7 @@ function Check-Through([string]$Name, [string[]]$Said) {
 try {
   [Way]::Windows(1, '', '', '')
   $info = Start-Process $Exe -PassThru -Wait -NoNewWindow -ArgumentList "`"$Root`"", '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false',
-    "-Ximage:$image", '-Xmx512m', 'engine.Main', '/data/checks.apk', 'quit'
+    "-Ximage:$image", '-Xmx512m', '-XX:HeapGrowthLimit=256m', '-XX:LargeObjectSpace=map', 'engine.Main', '/data/checks.apk', 'quit'
   Check 'the app is installed' ($info.ExitCode -eq 0) "exit $($info.ExitCode)"
   '--- no proxy, and then a server while the app is open'
   $said = Read-Pages $true @($own, $secure, $without) { [Way]::Windows(3, $server, '*.direct.test;<local>', '') }

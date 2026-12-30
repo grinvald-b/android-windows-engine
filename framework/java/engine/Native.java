@@ -170,9 +170,6 @@ final class Native {
     /** What the allocator of native code holds, into Android's log. */
     static native void tellMemory();
 
-    /** What apps are told that one with a large heap may have. */
-    static native void setHeap(int megabytes);
-
     static native void replace(Class<?> where, String name, String signature, String function);
 
     /** Gives every native method of a class new code: by name, or else "Zero". */

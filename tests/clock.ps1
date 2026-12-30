@@ -12,7 +12,7 @@ $boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/sy
 $opener = "$(Split-Path $Exe)/Android.exe"; $made = -not (Test-Path $opener)
 if ($made) { Copy-Item "$PSScriptRoot/../Android.exe" $opener }
 $words = @("$Root", '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot",
-  '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', '-Ximage:/data/boot/boot.art', '-Xmx512m', 'engine.Main')
+  '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', '-Ximage:/data/boot/boot.art', '-Xmx512m', '-XX:HeapGrowthLimit=256m', '-XX:LargeObjectSpace=map', 'engine.Main')
 $app = 'org.fossify.clock'; $box = "$Root/data/system/boxes/$app"
 function Start-Engine([string[]]$More) {
   $info = [Diagnostics.ProcessStartInfo]::new($Exe)

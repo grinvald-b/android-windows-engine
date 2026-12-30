@@ -21,7 +21,7 @@ function Start-Engine([string]$Version, [string[]]$Words) {
   $boot = (Get-Content "$root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
   $info = [Diagnostics.ProcessStartInfo]::new("$folder\android-run.exe")
   @($root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false', '-Ximage:/data/boot/boot.art',
-    '-Xmx512m', 'engine.Main') + $Words | ForEach-Object { $info.ArgumentList.Add($_) }
+    '-Xmx512m') + $(if ($Version -eq 'new') { '-XX:HeapGrowthLimit=256m', '-XX:LargeObjectSpace=map' }) + 'engine.Main' + $Words | ForEach-Object { $info.ArgumentList.Add($_) }
   $info.RedirectStandardOutput = $info.RedirectStandardError = $true
   $p = [Diagnostics.Process]::Start($info); $script:said = $p.StandardOutput.ReadToEndAsync(); $script:log = $p.StandardError.ReadToEndAsync(); $p
 }
