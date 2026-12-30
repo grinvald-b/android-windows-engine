@@ -4,31 +4,31 @@ Kept by Claude. Ranked by: apps affected, severity, confidence in the root cause
 
 ## Compatibility matrix
 
-Table of 300 apps, commit [119aa982](https://github.com/grinvald-b/android-windows-engine/commit/119aa982ef9ed420e400e6a7532c61df9fdc9a28), 2026-12-30. Apps that fail by a fault of their own are counted as failures here too.
+Table of 300 apps, commit [cd40fd5a](https://github.com/grinvald-b/android-windows-engine/commit/cd40fd5a3287faf0edc9c7da3abb9b837f164d19), 2026-12-30. Apps that fail by a fault of their own are counted as failures here too.
 
 | Level | What was measured | Result |
 |---|---|---|
 | Installation | installed from its APK | 300 of 300 |
-| Launch | its own first screen came | 293 of 297 (3 have no screen of their own) |
-| Rendering and interaction | used 20 s by a program, opened again, no crash and no empty screen | 234 work, 49 more have to be looked at by a person, 10 fail after they opened |
+| Launch | its own first screen came | 293 of 296 (4 have no screen of their own) |
+| Rendering and interaction | used 20 s by a program, opened again, no crash and no empty screen | 242 work, 43 more have to be looked at by a person, 8 fail after they opened |
 | Full use of a real task | steps written for that app, with a result that is checked | 17 apps in `tests/use_apps.txt`, 19 in new phone roles in `tests/roles_apps.txt` |
 | Authentication | a real account | NOT verified: needs the user. Only up to the sign-in or registration page |
-| Sustained operation | many hours in one app | NOT measured for the 300; the job `long` runs a few apps for long |
+| Sustained operation | many hours in one app | being measured: 3 minutes for each of the 300, with their memory ([f3d54a25](https://github.com/grinvald-b/android-windows-engine/commit/f3d54a250ad2fc94641d41da4f42ba40e4adb104/checks)). Many hours: only a few apps, in the job `long` |
 
-The number to raise is "works" plus a real verdict for the 49, not the 293.
+The number to raise is "works" plus a real verdict for the 43, not the launches.
 
 ## Ranked work
 
 | # | Item | Apps | Severity | Confidence in the cause | Effort | Risk |
 |---|---|---|---|---|---|---|
-| 1 | Introductions of the AppIntro library: `Next` does nothing in Hebrew. Google's emulator goes on (Markor), so it is a fault of the engine | 3 of the 300 (markor, fulguris, superfreeze) | HIGH | being measured | small | low |
-| 2 | Next table of 300 with QA-168, QA-176 and QA-177 in | all | - | - | none | none |
-| 3 | QA-163: a library that cannot be deleted after an installation | seen once | HIGH | one guess was disproved | medium | low |
+| 1 | ARCH-016: a long text or a file does not reach an app that is closed | every app that shares | HIGH | read in the code | medium, written | medium |
+| 2 | QA-179: Tux Paint (ARM64) after it is opened again | 1, perhaps more that ask something first | HIGH | two explanations, being told apart | small | low |
+| 3 | What the run of 3 minutes finds | all | - | - | - | - |
 | 4 | QA-051, QA-031, QA-069, QA-047: rare, not reproduced in thousands of runs | seen once or twice each | HIGH | QA-031 perhaps QA-168 | large | - |
 | 5 | Device administrators (a keyboard asks for it), Bluetooth for apps, NFC, sensors | few | MEDIUM | known gaps | large | medium |
 | 6 | QA-059: XRCB | 1 | fault of the app, proven in Google's emulator | high | none | - |
 
-Done since the last version: QA-168 and QA-073 (Go), QA-176 (wallpapers in the table), QA-177 (busy apps ended as if they hung: GymMane, rknhardering).
+Done since the last version: the AppIntro introductions in Hebrew were a fault of the test and not of the engine (QA-178: it pressed beside a button that is turned around), QA-163 (libraries are a part of the version), QA-168 and QA-073 (Go), QA-176 (wallpapers in the table), QA-177 (busy apps ended as if they hung: GymMane, rknhardering).
 
 ## The 49 "look at it", looked at by their pictures
 

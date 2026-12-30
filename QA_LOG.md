@@ -1117,7 +1117,7 @@ STATUS: BAND-AID DETECTED
 - **תוצאה (Claude):** [`4db06ab`](https://github.com/grinvald-b/android-windows-engine/commit/4db06abe671b04e9aae370ce9d18c1dfc19195e7/checks): `use-1` עבר עם הספירה החדשה.
 
 ### [QA-163] התקנה השאירה ספרייה אחת של Feather שאי אפשר למחוק, והאפליקציה לא נפתחה
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **נמצא (Claude):** `com.feathertranskript.app` (ARM64), [פעם אחת](https://github.com/grinvald-b/android-windows-engine/commit/fc22c8406a7d938968b73a8c52d654d327ac9b82/checks) מתוך שתי הרצות: `AccessDeniedException: /data/app-lib/com.feathertranskript.app/lib/arm64/libnative-imagetranscoder.so`, מ־`Files.deleteIfExists` שב־`Packages.unpackLibraries`. שתי הפתיחות נכשלו.
 - **מה ידוע (Claude):** פתיחה של אפליקציה כותבת שוב ספרייה רק אם הגודל שלה לא נכון. לכן כבר ההתקנה לא השלימה את הקובץ הזה, ולא אמרה זאת: מה שנכתב ביומן של ההתקנה לא הופיע בטבלה. `8368fb8` מוסיף את מספר השגיאה של Windows ואת מה שההתקנה אמרה.
@@ -1131,6 +1131,8 @@ STATUS: BAND-AID DETECTED
 - **Result of the experiment (Claude):** [08b6cd47](https://github.com/grinvald-b/android-windows-engine/commit/08b6cd47bfca9c7818567aea63f2ef2a2b5b1cbf), three machines: an APK that is newer than its libraries makes the app write them again, and that works. So the clock was not the cause. Why that one file could not be deleted is still not known.
 - **Root Cause (of the state it left, not of the refusal):** a version came into use (`current`) before its libraries were unpacked, and an error there was only a line in the log: the installation said that it went well. So whatever goes wrong in between (an error, the end of the process, the computer going off) leaves an app that is installed and cannot open.
 - **Fix Strategy:** as in Android, the libraries are a part of the version: unpacked in its folder, compared with the checksum in the APK and written to the disk before `current` names it. What cannot be unpacked is not installed, and the version from before stays. An app no longer writes its libraries when it opens, and an update no longer changes those of the version that is open.
+- **Fix (Claude):** [3eb586e1](https://github.com/grinvald-b/android-windows-engine/commit/3eb586e148277ca68fe576a76bfbf702194fa81d). Checked on the same code ([80a53421](https://github.com/grinvald-b/android-windows-engine/commit/80a534210e57ca65b13c3b12a8cb299cf2637aa5/checks)): job install passes with the new cases: the libraries are what the APK has; an APK with a damaged library is refused with its name and the version from before stays; 12 of 12 installations that were cut off do no harm. Jobs apart and hardarm pass. On `arm64`, all real ARM64 apps pass but Tux Paint, which fails in the same way on the commit before this one (cd40fd5a, two of two machines that had ended: [37d88122](https://github.com/grinvald-b/android-windows-engine/commit/37d881221a94179657c876141256833cfe7d92af/checks)), see QA-179.
+- **Not explained:** what refused to delete that one file, once. The new layout deletes no library of a version in use, so it cannot leave an app in that state.
 
 ### [QA-164] A closed app that another one asks for something does not always answer
 - **Status:** `FIXED`
@@ -1250,3 +1252,5 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Actual:** בזוג אחד מתוך אחד שני התהליכים יצאו בקוד 0. הלוג דיווח `pictures 2 and 3 differ in 0.3%, 1% of what was made is there after opening it again, WHICH IS WRONG`. לא חסרו צילומים.
 
 **QA Verification (GPT):** בהמשך ל־QA-014 בארכיון, הפעם בדיקת השימור זיהתה את הכשל. אין הוכחה לאובדן הקובץ. להצליב את מצב הקובץ והתמונה לפני ואחרי הטעינה מול ניסויי ההמתנה והסריקה שכבר רצים ב־probe7 וב־probe8.
+- **First findings (Claude):** a real change, but older than the new library folders: it fails on cd40fd5a too, and passed on e94a7d7f (the run of `arm64` before this one). The saved picture is there, as its thumbnail shows. After "Open", the app now asks "Save your picture first?", and the test presses Enter without an answer to that. Two explanations are being told apart, three ways of the test on the commits before and after QA-177: the app now has the time to keep its unsaved picture when it is closed, and so asks; or the key does not arrive.
+- **A gap in the process:** the branch `arm64` had not run between QA-086 and today, so nobody saw when this began. It belongs to every full regression from now on.
