@@ -37,6 +37,7 @@ struct Mapping {
   // A view inside a zone, at the page that the program chose: see Place.
   std::shared_ptr<void> section;
   bool view_executable = false;
+  bool copies = false;  // a lent view that may be written: Windows makes a copy of each page that is
   bool foreign = false;  // (and "engine") another process that lives here has its shared memory or its code there
 };
 
@@ -222,7 +223,7 @@ void Restore(uint64_t start, uint64_t end) {
 }
 
 bool PlaceView(uint64_t start, uint64_t end, const Mapping& m) {
-  const DWORD prot = m.view_executable ? (m.view_writable ? PAGE_EXECUTE_READWRITE : PAGE_EXECUTE_READ)
+  const DWORD prot = m.copies ? PAGE_WRITECOPY : m.view_executable ? (m.view_writable ? PAGE_EXECUTE_READWRITE : PAGE_EXECUTE_READ)
                                        : (m.view_writable ? PAGE_READWRITE : PAGE_READONLY);
   return g_map3(m.section.get(), GetCurrentProcess(), Pointer(start), m.offset, end - start, kReplace, prot, nullptr, 0) !=
          nullptr;
@@ -275,6 +276,7 @@ bool Place(uint64_t at, uint64_t length, int prot, File* file, Mapping* m) {
   const bool memory = file->path.compare(0, 7, "/memfd:") == 0;
   if (!HasViews(file, prot)) return false;
   m->view_writable = (m->flags & kMapShared) && (file->flags & 3) != 0 && !(file->seals & 24);
+  m->copies = !(m->flags & kMapShared) && (prot & kProtWrite);
   LARGE_INTEGER size;
   if (!GetFileSizeEx(file->Handle(), &size) || PageUp(size.QuadPart) < m->offset + length) return false;
   HANDLE section = nullptr;
@@ -292,9 +294,10 @@ bool Place(uint64_t at, uint64_t length, int prot, File* file, Mapping* m) {
     Log("cannot place %s at %llx: %lu", file->path.c_str(), at, GetLastError());
     Restore(at, at + length);
     m->section.reset();
+    m->copies = false;
     return false;
   }
-  SetProt(at, at + length, prot);
+  if (!m->copies) SetProt(at, at + length, prot);
   m->view = at;
   m->committed = true;
   BY_HANDLE_FILE_INFORMATION about;
@@ -311,10 +314,14 @@ bool MayReplace(uint64_t start, uint64_t end, bool stays = false);
 // A private mapping is a copy only of the pages that are written.  A file of Android itself, which no program can
 // change, is therefore not read into memory of its own as long as it is only read: all who have it, here and in other
 // processes, have the pages of Windows' file cache.  (Of a file that can change, Windows would refuse to cut it or to
-// delete it while somebody has a view.)
+// delete it while somebody has a view.  An app has a new folder for each version of it, and the old one goes when
+// the app is closed.)
+// ART asks for its files as memory that may be written, and takes that back before it uses them: see Settle.  The
+// linker writes to nearly all pages of what it wants so, and says where: it gets a copy at once.
 bool Lends(File* file, int prot, int flags) {
-  if (file == nullptr || (flags & (kMapShared | kMap32Bit)) || prot != kProtRead) return false;
-  for (const char* place : {"/system/", "/apex/", "/product/", "/system_ext/", "/vendor/"}) {
+  if (file == nullptr || (flags & (kMapShared | kMap32Bit))) return false;
+  if (prot != kProtRead && (prot != (kProtRead | kProtWrite) || (flags & (kMapFixed | kMapNoReplace)))) return false;
+  for (const char* place : {"/system/", "/apex/", "/product/", "/system_ext/", "/vendor/", "/data/app/", "/data/boot/"}) {
     if (file->path.starts_with(place)) return file->Handle() != nullptr && HasViews(file, prot);
   }
   return false;
@@ -330,6 +337,14 @@ bool Lent(const Mapping& m) { return m.section && !m.engine && !(m.flags & kMapS
 // Before the program writes to it, or makes code of it, it gets a copy: false if there is no memory for that.
 // Who touches it meanwhile waits in HandleFault for our lock.
 bool Own(uint64_t start, uint64_t end) {
+  if (start >= end) return true;
+  // (What was written into a view is lost with it: never only a part of one.)
+  const auto first = Find(start), final = Find(end - 1);
+  if (first != g_map.end() && first->second.copies) start = first->second.view;
+  if (final != g_map.end() && final->second.copies) {
+    const uint64_t view = final->second.view;
+    for (auto it = final; it != g_map.end() && it->second.section && it->second.view == view; ++it) end = it->second.end;
+  }
   Split(start);
   Split(end);
   for (auto it = g_map.lower_bound(start); it != g_map.end() && it->first < end;) {
@@ -356,6 +371,7 @@ bool Own(uint64_t start, uint64_t end) {
     for (; it != last; ++it) {
       it->second.section.reset();
       it->second.view = 0;
+      it->second.copies = false;
       it->second.committed = true;
       SetProt(it->first, it->second.end, it->second.prot);
     }
@@ -363,7 +379,46 @@ bool Own(uint64_t start, uint64_t end) {
   return true;
 }
 
+// Of views that may be written, before something happens to start-end: one that will only be read from now on, and
+// into which nobody wrote, becomes a view like the others, for which Windows sets nothing aside.  All that is not
+// as simple becomes a copy.  away: what is wholly inside may be lost.
+bool Settle(uint64_t start, uint64_t end, int prot, bool away = false) {
+  for (uint64_t at = start; at < end;) {
+    auto it = Find(at);
+    if (it == g_map.end()) it = g_map.lower_bound(at);
+    if (it == g_map.end() || it->first >= end) return true;
+    if (!it->second.copies) {
+      at = it->second.end;
+      continue;
+    }
+    const uint64_t view = it->second.view;
+    uint64_t last = view;
+    int parts = 0;
+    for (auto part = g_map.find(view); part != g_map.end() && part->second.section && part->second.view == view; ++part) {
+      last = part->second.end;
+      parts++;
+    }
+    const bool whole = view >= start && last <= end;
+    at = last;
+    if (whole && away) continue;
+    // (Windows says "may be written" of a page that has its copy, and "makes a copy" of the others.)
+    MEMORY_BASIC_INFORMATION info;
+    VirtualQuery(Pointer(view), &info, sizeof info);
+    const bool same = info.Protect == PAGE_WRITECOPY && info.RegionSize >= last - view;
+    if (!whole || parts != 1 || prot != kProtRead || !same) {
+      if (!Own(view, last)) return false;
+      continue;
+    }
+    if (!g_unmap2(GetCurrentProcess(), Pointer(view), kPreserve)) Die("UnmapViewOfFile2 %llx: %lu", view, GetLastError());
+    Mapping& m = g_map.find(view)->second;
+    m.copies = false;
+    if (!PlaceView(view, last, m)) Die("cannot place a view at %llx again: %lu", view, GetLastError());
+  }
+  return true;
+}
+
 void Remove(uint64_t start, uint64_t end) {
+  if (!Settle(start, end, 0, true)) Die("no memory for the rest of a view at %llx", start);
   NoteLost(start, end);
   Split(start);
   Split(end);
@@ -792,6 +847,7 @@ bool KeepMemory(uint32_t image) {
     for (uint64_t at : ChangedPages(*c)) c->changed.push_back({at, at + kPage});
     Merge(&c->changed);
   }
+  if (!Settle(0, UINT64_MAX, 0)) return false;  // (what was written into them belongs to the snapshot)
   MemoryCopy* c = new MemoryCopy;
   c->map = g_map;
   c->patches = KeepPatches();
@@ -943,6 +999,7 @@ int64_t Protect(uint64_t address, uint64_t size, int prot) {
       }
       at = m.end;
     }
+    if (!Settle(address, end, prot)) return -kENOMEM;
     if ((prot & (kProtWrite | kProtExec)) && !Own(address, end)) return -kENOMEM;
     Split(address);
     Split(end);
@@ -1132,7 +1189,7 @@ bool HandleFault(uint64_t address, int access) {
   VirtualQuery(reinterpret_cast<void*>(address), &info, sizeof info);
   if (info.State == MEM_COMMIT) {
     // Another thread was first, or a write-only page was read.
-    return info.Protect == WindowsProt(it->second.prot);
+    return info.Protect == WindowsProt(it->second.prot) || (it->second.copies && info.Protect == PAGE_WRITECOPY);
   }
   return Commit(start, end, it->second.prot);
 }

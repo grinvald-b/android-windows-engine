@@ -135,11 +135,69 @@ static void End(void) {
   munmap(two, 2 * 4096);
 }
 
+// What ART does with its files: they may be written at first, and only read later.
+static void Later(void) {
+  enum { kPages = 40 };
+  static char file[kPages * 4096];
+  printf("-- a file of Android that may be written at first\n");
+  const int fd = open("/system/lib64/libc.so", O_RDONLY);
+  Say("read", read(fd, file, sizeof file) == sizeof file ? 0 : -1);
+  char* one = mmap(NULL, sizeof file, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
+  char* two = mmap(NULL, sizeof file, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
+  char* three = mmap(NULL, sizeof file, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
+  char* four = mmap(NULL, sizeof file, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
+  Pages("one", one, file, 8);
+  Say("nobody wrote, and it is only read", mprotect(one, sizeof file, PROT_READ));
+  Pages("one", one, file, 8);
+  two[5 * 4096 + 7] ^= 1;
+  Pages("two", two, file, 8);
+  Say("it is only read", mprotect(two, sizeof file, PROT_READ));
+  Pages("two", two, file, 8);
+  Pages("one", one, file, 8);
+  // What the system writes into it, and a hole beside it.
+  int ends[2];
+  Say("pipe", pipe(ends));
+  char word[8] = {};
+  for (int i = 0; i < 8; i++) word[i] = (char)(file[2 * 4096 + i] ^ 1);
+  Say("written", write(ends[1], word, 8) == 8 ? 0 : -1);
+  Say("read into it", read(ends[0], three + 2 * 4096, 8) == 8 ? 0 : -1);
+  close(ends[0]), close(ends[1]);
+  Say("a hole", munmap(three + 4 * 4096, 4096));
+  Pages("three", three, file, 4);
+  Pages("after the hole", three + 5 * 4096, file + 5 * 4096, 4);
+  three[6 * 4096] ^= 1;
+  Say("a part is only read", mprotect(three + 5 * 4096, 4096, PROT_READ));
+  Pages("after the hole", three + 5 * 4096, file + 5 * 4096, 4);
+  // A child has what was written, and each writes for itself.
+  four[4096] ^= 1;
+  fflush(stdout);
+  const pid_t child = fork();
+  if (child == 0) {
+    Pages("the child has four", four, file, 8);
+    four[3 * 4096] ^= 1;
+    Pages("and wrote", four, file, 8);
+    char* five = mmap(NULL, sizeof file, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
+    five[0] ^= 1;
+    Pages("it has five", five, file, 3);
+    fflush(stdout);
+    _exit(8);
+  }
+  int status = 0;
+  waitpid(child, &status, 0);
+  printf("it ended with %d\n", WEXITSTATUS(status));
+  Pages("four", four, file, 8);
+  four[7 * 4096] ^= 1;
+  Pages("four", four, file, 8);
+  close(fd);
+  munmap(one, sizeof file), munmap(two, sizeof file), munmap(three, 4 * 4096), munmap(three + 5 * 4096, sizeof file - 5 * 4096), munmap(four, sizeof file);
+}
+
 int main(void) {
   setvbuf(stdout, NULL, _IOLBF, 0);
   if (chdir("/data")) return 1;
   Lent();
   End();
+  Later();
   One("read, private", PROT_READ, MAP_PRIVATE);
   One("read, shared", PROT_READ, MAP_SHARED);
   One("written, shared", PROT_READ | PROT_WRITE, MAP_SHARED);
