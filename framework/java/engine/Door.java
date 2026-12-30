@@ -717,7 +717,7 @@ final class Door extends Binder {
         } else if (code == KEYS) {
             result = Keyboards.asked(app, in.readInt(), in);
         } else if (code == CHANGED) {
-            Content.sThis.heard(app, in.createTypedArray(android.net.Uri.CREATOR), in.readInt());
+            Content.sThis.heard(app, (android.net.Uri[]) in.createTypedArray(android.net.Uri.CREATOR), in.readInt());
         } else if (code == BROADCAST) {
             Broadcasts.sThis.hear(app, intent(in), in.readString());
         } else if (code == UNBIND) {
