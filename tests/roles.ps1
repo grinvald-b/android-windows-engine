@@ -36,6 +36,7 @@ function Wait-For([int]$Seconds, [scriptblock]$What) {
   while ($watch.Elapsed.TotalSeconds -lt $Seconds) { $it = & $What; if ($it) { return $it }; Start-Sleep -Milliseconds 200 }
 }
 function Get-Window([int]$Id) { $w = [W]::Own('AndroidEngineWindow', $Id); if ($w -ne [IntPtr]::Zero) { $w } }
+function Get-All { @(Get-Process android-run -ErrorAction Ignore | Where-Object { $_.Id -notin $before } | ForEach-Object { Get-Window $_.Id }) }
 # (A new phone has no such file yet.)
 function Get-Kept { if (Test-Path $settings) { [IO.File]::ReadAllText($settings) } else { "" } }
 function Stop-All { Get-Process android-run -ErrorAction Ignore | Where-Object { $_.Id -notin $before } | Stop-Process -Force -ErrorAction Ignore; Start-Sleep -Seconds 1 }
@@ -98,7 +99,8 @@ function Test-Keys([string]$App, [string]$Name) {
   if ("$told" -notmatch 'FIELD keyboard [1-9]') { 'FAIL no keyboard came up' } elseif ("$told" -notmatch 'FIELD text \[[^\]]') { 'FAIL nothing was typed' }
 }
 # ---- a widget: each that the app has, at most three of them
-function Test-Card([string]$App, [string]$Name) {
+# Some ask first what they shall show, in a window of the app: $Yes is where their button for that is, in percent of the window.
+function Test-Card([string]$App, [string]$Name, [string]$Yes) {
   $first = @(Get-Lines (Wait-App (Start-App '--window', 'engine.home', 'wait=6000', 'texts', 'quit') 40))[0]
   $label = @($first | Where-Object { $_ -notin $script:plain -and $_ -notmatch '^(\[|\d+:\d\d$)' })[0]
   if (-not $label) { "FAIL the home screen has no app that was not there before: $($first -join ' | ')"; return }
@@ -110,18 +112,25 @@ function Test-Card([string]$App, [string]$Name) {
   if (-not $adds) { Get-Shots $Name; 'FAIL no widget in the list'; return }
   foreach ($add in $adds) {
     $n++
-    $run = Start-App ($open + "press=$(ConvertTo-Step $add)", 'wait=20000', "shot=/data/$Name-$n.png", 'texts', 'quit')
+    $run = Start-App ($open + "press=$(ConvertTo-Step $add)", 'wait=30000', "shot=/data/$Name-$n.png", 'texts', 'quit')
+    $own = Wait-For 20 { Get-All | Select-Object -First 1 }; if ($own) { [void](Set-Front $own) }
+    $asks = Wait-For 25 { Get-All | Where-Object { $_ -ne $own } | Select-Object -First 1 }
+    if ($asks) {
+      [void](Set-Front $asks); Start-Sleep -Seconds 4; Save (Get-Picture $asks) "$Name-$n-asks"
+      if (-not $Yes) { "FAIL $add asks first, and the test does not know its button" }
+      else { $c = [W]::Client($asks); $x, $y = [int[]]($Yes -split ','); Click $asks ([int](($c.R - $c.L) * $x / 100)) ([int](($c.B - $c.T) * $y / 100)) }
+    }
     $lines = @(Get-Lines (Wait-App $run 80)); "  $add`: $(if ($lines) { $lines[-1] -join ' | ' })"
     Stop-All
   }
   Get-Shots $Name
-  $has = @(Get-Content "$Root/data/system/widgets.txt" -ErrorAction Ignore) -match [regex]::Escape($App)
-  if (-not $has) { 'FAIL no widget is on the home screen' }
+  $has = @(@(Get-Content "$Root/data/system/widgets.txt" -ErrorAction Ignore) -match [regex]::Escape($App)).Count
+  $looks = @(Get-ChildItem "$Root/data/system/boxes/$App/widgets" -Filter *.look -ErrorAction Ignore).Count
+  if ($has -ne $n -or $looks -ne $n) { "FAIL of $n widgets $has are on the home screen, and $looks have a look" }
 }
 # ---- one that sends the person to the settings to let it have all files: they leave them without a word, and the next time they allow it
 function Test-File([string]$App, [string]$Name) {
   $may = "$Root/data/system/permissions/$App"
-  function Get-All { @(Get-Process android-run -ErrorAction Ignore | Where-Object { $_.Id -notin $before } | ForEach-Object { Get-Window $_.Id }) }
   New-Item -ItemType Directory -Force "$Root/data/media/0/Download" | Out-Null; 'words' | Out-File "$Root/data/media/0/Download/found.txt"
   $first = @(Get-Lines (Wait-App (Start-App '--window', $App, 'wait=8000', "shot=/data/apps/$Name-asks.png", 'texts', 'quit') 40))[0]
   "  it asks: $($first -join ' | ')"; Get-Shots $Name
@@ -172,13 +181,13 @@ $w = Wait-For 30 { Get-Window $run.Process.Id }; if ($w) { [void](Set-Front $w);
 $script:plain = @(@(Get-Lines (Wait-App $run 40))[0]); $kept = (Get-Kept)
 [void](Wait-App (Start-App '--install', '/data/checks.apk') 60); $script:plain += 'Checks'
 foreach ($line in $list) {
-  $kind, $app = $line.Trim() -split '\s+'; $script:log = ''
+  $kind, $app, $yes = $line.Trim() -split '\s+'; $script:log = ''
   "######## $kind $app"
   if (-not (Test-Path "$Apks/$app.apk")) { $bad++; 'FAIL NOT TESTED: its APK was not downloaded'; continue }
   Copy-Item "$Apks/$app.apk" "$Root/data/apps/"
   [void](Wait-App (Start-App '--install', "/data/apps/$app.apk") 120); Remove-Item "$Root/data/apps/$app.apk"
   $name = $app -replace '.*\.'
-  $said = @(try { switch ($kind) { 'wall' { Test-Wall $app $name } 'keys' { Test-Keys $app $name } 'card' { Test-Card $app $name } 'hear' { Test-Hear $app $name } 'file' { Test-File $app $name } } } catch { "FAIL the test itself: $_ $($_.ScriptStackTrace)" })
+  $said = @(try { switch ($kind) { 'wall' { Test-Wall $app $name } 'keys' { Test-Keys $app $name } 'card' { Test-Card $app $name $yes } 'hear' { Test-Hear $app $name } 'file' { Test-File $app $name } } } catch { "FAIL the test itself: $_ $($_.ScriptStackTrace)" })
   Stop-All; $said
   if (-not (Test-Path "$Root/data/app/$app/current")) { 'FAIL it is not installed' ; $said += 'FAIL' }
   if ($said -match '^FAIL') {
