@@ -49,7 +49,8 @@ final class Sessions {
         void run(ISessionCallback app) throws RemoteException;
     }
 
-    ISession createSession(String app, ISessionCallback callback, String tag, Bundle info, int user) {
+    /** `other`: the system plays in the name of that app. */
+    ISession createSession(String app, String other, ISessionCallback callback, String tag, Bundle info, int user) {
         Session session = new Session(app, callback, tag, info == null ? null : new Bundle(info));
         synchronized (sAll) {
             sAll.add(session);
@@ -59,15 +60,15 @@ final class Sessions {
 
     // ---------------------------------------------------------------- who asks for all of them
     /** On a phone only an app that the person lets read notifications may see what others play.  Here it sees what is its own. */
-    List<MediaSession.Token> getSessions(ComponentName listener, int user) {
+    List<MediaSession.Token> getSessions(ComponentName listener, int user, String only) {
         if (!Listeners.any() && Permissions.check("android.permission.MEDIA_CONTENT_CONTROL") != 0) {
             throw new SecurityException("Missing permission to control media.");
         }
-        return active();
+        return only == null || only.equals(Packages.sThis.mApp.packageName) ? active() : new ArrayList<>();
     }
 
-    void addSessionsListener(IActiveSessionsListener listener, ComponentName whose, int user) {
-        getSessions(whose, user);
+    void addSessionsListener(IActiveSessionsListener listener, ComponentName whose, int user, String only) {
+        getSessions(whose, user, only);
         sListeners.add(listener);
     }
 
