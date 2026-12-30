@@ -97,6 +97,27 @@ try {
   if (-not $process.HasExited) { $process.Kill() }
   $app.Said.Result -split "`n" | Where-Object { $_ -match 'engine|Exception|close|rest' -and $_ -notmatch 'not done|hiddenapi' } | Select-Object -Last 30
 }
+# One that works when it is closed is not one that hangs: it may finish, and what it saves is there.  One that hangs is ended.
+foreach ($one in @{ only = 'works long'; least = 14; most = 40; code = 0; saved = 1 }, @{ only = 'is busy'; least = 6; most = 30; code = 0; saved = 1 },
+                 @{ only = 'hangs'; least = 9; most = 20; code = 1; saved = 0 }) {
+  $before = @(Get-Content $late -ErrorAction Ignore).Count; $busy = "$Root/data/user/0/org.example.checks/files/busy.txt"; Remove-Item $busy -ErrorAction Ignore
+  $app = Start-App "--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=$($one.only -replace ' ', '%20');end" 'org.example.checks'
+  $process = $app.Process; $script:w = [IntPtr]::Zero
+  try {
+    [void](Wait-For { $script:w = [W]::FindWindow('AndroidEngineWindow', [NullString]::Value); $script:w -ne [IntPtr]::Zero } 15)
+    [void](Wait-For { [W]::Title($w) -eq 'Checks' } 25)
+    if ($one.only -eq 'is busy') { [void](Wait-For { Test-Path $busy } 15) } else { Start-Sleep -Seconds 2 }
+    $since = [Diagnostics.Stopwatch]::StartNew()
+    [void][W]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+    $gone = Wait-For { -not [W]::IsWindowVisible($w) } 6
+    $ended = $process.WaitForExit(80000); $took = $since.Elapsed.TotalSeconds; $after = @(Get-Content $late -ErrorAction Ignore).Count
+    Check "an app that $($one.only) when it is closed" ($gone -and $ended -and $process.ExitCode -eq $one.code -and $took -ge $one.least -and $took -le $one.most -and $after -eq $before + $one.saved) `
+      ('window gone {0}, {1:n1} s, exit code {2}, saved {3} then {4}' -f $gone, $took, $(if ($ended) { $process.ExitCode }), $before, $after)
+  } finally {
+    if (-not $process.HasExited) { $process.Kill() }
+    $app.Said.Result -split "`n" | Where-Object { $_ -match 'engine|Exception|close|rest' -and $_ -notmatch 'not done|hiddenapi' } | Select-Object -Last 12
+  }
+}
 # One that ends its last screen by itself is closed like the others, and not after ten seconds and by force.
 $app = Start-App '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=finishes;end', 'org.example.checks'
 $process = $app.Process; $script:w = [IntPtr]::Zero

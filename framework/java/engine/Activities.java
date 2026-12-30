@@ -800,6 +800,7 @@ final class Activities {
 
     private final class Rest extends Thread {
         private static final int LOOK = 500, WORK = 40;  // less work than this in so many milliseconds is none
+        private static final int HANGS = 10_000, LONGEST = 90_000;  // so long without work, and so long with it, until onStop() has come back
         private static final int PAGES = 6500;  // Chromium writes what pages keep (localStorage) 5 seconds after they said it
         private final boolean mHurry;
         private final long mSince;
@@ -816,12 +817,12 @@ final class Activities {
          * and that says nothing of it.  (The alarms come all the same: runtime/wake.cc.)
          */
         private boolean tooLong() {
-            return !mHurry && !opens() && SystemClock.uptimeMillis() - mSince > (mWoken ? 600_000 : 90_000);
+            return !mHurry && !opens() && SystemClock.uptimeMillis() - mSince > (mWoken ? 600_000 : LONGEST);
         }
 
         @Override public void run() {
             final long since = mSince;
-            long work = android.os.Process.getElapsedCpuTime(), seen = sGiven;
+            long work = android.os.Process.getElapsedCpuTime(), seen = sGiven, worked = since;
             int quiet = 0;
             boolean told = false;
             while (true) {
@@ -829,8 +830,10 @@ final class Activities {
                 if (mRest != this) return;  // the person opened it again
                 final long gone = SystemClock.uptimeMillis() - since, now = android.os.Process.getElapsedCpuTime(), stopped = mStopped, given = sGiven;
                 if (stopped == 0) {  // (an app that waits in onStop() is quiet too, and what it saves comes after)
+                    // One that works does not hang: what it does then may be what it saves.
+                    if (now - work >= WORK) worked = SystemClock.uptimeMillis();
                     work = now;
-                    if (gone > (mHurry ? 4000 : 10_000)) end("the app does not stop");
+                    if (gone > (mHurry ? 4000 : LONGEST) || !mHurry && SystemClock.uptimeMillis() - worked > HANGS) end("the app does not stop");
                     continue;
                 }
                 final long after = SystemClock.uptimeMillis() - Math.max(stopped, given);
@@ -865,7 +868,14 @@ final class Activities {
                 mRest = new Rest(false, mSince);  // (an alarm came on this thread since the other one looked)
                 mRest.start();
             });
-            SystemClock.sleep(5000);
+            work = android.os.Process.getElapsedCpuTime();
+            worked = SystemClock.uptimeMillis();
+            for (final long began = worked; SystemClock.uptimeMillis() - worked < 5000 && SystemClock.uptimeMillis() - began < (mHurry ? 5000 : LONGEST); ) {
+                SystemClock.sleep(LOOK);
+                final long now = android.os.Process.getElapsedCpuTime();
+                if (now - work >= WORK) worked = SystemClock.uptimeMillis();
+                work = now;
+            }
             if (mRest == this) end("the app does not end");
         }
 

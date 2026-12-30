@@ -25,6 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/prctl.h>
 #include <sys/syscall.h>
 #include <sys/system_properties.h>
 #include <sys/wait.h>
@@ -62,7 +63,9 @@ static jint EnvHere(JavaVM* ignored, void** env, jint version) {
   jint result = (*g_vm)->GetEnv(g_vm, env, version);
   if (result != JNI_EDETACHED) return result;
   pthread_once(&once, MakeKey);
-  JavaVMAttachArgs facts = {JNI_VERSION_1_6, "native", 0};
+  char name[16] = "native";
+  prctl(PR_GET_NAME, name);  // (it keeps its name: Java gives the thread the one that it is told)
+  JavaVMAttachArgs facts = {JNI_VERSION_1_6, name, 0};
   result = (*g_vm)->AttachCurrentThreadAsDaemon(g_vm, (JNIEnv**)env, &facts);
   if (result == JNI_OK) pthread_setspecific(g_attached, g_vm);
   return result;

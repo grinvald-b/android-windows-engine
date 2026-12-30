@@ -443,6 +443,7 @@ class Window : public File {
   }
 
   void ToFront() {
+    KillTimer(window_, kCloseTimer);  // (the person wants it again)
     if (!IsWindowVisible(window_)) ShowWindow(window_, SW_SHOW);
     if (IsIconic(window_)) ShowWindow(window_, SW_RESTORE);
     ShellFront(window_);
@@ -503,7 +504,30 @@ class Window : public File {
   // One that hangs is ended.
   void Close(int all) {
     Tell(kClose, all);
-    SetTimer(window_, kCloseTimer, 4000, nullptr);
+    closing_ = resting_ = 0;
+    worked_ = Work();
+    SetTimer(window_, kCloseTimer, 1000, nullptr);
+  }
+
+  // Milliseconds of work of the whole program.
+  static uint64_t Work() {
+    FILETIME began, ended, kernel, user;
+    if (!GetProcessTimes(GetCurrentProcess(), &began, &ended, &kernel, &user)) return 0;
+    return ((static_cast<uint64_t>(kernel.dwHighDateTime) << 32 | kernel.dwLowDateTime) +
+            (static_cast<uint64_t>(user.dwHighDateTime) << 32 | user.dwLowDateTime)) / 10000;
+  }
+
+  // Once a second until the app has taken it that it is closed.  One that rests for 4 seconds hangs.  One that
+  // works comes to it later, for 90 seconds at most; the person does not have to look at it until then.
+  void StillCloses() {
+    const uint64_t now = Work();
+    resting_ = now - worked_ < 80 ? resting_ + 1 : 0;
+    worked_ = now;
+    if (resting_ >= 4 || ++closing_ >= 90) {
+      Log("the app does not answer; it is ended");
+      TerminateProcess(GetCurrentProcess(), 1);
+    }
+    if (closing_ == 4) ShowWindow(window_, SW_HIDE);
   }
 
   void TrayEvent(UINT what, int x, int y) {
@@ -666,10 +690,7 @@ class Window : public File {
         Close(0);
         return 0;
       case WM_TIMER:
-        if (w == kCloseTimer) {
-          Log("the app does not answer; it is ended");
-          TerminateProcess(GetCurrentProcess(), 1);
-        }
+        if (w == kCloseTimer) StillCloses();
         return 0;
       case WM_COPYDATA:  // the app is opened again, from another process
       {
@@ -790,6 +811,8 @@ class Window : public File {
   HWND window_ = nullptr;
   HANDLE ready_;
   bool placed_ = false, moving_ = false, touching_ = false;
+  int closing_ = 0, resting_ = 0;  // seconds since it was closed, and how many of them without work
+  uint64_t worked_ = 0;
   wchar_t high_ = 0;
   bool seen_ = true, in_tray_ = false;  // (these are of the thread of the window)
   std::vector<Notice> notices_;

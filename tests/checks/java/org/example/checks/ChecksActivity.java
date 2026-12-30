@@ -107,7 +107,15 @@ public final class ChecksActivity extends Activity {
     private ViewGroup mStage;
     private int mPassed, mFailed;
 
-    private boolean mSavesLate, mStopsSlowly;
+    private boolean mSavesLate;
+    private String mStops = "";
+
+    /** Something that only needs time. */
+    private static void work(long milliseconds) {
+        double x = 1;
+        for (long end = SystemClock.uptimeMillis() + milliseconds; SystemClock.uptimeMillis() < end; ) for (int i = 0; i < 10_000; i++) x = Math.sin(x) + 1;
+        if (x == 0) throw new AssertionError();
+    }
 
     /** As many apps do: another thread writes when the screen is left, and takes its time. */
     @Override protected void onStop() {
@@ -120,7 +128,13 @@ public final class ChecksActivity extends Activity {
         }
         System.out.flush();
         if (!mSavesLate) return;
-        if (mStopsSlowly) SystemClock.sleep(3000);  // (as one that waits for a lock; only then it begins to save)
+        if (mStops.equals("stops slowly")) SystemClock.sleep(3000);  // (as one that waits for a lock; only then it begins to save)
+        if (mStops.equals("hangs")) SystemClock.sleep(100_000);
+        if (mStops.equals("works long")) {  // (as one that waits until another thread has drawn)
+            Thread works = new Thread(() -> work(14_000));
+            works.start();
+            try { works.join(); } catch (InterruptedException e) { throw new IllegalStateException(e); }
+        }
         final java.io.File file = new java.io.File(getFilesDir(), "late.txt");
         new Thread(() -> {
             SystemClock.sleep(1200);
@@ -161,9 +175,15 @@ public final class ChecksActivity extends Activity {
             }).start();
             return;
         }
-        if ("saves late".equals(only) || "stops slowly".equals(only)) {  // (tests/background.ps1 closes the window)
+        if (only != null && java.util.List.of("saves late", "stops slowly", "works long", "hangs", "is busy").contains(only)) {  // (tests/background.ps1 closes the window)
             mSavesLate = true;
-            mStopsSlowly = "stops slowly".equals(only);
+            mStops = only;
+            if (only.equals("is busy")) {
+                new android.os.Handler(getMainLooper()).postDelayed(() -> {
+                    try { new java.io.File(getFilesDir(), "busy.txt").createNewFile(); } catch (java.io.IOException e) { throw new IllegalStateException(e); }
+                    work(9000);
+                }, 2000);
+            }
             say("PASS saves late: when it is closed", Color.BLACK);
             return;
         }
