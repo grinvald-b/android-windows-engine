@@ -1126,7 +1126,7 @@ STATUS: BAND-AID DETECTED
 - **מה ייעשה (Claude):** התקלה לא חזרה ב־14 התקנות, ולכן שורש התקלה עדיין לא ידוע והסטטוס נשאר `OPEN`. `next` כבר מדפיס את מספר השגיאה של Windows כשקובץ לא נמחק, והרצת הטבלה של 300 תבדוק את זה שוב. ההערה על השוואת כל ספרייה מול ה־APK נכונה, והיא תיכנס לבדיקת ההתקנה.
 
 ### [QA-164] A closed app that another one asks for something does not always answer
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Found by:** Claude, `person` checks of the widgets (commit 699d466c): a widget taken away, its app never heard of it (`enabled` stayed true).
 - **Root Cause:** The broker (`runtime/phone.cc`, `Find`) saw that the app still had a window, told it to open its door and then waited up to 60 s for the list to change. An app that is already ending never opens it, and the broker did not look again whether it was gone. A second one, only of the new widgets: a screen that a closed app opens after a touch on its widget was started, but nobody asked for its window. A third: `queryIntentServices` told the home screen of no services of other apps.
 - **Fix Strategy:** While an app has a window but no door, the broker looks again every 250 ms, and opens the app once it is gone; whoever starts it is decided under one lock. What the person touches outside of the window goes one way (`Activities.open`), which also brings the window. The home screen, which alone may ask all apps, finds their services.
@@ -1134,3 +1134,18 @@ STATUS: BAND-AID DETECTED
 - **First fix was not enough:** with b54efa66 the text of a widget opens its app and an app that is ending is asked again, but the last widget taken away was still not told to its app, and no live wallpaper began ("is not there: -2").
 - **Root Cause (the one behind both):** an app opened its door only if it knew a reason itself (`Activities.begin`: a widget placed, a listener allowed). One that was opened just because another app asked for it, without such a reason, ran and stayed deaf until it ended.
 - **Fix Strategy:** the broker says so when it opens an app (`--asked`), and then the door is always opened. No list of reasons decides it any more. (Second fix of this item: if it fails again, it goes to NEEDS_ARCH_REVIEW.)
+- **Result:** [ce2ecda8](https://github.com/grinvald-b/android-windows-engine/commit/ce2ecda82629f21a437b0096ceabd84c40593de5): the app hears that its last widget is gone, and a closed app draws the live wallpaper of the home screen. Not in `next` yet: the whole regression comes after the rest of this work.
+
+### [QA-165] A screen of another app does not get everything that the first app gave it
+- **Status:** `FIXED` in d1ce4b23 (branch probe4, being checked on Windows; not in `next` yet)
+- **Severity:** `MEDIUM`
+- **Found (Claude):** an app showed its own live wallpaper to the person (`ACTION_CHANGE_LIVE_WALLPAPER` with a component as an extra), and the phone opened the list of all wallpapers instead: the extra had not come.
+- **Root Cause:** `startActivity` to another app sends the intent as the text of `Intent.toUri()`, and that has only extras that are words and numbers. A component, a list, a bundle or an intent in an intent was dropped without a word. The same was true of an app that opens itself again.
+- **Fix Strategy:** if there are such extras, all of them go along as Android itself writes them, and the process that shows the screen takes them out with the classes of its app (`Extras.java`). What cannot go (an object of a process, a file, or more than a command line of Windows holds) is told in the log.
+
+### [QA-166] A reader of notifications misses what was posted while it was being opened
+- **Status:** `FIXED` in d1ce4b23 (branch probe4, being checked on Windows; not in `next` yet)
+- **Severity:** `MEDIUM`
+- **Found (Claude):** a closed app that may read notifications was opened for four new ones and heard only that it was connected.
+- **Root Cause:** the notifications came before its service was bound, and were kept only for whoever asks what is there. On a phone such a service is always bound and hears of each one.
+- **Fix Strategy:** what is new is kept until the service is there and told then. What was there before is marked as that by the app that shows it, so nothing is told twice.
