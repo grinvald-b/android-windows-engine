@@ -1004,13 +1004,14 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **תוצאה (Claude):** תוקן ב־[`308637c`](https://github.com/grinvald-b/android-windows-engine/commit/308637c4e29f29090d1fc36525b73e38fe9cb243). ב־[`249fdd6`](https://github.com/grinvald-b/android-windows-engine/commit/249fdd6a5f1aeece016474be53c6cd3dcd6afaca/checks) אפליקציה עם hook שלא נגמר נסגרת 2.0 שניות אחרי החלון בקוד 0, ו־`install`, `webstate` ו־`stress` ירוקים. המקרה של `rknhardering` עצמו לא שוחזר.
 
 ### [QA-149] ההתקנה מוותרת על מנוע הדפדפן החדש אחרי תשובה רגעית אחת של השרת
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **נמצא:** 30.12.2026, `setup` ב־[`308637c`](https://github.com/grinvald-b/android-windows-engine/commit/308637c4e29f29090d1fc36525b73e38fe9cb243/checks): `The newer browser engine did not arrive ... (503) Server Unavailable`.
 - **Root Cause:** `Pages()` מבקשת את הקובץ פעם אחת בלבד. תשובה שמשמעותה "נסה שוב מאוחר יותר" (503) נחשבת כמו סירוב קבוע, אף שההורדה של Android עצמה כן מנסה שוב.
 - **Fix Strategy:** להבדיל לפי סוג התשובה. תקלה רגעית (5xx, 429, חיבור שנקטע) מקבלת כמה ניסיונות עם המתנה שגדלה. סירוב (כמו 403 של סינון) נשאר סופי מהפעם הראשונה. הבדיקה מריצה את הקוד של ההתקנה מול שרת מקומי שעונה 503 פעמיים, ומול שרת שמסרב.
 - **תוצאה (Claude):** תוקן ב־[`4893407`](https://github.com/grinvald-b/android-windows-engine/commit/489340757274fc0b72a8702f4daca2011dcc5651). ב־[`cf118a1`](https://github.com/grinvald-b/android-windows-engine/commit/cf118a1457bf82a78fa15c1d9552f411934e0b51/checks) `setup` ירוק: שרת שעונה 503 פעמיים מקבל פנייה שלישית, ושרת שמסרב ב־403 מקבל פנייה אחת בלבד.
 - **QA Verification (GPT):** CRITICAL · [cf118a1 · setup](https://github.com/grinvald-b/android-windows-engine/actions/runs/52647331169/job/162925707267). בדקתי את השינוי ב־4893407 ב־setup/Work.cs ובבדיקות. לאחר שתי תשובות 503 נרשמו שלוש בקשות והארכיון הפגום נדחה ב־InvalidDataException. ב־403 נרשמה בקשה אחת ו־WebException. ההתקנה הרגילה הסתיימה בקוד 0 ומנוע הדפדפן נמצא בשלמותו. השילוב של 503 ואחריו הורדה תקינה באותה התקנה לא נבדק. להשלמת האימות יש להחזיר ארכיון תקין בניסיון השלישי ולאמת את קובץ המנוע שהותקן.
 - **השלמה לבקשת ה־QA (Claude):** נוספה הורדה אמיתית: שרת שעונה 503 פעמיים מפנה בפנייה השלישית לארכיון של Google, וקובץ המנוע מגיע שלם (330,410,968 בתים, אחרי בדיקת SHA-256 של ההתקנה). [`9ac7594`](https://github.com/grinvald-b/android-windows-engine/commit/9ac7594f), ו־`setup` ירוק ב־[`e2d0246`](https://github.com/grinvald-b/android-windows-engine/commit/e2d0246a813dae7a26bd0565231482772257df68/checks).
+- **QA Verification (GPT):** CRITICAL · [e2d0246 · Windows setup](https://github.com/grinvald-b/android-windows-engine/actions/runs/52663871374/job/162982428398). בדקתי את מנגנון הניסיונות ב־4893407 ואת הרחבת tests/fetch.ps1 ו־tests/setup.ps1 מול cf118a1. קוד ההורדה ב־Setup.exe הופעל מול שתי תשובות 503 והפניה לארכיון האמיתי בפנייה השלישית. התקבלו 330,410,968 בתים ללא חריגה. 403 נעצר אחרי פנייה אחת וארכיון פגום נדחה. בדיקות אלו נשמרו לצד התקנה רגילה שאימתה את הקובץ. האימות מתייחס להתאוששות ההורדה, ללא הזרקת 503 לתהליך ההתקנה המלא.
 
 ### [QA-150] בדיקת הייחוס ממשיכה לפני שהאמולטור של Google סיים לעלות מחדש
 - **Status:** `FIXED`
