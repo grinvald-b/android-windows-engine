@@ -23,8 +23,9 @@ licenses.
 
 The translator of ARM64 code comes from Digitalis (Apache License 2.0), which adds
 ARM64 to Berberis of the Android Open Source Project; tools/fetch_translator.sh
-takes a pinned release of it from github.com/DigitalisX64/digitalis_prebuilts,
-and the branch "translator" builds the same from its sources.  With it come
+takes a pinned build of it from the releases of this repository, which the branch
+"translator2" made from its sources (github.com/DigitalisX64) with one change, in
+how much it writes to the log.  With it come
 libraries of the Android Open Source Project for ARM64: Bionic (BSD licenses),
 ICU (Unicode License), BoringSSL (Apache License 2.0, ISC), SQLite (public
 domain), zlib, and compiler-rt (Apache 2.0 with LLVM exceptions).

@@ -3,14 +3,15 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # The translator of ARM64 code: Digitalis, which adds ARM64 to Berberis of the
-# Android Open Source Project (Apache License 2.0).  A pinned build for Android 17.
+# Android Open Source Project (Apache License 2.0).  A pinned build for Android 17, which the branch "translator2"
+# made of sources newer than the last official build (2026-11-23): that one writes wrong numbers in code that runs often.
 #   fetch_translator.sh <root>
 set -euo pipefail
-name=android17-2026-11-23-5d66dd11
-sha=682125b347789f65559669d3cfccb6ce84b59900c9923b89d3c092a19b8e7725
+name=translator-android17-2026-12-24-29380704
+sha=3c69b2e553992e6484f2803b5ef603a65c93855cd6a268b8fa945ec4a38ea80c
 root=${1:?folder}
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-curl -fsSL --retry 3 -o "$tmp/t.tar.gz" "https://github.com/DigitalisX64/digitalis_prebuilts/releases/download/$name/digitalis-prebuilts-$name.tar.gz"
+curl -fsSL --retry 3 -o "$tmp/t.tar.gz" "https://github.com/grinvald-b/android-windows-engine/releases/download/$name/$name.tar.gz"
 echo "$sha  $tmp/t.tar.gz" | sha256sum -c -
 tar -C "$tmp" -xzf "$tmp/t.tar.gz"
 from=$tmp/digitalis-prebuilts/system
