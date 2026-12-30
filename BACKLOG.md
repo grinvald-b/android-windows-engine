@@ -21,12 +21,12 @@ The number to raise is "works" plus a real verdict for the 43, not the launches.
 
 | # | Item | Apps | Severity | Confidence in the cause | Effort | Risk |
 |---|---|---|---|---|---|---|
-| 1 | QA-184: private mappings of Android's files were copies; what is left are pages of the web whose private memory grows (2 apps measured) | every app a little; apps of the web much | HIGH | read in the code; the rest is being measured | small, written | medium: the memory layer |
+| 1 | QA-187: Enter in the fields of apps | every app with a search or a line to send | HIGH | read in Android's code, seen in an app | small, written | small |
 | 2 | QA-051, QA-031, QA-069, QA-047: rare, not reproduced in thousands of runs | seen once or twice each | HIGH | QA-031 perhaps QA-168 | large | - |
-| 3 | Device administrators (a keyboard asks for it), Bluetooth for apps, NFC, sensors | few | MEDIUM | known gaps | large | medium |
+| 3 | QA-188: device administrators (written, being tested). Then Bluetooth for apps, NFC, sensors | few | MEDIUM | known gaps | large | medium |
 | 4 | QA-059 (XRCB) and QA-181 (Pixel Wheels: 18 to 27 MB are lost each time it is opened again) | 2 | fault of the app, proven in Google's emulator | high | none | - |
 
-Done since the last version: QA-180 (links to mail), QA-182 (the sounds of Android and their choice), QA-183 (certificates without a window), the AppIntro introductions in Hebrew were a fault of the test and not of the engine (QA-178: it pressed beside a button that is turned around), QA-163 (libraries are a part of the version), QA-168 and QA-073 (Go), QA-176 (wallpapers in the table), QA-177 (busy apps ended as if they hung: GymMane, rknhardering).
+Done since the last version: QA-184, QA-185 and QA-186 (an app at rest takes 0.9 GB of what Windows can promise and no more 2), QA-180 (links to mail), QA-182 (the sounds of Android and their choice), QA-183 (certificates without a window), the AppIntro introductions in Hebrew were a fault of the test and not of the engine (QA-178: it pressed beside a button that is turned around), QA-163 (libraries are a part of the version), QA-168 and QA-073 (Go), QA-176 (wallpapers in the table), QA-177 (busy apps ended as if they hung: GymMane, rknhardering).
 
 ## The 49 "look at it", looked at by their pictures
 

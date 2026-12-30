@@ -1364,3 +1364,15 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Root Cause of the 512 MB that are left in an app with a page of the web:** V8 opens the whole place for its compiled code for writing at once and then says that it needs nothing of it (`CodeRange::InitReservation`), which costs nothing on Linux; V8's own code leaves that step out on Windows, for this reason. The size is an eighth of what the system allows a program for data, 512 MB at most, and the engine answered "no limit".
 - **Fix Strategy:** the engine answers what is true: 2 GB, the largest place that it promises ahead. V8 then takes 256 MB. `869afa2e`, being tested.
 
+### [QA-187] Enter does nothing in the fields of many apps
+- **Status:** `OPEN`
+- **Severity:** HIGH: searches, short messages and lists where a person types and presses Enter
+- **Seen:** `com.woefe.shoppinglist` in [e3a3c8ce](https://github.com/grinvald-b/android-windows-engine/commit/e3a3c8ced15a45bdaf686527c1053133bbed6b05/checks): a word and Enter, and the list stays empty; the second word is written behind the first one.
+- **Root Cause:** the engine gives Enter as the key of a real keyboard. Android tells an app's `OnEditorActionListener` of that key as action 0, and of the corner key of a keyboard on the screen as the action that the field asked for (search, send, done). Apps are written for phones and many hear only the second.
+- **Fix Strategy:** where a field has such a listener and asks for an action, Enter is that action, by Android's own `InputConnection.performEditorAction`, as a keyboard does it. Fields without a listener, fields of several lines (Android forbids the action there), pages of the web and Compose keep Android's own Enter. No app is named. Check `org.example.checks:enter` in `tests/home.txt`: four kinds of fields.
+
+### [QA-188] An app cannot become an admin of the device
+- **Status:** `OPEN`
+- **Severity:** MEDIUM: apps that lock the screen
+- **Root Cause:** there was no work behind `IDevicePolicyManager`: `ACTION_ADD_DEVICE_ADMIN` opened nothing, so the app heard that the person refused, and `lockNow()` did nothing.
+- **Fix Strategy:** the engine asks the person, outside of the box, as for a permission; keeps the answer where no app can write; tells the app's `DeviceAdminReceiver`; `lockNow()` locks the computer only for an app with that answer, checked again outside of the box. What only an owner of the device may do is refused, as on a phone. Check in `tests/box.ps1`.
