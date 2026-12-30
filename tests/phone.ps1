@@ -249,9 +249,10 @@ try {
   Check 'the answer comes when the person leaves the settings' ($answers -match 'PASS settings: the answer') (($answers -split "`n" -match 'settings:') -join ' ')
   Check 'and an app that wants none goes on then' ($answers -match 'PASS settings: goes on') (($answers -split "`n" -match 'settings:') -join ' ')
   [IO.File]::WriteAllText($may, $could)
+  # (Another app than the home screen may not write a picture into /data.)
   # The contacts: somebody new, and then an app that may not see them asks for one phone.
-  $phone = Start-App '--window', 'engine.contacts', 'wait=6000', 'press=איש_קשר_חדש', 'wait=2000', 'field=1', 'type=אבי כהן', 'wait=300', 'field=2', 'type=052-0000000', 'wait=300', 'shot=/data/n20.png', 'press=שמירה', 'wait=4000',
-    'press=איש_קשר_חדש', 'wait=2000', 'field=1', 'type=דנה לוי', 'wait=300', 'field=2', 'type=050-0000000', 'wait=300', 'press=שמירה', 'wait=4000', 'shot=/data/n21.png', 'texts', 'quit'
+  $phone = Start-App '--window', 'engine.contacts', 'wait=6000', 'press=איש_קשר_חדש', 'wait=2000', 'field=1', 'type=אבי כהן', 'wait=300', 'field=2', 'type=052-0000000', 'wait=300', 'press=שמירה', 'wait=4000',
+    'press=איש_קשר_חדש', 'wait=2000', 'field=1', 'type=דנה לוי', 'wait=300', 'field=2', 'type=050-0000000', 'wait=300', 'press=שמירה', 'wait=4000', 'texts', 'quit'
   $mine += $phone.Id; [void]$phone.WaitForExit(80000); if (-not $phone.HasExited) { $phone.Kill() }
   $seen = [string](@([string]$said[-1].Result -split "`n" -match '^texts at')[0])
   if ($seen -notmatch 'אבי.כהן') { $seen = (@([string]$logs[-1].Result -split "`n" | Where-Object { $_ -match '^(engine: |\s+at (engine|android\.(content|app|database)|com\.android)|\S*(Exception|Error)\b)' -and $_ -notmatch 'not done|aconfig' }) | Select-Object -Last 60) -join "`n" }

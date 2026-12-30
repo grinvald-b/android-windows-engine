@@ -100,7 +100,7 @@ final class Loading {
                 if (!c.moveToFirst()) return null;
                 int status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
                 if (status != DownloadManager.STATUS_SUCCESSFUL && status != DownloadManager.STATUS_FAILED) continue;
-                return new String[] {String.valueOf(status), c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)),
+                return new String[] {String.valueOf(status), String.valueOf(c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))),
                         c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TITLE)), c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI)),
                         c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_MEDIA_TYPE))};
             }
