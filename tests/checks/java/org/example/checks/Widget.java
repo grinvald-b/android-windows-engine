@@ -18,7 +18,14 @@ import android.widget.RemoteViewsService;
 
 /** A widget with a text that opens the app, a button and a list.  tests/phone.ps1 puts it on the home screen and touches it. */
 public class Widget extends AppWidgetProvider {
-    private static final String PRESSED = "org.example.checks.PRESSED";
+    private static final String PRESSED = "org.example.checks.PRESSED", PLACED = "org.example.checks.PLACED";
+
+    /** Offers it to the person, as apps do in their settings. */
+    static void offer(Context c) {
+        AppWidgetManager widgets = AppWidgetManager.getInstance(c);
+        System.out.println("OFFER " + widgets.isRequestPinAppWidgetSupported() + " " + widgets.requestPinAppWidget(new ComponentName(c, Widget.class), null,
+                PendingIntent.getBroadcast(c, 4, new Intent(PLACED, null, c, Widget.class), PendingIntent.FLAG_MUTABLE)));
+    }
 
     static SharedPreferences kept(Context c) {
         return c.getSharedPreferences("widget", Context.MODE_PRIVATE);
@@ -58,6 +65,11 @@ public class Widget extends AppWidgetProvider {
     }
 
     @Override public void onReceive(Context c, Intent intent) {
+        if (PLACED.equals(intent.getAction())) {
+            int id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0);
+            System.out.println("OFFER taken " + (AppWidgetManager.getInstance(c).getAppWidgetInfo(id) != null));
+            return;
+        }
         if (!PRESSED.equals(intent.getAction())) {
             super.onReceive(c, intent);
             return;

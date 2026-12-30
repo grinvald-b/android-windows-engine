@@ -376,8 +376,45 @@ final class Widgets {
         if (intent.getComponent() == null || !intent.getComponent().getPackageName().equals(own())) throw new SecurityException("not for " + own());
         Main.step("widget: " + intent.getAction());
         repeat();
+        if (AppWidgetManager.ACTION_APPWIDGET_UPDATE.equals(intent.getAction())) placed(intent);
         Broadcasts.sThis.hear(null, intent, null);
         return 0;
+    }
+
+    /** Which of its widgets this app offered to the person, and what wants to hear of a yes. */
+    private static final Map<ComponentName, IntentSender> sOffered = new HashMap<>();
+
+    boolean isRequestPinAppWidgetSupported() {
+        return true;
+    }
+
+    /** The app offers a widget: the home screen comes and asks the person.  True says only that it asks. */
+    boolean requestPinAppWidget(String app, ComponentName provider, Bundle more, IntentSender after) {
+        if (!own().equals(provider.getPackageName())) throw new SecurityException(own() + " has no " + provider);
+        if (info(provider) == null) throw new IllegalArgumentException("No such widget: " + provider);
+        android.app.Activity front = Activities.front();
+        if (front == null) throw new IllegalStateException("Calling application must have a foreground activity or a foreground service");
+        synchronized (sOffered) {
+            sOffered.put(provider, after);
+        }
+        Main.post(() -> front.startActivity(new Intent("engine.WIDGET").setClassName(HOME, HOME + ".HomeActivity")
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, provider.flattenToString()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
+        return true;
+    }
+
+    /** A widget is new on the home screen: maybe one that the app offered. */
+    private static void placed(Intent intent) {
+        IntentSender after;
+        synchronized (sOffered) {
+            after = sOffered.remove(intent.getComponent());
+        }
+        if (after == null) return;
+        try {
+            after.sendIntent(ActivityThread.currentApplication(), 0, new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,
+                    intent.getIntArrayExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS)[0]), null, null);
+        } catch (Exception e) {
+            System.err.println("engine: nobody waits for the widget: " + e);
+        }
     }
 
     /** An app can want to be asked for a new look again and again (updatePeriodMillis). */

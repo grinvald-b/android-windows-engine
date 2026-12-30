@@ -334,6 +334,7 @@
   <string name="widgets">Widgets</string>
   <string name="widgets_none">No app here has widgets yet.</string>
   <string name="widget_add">Add</string>
+  <string name="widget_offered">%1$s wants to add this widget to the home screen.</string>
   <string name="widget_fails">This widget could not be added</string>
   <string name="widget_settings">Settings of the widget</string>
   <string name="wider">Wider</string>

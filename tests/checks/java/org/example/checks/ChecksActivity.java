@@ -195,6 +195,10 @@ public final class ChecksActivity extends Activity {
             Typing.field(this);
             return;
         }
+        if ("offer".equals(only)) {  // (tests/phone.ps1: a widget)
+            mList.post(() -> Widget.offer(this));
+            return;
+        }
         if ("notices".equals(only)) {  // (tests/phone.ps1: the person finds them on the home screen)
             notices();
             return;

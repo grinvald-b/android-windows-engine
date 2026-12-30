@@ -3,6 +3,8 @@
 package engine.home;
 
 import android.app.Activity;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProviderInfo;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -183,6 +185,27 @@ public final class HomeActivity extends Activity {
         mGrid.requestFocus();
         if (state != null && state.getBoolean("shade")) mShade.openNow();
         mTick.run();
+        if (state == null) offered(getIntent());
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        offered(intent);
+    }
+
+    /** An app offers one of its widgets (requestPinAppWidget): only the person puts it here. */
+    private void offered(Intent intent) {
+        if (!"engine.WIDGET".equals(intent.getAction())) return;
+        ComponentName provider = ComponentName.unflattenFromString(String.valueOf(intent.getStringExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER)));
+        if (provider == null) return;
+        for (AppWidgetProviderInfo info : AppWidgetManager.getInstance(this).getInstalledProvidersForPackage(provider.getPackageName(), null)) {
+            if (!info.provider.equals(provider)) continue;
+            CharSequence app = info.getActivityInfo().applicationInfo.loadLabel(getPackageManager());
+            Ui.dialog(this).setTitle("\u2068" + info.loadLabel(getPackageManager()) + "\u2069")
+                    .setMessage(getString(R.string.widget_offered, "\u2068" + app + "\u2069"))
+                    .setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.widget_add, (dialog, which) -> mBoard.add(provider)).show();
+        }
     }
 
     /** What can be put on the home screen: of all apps, or of one. */

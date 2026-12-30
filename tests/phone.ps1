@@ -280,6 +280,15 @@ try {
   $left = @(Get-Content $may -ErrorAction Ignore).Count, @(Get-Content "$box/list" -ErrorAction Ignore).Count, @(Get-ChildItem $box -Filter *.look -ErrorAction Ignore).Count
   $enabled = [string](Get-Content "$Root/data/user/0/org.example.checks/shared_prefs/widget.xml" -Raw -ErrorAction Ignore)
   Check 'both can be taken away' ($seen[0] -notmatch 'pressed|chosen' -and "$left" -eq '1 0 0' -and $enabled -match 'name="enabled" value="false"') "$left $enabled"
+  Get-Others | Stop-Process -Force -ErrorAction Ignore; Start-Sleep -Seconds 1
+  # An app offers its widget itself: the home screen asks the person.
+  $phone = Start-App '--window', 'engine.home', 'wait=22000', 'shot=/data/v11.png', 'texts', 'press=הוספה', 'wait=9000', 'shot=/data/v12.png', 'texts', 'long=row_0', 'wait=1500', 'press=הסרה_ממסך_הבית', 'wait=3000', 'quit'
+  $mine += $phone.Id; $at = $said.Count - 1; [void](Wait-For 30 { Get-Window $phone.Id }); Start-Sleep -Seconds 4
+  $app = Start-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=offer;end', 'org.example.checks', 'wait=35000', 'quit'
+  $mine += $app.Id; [void]$phone.WaitForExit(60000); if (-not $phone.HasExited) { $phone.Kill() }; [void]$app.WaitForExit(40000); if (-not $app.HasExited) { $app.Kill() }
+  $seen = @([string]$said[$at].Result -split "`n" -match '^texts at'); $offer = @([string]$said[-1].Result -split "`n" -match '^OFFER') -join '; '
+  Check 'an app offers its widget, and the home screen asks' ($seen[0] -match 'Counter.*Checks.*מבקשת להוסיף' -and $offer -match 'OFFER true true') "$($seen[0]) $offer"
+  Check 'after a yes it is there, and the app hears so' ($seen[1] -match 'pressed, wide.*row 0' -and $offer -match 'taken true') "$($seen[1]) $offer"
   Get-ChildItem "$Root/data" -Filter "v*.png" | ForEach-Object { Move-Item -Force $_.FullName $Out }
   Get-Others | Stop-Process -Force -ErrorAction Ignore
 

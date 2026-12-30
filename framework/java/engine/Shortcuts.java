@@ -175,7 +175,7 @@ final class Shortcuts {
 
     // ---------------------------------------------------------------- on the home screen
     boolean isRequestPinItemSupported(String app, int user, int kind) {
-        return kind == LauncherApps.PinItemRequest.REQUEST_TYPE_SHORTCUT;  // (there are no widgets)
+        return kind == LauncherApps.PinItemRequest.REQUEST_TYPE_SHORTCUT || kind == LauncherApps.PinItemRequest.REQUEST_TYPE_APPWIDGET;
     }
 
     private static boolean pin(ShortcutInfo info) {

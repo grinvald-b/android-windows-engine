@@ -334,6 +334,7 @@
   <string name="widgets">ווידג\'טים</string>
   <string name="widgets_none">לאף אפליקציה כאן אין עדיין ווידג\'טים.</string>
   <string name="widget_add">הוספה</string>
+  <string name="widget_offered">%1$s מבקשת להוסיף את הווידג\'ט הזה למסך הבית.</string>
   <string name="widget_fails">אי אפשר היה להוסיף את הווידג\'ט</string>
   <string name="widget_settings">הגדרות הווידג\'ט</string>
   <string name="wider">רחב יותר</string>
