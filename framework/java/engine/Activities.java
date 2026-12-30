@@ -841,7 +841,7 @@ final class Activities {
                     mRest = null;
                     return;
                 }
-                if (!mHurry && Workers.sThis.serves()) continue;  // (another app needs it)
+                if (!mHurry && (Workers.sThis.serves() || Listeners.hears())) continue;  // (another app needs it)
                 if (tooLong()) break;
                 if (!mHurry && Alarms.soon()) continue;  // (it would be opened again at once)
                 if (quiet >= 2 && after >= (mHurry ? 2 * LOOK : Web.used() ? PAGES : opens() ? 30_000 : mWoken ? 4000 : 2000) || (mHurry ? gone > 4000 : after > (serves ? mWoken ? 600_000 : 60_000 : mWoken ? 30_000 : 10_000))) break;

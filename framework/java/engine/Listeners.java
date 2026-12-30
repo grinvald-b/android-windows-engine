@@ -244,6 +244,15 @@ final class Listeners {
         }
     }
 
+    /** Whether an app is open whose notifications this one reads: so it has to stay, and hear what becomes of them. */
+    static boolean hears() {
+        synchronized (sHeard) {
+            if (sWatched.isEmpty()) return false;
+            for (Part part : sParts.values()) if (part.listener != null) return true;
+            return false;
+        }
+    }
+
     private static void gone(IBinder clears) {
         synchronized (sHeard) {
             sWatched.remove(clears);

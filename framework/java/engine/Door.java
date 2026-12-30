@@ -44,7 +44,7 @@ final class Door extends Binder {
             SEND = FIRST_CALL_TRANSACTION + 6, PROVIDER = FIRST_CALL_TRANSACTION + 7, BROADCAST = FIRST_CALL_TRANSACTION + 8,
             ACCOUNTS = FIRST_CALL_TRANSACTION + 9, WIDGET = FIRST_CALL_TRANSACTION + 10,
             HEARD = FIRST_CALL_TRANSACTION + 11, LISTEN = FIRST_CALL_TRANSACTION + 12, WALL = FIRST_CALL_TRANSACTION + 13,
-            TOUCH = FIRST_CALL_TRANSACTION + 14, KEYS = FIRST_CALL_TRANSACTION + 15;
+            TOUCH = FIRST_CALL_TRANSACTION + 14, KEYS = FIRST_CALL_TRANSACTION + 15, LAST = KEYS;
     private static final String ANSWER = "engine.Door.Answer";
     /** What the list of apps is asked.  (Numbers above those of interfaces: Android does not ask then who made the object.) */
     private static final int PUT = 0x01000001, FIND = 0x01000002, WHOSE = 0x01000003, ALL = 0x01000004;
@@ -214,7 +214,7 @@ final class Door extends Binder {
             try {
                 in.writeInterfaceToken(NAME);
                 words.to(in);
-                door().transact(code, in, out, 0);
+                if (!door().transact(code, in, out, 0)) throw new RemoteException(app + " does not know the question " + code);
                 out.readException();
                 return reader.from(out);
             } finally {
@@ -646,7 +646,7 @@ final class Door extends Binder {
     }
 
     @Override protected boolean onTransact(int code, Parcel in, Parcel out, int flags) {
-        if (code < BIND || code > TOUCH) return super.onTransact(code, in, out, flags);
+        if (code < BIND || code > LAST) return super.onTransact(code, in, out, flags);
         try {
             return serve(code, in, out);
         } catch (Exception e) {

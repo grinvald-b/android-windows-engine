@@ -351,7 +351,7 @@ try {
     $most = ([int]($b.Height * 0.52)..[int]($b.Height * 0.64) | ForEach-Object { $b.GetPixel(4, $_) } | Group-Object | Sort-Object Count -Descending)[0].Group[0]
     $b.Dispose(); '{0},{1},{2}' -f $most.R, $most.G, $most.B
   }
-  function Find-Live { Get-Others | ForEach-Object { Get-Window $_.Id } | Where-Object { [W]::Title($_) -notmatch 'Checks' } | Select-Object -First 1 }
+  function Find-Live { Get-Others | ForEach-Object { Get-Window $_.Id } | Where-Object { $title = [W]::Title($_); $title -and $title -notmatch 'Checks' } | Select-Object -First 1 }
   $phone = Start-App '--window', '--intent=intent:#Intent;component=engine.home/.LiveActivity;end', 'engine.home', 'wait=4000', 'texts', 'shot=/data/w1.png', 'press=Moving_line', 'wait=14000', 'texts', 'shot=/data/w2.png', 'quit'
   $mine += $phone.Id; $w = Wait-For 30 { Get-Window $phone.Id }; if ($w) { [void](Set-Front $w) }
   [void]$phone.WaitForExit(60000); if (-not $phone.HasExited) { $phone.Kill() }
