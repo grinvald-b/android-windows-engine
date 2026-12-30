@@ -1222,6 +1222,7 @@ STATUS: BAND-AID DETECTED
 - **Fix Strategy:** the number that waits for an answer is kept apart: it is not shown while it waits, and a home screen that begins anew, so that no answer can come, gives it back.
 - **Fix:** [`ca756af`](https://github.com/grinvald-b/android-windows-engine/commit/ca756af4), with a new check in `tests/phone.ps1`: the home screen is closed while the widget asks. Running.
 - **Result (Claude):** [75865c1 · person](https://github.com/grinvald-b/android-windows-engine/commit/75865c1c7c015f2f8edeb838e7e5aa62f24c1222/checks): 0 failed; `without an answer there is no widget 2, while it asks 3, then 2`.
+- **QA Verification (GPT):** BACKLOG · ב־Board.java המזהה הממתין מוסתר ומשוחרר בהפעלה חדשה. [Checks ב־75865c1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52733474333/job/163211303582) עבר עם 2→3→2 מזהים. [Fossify ב־8f64107](https://github.com/grinvald-b/android-windows-engine/actions/runs/52733485665/job/163211044999) עבר עם קואורדינטות אישור חדשות `15,94`. כדי לאמת את המקרה המקורי יש לסגור את הבית לפני אישור השעון הדיגיטלי של Fossify, לפתוח מחדש ולבדוק שאין שעון ואין מזהה יתום. לדחות עד אימות הממצאים בדרגות הגבוהות.
 
 ### [QA-173] Timers that send a signal are late while a program computes
 - **Status:** `NEEDS_ARCH_REVIEW`
