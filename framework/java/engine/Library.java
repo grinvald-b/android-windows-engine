@@ -66,6 +66,8 @@ final class Library extends ContentProvider {
     private static final String REQUEST = "engine.media.REQUEST";
     private static final String ROOT = "/storage/emulated/0/";
     private static final File OWNERS = new File("/data/system/media");
+    /** The sounds that came with Android, which are the volume "internal". */
+    private static final String SOUNDS = "/product/media/audio/";
     private static final int IMAGE = 1, AUDIO = 2, VIDEO = 3, PLAYLIST = 4, SUBTITLE = 5, DOCUMENT = 6;
     private static final int MOST = 50_000;  // files; a folder with more of them would take minutes
 
@@ -173,10 +175,37 @@ final class Library extends ContentProvider {
     }
 
     /** The same in all processes, unless two paths get the same one. */
-    private long number(String path) {
+    private static long sum(String path) {
         java.util.zip.CRC32 sum = new java.util.zip.CRC32();
         sum.update(path.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8));
-        long id = sum.getValue() & 0x7FFFFFFF;
+        return sum.getValue() & 0x7FFFFFFF;
+    }
+
+    /** The address of a sound that came with Android ("alarms/Argon.ogg"), or null if this folder of Android has none. */
+    static String sound(String name) {
+        return new File(SOUNDS + name).exists() ? "content://media/internal/audio/media/" + sum(SOUNDS + name) : null;
+    }
+
+    private boolean mSounds;
+
+    /** They never change, so they are read once, and only when an app asks for them. */
+    private synchronized void sounds() {
+        if (mSounds) return;
+        mSounds = true;
+        mData.beginTransaction();
+        try {
+            for (String folder : new String[] {"alarms", "notifications", "ringtones"}) {
+                File[] all = new File(SOUNDS + folder).listFiles();
+                if (all != null) for (File file : all) put(file, null);
+            }
+            mData.setTransactionSuccessful();
+        } finally {
+            mData.endTransaction();
+        }
+    }
+
+    private long number(String path) {
+        long id = sum(path);
         while (id == 0 || !mIds.add(id)) id = id + 1 & 0x7FFFFFFF;
         return id;
     }
@@ -282,7 +311,9 @@ final class Library extends ContentProvider {
         known.time = file.lastModified();
         int kind = kind(type, name), dot = name.lastIndexOf('.');
         long seconds = known.time / 1000;
-        String inside = folder.length() < ROOT.length() ? "/" : folder.substring(ROOT.length()) + "/";
+        boolean ours = path.startsWith(SOUNDS);
+        String inside = ours ? Character.toUpperCase(folder.charAt(SOUNDS.length())) + folder.substring(SOUNDS.length() + 1) + "/"
+                : folder.length() < ROOT.length() ? "/" : folder.substring(ROOT.length()) + "/";
         String[] parts = inside.split("/");
         String top = parts.length > 0 ? parts[0] : "";
         ContentValues row = new ContentValues();
@@ -300,12 +331,15 @@ final class Library extends ContentProvider {
         row.put("relative_path", inside);
         row.put("primary_directory", top.isEmpty() ? null : top);
         row.put("secondary_directory", parts.length > 1 ? parts[1] : null);
-        row.put("volume_name", "external_primary");
+        row.put("volume_name", ours ? "internal" : "external_primary");
         row.put("is_download", top.equals("Download") ? 1 : 0);
         row.put("is_trashed", real != null ? 1 : 0);
         if (mOwn.contains(path)) row.put("owner_package_name", mApp);
         if (first) {
-            row.put("title", dot > 0 ? name.substring(0, dot) : name);
+            String title = dot > 0 ? name.substring(0, dot) : name;
+            if (ours) title = title.replace('_', ' ');
+            row.put("title", title);
+            row.put("title_key", title.toLowerCase(Locale.ROOT));
             row.put("date_added", seconds);
             row.put("generation_added", seconds);
             row.put("datetaken", known.time);
@@ -330,7 +364,10 @@ final class Library extends ContentProvider {
     }
 
     private static void names(ContentValues row, String title, String artist, String album) {
-        if (title != null) row.put("title", title);
+        if (title != null) {
+            row.put("title", title);
+            row.put("title_key", title.toLowerCase(Locale.ROOT));
+        }
         artist = artist == null ? "<unknown>" : artist;
         row.put("artist", artist);
         row.put("artist_key", artist.toLowerCase(Locale.ROOT));
@@ -513,7 +550,7 @@ final class Library extends ContentProvider {
         String table = "files", where = "1";
         long id = -1;
         int kind = -1;
-        boolean downloads;
+        boolean downloads, internal;
     }
 
     private static Place place(Uri uri) {
@@ -549,7 +586,9 @@ final class Library extends ContentProvider {
         }
         if (out.kind > 0) out.where = "media_type=" + out.kind;
         if (out.id >= 0) out.where += " AND _id=" + out.id;
-        if (!parts.isEmpty() && parts.get(0).equals("internal")) out.where = "0";  // (the sounds of the system)
+        out.internal = !parts.isEmpty() && parts.get(0).equals("internal");
+        if (out.table.equals("files")) out.where += out.internal ? " AND volume_name='internal'" : " AND volume_name<>'internal'";
+        else if (out.internal) out.where = "0";
         return out;
     }
 
@@ -571,7 +610,7 @@ final class Library extends ContentProvider {
             return out;
         }
         Place place = place(uri);
-        await();
+        if (place.internal) sounds(); else await();
         Bundle in = args == null ? new Bundle() : args;
         String order = in.getString("android:query-arg-sql-sort-order");
         String[] by = in.getStringArray("android:query-arg-sort-columns");
@@ -588,7 +627,7 @@ final class Library extends ContentProvider {
         String where = place.where;
         if (place.table.equals("files")) {
             boolean pending = place.id >= 0 || "1".equals(uri.getQueryParameter("includePending"));
-            where += " AND " + visible() + " AND " + match("is_pending", match(args, "pending", pending ? 1 : 2))
+            where += (place.internal ? "" : " AND " + visible()) + " AND " + match("is_pending", match(args, "pending", pending ? 1 : 2))
                     + " AND " + match("is_trashed", match(args, "trashed", place.id >= 0 ? 1 : 2));
         } else if (!manages() && !may("READ_EXTERNAL_STORAGE") && !may("READ_MEDIA_AUDIO")) {
             where = "0";
@@ -672,7 +711,7 @@ final class Library extends ContentProvider {
         ContentValues said = values == null ? new ContentValues() : values;
         Place place = place(uri);
         if (!place.table.equals("files")) throw new UnsupportedOperationException("nothing is kept at " + uri);
-        if (place.where.equals("0")) throw new UnsupportedOperationException("Writing to internal storage is not supported.");
+        if (place.internal) throw new UnsupportedOperationException("Writing to internal storage is not supported.");
         String path = said.getAsString("_data");
         long id;
         synchronized (this) {
@@ -761,6 +800,7 @@ final class Library extends ContentProvider {
         Place place = place(uri);
         if (!place.table.equals("files") || place.id < 0) throw Documents.missing("No item at " + uri);
         File file = one(uri);
+        if (!mode.equals("r") && place.internal) throw Documents.missing("Writing to internal storage is not supported.");
         if (!mode.equals("r")) mustChange(place.id, file.getPath());
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.parseMode(mode));
     }

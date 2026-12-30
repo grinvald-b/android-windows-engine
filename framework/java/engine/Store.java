@@ -52,6 +52,9 @@ final class Store {
         put("system", "sound_effects_enabled", "1");
         put("system", "time_12_24", "24");
         put("system", "font_scale", "1.0");
+        put("system", "ringtone", Library.sound("ringtones/Ring_Synth_04.ogg"));  // (those that Android's own phone begins with)
+        put("system", "notification_sound", Library.sound("notifications/pixiedust.ogg"));
+        put("system", "alarm_alert", Library.sound("alarms/Alarm_Classic.ogg"));
         if (!FILE.exists()) return;
         try {
             for (String line : Files.readAllLines(FILE.toPath(), StandardCharsets.UTF_8)) {
@@ -139,6 +142,33 @@ final class Store {
         if ((app.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0) return;
         throw new SecurityException(table.equals("system") ? app.packageName + " was not granted this permission: android.permission.WRITE_SETTINGS."
                 : "Permission denial: writing to settings requires:android.permission.WRITE_SECURE_SETTINGS");
+    }
+
+    /** The sound that the person chose, or that Android begins with: as on a phone only at the address of its copy, where Ringtone reads it. */
+    private static android.content.res.AssetFileDescriptor sound(Uri uri, String mode) {
+        java.util.List<String> parts = uri.getPathSegments();
+        String name = parts.size() == 2 && parts.get(0).equals("system") ? parts.get(1) : "";
+        if (!name.matches("(ringtone|notification_sound|alarm_alert)_cache")) {
+            throw Documents.missing("Direct file access no longer supported; ringtone playback is available through android.media.Ringtone");
+        }
+        if (!mode.equals("r")) mayChange("system");
+        String chosen = get("system", name.substring(0, name.length() - "_cache".length()));
+        if (chosen == null) throw Documents.missing("no sound is chosen: " + name);
+        return new android.content.res.AssetFileDescriptor(
+                Library.get(android.app.ActivityThread.currentApplication()).openFile(Uri.parse(chosen), "r"), 0, -1);
+    }
+
+    android.os.ParcelFileDescriptor openFile(AttributionSource who, Uri uri, String mode, android.os.ICancellationSignal signal) {
+        return sound(uri, mode).getParcelFileDescriptor();
+    }
+
+    android.content.res.AssetFileDescriptor openAssetFile(AttributionSource who, Uri uri, String mode, android.os.ICancellationSignal signal) {
+        return sound(uri, mode);
+    }
+
+    android.content.res.AssetFileDescriptor openTypedAssetFile(AttributionSource who, Uri uri, String type, Bundle how,
+            android.os.ICancellationSignal signal) {
+        return sound(uri, "r");
     }
 
     /** GET_system, PUT_global, DELETE_secure, LIST_config and so on. */

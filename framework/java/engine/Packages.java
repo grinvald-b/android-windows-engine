@@ -282,6 +282,7 @@ final class Packages {
         result.addAll(others);
         // (An app is asked first about what it can do itself.  But the app of a site is before a browser also when the browser asks.)
         if (Links.means(wanted)) result.sort((a, b) -> b.match - a.match);
+        if (Rings.means(wanted)) result.add(0, Rings.found());
         if (result.isEmpty() && only == null && Pick.chooses(wanted.getAction())) result.add(windows());
         return result;
     }

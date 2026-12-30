@@ -92,6 +92,15 @@ namespace Engine.Setup {
       var product = new Ext4(Partitions.Logical(image, "product"));
       Directory.CreateDirectory(Host("/system/app/com.android.webview"));
       using (var s = product.Open(Must(product, "/app/webview/webview.apk"))) Write("/system/app/com.android.webview/base.apk", s);
+      // Its sounds: for alarms, messages, calls and the camera.  (Two names that differ only in capitals are one in Windows: the first.)
+      foreach (var folder in new[] { "alarms", "notifications", "ringtones", "ui" }) {
+        string to = "/product/media/audio/" + folder;
+        Directory.CreateDirectory(Host(to));
+        var have = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var one in product.List(Must(product, "/media/audio/" + folder)).OrderBy(n => n.Name, StringComparer.Ordinal)) {
+          if (one.IsFile && have.Add(one.Name)) Copy(product, one, to + "/" + one.Name, null);
+        }
+      }
 
       File.WriteAllBytes(Host("/android.env"), parts["android.env"]);
       File.WriteAllBytes(Host("/system/etc/public.libraries.txt"), parts["public.libraries.txt"]);

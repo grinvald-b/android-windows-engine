@@ -554,6 +554,7 @@ public final class ChecksActivity extends Activity {
         check(only, "operations", this::operations);
         check(only, "given folder", this::givenFolder);
         check(only, "media library", this::library);
+        check(only, "sounds of Android", this::androidSounds);
         check(only, "choreographer", this::frames);
         check(only, "processor", this::processor);
         check(only, "threads", this::threads);
@@ -1101,6 +1102,40 @@ public final class ChecksActivity extends Activity {
         android.content.pm.ResolveInfo found = getPackageManager().resolveActivity(home, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
         must(found != null && found.activityInfo.packageName.equals("engine.home"), "the home screen is " + found);
         return "ok";
+    }
+
+    /** What a clock and an app of messages begin with, and the list where the person chooses another sound. */
+    private String androidSounds() throws Exception {
+        int[] types = {android.media.RingtoneManager.TYPE_RINGTONE, android.media.RingtoneManager.TYPE_NOTIFICATION, android.media.RingtoneManager.TYPE_ALARM};
+        StringBuilder all = new StringBuilder();
+        for (int type : types) {
+            android.media.RingtoneManager list = new android.media.RingtoneManager((android.content.Context) this);
+            list.setType(type);
+            android.database.Cursor sounds = list.getCursor();
+            must(sounds.getCount() > 5, "sounds of type " + type + ": " + sounds.getCount());
+            android.net.Uri usual = android.media.RingtoneManager.getActualDefaultRingtoneUri(this, type);
+            must(usual != null && list.getRingtonePosition(usual) >= 0, "type " + type + " begins with " + usual);
+            android.media.MediaPlayer player = new android.media.MediaPlayer();
+            player.setDataSource(this, android.media.RingtoneManager.getDefaultUri(type));  // as clocks do
+            player.prepare();
+            must(player.getDuration() > 100, "it lasts " + player.getDuration() + " ms");
+            player.release();
+            all.append(' ').append(sounds.getCount()).append(' ').append(android.media.RingtoneManager.getRingtone(this, usual).getTitle(this)).append(',');
+        }
+        android.media.RingtoneManager alarms = new android.media.RingtoneManager((android.content.Context) this);
+        alarms.setType(android.media.RingtoneManager.TYPE_ALARM);
+        alarms.getCursor();
+        android.net.Uri before = alarms.getRingtoneUri(2);
+        Intent pick = new Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER).putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TYPE,
+                android.media.RingtoneManager.TYPE_ALARM).putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, before);
+        must(getPackageManager().resolveActivity(pick, 0) != null, "nothing shows the list");
+        mFolder = new java.util.concurrent.CompletableFuture<>();
+        runOnUiThread(() -> startActivityForResult(pick, 78));
+        agree(mFolder);
+        Intent chosen = get(mFolder, "a sound");
+        android.net.Uri now = chosen == null ? null : chosen.getParcelableExtra(android.media.RingtoneManager.EXTRA_RINGTONE_PICKED_URI, android.net.Uri.class);
+        must(now != null && now.buildUpon().clearQuery().build().equals(before.buildUpon().clearQuery().build()), "chosen: " + now + ", not " + before);
+        return all.append(" and one is chosen").toString().trim();
     }
 
     /** The person presses the first button of each question until there is an answer. */

@@ -56,6 +56,12 @@ sudo umount "$work/sys"
 sudo mount -o loop,ro "$work/img/product.img" "$work/sys"
 sudo mkdir -p "$out/system/app/com.android.webview"
 sudo cp "$work/sys/app/webview/webview.apk" "$out/system/app/com.android.webview/base.apk"
+# Its sounds: for alarms, messages, calls and the camera.  (Two names that differ only in capitals are one in Windows: the first.)
+for folder in alarms notifications ringtones ui; do
+  sudo mkdir -p "$out/product/media/audio/$folder"
+  while read -r one; do sudo cp "$work/sys/media/audio/$folder/$one" "$out/product/media/audio/$folder/"; done \
+    < <(sudo ls "$work/sys/media/audio/$folder" | LC_ALL=C sort | awk '!seen[tolower($0)]++')
+done
 sudo umount "$work/sys"
 sudo chown -R "$(id -u):$(id -g)" "$out"; chmod -R u+rwX "$out"; rm -rf "$out"/apex/*/lost+found
 sudo rm -rf "$work"

@@ -33,7 +33,6 @@ final class NotHere {
             Map.entry("android.bluetooth.adapter.action.REQUEST_DISCOVERABLE", BLUETOOTH),
             Map.entry("android.media.action.IMAGE_CAPTURE", CAMERA),
             Map.entry("android.media.action.VIDEO_CAPTURE", CAMERA),
-            Map.entry("android.intent.action.RINGTONE_PICKER", new String[] {"רשימת צלצולים", "list of ringtones"}),
             Map.entry("android.app.role.action.REQUEST_ROLE", new String[] {"בחירה של אפליקציות ברירת מחדל", "choice of default apps"}));
 
     private static String[] what(Intent intent) {
