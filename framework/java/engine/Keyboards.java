@@ -630,6 +630,7 @@ final class Keyboards {
         void show(boolean shown) {
             if (mShown == shown) return;
             mShown = shown;
+            Main.step(shown ? "shows the keyboard" : "hides the keyboard");
             say(method -> {
                 if (shown) method.showSoftInput(ImeTracker.Token.empty());
                 else method.hideSoftInput(ImeTracker.Token.empty());
