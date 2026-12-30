@@ -46,6 +46,13 @@ final class Notices {
     private static final Map<String, NotificationChannel> sChannels = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<String, NotificationChannelGroup> mGroups = new java.util.concurrent.ConcurrentHashMap<>();
     private static int sLast;
+    /** That of downloads which go on.  On a phone they are shown by another app, so this one does not see them among its own. */
+    private static final NotificationChannel sDownloads = new NotificationChannel(Downloads.CHANNEL, "Downloads", 2);
+
+    private static NotificationChannel channel(Notification notice) {
+        String id = String.valueOf(notice.getChannelId());
+        return id.equals(Downloads.CHANNEL) ? sDownloads : sChannels.get(id);
+    }
 
     /** What the person does with a notification; else it is the number of one of its buttons.  (As in runtime/window.cc.) */
     static final int OPENED = -1, ALL_GONE = -2, GONE = -4;
@@ -64,7 +71,7 @@ final class Notices {
         String title = text(notice, Notification.EXTRA_TITLE), text = words(notice);
         if (!(title + '\n' + text).equals(before)) remember(notice, title, text);
         Main.step("notification " + title);
-        NotificationChannel channel = sChannels.get(String.valueOf(notice.getChannelId()));
+        NotificationChannel channel = channel(notice);
         boolean quiet = channel != null && channel.getImportance() < 3  // less than "default": without a sound
                 || known && (notice.flags & (Notification.FLAG_ONLY_ALERT_ONCE | Notification.FLAG_ONGOING_EVENT
                         | Notification.FLAG_FOREGROUND_SERVICE)) != 0
@@ -165,7 +172,7 @@ final class Notices {
 
     /** For those that may read them: what this app shows now. */
     static synchronized void tellAll() {
-        for (Shown shown : sNotices.values()) if (seen(shown.tag, shown.id)) Listeners.there(of(shown), sChannels.get(String.valueOf(shown.notice.getChannelId())));
+        for (Shown shown : sNotices.values()) if (seen(shown.tag, shown.id)) Listeners.there(of(shown), channel(shown.notice));
     }
 
     /** One that may read them clears one, as the person could. */
@@ -193,7 +200,7 @@ final class Notices {
     private static synchronized void gone(String key, int reason) {
         Shown shown = sNotices.remove(key);
         if (shown == null) return;
-        Listeners.removed(of(shown), sChannels.get(String.valueOf(shown.notice.getChannelId())), reason);
+        Listeners.removed(of(shown), channel(shown.notice), reason);
         Desktop.post(shown.number, 2, "");
         Shell.own(FACE + shown.number + ".png").delete();
         changed();
@@ -236,7 +243,7 @@ final class Notices {
                 sWrites = false;
                 for (Shown shown : sNotices.values()) {
                     Notification n = shown.notice;
-                    NotificationChannel channel = sChannels.get(String.valueOf(n.getChannelId()));
+                    NotificationChannel channel = channel(n);
                     if (channel != null && channel.getImportance() == 0) continue;
                     org.json.JSONArray buttons = new org.json.JSONArray(), answers = new org.json.JSONArray();
                     if (n.actions != null) for (Notification.Action action : n.actions) {
@@ -355,7 +362,7 @@ final class Notices {
     static synchronized boolean seen(String tag, int id) {
         Shown shown = sNotices.get(tag + '|' + id);
         if (shown == null) return false;
-        NotificationChannel channel = sChannels.get(String.valueOf(shown.notice.getChannelId()));
+        NotificationChannel channel = channel(shown.notice);
         return channel == null || channel.getImportance() != 0;
     }
 
@@ -460,7 +467,7 @@ final class Notices {
     void cancelAllNotifications(String name, int user) {
         synchronized (Notices.class) {
             for (String key : new ArrayList<>(sNotices.keySet())) {
-                if ((sNotices.get(key).notice.flags & Notification.FLAG_FOREGROUND_SERVICE) == 0) remove(key);
+                if ((sNotices.get(key).notice.flags & Notification.FLAG_FOREGROUND_SERVICE) == 0 && !Downloads.CHANNEL.equals(sNotices.get(key).tag)) remove(key);
             }
         }
     }
@@ -469,7 +476,7 @@ final class Notices {
         if (name.equals("engine.home") && Packages.sThis.mPackage.packageName.equals(name)) return new ParceledListSlice(ofAll());
         List<StatusBarNotification> all = new ArrayList<>();
         synchronized (Notices.class) {
-            for (Shown shown : sNotices.values()) all.add(of(shown));
+            for (Shown shown : sNotices.values()) if (!Downloads.CHANNEL.equals(shown.tag)) all.add(of(shown));
         }
         return new ParceledListSlice(all);
     }

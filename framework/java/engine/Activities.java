@@ -94,6 +94,7 @@ final class Activities {
         Listeners.begin();
         Messages.begin();
         if (!Main.sWoken) Alarms.used();
+        Downloads.begin(ActivityThread.currentApplication());
         if (Main.sIntent != null) {
             if (start(null, Extras.read(Main.sIntent), null, null, null, -1) >= 0) return;
             System.err.println("engine: the app does not open " + Main.sIntent);
@@ -136,6 +137,9 @@ final class Activities {
         }
         if (Library.AUTHORITY.equals(name) && ActivityThread.currentApplication() != null) {
             provider = Library.get(ActivityThread.currentApplication()).getIContentProvider();
+        }
+        if (Downloads.AUTHORITY.equals(name) && Kin.sName == null && ActivityThread.currentApplication() != null) {
+            provider = Downloads.get(ActivityThread.currentApplication()).getIContentProvider();
         }
         if (provider == null) Kin.notIsolated("getContentProvider");
         if (provider == null && Kin.sName != null) {
@@ -874,7 +878,7 @@ final class Activities {
                 quiet = given == seen && now - work < WORK && !serves ? quiet + 1 : 0;
                 work = now;
                 seen = given;
-                if (!mHurry && Desktop.there() && (Workers.sThis.known() || waits && quiet >= 2 || after > 2000 && Messages.stay())) {  // it began something that the person knows of
+                if (!mHurry && Desktop.there() && (Workers.sThis.known() || Downloads.works() || waits && quiet >= 2 || after > 2000 && Messages.stay())) {  // it began something that the person knows of
                     Main.step("goes on without a window");
                     mRest = null;
                     return;
@@ -983,7 +987,7 @@ final class Activities {
     }
 
     private static final Runnable sEnd = () -> {
-        if (sThis.mAway && Door.stays() == 0 && !Workers.sThis.known() && !Messages.stay() && !(sThis.mWoken && Notices.waits())) sThis.close(true);
+        if (sThis.mAway && Door.stays() == 0 && !Workers.sThis.known() && !Downloads.works() && !Messages.stay() && !(sThis.mWoken && Notices.waits())) sThis.close(true);
     };
 
     /** The window is minimized, or back. */

@@ -268,6 +268,10 @@ public final class ChecksActivity extends Activity {
             Playing.begin(this);
             return;
         }
+        if ("loads".equals(only)) {  // (tests/home.txt)
+            Loading.begin(this);
+            return;
+        }
         if ("reminds".equals(only)) {
             People.reminds(this);
             return;
