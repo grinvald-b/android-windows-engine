@@ -1019,24 +1019,28 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **תוצאה (Claude):** ההמתנה תוקנה ב־[`e382682`](https://github.com/grinvald-b/android-windows-engine/commit/e3826825ca761d002f85f77a1dee32ebd20ce4e0), ו־`emulator` ירוק ב־[`0dc05c1`](https://github.com/grinvald-b/android-windows-engine/commit/0dc05c1c7b22c43e8794ac40aa3db34e09a7db9c/checks). בהרצה הזו האמולטור לא עלה מחדש, ולכן המקרה עצמו עוד לא נראה עם ההמתנה החדשה.
 
 ### [QA-151] בדיקת השימוש באפליקציות נוגעת בחלון ממוזער אחרי "חזור"
-- **Status:** OPEN
+- **Status:** `FIXED`
 - **נמצא:** 30.12.2026, בתמונות מסוף השימוש של 77 אפליקציות מהטבלה ([`cbfa4cc`](https://github.com/grinvald-b/android-windows-engine/commit/cbfa4cc9b3ddafa36be5b7b40ed8bcd297f317c8/checks)): 20 מסתיימות במסך שחור.
 - **Root Cause:** "חזור" במסך הראשון מזער את האפליקציה, כמו בטלפון, ואז אין לה תמונה. `Explore.java` לא ידע על כך והמשיך לגעת בחלון שאיש אינו רואה עד סוף הזמן. לכן חלק מהשימוש לא בדק דבר, ואפליקציות סומנו `few different screens`.
 - **Fix Strategy:** לפני כל נגיעה לבדוק אם האפליקציה נראית. אם לא, להחזיר אותה לחזית כמו שעושה אדם, ולהמשיך. כך נבדקת גם החזרה עצמה. הכלל לסימון אפליקציה לא משתנה, ואין שינוי במה שהמנוע עושה ב"חזור".
+- **תוקן:** [`5efe7d8c`](https://github.com/grinvald-b/android-windows-engine/commit/5efe7d8c6af2ad725f28b375f893760a5e12db97). בהרצת 87 האפליקציות ([`389b43b`](https://github.com/grinvald-b/android-windows-engine/commit/389b43b617bae75436861f4b815966c70bbcddd6/checks)) אין עוד תמונת סיום שחורה, ו־16 קבוצות של אפליקציות אמיתיות ירוקות ב־[`6eb6eed`](https://github.com/grinvald-b/android-windows-engine/commit/6eb6eed5ab492122830c2a2e234341bc0624735c/checks).
 
 ### [QA-152] בדיקת השימוש אינה רואה כפתורים באפליקציות Flutter
-- **Status:** OPEN
+- **Status:** `FIXED`
 - **נמצא:** 30.12.2026: ב־[`f101e4a`](https://github.com/grinvald-b/android-windows-engine/commit/f101e4ab7d4085b4cda0a4e3bb9ca7cec847d00e/checks) 80 מתוך 87 אפליקציות עדיין מסומנות `few different screens`, גם אחרי QA-151. אף אחת לא נכשלה.
 - **Root Cause:** Flutter מציירת הכול בעצמה, ומוסרת את רשימת הכפתורים שלה רק כשהמערכת מודיעה שפועל קורא מסך (`AccessibilityManager.isEnabled`). המנוע ענה תמיד שאין כזה, ולכן `Explore.java` נגעה בנקודות קבועות במקום בכפתורים.
 - **Fix Strategy:** `Explore` היא מי שקוראת את המסך, ולכן בזמן שהיא פועלת המערכת אומרת זאת לאפליקציות, בדרך הרגילה של Android (`setState`). אצל משתמש דבר לא משתנה. הכלל לסימון אפליקציה לא משתנה.
+- **תוקן:** [`85ceba18`](https://github.com/grinvald-b/android-windows-engine/commit/85ceba1806216281d6614627f6561641e9643756). באותן 87 אפליקציות: 33 עבדו, 53 לבדיקת אדם ו־1 נתקעה (QA-154), לעומת 7, 80 ו־0 לפני התיקון.
 
 ### [QA-153] מכתב שנשלח בזמן שאפליקציית הדואר עוד מתחילה להאזין אינו מתגלה
-- **Status:** OPEN
+- **Status:** `FIXED`
 - **נמצא:** 30.12.2026, `use-1` ב־[`b1337f1`](https://github.com/grinvald-b/android-windows-engine/commit/b1337f1e8d6e1856af695e72bb9232d58aff7898/checks): `FAIL and the person is told of a letter`. ברגרסיות הקודמות עבר.
 - **Root Cause:** הבדיקה שלחה את המכתב כשהופיעה ההתראה "ממתין לדואר", אבל ההתראה מופיעה לפני ההאזנה עצמה. לפי הקוד של K-9 (`ImapFolderPusher.runPushLoop`) היא קודם מסנכרנת ורק אז שולחת `IDLE`, ומכתב שמגיע ביניהם אינו נבדק. כך גם בטלפון. זו מסקנה מהקוד: היומן של הרגע הזה לא נשמר.
 - **Fix Strategy:** הבדיקה מחכה עד שהשרת מקבל `IDLE` מהתהליך החדש, בודקת שזה קורה, ורק אז שולחת. הדרישה שהאדם יקבל הודעה לא משתנה.
+- **תוקן:** [`4c1883bd`](https://github.com/grinvald-b/android-windows-engine/commit/4c1883bd4c6a86a55ef7d3e37883c0202bdc48b1). `use-1` ירוק ב־[`6eb6eed`](https://github.com/grinvald-b/android-windows-engine/commit/6eb6eed5ab492122830c2a2e234341bc0624735c/checks), כולל הבדיקה החדשה `and the server knows that it waits`.
 
 ### [QA-154] סגירת אפליקציה נתקעת כשהחוט שמצייר אינו חוזר
-- **Status:** OPEN
+- **Status:** `OPEN`
 - **נמצא:** 30.12.2026, `com.gymmane.app` ב־[`389b43b`](https://github.com/grinvald-b/android-windows-engine/commit/389b43b617bae75436861f4b815966c70bbcddd6/checks), אחרי "חזור": `engine: the app does not answer`.
 - **מה ידוע:** החוט הראשי מחכה ב־`HardwareRenderer.nSetStopped`, ו־`RenderThread` עומד בקריאה ישירה מ־`libhwui` ל־`libc`. סיבת השורש עוד נבדקת.
+- **השערה שלא אושרה:** חוט שמסתיים מחזיק את המנעול של Windows ומחכה לתור של OpenGL, בזמן שמי שמצייר מחכה לאותו מנעול. נוספה בדיקה (`drawing threads`, [`df9a9aa0`](https://github.com/grinvald-b/android-windows-engine/commit/df9a9aa050580767c15498404eab7f40eab4d9d7)): 12 סבבים, כ־32,000 חוטים שהסתיימו בזמן ציור, בלי תקיעה ([`72cd339`](https://github.com/grinvald-b/android-windows-engine/commit/72cd3390f3a1a798e8c4769598192da6ebad088b/checks)). לכן לא נעשה תיקון לפיה. דוח התקיעה מראה מעכשיו גם את החוטים של Windows, והאפליקציה עצמה רצה שוב ושוב כדי לתפוס את הרגע.
