@@ -52,7 +52,8 @@ function Get-Change([string]$One, [string]$Two) {
   } finally { $a.Dispose(); $b.Dispose() }
   [Math]::Round(100 * $other / $n, 1)
 }
-function Get-Shots([string]$Name) { Get-ChildItem "$Root/data" -Filter "$Name*.png" | ForEach-Object { Move-Item -Force $_.FullName $Out } }
+# (An app in its box may write in /data/apps.)
+function Get-Shots([string]$Name) { Get-ChildItem "$Root/data", "$Root/data/apps" -Filter "$Name*.png" | ForEach-Object { Move-Item -Force $_.FullName $Out } }
 function Open-Settings([string]$Action, [string[]]$Steps, [int]$Seconds) {
   $run = Start-App (@('--window', "--intent=intent:#Intent;action=$Action;component=engine.home/.SettingsActivity;end", 'engine.home', 'wait=4000') + $Steps + 'quit')
   Wait-App $run $Seconds
@@ -122,13 +123,13 @@ function Test-File([string]$App, [string]$Name) {
   $may = "$Root/data/system/permissions/$App"
   function Get-All { @(Get-Process android-run -ErrorAction Ignore | Where-Object { $_.Id -notin $before } | ForEach-Object { Get-Window $_.Id }) }
   New-Item -ItemType Directory -Force "$Root/data/media/0/Download" | Out-Null; 'words' | Out-File "$Root/data/media/0/Download/found.txt"
-  $first = @(Get-Lines (Wait-App (Start-App '--window', $App, 'wait=8000', "shot=/data/$Name-asks.png", 'texts', 'quit') 40))[0]
+  $first = @(Get-Lines (Wait-App (Start-App '--window', $App, 'wait=8000', "shot=/data/apps/$Name-asks.png", 'texts', 'quit') 40))[0]
   "  it asks: $($first -join ' | ')"; Get-Shots $Name
   $yes = $first | Where-Object { $_ -match '^(אישור|בסדר|המשך|OK)$' } | Select-Object -First 1
   if (-not $yes) { 'FAIL it does not ask for the files'; return }
   foreach ($time in 'no', 'yes') {
     Stop-All
-    $run = Start-App '--window', $App, 'wait=8000', "press=$yes", 'wait=22000', "shot=/data/$Name-$time.png", 'texts', 'quit'
+    $run = Start-App '--window', $App, 'wait=8000', "press=$yes", 'wait=22000', "shot=/data/apps/$Name-$time.png", 'texts', 'quit'
     $own = Wait-For 20 { Get-All | Select-Object -First 1 }; if ($own) { [void](Set-Front $own) }
     $page = Wait-For 20 { Get-All | Where-Object { $_ -ne $own } | Select-Object -First 1 }
     if (-not $page) { "FAIL the settings do not open, $time"; [void](Wait-App $run 60); Get-Shots $Name; continue }
@@ -154,8 +155,12 @@ function Test-Hear([string]$App, [string]$Name) {
   if ((Get-Kept) -notmatch "enabled_notification_listeners\t$([regex]::Escape($App))") { 'FAIL it is not allowed'; return }
   'notifications=true' | Out-File "$Root/data/system/permissions/org.example.checks" -Encoding ascii
   [void](Wait-App (Start-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=notices;end', 'org.example.checks', 'wait=20000', 'quit') 50)
-  "  $((Wait-App (Start-App '--window', $App, 'wait=8000', "shot=/data/$Name-1.png", 'texts', 'quit') 50) -split "`n" -match '^texts at')"
-  Get-Shots $Name
+  $heard = @(Get-ChildItem $notes | ForEach-Object { Get-Content $_ } | Where-Object { $_ -match "listens to notifications: $([regex]::Escape($App))/|hears of a notification" })
+  "  in its app: $(@($heard -match 'listens to').Count) time(s) opened as a reader, $(@($heard -match 'hears of').Count) notifications"
+  if (-not ($heard -match 'listens to') -or -not ($heard -match 'hears of')) { 'FAIL it hears of no notification' }
+  $shows = @(Get-Lines (Wait-App (Start-App '--window', $App, 'wait=8000', "shot=/data/apps/$Name-1.png", 'texts', 'quit') 50))[0]
+  "  it shows: $($shows -join ' | ')"; Get-Shots $Name
+  if (-not $shows) { 'FAIL it does not open' }
 }
 
 $bad = 0; $one, $all = [int[]]($Part -split '/'); $n = 0
