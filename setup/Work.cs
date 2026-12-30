@@ -39,7 +39,7 @@ namespace Engine.Setup {
     const long ArchiveSize = 907680404, ImageSize = 2528116736, FolderSize = 1350000000;
     const string Revision = "37.0-6";
     /// <summary>What Phone.cs takes out of the image.  An Android folder that was made in another way is made again; what the person keeps stays.</summary>
-    const string Form = Revision + " with sounds";
+    const string Form = Revision + " with sounds, contacts and calendars";
     const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\AndroidEngine";
     static readonly string[] Bundles = { ".apks", ".xapk", ".apkm" };
 

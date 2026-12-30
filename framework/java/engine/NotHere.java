@@ -23,7 +23,6 @@ final class NotHere {
             VPN = {"VPN של אפליקציות", "VPN by apps"}, CAMERA = {"אפליקציית מצלמה של הטלפון", "camera app of its own"},
             BLUETOOTH = {"Bluetooth", "Bluetooth"};
     private static final Map<String, String[]> ACTIONS = Map.ofEntries(
-            Map.entry("android.app.action.ADD_DEVICE_ADMIN", new String[] {"מנהלי מכשיר", "device administrators"}),
             Map.entry("android.service.wallpaper.CHANGE_LIVE_WALLPAPER", WALLPAPERS),
             Map.entry("android.service.wallpaper.LIVE_WALLPAPER_CHOOSER", WALLPAPERS),
             Map.entry("android.intent.action.SET_WALLPAPER", WALLPAPERS),

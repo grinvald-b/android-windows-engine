@@ -66,6 +66,7 @@ $code = Run-Setup $Setup '/quiet', "/image:$Image"; $said
 Check 'this version installs over it' ($code -eq 0) "exit $code, $took"
 $sounds = @('alarms/Alarm_Classic', 'notifications/pixiedust', 'ringtones/Ring_Synth_04', 'ui/camera_click' | Where-Object { Test-Path "$root/product/media/audio/$_.ogg" })
 Check 'and brings the sounds of Android' ($sounds.Count -eq 4) "$sounds"
+Check 'and its keepers of contacts and calendars' (@('contacts', 'calendar' | Where-Object { Test-Path "$root/system/app/com.android.providers.$_/base.apk" }).Count -eq 2)
 $code = Run-Setup $Setup '/quiet'; $said
 Check 'once more, and nothing has to be downloaded' ($code -eq 0) "exit $code, $took"
 Check 'and its own files are new' ((Get-FileHash "$root/system/framework/engine.jar").Hash -ne $old -or (Get-FileHash $Before).Hash -eq (Get-FileHash $Setup).Hash)

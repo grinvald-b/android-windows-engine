@@ -28,6 +28,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 /**
+ * Apps that serve all others.  Android's own two keep the people and the appointments (keeps()).  The others are
  * Google's services, as microG makes them: free software that apps take for "Google
  * Play services".  Whoever wants them installs them in the store.
  *
@@ -38,6 +39,8 @@ final class Guests {
     static final String SERVICES = "com.google.android.gms", STORE = "com.android.vending";
     /** SHA-256 of the certificate of the microG project. */
     private static final String KEY = "9bd06727e62796c0130eb6dab39b73157451582cbd138e86c468acc395d14165";
+    /** Android's own, out of its image: contacts and calendars that all apps share, each with the permission of the person. */
+    private static final java.util.Set<String> KEEPERS = java.util.Set.of("com.android.providers.contacts", "com.android.providers.calendar");
     private static List<Installed> sAll = List.of();
     private static long sLooked;
 
@@ -53,6 +56,10 @@ final class Guests {
             Installed app = name.equals(own) ? null : Installed.get(name);
             if (app != null && trusted(app)) found.add(app);
         }
+        for (String name : KEEPERS) {
+            Installed app = name.equals(own) ? null : Installed.get(name);
+            if (keeps(app)) found.add(app);
+        }
         return sAll = found;
     }
 
@@ -63,6 +70,11 @@ final class Guests {
 
     static boolean has(String name) {
         return get(name) != null;
+    }
+
+    /** Whether it is one of Android's own keepers.  They are where no app can write. */
+    static boolean keeps(Installed app) {
+        return app != null && app.system && KEEPERS.contains(app.app.packageName);
     }
 
     /** Only microG itself gets this place, and not whoever takes its name. */

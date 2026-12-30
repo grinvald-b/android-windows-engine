@@ -89,6 +89,11 @@ namespace Engine.Setup {
         if (!apex.Name.EndsWith(".apex") && !apex.Name.EndsWith(".capex")) continue;
         using (var file = system.Open(apex)) names.Add(Apex(file));
       }
+      // Android's own keepers of the people and of the appointments that all apps share.
+      foreach (var one in new[] { new[] { "ContactsProvider", "com.android.providers.contacts" }, new[] { "CalendarProvider", "com.android.providers.calendar" } }) {
+        Directory.CreateDirectory(Host("/system/app/" + one[1]));
+        using (var s = system.Open(Must(system, "/system/priv-app/" + one[0] + "/" + one[0] + ".apk"))) Write("/system/app/" + one[1] + "/base.apk", s);
+      }
       var product = new Ext4(Partitions.Logical(image, "product"));
       Directory.CreateDirectory(Host("/system/app/com.android.webview"));
       using (var s = product.Open(Must(product, "/app/webview/webview.apk"))) Write("/system/app/com.android.webview/base.apk", s);

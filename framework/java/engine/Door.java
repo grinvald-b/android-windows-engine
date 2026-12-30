@@ -44,7 +44,8 @@ final class Door extends Binder {
             SEND = FIRST_CALL_TRANSACTION + 6, PROVIDER = FIRST_CALL_TRANSACTION + 7, BROADCAST = FIRST_CALL_TRANSACTION + 8,
             ACCOUNTS = FIRST_CALL_TRANSACTION + 9, WIDGET = FIRST_CALL_TRANSACTION + 10,
             HEARD = FIRST_CALL_TRANSACTION + 11, LISTEN = FIRST_CALL_TRANSACTION + 12, WALL = FIRST_CALL_TRANSACTION + 13,
-            TOUCH = FIRST_CALL_TRANSACTION + 14, KEYS = FIRST_CALL_TRANSACTION + 15, LAST = KEYS;
+            TOUCH = FIRST_CALL_TRANSACTION + 14, KEYS = FIRST_CALL_TRANSACTION + 15,
+            CHANGED = FIRST_CALL_TRANSACTION + 16, LAST = CHANGED;
     private static final String ANSWER = "engine.Door.Answer";
     /** What the list of apps is asked.  (Numbers above those of interfaces: Android does not ask then who made the object.) */
     private static final int PUT = 0x01000001, FIND = 0x01000002, WHOSE = 0x01000003, ALL = 0x01000004;
@@ -390,6 +391,25 @@ final class Door extends Binder {
         for (String app : all) if (Shell.running(app)) tell(app, new Intent(intent).setPackage(app), null);
     }
 
+    /** What this app keeps for all of them has changed. */
+    static void changed(android.net.Uri[] uris, int flags) {
+        List<Other> all;
+        synchronized (sOthers) {
+            all = new ArrayList<>(sOthers.values());
+        }
+        for (Other other : all) other.work.execute(() -> {
+            if (!Shell.running(other.app)) return;  // (nobody is started to hear it)
+            try {
+                other.ask(CHANGED, in -> {
+                    in.writeTypedArray(uris, 0);
+                    in.writeInt(flags);
+                });
+            } catch (RemoteException | RuntimeException e) {
+                System.err.println("engine: " + other.app + " does not hear of a change: " + e);
+            }
+        });
+    }
+
     static void tell(String app, Intent intent, String type) {
         Intent wanted = new Intent(intent);
         Other other = other(app);
@@ -696,6 +716,8 @@ final class Door extends Binder {
             result = Walls.touchedBy(app, (android.view.MotionEvent) in.readTypedObject(android.view.MotionEvent.CREATOR));
         } else if (code == KEYS) {
             result = Keyboards.asked(app, in.readInt(), in);
+        } else if (code == CHANGED) {
+            Content.sThis.heard(app, in.createTypedArray(android.net.Uri.CREATOR), in.readInt());
         } else if (code == BROADCAST) {
             Broadcasts.sThis.hear(app, intent(in), in.readString());
         } else if (code == UNBIND) {

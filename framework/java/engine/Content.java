@@ -11,7 +11,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** IContentService: who wants to know when the data of a provider changes.  All of them are in this process. */
+/**
+ * IContentService: who wants to know when the data of a provider changes.  All of them are in this process; the keepers
+ * of what all apps share tell those that have asked them for something (Door.changed).
+ */
 @Kin.Shared
 final class Content {
     private static final int LEAF_ONLY = 1 << 1;  // ContentResolver.NOTIFY_SKIP_NOTIFY_FOR_DESCENDANTS
@@ -43,6 +46,21 @@ final class Content {
     }
 
     private final Map<IBinder, List<Wish>> mWishes = new LinkedHashMap<>();
+    static Content sThis;
+
+    Content() {
+        sThis = this;
+    }
+
+    /** One of the keepers says it of what is its own. */
+    void heard(String app, Uri[] uris, int flags) {
+        if (!Guests.keeps(Installed.get(app))) throw new SecurityException(app + " keeps nothing for others");
+        for (Uri uri : uris) {
+            android.content.pm.ProviderInfo info = Packages.sThis.resolveContentProvider(uri.getAuthority(), 0, 0);
+            if (info == null || !info.packageName.equals(app)) throw new SecurityException(uri + " is not of " + app);
+        }
+        tell(uris, null, true, flags);
+    }
 
     synchronized void registerContentObserver(Uri uri, boolean below, IContentObserver observer, int user, int target) {
         if (uri == null || observer == null) throw new IllegalArgumentException("You must pass a valid uri and observer");
@@ -55,6 +73,11 @@ final class Content {
     }
 
     void notifyChange(Uri[] uris, IContentObserver from, boolean self, int flags, int user, int target, String app) {
+        tell(uris, from, self, flags);
+        if (Guests.keeps(Installed.get(Packages.sThis.mPackage.packageName))) Door.changed(uris, flags);
+    }
+
+    private void tell(Uri[] uris, IContentObserver from, boolean self, int flags) {
         Map<IBinder, List<Uri>> told = new LinkedHashMap<>();
         Map<IBinder, IContentObserver> who = new LinkedHashMap<>();
         IBinder own = from == null ? null : from.asBinder();

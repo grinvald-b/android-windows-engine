@@ -139,6 +139,13 @@ final class Pick {
             result.give(Activity.RESULT_CANCELED, null);
             return;
         }
+        if (save) try {
+            files.get(0).createNewFile();  // (as on a phone: what the app gets is there, and empty.  The window of Windows only gives a name.)
+        } catch (java.io.IOException e) {
+            System.err.println("engine: " + files.get(0) + " cannot be made: " + e);
+            result.give(Activity.RESULT_CANCELED, null);
+            return;
+        }
         Intent data = new Intent().addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | (folder ? Intent.FLAG_GRANT_PREFIX_URI_PERMISSION : 0));
         data.setData(folder ? DocumentsContract.buildTreeDocumentUri(Documents.AUTHORITY, Documents.id(files.get(0)))

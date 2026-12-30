@@ -219,6 +219,7 @@ final class Permissions {
             if (own.info.name.equals(permission)) return PackageManager.PERMISSION_GRANTED;
         }
         if (!app.pkg.requestedPermissions.contains(permission)) return PackageManager.PERMISSION_DENIED;
+        if (Guests.keeps(Installed.get(app.pkg.packageName))) return PackageManager.PERMISSION_GRANTED;  // (a part of Android)
         if (!permission.startsWith(ANDROID) && kept(app, permission)) return PackageManager.PERMISSION_DENIED;
         String group = group(permission);
         if (group == null) group = page(permission);

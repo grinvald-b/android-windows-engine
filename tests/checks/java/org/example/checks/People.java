@@ -1,0 +1,130 @@
+// Copyright 2026 The android-windows-engine authors
+// SPDX-License-Identifier: Apache-2.0
+package org.example.checks;
+
+import android.app.Activity;
+import android.content.ContentProviderOperation;
+import android.content.ContentResolver;
+import android.content.ContentUris;
+import android.content.ContentValues;
+import android.database.ContentObserver;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.CalendarContract;
+import android.provider.ContactsContract;
+import android.provider.ContactsContract.CommonDataKinds.Phone;
+import android.provider.ContactsContract.CommonDataKinds.StructuredName;
+
+import java.util.ArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+/** People and appointments, which all apps of a phone share.  Without the permission of the person nobody sees them. */
+final class People {
+    static void begin(Activity activity) {
+        new Thread(() -> {
+            say("contacts", () -> contacts(activity.getContentResolver()));
+            say("calendar", () -> calendar(activity.getContentResolver()));
+            System.err.println("PEOPLE that is all");
+            System.err.flush();
+        }, "people").start();
+    }
+
+    private interface Work {
+        String run() throws Exception;
+    }
+
+    private static void say(String what, Work work) {
+        String said;
+        try {
+            said = work.run();
+        } catch (SecurityException e) {
+            said = "not allowed";
+        } catch (Exception e) {
+            e.printStackTrace();
+            said = "failed: " + e;
+        }
+        System.err.println("PEOPLE " + what + ": " + said);
+        System.err.flush();
+    }
+
+    private static String numbers(ContentResolver all, Uri where) {
+        StringBuilder found = new StringBuilder();
+        try (Cursor c = all.query(where, new String[] {Phone.DISPLAY_NAME, Phone.NUMBER}, null, null, Phone.DISPLAY_NAME)) {
+            if (c == null) return "nobody keeps them";
+            while (c.moveToNext()) found.append(c.getString(0)).append(' ').append(c.getString(1)).append(' ');
+        }
+        return found.toString().trim();
+    }
+
+    private static String contacts(ContentResolver all) throws Exception {
+        String before = numbers(all, Phone.CONTENT_URI);
+        if (before.startsWith("nobody") || !before.isEmpty()) return "there " + before;
+        CountDownLatch heard = new CountDownLatch(1);
+        ContentObserver observer = new ContentObserver(new Handler(Looper.getMainLooper())) {
+            @Override public void onChange(boolean self) {
+                heard.countDown();
+            }
+        };
+        all.registerContentObserver(ContactsContract.Contacts.CONTENT_URI, true, observer);
+        ArrayList<ContentProviderOperation> one = new ArrayList<>();
+        one.add(ContentProviderOperation.newInsert(ContactsContract.RawContacts.CONTENT_URI)
+                .withValue(ContactsContract.RawContacts.ACCOUNT_TYPE, null).withValue(ContactsContract.RawContacts.ACCOUNT_NAME, null).build());
+        one.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI).withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
+                .withValue(ContactsContract.Data.MIMETYPE, StructuredName.CONTENT_ITEM_TYPE).withValue(StructuredName.DISPLAY_NAME, "דנה לוי").build());
+        one.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI).withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
+                .withValue(ContactsContract.Data.MIMETYPE, Phone.CONTENT_ITEM_TYPE).withValue(Phone.NUMBER, "050-0000000")
+                .withValue(Phone.TYPE, Phone.TYPE_MOBILE).build());
+        all.applyBatch(ContactsContract.AUTHORITY, one);
+        boolean told = heard.await(10, TimeUnit.SECONDS);
+        all.unregisterContentObserver(observer);
+        String who = "";
+        try (Cursor c = all.query(Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, "0500000000"),
+                new String[] {ContactsContract.PhoneLookup.DISPLAY_NAME}, null, null, null)) {
+            if (c.moveToFirst()) who = c.getString(0);
+        }
+        return "new " + numbers(all, Phone.CONTENT_URI) + ", by the name " + numbers(all, Uri.withAppendedPath(Phone.CONTENT_FILTER_URI, "לוי"))
+                + ", by the number " + who + ", told " + told;
+    }
+
+    private static String calendar(ContentResolver all) {
+        long begin = 1893456000000L;  // the first day of 2030
+        Uri span = CalendarContract.Instances.CONTENT_URI.buildUpon().appendPath("" + begin).appendPath("" + (begin + 15 * 86400000L)).build();
+        String before = instances(all, span);
+        if (before.startsWith("nobody") || !before.isEmpty()) return "there " + before;
+        ContentValues calendar = new ContentValues();
+        calendar.put(CalendarContract.Calendars.ACCOUNT_NAME, "here");
+        calendar.put(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL);
+        calendar.put(CalendarContract.Calendars.NAME, "mine");
+        calendar.put(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, "שלי");
+        calendar.put(CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL, CalendarContract.Calendars.CAL_ACCESS_OWNER);
+        calendar.put(CalendarContract.Calendars.OWNER_ACCOUNT, "here");
+        calendar.put(CalendarContract.Calendars.VISIBLE, 1);
+        calendar.put(CalendarContract.Calendars.SYNC_EVENTS, 1);
+        Uri made = all.insert(CalendarContract.Calendars.CONTENT_URI.buildUpon().appendQueryParameter(CalendarContract.CALLER_IS_SYNCADAPTER, "true")
+                .appendQueryParameter(CalendarContract.Calendars.ACCOUNT_NAME, "here")
+                .appendQueryParameter(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL).build(), calendar);
+        ContentValues event = new ContentValues();
+        event.put(CalendarContract.Events.CALENDAR_ID, ContentUris.parseId(made));
+        event.put(CalendarContract.Events.TITLE, "חוג");
+        event.put(CalendarContract.Events.DTSTART, begin + 36000000L);
+        event.put(CalendarContract.Events.DURATION, "PT1H");
+        event.put(CalendarContract.Events.RRULE, "FREQ=WEEKLY;COUNT=5");
+        event.put(CalendarContract.Events.EVENT_TIMEZONE, "Asia/Jerusalem");
+        all.insert(CalendarContract.Events.CONTENT_URI, event);
+        return "new " + instances(all, span);
+    }
+
+    private static String instances(ContentResolver all, Uri span) {
+        StringBuilder found = new StringBuilder();
+        try (Cursor c = all.query(span, new String[] {CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN}, null, null, CalendarContract.Instances.BEGIN)) {
+            if (c == null) return "nobody keeps them";
+            while (c.moveToNext()) found.append(c.getString(0)).append(' ').append((c.getLong(1) - 1893456000000L) / 86400000L).append(' ');
+        }
+        return found.toString().trim();
+    }
+
+    private People() {}
+}

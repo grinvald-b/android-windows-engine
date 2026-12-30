@@ -51,6 +51,12 @@ for file in "$s"/apex/*.apex "$s"/apex/*.capex; do
   sudo umount "$work/m"; apexes+=("$name")
   sudo rm -f "$work/original_apex"
 done
+# Android's own keepers of the people and of the appointments that all apps share (framework/java/engine/Guests.java).
+sudo ls "$s/priv-app" "$s/app" "$work/sys/product/app" "$work/sys/product/priv-app" 2> /dev/null | tr '\n' ' ' || true; echo
+for one in ContactsProvider:com.android.providers.contacts CalendarProvider:com.android.providers.calendar; do
+  sudo mkdir -p "$out/system/app/${one#*:}"
+  sudo cp "$s/priv-app/${one%:*}/${one%:*}.apk" "$out/system/app/${one#*:}/base.apk"
+done
 sudo umount "$work/sys"
 # The app that shows web pages inside other apps.
 sudo mount -o loop,ro "$work/img/product.img" "$work/sys"

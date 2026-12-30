@@ -256,6 +256,10 @@ public final class ChecksActivity extends Activity {
             say("waits until there is hardly any memory", Color.BLACK);
             return;
         }
+        if ("people".equals(only)) {  // (tests/home.txt: Android's own contacts and calendars)
+            People.begin(this);
+            return;
+        }
         if ("hands".equals(only)) {  // (tests/hands.ps1 has a mouse and fingers)
             setContentView(new Hands(this));
             return;
