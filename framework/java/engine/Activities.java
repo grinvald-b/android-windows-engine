@@ -823,6 +823,7 @@ final class Activities {
             final long since = mSince;
             long work = android.os.Process.getElapsedCpuTime(), seen = sGiven;
             int quiet = 0;
+            boolean told = false;
             while (true) {
                 SystemClock.sleep(LOOK);
                 if (mRest != this) return;  // the person opened it again
@@ -842,7 +843,12 @@ final class Activities {
                     mRest = null;
                     return;
                 }
-                if (!mHurry && (Workers.sThis.serves() || Listeners.hears())) continue;  // (another app needs it)
+                final ComponentName served = Workers.sThis.serves();
+                if (!mHurry && (served != null || Listeners.hears())) {
+                    if (!told && gone > 10_000) Main.step("goes on without a window: " + (served != null ? "another app has its " + served.flattenToShortString() : "it hears of notifications"));
+                    told |= gone > 10_000;
+                    continue;
+                }
                 if (tooLong()) break;
                 if (!mHurry && Alarms.soon()) continue;  // (it would be opened again at once)
                 if (quiet >= 2 && after >= (mHurry ? 2 * LOOK : Web.used() ? PAGES : opens() ? 30_000 : mWoken ? 4000 : 2000) || (mHurry ? gone > 4000 : after > (serves ? mWoken ? 600_000 : 60_000 : mWoken ? 30_000 : 10_000))) break;

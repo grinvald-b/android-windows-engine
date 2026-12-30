@@ -390,12 +390,12 @@ final class Workers {
         return false;
     }
 
-    /** Is another app bound to a service of this one? */
-    synchronized boolean serves() {
+    /** The service of this app that another one is bound to, or null. */
+    synchronized ComponentName serves() {
         for (Worker w : mWorkers.values()) {
-            for (Bond bond : w.bonds.values()) for (Link link : bond.connections) if (link.from == Kin.ELSEWHERE) return true;
+            for (Bond bond : w.bonds.values()) for (Link link : bond.connections) if (link.from == Kin.ELSEWHERE) return w.name;
         }
-        return false;
+        return null;
     }
 
     synchronized boolean any() {
