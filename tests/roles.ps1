@@ -99,7 +99,7 @@ function Test-Keys([string]$App, [string]$Name) {
 # ---- a widget: each that the app has, at most three of them
 function Test-Card([string]$App, [string]$Name) {
   $first = @(Get-Lines (Wait-App (Start-App '--window', 'engine.home', 'wait=6000', 'texts', 'quit') 40))[0]
-  $label = @($first | Where-Object { $_ -notin $script:plain -and $_ -notmatch '^\d+:\d\d$' })[0]
+  $label = @($first | Where-Object { $_ -notin $script:plain -and $_ -notmatch '^(\[|\d+:\d\d$)' })[0]
   if (-not $label) { "FAIL the home screen has no app that was not there before: $($first -join ' | ')"; return }
   $open = '--window', 'engine.home', 'wait=5000', "long=$(ConvertTo-Step $label)", 'wait=2000', "press=ווידג'טים", 'wait=3000'
   $lines = @(Get-Lines (Wait-App (Start-App ($open + "shot=/data/$Name-list.png", 'texts', 'quit')) 50))[0]
