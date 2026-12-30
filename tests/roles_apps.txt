@@ -16,3 +16,4 @@ card com.w2sv.wifiwidget
 card org.fossify.clock
 hear co.adityarajput.notifilter
 hear com.gmail.anubhavdas54.whatsdeleted
+file org.fossify.filemanager

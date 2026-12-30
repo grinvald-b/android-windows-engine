@@ -117,6 +117,33 @@ function Test-Card([string]$App, [string]$Name) {
   $has = @(Get-Content "$Root/data/system/widgets.txt" -ErrorAction Ignore) -match [regex]::Escape($App)
   if (-not $has) { 'FAIL no widget is on the home screen' }
 }
+# ---- one that sends the person to the settings to let it have all files: they leave them without a word, and the next time they allow it
+function Test-File([string]$App, [string]$Name) {
+  $may = "$Root/data/system/permissions/$App"
+  function Get-All { @(Get-Process android-run -ErrorAction Ignore | Where-Object { $_.Id -notin $before } | ForEach-Object { Get-Window $_.Id }) }
+  New-Item -ItemType Directory -Force "$Root/data/media/0/Download" | Out-Null; 'words' | Out-File "$Root/data/media/0/Download/found.txt"
+  $first = @(Get-Lines (Wait-App (Start-App '--window', $App, 'wait=8000', "shot=/data/$Name-asks.png", 'texts', 'quit') 40))[0]
+  "  it asks: $($first -join ' | ')"; Get-Shots $Name
+  $yes = $first | Where-Object { $_ -match '^(אישור|בסדר|המשך|OK)$' } | Select-Object -First 1
+  if (-not $yes) { 'FAIL it does not ask for the files'; return }
+  foreach ($time in 'no', 'yes') {
+    Stop-All
+    $run = Start-App '--window', $App, 'wait=8000', "press=$yes", 'wait=22000', "shot=/data/$Name-$time.png", 'texts', 'quit'
+    $own = Wait-For 20 { Get-All | Select-Object -First 1 }; if ($own) { [void](Set-Front $own) }
+    $page = Wait-For 20 { Get-All | Where-Object { $_ -ne $own } | Select-Object -First 1 }
+    if (-not $page) { "FAIL the settings do not open, $time"; [void](Wait-App $run 60); Get-Shots $Name; continue }
+    [void](Set-Front $page); Start-Sleep -Seconds 4; $c = [W]::Client($page)
+    if ($time -eq 'yes') { Click $page ([int](($c.R - $c.L) / 2)) ([int](($c.B - $c.T) * 0.15)); Start-Sleep -Seconds 2 }
+    Save (Get-Picture $page) "$Name-page-$time"
+    $given = [string](Get-Content $may -Raw -ErrorAction Ignore) -match '(?m)^allfiles=true'
+    if ($given -ne ($time -eq 'yes')) { "FAIL the settings say it may: $given, $time" }
+    [void][W]::PostMessage($page, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep -Seconds 4
+    $again = @(Get-All | Where-Object { $_ -ne $own -and $_ -ne $page }).Count
+    if ($again) { "FAIL the settings open again by themselves, $time" }
+    $lines = @(Get-Lines (Wait-App $run 60)); "  after '$time': $(if ($lines) { $lines[-1] -join ' | ' })"; Get-Shots $Name
+    if ("$(if ($lines) { $lines[-1] -join ' | ' })" -match 'Download' -ne ($time -eq 'yes')) { "FAIL it shows the files, or not, against the word of the person: $time" }
+  }
+}
 # ---- one that reads notifications
 function Test-Hear([string]$App, [string]$Name) {
   $lines = @(Get-Lines (Open-Settings 'android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS' 'texts' 40))[0]
@@ -146,7 +173,7 @@ foreach ($line in $list) {
   Copy-Item "$Apks/$app.apk" "$Root/data/apps/"
   [void](Wait-App (Start-App '--install', "/data/apps/$app.apk") 120); Remove-Item "$Root/data/apps/$app.apk"
   $name = $app -replace '.*\.'
-  $said = @(try { switch ($kind) { 'wall' { Test-Wall $app $name } 'keys' { Test-Keys $app $name } 'card' { Test-Card $app $name } 'hear' { Test-Hear $app $name } } } catch { "FAIL the test itself: $_ $($_.ScriptStackTrace)" })
+  $said = @(try { switch ($kind) { 'wall' { Test-Wall $app $name } 'keys' { Test-Keys $app $name } 'card' { Test-Card $app $name } 'hear' { Test-Hear $app $name } 'file' { Test-File $app $name } } } catch { "FAIL the test itself: $_ $($_.ScriptStackTrace)" })
   Stop-All; $said
   if (-not (Test-Path "$Root/data/app/$app/current")) { 'FAIL it is not installed' ; $said += 'FAIL' }
   if ($said -match '^FAIL') {
