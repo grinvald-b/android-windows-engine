@@ -21,14 +21,12 @@ The number to raise is "works" plus a real verdict for the 43, not the launches.
 
 | # | Item | Apps | Severity | Confidence in the cause | Effort | Risk |
 |---|---|---|---|---|---|---|
-| 1 | QA-182: no default sounds for alarms, messages and calls | every clock and messenger | HIGH | read in the code | medium, written | low |
-| 2 | QA-181: memory that grows while a game is used | 1 game for sure; about 20 more grow by 60 to 190 MB in 3 minutes, being measured | HIGH | being measured | - | - |
-| 3 | QA-183: a certificate is asked for without a window | 1 | LOW | read in the code | small, written | low |
-| 4 | QA-051, QA-031, QA-069, QA-047: rare, not reproduced in thousands of runs | seen once or twice each | HIGH | QA-031 perhaps QA-168 | large | - |
-| 5 | Device administrators (a keyboard asks for it), Bluetooth for apps, NFC, sensors | few | MEDIUM | known gaps | large | medium |
-| 6 | QA-059: XRCB | 1 | fault of the app, proven in Google's emulator | high | none | - |
+| 1 | QA-184: private mappings of Android's files were copies; what is left are pages of the web whose private memory grows (2 apps measured) | every app a little; apps of the web much | HIGH | read in the code; the rest is being measured | small, written | medium: the memory layer |
+| 2 | QA-051, QA-031, QA-069, QA-047: rare, not reproduced in thousands of runs | seen once or twice each | HIGH | QA-031 perhaps QA-168 | large | - |
+| 3 | Device administrators (a keyboard asks for it), Bluetooth for apps, NFC, sensors | few | MEDIUM | known gaps | large | medium |
+| 4 | QA-059 (XRCB) and QA-181 (Pixel Wheels: 18 to 27 MB are lost each time it is opened again) | 2 | fault of the app, proven in Google's emulator | high | none | - |
 
-Done since the last version: the AppIntro introductions in Hebrew were a fault of the test and not of the engine (QA-178: it pressed beside a button that is turned around), QA-163 (libraries are a part of the version), QA-168 and QA-073 (Go), QA-176 (wallpapers in the table), QA-177 (busy apps ended as if they hung: GymMane, rknhardering).
+Done since the last version: QA-180 (links to mail), QA-182 (the sounds of Android and their choice), QA-183 (certificates without a window), the AppIntro introductions in Hebrew were a fault of the test and not of the engine (QA-178: it pressed beside a button that is turned around), QA-163 (libraries are a part of the version), QA-168 and QA-073 (Go), QA-176 (wallpapers in the table), QA-177 (busy apps ended as if they hung: GymMane, rknhardering).
 
 ## The 49 "look at it", looked at by their pictures
 
@@ -36,4 +34,4 @@ No fault of the engine was seen in 45: they wait at an introduction, a permissio
 
 ## Failures whose cause is in the app or its server
 
-By the trace: `nextpush`, `projectlaogai` (certificate of its server), `duetto` (takes any text for a host name), `vinylmusicplayer` (random choice from an empty list), `forkyzscanner` (its own build removed a field), `logos` (its manifest lacks the version of Google's services). Proven in Google's emulator: `xrcbapp`, `datastopwatch` (the same line with the same steps). `flashlighttiramisu` ends in both without a flash, but at another line.
+By the trace: `nextpush`, `projectlaogai` (certificate of its server), `duetto` (takes any text for a host name), `vinylmusicplayer` (random choice from an empty list), `forkyzscanner` (its own build removed a field), `logos` (its manifest lacks the version of Google's services). Proven in Google's emulator: `im.fdx.v2ex` (a colour that its build lacks, on the page of a person with a site), `com.agateau.tinywheels.android` (its memory), `xrcbapp`, `datastopwatch` (the same line with the same steps). `flashlighttiramisu` ends in both without a flash, but at another line.
