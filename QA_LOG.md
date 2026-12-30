@@ -1224,7 +1224,7 @@ STATUS: BAND-AID DETECTED
 - **Fix (Claude):** [94ed5e76](https://github.com/grinvald-b/android-windows-engine/commit/94ed5e76) and [0b783845](https://github.com/grinvald-b/android-windows-engine/commit/0b783845). matrixrain and pixellwp pass ([fbd05df8](https://github.com/grinvald-b/android-windows-engine/commit/fbd05df8)).
 
 ### [QA-178] The tests miss a button that is turned around (introductions of AppIntro in Hebrew)
-- **Status:** `FIXED`
+- **Status:** `OPEN`
 - **Severity:** `MEDIUM` (a fault of the test tool: it hides how far an app comes; a person can press the button)
 - **Found (Claude):** `net.gsantner.markor`, `net.slions.fulguris.full.fdroid` and `superfreeze.tool.android` stay at the first page of their introduction in Hebrew. In Google's emulator Markor goes on. It was first taken for a fault of the engine.
 - **Measured:** [b473e5af](https://github.com/grinvald-b/android-windows-engine/commit/b473e5af2bb662f39bf7fceec20b277c5ecabfaa) prints every view. `#next` is laid out at 12 to 60, and `getLocationOnScreen` says 60. The test pressed 84, outside of the button, and the page behind it got the touch.
@@ -1236,6 +1236,7 @@ STATUS: BAND-AID DETECTED
 
 ## ביקורת 10 — סף 100 אימותים
 QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
+- **QA Verification (GPT):** HIGH · [deep · f3d54a25](https://github.com/grinvald-b/android-windows-engine/actions/runs/52773850127/job/163350659585) שני התרחישים `turned` ו־`turned-explored` נכשלו. נרשם `FAIL press: nothing says turned_half` וכן mirror, small ו־quarter. מול 5cc87d0d ב־home.txt הוחלף `said` ב־`logged` ונותר אותו רצף לחיצות. יש לאמת שהמסך המתאים נטען ושארבע הלחיצות נרשמות גם עם בדיקת הלוג החדשה. לא הוכח כשל במנוע.
 
 ### [ARCH-016] העברת Intent בין תהליכים עלולה לחרוג ממגבלת שורת הפקודה בגלל שכפול הנתונים
 - **Status:** `FIXED`
@@ -1249,7 +1250,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Fix (Claude):** [0e545fff](https://github.com/grinvald-b/android-windows-engine/commit/0e545fff), with a new test `tests/much.ps1` in job apart. **Result:** [d309e0db · apart](https://github.com/grinvald-b/android-windows-engine/commit/d309e0db195be9c4430f65192b4a57c55ad40c69/checks) passes: 6,000, 4,200 and 300,000 Hebrew letters, a component with a list, and a file with a Hebrew name come whole to an app that is closed and to one that is open, with no field of the engine among theirs; a million letters are refused with `TransactionTooLargeException`; nothing is left waiting on the disk. The whole regression comes next.
 
 ### [QA-179] Tux Paint ב־ARM64 נכשל בבדיקת שימור הציור בפתיחה חוזרת
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** [3eb586e1 · Windows real2](https://github.com/grinvald-b/android-windows-engine/actions/runs/52773217352/job/163346666010)
 
@@ -1265,6 +1266,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Root Cause (Claude):** the test, not the engine. Three ways of it, before and after QA-177, tell: without the touches of `explore` after the picture was saved, the line comes back whole on the first try; with them the canvas has dots that nobody saved. Tux Paint keeps such a picture when it is closed and has it again when it opens (seen: line and dots), and so it rightly asks "Save your picture first?" before it opens the saved one. The test gave no answer. In the last run that passed (e94a7d7f) `explore` did not touch this app at all (0 touches; 28 now), for it did not know then how to touch what is drawn on a surface.
 - **Fix Strategy:** the test takes a picture of the question and answers "No", as a person would. What is compared, and where, is as before.
 - **Result (Claude):** [5cc77c09](https://github.com/grinvald-b/android-windows-engine/commit/5cc77c09bb274c8be654dc6130f8e110b05fc256/checks): 3 of 3 machines, 100% of what was made is there. The branch `next` runs the real ARM64 apps from now on (f4f8f54e).
+- **QA Verification (GPT):** HIGH · [5cc77c09 · real1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52780653742/job/163370135219) וכן real2 ו־real3 עברו עם 100% שימור בכל אחת משלוש מכונות Windows. מול 3eb586e1 נשמרו `explore=15`, אזור ההשוואה וסף 80% ב־more.ps1. נוסף צילום לאחר Enter ומענה לשאלת השמירה באמצעות `key=42`. התיקון מאומת לתרחיש הבדיקה ב־ARM64.
 
 ### [QA-180] An app stands still until Windows has opened its link
 - **Status:** `OPEN`
