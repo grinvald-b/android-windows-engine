@@ -7,6 +7,8 @@
 // Android and with the calling convention of Windows.
 #include "engine.h"
 
+#include <d3dcompiler.h>
+
 #include <algorithm>
 #include <set>
 #include <type_traits>
@@ -335,12 +337,69 @@ std::wstring Newest(const std::wstring& folder) {
   return best;
 }
 
+// ---------------------------------------------------------------- the compiler of Windows
+// ANGLE wants every program for drawing optimized.  For a very long one that takes minutes (four, for one of 150000 letters),
+// and 15 seconds without; whatever draws with it waits, and the driver of the graphics card optimizes the result anyway.
+constexpr SIZE_T kLongProgram = 100000;
+decltype(&D3DCompile) g_compile;
+
+HRESULT WINAPI Compile(const void* text, SIZE_T size, const char* name, const D3D_SHADER_MACRO* macros, ID3DInclude* include,
+                       const char* entry, const char* target, UINT flags, UINT more, ID3DBlob** code, ID3DBlob** errors) {
+  if (size > kLongProgram) {
+    const UINT quick = (flags & ~(D3DCOMPILE_OPTIMIZATION_LEVEL0 | D3DCOMPILE_OPTIMIZATION_LEVEL2 | D3DCOMPILE_OPTIMIZATION_LEVEL3)) |
+                       D3DCOMPILE_SKIP_OPTIMIZATION;
+    const int64_t began = Ticks();
+    const HRESULT result = g_compile(text, size, name, macros, include, entry, target, quick, more, code, errors);
+    Log("a program for drawing of %zu letters was compiled in %lld ms, not optimized: %lx", static_cast<size_t>(size),
+        (Ticks() - began) * 1000 / g_second, static_cast<unsigned long>(result));
+    if (SUCCEEDED(result)) return result;
+    // (Not optimized it may need more than there is of something: then as ANGLE asked.)
+    for (ID3DBlob** one : {code, errors}) {
+      if (one && *one) (*one)->Release();
+      if (one) *one = nullptr;
+    }
+  }
+  return g_compile(text, size, name, macros, include, entry, target, flags, more, code, errors);
+}
+
+FARPROC WINAPI FindForAngle(HMODULE module, const char* name) {
+  const FARPROC there = GetProcAddress(module, name);
+  if (there == nullptr || reinterpret_cast<uintptr_t>(name) <= 0xFFFF || strcmp(name, "D3DCompile") != 0) return there;
+  g_compile = reinterpret_cast<decltype(g_compile)>(reinterpret_cast<void*>(there));
+  return reinterpret_cast<FARPROC>(reinterpret_cast<void*>(&Compile));
+}
+
+// ANGLE looks for the compiler with GetProcAddress, when it needs it: it gets ours.
+bool TakeCompiler() {
+  auto* base = reinterpret_cast<uint8_t*>(g_gles);
+  const auto* nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
+  const IMAGE_DATA_DIRECTORY& imports = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+  if (imports.VirtualAddress == 0) return false;
+  for (auto* d = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(base + imports.VirtualAddress); d->Name; d++) {
+    if (d->OriginalFirstThunk == 0) continue;
+    auto* names = reinterpret_cast<IMAGE_THUNK_DATA64*>(base + d->OriginalFirstThunk);
+    auto* places = reinterpret_cast<IMAGE_THUNK_DATA64*>(base + d->FirstThunk);
+    for (; names->u1.AddressOfData; names++, places++) {
+      if (IMAGE_SNAP_BY_ORDINAL64(names->u1.Ordinal)) continue;
+      const char* name = reinterpret_cast<IMAGE_IMPORT_BY_NAME*>(base + names->u1.AddressOfData)->Name;
+      if (strcmp(name, "GetProcAddress") != 0) continue;
+      DWORD old;
+      if (!VirtualProtect(places, sizeof *places, PAGE_READWRITE, &old)) return false;
+      places->u1.Function = reinterpret_cast<uint64_t>(&FindForAngle);
+      VirtualProtect(places, sizeof *places, old, &old);
+      return true;
+    }
+  }
+  return false;
+}
+
 bool Load(const std::wstring& folder) {
   if (folder.empty()) return false;
   // (libEGL.dll looks for the other one by its name.)
   g_gles = LoadLibraryExW((folder + L"\\libGLESv2.dll").c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
   if (g_gles) g_egl = LoadLibraryExW((folder + L"\\libEGL.dll").c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
   if (!g_egl) return false;
+  if (!TakeCompiler()) Log("the compiler for drawing stays as it is: long programs take minutes");
   g_find = reinterpret_cast<decltype(g_find)>(reinterpret_cast<void*>(GetProcAddress(g_egl, "eglGetProcAddress")));
   if (g_verbose) Log("OpenGL ES from %ls", folder.c_str());
   return g_find != nullptr;
