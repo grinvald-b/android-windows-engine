@@ -31,12 +31,15 @@ run() {  # <seconds> [names]
 }
 echo "######## pages"; run 180 "what it keeps,what a key is not for,web page,web layers,web drawings,android itself,shared libraries"
 echo "######## without a lock"; run 120 "who it is,for the eye only,performance hints,where it is,what a phone says"
-# The system of the emulator itself ends at times and starts again; until it is there again it knows no lock.
+# The system of the emulator itself ends at times and starts again; until it is there again it knows no lock, and until
+# the person of the phone is let in, which comes later, no app.
 there() {
   for i in $(seq 60); do
-    case "$(adb shell service check lock_settings 2>&1 || true)" in
-      *': found'*) [ $i = 1 ] || echo "the emulator's own system started again; it was there after $((i * 3)) s"; return 0 ;;
-    esac
+    if [[ "$(adb shell service check lock_settings 2>&1 || true)" == *': found'* &&
+          "$(adb shell am get-started-user-state 0 2>&1 || true)" == *RUNNING_UNLOCKED* &&
+          "$(adb shell pm path org.example.checks 2>&1 || true)" == *package:* ]]; then
+      [ $i = 1 ] || echo "the emulator's own system started again; it was there after $((i * 3)) s"; return 0
+    fi
     sleep 3
   done
   echo "the emulator's own system did not come back"; return 1
