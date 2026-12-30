@@ -480,23 +480,51 @@ final class Door extends Binder {
         for (String app : all) if (Shell.running(app)) tell(app, new Intent(intent).setPackage(app), null);
     }
 
-    /** What this app keeps for all of them has changed. */
+    /**
+     * What this app keeps for all of them has changed.  All that are open hear it, and nobody is started for that.  (This
+     * process may have begun after an app said that it wants to know: it is not open longer than it is used.)
+     */
     static void changed(android.net.Uri[] uris, int flags) {
-        List<Other> all;
-        synchronized (sOthers) {
-            all = new ArrayList<>(sOthers.values());
-        }
-        for (Other other : all) other.work.execute(() -> {
-            if (!Shell.running(other.app)) return;  // (nobody is started to hear it)
+        sTells.execute(() -> {
             try {
-                other.ask(CHANGED, in -> {
-                    in.writeTypedArray(uris, 0);
-                    in.writeInt(flags);
+                for (Other other : open(open())) other.work.execute(() -> {
+                    try {
+                        other.ask(CHANGED, in -> {
+                            in.writeTypedArray(uris, 0);
+                            in.writeInt(flags);
+                        });
+                    } catch (RemoteException | RuntimeException e) {
+                        System.err.println("engine: " + other.app + " does not hear of a change: " + e);
+                    }
                 });
-            } catch (RemoteException | RuntimeException e) {
-                System.err.println("engine: " + other.app + " does not hear of a change: " + e);
+            } catch (RemoteException e) {
+                System.err.println("engine: nobody hears of a change: " + e);
             }
         });
+    }
+
+    private static final ExecutorService sTells = Executors.newSingleThreadExecutor(run -> {
+        Thread thread = new Thread(run, "engine tells");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    /** The other apps that are open now.  Only those that read notifications, and the keepers, are told. */
+    private static List<Other> open(IBinder phone) throws RemoteException {
+        Parcel in = Parcel.obtain(), out = Parcel.obtain();
+        try {
+            if (!phone.transact(ALL, in, out, 0)) throw new RemoteException("nobody has a list of apps");
+            int result = out.readInt();
+            if (result != 0) throw new RemoteException("no list: " + result);
+            List<Other> all = new ArrayList<>();
+            for (String app : new String(out.createByteArray(), StandardCharsets.UTF_8).split("\n")) {
+                if (!app.isEmpty() && !app.equals(Packages.sThis.mPackage.packageName)) all.add(other(app));
+            }
+            return all;
+        } finally {
+            in.recycle();
+            out.recycle();
+        }
     }
 
     static void tell(String app, Intent intent, String type) {
@@ -626,27 +654,16 @@ final class Door extends Binder {
     /** This app reads notifications: all that are open say what they show. */
     static void listen() {
         new Thread(() -> {
-            Parcel in = Parcel.obtain(), out = Parcel.obtain();
             try {
-                if (!open().transact(ALL, in, out, 0)) throw new RemoteException("nobody has a list of apps");
-                int result = out.readInt();
-                if (result != 0) throw new RemoteException("no list: " + result);
-                for (String app : new String(out.createByteArray(), StandardCharsets.UTF_8).split("\n")) {
-                    if (app.isEmpty() || app.equals(Packages.sThis.mPackage.packageName)) continue;
-                    Other other = other(app);
-                    other.work.execute(() -> {
-                        try {
-                            other.ask(LISTEN, words -> {});
-                        } catch (RemoteException | RuntimeException e) {
-                            System.err.println("engine: " + app + " does not say what it shows: " + e);
-                        }
-                    });
-                }
+                for (Other other : open(open())) other.work.execute(() -> {
+                    try {
+                        other.ask(LISTEN, words -> {});
+                    } catch (RemoteException | RuntimeException e) {
+                        System.err.println("engine: " + other.app + " does not say what it shows: " + e);
+                    }
+                });
             } catch (Exception e) {
                 System.err.println("engine: the notifications of other apps are not known: " + e);
-            } finally {
-                in.recycle();
-                out.recycle();
             }
         }, "engine listens").start();
     }

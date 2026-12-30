@@ -13,7 +13,7 @@ import java.util.Map;
 
 /**
  * IContentService: who wants to know when the data of a provider changes.  All of them are in this process; the keepers
- * of what all apps share tell those that have asked them for something (Door.changed).
+ * of what all apps share tell all that are open (Door.changed).
  */
 @Kin.Shared
 final class Content {

@@ -17,7 +17,7 @@
 //
 // The first object that an app sees of the phone, number 0 there, is the list of apps: an app says there what others
 // may call (kPut), asks for that of another one (kFind), and of whom an object is that it got (kWhose).  Who reads all
-// notifications asks for the names of all (kAll).
+// notifications asks for the names of all (kAll), and so do the keepers of contacts and calendars, for whom changes matter.
 #include "engine.h"
 
 #include <sddl.h>
@@ -474,7 +474,7 @@ DWORD WINAPI Clerk(void*) {
             whose.resize((whose.size() + 3) & ~size_t{3});
             answer += whose;
           }
-        } else if (n.code == kAll && !who.empty() && ReadsNotices(who)) {
+        } else if (n.code == kAll && !who.empty() && (ReadsNotices(who) || Keeps(who))) {
           std::string names;
           {
             Lock lock(&g_lock);
