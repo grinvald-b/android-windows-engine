@@ -1,14 +1,12 @@
-name: app
+name: part
 on:
   push:
-    branches-ignore: [table, deep, arm64, reference, apps, letters]  # (they test the same commit in ways of their own)
-    paths: ['setup/**', 'framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/*.ps1', 'tests/*_apps.txt', 'tests/home.txt', 'tests/panel.txt', 'tests/fake_*.py', 'tests/mail_between.py', 'tests/ready*', 'tests/checks/**', 'tests/speed/**', 'tests/apart/**', 'tests/tokens/**', 'tests/arm/**', 'tests/sync.c', 'home/**', 'browser/**', 'devices/**', 'files/**', 'compat/utf8.*', '.github/workflows/app.yml']
-  pull_request:
+    branches: [probe5]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: app-${{ github.ref }}
+  group: part-probe5
   cancel-in-progress: true
 defaults:
   run:
@@ -188,7 +186,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [apps, phone, window, browser, install, home, person, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, signin, web1, web2, web3, print, camera, aot, stress, speed, apart, keys, keysmany, engines, webstate, push, proxy, certificates, clock, film, use-1, use-2, use-3, roles-1, roles-2, long]
+        what: [apart, phone, home]
     env:
       MSYS_NO_PATHCONV: 1
       MSYS2_ARG_CONV_EXCL: '*'
@@ -574,43 +572,3 @@ jobs:
           $null | & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" 'system-images;android-37.0;default;x86_64' | Select-Object -Last 1
           ./tests/upgrade.ps1 stable/Setup.exe built/Setup.exe "$env:ANDROID_HOME/system-images/android-37.0/default/x86_64/system.img" overlay/data/checks.apk
   # The stable version and this one on one computer, in turn.
-  faster:
-    needs: [before, linux, setup]
-    if: ${{ !cancelled() && needs.before.result == 'success' && needs.linux.result == 'success' }}
-    runs-on: windows-2025
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with: {name: before, path: before}
-      - uses: actions/download-artifact@v8
-        with: {name: Setup, path: built}
-      - uses: actions/download-artifact@v8
-        with: {name: overlay, path: overlay}
-      - uses: actions/cache/restore@v6
-        with:
-          path: apps
-          key: apps2-${{ hashFiles('tests/apps.txt', 'tests/fetch_apps.py') }}
-          enableCrossOsArchive: true
-          fail-on-cache-miss: true
-      - name: Test
-        shell: pwsh
-        run: |
-          ./setup/build.ps1 before stable; if ($LASTEXITCODE) { exit 1 }
-          $null | & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" 'system-images;android-37.0;default;x86_64' | Select-Object -Last 1
-          ./tests/faster.ps1 stable/Setup.exe built/Setup.exe "$env:ANDROID_HOME/system-images/android-37.0/default/x86_64/system.img" overlay/data/speed.apk apps
-  # What a person can rely on every day, by what all of these have written.
-  ready:
-    needs: [windows, setup, upgrade]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: read
-    env:
-      GITHUB_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@v7
-      - run: python3 tests/ready.py --fetch told
-      - run: python3 tests/ready.py tests/ready.txt told "$GITHUB_STEP_SUMMARY"
