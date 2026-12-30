@@ -2625,6 +2625,11 @@ public final class ChecksActivity extends Activity {
 
     /** Draws green with GL to a surface, or to one that nobody sees. */
     private String draw(Surface to) {
+        return draw(to, 0);
+    }
+
+    /** (With a little blue, that nobody sees, its program is another one: nothing that was kept fits it.) */
+    private String draw(Surface to, double blue) {
         sDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
         int[] v = new int[2];
         must(EGL14.eglInitialize(sDisplay, v, 0, v, 1), "EGL does not start");
@@ -2643,7 +2648,8 @@ public final class ChecksActivity extends Activity {
         must(EGL14.eglMakeCurrent(sDisplay, surface, surface, context), "not current");
         int program = GLES20.glCreateProgram();
         String[] code = {"attribute vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }",
-                "precision mediump float; void main() { gl_FragColor = vec4(0., 1., 0., 1.); }"};
+                "precision mediump float; void main() { gl_FragColor = vec4(0., 1., "
+                        + String.format(java.util.Locale.ROOT, "%.12f", blue) + ", 1.); }"};
         for (int i = 0; i < 2; i++) {
             int shader = GLES20.glCreateShader(i == 0 ? GLES20.GL_VERTEX_SHADER : GLES20.GL_FRAGMENT_SHADER);
             GLES20.glShaderSource(shader, code[i]);
@@ -2673,9 +2679,14 @@ public final class ChecksActivity extends Activity {
         return name;
     }
 
-    /** One thread draws, and others end at the same time, while they still have what they drew with. */
+    /**
+     * One thread draws, and others end at the same time, while they still have what they drew with.  The first of its
+     * programs is made in the middle of that: only then does Windows get the library that makes them, and its threads.
+     */
     private String drawingThreads() throws Exception {
-        graphics();  // (starts EGL)
+        sDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
+        int[] v = new int[2];
+        must(EGL14.eglInitialize(sDisplay, v, 0, v, 1), "EGL does not start");
         EGLConfig[] configs = new EGLConfig[1];
         int[] n = new int[1];
         must(EGL14.eglChooseConfig(sDisplay, new int[] {EGL14.EGL_RENDERABLE_TYPE, 4, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
@@ -2712,7 +2723,8 @@ public final class ChecksActivity extends Activity {
             }));
         }
         int drawn = 0;
-        for (; SystemClock.uptimeMillis() < until; drawn++) draw(null);
+        Thread.sleep(1000);
+        for (long some = System.nanoTime() % 1_000_000; SystemClock.uptimeMillis() < until; drawn++) draw(null, (some + drawn) * 1e-10);
         for (Future<?> f : all) f.get(20, TimeUnit.SECONDS);
         pool.shutdown();
         return drawn + " drawings while " + ended + " threads ended";
