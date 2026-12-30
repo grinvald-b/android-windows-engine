@@ -19,8 +19,8 @@
 
 namespace {
 
-enum { kSize = 1, kTouch, kWheel, kKey, kText, kClose, kFocus, kOpen, kCopied, kNotice, kShown, kChanged, kHold, kFinger, kPinch };  // Event::kind
-enum { kPicture = 1, kTitle, kIcon, kMinimize, kPost, kSecret, kTurn };  // Message::kind
+enum { kSize = 1, kTouch, kWheel, kKey, kText, kClose, kFocus, kOpen, kCopied, kNotice, kShown, kChanged, kHold, kFinger, kPinch, kMedia };  // Event::kind
+enum { kPicture = 1, kTitle, kIcon, kMinimize, kPost, kSecret, kTurn, kPlays };  // Message::kind
 enum { kDown, kUp, kMove, kCancel };                              // MotionEvent.ACTION_*
 
 struct Event {
@@ -141,6 +141,16 @@ class Window : public File {
       } else {
         ShowWindowAsync(window_, SW_MINIMIZE);
       }
+    } else if (m.kind == kPlays) {  // a title, who plays it, and a picture, with a zero byte between them
+      const char* text = reinterpret_cast<const char*>(rest);
+      std::string part[2];
+      int at = 0;
+      for (std::string& one : part) {
+        while (at < m.size && text[at]) one += text[at++];
+        at++;
+      }
+      MediaNow(window_, m.width, m.height, part[0], part[1], at < m.size ? std::string(text + at, m.size - at) : std::string(),
+               [](void* self, int button) { static_cast<Window*>(self)->Tell(kMedia, button); }, this);
     } else if (m.kind == kTurn) {
       PostMessageW(window_, kTurned, m.width, 0);
     } else if (m.kind == kSecret) {  // what the app shows is only for the eye: pictures and films of the screen have black there
@@ -331,6 +341,10 @@ class Window : public File {
       case VK_END: return 123;
       case VK_INSERT: return 124;
       case VK_NUMLOCK: return 143;
+      case VK_MEDIA_PLAY_PAUSE: return MediaHears() ? 0 : 85;  // (once, and not by both ways)
+      case VK_MEDIA_STOP: return MediaHears() ? 0 : 86;
+      case VK_MEDIA_NEXT_TRACK: return MediaHears() ? 0 : 87;
+      case VK_MEDIA_PREV_TRACK: return MediaHears() ? 0 : 88;
       case VK_DIVIDE: return 154;
       case VK_MULTIPLY: return 155;
       case VK_SUBTRACT: return 156;

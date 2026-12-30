@@ -584,6 +584,10 @@ bool WhoLately(int kinds, int64_t seconds);
 int64_t WhoAsk(const std::string& app, const std::string& title, bool body, uint64_t use);  // shows its window; EBUSY: it is open already
 std::string WhoSaid();   // UserConsentVerificationResult, or "-" while the person is asked
 void WhoStop();
+// media.cc: what plays, in the controls of Windows for it.  status: 0 nothing, 3 plays, 4 paused.  pressed() comes from any thread.
+void MediaNow(HWND window, int status, int buttons, std::string title, std::string artist, std::string picture, void (*pressed)(void*, int), void* self);
+bool MediaHears();  // the media keys of keyboards come that way now
+
 // print.cc: the printers of Windows.
 int64_t PrintAsks(const std::string& app, const std::vector<std::string>& words, std::string* answer);
 // Brings an app to the front: its window, or the question that is open over it.

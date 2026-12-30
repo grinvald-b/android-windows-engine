@@ -122,12 +122,41 @@ try {
   }
   $scale = Get-Scale $said
   Check 'two fingers make larger' ($scale -gt 1.8 -and $scale -lt 3.5 -and $said -match 'wrong:$') $said
+  # What plays is in the controls of Windows, and their buttons and the keys of a keyboard reach the app, also when it is not in front.
+  $b = Open-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=plays;end', 'org.example.checks'
+  $lines.Clear(); $watch = [Diagnostics.Stopwatch]::StartNew()
+  while ($watch.Elapsed.TotalSeconds -lt 30 -and -not (@($lines) -match '^PLAYS ready')) { Start-Sleep -Milliseconds 200 }
+  Start-Sleep -Seconds 2
+  $ask = @'
+[void][Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$as = [WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
+function Wait($What, $Type) { $t = $as.MakeGenericMethod($Type).Invoke($null, @($What)); [void]$t.Wait(8000); $t.Result }
+$all = Wait ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
+foreach ($one in $all.GetSessions()) {
+  $song = Wait ($one.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+  "SESSION $($one.GetPlaybackInfo().PlaybackStatus) $($song.Title) / $($song.Artist), picture $($null -ne $song.Thumbnail)"
+  if ($args -and $song.Title -match 'song') { "PRESSED $(Wait ($one."$($args[0])"()) ([bool]))" }
+}
+'@
+  $file = "$(Resolve-Path $Out)/ask.ps1"; $ask | Out-File $file -Encoding utf8
+  function Get-Playing([string]$Press) { (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $file @(if ($Press) { $Press }) 2>&1 | Out-String).Trim() }
+  $now = Get-Playing
+  Check 'the controls of Windows have what plays' ($now -match 'SESSION Playing a song / somebody, picture True') $now
+  $lines.Clear(); $pressed = Get-Playing 'TryPauseAsync'; Start-Sleep -Seconds 2; $now = Get-Playing
+  Check 'their button reaches the app' (@($lines) -match '^PLAYS pause') "$pressed; $(@($lines) -join '; ')"
+  Check 'and they show that it stands' ($now -match 'SESSION Paused a song') $now
+  $lines.Clear(); [W]::Key(0xB3); Start-Sleep -Seconds 2
+  Check 'a key of the keyboard reaches it, once' ((@($lines) -match '^PLAYS play').Count -eq 1 -and -not (@($lines) -match '^PLAYS pause')) (@($lines) -join '; ')
+  $lines.Clear(); [W]::Key(0xB0); Start-Sleep -Seconds 2
+  Check 'and the one for the next song' ((@($lines) -match '^PLAYS next').Count -eq 1) (@($lines) -join '; ')
 } catch {
   $_; $_.ScriptStackTrace; $script:failed++
 } finally {
   if ($a) {
     $b = if ($w -ne [IntPtr]::Zero) { Get-Picture $w }; if ($b) { $b.Save("$(Resolve-Path $Out)/hands.png"); $b.Dispose() }
     if (-not $a.Process.HasExited) { $a.Process.Kill($true) }
+    if ($b -and -not $b.Process.HasExited) { $b.Process.Kill($true) }
     if ($failed) { '==== log'; $lines | Select-Object -Last 40; $a.Log.Result -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^[VDI]/|not done|Aconfig|hiddenapi' } | Select-Object -Last 60 }
   }
 }

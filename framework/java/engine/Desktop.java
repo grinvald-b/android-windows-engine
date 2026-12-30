@@ -24,8 +24,8 @@ import java.nio.charset.StandardCharsets;
 /** The window of Windows that shows the app.  runtime/window.cc is its other side. */
 final class Desktop {
     private static final int SIZE = 1, TOUCH = 2, WHEEL = 3, KEY = 4, TEXT = 5, CLOSE = 6, FOCUS = 7, OPEN = 8, COPIED = 9,
-            NOTICE = 10, SHOWN = 11, CHANGED = 12, HOLD = 13, FINGER = 14, PINCH = 15;
-    private static final int PICTURE = 1, TITLE = 2, ICON = 3, MINIMIZE = 4, POST = 5, SECRET = 6, TURN = 7;
+            NOTICE = 10, SHOWN = 11, CHANGED = 12, HOLD = 13, FINGER = 14, PINCH = 15, MEDIA = 16;
+    private static final int PICTURE = 1, TITLE = 2, ICON = 3, MINIMIZE = 4, POST = 5, SECRET = 6, TURN = 7, PLAYS = 8;
     private static final int HEADER = 16, EVENT = 32;
 
     private static FileDescriptor sWindow;
@@ -95,6 +95,7 @@ final class Desktop {
                 case NOTICE: Notices.chosen(a, b); break;
                 case SHOWN: Activities.sThis.shown(a != 0); break;
                 case COPIED: Clipboard.changed(); break;
+                case MEDIA: Sessions.pressed(a); break;
                 case CHANGED: Store.changed(); break;
                 case CLOSE: Activities.sThis.close(a != 0); break;
                 default: break;
@@ -174,6 +175,13 @@ final class Desktop {
     /** Whether pictures of the screen may have what the window shows. */
     static void secret(boolean yes) {
         if (sWindow != null) send(SECRET, yes ? 1 : 0, 0, 0, null);
+    }
+
+    /** What plays, for the controls of Windows. */
+    static void plays(int status, int buttons, String title, String artist, byte[] picture) {
+        if (sWindow == null) return;
+        byte[] words = (title.replace('\0', ' ') + "\0" + artist.replace('\0', ' ') + "\0").getBytes(StandardCharsets.UTF_8);
+        send(PLAYS, status, buttons, words.length + picture.length, out -> out.put(words).put(picture));
     }
 
     /** The window gets wide as a phone that is turned, or as it was before. */

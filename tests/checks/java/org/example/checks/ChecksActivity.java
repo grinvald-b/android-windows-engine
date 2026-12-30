@@ -260,6 +260,10 @@ public final class ChecksActivity extends Activity {
             People.begin(this);
             return;
         }
+        if ("plays".equals(only)) {  // (tests/hands.ps1 has a keyboard with keys for music)
+            Playing.begin(this);
+            return;
+        }
         if ("person".equals(only)) {  // (tests/phone.ps1 chooses somebody)
             mList.postDelayed(() -> People.pick(this), 1500);
             return;
@@ -592,6 +596,7 @@ public final class ChecksActivity extends Activity {
         if (only != null) check(only, "all files", this::allFiles);  // the person has allowed it in the settings
         check(only, "operations", this::operations);
         check(only, "given folder", this::givenFolder);
+        check(only, "media session", () -> Playing.session(this));
         check(only, "media library", this::library);
         check(only, "sounds of Android", this::androidSounds);
         check(only, "choreographer", this::frames);

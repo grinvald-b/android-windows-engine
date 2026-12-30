@@ -167,6 +167,7 @@ public final class Main {
         Services.add("android.media.metrics.IMediaMetricsManager", new Media());
         Audio audio = new Audio();
         Services.add("android.media.IAudioService", audio);
+        Services.add("android.media.session.ISessionManager", new Sessions());
         Services.add("android.media.IMediaRouterService", new Routes(audio));
         Services.add("android.os.storage.IStorageManager", new Storage());
         Services.add("android.permission.IPermissionManager", new Permissions());

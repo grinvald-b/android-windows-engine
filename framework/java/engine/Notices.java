@@ -274,13 +274,17 @@ final class Notices {
     private static byte[] face(Notification notice) {
         android.graphics.drawable.Icon icon = notice.getLargeIcon();
         if (icon == null || icon.getType() != android.graphics.drawable.Icon.TYPE_BITMAP) return null;
-        android.graphics.Bitmap all = icon.getBitmap();
+        return small(icon.getBitmap(), 128);
+    }
+
+    /** As a file, not larger than that in points. */
+    static byte[] small(android.graphics.Bitmap all, int size) {
         int most = Math.max(all.getWidth(), all.getHeight());
         android.graphics.Bitmap soft = all.getConfig() == android.graphics.Bitmap.Config.HARDWARE
                 ? all.copy(android.graphics.Bitmap.Config.ARGB_8888, false) : all;
-        if (most > 128) {
-            soft = android.graphics.Bitmap.createScaledBitmap(soft, Math.max(1, soft.getWidth() * 128 / most),
-                    Math.max(1, soft.getHeight() * 128 / most), true);
+        if (most > size) {
+            soft = android.graphics.Bitmap.createScaledBitmap(soft, Math.max(1, soft.getWidth() * size / most),
+                    Math.max(1, soft.getHeight() * size / most), true);
         }
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         soft.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
