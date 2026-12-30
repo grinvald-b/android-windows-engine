@@ -1322,7 +1322,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **QA Verification (GPT):** [ae594098](https://github.com/grinvald-b/android-windows-engine/actions/runs/52791086134/job/163404833629) בקשת תעודת לקוח ללא חלון גרמה ל־IllegalStateException: certificate עם ENXIO. ב־333e9f88 הוסר הסירוב המוקדם ב־shell.cc וב־certificates.cc מוחזרת תשובה ללא בחירה כשאין חלון. לא נמסר מפתח. ב־48ed0a3c הוחלפו יישומים במטריצה, אך נשמרו explore=170, תנאי הלוג ומגבלת 400 שניות. OpenCloud 1.3.2 החזיר `a certificate for : none` וסיים בקוד 0 ב־[חלק 2](https://github.com/grinvald-b/android-windows-engine/actions/runs/52792682664/job/163410523153) וב־[חלק 4](https://github.com/grinvald-b/android-windows-engine/actions/runs/52792682664/job/163410523147), 2/2. שני ה־jobs נכשלו אחר כך באיסוף report-N.jsonl כמתועד ב־QA-181. האימות חל רק על הקריסה ללא חלון. כניסה באמצעות תעודה לא נבדקה.
 
 ### [QA-184] Every mapping of a file of Android is a copy in memory
-- **Status:** `VERIFIED`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Found (Claude):** [12cc8674](https://github.com/grinvald-b/android-windows-engine/commit/12cc867411117e15eb3ee623fc6bc7f6ddb93f63/checks), part 6: `de.eknoes.inofficialgolem` used for 400 seconds: private memory 2095, 3697, 4238, 4427 MB. Of what grows in the last 130 seconds, 217 MB are `/system/fonts/Roboto-Regular.ttf`: the browser engine maps this font for each page, and each time another copy is made.
 - **Root Cause:** `Map` in `runtime/memory.cc` reads a file into new memory for every private mapping. In Linux a private mapping shares the pages of the file with everybody until one of them is written. So each app has its own copy of all it only reads of Android's libraries, fonts and resources, and each further mapping of the same file costs its whole size again.
@@ -1335,15 +1335,17 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
   - golem: the threads are of the app itself. 14 `com.android.volley.CacheDispatcher` and 56 `NetworkDispatcher` wait in `PriorityBlockingQueue.take()`: a new queue of its network library for each screen, never stopped ([c5caadfd](https://github.com/grinvald-b/android-windows-engine/commit/c5caadfdbce83ef38fb81416223d581dcf3c127c/checks), part 3). Not of the engine.
   - noirgym: what JavaScript no longer uses, which the browser engine keeps while nobody says that memory is short. After `onLowMemory()` its V8 memory goes from 301 MB to 15, and all of the process from 555 to 264 (same run, part 4). That nobody said so is QA-185.
 - **Speed (Claude):** [874492be](https://github.com/grinvald-b/android-windows-engine/commit/874492beb6fa2b045896e9d89805ec5113b06040/checks), the version before the change and after it in turn on one computer, 12 times each: four apps open in 8,915 ms and 9,030 ms together (1.3%).
+- **Verified (Claude):** the whole suite passes at [2d108c02](https://github.com/grinvald-b/android-windows-engine/commit/2d108c0227f3355ee13a03b2f0f2b6b8d9a0de9e/checks), 52 of 52. Files that ART opens as memory that may be written, and the files of apps, come next (922673d7) and are still being tested.
 
 ### [QA-185] An app never hears that the computer has hardly any memory left
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** HIGH
 - **Found by:** Claude, while measuring QA-184
 - **Expected:** as on a phone: `onLowMemory()`, `MemoryInfo.lowMemory` and `lastTrimLevel`, after which apps and their pages of the web let go of what they can make again.
 - **Actual:** only an app that nobody sees was asked to give back memory. One in front of the person was never told; with several large apps the computer comes to the end of its memory and none of them helps.
 - **Root Cause:** the state of Windows' memory reached apps only as numbers that they have to ask for (`MemAvailable`); nothing watched it, and nothing looked at how much Windows can still promise, which comes to its end before the memory itself does.
 - **Fix Strategy:** one watcher in each app asks Windows every 5 seconds (its own notice of low memory, or less than a twentieth of what it can promise) and then does what Android does: `scheduleLowMemory()` to all of the app, and what was let go of goes back to Windows. The same answer is given by `getMemoryInfo` and `getMyMemoryState`.
+- **Fixed (Claude):** `d2c3f587`. [ed190629](https://github.com/grinvald-b/android-windows-engine/commit/ed1906295ba1fa64e988ef2c0c0ea95a02b85ae2/checks), job `install`, `tests/low.ps1` takes the memory of the computer for real: `nothing is said while there is memory 14838 of 19322 MB`, `hardly any memory is left 730 of 19322 MB`, `the app hears of it after 2.6 s`, `and it goes on`, `the engine says when there is memory again`; 0 failed. Job `home` passes too. What it gives, in [c5caadfd](https://github.com/grinvald-b/android-windows-engine/commit/c5caadfdbce83ef38fb81416223d581dcf3c127c/checks) (as if Windows had said so): golem 988 to 729 MB, noirgym 555 to 264.
 
 ### [QA-186] Every app takes 1.5 GB from what Windows can promise, for a Java heap that it hardly uses
 - **Status:** `OPEN`
@@ -1354,4 +1356,5 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Actual:** about four apps come to the end of what Windows promises, though most of it was never touched.
 - **Root Cause:** ART reserves twice the largest heap (`-Xmx512m`) and 512 MB for large objects. On Linux that costs nothing until it is used; Windows counts it at once, and the engine cannot leave it to the first use (an exception there would write over the 128 bytes below the stack pointer that code of Android keeps values in). A phone gives ordinary apps half of that heap (`dalvik.vm.heapgrowthlimit`), and gives the rest back when the app begins; here the limit was only told to apps (`getMemoryClass` 256) and never set.
 - **Fix Strategy:** the same limits as on a phone, with ART's own switches: 256 MB, and 512 for an app with `largeHeap`; ART then gives the rest back. Large objects get memory of their own when they are made. The special case for small computers (256 MB for all) is no longer needed and goes.
+- **Measured after the change (Claude):** [ce2bd44c](https://github.com/grinvald-b/android-windows-engine/commit/ce2bd44cd367d0c74ff0c3b2439ab321d5a1114f/checks), the same game at rest: 1010 MB instead of 2066; whisper_noise 1082, golem 1002. An app with a page of the web still has 1939, of which 512 are one place of the browser engine that is looked at now. The tests of speed and of many apps are running.
 
