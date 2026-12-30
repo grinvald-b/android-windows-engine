@@ -18,6 +18,7 @@ from email.message import EmailMessage
 PORT, SERVER, SENDING = map(int, sys.argv[1:4])
 lock = threading.Lock()
 opened = 0
+wanted = None  # what between.txt said: another word begins another count
 
 
 def tell(text):
@@ -35,14 +36,16 @@ def send(subject):
 
 def opens(number):
     """The folder is opened: whether the letter comes now."""
-    global opened
+    global opened, wanted
     with lock:
         if not os.path.exists("between.txt"):
-            opened = 0
+            opened, wanted = 0, None
         else:
-            opened += 1
             with open("between.txt", encoding="utf-8") as file:
-                at, subject = file.read().strip().split(" ", 1)
+                said = file.read().strip()
+            opened = opened + 1 if said == wanted else 1
+            wanted = said
+            at, subject = said.split(" ", 1)
             if opened == int(at):
                 send(subject)
                 tell(f"{number} letter")

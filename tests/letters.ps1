@@ -117,20 +117,28 @@ try {
 
       # And a letter that comes exactly between the two, as in Google's own emulator (tests/mail_reference.py): the server has it
       # before the app opens the folder to wait there, and after it has looked.
-      $at = Get-Opening $asked
-      "it opens the folder and waits: $($asked -join ', '); the opening that waits is number $at"
-      Remove-Item "HKCU:\Volatile Environment\$begins", "$Root/data/system/boxes/$app/notices.json", between.txt -ErrorAction Ignore
-      $since = (Get-Asked 0).Count
-      [IO.File]::WriteAllText("$(Get-Location)/between.txt", "$at מכתב באמצע")
-      Start-Process $start[0] $start[1]
-      [void](Wait-For { (Get-Asked $since) -match ' idle$' } 60)
-      $asked = Get-Asked $since; $idle = "$($asked -match ' idle$')" -replace ' .*'
-      Check 'the letter came between the two' ("$($asked -join ',')," -match "$idle letter,$idle open,.*$idle idle,") ($asked -join ', ')
-      $script:subject = 'מכתב באמצע'; $script:shown = $false
+      # Which opening that is can only be known from the start before, and K-9 opens the folder once more or less by what else
+      # it has to do then.  A start in which the letter did not come between the two says nothing, so there is another.
+      foreach ($try in 1..4) {
+        $at = Get-Opening $asked; $between = "מכתב באמצע $try"
+        "it opens the folder and waits: $($asked -join ', '); the opening that waits is number $at"
+        Remove-Item "HKCU:\Volatile Environment\$begins", "$Root/data/system/boxes/$app/notices.json", between.txt -ErrorAction Ignore
+        $since = (Get-Asked 0).Count
+        [IO.File]::WriteAllText("$(Get-Location)/between.txt", "$at $between")
+        Start-Process $start[0] $start[1]
+        [void](Wait-For { (Get-Asked $since) -match ' idle$' } 60)
+        $asked = Get-Asked $since; $idle = "$($asked -match ' idle$')" -replace ' .*'
+        $came = "$($asked -join ',')," -match "$idle letter,$idle open,.*$idle idle,"
+        if ($came -or $try -eq 4) { break }
+        Get-Engines | Stop-Process -Force; [void](Wait-For { -not (Get-Engines) } 20)
+        $asked = @($asked -ne 'letter')
+      }
+      Check 'the letter came between the two' $came "$($asked -join ', '), start $try"
+      $script:subject = $between; $script:shown = $false
       $told = Test-Told 120
       "the person is told of it before another one comes: $told"
       Send-Letter 'מכתב אחרי האמצע'
-      $told = Test-Told 120; $script:subject = 'מכתב באמצע'
+      $told = Test-Told 120; $script:subject = $between
       Check 'the person is told of both' ($told -and (Get-Told) -and -not $shown) "$((Get-Notices) -join '; ')"
       Remove-Item between.txt -ErrorAction Ignore
       Get-Engines | Stop-Process -Force
