@@ -999,3 +999,15 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **Root Cause (Claude):** ‏`Activities.exit()` קורא ל־`System.exit()`, שמריץ את ה־shutdown hooks של האפליקציה ומחכה להם בלי גבול. טלפון מסיים אפליקציה שלא רואים בלי להריץ אותם. איזה קוד של האפליקציה הזאת נתקע לא נראה ביומן, ולכן הקשר למקרה הזה הוא מסקנה ולא הוכחה.
 - **Fix Strategy (Claude):** סיום בלי hooks (`Runtime.halt(0)`) אחרי שהמנוע שמר הכול, כמו בטלפון. אפליקציה שקוראת בעצמה ל־`System.exit()` ממשיכה כרגיל. הבדיקה `finishes` רושמת hook שלא נגמר, ודורשת סיום בקוד 0.
 - **תוצאה (Claude):** תוקן ב־[`308637c`](https://github.com/grinvald-b/android-windows-engine/commit/308637c4e29f29090d1fc36525b73e38fe9cb243). ב־[`249fdd6`](https://github.com/grinvald-b/android-windows-engine/commit/249fdd6a5f1aeece016474be53c6cd3dcd6afaca/checks) אפליקציה עם hook שלא נגמר נסגרת 2.0 שניות אחרי החלון בקוד 0, ו־`install`, `webstate` ו־`stress` ירוקים. המקרה של `rknhardering` עצמו לא שוחזר.
+
+### [QA-149] ההתקנה מוותרת על מנוע הדפדפן החדש אחרי תשובה רגעית אחת של השרת
+- **Status:** OPEN
+- **נמצא:** 30.12.2026, `setup` ב־[`308637c`](https://github.com/grinvald-b/android-windows-engine/commit/308637c4e29f29090d1fc36525b73e38fe9cb243/checks): `The newer browser engine did not arrive ... (503) Server Unavailable`.
+- **Root Cause:** `Pages()` מבקשת את הקובץ פעם אחת בלבד. תשובה שמשמעותה "נסה שוב מאוחר יותר" (503) נחשבת כמו סירוב קבוע, אף שההורדה של Android עצמה כן מנסה שוב.
+- **Fix Strategy:** להבדיל לפי סוג התשובה. תקלה רגעית (5xx, 429, חיבור שנקטע) מקבלת כמה ניסיונות עם המתנה שגדלה. סירוב (כמו 403 של סינון) נשאר סופי מהפעם הראשונה. הבדיקה מריצה את הקוד של ההתקנה מול שרת מקומי שעונה 503 פעמיים, ומול שרת שמסרב.
+
+### [QA-150] בדיקת הייחוס ממשיכה לפני שהאמולטור של Google סיים לעלות מחדש
+- **Status:** OPEN
+- **נמצא:** 30.12.2026, `emulator` באותה גרסה: `Activity class ... does not exist` מיד אחרי עלייה מחדש של מערכת האמולטור.
+- **Root Cause:** `tests/reference.sh` מחכה רק לשירות `lock_settings`, שמופיע לפני שהמשתמש נפתח (`RUNNING_UNLOCKED`). כל עוד המשתמש נעול, אפליקציה רגילה אינה נראית למערכת. זו מסקנה מסדר העלייה, עוד לא הוכחה.
+- **Fix Strategy:** לחכות למצב עצמו שהבדיקה צריכה: משתמש פתוח ואפליקציה מותקנת, לפני שקובעים קוד. אין שינוי במנוע.
