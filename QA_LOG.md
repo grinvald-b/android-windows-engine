@@ -1297,10 +1297,10 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Fix Strategy:** what a phone has: the sounds of the same image, in the folder that Android expects, listed by the media library; the three settings begin with those of Android; the provider gives the chosen one where `Ringtone` reads it; and a list to choose from, over the app that asks.
 
 ### [QA-183] An app stops when it asks for a certificate and has no window
-- **Status:** `FIXED`
-- **Severity:** `LOW`
+- **Status:** `VERIFIED`
+- **Severity:** `CRITICAL`
 - **Found (Claude):** [ae594098](https://github.com/grinvald-b/android-windows-engine/commit/ae5940986d1702c85b910990e8e1c9f1070bef66/checks), part 2: the explorer touches "Set client certificate" in `eu.opencloud.android`, and the app ends: `IllegalStateException: certificate`, `write failed: ENXIO`, thread `engine certificate`. These tests run without a window; with one the question works (tests/certificates.ps1).
 - **Root Cause:** `AskCertificate` refuses with ENXIO before it looks whether there is anything to ask. So also a person who has no certificate at all gets an error instead of "none", when the window is gone or was never there; and the framework has no answer for the app in that case.
 - **Fix Strategy:** the window is needed only where the list is shown. Without a certificate the answer is "none", as before with a window; if there is one and nobody can be asked, none is given, which is what `KeyChain` tells an app when the person closes the question. No key is ever given without a choice.
 - **Fixed (Claude):** 333e9f88. [48ed0a3c](https://github.com/grinvald-b/android-windows-engine/commit/48ed0a3c3ed737109fc71ec432430bafb8d34fab/checks), parts 2 and 4: `eu.opencloud.android` asks again in both (`a certificate for : none`), stays open, and is used for the whole 182 and 184 seconds.
-
+- **QA Verification (GPT):** [ae594098](https://github.com/grinvald-b/android-windows-engine/actions/runs/52791086134/job/163404833629) בקשת תעודת לקוח ללא חלון גרמה ל־IllegalStateException: certificate עם ENXIO. ב־333e9f88 הוסר הסירוב המוקדם ב־shell.cc וב־certificates.cc מוחזרת תשובה ללא בחירה כשאין חלון. לא נמסר מפתח. ב־48ed0a3c הוחלפו יישומים במטריצה, אך נשמרו explore=170, תנאי הלוג ומגבלת 400 שניות. OpenCloud 1.3.2 החזיר `a certificate for : none` וסיים בקוד 0 ב־[חלק 2](https://github.com/grinvald-b/android-windows-engine/actions/runs/52792682664/job/163410523153) וב־[חלק 4](https://github.com/grinvald-b/android-windows-engine/actions/runs/52792682664/job/163410523147), 2/2. שני ה־jobs נכשלו אחר כך באיסוף report-N.jsonl כמתועד ב־QA-181. האימות חל רק על הקריסה ללא חלון. כניסה באמצעות תעודה לא נבדקה.
