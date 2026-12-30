@@ -13,6 +13,7 @@ left	/data/left
 tty	/data/tty
 names	/data/names
 rename	/data/rename
+mapped	/data/mapped
 sync	/data/sync
 again	/data/again
 ping	/data/ping
