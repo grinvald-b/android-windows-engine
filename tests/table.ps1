@@ -48,8 +48,10 @@ $image = if (Test-Path "$Root/data/boot/x86_64/boot.art") { '/data/boot/boot.art
 $names = @(Get-Content $List -Encoding utf8 | Where-Object { $_.Trim() } | ForEach-Object { ($_.Trim() -split '\s+')[0] })
 # In a closer look at a few apps ART tells of every native library, and what its JNI_OnLoad answers.
 $wordy = @(if (Test-Path "$PSScriptRoot/table_only.txt") { '-verbose:jni' })
+$kinds = "${function:Get-Kind}"; $unlike = "${function:Get-Unlike}"
 $results = $names | ForEach-Object -ThrottleLimit $Together -Parallel {
   $app = $_; $Root = $using:Root; $Exe = $using:Exe; $boot = $using:boot; $image = $using:image; $wordy = $using:wordy; $text = [scriptblock]::Create($using:reads)
+  ${function:Get-Kind} = $using:kinds; ${function:Get-Unlike} = $using:unlike
   if (-not (Test-Path "$using:Apks/$app.apk")) { return [pscustomobject]@{ App = $app; There = $false } }
   $open = { param([string[]]$words, [int]$most)
     $info = [Diagnostics.ProcessStartInfo]::new($Exe)
@@ -91,6 +93,7 @@ $results = $names | ForEach-Object -ThrottleLimit $Together -Parallel {
   # (It is only installed, as from the store: apps remember what happened when they were open for the first time.)
   $install = & $open @('--install', "/data/apps/$app.apk") 120
   $there = Test-Path "$Root/data/app/$app/current"
+  $broken = @(if ($there) { Get-Unlike $Root $app })  # (now: the app may write them again when it is opened)
   $one = $two = $null
   # Another app of the test may have opened this one, to share something with it.  An app is open once, so the
   # test would only bring that window to the front.  That one ends, and then it is the turn of the test.
@@ -110,7 +113,7 @@ $results = $names | ForEach-Object -ThrottleLimit $Together -Parallel {
     $two = & $openIt @('--window', $app, "shot=$at-again.png", "explore=5:$at-again-x", 'quit') 120
   }
   Remove-Item "$Root/data/apps/$app.apk"
-  [pscustomobject]@{ App = $app; There = $true; Code = $code; Install = $install; Installed = $there; One = $one; Two = $two }
+  [pscustomobject]@{ App = $app; There = $true; Code = $code; Install = $install; Installed = $there; Broken = $broken; One = $one; Two = $two }
 }
 # Why it did not come further, in the words of the log.
 function Get-Why($Run) {
@@ -185,6 +188,7 @@ $rows = foreach ($r in $results | Sort-Object App) {
     }
   }
   [pscustomobject]$row
+  if ($r.Broken) { Write-Host "######## $($r.App): its installation is not whole: $($r.Broken -join '; ')"; Write-Host (("$($r.Install.Log)" -split "`n" -match '^engine: ' | Select-Object -Last 20) -join "`n") }
   # An app that goes on but told an error: all that it said, and what the log has about exceptions.
   if ($row.note -like 'it says: *') {
     Write-Host "######## $($r.App) told an error"

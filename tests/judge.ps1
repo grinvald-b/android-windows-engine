@@ -66,6 +66,28 @@ function Get-Kind([string]$Root, [string]$Name) {
   if ('arm64-v8a' -in $kinds -and ('x86_64' -notin $kinds -or (Test-Path "$Root/data/system/arm64_first"))) { 'arm64-v8a' }
   elseif ('x86_64' -in $kinds) { 'x86_64' } else { '' }
 }
+# Native libraries that an installation did not leave as they are in the APK (Packages.unpackLibraries): each by its
+# name, and what is wrong with it.
+function Get-Unlike([string]$Root, [string]$Name) {
+  $kind = Get-Kind $Root $Name
+  if (-not $kind) { return }
+  $folder = "$Root/data/app-lib/$Name$(if ($kind -eq 'arm64-v8a') { '/lib/arm64' })"
+  foreach ($apk in Get-ChildItem "$Root/data/app/$Name/$((Get-Content "$Root/data/app/$Name/current" -Raw).Trim())" -Filter *.apk) {
+    $zip = [IO.Compression.ZipFile]::OpenRead($apk.FullName)
+    try {
+      foreach ($entry in $zip.Entries) {
+        # (Those of this kind of processor that are not packed are used from inside the APK.)
+        if ($entry.FullName -notmatch "^lib/$kind/[^/]+\.so$" -or $kind -ne 'arm64-v8a' -and $entry.CompressedLength -eq $entry.Length) { continue }
+        $file = Get-Item "$folder/$($entry.Name)" -ErrorAction Ignore
+        if (-not $file) { "$($entry.Name) is not there"; continue }
+        if ($file.Length -ne $entry.Length) { "$($entry.Name) has $($file.Length) bytes, not $($entry.Length)"; continue }
+        $stream = $entry.Open()
+        try { $hash = (Get-FileHash -InputStream $stream).Hash } finally { $stream.Dispose() }
+        if ((Get-FileHash $file.FullName).Hash -ne $hash) { "$($entry.Name) has other bytes" }
+      }
+    } finally { $zip.Dispose() }
+  }
+}
 # The kinds of the app's own libraries that Android says it loaded.
 function Get-Loaded([string]$Name, [string]$Log) {
   $own = [regex]::Escape($Name)
