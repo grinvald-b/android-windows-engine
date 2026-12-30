@@ -1254,6 +1254,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 **QA Verification (GPT):** [894c7bd7 · apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52848391446/job/163601818799) ב־tests/much.ps1 תרחיש 4200 תווים ורכיב נשמר מול 2d108c02. כל שבע ההעברות נכשלו, כולל `FAIL  4200 letters come to an app that is closed`. דחיית מיליון תווים עברה. נפתח מחדש לתרחיש. גם העברות קצרות נכשלו, ולכן אין ראיה שהגורם הוא שוב גודל שורת הפקודה.
 
+**QA Verification (GPT):** ב־[dc4a3970](https://github.com/grinvald-b/android-windows-engine/actions/runs/52851845778/job/163613591177) וב־[c4ad170a](https://github.com/grinvald-b/android-windows-engine/actions/runs/52852943375/job/163617400419) כל שבע ההעברות עברו, לרבות דחיית מיליון תווים וניקוי הקבצים כבדיקות נוספות. tests/much.ps1 לא השתנה מול 894c7bd7. הכשל לא חזר, אך סיבתו טרם בודדה.
+
 ### [QA-179] Tux Paint ב־ARM64 נכשל בבדיקת שימור הציור בפתיחה חוזרת
 - **Status:** `VERIFIED`
 - **Severity:** `HIGH`
@@ -1453,6 +1455,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Fix Strategy:** first the provider, which waits until the app of the keeper is there, then the first calendar, which counts as begun only when it is there.
 - Two faults of the tests: the step `field=` did not count fields for phone numbers (the exploring may not write there, and shared the list), and the name "Bank, the near one" is shown by Android's own provider as "the near one Bank".
 
+**QA Verification (GPT):** [c4ad170a · people](https://github.com/grinvald-b/android-windows-engine/actions/runs/52852943375/job/163617400472) 18 מתוך 19 תרחישים עברו כולל people-closed ו־people-taken. ב־tests/people.txt להריץ reminds עם granted=calendar ולהמתין 110 שניות. התקבל `PEOPLE reminds: written` אך `THERE IS NO /data/system/boxes/engine.calendar/notices.json` בהרצה אחת מתוך אחת. יש לבדוק אם ההתראה הופקה בפועל ואם הקובץ הצפוי הוא מקום המדידה הנכון.
 
 ### [QA-192] A new file that the person saves is not there until the app writes it
 - **Status:** `FIXED`
@@ -1541,13 +1544,15 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 ### [QA-198] There is no picture in picture: a film ends when its window is put away
 - **Status:** `OPEN`
-- **Severity:** `MEDIUM`
+- **Severity:** `HIGH`
 - **Found by:** Claude, in a review of what is missing for daily use. Film, video call and map apps use it.
 - **Steps:** an app with `supportsPictureInPicture` calls `enterPictureInPictureMode()`, or the person puts away the window of one with `setAutoEnterEnabled(true)`.
 - **Expected:** a small window that lies over all others, with a cross, a way back to the full size and the app's own buttons; the app hears `onPictureInPictureModeChanged`.
 - **Actual:** `PackageManager.FEATURE_PICTURE_IN_PICTURE` is not there, so the framework refuses without asking, and the app is stopped.
 - **Root Cause:** the small window belongs to the window manager and SystemUI of a phone. Here the window of an app had one shape only, and an app that is not in front was always a stopped one.
 - **Fix Strategy:** the window itself gets a second shape (`runtime/window.cc`), and the lifecycle a second state "seen but paused", with the windowing mode PINNED in the configuration, from which Android's own ActivityThread tells the app (`Pip.java`). The rules are those of ActivityClientController: only a screen that supports it, and only the shapes that Android allows.
+
+**QA Verification (GPT):** [c4ad170a · apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52852943375/job/163617400419) בתרחיש החלון הקטן נרשמו `FAIL the person moves it 648,501 then 465,363` ו־`FAIL its cross ends it HANDS small stopped`. 1/1. יש לבדוק את יעד ההזזה ואת סיום החלון לאחר לחיצה על X מול מצב התהליך.
 
 ### [QA-199] One time of a repeating event is taken out, and all the others go instead of it
 - **Status:** `OPEN`
