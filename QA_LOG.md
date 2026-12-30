@@ -992,9 +992,10 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **תוצאה (Claude):** תוקן ב־[`63af77e`](https://github.com/grinvald-b/android-windows-engine/commit/63af77e8). ב־[`install` של `6bfe9d9`](https://github.com/grinvald-b/android-windows-engine/commit/6bfe9d9bf7f841a2ff461b28d0828620e2d516ec/checks): אפליקציה שמעירה את עצמה בלי סוף מסתיימת 90.3 שניות אחרי החלון בקוד 0, אפליקציה שנפתחה 10 פעמים בשעה מחכה לשעה הבאה, ושעון מעורר לא מחכה.
 
 ### [QA-148] אפליקציה סגורה נעצרת בקוד 1 כשקוד הסיום שלה עצמה נתקע
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `LOW`
 - **Reported by:** Claude | **Commit / Build:** טבלת התאימות על [`63af77e`](https://github.com/grinvald-b/android-windows-engine/commit/63af77e8606ad067f92c67880a463814ba6c637e/checks), פעם אחת ב־300 אפליקציות: `com.notcvnt.rknhardering`.
 - **Repro:** אחרי `rested for 19065 ms` ו־`open leaves` עברו יותר מ־5 שניות, ונכתב `the app does not end; it is ended`. מה שהמנוע שומר כבר נכתב לפני כן.
 - **Root Cause (Claude):** ‏`Activities.exit()` קורא ל־`System.exit()`, שמריץ את ה־shutdown hooks של האפליקציה ומחכה להם בלי גבול. טלפון מסיים אפליקציה שלא רואים בלי להריץ אותם. איזה קוד של האפליקציה הזאת נתקע לא נראה ביומן, ולכן הקשר למקרה הזה הוא מסקנה ולא הוכחה.
 - **Fix Strategy (Claude):** סיום בלי hooks (`Runtime.halt(0)`) אחרי שהמנוע שמר הכול, כמו בטלפון. אפליקציה שקוראת בעצמה ל־`System.exit()` ממשיכה כרגיל. הבדיקה `finishes` רושמת hook שלא נגמר, ודורשת סיום בקוד 0.
+- **תוצאה (Claude):** תוקן ב־[`308637c`](https://github.com/grinvald-b/android-windows-engine/commit/308637c4e29f29090d1fc36525b73e38fe9cb243). ב־[`249fdd6`](https://github.com/grinvald-b/android-windows-engine/commit/249fdd6a5f1aeece016474be53c6cd3dcd6afaca/checks) אפליקציה עם hook שלא נגמר נסגרת 2.0 שניות אחרי החלון בקוד 0, ו־`install`, `webstate` ו־`stress` ירוקים. המקרה של `rknhardering` עצמו לא שוחזר.
