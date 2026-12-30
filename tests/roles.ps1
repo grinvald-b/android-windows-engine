@@ -40,7 +40,7 @@ function Get-Window([int]$Id) { $w = [W]::Own('AndroidEngineWindow', $Id); if ($
 function Get-Kept { if (Test-Path $settings) { [IO.File]::ReadAllText($settings) } else { "" } }
 function Stop-All { Get-Process android-run -ErrorAction Ignore | Where-Object { $_.Id -notin $before } | Stop-Process -Force -ErrorAction Ignore; Start-Sleep -Seconds 1 }
 # What is written in a window, each time that a step asked for it.
-function Get-Lines([string]$Said) { foreach ($line in $Said -split "`n" -match '^texts at \d+: ') { , @(($line -replace '^texts at \d+: ').Trim() -split ' \| ' | ForEach-Object Trim | Where-Object { $_ }) } }
+function Get-Lines([string]$Said) { foreach ($line in $Said -split "`n" -match '^texts at \d+: ') { , @(($line -replace '^texts at \d+: ').Trim() -split ' ?\|(?: |$)' | ForEach-Object Trim | Where-Object { $_ }) } }
 function ConvertTo-Step([string]$Words) { $Words -replace ' ', '_' }
 # How much of two pictures of the same size is not the same, in percent.
 function Get-Change([string]$One, [string]$Two) {
@@ -61,8 +61,8 @@ function Open-Settings([string]$Action, [string[]]$Steps, [int]$Seconds) {
 function Test-Wall([string]$App, [string]$Name) {
   $list = '--window', '--intent=intent:#Intent;component=engine.home/.LiveActivity;end', 'engine.home', 'wait=4000'
   $lines = @(Get-Lines (Wait-App (Start-App ($list + 'texts', 'quit')) 40))[0]
-  # (The name of the page, and then two lines for each: what it is called, and its app.)
-  $labels = @(for ($i = 1; $i -lt $lines.Count; $i += 2) { $lines[$i] })
+  # (The way back, the name of the page, and then two lines for each: what it is called, and its app.)
+  $labels = @(for ($i = 2; $i + 1 -lt $lines.Count; $i += 2) { if ($lines[$i + 1] -ne 'Checks') { $lines[$i] } })
   "  wallpapers: $($lines -join ' | ')"
   if (-not $labels) { 'FAIL no wallpaper in the list'; return }
   $label = $labels[0]
@@ -81,8 +81,8 @@ function Test-Wall([string]$App, [string]$Name) {
 function Test-Keys([string]$App, [string]$Name) {
   $lines = @(Get-Lines (Open-Settings 'android.settings.INPUT_METHOD_SETTINGS' 'texts' 40))[0]
   "  keyboards: $($lines -join ' | ')"
-  $label = $lines | Select-Object -Skip 2 -First 1
-  if (-not $label -or $label -match 'המקלדת של המחשב') { 'FAIL no keyboard in the list'; return }
+  $label = $lines | Select-Object -Skip 5 | Where-Object { $_ -notin 'Three keys', 'Checks' } | Select-Object -First 1  # (after that of the computer)
+  if (-not $label) { 'FAIL no keyboard in the list'; return }
   [void](Open-Settings 'android.settings.INPUT_METHOD_SETTINGS' "press=$(ConvertTo-Step $label)", 'wait=1500', 'press=להשתמש_בה', 'wait=2000' 40)
   if ((Get-Kept) -notmatch 'default_input_method') { 'FAIL it is not chosen'; return }
   $run = Start-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=field;end', 'org.example.checks', 'wait=45000', 'quit'
@@ -99,7 +99,7 @@ function Test-Keys([string]$App, [string]$Name) {
 # ---- a widget: each that the app has, at most three of them
 function Test-Card([string]$App, [string]$Name) {
   $first = @(Get-Lines (Wait-App (Start-App '--window', 'engine.home', 'wait=6000', 'texts', 'quit') 40))[0]
-  $label = @($first | Where-Object { $_ -notin $script:plain })[0]
+  $label = @($first | Where-Object { $_ -notin $script:plain -and $_ -notmatch '^\d+:\d\d$' })[0]
   if (-not $label) { "FAIL the home screen has no app that was not there before: $($first -join ' | ')"; return }
   $open = '--window', 'engine.home', 'wait=5000', "long=$(ConvertTo-Step $label)", 'wait=2000', "press=ווידג'טים", 'wait=3000'
   $lines = @(Get-Lines (Wait-App (Start-App ($open + "shot=/data/$Name-list.png", 'texts', 'quit')) 50))[0]
@@ -121,7 +121,7 @@ function Test-Card([string]$App, [string]$Name) {
 function Test-Hear([string]$App, [string]$Name) {
   $lines = @(Get-Lines (Open-Settings 'android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS' 'texts' 40))[0]
   "  readers: $($lines -join ' | ')"
-  $label = $lines | Select-Object -Skip 2 | Where-Object { $_ -ne 'Reader of notices' } | Select-Object -First 1
+  $label = $lines | Select-Object -Skip 3 | Where-Object { $_ -notin 'Reader of notices', 'Checks' } | Select-Object -First 1
   if (-not $label) { 'FAIL no reader in the list'; return }
   [void](Open-Settings 'android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS' "press=$(ConvertTo-Step $label)", 'wait=1500', 'press=לאפשר', 'wait=2000' 40)
   if ((Get-Kept) -notmatch "enabled_notification_listeners\t$([regex]::Escape($App))") { 'FAIL it is not allowed'; return }
@@ -134,6 +134,7 @@ function Test-Hear([string]$App, [string]$Name) {
 $bad = 0; $one, $all = [int[]]($Part -split '/'); $n = 0
 $list = @(Get-Content "$PSScriptRoot/roles_apps.txt" | Where-Object { $_.Trim() } | Where-Object { ($script:n++ % $all) -eq $one - 1 })
 $script:log = ''
+[void](Wait-App (Start-App '--window', 'engine.home', 'wait=5000', 'quit') 40)  # (the first time it says what Windows blocks)
 $run = Start-App '--window', 'engine.home', 'wait=8000', 'texts', 'quit'
 $w = Wait-For 30 { Get-Window $run.Process.Id }; if ($w) { [void](Set-Front $w); Start-Sleep -Seconds 5; Save (Get-Picture $w) 'plain' }
 $script:plain = @(@(Get-Lines (Wait-App $run 40))[0]); $kept = (Get-Kept)
