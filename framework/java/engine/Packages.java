@@ -489,6 +489,12 @@ final class Packages {
         return new android.content.pm.PackageInfoList(result);
     }
 
+    /** (The person is asked about every single one: Installer.java.) */
+    boolean canRequestPackageInstalls(String name, int user) {
+        Installed app = Installed.get(name);
+        return app != null && app.pkg.requestedPermissions.contains("android.permission.REQUEST_INSTALL_PACKAGES");
+    }
+
     boolean isPackageAvailable(String name, int user) {
         return get(name) != null;
     }

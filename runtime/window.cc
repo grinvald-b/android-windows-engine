@@ -20,7 +20,7 @@
 namespace {
 
 enum { kSize = 1, kTouch, kWheel, kKey, kText, kClose, kFocus, kOpen, kCopied, kNotice, kShown, kChanged, kHold, kFinger, kPinch };  // Event::kind
-enum { kPicture = 1, kTitle, kIcon, kMinimize, kPost, kSecret };       // Message::kind
+enum { kPicture = 1, kTitle, kIcon, kMinimize, kPost, kSecret, kTurn };  // Message::kind
 enum { kDown, kUp, kMove, kCancel };                              // MotionEvent.ACTION_*
 
 struct Event {
@@ -34,7 +34,7 @@ struct Message {
 };
 
 constexpr int kFirstWidth = 400, kFirstHeight = 720, kLeast = 200;  // for 96 dots per inch
-constexpr UINT kNewTitle = WM_APP, kNewIcon = WM_APP + 1, kNewNotice = WM_APP + 2, kTray = WM_APP + 3, kHide = WM_APP + 4, kFront = WM_APP + 5;
+constexpr UINT kNewTitle = WM_APP, kNewIcon = WM_APP + 1, kNewNotice = WM_APP + 2, kTray = WM_APP + 3, kHide = WM_APP + 4, kFront = WM_APP + 5, kTurned = WM_APP + 6;
 constexpr UINT_PTR kCloseTimer = 1;
 
 // A notification of the app.  Message::width is its number; Message::height is one of kPost*;
@@ -141,6 +141,8 @@ class Window : public File {
       } else {
         ShowWindowAsync(window_, SW_MINIMIZE);
       }
+    } else if (m.kind == kTurn) {
+      PostMessageW(window_, kTurned, m.width, 0);
     } else if (m.kind == kSecret) {  // what the app shows is only for the eye: pictures and films of the screen have black there
       DWORD now = WDA_NONE;
       if (!SetWindowDisplayAffinity(window_, m.width ? WDA_MONITOR : WDA_NONE) || !GetWindowDisplayAffinity(window_, &now)) {
@@ -243,6 +245,31 @@ class Window : public File {
       SetWindowPos(window_, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top,
                    SWP_NOZORDER | SWP_NOACTIVATE);
     }
+  }
+
+  // The app wants its screen wide, as a phone that is held on its side, or not any more.  A window that the person made
+  // wide or that fills the screen stays, and so does one whose size the person changed meanwhile.
+  void Turn(bool wide) {
+    if (IsZoomed(window_) || IsIconic(window_)) return;
+    RECT now, inside;
+    GetWindowRect(window_, &now);
+    RECT r = before_;
+    if (wide) {
+      GetClientRect(window_, &inside);
+      if (inside.right >= inside.bottom) return;
+      before_ = now;
+      r = {0, 0, inside.bottom, inside.right};
+      AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, FALSE, 0, GetDpiForWindow(window_));
+    } else {
+      const bool same = turned_.right - turned_.left == now.right - now.left && turned_.bottom - turned_.top == now.bottom - now.top;
+      turned_ = {};
+      if (!same) return;
+    }
+    // (Its middle stays where it is.)
+    OffsetRect(&r, (now.left + now.right - r.left - r.right) / 2, (now.top + now.bottom - r.top - r.bottom) / 2);
+    r = Inside(r);
+    SetWindowPos(window_, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
+    if (wide) GetWindowRect(window_, &turned_);
   }
 
   void FirstPlace() {
@@ -762,6 +789,7 @@ class Window : public File {
         TerminateProcess(GetCurrentProcess(), 0);
         return 0;
       case kFront: ToFront(); return 0;
+      case kTurned: Turn(w != 0); return 0;
       case kHide:
         KillTimer(window_, kCloseTimer);
         ShowWindow(window_, SW_HIDE);
@@ -840,6 +868,7 @@ class Window : public File {
   HWND window_ = nullptr;
   HANDLE ready_;
   bool placed_ = false, moving_ = false;
+  RECT before_ = {}, turned_ = {};  // the window before it was turned, and since then
   int touching_ = 0;  // kTouch or kHold while a button of the mouse is down
   int closing_ = 0, resting_ = 0;  // seconds since it was closed, and how many of them without work
   uint64_t worked_ = 0;

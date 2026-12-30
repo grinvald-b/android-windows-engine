@@ -945,7 +945,7 @@ class Picture : public File {
     if (!known_) {
       number_ = GetClipboardSequenceNumber();
       known_ = true;
-      if (number_ == 0 || number_ == g_own_picture || !(IsClipboardFormatAvailable(PngFormat()) || IsClipboardFormatAvailable(CF_DIB))) return 0;
+      if (number_ == 0 || number_ == g_own_picture || !(IsClipboardFormatAvailable(PngFormat()) || IsClipboardFormatAvailable(CF_DIB) || IsClipboardFormatAvailable(CF_BITMAP))) return 0;
       all_.assign(reinterpret_cast<const char*>(&number_), sizeof number_);
     }
     if (at_ == 4 && all_.size() == 4) {  // (who only wants the number does not wait for the points)
@@ -1020,12 +1020,48 @@ class Picture : public File {
   }
 
  private:
+  // Some programs give only a bitmap of GDI, and Windows makes the bytes of a file from it when they are asked for.  It
+  // does not do so for a program in a box, which can still ask the bitmap itself for its points.
+  void TakeBitmap() {
+    HBITMAP bitmap = static_cast<HBITMAP>(GetClipboardData(CF_BITMAP));
+    BITMAP is = {};
+    if (!bitmap || !GetObjectW(bitmap, sizeof is, &is) || is.bmWidth <= 0 || is.bmHeight <= 0 || is.bmWidth > 16384 || is.bmHeight > 16384) {
+      Log("and no bitmap: %p, %ld x %ld, error %lu", static_cast<void*>(bitmap), is.bmWidth, is.bmHeight, GetLastError());
+      return;
+    }
+    BITMAPINFOHEADER header = {};
+    header.biSize = sizeof header;
+    header.biWidth = is.bmWidth;
+    header.biHeight = is.bmHeight;
+    header.biPlanes = 1;
+    header.biBitCount = 24;  // (no program fills the fourth byte with care)
+    const uint32_t row = (static_cast<uint32_t>(is.bmWidth) * 3 + 3) / 4 * 4, begin = 14 + sizeof header, none = 0;
+    header.biSizeImage = row * is.bmHeight;
+    std::string points(header.biSizeImage, 0);
+    BITMAPINFO info = {};
+    info.bmiHeader = header;
+    HDC screen = GetDC(nullptr);
+    const int rows = GetDIBits(screen, bitmap, 0, is.bmHeight, points.data(), &info, DIB_RGB_COLORS);
+    ReleaseDC(nullptr, screen);
+    if (rows != is.bmHeight) {
+      Log("the bitmap of the clipboard gives %d of %ld rows, error %lu", rows, is.bmHeight, GetLastError());
+      return;
+    }
+    const uint32_t whole = begin + header.biSizeImage;
+    all_.append("BM", 2).append(reinterpret_cast<const char*>(&whole), 4).append(reinterpret_cast<const char*>(&none), 4);
+    all_.append(reinterpret_cast<const char*>(&begin), 4).append(reinterpret_cast<const char*>(&header), sizeof header).append(points);
+  }
+
   int64_t Take() {
     if (!OpenIt(nullptr)) return -11;  // EAGAIN
     const bool same = GetClipboardSequenceNumber() == number_;
     HANDLE memory = same ? GetClipboardData(PngFormat()) : nullptr;
     const bool png = memory != nullptr;
     if (same && !png) memory = GetClipboardData(CF_DIB);
+    if (!memory) {
+      Log("no picture of the clipboard: number %lu, now %lu, error %lu", number_, GetClipboardSequenceNumber(), GetLastError());
+      if (same) TakeBitmap();
+    }
     if (const char* from = memory ? static_cast<const char*>(GlobalLock(memory)) : nullptr) {
       const size_t size = GlobalSize(memory);
       if (png) {

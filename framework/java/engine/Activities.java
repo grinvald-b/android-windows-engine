@@ -232,6 +232,7 @@ final class Activities {
         final List<ResultInfo> results = new ArrayList<>();
         final List<ReferrerIntent> intents = new ArrayList<>();
         boolean finishing, stopped;
+        int turn;              // SCREEN_ORIENTATION_* that it wants
         String title;          // that it gave itself, as a page in a browser does
     }
 
@@ -312,6 +313,7 @@ final class Activities {
     private static Record record(ActivityInfo activity, Intent intent) {
         Record r = new Record();
         r.info = activity;
+        r.turn = activity.screenOrientation;
         r.intent = intent;
         return r;
     }
@@ -340,6 +342,7 @@ final class Activities {
                 null, true, null, new Binder(), Services.of(IActivityClientController.class), new Binder(), false,
                 new Binder(), new Binder(), new ActivityWindowInfo(), Display.DEFAULT_DISPLAY),
                 new ResumeActivityItem(r.token, true, false));
+        Main.post(this::turn);
     }
 
     /** Shows a screen that was there before, with all that waited for it. */
@@ -353,6 +356,7 @@ final class Activities {
         r.stopped = false;
         items.add(new ResumeActivityItem(r.token, true, false));
         send(items);
+        Main.post(this::turn);
     }
 
     /** Tells a screen the size of the window, if that changed. */
@@ -1206,6 +1210,32 @@ final class Activities {
     }
 
     int getRequestedOrientation(IBinder token) {
-        return ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+        Record r = find(token);
+        return r == null ? ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED : r.turn;
+    }
+
+    void setRequestedOrientation(IBinder token, int turn) {
+        Record r = find(token);
+        if (r == null || r.turn == turn) return;
+        r.turn = turn;
+        Main.post(this::turn);
+    }
+
+    private boolean mWide;  // the window is turned for a screen
+
+    /** A screen that wants to be wide gets it, as on a phone that turns.  One that wants to be narrow leaves the window as the person made it. */
+    private void turn() {
+        int at = mRecords.indexOf(top());
+        if (at < 0) return;
+        while (at > 0 && mRecords.get(at).turn == ActivityInfo.SCREEN_ORIENTATION_BEHIND) at--;
+        int turn = mRecords.get(at).turn;
+        if (turn == ActivityInfo.SCREEN_ORIENTATION_LOCKED) return;
+        boolean wide = turn == ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE || turn == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                || turn == ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE || turn == ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE;
+        if (wide == mWide) return;
+        mWide = wide;
+        Main.step("the screen turns " + (wide ? "wide" : "back"));
+        if (Desktop.there()) Desktop.turn(wide);
+        else if (wide == Screen.sWidth < Screen.sHeight) resize(Screen.sHeight, Screen.sWidth, Screen.sDensity);
     }
 }

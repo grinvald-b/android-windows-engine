@@ -619,8 +619,13 @@ final class Windows {
         fingers(MotionEvent.ACTION_MOVE, time);
     }
 
+    /** Whether the fingers are those of the wheel, which are no real ones. */
+    private static boolean pinching() {
+        return sFingers.size() == 2 && sFingers.get(0).number < 0;
+    }
+
     private static final Runnable sUnpinch = () -> {
-        if (sFingers.size() != 2 || sFingers.get(0).number != LEFT || sTouched == null) return;
+        if (!pinching() || sTouched == null) return;
         long time = SystemClock.uptimeMillis();
         fingers(MotionEvent.ACTION_MOVE, time);  // (they rest, so nothing flies on)
         finger(MotionEvent.ACTION_UP, RIGHT, sX + sHalf, sY, time);
@@ -635,9 +640,11 @@ final class Windows {
         android.os.Handler handler = Main.handler();
         handler.removeCallbacks(sUnpinch);
         float dot = Screen.sDensity / 160f;
-        boolean on = sFingers.size() == 2 && sFingers.get(0).number == LEFT;
+        boolean on = pinching();
         double next = sHalf * Math.pow(1.25, steps);
-        if (on && (next < 12 * dot || next > 260 * dot)) {  // no more room: they begin again
+        // Android takes no two fingers for a pinch that are nearer to each other than on a real screen (27 mm).
+        float least = android.view.ViewConfiguration.get(android.app.ActivityThread.currentApplication()).getScaledMinimumScalingSpan() / 2f + 1;
+        if (on && (next < least || next > 3 * least)) {  // no more room: they begin again
             sUnpinch.run();
             on = false;
         }
@@ -645,13 +652,15 @@ final class Windows {
             if (!sFingers.isEmpty() || sTouched != null) return;
             sX = x;
             sY = y;
-            sHalf = 50 * dot;
-            finger(MotionEvent.ACTION_DOWN, LEFT, x - sHalf, y, time);
+            sHalf = steps > 0 ? least : (float) (least * Math.pow(1.25, Math.max(3, -steps))) + 14 * dot;
+            // The first one says which part of the window it is for, so at an edge that is the one on the inner side.
+            int first = x < Screen.sWidth / 2f ? RIGHT : LEFT;
+            finger(MotionEvent.ACTION_DOWN, first, Math.max(0, Math.min(Screen.sWidth - 1, first == LEFT ? x - sHalf : x + sHalf)), y, time);
             if (sTouched == null) {  // a keyboard, or nothing
-                finger(MotionEvent.ACTION_CANCEL, LEFT, x, y, time);
+                finger(MotionEvent.ACTION_CANCEL, first, x, y, time);
                 return;
             }
-            finger(MotionEvent.ACTION_DOWN, RIGHT, x + sHalf, y, time);
+            finger(MotionEvent.ACTION_DOWN, first == LEFT ? RIGHT : LEFT, first == LEFT ? x + sHalf : x - sHalf, y, time);
             // An app believes that it is a pinch only after they went some way (ViewConfiguration.getScaledTouchSlop(), twice).
             spread(sHalf + Math.signum(steps) * 14 * dot, time);
         }
@@ -682,7 +691,7 @@ final class Windows {
 
     /** Before something else touches the screen. */
     static void lift() {
-        if (!sFingers.isEmpty() && sFingers.get(0).number == LEFT) {
+        if (!sFingers.isEmpty() && sFingers.get(0).number < 0) {
             Main.handler().removeCallbacks(sUnpinch);
             sUnpinch.run();
         }

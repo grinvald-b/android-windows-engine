@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.example.checks;
 
+import android.app.Activity;
 import android.content.Context;
+import android.content.pm.ActivityInfo;
 import android.graphics.Color;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
@@ -100,7 +102,17 @@ final class Hands extends View {
             say("copied " + mPasted);
             return true;
         }
+        if (code == android.view.KeyEvent.KEYCODE_L) {  // wide, or as the person likes
+            Activity a = (Activity) getContext();
+            boolean wide = a.getRequestedOrientation() == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
+            a.setRequestedOrientation(wide ? ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            return true;
+        }
         return super.onKeyDown(code, e);
+    }
+
+    @Override protected void onSizeChanged(int width, int height, int before, int highBefore) {
+        say("size " + width + "x" + height + ", wants " + ((Activity) getContext()).getRequestedOrientation());
     }
 
     private static int ids(MotionEvent e) {
