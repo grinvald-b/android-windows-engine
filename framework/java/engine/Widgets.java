@@ -384,7 +384,7 @@ final class Widgets {
     /** Which of its widgets this app offered to the person, and what wants to hear of a yes. */
     private static final Map<ComponentName, IntentSender> sOffered = new HashMap<>();
 
-    boolean isRequestPinAppWidgetSupported() {
+    boolean isRequestPinAppWidgetSupported(String app) {
         return true;
     }
 
