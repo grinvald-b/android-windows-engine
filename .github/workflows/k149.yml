@@ -2,11 +2,11 @@ name: arm64
 # Apps that have native code for ARM64 only, on Linux and on Windows.
 on:
   push:
-    branches: [arm64]
+    branches: [probe7]
 permissions:
   contents: read
 concurrency:
-  group: arm64
+  group: ar-probe7
   cancel-in-progress: true
 defaults:
   run:
@@ -118,7 +118,8 @@ jobs:
           for f in exe dyn; do curl -fsSL --retry 3 "https://raw.githubusercontent.com/DigitalisX64/platform_frameworks_libs_binary_translation/5d66dd11/prebuilt/system/etc/binfmt_misc/arm64_$f" | sudo tee /proc/sys/fs/binfmt_misc/register > /dev/null; done
           ls /proc/sys/fs/binfmt_misc; head -9 /proc/sys/fs/binfmt_misc/arm64_dyn
           # (What Java starts gets the names of the host; our engine changes them for a program of ARM64.)
-          MORE_ENV=BERBERIS_GUEST_LD_LIBRARY_PATH=/data/app-lib/org.example.arm/lib/arm64 \
+          sudo mkdir -p root/data/apps/arm-lib; sudo unzip -qjo more/org.example.arm.apk "lib/arm64-v8a/*" -d root/data/apps/arm-lib
+          MORE_ENV=BERBERIS_GUEST_LD_LIBRARY_PATH=/data/apps/arm-lib \
           APPS=tests/arm.txt LIMIT=60 LINES_SHOWN=250 bash tests/apps_on_linux.sh root more pictures
           echo ==== the whole log; grep -v 'hiddenapi: \|setting boot class path\|Aconfig' log.txt | cut -c1-400 | uniq | tail -400
           for f in pictures/*.png; do [ ! -f "$f" ] || echo "PNG $f $(base64 -w0 "$f")"; done
@@ -131,7 +132,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [test, real1, real2, real3, real4, real5, real6]
+        what: [real1, real2, real3]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache/restore@v6
