@@ -109,6 +109,7 @@ final class Playing {
                     hears.add("gone");
                 }
             }, new Handler(thread.getLooper()));
+            if (screen.getMetadata() == null) throw new AssertionError("the player told of its song, and the screen hears of none");
             if (!"a song".equals(screen.getMetadata().getString(MediaMetadata.METADATA_KEY_TITLE))) throw new AssertionError("the song");
             if (!activity.getPackageName().equals(screen.getPackageName())) throw new AssertionError("whose it is: " + screen.getPackageName());
             screen.getTransportControls().play();

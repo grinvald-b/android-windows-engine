@@ -205,7 +205,19 @@ final class Services {
                 method.setAccessible(true);
                 mWorkers.put(method, worker);
                 mMethods.put(method.getName() + '/' + method.getParameterCount(), method);
+                if (Main.sVerbose) shape(method);
             }
+        }
+
+        /** Work that nobody reaches: this Android has a method with that name, but with more or fewer values. */
+        private void shape(Method work) {
+            StringBuilder there = new StringBuilder();
+            for (Method method : mType.getMethods()) {
+                if (!method.getName().equals(work.getName())) continue;
+                if (method.getParameterCount() == work.getParameterCount()) return;
+                there.append(there.length() == 0 ? "" : ", ").append(java.util.Arrays.toString(method.getParameterTypes()));
+            }
+            if (there.length() > 0) System.err.println("engine: other shape: " + mType.getName() + "." + work.getName() + " takes " + there);
         }
 
         @Override public Object invoke(Object proxy, Method method, Object[] values) throws Throwable {
