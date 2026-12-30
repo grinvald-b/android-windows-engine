@@ -26,6 +26,7 @@
 # An app whose pictures all are empty fails, whatever its exit code; one that hardly changes when
 # it is touched is told apart from those that were really used.
 # granted=<name>: the person has allowed this in the settings before (allfiles, notifications, ...).
+# refused=<name>: the person has said no to it before, whatever an earlier line of the same app was given.
 # nofile=<reason>: nobody may give us its APK; it is told as not tested, and is neither a success nor a failure.
 # -Together 1 is for a list with the same app more than once, which on a phone too is open once.
 param([string]$Exe, [string]$Root, [string]$List, [string]$Apks, [string]$Out, [string]$Part = '1/1', [int]$Limit = 150, [int]$Lines = 45, [int]$Together = 2, [switch]$Twice)
@@ -51,7 +52,8 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $first = @($later | Where-Object { $_ -notlike '--*' }); $later = @($later | Where-Object { $_ -like '--*' })
   $pairs = @(@($steps) -match '^(differ|changes|same|kept)='); $must = @(@($steps) -match '^said=') -replace '^said='; $logged = @(@($steps) -match '^logged=') -replace '^logged='; $never = @(@($steps) -match '^unlogged=') -replace '^unlogged='; $wrote = @(@($steps) -match '^file=') -replace '^file='
   $granted = @(@($steps) -match '^granted=') -replace '^granted='
-  $steps = @($steps | Where-Object { $_ -notmatch '^(known|ends|differ|changes|same|kept|again|said|logged|unlogged|file|granted)=' })
+  $refused = @(@($steps) -match '^refused=') -replace '^refused='
+  $steps = @($steps | Where-Object { $_ -notmatch '^(known|ends|differ|changes|same|kept|again|said|logged|unlogged|file|granted|refused)=' })
   $Root = $using:Root; $word = "/data/apps/$app.apk"
   if ($app -like 'engine.*' -or $app -like '*:*') {  # (installed before; what comes after ":" is only for the names of the pictures)
     $word = $app -replace ':.*'; $app = $app -replace ':', '-'
@@ -65,9 +67,9 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   } else {  # never a success: nobody has seen it run
     return [pscustomobject]@{ App = $app; Known = ''; Shots = 0; Explores = $false; Code = 'NOT TESTED'; Seconds = 0; Said = 'its APK was not downloaded'; Log = '' }
   }
-  if ($granted) {
+  if ($granted -or $refused) {
     New-Item -ItemType Directory -Force "$Root/data/system/permissions" | Out-Null
-    $granted | ForEach-Object { "$_=true" } | Out-File "$Root/data/system/permissions/$($app -replace '-.*')" -Encoding ascii
+    @($granted | ForEach-Object { "$_=true" }) + @($refused | ForEach-Object { "$_=false" }) | Out-File "$Root/data/system/permissions/$($app -replace '-.*')" -Encoding ascii
   }
   $first = @($first | ForEach-Object { if ($_ -like 'type=*') { $_ -replace '%', ' ' } else { $_ } })  # ("%" is a space there)
   $m = 0
