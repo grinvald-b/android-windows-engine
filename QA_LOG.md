@@ -471,7 +471,7 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **התוצאה (Claude):** בהרצה המלאה של `953ef65` החלק `stress` עבר, עם מדידה של התהליך שמחזיק בחלון.
 
 ### [QA-108] אפליקציה שהמתינה ברקע לא חוזרת אחרי הפעלה מחדש של המחשב
-- **Status:** `FIXED`
+- **Status:** `OPEN`
 - **Severity:** `HIGH`
 - **Reported by:** Claude | **Commit / Build:** קריאת הקוד ב־[db4a60e](https://github.com/grinvald-b/android-windows-engine/commit/db4a60ec4f338951ad4041d2c51de8abdb4912cd), אחרי QA-104
 - **Root Cause (Claude):** בטלפון המערכת שולחת `BOOT_COMPLETED` אחרי שהמכשיר עלה, ואפליקציה עם שירות בחזית (למשל דואר שממתין לשרת) מתחילה אותו מחדש. כאן איש לא שולח את ההודעה: המשימה ב־Windows מכירה רק מועדים (`due.txt`), ולא אפליקציות שעבדו כשהמחשב נכבה. עד המועד הבא שלה האפליקציה לא מקבלת דבר.
@@ -480,6 +480,7 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 **Repro (Claude):** להשאיר את K-9 ממתינה לדואר ברקע, להפעיל מחדש את המחשב ולשלוח מכתב. צפויה התראה מיד. בפועל אין תהליך של האפליקציה עד המועד הבא שלה.
 - **Fix Commit (Claude):** `fe765ea` (עוד לא ב־`daily`). אותה תקלה הייתה גם רחבה יותר: חלקים שאפליקציה הדליקה או כיבתה (`setComponentEnabledSetting`) נשכחו כשהתהליך נגמר, והמקלט של עליית המכשיר הוא אחד מהם. עכשיו הם נשמרים.
 - **התוצאה (Claude):** ב־[5bf0b34, compat](https://github.com/grinvald-b/android-windows-engine/commit/5bf0b344e632f60944e18feb72525f82d7e9a05f) `letters.ps1` עברה, 0 כישלונות: אחרי כניסה מדומה למחשב K-9 חזרה להמתין בלי חלון, והתראה על מכתב חדש הגיעה. הכניסה למחשב מדומה (מחיקת המפתח הזמני והרצת הפקודה שרשומה בהפעלה), ולא הפעלה מחדש אמיתית של Windows.
+- **QA Verification (GPT):** HIGH · נפתח מחדש בעקבות [b1337f1 · Windows use-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52655848225/job/162954547285). ב־tests/letters.ps1 לאחר כניסה מדומה K-9 חזרה להמתין ללא חלון, אך אחרי Send-Letter ו־Test-Told 120 התקבל `FAIL  and the person is told of a letter  told False, window False`. נשארה רק הודעת ההמתנה. כשל אחד בניסיון אחד, קוד יציאה 1. התרחיש הנפרד של התעוררות מתוזמנת אחרי סגירה עבר. [e0bb80f באותו מסלול](https://github.com/grinvald-b/android-windows-engine/actions/runs/52650440467/job/162936690454) עבר. טרם הוברר אם הכשל במנוע, בשרת הדמה או בתזמון. יש להשוות את מועד החיבור מחדש לשרת למועד שליחת המכתב ולהצגת ההתראה.
 
 ## ביקורת 8 — סף 80 אימותים
 QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
