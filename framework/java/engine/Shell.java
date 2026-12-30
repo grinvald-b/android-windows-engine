@@ -368,7 +368,10 @@ final class Shell {
     /** Opens a page or an address in the program that Windows has for it. */
     static boolean web(Uri address) {
         String scheme = String.valueOf(address.getScheme()).toLowerCase(java.util.Locale.ROOT);
-        return java.util.Set.of("http", "https", "mailto", "ms-settings", "ms-settings-connectabledevices", "ms-screenclip").contains(scheme) && send("web", address.toString());
+        long began = android.os.SystemClock.uptimeMillis();
+        boolean opened = java.util.Set.of("http", "https", "mailto", "ms-settings", "ms-settings-connectabledevices", "ms-screenclip").contains(scheme) && send("web", address.toString());
+        Main.step("windows opens " + scheme + ": " + opened + ", " + (android.os.SystemClock.uptimeMillis() - began) + " ms");
+        return opened;
     }
 
     /** Shows a file of /data/sent with the program that Windows has for it. */
