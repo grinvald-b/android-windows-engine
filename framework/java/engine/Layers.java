@@ -35,6 +35,8 @@ final class Layers {
         float[] color;
         Bitmap front;
         Queue queue;  // that the picture came from
+        int width, height;  // of what is drawn in it by a Surface of its own
+        long own;  // the queue behind that Surface
     }
 
     private static final class Queue {
@@ -49,8 +51,10 @@ final class Layers {
     private static long sNext = 0x7BL << 56;  // kLayer of engine.c
 
     // ---------------------------------------------------------------- SurfaceControl
-    static synchronized long create(int flags, long parent) {
+    static synchronized long create(int width, int height, int flags, long parent) {
         Layer layer = new Layer();
+        layer.width = width;
+        layer.height = height;
         layer.holders = 1;
         layer.parent = parent;
         layer.hidden = (flags & 4) != 0;  // SurfaceControl.HIDDEN
@@ -80,11 +84,49 @@ final class Layers {
     private static void clear(long id, Layer layer) {
         if (layer.holders > 0 || sLayers.containsKey(layer.parent)) return;
         sLayers.remove(id);
+        Queue own = sQueues.get(layer.own);
+        if (own != null) {
+            own.control = 0;
+            Main.handler().post(() -> queueDestroy(layer.own));  // (without the lock of this class)
+        }
         for (Map.Entry<Long, Layer> one : new ArrayList<>(sLayers.entrySet())) {
             if (one.getValue().parent != id) continue;
             one.getValue().parent = 0;
             clear(one.getKey(), one.getValue());
         }
+    }
+
+    static void size(long id, int width, int height) {
+        long own;
+        synchronized (Layers.class) {
+            Layer l = layer(id);
+            l.width = width;
+            l.height = height;
+            own = l.own;
+        }
+        if (own != 0) queueUpdate(own, id, width, height);
+    }
+
+    /**
+     * The ANativeWindow of a Surface that somebody makes of a SurfaceControl, to draw in it without a BLASTBufferQueue: the
+     * picture under the finger when something is dragged, or a film of an app that places its layers itself.
+     */
+    static long window(long id) {
+        int width, height;
+        long own;
+        synchronized (Layers.class) {
+            Layer l = sLayers.get(id);
+            if (l == null) return 0;
+            if (l.own == 0) {
+                l.own = queueCreate();
+                sQueues.get(l.own).control = id;  // (not held: the queue goes with its layer)
+            }
+            own = l.own;
+            width = Math.max(1, l.width);
+            height = Math.max(1, l.height);
+        }
+        queueUpdate(own, id, width, height);
+        return queueWindow(own, 0);
     }
 
     static synchronized int count() {
@@ -160,7 +202,7 @@ final class Layers {
     private static boolean sLater;
 
     /** Something moved without a new picture. */
-    private static void later() {
+    static void later() {
         if (sLater) return;
         sLater = true;
         Main.handler().postDelayed(() -> {
@@ -224,13 +266,13 @@ final class Layers {
     }
 
     /** The ANativeWindow of a queue. */
-    private static synchronized long window(long id) {
+    private static synchronized long windowOf(long id) {
         Queue queue = sQueues.get(id);
         return queue == null || queue.reader == null ? 0 : queue.reader[1];
     }
 
     static long queueWindow(long id, long own) {
-        return window(id);
+        return windowOf(id);
     }
 
     // ---------------------------------------------------------------- pictures

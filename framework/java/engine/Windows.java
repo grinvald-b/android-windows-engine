@@ -36,7 +36,7 @@ import java.util.List;
 
 /** The window manager: where windows are, how they lie on each other, input. */
 final class Windows {
-    private static final class Window {
+    static final class Window {
         IBinder client;
         IWindow window;
         WindowManager.LayoutParams attrs;
@@ -63,7 +63,7 @@ final class Windows {
         }
     }
 
-    private static final List<Window> sWindows = new ArrayList<>();
+    static final List<Window> sWindows = new ArrayList<>();
     private static final Method sInput = Native.method(InputEventReceiver.class, "dispatchInputEvent",
             int.class, InputEvent.class);
     private static int sSequence;
@@ -264,6 +264,7 @@ final class Windows {
                 sWindows.remove(w);
             }
             if (w != null) show(w, 0);
+            Drags.gone(client);
             focus();
             compose();
         }
@@ -291,6 +292,23 @@ final class Windows {
             }
             Keyboards.place(w.frame.top + content.top, all);
         }
+
+        IBinder performDrag(IWindow window, int flags, SurfaceControl surface, int source, int device, int pointer, float x, float y,
+                float thumbX, float thumbY, android.content.ClipData data) {
+            return Drags.begin(surface, flags, thumbX, thumbY, data);
+        }
+
+        void reportDropResult(IWindow window, boolean taken) {
+            Drags.answered(window.asBinder(), taken);
+        }
+
+        void cancelDragAndDrop(IBinder token, boolean quick) {
+            Drags.cancel(token);
+        }
+
+        void dragRecipientEntered(IWindow window) {}
+
+        void dragRecipientExited(IWindow window) {}
 
         boolean prepareFrame(IWindow window, int seq) {
             return true;
@@ -397,6 +415,7 @@ final class Windows {
                 canvas.restore();
             }
             Keyboards.draw(canvas);
+            Drags.draw(canvas);
             canvas.setBitmap(null);
             sPicture = picture;
             Desktop.show(picture);
@@ -505,7 +524,25 @@ final class Windows {
 
     private static boolean sActive = true;
 
-    private static Window under(float x, float y) {
+    /** Where the finger is that touches a window of this app, or null. */
+    static android.graphics.PointF finger() {
+        return sTouched == null ? null : new android.graphics.PointF(sLastX, sLastY);
+    }
+
+    private static float sLastX, sLastY;
+
+    /** The window loses the finger to something else, and hears that. */
+    static void loses() {
+        Window w = sTouched;
+        sTouched = null;
+        sFingers.clear();
+        if (w == null) return;
+        MotionEvent event = MotionEvent.obtain(sDown, SystemClock.uptimeMillis(), MotionEvent.ACTION_CANCEL, sLastX - w.frame.left, sLastY - w.frame.top, 0);
+        event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        dispatch(w, event);
+    }
+
+    static Window under(float x, float y) {
         return under(x, y, false);
     }
 
@@ -530,6 +567,9 @@ final class Windows {
 
     /** A finger, or the mouse with its button down.  On the main thread. */
     static void touch(int action, float x, float y, long time) {
+        if (Drags.touch(action, x, y)) return;
+        sLastX = x;
+        sLastY = y;
         if (action == MotionEvent.ACTION_DOWN) {
             sDown = time;
             sTouched = null;
@@ -581,6 +621,9 @@ final class Windows {
 
     /** One of several fingers.  The first says which window has them all, as on a phone.  On the main thread. */
     static void finger(int action, int number, float x, float y, long time) {
+        if (Drags.touch(action, x, y)) return;
+        sLastX = x;
+        sLastY = y;
         int at = 0;
         while (at < sFingers.size() && sFingers.get(at).number != number) at++;
         if (action == MotionEvent.ACTION_DOWN) {

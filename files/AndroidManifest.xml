@@ -16,6 +16,13 @@
         <action android:name="android.intent.action.VIEW_DOWNLOADS" />
         <category android:name="android.intent.category.DEFAULT" />
       </intent-filter>
+      <!-- Files of other apps, and those that are dragged here from Windows. -->
+      <intent-filter>
+        <action android:name="android.intent.action.SEND" />
+        <action android:name="android.intent.action.SEND_MULTIPLE" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="*/*" />
+      </intent-filter>
       <!-- "Show me this folder", as Android's own files app takes it, and the older way of other ones. -->
       <intent-filter>
         <action android:name="android.intent.action.VIEW" />

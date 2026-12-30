@@ -19,7 +19,7 @@
 
 namespace {
 
-enum { kSize = 1, kTouch, kWheel, kKey, kText, kClose, kFocus, kOpen, kCopied, kNotice, kShown, kChanged, kHold, kFinger, kPinch, kMedia };  // Event::kind
+enum { kSize = 1, kTouch, kWheel, kKey, kText, kClose, kFocus, kOpen, kCopied, kNotice, kShown, kChanged, kHold, kFinger, kPinch, kMedia, kDrag };  // Event::kind
 enum { kPicture = 1, kTitle, kIcon, kMinimize, kPost, kSecret, kTurn, kPlays, kAwake };  // Message::kind
 enum { kDown, kUp, kMove, kCancel };                              // MotionEvent.ACTION_*
 
@@ -870,6 +870,7 @@ class Window : public File {
     }
     ShellWindow(self->window_);
     AddClipboardFormatListener(self->window_);
+    NoticeDrags(self->window_, [](void* whom) { static_cast<Window*>(whom)->Tell(kDrag); }, self);
     self->FirstPlace();
     // An app that Windows opened for what it does later (wake.cc) has no window until the person wants it.
     int count = 0;

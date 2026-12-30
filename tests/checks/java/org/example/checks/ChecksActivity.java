@@ -158,6 +158,10 @@ public final class ChecksActivity extends Activity {
         scroll.addView(mList);
         all.addView(scroll);
         setContentView(all);
+        if (Intent.ACTION_SEND.equals(getIntent().getAction())) {
+            Dragging.shared(this, getIntent());
+            return;
+        }
         String only = getIntent().getStringExtra("only");
         if ("background".equals(only)) startForegroundService(new Intent(this, Parts.Player.class));  // (tests/background.ps1)
         if ("crash".equals(only)) {  // (tests/phone.ps1)
@@ -274,6 +278,10 @@ public final class ChecksActivity extends Activity {
         }
         if ("hands".equals(only)) {  // (tests/hands.ps1 has a mouse and fingers)
             setContentView(new Hands(this));
+            return;
+        }
+        if ("drags".equals(only)) {
+            Dragging.show(this);
             return;
         }
         if ("enter".equals(only)) {  // (tests/home.txt: Enter in fields that wait for the key of a keyboard on the screen)

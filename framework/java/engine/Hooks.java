@@ -54,14 +54,15 @@ final class Hooks {
                 Map.entry("nativeSetScale", "layerScale"), Map.entry("nativeSetMatrix", "layerMatrix"),
                 Map.entry("nativeSetAlpha", "layerAlpha"), Map.entry("nativeSetFlags", "layerFlags"),
                 Map.entry("nativeSetWindowCrop", "layerWindowCrop"), Map.entry("nativeSetCrop", "layerCrop"),
-                Map.entry("nativeSetColor", "layerColor"), Map.entry("nativeReparent", "layerParent")));
+                Map.entry("nativeSetColor", "layerColor"), Map.entry("nativeUpdateDefaultBufferSize", "layerSize"),
+                Map.entry("nativeReparent", "layerParent")));
         Native.replaceAll(android.graphics.BLASTBufferQueue.class, Map.of(
                 "nativeCreate", "queueCreate", "nativeDestroy", "queueDestroy", "nativeGetSurface", "queueSurface",
                 "nativeUpdate", "queueUpdate", "nativeIsSameSurfaceControl", "queueIsSame",
                 "nativeGatherPendingTransactions", "queueChanges"));
         Native.replaceSome(Native.named("java.lang.UNIXProcess"), Map.of("forkAndExec", "startProcess"));
         Native.replaceSome(Surface.class, Map.of("nativeGetFromBlastBufferQueue", "queueWindow",
-                "nativeCreateFromSurfaceControl", "Zero", "nativeGetFromSurfaceControl", "Zero"));
+                "nativeCreateFromSurfaceControl", "layerSurface", "nativeGetFromSurfaceControl", "layerSurfaceAgain"));
         Native.replaceAll(DisplayEventReceiver.class, Map.of(
                 "nativeInit", "frameReceiver", "nativeScheduleVsync", "scheduleFrame",
                 "nativeGetLatestVsyncEventData", "latestFrame"));

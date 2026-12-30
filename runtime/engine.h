@@ -594,6 +594,14 @@ bool MediaHears();  // the media keys of keyboards come that way now
 int64_t PrintAsks(const std::string& app, const std::vector<std::string>& words, std::string* answer);
 // Brings an app to the front: its window, or the question that is open over it.
 void ShellFront(HWND window);
+// drop.cc: what the person drags in from other programs.
+struct Dropped {
+  int x = 0, y = 0;                  // in the window
+  std::vector<std::wstring> places;  // files and folders, or
+  std::wstring words;
+};
+bool WaitForDrop(HWND app, Dropped* out);
+void NoticeDrags(HWND window, void (*tell)(void*), void* whom);
 HWND ShellShown();                                // the window of the app, also of one in a box
 void ShellWindow(HWND window);                    // the window of this process
 bool ShellAsked(const COPYDATASTRUCT* data);     // another process sent an intent

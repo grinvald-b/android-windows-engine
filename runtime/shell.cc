@@ -410,13 +410,15 @@ void LoadPicked() {
   }
 }
 
-std::string AddPicked(const std::wstring& place) {
+// `keeps`: also the next time that the app is open.
+std::string AddPicked(const std::wstring& place, bool keeps = true) {
   uint64_t hash = 14695981039346656037ull;  // the same file has the same id again
   for (wchar_t c : Wide(g_app) + L"\t" + place) hash = (hash ^ towlower(c)) * 1099511628211ull;
   char id[20];
   snprintf(id, sizeof id, "%016llx", static_cast<unsigned long long>(hash));
   const std::string path = PickedPath(id, place);
   AddMount(path, place);
+  if (!keeps) return path;
   HANDLE h = CreateFileW(PickedList().c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, 0, nullptr);
   if (h != INVALID_HANDLE_VALUE) {
     const std::string line = g_app + "\t" + id + "\t" + Utf8(place) + "\n";
@@ -513,6 +515,26 @@ std::string PickedLines(const std::string* paths) {
     if (paths == nullptr || ("\n" + *paths).find("\n" + path + "\n") != std::string::npos) out += path + "\t" + Utf8(place.substr(4)) + "\n";
   }
   return out;
+}
+
+// Waits until the person let something go over the window.  The answer: where, "files" or "words", and then these.
+int64_t TakeDrop(std::string* answer, bool lines) {
+  HWND window;
+  {
+    Lock lock(&g_lock);
+    window = g_window;
+  }
+  Dropped d;
+  if (!WaitForDrop(window, &d)) return -125;  // ECANCELED
+  std::string paths;
+  for (std::wstring& place : d.places) {
+    while (place.size() > 3 && place.back() == L'\\') place.pop_back();
+    // (Not the engine's own folder: there one app could reach another.)
+    if (_wcsnicmp(place.c_str(), HostRoot().c_str(), HostRoot().size()) != 0) paths += AddPicked(place, false) + "\n";
+  }
+  if (!d.places.empty() && paths.empty()) return -kEPERM;
+  *answer = std::to_string(d.x) + " " + std::to_string(d.y) + (d.places.empty() ? " words\n" + Utf8(d.words) : " files\n" + (lines ? PickedLines(&paths) : paths));
+  return 0;
 }
 
 // A site wants to know who somebody is: the site, the kinds of keys, whom it trusts, the language.
@@ -805,6 +827,24 @@ class Shell : public File {
     if (request[0] == "crashed") {
       ShellCrashed();
       result = 0;
+    }
+    if (request[0] == "drop" && request.size() == 1) {
+      if (Boxed()) {
+        std::string dropped;
+        {
+          Waits waits;
+          result = AskOutside(request, &dropped);
+        }
+        const size_t head = dropped.find('\n') + 1;
+        if (result == 0 && head > 6 && dropped.compare(head - 6, 5, "files") == 0) {
+          answer_ = dropped.substr(0, head);
+          TakePicked(dropped.substr(head), &answer_);
+        } else {
+          answer_ = dropped;
+        }
+      } else {
+        result = TakeDrop(&answer_, false);
+      }
     }
     if (request[0] == "pick" && request.size() == 4) {
       if (Boxed()) {
@@ -1737,6 +1777,7 @@ int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer)
     *answer = PlaceIsOn() ? "1" : "0";
     return 0;
   }
+  if (what == "drop" && words.size() == 1) return TakeDrop(answer, true);
   if (what == "pick" && words.size() == 4) {
     std::string paths;
     const int64_t result = PickFiles(words, &paths);

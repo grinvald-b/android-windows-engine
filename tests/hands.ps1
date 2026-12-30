@@ -134,6 +134,37 @@ try {
   }
   $scale = Get-Scale $said
   Check 'two fingers make larger' ($scale -gt 1.6 -and $scale -lt 3.5 -and $said -match 'wrong:$') $said
+  # Dragging: in the app itself, and files and words of another program to a view that wants them, to one that does not, and to a field.
+  $a.Process.Kill($true); $a.Process.WaitForExit(10000) | Out-Null; $w = [IntPtr]::Zero
+  $given = New-Item -ItemType Directory -Force "$([IO.Path]::GetTempPath())/given"
+  $files = "$given/קובץ א.txt", "$given/b.txt", "$given/plan.ics"
+  [IO.File]::WriteAllText($files[0], "שורה ראשונה`nעוד"); [IO.File]::WriteAllText($files[1], 'second'); [IO.File]::WriteAllText($files[2], 'BEGIN:VCALENDAR')
+  $a = Open-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=drags;end', 'org.example.checks'
+  foreach ($i in 1..200) { $w = [W]::Started('AndroidEngineWindow', $a.Process.Id); if ($w -ne [IntPtr]::Zero -or $a.Process.HasExited) { break }; Start-Sleep -Milliseconds 200 }
+  Start-Sleep -Seconds 5; [void](Set-Front $w)
+  $c = [W]::Client($w); $x = [int](($c.L + $c.R) / 2); $part = [int](($c.B - $c.T) / 3); $parts = 0..2 | ForEach-Object { $c.T + $part * $_ + [int]($part / 2) }
+  function Move-To([int]$X, [int]$Y) { $p = [Windows.Forms.Cursor]::Position; foreach ($i in 1..12) { [W]::Move($p.X + [int](($X - $p.X) * $i / 12), $p.Y + [int](($Y - $p.Y) * $i / 12)); Start-Sleep -Milliseconds 60 } }
+  [W]::Move($x, $parts[0]); $dot = [Drawing.Bitmap]::new(1, 1)
+  $said = Read-Hands { [W]::Button($true); Start-Sleep -Milliseconds 400; Move-To $x ($parts[1] + 20); Start-Sleep -Milliseconds 600
+    $g = [Drawing.Graphics]::FromImage($dot); $g.CopyFromScreen($x - 60, $parts[1] + 10, 0, 0, $dot.Size); $g.Dispose(); [W]::Button($false) } '^HANDS drag ended'
+  $color = $dot.GetPixel(0, 0)
+  Check 'an app drags something in itself' ($said -match 'begun True.*started text/plain.*the finger is taken away.*entered.*drop at \d+,\d+ local mine, words dragged.*ended true') $said
+  Check 'and it is seen under the finger' ($color.R -gt 220 -and $color.G -gt 120 -and $color.G -lt 220 -and $color.B -lt 140) $color
+  function Drag-In([string[]]$Files, [int]$FromY, [int]$ToY, [string]$Until) {
+    $info = [Diagnostics.ProcessStartInfo]::new('pwsh'); @('-NoProfile', '-STA', '-File', "$PSScriptRoot/drag_source.ps1") + $Files | ForEach-Object { $info.ArgumentList.Add($_) }
+    $info.RedirectStandardOutput = $true; $p = [Diagnostics.Process]::Start($info)
+    [void]$p.StandardOutput.ReadLine(); Start-Sleep -Milliseconds 700; [W]::Move(100, $FromY)
+    $said = Read-Hands { [W]::Button($true); Start-Sleep -Milliseconds 300; Move-To $x $ToY; Start-Sleep -Milliseconds 700; [W]::Button($false) } $Until
+    Start-Sleep -Milliseconds 500; if (-not $p.HasExited) { $p.Kill() }
+    "$said; $($p.StandardOutput.ReadToEnd().Trim())"
+  }
+  $said = Drag-In $files[0, 1] 60 $parts[1] '^HANDS drag ended'
+  Check 'files are dragged from Windows to a view that wants them' ($said -match 'drop at \d+,\d+ local null, file קובץ א\.txt with שורה ראשונה, file b\.txt with second.*ended true.*DRAGGED Copy') $said
+  $said = Drag-In $files[2] 60 $parts[0] '^HANDS shared'
+  Check 'and to one that does not: the app gets them as from another app' ($said -match 'shared file plan\.ics with BEGIN:VCALENDAR') $said
+  $said = Drag-In $files[0] 220 $parts[2] '^HANDS the field'
+  Check 'words are dragged into a field' ($said -match 'the field has מילה של Windows') $said
+  $shot = Get-Picture $w; if ($shot) { $shot.Save("$(Resolve-Path $Out)/dragged.png"); $shot.Dispose() }
   # What plays is in the controls of Windows, and their buttons and the keys of a keyboard reach the app, also when it is not in front.
   # (An app that is open gets it in the same process, and here it has to be the one that ends.)
   $a.Process.Kill($true); $a.Process.WaitForExit(10000) | Out-Null; $w = [IntPtr]::Zero

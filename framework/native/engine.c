@@ -131,7 +131,7 @@ static void KnowJava(JNIEnv* env) {
 #define TX JNIEnv *env, jclass c, jlong t, jlong s
 LAYER(Void, void, layerLetGo, "letGo", "(J)V", (JNIEnv* env, jclass c, jlong s), s)
 LAYER(Long, jlong, layerCopy, "copy", "(J)J", (JNIEnv* env, jclass c, jlong s), s)
-LAYER(Long, jlong, layerMirror, "create", "(IJ)J", (JNIEnv* env, jclass c, jlong s), 0, (jlong)0)
+LAYER(Long, jlong, layerMirror, "create", "(IIIJ)J", (JNIEnv* env, jclass c, jlong s), 0, 0, 0, (jlong)0)
 // Frees the native object of a Java object.  Where ours are only numbers, some
 // classes still hold the function that frees a real one.
 static void Free(JNIEnv* env, jclass c, jlong function, jlong object) {
@@ -141,9 +141,11 @@ static void Free(JNIEnv* env, jclass c, jlong function, jlong object) {
     ((void (*)(void*))function)((void*)object);
   }
 }
-LAYER(Long, jlong, layerCreate, "create", "(IJ)J",
+LAYER(Long, jlong, layerCreate, "create", "(IIIJ)J",
       (JNIEnv* env, jclass c, jobject session, jstring name, jint w, jint h, jint format, jint flags, jlong parent,
-       jobject facts), flags, parent)
+       jobject facts), w, h, flags, parent)
+LAYER(Void, void, layerSize, "size", "(JII)V", (JNIEnv* env, jclass c, jlong s, jint w, jint h), s, w, h)
+LAYER(Long, jlong, layerWindowOf, "window", "(J)J", (JNIEnv* env, jclass c, jlong s), s)
 LAYER(Void, void, layerOrder, "order", "(JI)V", (TX, jint z), s, z)
 LAYER(Void, void, layerBeside, "order", "(JJI)V", (TX, jlong beside, jint z), s, beside, z)
 LAYER(Void, void, layerPlace, "place", "(JFF)V", (TX, jfloat x, jfloat y), s, x, y)
@@ -399,11 +401,10 @@ JNIEXPORT jobject JNICALL Java_engine_Native_toSurface(JNIEnv* env, jclass c, jl
 
 // The native object of a Surface that writes to a queue.  "own" is the one it already has.
 // It is not the address of the window: only android::Surface itself knows where that lies in it.
-static jlong queueWindow(JNIEnv* env, jclass c, jlong own, jlong q) {
+static jlong SurfaceOf(JNIEnv* env, jlong own, jlong window) {
   static jfieldID field;
   static jclass kind;
   static void (*hold)(const void*, const void*);
-  const jlong window = queueWindowOf(env, c, own, q);
   if (!window) return 0;
   if (!hold) {
     kind = (*env)->NewGlobalRef(env, (*env)->FindClass(env, "android/view/Surface"));
@@ -417,6 +418,10 @@ static jlong queueWindow(JNIEnv* env, jclass c, jlong own, jlong q) {
   (*env)->DeleteLocalRef(env, surface);
   return object;
 }
+static jlong queueWindow(JNIEnv* env, jclass c, jlong own, jlong q) { return SurfaceOf(env, own, queueWindowOf(env, c, own, q)); }
+// The same for a layer that an app draws in itself, without a queue of its own.
+static jlong layerSurface(JNIEnv* env, jclass c, jlong s) { return SurfaceOf(env, 0, layerWindowOf(env, c, s)); }
+static jlong layerSurfaceAgain(JNIEnv* env, jclass c, jlong own, jlong s) { return SurfaceOf(env, own, layerWindowOf(env, c, s)); }
 
 HOOK(Long, jlong, frameReceiver, "(Ljava/lang/ref/WeakReference;)J",
      (JNIEnv* env, jclass c, jobject receiver), receiver)
@@ -603,7 +608,7 @@ static void sendSignal(JNIEnv* env, jclass c, jint pid, jint number) {
 
 static const struct { const char* name; void* function; } kFunctions[] = {
 #define F(name) {#name, (void*)name}
-    F(sendSignal), F(setArgV0), F(Zero), F(One), F(FullKeyboard), F(First), F(NewId), F(Finalizer), F(layerCreate), F(layerCopy), F(layerMirror), F(layerOrder), F(layerBeside),
+    F(sendSignal), F(setArgV0), F(Zero), F(One), F(FullKeyboard), F(First), F(NewId), F(Finalizer), F(layerCreate), F(layerSize), F(layerSurface), F(layerSurfaceAgain), F(layerCopy), F(layerMirror), F(layerOrder), F(layerBeside),
     F(layerPlace), F(layerScale), F(layerMatrix), F(layerAlpha), F(layerFlags), F(layerWindowCrop), F(layerCrop),
     F(layerColor), F(layerParent), F(queueCreate), F(queueDestroy), F(queueSurface), F(queueUpdate), F(queueIsSame), F(queueChanges),
     F(queueWindow), F(startProcess), F(playerInvoke),

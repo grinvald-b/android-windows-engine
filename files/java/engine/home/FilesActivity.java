@@ -129,6 +129,8 @@ public final class FilesActivity extends Activity {
         all.addView(mPasteRow);
         Ui.insets(all);
         setContentView(all);
+        // (What another app sends when nobody has chosen a folder yet.)
+        if (String.valueOf(getIntent().getAction()).startsWith(Intent.ACTION_SEND)) mFolder = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
         go(getIntent());
     }
 
@@ -153,6 +155,11 @@ public final class FilesActivity extends Activity {
     }
 
     private void go(Intent intent) {
+        if (Intent.ACTION_SEND.equals(intent.getAction()) || Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction())) {
+            show(mFolder);
+            if (intent.getClipData() != null) take(intent);
+            return;
+        }
         boolean downloads = "android.intent.action.VIEW_DOWNLOADS".equals(intent.getAction());
         File named = downloads ? Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) : named(intent.getData());
         show(named != null ? named : mFolder);
@@ -463,6 +470,11 @@ public final class FilesActivity extends Activity {
     @Override protected void onActivityResult(int request, int code, Intent data) {
         super.onActivityResult(request, code, data);
         if (request != BRING || code != RESULT_OK || data == null) return;
+        take(data);
+    }
+
+    /** Copies what an answer or another app gives into the folder that is open. */
+    private void take(Intent data) {
         List<Uri> chosen = new ArrayList<>();
         ClipData many = data.getClipData();
         if (many != null) for (int i = 0; i < many.getItemCount(); i++) chosen.add(many.getItemAt(i).getUri());
