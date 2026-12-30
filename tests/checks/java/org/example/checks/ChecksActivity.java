@@ -249,7 +249,7 @@ public final class ChecksActivity extends Activity {
         }
         if ("admin".equals(only)) {  // (tests/box.ps1 is the person, who says yes)
             mAdmin = Admin.before(this);
-            Admin.ask(this);
+            Admin.ask(this, mAdminAsked);
             return;
         }
         if ("low".equals(only)) {  // (tests/low.ps1 takes the memory of the computer)
@@ -475,6 +475,7 @@ public final class ChecksActivity extends Activity {
     }
 
     private String mAdmin;  // what was wrong
+    private int mAdminAsked;
     private int mSettings;  // 1: waits for the answer; 2: went there again, and wants none
 
     @Override public void onRequestPermissionsResult(int request, String[] names, int[] results) {
@@ -1237,6 +1238,11 @@ public final class ChecksActivity extends Activity {
                 mSettings = 2;
                 startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));
             }, 1500);
+            return;
+        }
+        if (request == Admin.ASKED && mAdminAsked < Admin.NONE.length) {
+            mAdmin += Admin.refused(this, mAdminAsked, code);
+            Admin.ask(this, ++mAdminAsked);
             return;
         }
         if (request == Admin.ASKED) {

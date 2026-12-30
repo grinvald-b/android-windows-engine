@@ -36,9 +36,16 @@ public final class Admin extends DeviceAdminReceiver {
         }
     }
 
-    static void ask(Activity activity) {
+    /** One whose description is not that of an admin. */
+    public static final class Broken extends DeviceAdminReceiver {
+    }
+
+    /** What nobody can be asked for: a part that the app does not have, and one that does not say what it wants to do. */
+    static final String[] NONE = {"org.example.checks.Nobody", Broken.class.getName()};
+
+    static void ask(Activity activity, int which) {
         activity.startActivityForResult(new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
-                .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, name(activity))
+                .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, which < NONE.length ? new ComponentName(activity, NONE[which]) : name(activity))
                 .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "To lock the screen"), ASKED);
     }
 
@@ -46,6 +53,13 @@ public final class Admin extends DeviceAdminReceiver {
     static String before(Activity activity) {
         DevicePolicyManager manager = activity.getSystemService(DevicePolicyManager.class);
         return (manager.isAdminActive(name(activity)) ? "an admin before it asked; " : "") + (locks(manager) ? "locks without being an admin; " : "");
+    }
+
+    static String refused(Activity activity, int which, int result) {
+        DevicePolicyManager manager = activity.getSystemService(DevicePolicyManager.class);
+        return (result != Activity.RESULT_CANCELED ? NONE[which] + " got a yes; " : "")
+                + (manager.isAdminActive(new ComponentName(activity, NONE[which])) || manager.isAdminActive(name(activity)) ? "an admin after " + NONE[which] + "; " : "")
+                + (locks(manager) ? "locks after " + NONE[which] + "; " : "");
     }
 
     static String after(Activity activity, int result) {
