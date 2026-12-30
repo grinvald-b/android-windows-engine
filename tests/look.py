@@ -6,7 +6,7 @@
   look.py <Android folder> <list>
 
 Each line of the list: a library, the bytes at the place (hex, as the engine
-writes them after a crash) and how many bytes to show before and after.
+writes them after a crash) or its address (@5e287), and how many bytes to show before and after.
 """
 import re
 import struct
@@ -28,9 +28,12 @@ for line in open(places, encoding='utf-8'):
     words = line.split()
     if not words or line.startswith('#'):
         continue
-    path, pattern, before, after = root + words[0], bytes.fromhex(words[1]), int(words[2]), int(words[3])
+    path, before, after = root + words[0], int(words[2]), int(words[3])
     data = open(path, 'rb').read()
-    found = [m.start() for m in re.finditer(re.escape(pattern), data)]
+    if words[1].startswith('@'):
+        found = [o + int(words[1][1:], 16) - a for o, a, n in segments(data) if a <= int(words[1][1:], 16) < a + n]
+    else:
+        found = [m.start() for m in re.finditer(re.escape(bytes.fromhex(words[1])), data)]
     print('########', words[0], 'found', [hex(f) for f in found])
     subprocess.run(f'objcopy --dump-section .gnu_debugdata=d.xz {path} /dev/null; xz -df d.xz', shell=True)
     names = subprocess.run('nm -nC d; nm -DnC ' + path, shell=True, capture_output=True, text=True).stdout
