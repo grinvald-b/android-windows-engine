@@ -1257,10 +1257,11 @@ STATUS: BAND-AID DETECTED
 - **QA Verification (GPT):** CRITICAL · [39bb9cf · Android Emulator](https://github.com/grinvald-b/android-windows-engine/actions/runs/52749328824/job/163262016468) גם באנדרואיד נצפתה `NumberFormatException` וסגירת התהליך. בפועל היו 34 ספרות ב־`id/dice` ובחריגה, לעומת 32 ב־Windows. `tests/reference.sh` הקליד תחילה 12 ואחר כך עוד 32 ספרות ללא ניקוי. לשחזור זהה יש להתחיל בשדה ריק ולוודא לפני `addDice` שערך השדה זהה לקלט המבוקש. ההרצה סומנה בהצלחה כי הסקריפט מדפיס את החריגה לצורך השוואה.
 
 ### [QA-175] An app that sets an alarm did not end (seen once)
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Seen:** job `clock` of the full check of [a34979c9](https://github.com/grinvald-b/android-windows-engine/commit/a34979c98a95b0330b6b139c88cb0ac187b94119), round 1 of 8: 30 s after `SET_ALARM` with `SKIP_UI` the process of the clock app was still there with its window, and no alarm was set (`due: exact 0`). The test then waited for its output without a limit, and the job was cancelled after 20 minutes.
+- **Correction:** "no alarm was set" above was wrong: `due: exact 0` is what stays after the ring, and `used 1798629900019` is 11:25:00.019, so it rang at its minute.
 - **Repro:** not yet. The same rounds again: 40 of 40 with the timers of QA-173, 40 of 40 with those from before. So whether QA-173 has a part in it is NOT known.
 - **Test repaired:** 1b44bf14 (not on `next` yet): an app that does not end is a failure of its own, and says where each of its threads is.
-- **Now:** many more openings with both kinds of timers.
-- **Root Cause:** not known yet.
-- **Fix Strategy:** none before the cause is known.
+- **Seen again** with the timers from before QA-173 ([probe 6b681e99](https://github.com/grinvald-b/android-windows-engine/commit/6b681e997b8c7831a9d9078716388d081bc7286e), copy 4, round 72): set at 12:28:34 for 12:29, `it rings` at 12:29:00.010 in the process that set it. So QA-173 has no part in it.
+- **Root Cause:** the test. An app that is ready to end while its alarm is less than 20 s away stays and rings itself (`SOON` in Alarms.java, asked by Activities.java), as Windows would have to open it again at once. The test chose the first full minute at least 25 s after its start, so a start 25 to 29 s before the minute met that rule, and the test took it for a hang.
+- **Fix Strategy:** nothing in the engine. The rounds for "Windows opens it" now have at least 45 s, and a new last round is set 25 s before the minute on purpose: there the app must stay and ring itself. Commit [119aa982](https://github.com/grinvald-b/android-windows-engine/commit/119aa982), being run on probe8.
