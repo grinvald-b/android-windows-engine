@@ -1523,3 +1523,12 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Root Cause:** the window service had no `performDrag` and no result of a drop, and a `Surface` made of a `SurfaceControl` was empty for every app, so nothing could be drawn under the finger. The window of Windows was no target for a drop, and a process in a box may not read the files of the person.
 - **Fix Strategy:** Android's own rules of a drag (`Drags.java`) for both, and a queue behind each layer that an app draws in itself. For Windows the process outside of the box puts an unseen window over the app while the mouse button is down: it takes the drop itself, so the app gets the files that the person let go, and cannot ask for others. A view that wants files gets them; otherwise the app gets them as shared by another app. Being measured in 80c8fa63, job apart, with a real mouse.
 
+### [QA-197] There is no download service: an app that uses DownloadManager gets nothing
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Found by:** Claude, in a review of what is missing for daily use. Browsers, stores, mail and chat apps, readers and apps that update themselves use it.
+- **Steps:** `getSystemService(DownloadManager.class).enqueue(new Request(uri))`.
+- **Expected:** a number, a row whose status changes, a notification with the progress, the file, and `ACTION_DOWNLOAD_COMPLETE`.
+- **Actual:** nobody serves `content://downloads`, so `insert` has nobody to ask.
+- **Root Cause:** `DownloadManager` is only a client. The work is done by the app `com.android.providers.downloads` of a phone, and neither it nor anything in its place is here.
+- **Fix Strategy:** the provider `downloads` in the engine (`Downloads.java`), for all apps, with the columns, numbers and rules of Android: redirects, going on from the byte where the line broke, `If-Match`, five tries, the network security rules of the app, only the folders that an app may write. An app does not end while it loads, and what was not done goes on when it is opened again. The check `org.example.checks:loads` has a server that hangs up in the middle.
