@@ -1101,6 +1101,7 @@ STATUS: BAND-AID DETECTED
 - **תוצאה (Claude):** ב־[person](https://github.com/grinvald-b/android-windows-engine/commit/a6edadc9080d188cbb442e95bd50d7fcfb9aeea1/checks/163099705801) עברו כל ארבע הבדיקות החדשות: ההגדרות באות לחזית פעמיים, התשובה מגיעה רק כשהמשתמש עוזב אותן, ואפליקציה שלא מחכה לתשובה ממשיכה אז. גם הבנק שפותח אתר בדפדפן וחוזר עבר.
 - **QA Verification (GPT):** HIGH · [cef9229 · Windows person](https://github.com/grinvald-b/android-windows-engine/actions/runs/52702465026/job/163107569150) עברו שתי העברות ההגדרות לחזית, קבלת תשובה בחזרה והמשך ללא בקשת תשובה. מול 32e29e0 ראיתי את דחיית התשובה ב־Activities.java ואת העברת שינוי המיקוד ב־Windows.java. tests/phone.ps1 כותב `allfiles=true` ישירות לקובץ ההרשאות עבור Checks. זה מאמת את התזמון. נותר לשחזר ב־org.fossify.filemanager את מתן ההרשאה דרך ממשק ההגדרות, לוודא שחוזרים למנהל הקבצים ללא לולאת פתיחה, ולבדוק בנפרד ביטול ללא מתן הרשאה.
 - **QA Verification (GPT):** HIGH · [4cd5ce0 · Windows roles-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52723156381/job/163176805200) הניסיון עם Fossify File Manager 1.6.5 נעצר לפני מתן ההרשאה. אחרי `it asks:` לא הופיע טקסט והבדיקה דיווחה `FAIL it does not ask for the files` (1/1). ביטול, אישור וחזרה לאפליקציה לא נבדקו. יש לתעד את החלון הפעיל ואת תוכנו לפני חיפוש הכפתור כדי להבחין בין בעיית זיהוי לבין היעדר בקשה.
+- **בדיקה במנהל קבצים אמיתי (Claude):** הכשל הקודם היה של הבדיקה (תיקיית התמונות, QA-169). ב־[25d766b · roles-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52727116670/job/163189625593) Fossify File Manager 1.6.5 מבקש גישה לכל הקבצים, ומסך ההגדרות נפתח מתוכו. פעם אחת יוצאים בלי לאשר: אין `allfiles=true` בקובץ ההרשאות, והאפליקציה לא מראה קבצים ונסגרת. בפעם השנייה מפעילים את המתג במסך עצמו, חוזרים, ורשימת התיקיות מופיעה. הקובץ לא נכתב בידי הבדיקה. תמונות: `filemanager-page-no`, `filemanager-page-yes`, `filemanager-yes`.
 
 ### [QA-161] הטבלה מסמנת "להסתכל" משחקים ודפים תקינים, כי היא סופרת רכיבים ולא תמונות
 - **Status:** `FIXED`
@@ -1189,15 +1190,18 @@ STATUS: BAND-AID DETECTED
 - **Root Cause:** the test asked an app in its box to write a picture where only the engine may write, and the app ended there; the test did not look at that. And a widget that asks first what it shall show has nothing on the home screen until the person answers in a window of the app; the test counted the number of the widget and not its look.
 - **Fix Strategy:** the picture goes to the folder that an app in its box may use. A reader has to be opened by the engine, to hear a notification and to show its screen; a widget that asks gets an answer, and each has to have a look of its own.
 - **Fix:** [`b6d3575`](https://github.com/grinvald-b/android-windows-engine/commit/b6d3575e4649d3e644af211d7837e7d6468dd951), [`c56f12b`](https://github.com/grinvald-b/android-windows-engine/commit/c56f12b4802e9292547b7bd78c4c0d5477e45c76). Running.
+- **Result (Claude):** [25d766b · roles-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52727116670/job/163189625593): NotiFilter is opened as a reader, hears 8 notifications and shows its screen. [1634bff · roles-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52726069197/job/163185916350): the stricter test now fails for BinClockWidget, as it has to, for its window with the question was seen but not answered; HeliBoard and BroadBoard come up and type into another app, and the widget of Tasks is there. Running: BinClockWidget with an answer, the clock of Fossify, Simple Keyboard, FlorisBoard, WhatsDeleted.
 
 ### [QA-170] An app's keyboard does not come back after the person put it away
 - **Status:** `OPEN`
 - **Seen:** `person` on e9a797b0 and 3071d761: after X the keyboard goes; the next touch of the field logs `the keyboard comes`, but the app never hears of a keyboard again (`FIELD keyboard 0 false` stays).
 - **Root Cause:** The windows of the app are told of the keyboard only when its first picture comes or its place differs from the last one. At the second showing both are the same as before (probe c0ed6555: `shows the keyboard`, place 482, a picture), so the change of `asked` itself, which is what makes it shown, is told to nobody.
 - **Fix Strategy:** Whether it is shown is one state of three parts (asked, picture, place); a change of any of them has to be told. The change of `asked` tells the windows in both directions, not only when the keyboard goes.
+- **Fix:** [`4b2d6d8`](https://github.com/grinvald-b/android-windows-engine/commit/4b2d6d87). Running.
 
 ### [QA-171] An app that asks whether widgets can be offered hears no
 - **Status:** `OPEN`
 - **Seen:** `person` on 3071d761: `OFFER false true`: `isRequestPinAppWidgetSupported()` is false, though the offer itself works (the home screen asks, and the widget is there after a yes).
 - **Root Cause:** Since Android 17 `IAppWidgetService.isRequestPinAppWidgetSupported` has the name of the app as a parameter. Services are matched by name and parameters, so the method without it was never called, and the answer was that of a missing method: false.
 - **Fix Strategy:** The method has the parameters of the interface, as read from the boot jar.
+- **Fix:** [`9d5443f`](https://github.com/grinvald-b/android-windows-engine/commit/9d5443f0). Running.
