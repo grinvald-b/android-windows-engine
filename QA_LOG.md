@@ -1548,3 +1548,10 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Actual:** `PackageManager.FEATURE_PICTURE_IN_PICTURE` is not there, so the framework refuses without asking, and the app is stopped.
 - **Root Cause:** the small window belongs to the window manager and SystemUI of a phone. Here the window of an app had one shape only, and an app that is not in front was always a stopped one.
 - **Fix Strategy:** the window itself gets a second shape (`runtime/window.cc`), and the lifecycle a second state "seen but paused", with the windowing mode PINNED in the configuration, from which Android's own ActivityThread tells the app (`Pip.java`). The rules are those of ActivityClientController: only a screen that supports it, and only the shapes that Android allows.
+
+### [QA-199] One time of a repeating event is taken out, and all the others go instead of it
+- **Status:** `OPEN`
+- **Severity:** `HIGH` (the calendar shows something else than the person has in it)
+- **Found by:** `engine.calendar-one` in the run of 05450634: a flight on 2, 3 and 4 January, "only this one" of the 2nd is deleted, and then the 2nd is there and the 3rd and 4th are not.
+- **Root Cause:** Android's own provider finds an exception by the `_sync_id` of the event (`CalendarInstancesHelper.performInstanceExpansion`, `ORIGINAL_SYNC_ID`). An event of a local calendar has none, since no server ever gave it one. So the provider takes all times of the event away and expands only the exception, as if it were an event of its own.
+- **Fix Strategy:** a calendar of a phone is always one that something syncs, and that gives the names. For calendars of the type LOCAL the engine is that something: in the process of the provider, repeating events without a name get one (`Dates.java`), as sync adapter. This helps every calendar app, and the provider stays Android's own.
