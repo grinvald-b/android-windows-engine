@@ -38,6 +38,8 @@ namespace Engine.Setup {
     const string Archive = "x86_64-37.0_r06.zip", Sha1 = "8842a57a6b146423debb46c1496a9c0986aa1b9e";
     const long ArchiveSize = 907680404, ImageSize = 2528116736, FolderSize = 1350000000;
     const string Revision = "37.0-6";
+    /// <summary>What Phone.cs takes out of the image.  An Android folder that was made in another way is made again; what the person keeps stays.</summary>
+    const string Form = Revision + " with sounds";
     const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\AndroidEngine";
     static readonly string[] Bundles = { ".apks", ".xapk", ".apkm" };
 
@@ -57,7 +59,7 @@ namespace Engine.Setup {
     // ---------------------------------------------------------------- installing
     static bool Ready(string folder) {
       var mark = Path.Combine(folder, @"root\google.txt");
-      return File.Exists(mark) && File.ReadAllText(mark).Trim() == Revision;
+      return File.Exists(mark) && File.ReadAllText(mark).Trim() == Form;
     }
 
     /// <summary>Whether Google's files are here already, so that nothing has to be downloaded.</summary>
@@ -207,7 +209,7 @@ namespace Engine.Setup {
       if (Directory.Exists(root)) Directory.Move(@"\\?\" + root, @"\\?\" + root + Old);
       Directory.Move(@"\\?\" + fresh, @"\\?\" + root);
       Finish(root);
-      File.WriteAllText(Path.Combine(root, "google.txt"), Revision);
+      File.WriteAllText(Path.Combine(root, "google.txt"), Form);
     }
 
     const string Old = ".old";

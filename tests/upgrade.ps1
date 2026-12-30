@@ -61,8 +61,13 @@ $old = (Get-FileHash "$root/system/framework/engine.jar").Hash
 Open-App 'the stable version' 'first time'
 Open-App 'the stable version, once more' 'all of it is there, time 2'
 
-$code = Run-Setup $Setup '/quiet'; $said
+# (The stable version made its Android folder without the sounds, so it is made again.)
+$code = Run-Setup $Setup '/quiet', "/image:$Image"; $said
 Check 'this version installs over it' ($code -eq 0) "exit $code, $took"
+$sounds = @('alarms/Alarm_Classic', 'notifications/pixiedust', 'ringtones/Ring_Synth_04', 'ui/camera_click' | Where-Object { Test-Path "$root/product/media/audio/$_.ogg" })
+Check 'and brings the sounds of Android' ($sounds.Count -eq 4) "$sounds"
+$code = Run-Setup $Setup '/quiet'; $said
+Check 'once more, and nothing has to be downloaded' ($code -eq 0) "exit $code, $took"
 Check 'and its own files are new' ((Get-FileHash "$root/system/framework/engine.jar").Hash -ne $old -or (Get-FileHash $Before).Hash -eq (Get-FileHash $Setup).Hash)
 Check-Kept 'over the stable version'
 # The stable version kept keys as they are.  Now Windows closes them, and what the computer left half written is no harm.
