@@ -1582,3 +1582,10 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Found by:** `org.example.checks-reminds` in 05450634 and c4ad170a.
 - **Root Cause:** the calendar app is opened for the news ("the way to engine.calendar is open"), but `Broadcasts.send` gives receivers of the manifest only what names the app. On a phone the system marks such news with `FLAG_RECEIVER_INCLUDE_BACKGROUND`, and here nobody marked it. For the same reason other calendars never heard `EVENT_REMINDER`.
 - **Fix Strategy:** the flag means here what it means in Android, only from the phone's own parts; `PROVIDER_CHANGED` and `EVENT_REMINDER` go to every calendar that has a receiver for it and may read events. The test now also has a second calendar that must hear the reminder.
+
+### [QA-201] Apps do not find printers, televisions and other devices in the network by NsdManager
+- **Status:** `OPEN`
+- **Severity:** `MEDIUM` (printing, casting, file sharing and smart homes find nothing)
+- **Root Cause:** the service `servicediscovery` was not there, and `getSystemService(NsdManager.class)` gave null.
+- **Fix Strategy:** the service itself, with DNS-SD over mDNS (`framework/java/engine/Neighbours.java`): search, resolve, follow, offer, a number for a name that is taken, and nothing open while no app asks. Check "neighbours" in the app `checks`: two offers with the same Hebrew name, found, resolved with port, address and words, connected to, taken back and lost.
+- **Not covered:** the picker of Android 17 for apps that may not see the local network (such a search is refused), and another Android app on the same computer, which Windows keeps apart.
