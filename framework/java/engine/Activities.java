@@ -828,6 +828,12 @@ final class Activities {
         return mAway || front == null || front.stopped;
     }
 
+    /** Is its last screen there, in a window that was put away? */
+    boolean minimized() {
+        Record front = top();
+        return !mAway && front != null && front.stopped;
+    }
+
     /** An app that plays music, or does other work that the person knows of, goes on without a window. */
     private boolean away() {
         if (!Workers.sThis.known() || !Desktop.there()) return false;

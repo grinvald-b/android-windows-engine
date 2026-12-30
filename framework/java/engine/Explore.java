@@ -205,6 +205,13 @@ final class Explore {
             mDone.run();
             return;
         }
+        if (Desktop.there() && Activities.sThis.minimized()) {
+            // "Back" on its first screen put it away, as on a phone, and what is not seen cannot be touched: whoever uses it opens it again.
+            Main.step("it was put away, and is taken to the front again");
+            Desktop.front();
+            Main.handler().postDelayed(this::step, 3 * PAUSE);
+            return;
+        }
         if (mSeconds >= 300 && SystemClock.uptimeMillis() > mTold) {
             mTold = SystemClock.uptimeMillis() + 120_000;
             memory();
