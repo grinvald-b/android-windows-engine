@@ -45,7 +45,7 @@ final class Explore {
     private static final class Target {
         String name;
         float x, y;
-        boolean text;
+        boolean text, writes;  // the exploring may write there; it is a place for text at all
     }
 
     private final Map<String, Integer> mTouched = new HashMap<>();
@@ -504,6 +504,10 @@ final class Explore {
 
     // ---------------------------------------------------------------- what can be touched
     private static void add(List<Target> all, String name, CharSequence words, Rect place, boolean text) {
+        add(all, name, words, place, text, text);
+    }
+
+    private static void add(List<Target> all, String name, CharSequence words, Rect place, boolean text, boolean writes) {
         Rect screen = new Rect(0, 0, Screen.sWidth, Screen.sHeight);
         if (!screen.intersect(place) || screen.width() < 4 || screen.height() < 4) return;
         if (words != null && NEVER.matcher(words).matches()) {
@@ -517,6 +521,7 @@ final class Explore {
         t.x = screen.exactCenterX();
         t.y = screen.exactCenterY();
         t.text = text;
+        t.writes = writes;
         all.add(t);
     }
 
@@ -706,7 +711,7 @@ final class Explore {
         for (View v : windows()) if (v.isShown() && v.getWidth() > 0) top = v;
         List<Target> all = new ArrayList<>();
         if (top != null) collect(top, "", all, 0);
-        all.removeIf(t -> !t.text);
+        all.removeIf(t -> !t.writes);
         all.sort(java.util.Comparator.<Target>comparingDouble(t -> t.y).thenComparingDouble(t -> t.x));
         return all.size() < number ? null : new int[] {(int) all.get(number - 1).x, (int) all.get(number - 1).y};
     }
@@ -781,7 +786,7 @@ final class Explore {
             int before = all.size();
             add(all, path + kind + id, v instanceof EditText ? field(v.getContentDescription(), ((EditText) v).getHint(), id.length() > 0, place) : words(v, 0), place,
                     // (Nothing where a phone number goes: it could be somebody's.)
-                    v instanceof EditText && (((EditText) v).getInputType() & 15) != 3);
+                    v instanceof EditText && (((EditText) v).getInputType() & 15) != 3, v instanceof EditText);
             // The "yes" of a dialog is tried first: after "no" some apps show nothing more.
             if (v.getId() == android.R.id.button1 && all.size() > before) all.add(0, all.remove(before));
         }
@@ -801,7 +806,7 @@ final class Explore {
             CharSequence words = node.getContentDescription() != null ? node.getContentDescription() : node.getText();
             if (words == null) words = inside(nodes, node, 0);
             if (node.isEditable()) words = field(node.getContentDescription(), node.getHintText(), false, place);
-            add(all, path, words, place, node.isEditable() && (node.getInputType() & 15) != 3);
+            add(all, path, words, place, node.isEditable() && (node.getInputType() & 15) != 3, node.isEditable());
         }
         for (int i = 0; i < node.getChildCount(); i++) compose(nodes, (int) (node.getChildId(i) >> 32), path, all, known);
     }

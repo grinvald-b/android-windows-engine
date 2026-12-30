@@ -24,13 +24,13 @@ final class Dates {
         return Packages.sThis.mPackage.packageName.equals(KEEPER);
     }
 
-    /** Before the first app reads from it. */
+    /** Before the first app reads from it, and after the keeper itself is there. */
     static synchronized void begin() {
         if (sBegan || !here()) return;
-        sBegan = true;
         long who = android.os.Binder.clearCallingIdentity();  // (this is the work of the keeper itself, whoever asks first)
         try {
             first(android.app.ActivityThread.currentApplication().getContentResolver());
+            sBegan = true;
         } finally {
             android.os.Binder.restoreCallingIdentity(who);
         }
