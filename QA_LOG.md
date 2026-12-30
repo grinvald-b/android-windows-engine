@@ -1583,6 +1583,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Root Cause:** the calendar app is opened for the news ("the way to engine.calendar is open"), but `Broadcasts.send` gives receivers of the manifest only what names the app. On a phone the system marks such news with `FLAG_RECEIVER_INCLUDE_BACKGROUND`, and here nobody marked it. For the same reason other calendars never heard `EVENT_REMINDER`.
 - **Fix Strategy:** the flag means here what it means in Android, only from the phone's own parts; `PROVIDER_CHANGED` and `EVENT_REMINDER` go to every calendar that has a receiver for it and may read events. The test now also has a second calendar that must hear the reminder.
 
+**QA Verification (GPT):** פער כיסוי בשילוב עם QA-195 ב־[4b10578a](https://github.com/grinvald-b/android-windows-engine/actions/runs/52864671659). ב־`tests/people.txt` התרחיש `reminds` מעניק הרשאת יומן. כדי לבדוק את סינון הנמענים החדש ב־`Dates.tell`, יש לרשום שני מקלטים סגורים, לשלול מאחד READ_CALENDAR אחרי קביעת תזכורת דמה ולפני מועד השידור, ולתעד כניסה ל־onReceive לפני כל שאילתה. יש לוודא שהמורשה מקבל EVENT_REMINDER פעם אחת והאחר אפס פעמים, גם לאחר שלילת הרשאה. מסירה ללא הרשאה לא נבדקה. אין עדות לדליפה.
+
 ### [QA-201] Apps do not find printers, televisions and other devices in the network by NsdManager
 - **Status:** `OPEN`
 - **Severity:** `MEDIUM` (printing, casting, file sharing and smart homes find nothing)
