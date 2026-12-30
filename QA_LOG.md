@@ -1428,7 +1428,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 **QA Verification (GPT):** [3794d70f · use-3](https://github.com/grinvald-b/android-windows-engine/actions/runs/52834709892/job/163555787788) התיקייה קניות והקובץ רשימה.txt נצפו גם אחרי פתיחה חוזרת. מול 1a3e7b92 נוסף ב־tests/use_apps.txt שלב swipe לפני בדיקת הופעת התיקייה וההמתנה התארכה. כך אומתה שמירה אך אין בידוד של רענון אוטומטי. נדרש תרחיש ללא מחוות רענון, עם המתנה מוגבלת להופעת השם.
 
-**Measured (Claude):** Material Files in job use-3 of [eae78616](https://github.com/grinvald-b/android-windows-engine/commit/eae786169bd24014d345ca303ffff33093d04b3d/checks) passed: the new folder is in the list at once, without opening it again, and the count of folders went from 10 on. use-1, use-2 and use-3 were green there.
+**Measured (Claude):** Material Files in job use-1 of [eae78616](https://github.com/grinvald-b/android-windows-engine/commit/eae786169bd24014d345ca303ffff33093d04b3d/checks) passed, the steps of the original scenario: 3 seconds after the new folder was made the screen says "10 folders", before the list is moved; then its name is in the list, it is entered, a file is made in it, and the file is there after the app was opened again. Not measured: how many milliseconds the event takes, and what the screen said before the folder was made.
 
 
 ### [QA-191] No contacts and no calendars: every app is alone with its people and appointments
@@ -1454,7 +1454,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Root Cause:** on a phone the screen for saving makes the document and gives the app one that exists, and is empty; the window of Windows gives only a name, and the engine passed it on, so a question for its name and size ends with FileNotFoundException.
 - **Fix Strategy:** `Pick` makes the file before the app gets its address, for all apps that save.
 
-**Measured (Claude):** Money Manager Ex in job use-3 of [eae78616](https://github.com/grinvald-b/android-windows-engine/commit/eae786169bd24014d345ca303ffff33093d04b3d/checks) passed: a new database is made at the chosen place, and is there after the app was opened again.
+**Measured (Claude):** Money Manager Ex in job use-1 of [eae78616](https://github.com/grinvald-b/android-windows-engine/commit/eae786169bd24014d345ca303ffff33093d04b3d/checks) passed: a new database is made at the chosen place, and is there after the app was opened again.
 
 
 ### [QA-193] העברת תמונת PNG בין Windows ליישום נכשלת בשני הכיוונים
@@ -1511,3 +1511,4 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Actual:** (1) `startDragAndDrop` gives false; (2) Windows shows the sign "not allowed".
 - **Root Cause:** the window service had no `performDrag` and no result of a drop, and a `Surface` made of a `SurfaceControl` was empty for every app, so nothing could be drawn under the finger. The window of Windows was no target for a drop, and a process in a box may not read the files of the person.
 - **Fix Strategy:** Android's own rules of a drag (`Drags.java`) for both, and a queue behind each layer that an app draws in itself. For Windows the process outside of the box puts an unseen window over the app while the mouse button is down: it takes the drop itself, so the app gets the files that the person let go, and cannot ask for others. A view that wants files gets them; otherwise the app gets them as shared by another app. Being measured in 80c8fa63, job apart, with a real mouse.
+
