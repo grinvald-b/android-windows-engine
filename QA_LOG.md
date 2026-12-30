@@ -937,12 +937,13 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **לא נבדק:** WhatsApp עצמה, כי היא דורשת חשבון של אדם. גם לא Windows 11 ביתי.
 
 ### [QA-142] דוח המוכנות נכשל אף שכל הבדיקות עברו
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `LOW`
 - **Reported by:** Claude | **Commit / Build:** [`aeec53c`](https://github.com/grinvald-b/android-windows-engine/commit/aeec53c852e61cb953443ee5a5bc2d44c4942174), המשימה `ready`.
 - **Repro:** השורה ״כניסה עם חשבון Google״ נכשלת: `google: ######## app\.example\.signin-button: .*PASS`.
 - **Root Cause (Claude):** הדוח לומד מה עובד משורות שהבדיקות כותבות. בדיקת הכפתור עברה מ־`google` לקובץ משלה, `tests/signin.ps1`, במשימה `signin`, וההפניה ב־`tests/ready.txt` נשארה על המקום הישן. הבדיקה עצמה עברה באותה הרצה.
 - **Fix Strategy (Claude):** ההפניה עוברת לשורות של הבדיקה החדשה: מסך הכניסה של Google נפתח, ומבקש חשבון. אף דרישה לא הוסרה.
+- **תוצאה (Claude):** הרגרסיה המלאה של [`5d380be`](https://github.com/grinvald-b/android-windows-engine/commit/5d380beb7ba75a08db34fe9ea1afc6fb6fff9506/checks) ירוקה כולה, כולל דוח `ready` ובדיקת `long` (119 סבבים ב־60 דקות, בלי גדילה ובלי תהליכים שנשארו). הגרסה הועברה ל־`daily`.
 
 ### [QA-143] בדיקת הכספת נכשלה פעם אחת אף שהסוד נשאר סגור
 - **Status:** `FIXED`
