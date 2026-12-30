@@ -37,7 +37,7 @@ final class Shell {
      * process, whose window came to the front and got the intent.
      */
     static boolean own(String name, Intent intent) {
-        byte[] bytes = ("own\0" + name + "\0" + (intent == null ? "" : intent.toUri(Intent.URI_INTENT_SCHEME)))
+        byte[] bytes = ("own\0" + name + "\0" + (intent == null ? "" : Extras.text(intent)))
                 .getBytes(StandardCharsets.UTF_8);
         try {
             FileDescriptor shell = Os.open("/dev/engine/shell", OsConstants.O_WRONLY, 0);
@@ -328,7 +328,7 @@ final class Shell {
 
     /** Opens another app in a process and a window of its own. */
     static boolean app(String name, Intent intent) {
-        return intent == null ? send("app", name) : send("app", name, "--intent=" + intent.toUri(Intent.URI_INTENT_SCHEME));
+        return intent == null ? send("app", name) : send("app", name, "--intent=" + Extras.text(intent));
     }
 
     /** The person chose a notification of another app: its number, and what as in Notices.chosen().  From the home screen only. */
@@ -348,7 +348,7 @@ final class Shell {
 
     /** Opens this app in a new process, as this one ends. */
     static void again(String name, Intent intent) {
-        send("again", name, "--intent=" + intent.toUri(Intent.URI_INTENT_SCHEME));
+        send("again", name, "--intent=" + Extras.text(intent));
     }
 
     /** Opens a page or an address in the program that Windows has for it. */

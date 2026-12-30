@@ -36,7 +36,8 @@ final class Listeners {
     static final String ENABLED = "enabled_notification_listeners";
     /** The word to a running app that the list is another one (as if it were a choice in Notices.chosen). */
     static final int CHANGED = -6;
-    private static final int POSTED = 0, REMOVED = 1;
+    // (THERE: it was posted before, and a listener that begins has to know of it.)
+    private static final int POSTED = 0, REMOVED = 1, THERE = 2;
 
     // ---------------------------------------------------------------- who they are
     private static List<ComponentName> enabled() {
@@ -95,6 +96,10 @@ final class Listeners {
         say(POSTED, notice, channel, 0);
     }
 
+    static void there(StatusBarNotification notice, NotificationChannel channel) {
+        say(THERE, notice, channel, 0);
+    }
+
     static void removed(StatusBarNotification notice, NotificationChannel channel, int reason) {
         say(REMOVED, notice, channel, reason);
     }
@@ -130,6 +135,8 @@ final class Listeners {
     /** A NotificationListenerService of this app. */
     private static final class Part extends IServiceConnection.Stub {
         INotificationListener listener;
+        /** What was posted while the app had to be opened for it: on a phone a listener is always there, and hears of each. */
+        final java.util.Set<String> later = new java.util.LinkedHashSet<>();
 
         @Override public void connected(ComponentName name, IBinder service, android.app.IBinderSession session, boolean dead) {
             synchronized (sHeard) {
@@ -137,6 +144,12 @@ final class Listeners {
                 if (listener == null) return;
                 Main.step("listens to notifications: " + name.flattenToShortString());
                 say(this, one -> one.onListenerConnected(order(), sDone, 0));
+                List<String> keys = new ArrayList<>(later);
+                later.clear();
+                for (String key : keys) {
+                    Heard heard = sHeard.get(key);
+                    if (heard != null) say(this, one -> one.onNotificationPosted(heard.notice, order(), 0));  // (it may be gone)
+                }
             }
         }
     }
@@ -204,11 +217,14 @@ final class Listeners {
         if (!notice.getPackageName().equals(by) || !notice.getOpPkg().equals(by)) throw new SecurityException(by + " speaks for " + notice.getPackageName());
         connect();
         synchronized (sHeard) {
-            if (what == POSTED) {
+            if (what != REMOVED) {
                 Heard before = sHeard.put(notice.getKey(), new Heard(notice, channel, clears));
                 if (!by.equals(own()) && (before == null || before.clears != clears)) watch(clears);
                 Main.step("hears of a notification of " + by);
-                for (Part part : sParts.values()) say(part, one -> one.onNotificationPosted(notice, order(), 0));
+                if (what == POSTED) for (Part part : sParts.values()) {
+                    if (part.listener == null) part.later.add(notice.getKey());
+                    else say(part, one -> one.onNotificationPosted(notice, order(), 0));
+                }
             } else if (sHeard.remove(notice.getKey()) != null) {
                 for (Part part : sParts.values()) say(part, one -> one.onNotificationRemoved(notice, order(), null, reason, 0));
             }

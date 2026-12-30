@@ -546,6 +546,7 @@ final class Activities {
             else giveResult(caller, who, request, Activity.RESULT_CANCELED, null);
             return opened ? ActivityManager.START_SUCCESS : ActivityManager.START_CANCELED;
         }
+        Extras.take(intent);
         synchronized (Activities.class) {
             sLast = intent;
             sLastTime = SystemClock.uptimeMillis();

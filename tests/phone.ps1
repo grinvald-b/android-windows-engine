@@ -23,7 +23,7 @@ function Start-App([string[]]$Words) {
   $info.RedirectStandardError = $info.RedirectStandardOutput = $true
   $info.StandardErrorEncoding = $info.StandardOutputEncoding = [Text.UTF8Encoding]::new($false)
   $info.Environment['ANDROID_RUN_LOG'] = '1'
-  $p = [Diagnostics.Process]::Start($info)
+  $p = [Diagnostics.Process]::Start($info); $script:begun.Add($p)
   $script:logs += $p.StandardError.ReadToEndAsync(); $script:said += $p.StandardOutput.ReadToEndAsync()
   $p
 }
@@ -37,8 +37,10 @@ function Wait-For([int]$Seconds, [scriptblock]$What) {
   }
 }
 # Those that began after this test did.
-$before = @(Get-Process android-run -ErrorAction Ignore | ForEach-Object Id)
-function Get-Others { @(Get-Process android-run -ErrorAction Ignore | Where-Object { $_.Id -notin $before -and $_.Id -notin $mine }) }
+# (Windows gives the number of a process that has ended to a new one: only those that still run count.)
+$early = @(Get-Process android-run -ErrorAction Ignore); $begun = [Collections.Generic.List[object]]::new()
+[void]$early.Handle; $before = @($early | ForEach-Object Id)
+function Get-Others { $known = @(@($early) + @($begun) | Where-Object { $_ -and -not $_.HasExited } | ForEach-Object Id); @(Get-Process android-run -ErrorAction Ignore | Where-Object { $_.Id -notin $known }) }
 function Get-Window([int]$Id) { $w = [W]::Own('AndroidEngineWindow', $Id); if ($w -ne [IntPtr]::Zero) { $w } }
 function Save-Screen([string]$Name) {
   $screen = [Drawing.Bitmap]::new([W]::Work().R, [W]::Work().B)
@@ -244,7 +246,7 @@ try {
 
   # A widget: put on the home screen while its app is closed.  Its button, its list and its text reach the app, and it has its look after the home screen was closed.
   $may = "$Root/data/system/widgets.txt"; $box = "$Root/data/system/boxes/org.example.checks/widgets"
-  [void](Wait-For 20 { (Get-Others).Count -eq 0 })
+  [void](Wait-For 50 { (Get-Others).Count -eq 0 })
   Check 'the app of the widget is closed' ((Get-Others).Count -eq 0)
   $phone = Start-App '--window', 'engine.home', 'wait=5000', 'long=Checks', 'wait=2000', "press=ווידג'טים", 'wait=2500', 'shot=/data/v1.png', 'texts', 'press=הוספה:_Counter', 'wait=12000', 'shot=/data/v2.png', 'texts',
     'press=+', 'wait=3000', 'press=row_1', 'wait=3000', 'shot=/data/v3.png', 'texts', 'long=row_0', 'wait=1500', 'shot=/data/v4.png', 'texts', 'press=צר_יותר', 'wait=4000', 'shot=/data/v5.png', 'texts', 'quit'
@@ -321,7 +323,7 @@ try {
   Check 'the person hears what a keyboard can see' ($seen[1] -match 'סיסמאות') $seen[1]
   Check 'and chooses it' ([IO.File]::ReadAllText($settings) -match 'default_input_method\torg\.example\.checks%2F\.Typing') ((@(Get-Content $settings) -match 'input_method') -join ' ')
   $app = Start-App '--window', '--intent=intent:#Intent;component=org.example.checks37/org.example.checks.ChecksActivity;S.only=field;end', 'org.example.checks37', 'wait=45000', 'texts', 'quit'
-  $mine += $app.Id; $types = $said.Count - 1; $w = Wait-For 30 { Get-Window $app.Id }
+  $mine += $app.Id; $types = $said.Count - 1; $w = Wait-For 30 { @($app) + (Get-Others) | ForEach-Object { Get-Window $_.Id } | Select-Object -First 1 }
   if ($w) {
     [void](Set-Front $w); Start-Sleep -Seconds 5
     $c = [W]::Client($w); $width = $c.R - $c.L; $height = $c.B - $c.T
@@ -359,7 +361,8 @@ try {
   $color = & $edge 'w2'; $line = (& $all) -replace '\r?\n', ' // '
   Check 'the person sees it before it is chosen' ($seen[1] -match 'קביעה כטפט' -and $color -match '^0,20\d,8\d$') "$color $line"
   Check 'it knows that it is only looked at' ($line -match '^begins to be looked at // size (\d+)x(\d+) density') $line
-  [void](Wait-For 20 { (Get-Others).Count -eq 0 }); Check 'its app ends with the home screen' ((Get-Others).Count -eq 0 -and (& $all) -match 'ends\s*$') ((& $all) -replace '\r?\n', ' // ')
+  # (The process between the apps ends 20 s after them.)
+  [void](Wait-For 50 { (Get-Others).Count -eq 0 }); Check 'its app ends with the home screen' ((Get-Others).Count -eq 0 -and (& $all) -match 'ends\s*$') ((& $all) -replace '\r?\n', ' // ')
   $app = Start-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=live;end', 'org.example.checks', 'wait=9000', 'quit'; $mine += $app.Id
   $w = Wait-For 40 { Find-Live }; if ($w) { [void](Set-Front $w); Start-Sleep -Seconds 10; $picture = Get-Picture $w; Save $picture 'w3' }
   Check 'an app shows its own to the person' ($w -and (& $edge 'w3') -match '^0,20\d,8\d$') $(if ($w) { & $edge 'w3' })
@@ -369,7 +372,7 @@ try {
   $mine += $phone.Id; $w = Wait-For 30 { Get-Window $phone.Id }; if ($w) { [void](Set-Front $w) }
   [void]$phone.WaitForExit(60000); if (-not $phone.HasExited) { $phone.Kill() }
   Check 'the person chooses it' ([IO.File]::ReadAllText($settings) -match 'engine_wall\tl\S*org\.example\.checks') ((@(Get-Content $settings) -match 'engine_wall') -join ' ')
-  [void](Wait-For 20 { (Get-Others).Count -eq 0 }); Remove-Item $wall -ErrorAction Ignore
+  [void](Wait-For 50 { (Get-Others).Count -eq 0 }); Remove-Item $wall -ErrorAction Ignore
   $phone = Start-App '--window', 'engine.home', 'wait=150000', 'quit'; $mine += $phone.Id
   $w = Wait-For 30 { Get-Window $phone.Id }; if ($w) { [void](Set-Front $w) }
   [void](Wait-For 30 { (& $all) -match 'drawn 40' }); Start-Sleep -Seconds 1; Save (Get-Picture $w) 'w4'; Start-Sleep -Milliseconds 700; Save (Get-Picture $w) 'w5'
@@ -388,7 +391,8 @@ try {
   foreach ($time in 1, 2) {
     $app = Start-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=picture;end', 'org.example.checks', 'wait=9000', 'quit'; $mine += $app.Id
     if (-not $app.WaitForExit(50000)) { $app.Kill() }
-    $told = @([string]$said[-1].Result -split "`n" -match '^WALL')[0]
+    # (The app that draws the wallpaper runs already, and its screen comes there.)
+    $told = @(@([string]$said[-1].Result -split "`n") + @(if ($time -eq 1) { Get-ChildItem $notes | Get-Content }) -match '^WALL')[0]
     Check "an app gives a picture, time $time" ($told -match 'supported true, for a lock screen 0, for the home screen true') $told
     $has = Wait-For 20 { [IO.File]::ReadAllText($settings) -match 'engine_wall\tp0\r?\n' }
     Check "the phone takes it, time $time" ([bool]$has) ((@(Get-Content $settings) -match 'engine_wall') -join ' ')

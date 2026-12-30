@@ -194,15 +194,14 @@ final class Keyboards {
             if (sSeat != null) leave();
             return;
         }
+        boolean typing = field != null && words != null;
         Seat seat;
         synchronized (Keyboards.class) {
             sClient = client;
-            if (sSeat == null || !sSeat.keyboard.equals(keyboard)) {
-                if (sSeat != null) leave();
-                sSeat = new Seat(keyboard);
-            }
+            if (sSeat != null && !sSeat.keyboard.equals(keyboard)) leave();
+            if (sSeat == null && typing) sSeat = new Seat(keyboard);
             seat = sSeat;
-            seat.number = number;
+            if (seat != null) seat.number = number;
         }
         if (sActive != client.asBinder()) sWords.execute(() -> {
             try {
@@ -212,8 +211,8 @@ final class Keyboards {
                 System.err.println("engine: the field does not hear of the keyboard: " + e);
             }
         });
-        if (field == null || words == null) {
-            Door.keys(keyboard.getPackageName(), FINISH, in -> {});
+        if (!typing) {
+            if (seat != null) Door.keys(keyboard.getPackageName(), FINISH, in -> {});
             return;
         }
         EditorInfo about = field;

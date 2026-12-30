@@ -84,7 +84,7 @@ function Test-Keys([string]$App, [string]$Name) {
   [void](Open-Settings 'android.settings.INPUT_METHOD_SETTINGS' "press=$(ConvertTo-Step $label)", 'wait=1500', 'press=להשתמש_בה', 'wait=2000' 40)
   if ([IO.File]::ReadAllText($settings) -notmatch 'default_input_method') { 'FAIL it is not chosen'; return }
   $run = Start-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=field;end', 'org.example.checks', 'wait=45000', 'quit'
-  $w = Wait-For 30 { Get-Window $run.Process.Id }
+  $w = Wait-For 30 { Get-Process android-run -ErrorAction Ignore | Where-Object { $_.Id -notin $before } | ForEach-Object { Get-Window $_.Id } | Select-Object -First 1 }  # (that of an app in its box)
   if ($w) {
     [void](Set-Front $w); Start-Sleep -Seconds 5; $c = [W]::Client($w); $width = $c.R - $c.L; $height = $c.B - $c.T
     Click $w ([int]($width / 2)) ([int]($height * 0.1)); Start-Sleep -Seconds 18; Save (Get-Picture $w) "$Name-1"

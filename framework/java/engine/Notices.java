@@ -165,7 +165,7 @@ final class Notices {
 
     /** For those that may read them: what this app shows now. */
     static synchronized void tellAll() {
-        for (Shown shown : sNotices.values()) if (seen(shown.tag, shown.id)) Listeners.posted(of(shown), sChannels.get(String.valueOf(shown.notice.getChannelId())));
+        for (Shown shown : sNotices.values()) if (seen(shown.tag, shown.id)) Listeners.there(of(shown), sChannels.get(String.valueOf(shown.notice.getChannelId())));
     }
 
     /** One that may read them clears one, as the person could. */
