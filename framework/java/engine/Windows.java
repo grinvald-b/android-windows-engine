@@ -321,6 +321,10 @@ final class Windows {
         });
     }
 
+    static boolean active() {
+        return sActive;
+    }
+
     /** Whether the person works with this window of Windows, or with another. */
     static void activate(boolean active) {
         sActive = active;

@@ -112,6 +112,13 @@ public final class ChecksActivity extends Activity {
     /** As many apps do: another thread writes when the screen is left, and takes its time. */
     @Override protected void onStop() {
         super.onStop();
+        // (app.yml closes the window, and reference.sh goes to the home screen: the task is there, and nobody sees it)
+        for (android.app.ActivityManager.AppTask task : getSystemService(android.app.ActivityManager.class).getAppTasks()) {
+            java.util.regex.Matcher seen = java.util.regex.Pattern.compile("isVisible=(\\w+)").matcher(task.getTaskInfo().toString());
+            System.out.println("stopped: running " + task.getTaskInfo().isRunning + ", visible " + (seen.find() ? seen.group(1) : "?")
+                    + ", screens " + task.getTaskInfo().numActivities);
+        }
+        System.out.flush();
         if (!mSavesLate) return;
         if (mStopsSlowly) SystemClock.sleep(3000);  // (as one that waits for a lock; only then it begins to save)
         final java.io.File file = new java.io.File(getFilesDir(), "late.txt");

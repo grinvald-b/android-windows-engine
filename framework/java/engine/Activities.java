@@ -282,7 +282,7 @@ final class Activities {
     }
 
     static Activities sThis;
-    private final List<Record> mRecords = new ArrayList<>();  // the last one is in front
+    private final List<Record> mRecords = new java.util.concurrent.CopyOnWriteArrayList<>();  // the last one is in front (an app asks from any thread)
     private volatile int mClosing;
     private volatile long mStopped;  // when the last of them had stopped, or 0; written on the main thread
     private volatile Rest mRest;  // the window is gone, and the app may still save something
@@ -1055,14 +1055,19 @@ final class Activities {
         ActivityManager.RecentTaskInfo getTaskInfo() {
             ActivityManager.RecentTaskInfo info = new ActivityManager.RecentTaskInfo();
             info.id = info.taskId = info.persistentId = 1;
-            info.isRunning = info.isVisible = top() != null && !top().stopped;
-            info.numActivities = mRecords.size();
-            if (mRecords.isEmpty()) return info;
-            Record first = mRecords.get(0), last = top() != null ? top() : mRecords.get(mRecords.size() - 1);
-            info.baseIntent = new Intent(first.intent);
-            info.baseActivity = new ComponentName(first.info.packageName, first.info.name);
-            info.topActivity = new ComponentName(last.info.packageName, last.info.name);
-            info.topActivityInfo = last.info;
+            if (!mRecords.isEmpty()) info.baseIntent = new Intent(mRecords.get(0).intent);
+            // As Task.fillTaskInfo does: it runs while it has a screen that does not finish, whether or not somebody sees it.
+            for (Record r : mRecords) {
+                if (r.finishing) continue;
+                ComponentName name = new ComponentName(r.info.packageName, r.info.name);
+                info.isRunning = true;
+                info.isVisible |= !r.stopped;
+                if (info.numActivities++ == 0) info.baseActivity = name;
+                info.topActivity = name;
+                info.topActivityInfo = r.info;
+            }
+            info.isVisibleRequested = info.isVisible;
+            info.isFocused = info.isVisible && Windows.active();
             return info;
         }
 
