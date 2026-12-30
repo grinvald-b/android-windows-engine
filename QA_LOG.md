@@ -1378,6 +1378,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **First correction was not enough (Claude), strike 1:** the check `org.example.checks:enter` failed in job home of 29cafaa9. Two causes: its first field lay under the title bar (a mistake of the check), and the action was that of the field before (the system hears of a new field later than its connection exists), so Enter gave no new line in a field of several lines.
 **Root Cause:** two sources for one thing: the connection came from the app's own InputMethodManager and its description from the engine's service.
 **Fix Strategy:** both come from the same place, InputMethodManager. In Shopping List only the second field (the quantity) has a listener; the first one asks for "next", so on a phone too Enter goes on to the quantity, and the second Enter adds the item. The test of that app now presses it twice.
+**QA Verification (GPT):** [1a3e7b92 · Shopping List](https://github.com/grinvald-b/android-windows-engine/actions/runs/52830616917/job/163541544093) שתי הרשומות חלב ולחם הופיעו בנפרד גם בפתיחה חוזרת (1/1). [909d7cbf · home](https://github.com/grinvald-b/android-windows-engine/actions/runs/52830616992/job/163542149536) בדיקת Enter הכללית נכשלה עם `FAIL field: it cannot be written in number 1` וחסר פלט ארבע הפעולות. נדרש אימות הקלט בארבעת השדות בגרסה אחת עם הבדיקה של רשימת הקניות.
 
 ### [QA-188] An app cannot become an admin of the device
 - **Status:** `FIXED`
