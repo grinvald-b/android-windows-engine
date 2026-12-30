@@ -9,6 +9,7 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/uio.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -192,9 +193,32 @@ static void Later(void) {
   munmap(one, sizeof file), munmap(two, sizeof file), munmap(three, 4 * 4096), munmap(three + 5 * 4096, sizeof file - 5 * 4096), munmap(four, sizeof file);
 }
 
+// The memory of the program itself, which may be there or not.
+static void Copied(void) {
+  char* two = mmap(NULL, 2 * 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  memset(two, 'a', 2 * 4096);
+  mprotect(two + 4096, 4096, PROT_NONE);
+  char text[32] = "", more[8] = "";
+  struct iovec here[2] = {{text, 5}, {more, 7}}, there = {two, 12};
+  printf("copied %ld", (long)process_vm_readv(getpid(), here, 2, &there, 1, 0));
+  printf(" %s %s\n", text, more);
+  there = (struct iovec){two + 4090, 12};
+  printf("up to the end %ld\n", (long)process_vm_readv(getpid(), here, 2, &there, 1, 0));
+  there.iov_base = two + 4096;
+  Say("not there", process_vm_readv(getpid(), here, 2, &there, 1, 0));
+  there.iov_base = two + 1;
+  strcpy(text, "WORDS");
+  printf("written %ld", (long)process_vm_writev(getpid(), here, 1, &there, 1, 0));
+  printf(" %.8s\n", two);
+  Say("flags", process_vm_readv(getpid(), here, 1, &there, 1, 1));
+  Say("nobody", process_vm_readv(999999999, here, 1, &there, 1, 0));
+  munmap(two, 2 * 4096);
+}
+
 int main(void) {
   setvbuf(stdout, NULL, _IOLBF, 0);
   if (chdir("/data")) return 1;
+  Copied();
   Lent();
   End();
   Later();

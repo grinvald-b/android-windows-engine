@@ -145,6 +145,30 @@ int64_t TransferV(int fd, uint64_t list, uint64_t count, int64_t offset, bool wr
   return done;
 }
 
+// process_vm_readv and _writev within the program: a copy that ends at memory which is not there, instead of a signal.
+int64_t CopyMemory(uint64_t here, uint64_t here_count, uint64_t there, uint64_t there_count, bool write) {
+  if (here_count > 1024 || there_count > 1024) return -kEINVAL;
+  if (!Usable(here, here_count * sizeof(Iov), kProtRead) || !Usable(there, there_count * sizeof(Iov), kProtRead)) return -kEFAULT;
+  const std::vector<Iov> mine(reinterpret_cast<const Iov*>(here), reinterpret_cast<const Iov*>(here) + here_count);
+  const std::vector<Iov> other(reinterpret_cast<const Iov*>(there), reinterpret_cast<const Iov*>(there) + there_count);
+  uint64_t done = 0, i = 0, at = 0;
+  for (const Iov& o : other) {
+    for (uint64_t from = 0; from < o.size;) {
+      while (i < mine.size() && at == mine[i].size) i++, at = 0;
+      if (i == mine.size()) return static_cast<int64_t>(done);
+      const uint64_t far = o.base + from, near = mine[i].base + at;
+      // (never over the end of a page: up to there all is copied)
+      const uint64_t n = std::min({o.size - from, mine[i].size - at, 4096 - far % 4096, 4096 - near % 4096});
+      if (!Usable(far, n, write ? kProtWrite : kProtRead) || !Usable(near, n, write ? kProtRead : kProtWrite)) {
+        return done ? static_cast<int64_t>(done) : -kEFAULT;
+      }
+      memcpy(reinterpret_cast<void*>(write ? far : near), reinterpret_cast<const void*>(write ? near : far), n);
+      done += n, from += n, at += n;
+    }
+  }
+  return static_cast<int64_t>(done);
+}
+
 int64_t Resize(File* file, uint64_t size) {
   if (file->seals & (kSealShrink | kSealGrow)) {
     Stat s;
@@ -551,6 +575,11 @@ int64_t Dispatch(Thread* t) {
       return 0;
     }
     case 62: return Kill(t, fd, static_cast<int>(b));
+    case 310:
+    case 311:
+      if (f != 0) return -kEINVAL;
+      if (fd != ProcessOf(t) && FindThread(fd) == nullptr) return -kESRCH;  // (nobody reads the memory of another process here)
+      return CopyMemory(b, c, d, e, r.rax == 311);
     case 200:
     case 234:
     case 297: {
