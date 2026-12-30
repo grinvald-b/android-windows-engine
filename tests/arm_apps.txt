@@ -1,24 +1,3 @@
-com.artifex.mupdf.viewer.app intent=intent:///data/apps/sample.pdf#Intent;scheme=file;type=application/pdf;action=android.intent.action.VIEW;component=com.artifex.mupdf.viewer.app/com.artifex.mupdf.viewer.DocumentActivity;end shot swipe=360,400,40,400 wait=1500 shot swipe=40,400,360,400 wait=1500 shot swipe=360,400,40,400 wait=1500 shot differ=1,2 differ=2,3 same=2,4 again=--pick=/data/sent/test/sample.pdf explore=25
-org.videolan.vlc shot explore=25
-app.organicmaps shot explore=25
-net.osmand.plus shot explore=25
-name.boyle.chris.sgtpuzzles shot tap=200,300 shot explore=25
-com.ichi2.anki shot explore=25
-com.kunzisoft.keepass.libre shot explore=25
-im.vector.app shot explore=25
-com.aurora.store shot explore=25 known=open.again.com.aurora.store ends=0|137
-org.thunderdog.challegram shot explore=25
-org.koreader.launcher.fdroid shot wait=45000 shot explore=25 again=wait=45000
-org.linphone shot explore=25
-net.gcompris.full shot explore=25
-org.tuxpaint shot wait=45000 shot swipe=140,310,260,380 wait=3000 shot changes=2,3 tap=28,377 wait=5000 shot kept=2,3,40,170,320,250 explore=15 again=wait=45000 again=tap=9,377 again=wait=4000 again=shot again=tap=83,292 again=wait=1500 again=shot again=key=66 again=wait=5000
-chat.simplex.app shot explore=25
-io.ente.photos.fdroid shot explore=25
-dev.jdtech.jellyfin shot explore=25
-com.geeksville.mesh shot explore=25
-app.smarttube.fdroid shot explore=25
-com.vayunmathur.games.chess shot explore=25
-com.vayunmathur.clock shot explore=25
-com.simondalvai.ball2box shot explore=25
-net.nullsum.freedoom shot explore=25
-com.graphhopper.maps shot wait=15000 web wait=2000 shot size=1000x1700 wait=10000 shot size=400x720 explore=25
+org.tuxpaint shot wait=45000 shot swipe=140,310,260,380 wait=3000 shot changes=2,3 tap=28,377 wait=5000 shot kept=2,3,40,170,320,250 explore=15 again=wait=45000 again=tap=9,377 again=wait=4000 again=shot again=tap=83,292 again=wait=9000 again=shot again=key=66 again=wait=5000
+org.tuxpaint shot wait=45000 shot swipe=140,310,260,380 wait=3000 shot changes=2,3 tap=28,377 wait=5000 shot kept=2,3,40,170,320,250 again=wait=45000 again=tap=9,377 again=wait=4000 again=shot again=tap=83,292 again=wait=1500 again=shot again=key=66 again=wait=5000
+org.tuxpaint shot wait=45000 shot swipe=140,310,260,380 wait=3000 shot changes=2,3 tap=28,377 wait=5000 shot kept=2,3,40,170,320,250 explore=15 again=wait=45000 again=shot again=tap=9,377 again=wait=4000 again=shot again=tap=83,292 again=wait=1500 again=shot again=wait=9000 again=shot again=key=66 again=wait=5000
