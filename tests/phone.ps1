@@ -169,16 +169,15 @@ try {
   Check 'more of one is seen when it is opened' ($seen[1] -match 'מחכים בחצר.*לענות.*נקרא') $seen[1]
   Check 'after "clear all" only what goes on is there' ($seen[3] -match 'הורדה של תמונות' -and $seen[3] -notmatch 'סבתא|משלוח') $seen[3]
   # What an app plays is in the panel too, with its buttons.
-  $app = Start-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=plays;end', 'org.example.checks'; $mine += $app.Id; $player = $said.Count - 1
-  [void](Wait-For 30 { Get-Window $app.Id }); Start-Sleep -Seconds 4
+  # (The app is still open: this one hands its screen to that process and ends.)
+  $app = Start-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=plays;end', 'org.example.checks'; $mine += $app.Id
+  if (-not $app.WaitForExit(30000)) { 'the open app does not take the screen' }; Start-Sleep -Seconds 4
   $phone = Start-App '--window', 'engine.home', 'wait=6000', 'swipe=200,8,200,520', 'wait=2500', 'shot=/data/m1.png', 'texts', 'press=השהיה', 'wait=3000', 'shot=/data/m2.png', 'texts', 'press=השיר_הבא', 'wait=1500', 'quit'
   $mine += $phone.Id; [void]$phone.WaitForExit(60000); if (-not $phone.HasExited) { $phone.Kill() }
   $seen = @([string]$said[-1].Result -split "`n" -match '^texts at')
   Check 'the panel shows what an app plays' ($seen.Count -eq 2 -and $seen[0] -match 'a song.*somebody.*0:\d\d / 1:00.*השיר הקודם.*השהיה.*השיר הבא') $seen[0]
   Check 'and that it stands after the button' ($seen[1] -match 'a song.*נגינה' -and $seen[1] -notmatch 'השהיה') $seen[1]
   if (-not $app.HasExited) { $app.Kill($true); [void]$app.WaitForExit(10000) }
-  $heard = [string]$said[$player].Result -split "`n" -match '^PLAYS'
-  Check 'the app hears its buttons' (($heard -join ' ') -match 'PLAYS pause\s+PLAYS next') ($heard -join ' ')
   # What the person changes in the settings reaches an app that is open behind them.
   $phone = Start-App '--window', '--intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=access;end', 'engine.home', 'wait=2500', 'press=טקסט_מודגש', 'wait=2000', 'shot=/data/n7.png',
     'press=טקסט_מודגש', 'wait=1000', 'press=גדול', 'wait=2000', 'press=רגיל', 'wait=2000',
@@ -186,6 +185,8 @@ try {
   $mine += $phone.Id; [void]$phone.WaitForExit(50000); if (-not $phone.HasExited) { $phone.Kill() }
   [void][W]::PostMessage($a, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); if (-not $app.WaitForExit(15000)) { $app.Kill($true) }
   $told = [string]$said[$posts].Result
+  $heard = @($told -split "`n" -match '^PLAYS' | ForEach-Object Trim) -join ' '
+  Check 'the app hears its buttons' ($heard -match 'PLAYS pause PLAYS next') $heard
   # "Do not disturb" by hours that began a while ago: it is on by itself, and off by hand until they begin again.
   $settings = "$Root/data/system/settings.txt"; $minute = [int](Get-Date).TimeOfDay.TotalMinutes
   [IO.File]::AppendAllText($settings, "global`tengine_quiet_hours`t$(($minute + 1380) % 1440)-$(($minute + 60) % 1440)`n")
@@ -253,9 +254,10 @@ try {
     'press=איש_קשר_חדש', 'wait=2000', 'field=1', 'type=דנה לוי', 'wait=300', 'field=2', 'type=050-0000000', 'wait=300', 'press=שמירה', 'wait=4000', 'shot=/data/n21.png', 'texts', 'quit'
   $mine += $phone.Id; [void]$phone.WaitForExit(80000); if (-not $phone.HasExited) { $phone.Kill() }
   $seen = [string](@([string]$said[-1].Result -split "`n" -match '^texts at')[0])
+  if (-not $seen) { $seen = (@([string]$logs[-1].Result -split "`n" | Where-Object { $_ -notmatch 'not done|not supported|aconfig' }) | Select-Object -Last 12) -join ' // ' }
   Check 'new people are in the contacts, by their names' ($seen -match 'אבי.כהן.*052-0000000.*דנה.לוי.*050-0000000') $seen
   $app = Start-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=person;end', 'org.example.checks'; $mine += $app.Id; $answers = $logs.Count - 1
-  $a = Wait-For 30 { Get-Window $app.Id }
+  $a = Wait-For 30 { @($app) + (Get-Others) | ForEach-Object { Get-Window $_.Id } | Where-Object { [W]::Title($_) -notmatch 'אנשי קשר' } | Select-Object -First 1 }
   $there = Wait-For 30 { Get-Others | ForEach-Object { Get-Window $_.Id } | Where-Object { $_ -ne $a -and [W]::Title($_) -match 'אנשי קשר' } | Select-Object -First 1 }
   Check 'the contacts come when an app asks for somebody' ($null -ne $there)
   if ($there) { Start-Sleep -Seconds 4; Save (Wait-Quiet $there) 'contacts-pick'; Set-Front $there; Click $there 200 150 }
