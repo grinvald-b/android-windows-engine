@@ -323,6 +323,7 @@ jobs:
                 $near = $null -ne $far -and $far -lt 16MB; if (-not $near) { $bad++ }
                 "$(if ($near) { 'PASS' } else { 'FAIL' })  the app was told of $told free bytes, and Windows of $far more or less ($($free.Count) times asked)"
               }
+              if ("$said" -notmatch 'CHECKS \d+ passed, 0 failed') { $bad++; 'FAIL  the checks did not come to their end' }
               if ("$said" -notmatch 'the same router and [1-9]\d* servers for names') { $bad++; 'FAIL  the router was not checked' }
               # As Android.exe opens apps on a computer with little memory.
               $env:TEST_HEAP = '256m'

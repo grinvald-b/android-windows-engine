@@ -56,10 +56,11 @@ foreach ($filter in @('speed-profile')) {  # ("speed", all of it, takes 325 MB a
   foreach ($image in '/none', '/data/boot/boot.art') {
     foreach ($app in '/data/hello.apk', 'engine.home', '/data/checks.apk') {
       $name = "$filter-$(($image -split '/')[-1])-$(($app -split '/')[-1])"
-      $steps = if ($app -like '*checks*') { @('wait=100000') } else { @() }
-      $r = Run 150 (@('/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', "-Ximage:$image", '-Xmx512m',
+      $steps = if ($app -like '*checks*') { @('wait=140000') } else { @() }
+      $r = Run 200 (@('/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false', '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', "-Ximage:$image", '-Xmx512m',
         'engine.Main', '--verbose', $app) + $steps + "shot=/data/shown/$name.png" + 'quit')
       if ($r.Code -ne 0 -or $r.Said -match '(?m)^FAIL (?!microphone|voice message)') { $bad++ }  # (these two need what show.ps1 prepares)
+      if ($app -like '*checks*' -and $r.Said -notmatch '(?m)^CHECKS \d+ passed') { $bad++; 'FAIL  the checks did not come to their end' }
       if ($app -like '*checks*') { "######## ${name}: exit $($r.Code)  $($r.Seconds) s  $($r.Memory) MB"; $r.Said -split "`n" | Where-Object { $_ -match '^(PASS|FAIL|CHECKS) |^F/|stopped|image' } }
       else { Show $r $name 50 }
       if (Test-Path "$Root/data/shown/$name.png") { "PNG $Out/$name.png " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$Root/data/shown/$name.png")) } else { $bad++; 'no picture' }
@@ -68,8 +69,8 @@ foreach ($filter in @('speed-profile')) {  # ("speed", all of it, takes 325 MB a
   # And all of them once more with the code of the app compiled too, as from the second time on that an app is open.
   $r = Run 150 ($start + '-Ximage:/data/boot/boot.art', 'engine.Main', '--verbose', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=files;end', '/data/checks.apk', 'wait=60000', 'compile', 'quit')  # (all its checks would end in the middle of one)
   if ($r.Code -ne 0 -or $r.Said -notmatch 'engine: \d+ (compiled \S+base\.apk: \d+ ms, \d+ KB)') { $bad++; 'FAIL  the app with the checks is not compiled'; Show $r 'compile' 60 } else { $Matches[1] }
-  $r = Run 150 ($start + '-Ximage:/data/boot/boot.art', 'engine.Main', '--verbose', '/data/checks.apk', 'wait=100000', 'quit')
-  if ($r.Code -ne 0 -or $r.Said -match '(?m)^FAIL (?!microphone|voice message)' -or $r.Said -notmatch '(?m)^PASS compiled numbers: compiled') { $bad++; 'FAIL  the checks with compiled code' }
+  $r = Run 200 ($start + '-Ximage:/data/boot/boot.art', 'engine.Main', '--verbose', '/data/checks.apk', 'wait=140000', 'quit')
+  if ($r.Code -ne 0 -or $r.Said -match '(?m)^FAIL (?!microphone|voice message)' -or $r.Said -notmatch '(?m)^PASS compiled numbers: compiled' -or $r.Said -notmatch '(?m)^CHECKS \d+ passed') { $bad++; 'FAIL  the checks with compiled code' }
   "######## ${filter}-boot.art-checks.apk, compiled: exit $($r.Code)  $($r.Seconds) s  $($r.Memory) MB"; $r.Said -split "`n" | Where-Object { $_ -match '^(PASS|FAIL|CHECKS) |^F/|stopped|image' }
 }
 exit $bad
