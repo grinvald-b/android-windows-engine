@@ -35,15 +35,18 @@ class SignalTimer {
       // (The time of one thread cannot be asked from another; that of the process is near.)
       : id_(id), clock_(clock == 3 || clock < 0 ? 2 : clock), code_(code), notice_(notice) {
     alarm_ = CreateThreadpoolTimer(Ring, this, nullptr);
+    near_ = CreateThreadpoolWait(RingNear, this, nullptr);
   }
   ~SignalTimer() {
     {
       Lock lock(&lock_);
       due_ = 0;
     }
-    SetThreadpoolTimer(alarm_, nullptr, 0, 0);
+    Rest();
     WaitForThreadpoolTimerCallbacks(alarm_, TRUE);
+    WaitForThreadpoolWaitCallbacks(near_, TRUE);
     CloseThreadpoolTimer(alarm_);
+    CloseThreadpoolWait(near_);
   }
   void Set(bool absolute, uint64_t every, uint64_t first) {
     Lock lock(&lock_);
@@ -64,9 +67,16 @@ class SignalTimer {
   }
 
  private:
+  void Rest() {
+    SetThreadpoolTimer(alarm_, nullptr, 0, 0);
+    SetThreadpoolWait(near_, nullptr, nullptr);
+    if (exact_.handle) CancelWaitableTimer(exact_.handle);
+  }
+
+  // The alarm of Windows is up to 16 ms late.  So it comes before the time, and an exact timer has the rest, as in WaitUntil().
   void Arm() {
     if (due_ == 0) {
-      SetThreadpoolTimer(alarm_, nullptr, 0, 0);
+      Rest();
       return;
     }
     const uint64_t now = Nanoseconds(clock_);
@@ -74,6 +84,13 @@ class SignalTimer {
     if (clock_ == 2) left = std::clamp<uint64_t>(left, 1000000, 10000000);  // it runs at a pace of its own
     LARGE_INTEGER wait;
     wait.QuadPart = -static_cast<int64_t>((left + 99) / 100);
+    if (clock_ != 2 && left <= kShortWait && exact_.handle && SetWaitableTimer(exact_.handle, &wait, 0, nullptr, nullptr, FALSE)) {
+      SetThreadpoolTimer(alarm_, nullptr, 0, 0);
+      SetThreadpoolWait(near_, exact_.handle, nullptr);
+      return;
+    }
+    if (clock_ != 2 && left > kShortWait) wait.QuadPart += kShortWait / 2 / 100;
+    SetThreadpoolWait(near_, nullptr, nullptr);
     FILETIME when = {wait.LowPart, static_cast<DWORD>(wait.HighPart)};
     SetThreadpoolTimer(alarm_, &when, 0, 0);
   }
@@ -92,6 +109,7 @@ class SignalTimer {
   }
 
   static void CALLBACK Ring(PTP_CALLBACK_INSTANCE, void* me, PTP_TIMER) { static_cast<SignalTimer*>(me)->Due(); }
+  static void CALLBACK RingNear(PTP_CALLBACK_INSTANCE, void* me, PTP_WAIT, TP_WAIT_RESULT) { static_cast<SignalTimer*>(me)->Due(); }
   void Due() {
     Lock lock(&lock_);
     if (due_ == 0) return;
@@ -126,6 +144,8 @@ class SignalTimer {
   const int id_, clock_, code_;
   const Notice notice_;
   PTP_TIMER alarm_;
+  PTP_WAIT near_;
+  const ExactTimer exact_;
   SRWLOCK lock_ = SRWLOCK_INIT;
   uint64_t due_ = 0, every_ = 0, missed_ = 0;
   int reported_ = 0;

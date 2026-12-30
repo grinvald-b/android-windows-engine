@@ -14,6 +14,7 @@
 #include <sys/mman.h>
 #include <sys/time.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 enum { kSignals = 300 };
@@ -191,6 +192,16 @@ int main(void) {
   while (heard < 20) {}
   Repeat(0, 0);
   printf("a timer is heard\n");
+  heard = 0;
+  struct timespec from, now;
+  clock_gettime(CLOCK_MONOTONIC, &from);
+  Repeat(5, 5);
+  do clock_gettime(CLOCK_MONOTONIC, &now);
+  while ((now.tv_sec - from.tv_sec) * 1000 + (now.tv_nsec - from.tv_nsec) / 1000000 < 500);
+  Repeat(0, 0);
+  // (With the clock of Windows it would be 32 times at most.)
+  if (heard > 60) printf("and in time\n");
+  else printf("%d times in half a second\n", (int)heard);
 
   Undisturbed();
   Mended();
