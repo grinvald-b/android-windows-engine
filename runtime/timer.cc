@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <map>
 #include <memory>
+#include <vector>
 
 namespace {
 
@@ -29,31 +30,26 @@ struct Notice {  // struct sigevent
 static_assert(sizeof(Notice) == 64);
 enum { kSignal = 0, kNothing = 1, kToThread = 4 };
 
+HANDLE g_changed = nullptr;  // a timer has another time
+
 class SignalTimer {
  public:
   SignalTimer(int id, int clock, const Notice& notice, int code)
       // (The time of one thread cannot be asked from another; that of the process is near.)
-      : id_(id), clock_(clock == 3 || clock < 0 ? 2 : clock), code_(code), notice_(notice) {
-    alarm_ = CreateThreadpoolTimer(Ring, this, nullptr);
-    near_ = CreateThreadpoolWait(RingNear, this, nullptr);
-  }
-  ~SignalTimer() {
+      : id_(id), clock_(clock == 3 || clock < 0 ? 2 : clock), code_(code), notice_(notice) {}
+  void Set(bool absolute, uint64_t every, uint64_t first) {
     {
       Lock lock(&lock_);
-      due_ = 0;
+      every_ = every;
+      due_ = first == 0 ? 0 : absolute ? first : Nanoseconds(clock_) + first;
+      missed_ = 0;
     }
-    Rest();
-    WaitForThreadpoolTimerCallbacks(alarm_, TRUE);
-    WaitForThreadpoolWaitCallbacks(near_, TRUE);
-    CloseThreadpoolTimer(alarm_);
-    CloseThreadpoolWait(near_);
+    SetEvent(g_changed);
   }
-  void Set(bool absolute, uint64_t every, uint64_t first) {
+  // After this no signal comes from it any more.
+  void Stop() {
     Lock lock(&lock_);
-    every_ = every;
-    due_ = first == 0 ? 0 : absolute ? first : Nanoseconds(clock_) + first;
-    missed_ = 0;
-    Arm();
+    due_ = 0;
   }
   void Get(uint64_t* every, uint64_t* left) {
     Lock lock(&lock_);
@@ -66,35 +62,25 @@ class SignalTimer {
     return reported_;
   }
 
- private:
-  void Rest() {
-    SetThreadpoolTimer(alarm_, nullptr, 0, 0);
-    SetThreadpoolWait(near_, nullptr, nullptr);
-    if (exact_.handle) CancelWaitableTimer(exact_.handle);
-  }
-
-  // The alarm of Windows is up to 16 ms late.  So it comes before the time, and an exact timer has the rest, as in WaitUntil().
-  void Arm() {
-    if (due_ == 0) {
-      Rest();
-      return;
+  // Sends the signal if it is due.  When to look again, by the clock 1; UINT64_MAX: not until something changes.
+  uint64_t Look() {
+    Lock lock(&lock_);
+    if (due_ == 0) return UINT64_MAX;
+    uint64_t now = Nanoseconds(clock_), least = 0;
+    if (now >= due_) {
+      const uint64_t times = every_ ? 1 + (now - due_) / every_ : 1;
+      due_ = every_ ? due_ + times * every_ : 0;
+      Ring(times);
+      if (due_ == 0) return UINT64_MAX;
+      now = Nanoseconds(clock_);
+      least = 100000;  // (more often than that would leave the program no time; what is missed is counted)
     }
-    const uint64_t now = Nanoseconds(clock_);
-    uint64_t left = due_ > now ? due_ - now : 0;
+    uint64_t left = std::max(due_ > now ? due_ - now : 0, least);
     if (clock_ == 2) left = std::clamp<uint64_t>(left, 1000000, 10000000);  // it runs at a pace of its own
-    LARGE_INTEGER wait;
-    wait.QuadPart = -static_cast<int64_t>((left + 99) / 100);
-    if (clock_ != 2 && left <= kShortWait && exact_.handle && SetWaitableTimer(exact_.handle, &wait, 0, nullptr, nullptr, FALSE)) {
-      SetThreadpoolTimer(alarm_, nullptr, 0, 0);
-      SetThreadpoolWait(near_, exact_.handle, nullptr);
-      return;
-    }
-    if (clock_ != 2 && left > kShortWait) wait.QuadPart += kShortWait / 2 / 100;
-    SetThreadpoolWait(near_, nullptr, nullptr);
-    FILETIME when = {wait.LowPart, static_cast<DWORD>(wait.HighPart)};
-    SetThreadpoolTimer(alarm_, &when, 0, 0);
+    return Nanoseconds(1) + left;
   }
 
+ private:
   // Any thread may get a signal to the process: the main one, unless it does not want it now.
   Thread* Target() const {
     if (notice_.how == kToThread) return FindThread(notice_.tid);
@@ -108,19 +94,7 @@ class SignalTimer {
     return main;
   }
 
-  static void CALLBACK Ring(PTP_CALLBACK_INSTANCE, void* me, PTP_TIMER) { static_cast<SignalTimer*>(me)->Due(); }
-  static void CALLBACK RingNear(PTP_CALLBACK_INSTANCE, void* me, PTP_WAIT, TP_WAIT_RESULT) { static_cast<SignalTimer*>(me)->Due(); }
-  void Due() {
-    Lock lock(&lock_);
-    if (due_ == 0) return;
-    const uint64_t now = Nanoseconds(clock_);
-    if (now < due_) {
-      Arm();
-      return;
-    }
-    const uint64_t times = every_ ? 1 + (now - due_) / every_ : 1;
-    due_ = every_ ? due_ + times * every_ : 0;
-    Arm();
+  void Ring(uint64_t times) {
     if (notice_.how == kNothing) return;
     Thread* t = Target();
     if (t == nullptr) return;
@@ -143,9 +117,6 @@ class SignalTimer {
   const int pid_ = ProcessOf(CurrentThread());  // whose it is
   const int id_, clock_, code_;
   const Notice notice_;
-  PTP_TIMER alarm_;
-  PTP_WAIT near_;
-  const ExactTimer exact_;
   SRWLOCK lock_ = SRWLOCK_INIT;
   uint64_t due_ = 0, every_ = 0, missed_ = 0;
   int reported_ = 0;
@@ -159,6 +130,37 @@ std::shared_ptr<SignalTimer> Find(int id) {
   Lock lock(&g_lock);
   auto it = g_timers.find({ProcessOf(CurrentThread()), id});
   return it == g_timers.end() ? nullptr : it->second;
+}
+
+// In Linux the kernel rings, and waits for nobody.  So this one goes before all threads of the
+// program: where every processor computes, it would otherwise wait for a whole turn of Windows.
+DWORD WINAPI Clock(void*) {
+  std::vector<std::shared_ptr<SignalTimer>> all;
+  for (;;) {
+    {
+      Lock lock(&g_lock);
+      for (const auto& [of, timer] : g_timers) all.push_back(timer);
+    }
+    uint64_t next = UINT64_MAX;
+    for (const auto& timer : all) next = std::min(next, timer->Look());
+    all.clear();
+    WaitUntil(g_changed, next);
+  }
+}
+
+bool HaveClock() {
+  static bool there = false;
+  Lock lock(&g_lock);
+  if (there) return true;
+  if (g_changed == nullptr) g_changed = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+  const HANDLE clock = g_changed ? CreateThread(nullptr, 1 << 20, Clock, nullptr, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr) : nullptr;
+  if (clock == nullptr) {
+    Log("no thread for the timers: error %lu", GetLastError());
+    return false;
+  }
+  SetThreadPriority(clock, THREAD_PRIORITY_TIME_CRITICAL);
+  CloseHandle(clock);
+  return there = true;
 }
 
 // The timer that every process has for one of three clocks.
@@ -199,6 +201,7 @@ int64_t TimerCall(int number, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
   constexpr uint64_t kSecond = 1000000000;
   const int id = static_cast<int>(a);
   uint64_t every, left;
+  if ((number == 37 || number == 38 || number == 222) && !HaveClock()) return -kEAGAIN;
   switch (number) {
     case 36:    // getitimer
     case 38: {  // setitimer
@@ -238,13 +241,11 @@ int64_t TimerCall(int number, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
       return WriteGuest(c, made) ? 0 : -kEFAULT;
     }
     case 226: {  // timer_delete
-      std::shared_ptr<SignalTimer> t;  // (it ends without the lock)
+      const auto t = id < 0 ? nullptr : Find(id);
+      if (t == nullptr) return -kEINVAL;
+      t->Stop();
       Lock lock(&g_lock);
-      auto it = id < 0 ? g_timers.end() : g_timers.find({ProcessOf(CurrentThread()), id});
-      if (it == g_timers.end()) return -kEINVAL;
-      t = std::move(it->second);
-      g_timers.erase(it);
-      return 0;
+      return g_timers.erase({ProcessOf(CurrentThread()), id}) ? 0 : -kEINVAL;
     }
   }
   const auto t = id < 0 ? nullptr : Find(id);

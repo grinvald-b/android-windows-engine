@@ -199,7 +199,7 @@ int main(void) {
   do clock_gettime(CLOCK_MONOTONIC, &now);
   while ((now.tv_sec - from.tv_sec) * 1000 + (now.tv_nsec - from.tv_nsec) / 1000000 < 500);
   Repeat(0, 0);
-  // (With the clock of Windows it would be 32 times at most.)
+  // (With the clock of Windows it would be 32 times at most, and fewer if the ring had to wait for a processor.)
   if (heard > 45) printf("and in time\n");
   else printf("%d times in half a second\n", (int)heard);
 

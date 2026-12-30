@@ -379,6 +379,7 @@ void ThreadsInit() {
   while (n > 0) TlsFree(taken[--n]);
   const HANDLE messenger = CreateThread(nullptr, 1 << 20, Messenger, nullptr, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
   if (messenger == nullptr) Die("no thread for signals: error %lu", GetLastError());
+  SetThreadPriority(messenger, THREAD_PRIORITY_TIME_CRITICAL);  // (as the timers: timer.cc)
   CloseHandle(messenger);
   g_pid = GetCurrentProcessId();
 }
