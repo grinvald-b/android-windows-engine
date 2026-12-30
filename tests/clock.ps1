@@ -45,13 +45,17 @@ try {
   Check 'the alarm clock is installed' ($one.Process.WaitForExit(120000) -and (Test-Path "$Root/data/app/$app"))
   'notifications=true' | Out-File "$Root/data/system/permissions/$app" -Encoding ascii
   $rings = 0
-  foreach ($i in 1..$Times) {
+  foreach ($i in 1..($Times + 1)) {
+    # An app whose alarm is less than 20 s away stays and rings itself (SOON in Alarms.java); any other ends, and Windows
+    # opens it again.  The last round is of the first kind, and all others have time enough to be of the second.
+    $near = $i -gt $Times
+    if ($near) { while ((Get-Date).Second -ne 35) { Start-Sleep -Milliseconds 100 } }
     # Each time as the first time.
     Remove-Item "$Root/data/user/0/$app", $box -Recurse -Force -ErrorAction Ignore
-    $began = Get-Date; $at = $began.AddSeconds(85); $at = $at.AddSeconds(-$at.Second).AddMilliseconds(-$at.Millisecond)
+    $began = Get-Date; $at = $began.AddSeconds($(if ($near) { 60 } else { 105 })); $at = $at.AddSeconds(-$at.Second).AddMilliseconds(-$at.Millisecond)
     $one = Start-Engine '--verbose', '--window', "--intent=intent:#Intent;action=android.intent.action.SET_ALARM;component=$app/.activities.IntentHandlerActivity;i.android.intent.extra.alarm.HOUR=$($at.Hour);i.android.intent.extra.alarm.MINUTES=$($at.Minute);B.android.intent.extra.alarm.SKIP_UI=true;end", $app
-    $ended = $one.Process.WaitForExit(30000)
-    $states = @(Get-State); $rang = $null; $stays = -not $ended
+    $ended = $one.Process.WaitForExit($(if ($near) { 18000 } else { 30000 }))
+    $states = @(Get-State); $rang = $null; $stays = -not $ended -and -not $near
     if ($stays) { Get-Engines | Stop-Process -Force; [void]$one.Process.WaitForExit(5000) }  # (its window is not that of the ring)
     $next = [Diagnostics.Stopwatch]::StartNew()
     while (-not $rang -and (Get-Date) -lt $at.AddSeconds(60)) {
@@ -60,8 +64,8 @@ try {
       Start-Sleep -Milliseconds 100
     }
     $late = if ($rang) { ($when - $at).TotalSeconds } else { -1 }
-    $good = $ended -and $rang -and [Math]::Abs($late) -lt 6
-    Check "$i`: it rings at its minute" $good ('for {0:HH:mm}, set at {1:HH:mm:ss}, {2}' -f $at, $began, $(if ($rang) { '{0:n1} s late' -f $late } else { 'not at all' }))
+    $good = $ended -ne $near -and $rang -and [Math]::Abs($late) -lt 6
+    Check "$i`: it rings at its minute$(if ($near) { ', by the app that set it' })" $good ('for {0:HH:mm}, set at {1:HH:mm:ss}, {2}' -f $at, $began, $(if ($rang) { '{0:n1} s late' -f $late } else { 'not at all' }))
     if (-not $good) {
       if ($stays) { 'the app that set it did not end:'; $one.Said.Result -split "`n" | Select-Object -Last 400 | ForEach-Object { '  ' + $_.Substring(0, [Math]::Min(230, $_.Length)) } }
       $states
@@ -73,7 +77,7 @@ try {
     if ($good) { $rings++ }
     Get-Engines | Stop-Process -Force; Start-Sleep 1
   }
-  Check 'it rang each time' ($rings -eq $Times) "$rings of $Times"
+  Check 'it rang each time' ($rings -eq $Times + 1) "$rings of $($Times + 1)"
 } finally {
   Get-Engines | Stop-Process -Force
   & $Exe $Root --forget-boxes
