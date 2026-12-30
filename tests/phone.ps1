@@ -254,7 +254,7 @@ try {
     'press=איש_קשר_חדש', 'wait=2000', 'field=1', 'type=דנה לוי', 'wait=300', 'field=2', 'type=050-0000000', 'wait=300', 'press=שמירה', 'wait=4000', 'shot=/data/n21.png', 'texts', 'quit'
   $mine += $phone.Id; [void]$phone.WaitForExit(80000); if (-not $phone.HasExited) { $phone.Kill() }
   $seen = [string](@([string]$said[-1].Result -split "`n" -match '^texts at')[0])
-  if (-not $seen) { $seen = (@([string]$logs[-1].Result -split "`n" | Where-Object { $_ -notmatch 'not done|not supported|aconfig' }) | Select-Object -Last 12) -join ' // ' }
+  if ($seen -notmatch 'אבי.כהן') { $seen = (@([string]$logs[-1].Result -split "`n" | Where-Object { $_ -match '^(engine: |\s+at (engine|android\.(content|app|database)|com\.android)|\S*(Exception|Error)\b)' -and $_ -notmatch 'not done|aconfig' }) | Select-Object -Last 60) -join "`n" }
   Check 'new people are in the contacts, by their names' ($seen -match 'אבי.כהן.*052-0000000.*דנה.לוי.*050-0000000') $seen
   $app = Start-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=person;end', 'org.example.checks'; $mine += $app.Id; $answers = $logs.Count - 1
   $a = Wait-For 30 { @($app) + (Get-Others) | ForEach-Object { Get-Window $_.Id } | Where-Object { [W]::Title($_) -notmatch 'אנשי קשר' } | Select-Object -First 1 }
