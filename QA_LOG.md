@@ -1226,3 +1226,12 @@ STATUS: BAND-AID DETECTED
 - **Measured:** [b473e5af](https://github.com/grinvald-b/android-windows-engine/commit/b473e5af2bb662f39bf7fceec20b277c5ecabfaa) prints every view. `#next` is laid out at 12 to 60, and `getLocationOnScreen` says 60. The test pressed 84, outside of the button, and the page behind it got the touch.
 - **Root Cause:** AppIntro turns the arrow by 180 degrees where a language is read from right to left. `getLocationOnScreen` tells where the view's own corner 0,0 comes to after turning, and that is then the right one. `Explore` took it for the left one and added the width.
 - **Fix Strategy:** the rectangle of a view comes from all of its corners after every turn, mirror and scale (`getBoundsOnScreen`), for every view and both users of it (exploring, and pressing by words). Nothing about this library.
+
+## ביקורת 10 — סף 100 אימותים
+QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
+
+### [ARCH-016] העברת Intent בין תהליכים עלולה לחרוג ממגבלת שורת הפקודה בגלל שכפול הנתונים
+- **Status:** `NEEDS_ARCH_REVIEW`
+- **Severity:** `HIGH`
+- **Pattern Observed:** בעקבות QA-165, [Extras.java בשורות 24–40](https://github.com/grinvald-b/android-windows-engine/blob/1cd8e034/framework/java/engine/Extras.java#L24-L40) אורז את כל השדות ב־Parcel כשיש גם שדה מורכב. ה־URI נבנה מעותק שבו עדיין נמצאים השדות הפשוטים. המגבלה של 24,000 תווים נבדקת רק על ה־Base64. [Shell.java](https://github.com/grinvald-b/android-windows-engine/blob/1cd8e034/framework/java/engine/Shell.java#L331) מעביר את שניהם יחד, ו־[shell.cc](https://github.com/grinvald-b/android-windows-engine/blob/1cd8e034/runtime/shell.cc#L208) מחזיר E2BIG החל מ־32,767 יחידות UTF-16 לשורה כולה. בדיקת קוד בלבד. תרחיש לאימות מול יישום סגור: מחרוזת בת 4,200 אותיות א׳ ו־ComponentName נוסף. קידוד ה־URI של המחרוזת לבדו דורש 25,200 תווים והעותק ב־Base64 עוד כ־11,200. כל אחד בנפרד נכנס, אך יחד הם חורגים עוד לפני יתר הארגומנטים.
+- **Recommended Action:** לרכז את בניית ה־URI ב־Extras.text כך שכל שדה יישלח פעם אחת בלבד, תוך שימור השדות שנחוצים למיפוי קבצים ב־Pick.received. לאמת בפתיחה קרה שהטקסט העברי והרכיב מגיעים בשלמותם וששיתוף קובץ ממשיך לעבוד. לשמור את בדיקת גודל השורה הסופית ב־Windows.
