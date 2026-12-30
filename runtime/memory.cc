@@ -29,7 +29,7 @@ struct Mapping {
   bool engine;  // our own code, not the program's
   bool stack = false;  // always committed: see CommitMapping
   bool committed = false;  // surely all of it; asking Windows is slow for large ones
-  // For a shared file: the start of the Windows view that this is part of.
+  // For a shared file, or one that is lent (see Lends): the start of the Windows view that this is part of.
   // Views are outside the zones, where Windows chooses.
   uint64_t view = 0;
   bool view_writable = false;
@@ -274,7 +274,7 @@ bool HasViews(File* file, int prot) {
 bool Place(uint64_t at, uint64_t length, int prot, File* file, Mapping* m) {
   const bool memory = file->path.compare(0, 7, "/memfd:") == 0;
   if (!HasViews(file, prot)) return false;
-  m->view_writable = (file->flags & 3) != 0 && !(file->seals & 24);
+  m->view_writable = (m->flags & kMapShared) && (file->flags & 3) != 0 && !(file->seals & 24);
   LARGE_INTEGER size;
   if (!GetFileSizeEx(file->Handle(), &size) || PageUp(size.QuadPart) < m->offset + length) return false;
   HANDLE section = nullptr;
@@ -298,7 +298,7 @@ bool Place(uint64_t at, uint64_t length, int prot, File* file, Mapping* m) {
   m->view = at;
   m->committed = true;
   BY_HANDLE_FILE_INFORMATION about;
-  if (GetFileInformationByHandle(file->Handle(), &about)) {
+  if ((m->flags & kMapShared) && GetFileInformationByHandle(file->Handle(), &about)) {
     m->identity = (static_cast<uint64_t>(about.nFileIndexHigh) << 32 | about.nFileIndexLow) ^
                   static_cast<uint64_t>(about.dwVolumeSerialNumber) << 20;
   }
@@ -307,6 +307,55 @@ bool Place(uint64_t at, uint64_t length, int prot, File* file, Mapping* m) {
 
 void NoteLost(uint64_t start, uint64_t end);
 bool MayReplace(uint64_t start, uint64_t end, bool stays = false);
+
+// A private mapping is a copy only of the pages that are written.  A file of Android itself, which no program can
+// change, is therefore not read into memory of its own as long as it is only read: all who have it, here and in other
+// processes, have the pages of Windows' file cache.  (Of a file that can change, Windows would refuse to cut it or to
+// delete it while somebody has a view.)
+bool Lends(File* file, int prot, int flags) {
+  if (file == nullptr || (flags & (kMapShared | kMap32Bit)) || prot != kProtRead) return false;
+  for (const char* place : {"/system/", "/apex/", "/product/", "/system_ext/", "/vendor/"}) {
+    if (file->path.starts_with(place)) return file->Handle() != nullptr && HasViews(file, prot);
+  }
+  return false;
+}
+bool Lent(const Mapping& m) { return m.section && !m.engine && !(m.flags & kMapShared); }
+
+// Before the program writes to it, or makes code of it, it gets a copy: false if there is no memory for that.
+// Who touches it meanwhile waits in HandleFault for our lock.
+bool Own(uint64_t start, uint64_t end) {
+  Split(start);
+  Split(end);
+  for (auto it = g_map.lower_bound(start); it != g_map.end() && it->first < end;) {
+    if (!Lent(it->second)) {
+      ++it;
+      continue;
+    }
+    const uint64_t from = it->first, view = it->second.view;
+    uint64_t to = from;
+    auto last = it;
+    for (; last != g_map.end() && last->first == to && to < end && Lent(last->second) && last->second.view == view; ++last) {
+      to = last->second.end;
+    }
+    void* copy = VirtualAlloc(nullptr, to - from, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    if (copy == nullptr) return false;
+    SetProt(from, to, kProtRead);
+    memcpy(copy, Pointer(from), to - from);
+    NoteLost(from, to);  // (another process that lives here still has the view)
+    Unplace(view, from, to);
+    const bool there = Commit(from, to, kProtRead | kProtWrite);
+    if (there) memcpy(Pointer(from), copy, to - from);
+    VirtualFree(copy, 0, MEM_RELEASE);
+    if (!there) Die("no memory for a copy of %s, %llu bytes", it->second.name.c_str(), to - from);
+    for (; it != last; ++it) {
+      it->second.section.reset();
+      it->second.view = 0;
+      it->second.committed = true;
+      SetProt(it->first, it->second.end, it->second.prot);
+    }
+  }
+  return true;
+}
 
 void Remove(uint64_t start, uint64_t end) {
   NoteLost(start, end);
@@ -470,7 +519,9 @@ int64_t Map(uint64_t hint, uint64_t size, int prot, int flags, File* file, uint6
     if (at == 0) return -kENOMEM;
   }
   Mapping m{at + length, prot, flags, file ? file->path : "", offset, file != nullptr, false};
-  if (file != nullptr && (flags & kMapShared) && file->Handle() && Place(at, length, prot, file, &m)) {
+  if (Lends(file, prot, flags) && Place(at, length, prot, file, &m)) {
+    if (length >= 64 && memcmp(Pointer(at), "\177ELF", 4) == 0) NoteElf(file, offset);
+  } else if (file != nullptr && (flags & kMapShared) && file->Handle() && Place(at, length, prot, file, &m)) {
     if (g_verbose) Log("%s is shared at %llx, %llu bytes", file->path.c_str(), at, length);
   } else if (view && !MayReplace(at, at + length, true)) {
     return -kENOMEM;  // (a copy could not make room for the others again)
@@ -870,11 +921,12 @@ int64_t Protect(uint64_t address, uint64_t size, int prot) {
       auto it = Find(at);
       if (it == g_map.end()) return -kENOMEM;
       const Mapping& m = it->second;
-      if (m.view != 0 && (((prot & kProtExec) && !m.view_executable) || ((prot & kProtWrite) && !m.view_writable))) {
+      if (m.view != 0 && !Lent(m) && (((prot & kProtExec) && !m.view_executable) || ((prot & kProtWrite) && !m.view_writable))) {
         return -kEACCES;
       }
       at = m.end;
     }
+    if ((prot & (kProtWrite | kProtExec)) && !Own(address, end)) return -kENOMEM;
     Split(address);
     Split(end);
     for (auto it = g_map.lower_bound(address); it != g_map.end() && it->first < end; ++it) {
@@ -957,6 +1009,10 @@ int64_t Remap(uint64_t old, uint64_t old_size, uint64_t new_size, int flags, uin
   auto it = Find(old);
   if (it == g_map.end()) return -kEFAULT;
   if (!MayReplace(old, old + old_size) || (fixed && !MayReplace(to, to + new_size))) return -kENOMEM;
+  if ((fixed || new_size > old_size) && Lent(it->second)) {  // (what moves or grows is a copy)
+    if (!Own(old, old + old_size)) return -kENOMEM;
+    it = Find(old);
+  }
   // Linux puts the pages in the place of others in one step.  Android's linker counts on it: so it changes the table
   // of the calls that are allowed (linker_cfi.cpp), while other threads look into it.
   bool over = false;

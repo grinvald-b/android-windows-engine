@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // A file that is in memory can be deleted and replaced, and what is in memory stays.
+#define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 static void Say(const char* what, long result) { printf("%s: %s\n", what, result < 0 ? strerror(errno) : "yes"); }
@@ -56,9 +58,64 @@ static void One(const char* name, int prot, int flags) {
   munmap((void*)third, 40 * 4096);
 }
 
+// Which of its pages are as in the file, one letter for each: s(ame) or o(ther).
+static void Pages(const char* what, const char* at, const char* file, int many) {
+  printf("%s: ", what);
+  for (int i = 0; i < many; i++) putchar(memcmp(at + i * 4096, file + i * 4096, 4096) ? 'o' : 's');
+  putchar('\n');
+}
+
+// A file of Android, which nobody can change, is lent: whoever writes gets a copy, and nobody else sees it.
+static void Lent(void) {
+  enum { kPages = 8 };
+  static char file[kPages * 4096];
+  printf("-- a file of Android\n");
+  const int fd = open("/system/lib64/libc.so", O_RDONLY);
+  Say("read", read(fd, file, sizeof file) == sizeof file ? 0 : -1);
+  char* one = mmap(NULL, sizeof file, PROT_READ, MAP_PRIVATE, fd, 0);
+  char* two = mmap(NULL, sizeof file, PROT_READ, MAP_PRIVATE, fd, 0);
+  char* rest = mmap(NULL, 2 * 4096, PROT_READ, MAP_PRIVATE, fd, 4096);
+  close(fd);
+  Pages("one", one, file, kPages);
+  Say("a page may be written", mprotect(one + 3 * 4096, 4096, PROT_READ | PROT_WRITE));
+  Pages("before it is", one, file, kPages);
+  one[3 * 4096 + 5] ^= 1;
+  Pages("one", one, file, kPages);
+  Pages("two", two, file, kPages);
+  Say("all may be written", mprotect(one, sizeof file, PROT_READ | PROT_WRITE));
+  one[0] ^= 1, one[7 * 4096] ^= 1;
+  Pages("one", one, file, kPages);
+  fflush(stdout);
+  const pid_t child = fork();
+  if (child == 0) {
+    Pages("the child has two", two, file, kPages);
+    Say("it may write", mprotect(two + 4096, 2 * 4096, PROT_READ | PROT_WRITE));
+    two[4096] ^= 1;
+    Pages("and wrote", two, file, kPages);
+    fflush(stdout);
+    _exit(7);
+  }
+  int status = 0;
+  waitpid(child, &status, 0);
+  printf("it ended with %d\n", WEXITSTATUS(status));
+  Pages("two", two, file, kPages);
+  Say("a hole", munmap(two + 2 * 4096, 4096));
+  Say("nobody may read", mprotect(two + 4096, 4096, PROT_NONE));
+  Say("and again", mprotect(two + 4096, 4096, PROT_READ | PROT_WRITE));
+  Pages("two", two, file, 2);
+  Pages("after the hole", two + 3 * 4096, file + 3 * 4096, kPages - 3);
+  char* moved = mremap(rest, 2 * 4096, 2 * 4096, MREMAP_MAYMOVE | MREMAP_FIXED, one);
+  Say("moved", moved == one ? 0 : -1);
+  Pages("moved", one, file + 4096, 2);
+  Pages("behind it", one + 2 * 4096, file + 2 * 4096, kPages - 2);
+  munmap(one, sizeof file);
+  munmap(two, sizeof file);
+}
+
 int main(void) {
   setvbuf(stdout, NULL, _IOLBF, 0);
   if (chdir("/data")) return 1;
+  Lent();
   One("read, private", PROT_READ, MAP_PRIVATE);
   One("read, shared", PROT_READ, MAP_SHARED);
   One("written, shared", PROT_READ | PROT_WRITE, MAP_SHARED);
