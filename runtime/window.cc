@@ -20,7 +20,7 @@
 namespace {
 
 enum { kSize = 1, kTouch, kWheel, kKey, kText, kClose, kFocus, kOpen, kCopied, kNotice, kShown, kChanged, kHold, kFinger, kPinch, kMedia };  // Event::kind
-enum { kPicture = 1, kTitle, kIcon, kMinimize, kPost, kSecret, kTurn, kPlays };  // Message::kind
+enum { kPicture = 1, kTitle, kIcon, kMinimize, kPost, kSecret, kTurn, kPlays, kAwake };  // Message::kind
 enum { kDown, kUp, kMove, kCancel };                              // MotionEvent.ACTION_*
 
 struct Event {
@@ -34,7 +34,7 @@ struct Message {
 };
 
 constexpr int kFirstWidth = 400, kFirstHeight = 720, kLeast = 200;  // for 96 dots per inch
-constexpr UINT kNewTitle = WM_APP, kNewIcon = WM_APP + 1, kNewNotice = WM_APP + 2, kTray = WM_APP + 3, kHide = WM_APP + 4, kFront = WM_APP + 5, kTurned = WM_APP + 6;
+constexpr UINT kNewTitle = WM_APP, kNewIcon = WM_APP + 1, kNewNotice = WM_APP + 2, kTray = WM_APP + 3, kHide = WM_APP + 4, kFront = WM_APP + 5, kTurned = WM_APP + 6, kStay = WM_APP + 7;
 constexpr UINT_PTR kCloseTimer = 1;
 
 // A notification of the app.  Message::width is its number; Message::height is one of kPost*;
@@ -153,6 +153,8 @@ class Window : public File {
                [](void* self, int button) { static_cast<Window*>(self)->Tell(kMedia, button); }, this);
     } else if (m.kind == kTurn) {
       PostMessageW(window_, kTurned, m.width, 0);
+    } else if (m.kind == kAwake) {
+      PostMessageW(window_, kStay, m.width, 0);  // (Windows keeps it for the thread that asks, and that of the window stays)
     } else if (m.kind == kSecret) {  // what the app shows is only for the eye: pictures and films of the screen have black there
       DWORD now = WDA_NONE;
       if (!SetWindowDisplayAffinity(window_, m.width ? WDA_MONITOR : WDA_NONE) || !GetWindowDisplayAffinity(window_, &now)) {
@@ -259,6 +261,15 @@ class Window : public File {
 
   // The app wants its screen wide, as a phone that is held on its side, or not any more.  A window that the person made
   // wide or that fills the screen stays, and so does one whose size the person changed meanwhile.
+  // A film keeps the screen on for as long as it is seen, and work that has to end keeps the computer from sleep.
+  void Stay() {
+    const bool screen = seen_ && (awake_ & 2);
+    const EXECUTION_STATE state = ES_CONTINUOUS | (screen ? ES_DISPLAY_REQUIRED : 0) | (screen || (awake_ & 1) ? ES_SYSTEM_REQUIRED : 0);
+    if (state == stays_) return;
+    if (!SetThreadExecutionState(state)) Log("the computer cannot be kept awake: %lu", GetLastError());
+    stays_ = state;
+  }
+
   void Turn(bool wide) {
     if (IsZoomed(window_) || IsIconic(window_)) return;
     RECT now, inside;
@@ -640,6 +651,7 @@ class Window : public File {
         if ((w == SIZE_MINIMIZED) == seen_) {
           seen_ = !seen_;
           Tell(kShown, seen_);
+          Stay();
         }
         if (seen_) TellSize();
         return 0;
@@ -804,6 +816,7 @@ class Window : public File {
         return 0;
       case kFront: ToFront(); return 0;
       case kTurned: Turn(w != 0); return 0;
+      case kStay: awake_ = static_cast<int>(w); Stay(); return 0;
       case kHide:
         KillTimer(window_, kCloseTimer);
         ShowWindow(window_, SW_HIDE);
@@ -899,6 +912,8 @@ class Window : public File {
   bool tells_ = false;
   std::vector<uint32_t> picture_;
   int width_ = 0, height_ = 0;
+  int awake_ = 0;  // 1: work goes on, 2: somebody looks at the screen without touching anything
+  EXECUTION_STATE stays_ = ES_CONTINUOUS;
 };
 
 }  // namespace

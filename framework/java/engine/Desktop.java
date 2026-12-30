@@ -25,7 +25,7 @@ import java.nio.charset.StandardCharsets;
 final class Desktop {
     private static final int SIZE = 1, TOUCH = 2, WHEEL = 3, KEY = 4, TEXT = 5, CLOSE = 6, FOCUS = 7, OPEN = 8, COPIED = 9,
             NOTICE = 10, SHOWN = 11, CHANGED = 12, HOLD = 13, FINGER = 14, PINCH = 15, MEDIA = 16;
-    private static final int PICTURE = 1, TITLE = 2, ICON = 3, MINIMIZE = 4, POST = 5, SECRET = 6, TURN = 7, PLAYS = 8;
+    private static final int PICTURE = 1, TITLE = 2, ICON = 3, MINIMIZE = 4, POST = 5, SECRET = 6, TURN = 7, PLAYS = 8, AWAKE = 9;
     private static final int HEADER = 16, EVENT = 32;
 
     private static FileDescriptor sWindow;
@@ -175,6 +175,17 @@ final class Desktop {
     /** Whether pictures of the screen may have what the window shows. */
     static void secret(boolean yes) {
         if (sWindow != null) send(SECRET, yes ? 1 : 0, 0, 0, null);
+    }
+
+    private static int sAwake;
+
+    /** 1: something works that has to go on; 2 and 4: the screen has to stay on, for a window or for a lock. */
+    static synchronized void awake(int bit, boolean on) {
+        int now = on ? sAwake | bit : sAwake & ~bit;
+        if (now == sAwake || sWindow == null) return;
+        sAwake = now;
+        Main.step("awake: " + now);
+        send(AWAKE, (now & 1) | ((now & 6) != 0 ? 2 : 0), 0, 0, null);
     }
 
     /** What plays, for the controls of Windows. */

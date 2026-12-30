@@ -79,6 +79,7 @@ final class Playing {
             System.out.flush();
         });
         session.setPlaybackState(state(PlaybackState.STATE_PLAYING, 0));
+        activity.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);  // as with a film
         System.out.println("PLAYS ready");
         System.out.flush();
     }

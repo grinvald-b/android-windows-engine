@@ -462,6 +462,9 @@ final class Windows {
             boolean secret = false;
             for (Window w : sWindows) secret |= w.visible && (w.attrs.flags & WindowManager.LayoutParams.FLAG_SECURE) != 0;
             if (secret != sSecret) Desktop.secret(sSecret = secret);
+            boolean stays = false;
+            for (Window w : sWindows) stays |= w.visible && (w.attrs.flags & WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0;
+            Desktop.awake(2, stays);
             if (sActive) for (Window w : sWindows) {
                 if (w.visible && !w.keys && (w.attrs.flags & WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) == 0) front = w;
             }

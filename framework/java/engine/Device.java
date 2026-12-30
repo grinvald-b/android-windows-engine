@@ -135,6 +135,39 @@ final class Device {
 
     /** IPowerManager: an app that runs has the screen. */
     static final class Power {
+        private final java.util.Map<android.os.IBinder, Integer> mLocks = new java.util.HashMap<>();
+
+        /** What an app holds while it works or shows something: Windows does not sleep then, and leaves the screen on. */
+        private synchronized void lock(android.os.IBinder lock, int flags) {
+            mLocks.put(lock, flags & android.os.PowerManager.WAKE_LOCK_LEVEL_MASK);
+            tell();
+        }
+
+        private void tell() {
+            boolean works = mLocks.containsValue(android.os.PowerManager.PARTIAL_WAKE_LOCK), shows = false;
+            for (int kind : new int[] {android.os.PowerManager.SCREEN_DIM_WAKE_LOCK, android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK,
+                    android.os.PowerManager.FULL_WAKE_LOCK}) shows |= mLocks.containsValue(kind);
+            Desktop.awake(1, works);
+            Desktop.awake(4, shows);
+        }
+
+        void acquireWakeLock(android.os.IBinder lock, int flags, String tag, String app, android.os.WorkSource who, String history, int display,
+                android.os.IWakeLockCallback heard) {
+            lock(lock, flags);
+        }
+
+        void acquireWakeLockAsync(android.os.IBinder lock, int flags, String tag, String app, android.os.WorkSource who, String history) {
+            lock(lock, flags);
+        }
+
+        synchronized void releaseWakeLock(android.os.IBinder lock, int flags) {
+            if (mLocks.remove(lock) != null) tell();
+        }
+
+        void releaseWakeLockAsync(android.os.IBinder lock, int flags) {
+            releaseWakeLock(lock, flags);
+        }
+
         boolean isInteractive() {
             return true;
         }

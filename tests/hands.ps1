@@ -124,7 +124,7 @@ try {
   $scale = Get-Scale $said
   Check 'two fingers make larger' ($scale -gt 1.6 -and $scale -lt 3.5 -and $said -match 'wrong:$') $said
   # What plays is in the controls of Windows, and their buttons and the keys of a keyboard reach the app, also when it is not in front.
-  $b = Open-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=plays;end', 'org.example.checks'
+  $player = Open-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=plays;end', 'org.example.checks'
   $lines.Clear(); $watch = [Diagnostics.Stopwatch]::StartNew()
   while ($watch.Elapsed.TotalSeconds -lt 30 -and -not (@($lines) -match '^PLAYS ready')) { Start-Sleep -Milliseconds 200 }
   Start-Sleep -Seconds 2
@@ -144,12 +144,17 @@ foreach ($one in $all.GetSessions()) {
   function Get-Playing([string]$Press) { (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $file @(if ($Press) { $Press }) 2>&1 | Out-String).Trim() }
   $now = Get-Playing
   Check 'the controls of Windows have what plays' ($now -match 'SESSION Playing a song / somebody, picture True') $now
+  $asks = (powercfg.exe /requests | Out-String) -replace '\s+', ' '  # (what keeps this computer awake, and why)
+  Check 'the screen stays on for it' ($asks -match 'DISPLAY: \[PROCESS\][^:]*android-run.*SYSTEM:') $asks
   $lines.Clear(); $pressed = Get-Playing 'TryPauseAsync'; Start-Sleep -Seconds 2; $now = Get-Playing
   Check 'their button reaches the app' (@($lines) -match '^PLAYS pause') "$pressed; $(@($lines) -join '; ')"
   Check 'and they show that it stands' ($now -match 'SESSION Paused a song') $now
   $lines.Clear(); [W]::Key(0xB3); Start-Sleep -Seconds 2
   Check 'a key of the keyboard reaches it, once' ((@($lines) -match '^PLAYS play').Count -eq 1 -and -not (@($lines) -match '^PLAYS pause')) (@($lines) -join '; ')
   $lines.Clear(); [W]::Key(0xB0); Start-Sleep -Seconds 2
+  $player.Process.Kill($true); $player.Process.WaitForExit(10000) | Out-Null; Start-Sleep -Milliseconds 500
+  $asks = (powercfg.exe /requests | Out-String) -replace '\s+', ' '
+  Check 'and no longer than that' ($asks -notmatch 'android-run') $asks
   Check 'and the one for the next song' ((@($lines) -match '^PLAYS next').Count -eq 1) (@($lines) -join '; ')
 } catch {
   $_; $_.ScriptStackTrace; $script:failed++
@@ -157,7 +162,7 @@ foreach ($one in $all.GetSessions()) {
   if ($a) {
     $b = if ($w -ne [IntPtr]::Zero) { Get-Picture $w }; if ($b) { $b.Save("$(Resolve-Path $Out)/hands.png"); $b.Dispose() }
     if (-not $a.Process.HasExited) { $a.Process.Kill($true) }
-    if ($b -and -not $b.Process.HasExited) { $b.Process.Kill($true) }
+    if ($player -and -not $player.Process.HasExited) { $player.Process.Kill($true) }
     if ($failed) { '==== log'; $lines | Select-Object -Last 40; $a.Log.Result -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^[VDI]/|not done|Aconfig|hiddenapi' } | Select-Object -Last 60 }
   }
 }
