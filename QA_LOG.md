@@ -1071,7 +1071,7 @@ STATUS: BAND-AID DETECTED
 - **הקריאה הארוכה נמצאה:** `glReadPixels` של החוט שיצר את התוכנית, 2.9 שניות, אחרי שההידור כבר נגמר: זה הציור הראשון איתה. במחשב הבדיקה אין כרטיס מסך, ו־Windows (`WARP`) בונה את קוד המכונה של תוכנית בפעם הראשונה שמציירים איתה, בתוך הכרטיס האחד שמשותף לכולם. את זה המנוע לא יכול לחלק, והוא מוגבל בזמן: שניות ולא דקות. במחשב עם כרטיס מסך זה לא נבדק.
 - **הבדיקה חולקה לשניים, ולא הוקלה בשקט** ([`a14c646`](https://github.com/grinvald-b/android-windows-engine/commit/a14c6466)): בזמן ההידור הגבול נשאר שנייה אחת בין שני ציורים של חוט אחר, ולציור הראשון יש גבול נפרד של 10 שניות והזמן שלו מודפס. ב־[`2d735d7`](https://github.com/grinvald-b/android-windows-engine/commit/2d735d796fde8151bb176f628151addff6011811/checks): ההידור 5.8 שניות, 19,792 ציורים אחרים בזמן הזה, **36 אלפיות** לכל היותר ביניהם, ו־3,007 בציור הראשון.
 
-### [QA-157] בדיקת פתיחת התראה נעצרת בהמרת קואורדינטה אינסופית ב־Windows
+### [QA-159] בדיקת פתיחת התראה נעצרת בהמרת קואורדינטה אינסופית ב־Windows
 - **Status:** `OPEN`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** [e0bb80f · daily · windows (install)](https://github.com/grinvald-b/android-windows-engine/actions/runs/52661419746/job/162973178344)
@@ -1124,6 +1124,7 @@ STATUS: BAND-AID DETECTED
 - **QA Verification (GPT):** HIGH · [9fec213 · aot](https://github.com/grinvald-b/android-windows-engine/actions/runs/52687855703/job/163058920027) עבר בשלוש התצורות עם `CHECKS 89 passed, 0 failed` בכל אחת. גם [phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52687855703/job/163058920198) עבר. מול b74a9fb ב־tests/aot.ps1 ההמתנה לפני quit עלתה מ־100 ל־140 שניות, מגבלת התהליך מ־150 ל־200, ונוספה דרישה לסיכום CHECKS. בבסיס חסר סיכום בשתי התצורות הראשונות. לא השתנה קוד TaskInfo. ייתכן שהסגירה הקדימה את סיום הבדיקה. לבידוד הסיבה יש לתעד את סדר quit, עצירת הפעילות ודגימת getTaskInfo. הכשל במסלול phone המקורי עדיין לא הוסבר.
 - **Root Cause:** שני דברים נפרדים. (1) הכשל בבדיקה: 80 הבדיקות שקדמו ל־`what a phone says` נמשכו 103.0 שניות ב־phone (2d735d7) ו־103.2 ב־aot (b74a9fb), ו־`quit` נשלח אחרי 100, ולכן `getTaskInfo` נדגם אחרי שהפעילות כבר נעצרה. (2) במוצר: `Task.getTaskInfo` נתן ל־`isRunning` את התנאי של `isVisible`. ב־Android (`Task.fillTaskInfo`) `isRunning` הוא `top != null`, כלומר יש פעילות שאינה מסיימת, גם כשהיא עצורה; רק `isVisible` תלוי בנראות. משימה ממוזערת דווחה אצלנו בטעות כלא רצה.
 - **Fix Strategy:** למלא את השדות לפי אותו מקור: `isRunning`, `topActivity` ו־`baseActivity` מהפעילויות שאינן מסיימות, `isVisible` מנראות של אחת מהן, `isFocused` מהמיקוד של החלון. פעילות הבדיקה תדפיס את מצב המשימה ב־`onStop`; הוא ייבדק אחרי `quit` במנוע ואחרי HOME באמולטור של Google.
+- **QA Verification (GPT):** HIGH · [בדיקה חוזרת עצמאית ב־Windows באותו b74a9fb](https://github.com/grinvald-b/android-windows-engine/actions/runs/52678314244/job/163066890544) ב־AOT המקורי ללא הארכת ההמתנה. בשלוש התצורות הופיעו `PASS what a phone says` ו־`CHECKS 89 passed, 0 failed`. הכשל הופיע באחד משני ניסיונות AOT באותה גרסה. מעבר חוזר ללא תיקון אינו מספיק לסגירה. ב־522b4fb הופרדו דגלי נראות ופעילות, ונדרש אימות לאחר מעבר לרקע.
 
 ### [QA-157] `com.astrostrike.game` סיים את עצמו פעם אחת באמצע שימוש
 - **Status:** `OPEN`
