@@ -21,14 +21,16 @@ The number to raise is "works" plus a real verdict for the 43, not the launches.
 
 | # | Item | Apps | Severity | Confidence in the cause | Effort | Risk |
 |---|---|---|---|---|---|---|
-| 1 | QA-191 and QA-195: contacts and calendars for all apps, their two apps, and the permission for them | chat, mail, calendar, dialer | CRITICAL (permission), HIGH | read in Android's code | large, written, being measured | medium |
-| 2 | QA-196: dragging in apps, and files and words from Windows into them | mail, chat, files, launchers, boards | HIGH | known gap | written, being measured | medium |
-| 3 | More real tasks: 20 further apps are being looked at (files, reading, notes, gallery, music) | - | - | - | medium | none |
-| 4 | QA-051, QA-031, QA-069, QA-047: rare, not reproduced in thousands of runs | seen once or twice each | HIGH | QA-031 perhaps QA-168 | large | - |
-| 5 | Bluetooth for apps, NFC, sensors; reminders of the calendar for third-party calendar apps | few | MEDIUM | known gaps | large | medium |
-| 6 | QA-059 (XRCB) and QA-181 (Pixel Wheels: 18 to 27 MB are lost each time it is opened again) | 2 | fault of the app, proven in Google's emulator | high | none | - |
+| 1 | QA-200, QA-195: reminders of events that other apps write, and the right to read and to write apart | calendars, mail, chat | HIGH | read in the code and in the logs | written, being measured | low |
+| 2 | QA-196: files and words from Windows into apps (dragging inside of apps works) | mail, chat, files, boards | HIGH | measured: OLE does not get into a box | written, being measured | medium |
+| 3 | QA-198: picture in picture (small window, buttons of the app, way back work; moving and the cross are being measured) | video, calls, navigation | HIGH | measured | written | low |
+| 4 | QA-201: NsdManager, devices in the network | printing, casting, smart homes, file sharing | MEDIUM | known gap | written, being measured | low |
+| 5 | More real tasks: 7 further apps (files, music, gallery, notes, maps without a network, another store) | - | - | - | written, being measured | none |
+| 6 | QA-051, QA-031, QA-069, QA-047: rare, not reproduced in thousands of runs | seen once or twice each | HIGH | QA-031 perhaps QA-168 | large | - |
+| 7 | Passkeys (Credential Manager) by Windows Hello; Bluetooth for apps, NFC, sensors, recording the screen | sign-in without passwords; few others | MEDIUM | known gaps | large | medium |
+| 8 | QA-059 (XRCB) and QA-181 (Pixel Wheels: 18 to 27 MB are lost each time it is opened again) | 2 | fault of the app, proven in Google's emulator | high | none | - |
 
-Done since the last version: QA-187 (Enter and the letters of the keyboard), QA-188 (administrators of the device), QA-190 (watched folders), QA-192 (new files), QA-193 (clipboard), QA-194 (media controls), QA-184, QA-185 and QA-186 (an app at rest takes 0.9 GB of what Windows can promise and no more 2), QA-180 (links to mail), QA-182 (the sounds of Android and their choice), QA-183 (certificates without a window), the AppIntro introductions in Hebrew were a fault of the test and not of the engine (QA-178: it pressed beside a button that is turned around), QA-163 (libraries are a part of the version), QA-168 and QA-073 (Go), QA-176 (wallpapers in the table), QA-177 (busy apps ended as if they hung: GymMane, rknhardering).
+Done since the last version: QA-191 (contacts and calendars for all apps, with their two apps), QA-197 (download service), QA-199 (one time of a repeating event), QA-187 (Enter and the letters of the keyboard), QA-188 (administrators of the device), QA-190 (watched folders), QA-192 (new files), QA-193 (clipboard), QA-194 (media controls), QA-184, QA-185 and QA-186 (an app at rest takes 0.9 GB of what Windows can promise and no more 2), QA-180 (links to mail), QA-182 (the sounds of Android and their choice), QA-183 (certificates without a window), the AppIntro introductions in Hebrew were a fault of the test and not of the engine (QA-178: it pressed beside a button that is turned around), QA-163 (libraries are a part of the version), QA-168 and QA-073 (Go), QA-176 (wallpapers in the table), QA-177 (busy apps ended as if they hung: GymMane, rknhardering).
 
 ## The 49 "look at it", looked at by their pictures
 
