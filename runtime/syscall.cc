@@ -156,13 +156,13 @@ int64_t CopyWithin(uint64_t here, uint64_t here_count, uint64_t there, uint64_t 
     for (uint64_t from = 0; from < o.size;) {
       while (i < mine.size() && at == mine[i].size) i++, at = 0;
       if (i == mine.size()) return static_cast<int64_t>(done);
-      const uint64_t far = o.base + from, near = mine[i].base + at;
+      const uint64_t theirs = o.base + from, ours = mine[i].base + at;
       // (never over the end of a page: up to there all is copied)
-      const uint64_t n = std::min({o.size - from, mine[i].size - at, 4096 - far % 4096, 4096 - near % 4096});
-      if (!Usable(far, n, write ? kProtWrite : kProtRead) || !Usable(near, n, write ? kProtRead : kProtWrite)) {
+      const uint64_t n = std::min({o.size - from, mine[i].size - at, 4096 - theirs % 4096, 4096 - ours % 4096});
+      if (!Usable(theirs, n, write ? kProtWrite : kProtRead) || !Usable(ours, n, write ? kProtRead : kProtWrite)) {
         return done ? static_cast<int64_t>(done) : -kEFAULT;
       }
-      memcpy(reinterpret_cast<void*>(write ? far : near), reinterpret_cast<const void*>(write ? near : far), n);
+      memcpy(reinterpret_cast<void*>(write ? theirs : ours), reinterpret_cast<const void*>(write ? ours : theirs), n);
       done += n, from += n, at += n;
     }
   }
