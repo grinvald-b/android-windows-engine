@@ -1117,7 +1117,7 @@ STATUS: BAND-AID DETECTED
 - **הרגרסיה המלאה** על [`b74a9fb`](https://github.com/grinvald-b/android-windows-engine/commit/b74a9fb816cbbe6ba949d020da6ce52168c1ff4f/checks): הכול ירוק חוץ מ־`aot`. שם הבדיקות החדשות האריכו את הסבב, והוא נחתך אחרי 100 שניות באמצע `what a phone says`. בדרך נמצא חור בבדיקה: סבב שנחתך לפני שורת הסיכום יכול היה לעבור. ב־[`8091da9`](https://github.com/grinvald-b/android-windows-engine/commit/8091da93316d22ef2fa63b723dfdb2b32265116b) יש לו 140 שניות, וסבב בלי `CHECKS … passed` נכשל, ב־`aot` וב־`phone`.
 
 ### [QA-158] בדיקת המשימה הפעילה מחזירה isRunning=false
-- **Status:** `OPEN`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** [2d735d7 · Windows phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52676061816/job/163020481087)
 
@@ -1128,6 +1128,7 @@ STATUS: BAND-AID DETECTED
 - **Fix Strategy:** למלא את השדות לפי אותו מקור: `isRunning`, `topActivity` ו־`baseActivity` מהפעילויות שאינן מסיימות, `isVisible` מנראות של אחת מהן, `isFocused` מהמיקוד של החלון. פעילות הבדיקה תדפיס את מצב המשימה ב־`onStop`; הוא ייבדק אחרי `quit` במנוע ואחרי HOME באמולטור של Google.
 - **QA Verification (GPT):** HIGH · [בדיקה חוזרת עצמאית ב־Windows באותו b74a9fb](https://github.com/grinvald-b/android-windows-engine/actions/runs/52678314244/job/163066890544) ב־AOT המקורי ללא הארכת ההמתנה. בשלוש התצורות הופיעו `PASS what a phone says` ו־`CHECKS 89 passed, 0 failed`. הכשל הופיע באחד משני ניסיונות AOT באותה גרסה. מעבר חוזר ללא תיקון אינו מספיק לסגירה. ב־522b4fb הופרדו דגלי נראות ופעילות, ונדרש אימות לאחר מעבר לרקע.
 - **QA Verification (GPT):** HIGH · [522b4fb · Windows phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52692488846/job/163074089518) עבר 89/89 וגם בדיקת הזיכרון המצומצם עברה. אחרי עצירה נרשם `stopped: running true, visible false, screens 1`, כמו ב־[Android 653756e](https://github.com/grinvald-b/android-windows-engine/actions/runs/52692519407/job/163072410312). ההשוואה מתייחסת לשורת העצירה בלבד, באמולטור what a phone says נכשלה בבדיקת זיכרון. מול 8091da9 ראיתי ש־Activities.java מחשב פעילות לפי רשומות שאינן בסיום ונראות לפי מצבן, ושהדרישה ל־task.isRunning נשמרה. k95.yml לא כלל aot. נותר לאמת speed-profile-none בגרסה עם תיקון המנוע.
+- **QA Verification (GPT):** HIGH · [32e29e0 · AOT](https://github.com/grinvald-b/android-windows-engine/actions/runs/52695942616/job/163085961800) ו־[phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52695942616/job/163085961790). בשלוש תצורות AOT, כולל speed-profile-none שנכשלה במקור, התקבלו `PASS what a phone says`, `CHECKS 89 passed, 0 failed` ואחרי עצירה `stopped: running true, visible false, screens 1`. אותה תוצאה ב־phone ובהשוואת דגלי העצירה מול Android. בדקתי מול 8091da9 את הפרדת הדגלים ב־Activities.java ואת קריאת מצב החלון ב־Windows.java. הדרישה ל־isRunning נשמרה ונוספה ב־app.yml בדיקה מפורשת למצב לאחר עצירה. אומת תיקון המנוע בנפרד מהארכת ההמתנה.
 
 ### [QA-157] `com.astrostrike.game` סיים את עצמו פעם אחת באמצע שימוש
 - **Status:** `OPEN`
