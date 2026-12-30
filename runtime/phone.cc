@@ -40,6 +40,8 @@ constexpr DWORD kPatience = 60000, kRest = 20000, kLook = 250;
 const char* const kGoogle[] = {"com.google.android.gms", "com.android.vending"};
 
 bool OfGoogle(const std::string& app) { return app == kGoogle[0] || app == kGoogle[1]; }
+// Android's own keepers of people and appointments (Guests.java).  They are of its image, and no app can take their place.
+bool Keeps(const std::string& app) { return app == "com.android.providers.contacts" || app == "com.android.providers.calendar"; }
 
 // ---------------------------------------------------------------- what goes over a pipe
 struct Head {
@@ -312,11 +314,12 @@ struct Listed {
 Listed* g_listed;
 std::atomic<int> g_clerks, g_idle;
 
-// What another app may know: only Google's services are for all, and those may call every app.  The home screen, which is
+// What another app may know: only Google's services are for all, and those may call every app.  So may Android's own keepers,
+// which look at the permission of whoever asks, and tell the apps when something has changed.  The home screen, which is
 // a part of the phone and has no box, calls the apps whose widgets or wallpaper it shows (Widgets.java, Walls.java), and
 // every app may give it a picture for a wallpaper.  What else it lets others do, Door.java looks at, as in each app.
 bool MayFind(const std::string& who, const std::string& whom) {
-  return who == whom || OfGoogle(whom) || OfGoogle(who) || who == "engine.home" || whom == "engine.home" || IsKeyboard(whom);
+  return who == whom || OfGoogle(whom) || OfGoogle(who) || Keeps(whom) || Keeps(who) || who == "engine.home" || whom == "engine.home" || IsKeyboard(whom);
 }
 
 // Every app tells its notifications to those that the person lets read them.  These may ask the ones that are open, and
