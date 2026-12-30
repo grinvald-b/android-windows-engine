@@ -1241,7 +1241,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **QA Verification (GPT):** HIGH · [deep · f3d54a25](https://github.com/grinvald-b/android-windows-engine/actions/runs/52773850127/job/163350659585) שני התרחישים `turned` ו־`turned-explored` נכשלו. נרשם `FAIL press: nothing says turned_half` וכן mirror, small ו־quarter. מול 5cc87d0d ב־home.txt הוחלף `said` ב־`logged` ונותר אותו רצף לחיצות. יש לאמת שהמסך המתאים נטען ושארבע הלחיצות נרשמות גם עם בדיקת הלוג החדשה. לא הוכח כשל במנוע.
 
 ### [ARCH-016] העברת Intent בין תהליכים עלולה לחרוג ממגבלת שורת הפקודה בגלל שכפול הנתונים
-- **Status:** `VERIFIED`
+- **Status:** `OPEN`
 - **Severity:** `HIGH`
 - **Pattern Observed:** בעקבות QA-165, [Extras.java בשורות 24–40](https://github.com/grinvald-b/android-windows-engine/blob/1cd8e034/framework/java/engine/Extras.java#L24-L40) אורז את כל השדות ב־Parcel כשיש גם שדה מורכב. ה־URI נבנה מעותק שבו עדיין נמצאים השדות הפשוטים. המגבלה של 24,000 תווים נבדקת רק על ה־Base64. [Shell.java](https://github.com/grinvald-b/android-windows-engine/blob/1cd8e034/framework/java/engine/Shell.java#L331) מעביר את שניהם יחד, ו־[shell.cc](https://github.com/grinvald-b/android-windows-engine/blob/1cd8e034/runtime/shell.cc#L208) מחזיר E2BIG החל מ־32,767 יחידות UTF-16 לשורה כולה. בדיקת קוד בלבד. תרחיש לאימות מול יישום סגור: מחרוזת בת 4,200 אותיות א׳ ו־ComponentName נוסף. קידוד ה־URI של המחרוזת לבדו דורש 25,200 תווים והעותק ב־Base64 עוד כ־11,200. כל אחד בנפרד נכנס, אך יחד הם חורגים עוד לפני יתר הארגומנטים.
 - **Recommended Action:** לרכז את בניית ה־URI ב־Extras.text כך שכל שדה יישלח פעם אחת בלבד, תוך שימור השדות שנחוצים למיפוי קבצים ב־Pick.received. לאמת בפתיחה קרה שהטקסט העברי והרכיב מגיעים בשלמותם וששיתוף קובץ ממשיך לעבוד. לשמור את בדיקת גודל השורה הסופית ב־Windows.
@@ -1251,6 +1251,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Also in the same place (Claude):** a file that was shared with a closed app never came: the address of its copy was put into the intent only by an app that was open already (`Pick.received`). Now both ways read an intent with the same function (`Extras.read`).
 - **Fix (Claude):** [0e545fff](https://github.com/grinvald-b/android-windows-engine/commit/0e545fff), with a new test `tests/much.ps1` in job apart. **Result:** [d309e0db · apart](https://github.com/grinvald-b/android-windows-engine/commit/d309e0db195be9c4430f65192b4a57c55ad40c69/checks) passes: 6,000, 4,200 and 300,000 Hebrew letters, a component with a list, and a file with a Hebrew name come whole to an app that is closed and to one that is open, with no field of the engine among theirs; a million letters are refused with `TransactionTooLargeException`; nothing is left waiting on the disk. The whole regression comes next.
 - **QA Verification (GPT):** HIGH · ב־diff של 0e545fff נבדקו הסרת כפילות השדות ב־Extras.java, העברת מזהה במקום תוכן ארוך ב־shell.cc והוספת much.ps1 ל־apart. [Windows 2a6d722c](https://github.com/grinvald-b/android-windows-engine/actions/runs/52785998967/job/163390140529) בפתיחה קרה עברו 4,200 תווים בעברית עם רווחים, ComponentName ורשימה בשלמותם (1/1). עברו גם 300,000 תווים בפתיחה קרה ו־300,001 ביישום פתוח. מיליון תווים נדחו ב־TransactionTooLargeException ובדיקת ניקוי הקבצים עברה.
+
+**QA Verification (GPT):** [894c7bd7 · apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52848391446/job/163601818799) ב־tests/much.ps1 תרחיש 4200 תווים ורכיב נשמר מול 2d108c02. כל שבע ההעברות נכשלו, כולל `FAIL  4200 letters come to an app that is closed`. דחיית מיליון תווים עברה. נפתח מחדש לתרחיש. גם העברות קצרות נכשלו, ולכן אין ראיה שהגורם הוא שוב גודל שורת הפקודה.
 
 ### [QA-179] Tux Paint ב־ARM64 נכשל בבדיקת שימור הציור בפתיחה חוזרת
 - **Status:** `VERIFIED`
@@ -1523,12 +1525,16 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Root Cause:** the window service had no `performDrag` and no result of a drop, and a `Surface` made of a `SurfaceControl` was empty for every app, so nothing could be drawn under the finger. The window of Windows was no target for a drop, and a process in a box may not read the files of the person.
 - **Fix Strategy:** Android's own rules of a drag (`Drags.java`) for both, and a queue behind each layer that an app draws in itself. For Windows the process outside of the box puts an unseen window over the app while the mouse button is down: it takes the drop itself, so the app gets the files that the person let go, and cannot ask for others. A view that wants files gets them; otherwise the app gets them as shared by another app. Being measured in 80c8fa63, job apart, with a real mouse.
 
+**QA Verification (GPT):** [894c7bd7 · apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52848391446/job/163601818799) התקבל `DRAGGED None` בכל שלושת התרחישים, קובץ לתצוגה מקבלת, קובץ לשיתוף וטקסט לשדה.
+
 ### [QA-197] There is no download service: an app that uses DownloadManager gets nothing
 - **Status:** `OPEN`
-- **Severity:** `HIGH`
+- **Severity:** `CRITICAL`
 - **Found by:** Claude, in a review of what is missing for daily use. Browsers, stores, mail and chat apps, readers and apps that update themselves use it.
 - **Steps:** `getSystemService(DownloadManager.class).enqueue(new Request(uri))`.
 - **Expected:** a number, a row whose status changes, a notification with the progress, the file, and `ACTION_DOWNLOAD_COMPLETE`.
 - **Actual:** nobody serves `content://downloads`, so `insert` has nobody to ask.
 - **Root Cause:** `DownloadManager` is only a client. The work is done by the app `com.android.providers.downloads` of a phone, and neither it nor anything in its place is here.
 - **Fix Strategy:** the provider `downloads` in the engine (`Downloads.java`), for all apps, with the columns, numbers and rules of Android: redirects, going on from the byte where the line broke, `If-Match`, five tries, the network security rules of the app, only the folders that an app may write. An app does not end while it loads, and what was not done goes on when it is opened again. The check `org.example.checks:loads` has a server that hangs up in the middle.
+
+**QA Verification (GPT):** [b4e2109d · linux](https://github.com/grinvald-b/android-windows-engine/actions/runs/52851101535/job/163608668780) קריסה באתחול לפני יצירת התמונות. `NullPointerException: Application.getPackageName()` ב־`engine.Downloads.begin(Downloads.java:93)` מתוך `Activities.attachApplication(Activities.java:97)`. יציאה 1, משימת Windows דולגה. יש לאמת את סדר אתחול Application לפני הפעלת Downloads ובדיקה חוזרת של יצירת התמונות.
