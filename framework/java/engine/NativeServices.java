@@ -426,12 +426,18 @@ final class NativeServices extends android.os.IServiceManager.Stub {
         }
     }
 
-    /** Before a recording: whether the person allowed it. */
+    /** Before a recording, and before a provider gives anything: whether the person allowed it to whom it is for. */
     private static final class Checker extends android.permission.IPermissionChecker.Stub {
         @Override public int checkPermission(String right, android.content.AttributionSourceState who, String why,
                 boolean deliver, boolean start, boolean from, int operation) {
-            android.app.Application app = android.app.ActivityThread.currentApplication();
-            return app != null && app.checkSelfPermission(right) == 0 ? 0 : 2;  // granted, or denied
+            // Each app of the chain needs it: who asks here, and for whom that one asks.  What gives the data itself (from) does not.
+            boolean gives = from;
+            for (android.content.AttributionSourceState one = who; one != null; one = one.next == null || one.next.length == 0 ? null : one.next[0]) {
+                int uid = one.uid < 0 ? android.os.Process.myUid() : one.uid;  // (native code leaves it to the service)
+                if (!gives && Permissions.check(uid, right) != 0) return 2;  // denied
+                gives = false;
+            }
+            return 0;
         }
 
         @Override public void finishDataDelivery(int operation, android.content.AttributionSourceState who, boolean from) {}
