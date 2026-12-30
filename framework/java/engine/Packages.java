@@ -133,6 +133,8 @@ final class Packages {
                 java.util.zip.CheckedInputStream in = new java.util.zip.CheckedInputStream(zip.getInputStream(entry), new java.util.zip.CRC32());
                 try (in) {
                     Files.copy(in, to.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                } catch (java.util.zip.ZipException e) {  // (what is damaged cannot be unpacked, or gives something else: below)
+                    throw new IOException(name + " is damaged in " + apk, e);
                 }
                 if (to.length() != entry.getSize() || in.getChecksum().getValue() != entry.getCrc()) throw new IOException(name + " is damaged in " + apk);
                 to.setReadable(true, false);
