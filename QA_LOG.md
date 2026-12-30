@@ -1446,7 +1446,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Fix Strategy:** `Pick` makes the file before the app gets its address, for all apps that save.
 
 ### [QA-193] העברת תמונת PNG בין Windows ליישום נכשלת בשני הכיוונים
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** [8928c0e8 · apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52834973118/job/163556395897)
 
@@ -1462,6 +1462,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **Fix Strategy:** the process outside of the box, which belongs to the same app, reads (only while the window of the app is in front) and gives what is copied; it takes the bytes from the memory of the app, so there is no limit of size. All kinds of data go the same way, words, secrets and pictures. Nothing depends on the content.
 **Measured:** [9c7db081](https://github.com/grinvald-b/android-windows-engine/commit/9c7db081c28ae73e1a9a2996a19aab60793e9063/checks), job apart: a picture of Windows into the app and one of the app into Windows (300x200, the colours of two corners), words with Unicode and from a program without it into the app, and words of the app into Windows: 5 of 5 PASS.
 
+**QA Verification (GPT):** [9c7db081 · Windows apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52841964597/job/163580046270) נבדק diff של 107d0d41. פעולות הלוח עוברות דרך התהליך שמחוץ ל־AppContainer, כולל בדיקת חלון בחזית לקריאה. נשמרו בדיקות PNG בגודל 300×200 וצבעי הפינות. עברו 5/5 כולל תמונות בשני הכיוונים, טקסט רגיל ו־Unicode מ־Windows ועברית בכיוון החוזר. המשימה הכוללת נכשלה בבקרי מדיה QA-194. אימות תפקודי בלבד, קריאה ברקע לא נבדקה כאן.
 
 ### [QA-194] What an app plays cannot be controlled from outside its own buttons
 - **Status:** `OPEN`
@@ -1474,3 +1475,4 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 **QA Verification (GPT):** a0feac69 · [phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52839049169/job/163570716527) ‏Playing.session בשורה 111 נכשל ב־`NullPointerException` בקריאה ל־`MediaMetadata.getString` אחרי `session.setMetadata(song())`. ב־apart נרשם `FAIL the controls of Windows have what plays`. כשל בדיקה, אין ראיה לקריסת נגן אמיתי. ב־9e139759 נשמרה בדיקת הכותרת ונוספה בדיקת null. ממתין לתוצאה.
 
+**QA Verification (GPT):** [9e139759 · phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52841284722/job/163578044411) הבדיקה המפורשת נכשלה עם `the player told of its song, and the screen hears of none`. ב־[9c7db081 · apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52841964597/job/163580046270) עדיין נכשלו הצגת פרטי המדיה, פקודות הנגן ומקש השיר הבא.
