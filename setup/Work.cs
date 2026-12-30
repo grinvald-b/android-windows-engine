@@ -295,7 +295,7 @@ namespace Engine.Setup {
         try {
           Remove(work);
           Directory.CreateDirectory(work);
-          Fetch(Path.Combine(work, "base.apk"), say, stop);
+          Fetch(PagesArchive, Path.Combine(work, "base.apk"), say, stop);
           Remove(place);
           Directory.CreateDirectory(all);
           Directory.Move(@"\\?\" + work, @"\\?\" + place);  // (all of it at once)
@@ -308,8 +308,31 @@ namespace Engine.Setup {
       foreach (var old in Directory.GetDirectories(all)) if (Path.GetFileName(old) != PagesNumber) Remove(old);
     }
 
-    static void Fetch(string to, Progress say, CancellationToken stop) {
-      var ask = (HttpWebRequest)WebRequest.Create(PagesArchive);
+    /// <summary>Whether the internet may give in a moment what it did not give now.  A "no", as that of a filter, stays a "no".</summary>
+    static bool Passes(Exception e) {
+      var web = e as WebException;
+      if (web == null) return e is IOException && Marshal.GetHRForException(e) != unchecked((int)0x80070070);  // (the disk is full)
+      var answer = web.Response as HttpWebResponse;
+      if (answer != null) return (int)answer.StatusCode >= 500 || (int)answer.StatusCode == 429 || answer.StatusCode == HttpStatusCode.RequestTimeout;
+      return web.Status == WebExceptionStatus.Timeout || web.Status == WebExceptionStatus.ReceiveFailure ||
+          web.Status == WebExceptionStatus.ConnectionClosed || web.Status == WebExceptionStatus.KeepAliveFailure;
+    }
+
+    static void Fetch(string url, string to, Progress say, CancellationToken stop) {
+      for (int attempt = 1; ; attempt++) {
+        try {
+          Take(url, to, say, stop);
+          return;
+        } catch (Exception e) when (attempt < 4 && Passes(e)) {
+          say(Words.Get("מנוע הדפדפן החדש עוד לא ירד, מנסה שוב: ", "The newer browser engine is not here yet, trying again: ") + e.Message, 0.9);
+        }
+        stop.WaitHandle.WaitOne(1000 << attempt);
+        stop.ThrowIfCancellationRequested();
+      }
+    }
+
+    static void Take(string url, string to, Progress say, CancellationToken stop) {
+      var ask = (HttpWebRequest)WebRequest.Create(url);
       ask.UserAgent = "AndroidEngine-Setup";
       ask.Timeout = ask.ReadWriteTimeout = 30000;
       using (var answer = ask.GetResponse()) using (var packed = answer.GetResponseStream())
@@ -317,7 +340,7 @@ namespace Engine.Setup {
         // A tar: for each file a head of 512 bytes, and then what it has, up to the next 512.
         var part = new byte[1 << 17];
         for (;;) {
-          if (!Fill(from, part, 512) || part[0] == 0) throw new InvalidDataException(PagesArchive);
+          if (!Fill(from, part, 512) || part[0] == 0) throw new InvalidDataException(url);
           var name = Encoding.ASCII.GetString(part, 0, 100).TrimEnd('\0');
           long size = Convert.ToInt64(Encoding.ASCII.GetString(part, 124, 11).Trim('\0', ' '), 8);
           bool wanted = name == "webview.apk";
@@ -327,7 +350,7 @@ namespace Engine.Setup {
             while (rest > 0) {
               stop.ThrowIfCancellationRequested();
               int n = (int)Math.Min(rest, part.Length), real = (int)Math.Min(n, Math.Max(0, size - at));
-              if (!Fill(from, part, n)) throw new EndOfStreamException(PagesArchive);
+              if (!Fill(from, part, n)) throw new EndOfStreamException(url);
               if (wanted) {
                 sha.TransformBlock(part, 0, real, null, 0);
                 file.Write(part, 0, real);

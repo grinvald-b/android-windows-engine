@@ -31,6 +31,12 @@ if (-not $p.HasExited) { $p.Kill() }
 
 $code = Run-Setup '/quiet', "/folder:$folder"
 Check 'without an image it does not accept a licence itself' ($code -eq 2) "exit $code"
+# A server that is busy for a moment is asked again; one that says no is not.  (The third answer is a file, but not the right one.)
+$asks = powershell.exe -NoProfile -File "$PSScriptRoot/fetch.ps1" $Setup
+"$asks"
+Check 'a server that is busy for a moment is asked again' ("$asks" -match 'busy: 3 asks, InvalidDataException') "$asks"
+Check 'and one that says no is asked once' ("$asks" -match 'no: 1 asks, WebException') "$asks"
+
 $watch = [Diagnostics.Stopwatch]::StartNew()
 $code = Run-Setup '/quiet', "/image:$Image", "/folder:$folder"
 $said
