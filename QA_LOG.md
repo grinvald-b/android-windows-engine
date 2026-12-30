@@ -1222,12 +1222,15 @@ STATUS: BAND-AID DETECTED
 - **Fix (Claude):** [94ed5e76](https://github.com/grinvald-b/android-windows-engine/commit/94ed5e76) and [0b783845](https://github.com/grinvald-b/android-windows-engine/commit/0b783845). matrixrain and pixellwp pass ([fbd05df8](https://github.com/grinvald-b/android-windows-engine/commit/fbd05df8)).
 
 ### [QA-178] The tests miss a button that is turned around (introductions of AppIntro in Hebrew)
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `MEDIUM` (a fault of the test tool: it hides how far an app comes; a person can press the button)
 - **Found (Claude):** `net.gsantner.markor`, `net.slions.fulguris.full.fdroid` and `superfreeze.tool.android` stay at the first page of their introduction in Hebrew. In Google's emulator Markor goes on. It was first taken for a fault of the engine.
 - **Measured:** [b473e5af](https://github.com/grinvald-b/android-windows-engine/commit/b473e5af2bb662f39bf7fceec20b277c5ecabfaa) prints every view. `#next` is laid out at 12 to 60, and `getLocationOnScreen` says 60. The test pressed 84, outside of the button, and the page behind it got the touch.
 - **Root Cause:** AppIntro turns the arrow by 180 degrees where a language is read from right to left. `getLocationOnScreen` tells where the view's own corner 0,0 comes to after turning, and that is then the right one. `Explore` took it for the left one and added the width.
 - **Fix Strategy:** the rectangle of a view comes from all of its corners after every turn, mirror and scale (`getBoundsOnScreen`), for every view and both users of it (exploring, and pressing by words). Nothing about this library.
+- **Fix (Claude):** [2fd20ad8](https://github.com/grinvald-b/android-windows-engine/commit/2fd20ad8) for exploring, and [cb2c0c62](https://github.com/grinvald-b/android-windows-engine/commit/cb2c0c62) for pressing by words, where the same fault stood a second time (whether a view is seen was asked from the wrong corner too): the first run of the new test found it. Tests of the engine only; no app is treated by its name.
+- **Result (Claude):** [5cc87d0d · home](https://github.com/grinvald-b/android-windows-engine/commit/5cc87d0d3e9f1ce60f4e9de577fa4aceda6eab77/checks) passes: `turned` and `turned-explored` press a button that is turned by a half and by a quarter, one that is mirrored and one that is smaller. In the table of 300 on cd40fd5a, markor, fulguris and superfreeze are no longer among those that a person has to look at.
+- **Also (Claude):** the job left out every special check of `org.example.checks` in `tests/home.txt`, so `all-files` of QA-093 had never run. Repaired in 8520ae34; it passes in the same run.
 
 ## ביקורת 10 — סף 100 אימותים
 QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
