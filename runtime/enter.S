@@ -53,7 +53,11 @@ RestoreGuest:                           // %rbx is the Thread
         fxrstor64 192(%rcx)
         movq    16(%rcx), %rax
         wrfsbase %rax
-        cmpq    $0, 176(%rcx)
+        cmpb    $0, g_shake(%rip)       // a test: as if Windows cleared it at once
+        je      3f
+        xorl    %eax, %eax
+        wrfsbase %rax
+3:      cmpq    $0, 176(%rcx)
         jne     1f
         movq    32(%rcx), %rax
         movq    40(%rcx), %rbx

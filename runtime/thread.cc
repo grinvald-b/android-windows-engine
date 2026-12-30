@@ -295,6 +295,9 @@ DWORD WINAPI Messenger(void*) {
 }
 }  // namespace
 
+std::atomic<uint64_t> g_fs_cleared{0};
+uint8_t g_shake = 0;
+
 int g_wanted = 0;
 
 void Interrupt(Thread* t) {

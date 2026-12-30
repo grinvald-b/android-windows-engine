@@ -115,7 +115,11 @@ struct Site {
   bool syscall;
   uint64_t covered = 0;  // the end of the last one that the jump covers; 0: it cannot be done
   bool ended = false;    // the last of them does not go on there
+  bool calls = false;    // there is only one, a call: so the jump is a call too, and ends where that one did
   std::vector<Insn> moved;
+  // If something jumps to the instruction after it, the one before can be covered instead.
+  uint64_t before = 0;  // where that one is; 0: it cannot be
+  Insn first;
 };
 
 // Where a jump or call with a relative distance goes, or 0.
@@ -148,6 +152,23 @@ bool CanMove(const Insn& in, const uint8_t* p) {
   return !(in.opcode == 0xFF && (p[in.modrm_at] >> 3 & 7) >= 2 && (p[in.modrm_at] >> 3 & 7) <= 3);
 }
 
+// Whether it is a call that can go on as a jump, once its return address is on the stack.  Go's compiler puts one
+// right after `mov r14, fs:[r14]`, at the start of all that its assembly calls.
+bool IsPlainCall(const Insn& in, const uint8_t* p) {
+  if (in.vex || in.map != 0 || in.segment != 0) return false;
+  if (in.opcode == 0xE8) return in.imm_size == 4;
+  if (in.opcode != 0xFF || (p[in.modrm_at] >> 3 & 7) != 2) return false;
+  const uint8_t mod = p[in.modrm_at] >> 6, rm = p[in.modrm_at] & 7;
+  const bool stack = (in.rex & 1) == 0 && rm == 4 && (mod == 3 || (p[in.modrm_at + 1] & 7) == 4);  // (which has moved)
+  return !stack;
+}
+
+// Whether it uses the stack, though none of its operands says so (push and pop with an operand in memory).
+bool Pushes(const uint8_t* p, uint64_t size) {
+  Insn in;
+  return !Decode(p, size, &in) || (in.map == 0 && !in.vex && (in.opcode == 0xFF || in.opcode == 0x8F));
+}
+
 // Finds what a jump at the site has to cover.  `end` is the end of the code.
 void Cover(Site* site, uint64_t end) {
   uint64_t at = site->end;
@@ -159,6 +180,13 @@ void Cover(Site* site, uint64_t end) {
     if (ended) {
       if (!IsFiller(in)) return;
     } else {
+      if (site->moved.empty() && !site->syscall && at + in.length >= site->start + 5 && IsPlainCall(in, p) &&
+          !Pushes(reinterpret_cast<const uint8_t*>(site->start), end - site->start)) {
+        site->moved.push_back(in);
+        site->covered = at + in.length;
+        site->calls = true;
+        return;
+      }
       if (!CanMove(in, p)) return;
       site->moved.push_back(in);
       ended = EndsFlow(in, p);
@@ -169,14 +197,14 @@ void Cover(Site* site, uint64_t end) {
   site->ended = ended;
 }
 
-// The instructions of the site after the first one, and a jump to what follows.  Or null.
-uint8_t* MovedStub(const Site& site) {
+// These instructions, which are at `from`, and a jump to `next` (0: to what follows them).  Or null.
+// calls: there is only one, a call whose return address is on the stack already.
+uint8_t* MovedStub(uint64_t from, const std::vector<Insn>& all, uint64_t next, bool calls) {
   size_t size = 14;
-  for (const Insn& in : site.moved) size += in.length + 5;
-  uint8_t* out = AllocateStub(site.start, size);
-  if (!InReach(reinterpret_cast<uint64_t>(out), site.start)) return nullptr;
+  for (const Insn& in : all) size += in.length + 5;
+  uint8_t* out = AllocateStub(from, size);
+  if (!InReach(reinterpret_cast<uint64_t>(out), from)) return nullptr;
   uint8_t* to = out;
-  uint64_t from = site.end;
   bool ended = false;
   const auto distance = [&](uint64_t target, uint8_t* place) {  // (the instruction ends with it)
     const int64_t d = static_cast<int64_t>(target - (reinterpret_cast<uint64_t>(place) + 4));
@@ -184,7 +212,7 @@ uint8_t* MovedStub(const Site& site) {
     memcpy(place, &d4, 4);
     return d == d4;
   };
-  for (const Insn& in : site.moved) {
+  for (const Insn& in : all) {
     const uint8_t* p = reinterpret_cast<const uint8_t*>(from);
     if (const uint64_t target = Target(in, p)) {
       // A short distance becomes a long one.
@@ -206,14 +234,15 @@ uint8_t* MovedStub(const Site& site) {
         if (d != moved) return nullptr;
         memcpy(to + in.disp_at, &d, 4);
       }
+      if (calls) to[in.modrm_at] = (p[in.modrm_at] & 0xC7) | 4 << 3;  // jmp, with the same operand
       to += in.length;
     }
-    ended = EndsFlow(in, p);
+    ended = calls || EndsFlow(in, p);
     from += in.length;
   }
   if (!ended) {
     *to++ = 0xE9;
-    if (!distance(from, to)) return nullptr;
+    if (!distance(next ? next : from, to)) return nullptr;
   }
   return out;
 }
@@ -358,6 +387,8 @@ void PatchCode(uint8_t* code, uint64_t size, CodeOf of, const uint8_t* readable,
   Lock lock(&g_lock);
   unsigned syscalls = 0, segments = 0, probes = 0, failed = 0;
   uint64_t previous_mov = 0, before_mov = 0;
+  uint64_t last_at = 0;  // the instruction before this one
+  Insn last_in;
   std::vector<Site> sites;
   std::vector<std::pair<uint64_t, uint8_t>> traps;  // and how long the instruction was
   const auto syscall = [&](uint8_t* p, uint8_t* mov) {  // mov: that of the number, just before it, or null
@@ -386,6 +417,12 @@ void PatchCode(uint8_t* code, uint64_t size, CodeOf of, const uint8_t* readable,
     const bool whole = last - p >= in.length;  // or the rest of it is in the next page, which may not be written
     if (whole && in.segment == 0x64 && in.length < 5) {
       sites.push_back({address, after, false});
+      const uint8_t* before = reinterpret_cast<const uint8_t*>(last_at);
+      if (last_at != 0 && last_at + last_in.length == address && last_in.length + in.length >= 5 && CanMove(last_in, before) &&
+          !EndsFlow(last_in, before)) {
+        sites.back().before = last_at;
+        sites.back().first = last_in;
+      }
       return;
     }
     uint8_t* stub = SegmentStub(p, in, after, in.segment == 0x65 ? kSlotGsBase : kSlotFsBase);
@@ -440,6 +477,8 @@ void PatchCode(uint8_t* code, uint64_t size, CodeOf of, const uint8_t* readable,
                in.modrm_at != 0 && (in.map != 0 || in.opcode != 0x8D)) {
       segment(p, in);
     }
+    last_at = address;
+    last_in = in;
     // mov eax, number; or mov rax, number
     if (in.map == 0 && !in.vex && ((in.length == 5 && in.opcode == 0xB8) ||
                                    (in.length == 7 && in.rex == 0x48 && in.opcode == 0xC7 && p[in.modrm_at] == 0xC0))) {
@@ -464,13 +503,32 @@ void PatchCode(uint8_t* code, uint64_t size, CodeOf of, const uint8_t* readable,
       }
       const uint64_t target = again.ok ? Target(again.insn, code + again.at) : 0;
       if (target < begin || target >= end) continue;
+      const auto exact = std::lower_bound(sites.begin(), sites.end(), target, [](const Site& s, uint64_t t) { return s.start < t; });
+      if (exact != sites.end() && exact->start == target) exact->before = 0;
       auto site = std::upper_bound(sites.begin(), sites.end(), target, [](uint64_t t, const Site& s) { return t <= s.start; });
       if (site != sites.begin() && target < std::prev(site)->covered) std::prev(site)->covered = 0;
     }
+    uint64_t done = 0;  // the end of what was changed last
     for (size_t i = 0; i < sites.size(); i++) {
-      const Site& site = sites[i];
+      Site& site = sites[i];
       uint8_t* p = reinterpret_cast<uint8_t*>(site.start);
-      const uint8_t* moved = site.covered != 0 ? MovedStub(site) : nullptr;
+      if (site.covered == 0 && site.before >= done && site.before != 0 && !readable) {
+        Insn in;
+        Decode(p, site.end - site.start, &in);
+        const uint8_t* stub = SegmentStub(p, in, site.end, kSlotFsBase);
+        const bool call = in.map == 0 && in.opcode == 0xFF;
+        if (stub != nullptr && !call) stub = MovedStub(site.before, {site.first}, reinterpret_cast<uint64_t>(stub), false);
+        if (stub != nullptr && !call && InReach(reinterpret_cast<uint64_t>(stub), site.before)) {
+          uint8_t* from = reinterpret_cast<uint8_t*>(site.before);
+          const size_t rest = site.end - site.before - 5;
+          Jump(rest > 10 ? from : from + rest, 0xE9, stub);
+          memset(rest > 10 ? from + 5 : from, rest > 10 ? 0xCC : kLongJump, rest);
+          done = site.end;
+          segments++;
+          continue;
+        }
+      }
+      const uint8_t* moved = site.covered != 0 ? MovedStub(site.end, site.moved, 0, site.calls) : nullptr;
       const uint8_t* stub = nullptr;
       if (moved != nullptr) {
         const uint64_t next = reinterpret_cast<uint64_t>(moved);
@@ -492,7 +550,10 @@ void PatchCode(uint8_t* code, uint64_t size, CodeOf of, const uint8_t* readable,
         left++;
         continue;
       }
-      if (site.ended || rest > 10) {  // (an instruction has 15 bytes at most)
+      if (site.calls) {
+        memset(p, kLongJump, rest);
+        Jump(p + rest, 0xE8, stub);
+      } else if (site.ended || rest > 10) {  // (an instruction has 15 bytes at most)
         Jump(p, 0xE9, stub);
         memset(p + 5, 0xCC, rest);
       } else {
@@ -500,6 +561,15 @@ void PatchCode(uint8_t* code, uint64_t size, CodeOf of, const uint8_t* readable,
         Jump(p + rest, 0xE9, stub);
       }
       segments += !site.syscall;
+      done = site.covered;
+    }
+  }
+  if (of.go && left != 0 && g_verbose) {
+    // Each of them can break a neighbour's stack.  (tests/run_android.ps1 wants none.)
+    Log("code of Go at %p: %u accesses can still fault", code, left);
+    for (const Site& site : sites) {
+      const uint8_t* p = reinterpret_cast<const uint8_t*>(site.start);
+      if (site.covered == 0 && memcmp(p, "\x64", 1) == 0) Log("  %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x", p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9]);
     }
   }
   if (g_verbose > 1 || failed) {
@@ -609,7 +679,7 @@ void PatchFile(uint8_t* data, uint64_t size, const std::string& name, uint64_t o
   // Only ART and the code of its compiler use gs, where each thread has its own data.  In other files
   // such an instruction is a table of numbers between the code, as old libraries for encryption have.
   const bool gs = Compiled(name) || name.rfind("/apex/com.android.art/", 0) == 0;
-  const CodeOf of{fs, gs, methods};
+  const CodeOf of{fs, gs, methods, go};
   if (code.empty()) return PatchCode(data, size, of);  // no list
   for (const auto& [start, end] : code) {
     const uint64_t from = std::max(start, offset), to = std::min(end, offset + size);

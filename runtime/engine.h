@@ -25,6 +25,7 @@
 #include <stdint.h>
 #include <windows.h>
 
+#include <atomic>
 #include <algorithm>
 #include <map>
 #include <memory>
@@ -199,6 +200,8 @@ extern volatile bool g_ending;
 std::string MemoryMaps();
 uint64_t SharedKey(uint64_t address);              // for futexes that are not private
 std::string Describe(uint64_t address);  // "libc.so+0x1234"
+extern std::atomic<uint64_t> g_fs_cleared;  // how often an access failed because Windows had cleared fs  (thread.cc)
+extern "C" uint8_t g_shake;                 // for tests: fs is cleared after every call of the system  (enter.S)
 uint64_t ModuleOf(uint64_t address);     // the start of the file that is mapped there, or 0
 // Memory for our own code within reach of a 32-bit jump.
 uint8_t* AllocateNear(uint64_t place, uint64_t size);
@@ -228,6 +231,7 @@ struct CodeOf {
   bool fs = false;      // also those that use fs, which work without it, though more slowly
   bool gs = true;       // those that use gs
   bool method = false;  // it is one method that Android's compiler made, with its numbers after the code
+  bool go = false;      // it is code of Go
 };
 // readable: for code that the program made itself, of which nobody says where instructions
 // begin and what are numbers: from where on it can be read.

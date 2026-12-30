@@ -66,6 +66,20 @@ foreach ($p in $programs) {
   if ($failed -gt 4) { continue }
   Show-Difference $p.Want $r
 }
+# Code of Go may not fault: what Windows then writes under its small stacks breaks their neighbours (QA-168).  Windows
+# clears the base of fs now and then; here that happens after every call, and every access that the engine did not
+# replace misses it.
+foreach ($p in $programs | Where-Object Name -eq 'go') {
+  foreach ($round in 1..4) {
+    $r = Start-Android $p.Words @{ ANDROID_RUN_SHAKE = '1'; ANDROID_RUN_VERBOSE = '1' }
+    $says = @($r.Err -split "`n" | Where-Object { $_ -match 'can still fault|fs was cleared' } | ForEach-Object { $_.TrimEnd() })
+    if ($r.Ended -and $r.Code -eq 0 -and $r.Out -ceq $p.Want -and -not $says) { 'go, shaken   PASS  {0:n1} s' -f $r.Seconds; continue }
+    $failed++
+    'go, shaken   FAIL  {0:n1} s, exit code {1}, ended {2}' -f $r.Seconds, $r.Code, $r.Ended
+    $says | Select-Object -First 6
+    Show-Difference $p.Want $r
+  }
+}
 $good = $programs | Where-Object { $_.Name -notin $bad -and $_.Name -notlike '*files' }
 $start = ${function:Start-Android}.ToString()
 # Those that depend most on the moment run five times as often.

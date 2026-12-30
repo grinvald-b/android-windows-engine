@@ -399,6 +399,13 @@ bool WasTakenOut(Thread* t, const EXCEPTION_RECORD* x, CONTEXT* c) {
   return true;
 }
 
+// Whether the instruction there uses fs.
+bool UsesFs(uint64_t rip) {
+  const uint8_t* at = reinterpret_cast<const uint8_t*>(rip);
+  while (*at == 0x66 || *at == 0xf2 || *at == 0xf3) at++;
+  return *at == 0x64;
+}
+
 LONG Handle(Thread* t, EXCEPTION_POINTERS* e) {
   const EXCEPTION_RECORD* x = e->ExceptionRecord;
   CONTEXT* c = e->ContextRecord;
@@ -425,7 +432,13 @@ LONG Handle(Thread* t, EXCEPTION_POINTERS* e) {
       if (_readfsbase_u64() != t->fs_base) {
         // Windows cleared it.  Our own code never uses it.
         _writefsbase_u64(t->fs_base);
-        if (kind != 8 && IsGuest(c->Rip)) return EXCEPTION_CONTINUE_EXECUTION;
+        if (kind != 8 && IsGuest(c->Rip)) {
+          if (g_shake && UsesFs(c->Rip)) {
+            const uint64_t now = ++g_fs_cleared;
+            if ((now & (now - 1)) == 0) Log("fs was cleared, and missed %llu times, now at %s", now, Describe(c->Rip).c_str());
+          }
+          return EXCEPTION_CONTINUE_EXECUTION;
+        }
       }
       if (HandleFault(address, access)) return EXCEPTION_CONTINUE_EXECUTION;
       if (kind == 0) address = ProbeAddress(c->Rip, address);

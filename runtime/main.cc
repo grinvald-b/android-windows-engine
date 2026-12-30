@@ -225,6 +225,7 @@ int main() {
       }
     }, reinterpret_cast<void*>(static_cast<uintptr_t>(_wtoi(stuck))), 0, nullptr));
   }
+  g_shake = GetEnvironmentVariableW(L"ANDROID_RUN_SHAKE", nullptr, 0) != 0;
   if (!IsProcessorFeaturePresent(22)) {  // PF_RDWRFSGSBASE_AVAILABLE
     Die("this processor or version of Windows is too old (no wrfsbase)");
   }
