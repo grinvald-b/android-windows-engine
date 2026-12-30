@@ -7,6 +7,8 @@
 param([string]$Exe, [string]$Root)
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 . "$PSScriptRoot/windows.ps1"
+. "$PSScriptRoot/judge.ps1"
+Add-Type -AssemblyName System.IO.Compression.FileSystem
 $Exe = Resolve-Path $Exe; $Root = Resolve-Path $Root
 $boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
 $name = 'org.example.hello'; $home1 = "$Root/data/app/$name"
@@ -28,6 +30,7 @@ function Get-Reason { ($said -split "`n" | Where-Object { $_ -match 'Exception|R
 $code = Wait-App (Start-App '/data/installs/1.apk', 'shot=/data/installs/1.png', 'quit')
 Check 'an app is installed and opens' ($code -eq 0 -and (Test-Path "$Root/data/installs/1.png")) "exit $code $(if ($code) { $said })"
 $one = Get-Current
+Check 'its libraries are what its file has' ((Get-ChildItem "$home1/$one/lib/x86_64" -Filter *.so).Count -ge 6 -and -not (Get-Unlike $Root $name)) "$(Get-Unlike $Root $name)"
 $kept = "$Root/data/user/0/$name/files"; New-Item -ItemType Directory -Force $kept | Out-Null; 'mine' | Out-File "$kept/note.txt"
 $code = Wait-App (Start-App '/data/installs/2.apk', 'shot=/data/installs/2.png', 'quit')
 $two = Get-Current
@@ -35,7 +38,7 @@ Check 'a newer version replaces it' ($code -eq 0 -and $two -ne $one -and $two -n
 Check 'and what it kept is still there' ((Get-Content "$kept/note.txt" -ErrorAction Ignore) -eq 'mine')
 $code = Wait-App (Start-App '/data/installs/1.apk', 'shot=/data/installs/3.png', 'quit')
 Check 'opening the old file opens the newer app' ($code -eq 0 -and (Get-Current) -eq $two) "exit $code"
-foreach ($case in @('other', 'another author'), @('unsigned', ''), @('changed', ''), @('half', ''), @('arm', 'armeabi-v7a'), @('text', ''), @('empty', ''), @('none', '')) {
+foreach ($case in @('other', 'another author'), @('unsigned', ''), @('changed', ''), @('half', ''), @('library', 'libmany4.so is damaged'), @('arm', 'armeabi-v7a'), @('text', ''), @('empty', ''), @('none', '')) {
   $code = Wait-App (Start-App "/data/installs/$($case[0]).apk", 'quit')
   Check "refused: $($case[0])" ($code -eq 1 -and (Get-Current) -eq $two -and $said -match $case[1]) "exit $code, $(Get-Reason)"
 }
@@ -74,6 +77,8 @@ foreach ($n in 1..12) {
   Start-Sleep -Milliseconds (350 + 45 * $n)
   if (-not $app.Process.HasExited) { $app.Process.Kill(); $app.Process.WaitForExit(); $cut++ }
   $now = Get-Current
+  # (What is in use is complete, at whatever moment the computer went off.)
+  if ($now -ne 'nothing' -and ($unlike = @(Get-Unlike $Root $name))) { $bad++; "cut off after $(350 + 45 * $n) ms: $unlike" }
   $code = Wait-App (Start-App '/data/installs/1.apk', 'quit')
   if ($code -ne 0) { $bad++; "cut off after $(350 + 45 * $n) ms ($now): exit $code $(Get-Reason)" }
 }

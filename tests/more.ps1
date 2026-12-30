@@ -177,11 +177,11 @@ if ($itself -contains $false) { $bad++; "FAIL  the judgement itself: $itself" }
 $itself = Test-Together
 if (-not $itself) { $bad++; 'FAIL  the end of a program with all that it started' }
 # Which code an app loaded: translated, its own kind, that of another app, and what did not load.
-$some = "D/nativeloader: Load /data/app-lib/a.b/lib/arm64/libx.so using class loader ns clns-1 (caller=/data/app/a.b/my1/base.apk): ok`n"
+$some = "D/nativeloader: Load /data/app/a.b/1/lib/arm64/libx.so using class loader ns clns-1 (caller=/data/app/a.b/my1/base.apk): ok`n"
 $itself = @(
   ("$(Get-Loaded 'a.b' $some)" -eq 'arm64-v8a')
   ("$(Get-Loaded 'a.b' ($some -replace 'lib/arm64/'))" -eq 'x86_64')
-  ("$(Get-Loaded 'a.b' ($some -replace 'app-lib/a.b/lib/arm64', 'app/a.b/my1/base.apk!/lib/arm64-v8a'))" -eq 'arm64-v8a')
+  ("$(Get-Loaded 'a.b' ($some -replace 'app/a.b/1/lib/arm64', 'app/a.b/my1/base.apk!/lib/arm64-v8a'))" -eq 'arm64-v8a')
   (@(Get-Loaded 'a.b' ($some + ($some -replace 'lib/arm64/'))).Count -eq 2)
   -not (Get-Loaded 'b' $some)
   -not (Get-Loaded 'a.b' ($some -replace ': ok', ': dlopen failed')))
@@ -196,16 +196,16 @@ $itself += -not $v.Ok -and $v.Wrong[0] -match '^IT RAN arm64-v8a CODE, NOT x86_6
 if ($itself -contains $false) { $bad++; "FAIL  the judgement of the code that was loaded: $itself" }
 # Libraries of an installation: whole ones, and one that is cut short, one with another byte and one that is missing.
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$some = Join-Path $Out itself-root; New-Item -ItemType Directory -Force "$some/data/app/a.b/1", "$some/data/app-lib/a.b/lib/arm64" | Out-Null
+$some = Join-Path $Out itself-root; New-Item -ItemType Directory -Force "$some/data/app/a.b/1", "$some/data/app/a.b/1/lib/arm64" | Out-Null
 '1' | Out-File "$some/data/app/a.b/current"
 $zip = [IO.Compression.ZipFile]::Open("$some/data/app/a.b/1/base.apk", 'Create')
 $w = $zip.CreateEntry('classes.dex').Open(); $w.Write([byte[]]::new(5000), 0, 5000); $w.Dispose()  # (no library, so nobody misses it)
-foreach ($n in 1..4) { $w = $zip.CreateEntry("lib/arm64-v8a/lib$n.so").Open(); $w.Write([byte[]]::new(5000), 0, 5000); $w.Dispose(); [IO.File]::WriteAllBytes("$some/data/app-lib/a.b/lib/arm64/lib$n.so", [byte[]]::new(5000)) }
+foreach ($n in 1..4) { $w = $zip.CreateEntry("lib/arm64-v8a/lib$n.so").Open(); $w.Write([byte[]]::new(5000), 0, 5000); $w.Dispose(); [IO.File]::WriteAllBytes("$some/data/app/a.b/1/lib/arm64/lib$n.so", [byte[]]::new(5000)) }
 $zip.Dispose()
 $itself = @(-not (Get-Unlike $some 'a.b'))
-[IO.File]::WriteAllBytes("$some/data/app-lib/a.b/lib/arm64/lib2.so", [byte[]]::new(100))
-$other = [byte[]]::new(5000); $other[4000] = 1; [IO.File]::WriteAllBytes("$some/data/app-lib/a.b/lib/arm64/lib3.so", $other)
-Remove-Item "$some/data/app-lib/a.b/lib/arm64/lib4.so"
+[IO.File]::WriteAllBytes("$some/data/app/a.b/1/lib/arm64/lib2.so", [byte[]]::new(100))
+$other = [byte[]]::new(5000); $other[4000] = 1; [IO.File]::WriteAllBytes("$some/data/app/a.b/1/lib/arm64/lib3.so", $other)
+Remove-Item "$some/data/app/a.b/1/lib/arm64/lib4.so"
 $itself += (@(Get-Unlike $some 'a.b') -join '; ') -eq 'lib2.so has 100 bytes, not 5000; lib3.so has other bytes; lib4.so is not there'
 if ($itself -contains $false) { $bad++; "FAIL  the judgement of the libraries of an installation: $itself $(Get-Unlike $some 'a.b')" }
 Remove-Item -Recurse $some

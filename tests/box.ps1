@@ -116,7 +116,7 @@ try {
   New-Item -ItemType Directory -Force "$Root/data/system/permissions", "$Root/data/system/package_cache", "$Root/data/boot" | Out-Null
   [IO.File]::WriteAllText("$Root/data/system/permissions/$app.test", "camera=true`n")
   $version = [IO.File]::ReadAllText("$Root/data/app/$app/current")
-  foreach ($place in 'data', 'data/app', "data/app/$app", "data/app/$app/current", "data/app/$app/$version/base.apk", 'data/app-lib', 'data/boot',
+  foreach ($place in 'data', 'data/app', "data/app/$app", "data/app/$app/current", "data/app/$app/$version/base.apk", "data/app/$app/$version/lib", 'data/app-lib', 'data/boot',
     'data/system', 'data/system/number', 'data/system/package_cache', 'data/system/permissions', "data/system/permissions/$app.test") { $refused["$Root/$place"] = @($write) }
   # Its keys: the process outside has them (keeper.cc), and the app itself neither reads nor changes a file of them.
   New-Item -ItemType Directory -Force "$Root/data/system/keys/$app" | Out-Null

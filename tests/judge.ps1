@@ -71,8 +71,9 @@ function Get-Kind([string]$Root, [string]$Name) {
 function Get-Unlike([string]$Root, [string]$Name) {
   $kind = Get-Kind $Root $Name
   if (-not $kind) { return }
-  $folder = "$Root/data/app-lib/$Name$(if ($kind -eq 'arm64-v8a') { '/lib/arm64' })"
-  foreach ($apk in Get-ChildItem "$Root/data/app/$Name/$((Get-Content "$Root/data/app/$Name/current" -Raw).Trim())" -Filter *.apk) {
+  $version = "$Root/data/app/$Name/$((Get-Content "$Root/data/app/$Name/current" -Raw).Trim())"
+  $folder = "$version/lib/$(if ($kind -eq 'arm64-v8a') { 'arm64' } else { 'x86_64' })"
+  foreach ($apk in Get-ChildItem $version -Filter *.apk) {
     $zip = [IO.Compression.ZipFile]::OpenRead($apk.FullName)
     try {
       foreach ($entry in $zip.Entries) {

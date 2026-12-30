@@ -101,6 +101,9 @@ final class Installer {
             }
             PackageParser.Package made = Installed.read(place, true);
             if (!made.packageName.equals(name)) throw new IOException("the file changed");
+            List<String> files = new ArrayList<>(List.of(made.baseCodePath));
+            if (made.splitCodePaths != null) Collections.addAll(files, made.splitCodePaths);
+            Packages.unpack(place, files);
             mark(made.applicationInfo, place);
             Durable.sync(place);
             Durable.write(new File(home, "current"), place.getName().getBytes());
@@ -144,7 +147,7 @@ final class Installer {
         }
     }
 
-    /** Unpacks the libraries of an app. */
+    /** Makes the folders of an app, and unpacks the libraries of one that is a part of the system. */
     private static void ready(String name) {
         try {
             Packages.prepare(Installed.get(name));
@@ -159,6 +162,8 @@ final class Installer {
         Installed app = Installed.get(name);
         if (app != null && app.system || !own && Shell.running(name)) return;
         File[] all = new File(Installed.APPS, name).listFiles();
+        // (Where an older engine had the libraries.  This version has its own.)
+        if (app != null && new File(app.pkg.codePath, "lib").isDirectory()) remove(new File("/data/app-lib", name));
         for (File file : all == null ? new File[0] : all) {
             boolean now = file.getName().equals("current") || app != null && file.getPath().equals(app.pkg.codePath);
             // A new one may be an installation that is not ready yet.

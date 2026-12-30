@@ -74,12 +74,18 @@ final class Packages {
         ApplicationInfo app = main.app;
         String kind = Processor.of(main.files());
         app.primaryCpuAbi = kind != null ? kind : Processor.OWN;
-        // (The name of the folder tells ART that a translator is needed.)
-        app.nativeLibraryDir = "/data/app-lib/" + app.packageName + (Processor.ARM64.equals(kind) ? "/lib/arm64" : "");
-        for (String dir : new String[] {app.dataDir, app.deviceProtectedDataDir, app.nativeLibraryDir}) {
-            new File(dir).mkdirs();
+        for (String dir : new String[] {app.dataDir, app.deviceProtectedDataDir}) new File(dir).mkdirs();
+        File libraries = libraries(new File(main.pkg.codePath), app.primaryCpuAbi);
+        if (libraries.isDirectory()) {  // (complete, or this version would not be the one in use)
+            app.nativeLibraryDir = libraries.getPath();
+        } else {
+            // A part of the system, an app that an older engine installed, or one that was installed for the other
+            // processor: a folder that the app itself may change.
+            // (The name of the folder tells ART that a translator is needed.)
+            app.nativeLibraryDir = "/data/app-lib/" + app.packageName + (Processor.ARM64.equals(kind) ? "/lib/arm64" : "");
+            new File(app.nativeLibraryDir).mkdirs();
+            for (String file : main.files()) unpackLibraries(new File(file), new File(app.nativeLibraryDir), app.primaryCpuAbi);
         }
-        for (String file : main.files()) unpackLibraries(new File(file), new File(app.nativeLibraryDir), app.primaryCpuAbi);
         if (!Screen.accelerated()) {  // draw in memory
             app.flags &= ~ApplicationInfo.FLAG_HARDWARE_ACCELERATED;
             for (PackageParser.Activity a : (List<PackageParser.Activity>) main.pkg.activities) {
@@ -95,6 +101,25 @@ final class Packages {
         return Installed.get(name);
     }
 
+    /** The folder of the libraries in that of a version, as in Android.  (Its name tells ART that a translator is needed.) */
+    static File libraries(File version, String kind) {
+        return new File(version, Processor.ARM64.equals(kind) ? "lib/arm64" : "lib/x86_64");
+    }
+
+    /** Unpacks the libraries of a version that nobody uses yet.  What cannot be unpacked is not installed. */
+    static void unpack(File version, List<String> files) throws IOException {
+        String kind = Processor.of(files);
+        if (kind == null) kind = Processor.OWN;
+        File folder = libraries(version, kind);
+        if (!folder.mkdirs()) throw new IOException("cannot make " + folder);
+        for (String file : files) unpackLibraries(new File(file), folder, kind);
+        File[] all = folder.listFiles();
+        if (all == null) throw new IOException("cannot read " + folder);
+        for (File one : all) Durable.sync(one);
+        Durable.sync(folder);
+        Durable.sync(folder.getParentFile());
+    }
+
     /** Libraries that are packed in the APK, and cannot be used from inside it. */
     private static void unpackLibraries(File apk, File folder, String kind) throws IOException {
         String place = "lib/" + kind + "/";
@@ -105,9 +130,11 @@ final class Packages {
                         || entry.getMethod() == ZipEntry.STORED && !kind.equals(Processor.ARM64)) continue;
                 File to = new File(folder, name.substring(place.length()));
                 if (to.length() == entry.getSize() && to.lastModified() >= apk.lastModified()) continue;
-                try (InputStream in = zip.getInputStream(entry)) {
+                java.util.zip.CheckedInputStream in = new java.util.zip.CheckedInputStream(zip.getInputStream(entry), new java.util.zip.CRC32());
+                try (in) {
                     Files.copy(in, to.toPath(), StandardCopyOption.REPLACE_EXISTING);
                 }
+                if (to.length() != entry.getSize() || in.getChecksum().getValue() != entry.getCrc()) throw new IOException(name + " is damaged in " + apk);
                 to.setReadable(true, false);
                 to.setExecutable(true, false);  // (some are programs)
             }

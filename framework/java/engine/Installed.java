@@ -69,6 +69,12 @@ final class Installed {
         app.deviceProtectedDataDir = "/data/user_de/0/" + name;
         app.nativeLibraryDir = "/data/app-lib/" + name;
         app.primaryCpuAbi = "x86_64";
+        for (String kind : new String[] {Processor.OWN, Processor.ARM64}) {
+            File libraries = Packages.libraries(place, kind);
+            if (system || !libraries.isDirectory()) continue;
+            app.nativeLibraryDir = libraries.getPath();
+            app.primaryCpuAbi = kind;
+        }
         if (name.equals(PHONE)) {
             app.uid = android.os.Process.SYSTEM_UID;
             app.dataDir = app.credentialProtectedDataDir = app.deviceProtectedDataDir = "/data/system";
