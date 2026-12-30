@@ -1058,7 +1058,7 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **תיקון 2:** [`6bc3eed`](https://github.com/grinvald-b/android-windows-engine/commit/6bc3eed0181afe0251d15b3e29aed11e41e4976a), תוכניות ארוכות בלי אופטימיזציה. `gymmane` עברה 8 מתוך 8 סיבובים ב־[`e10144e`](https://github.com/grinvald-b/android-windows-engine/commit/e10144e80b338c3520289c1053aa0d8381487000/checks).
 - **הבדיקה החדשה `long program` נכשלה, ובצדק:** ב־[`8a0a6e6`](https://github.com/grinvald-b/android-windows-engine/commit/8a0a6e6fc30392eb624765f6e44b5dc1a9a75572/checks) תוכנית של 2,500 שורות נוצרה ב־5.7 שניות, ובזמן הזה חוט אחר צייר 18,333 פעמים, אבל פעם אחת חיכה 3,054 אלפיות. עוד קריאה אחת עושה עבודה ארוכה כשהתור אצלה. הממצא נשאר פתוח עד שהיא תימצא.
 
-### [QA-156] בדיקת פתיחת התראה נעצרת בהמרת קואורדינטה אינסופית ב־Windows
+### [QA-157] בדיקת פתיחת התראה נעצרת בהמרת קואורדינטה אינסופית ב־Windows
 - **Status:** `OPEN`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** [e0bb80f · daily · windows (install)](https://github.com/grinvald-b/android-windows-engine/actions/runs/52661419746/job/162973178344)
@@ -1079,3 +1079,19 @@ QA-101, QA-103, QA-104, QA-106, QA-107, ARCH-014, QA-109, QA-110, QA-118, QA-130
 - **נמצא:** הבדיקה החדשה `short waits` ([`8a0a6e6`](https://github.com/grinvald-b/android-windows-engine/commit/8a0a6e6fc30392eb624765f6e44b5dc1a9a75572/checks)): `Thread.sleep(1)` אורך 15.0 אלפיות, `Object.wait(1)` 15.3, `parkNanos` של אלפית 15.6, `poll` של אלפית 15.6, והודעה של `Handler` בעוד 2 אלפיות מגיעה אחרי 13.7. באמולטור של Google, עם אותו Android ([`0f2255e`](https://github.com/grinvald-b/android-windows-engine/commit/0f2255eb5e187655a250c1a4834e2ff82a99216e/checks)): 1.1, 1.1, 1.1, 1.1 ו־2.2. משחקים, שמע וציור ששומרים קצב בהמתנות כאלה רצים לאט או לא חלק.
 - **Root Cause:** כל ההמתנות של המנוע נגמרות בשעון הרגיל של Windows, שמסתכל 64 פעמים בשנייה למי הגיע הזמן. בקשה לאלפית אחת נגמרת רק בפעם הבאה שהוא מסתכל.
 - **Fix Strategy:** המתנה של עד 100 אלפיות תיגמר בטיימר מדויק של Windows (`CREATE_WAITABLE_TIMER_HIGH_RESOLUTION`), שעולה רק בזמן שהוא מחכה, בלי להאיץ את השעון של כל המחשב. זה במקום אחד לכל סוגי ההמתנות: שינה, `futex`, אותות, ו־`poll`/`epoll`. המתנות ארוכות נשארות כמו שהן, כדי לא להעמיס על המעבד.
+- **QA Verification (GPT):** CRITICAL · שבר בנייה ב־[fb577b9 · probe4 · exe](https://github.com/grinvald-b/android-windows-engine/actions/runs/52672744193/job/163007695197), ניסיון 1 מתוך 1. בניית יעד Windows נעצרה בקוד 1 ב־`runtime/file.cc:1958:13: error: expected unqualified-id` על `bool near = false;` ובהמשך `expected expression` בשורות 1962, 1963, 1964 ו־1968. בדיקת ההמתנות ב־Windows לא נבדקה בהרצה זו. השם near מתנגש עם מאקרו בכותרות Windows. יש לשנות את שם המשתנה המקומי בלבד ולבדוק שוב exe ואז short waits.
+- **Suggested Diff**
+```diff
+-  bool near = false;
++  bool shortWait = false;
+@@
+-    near = deadline - now <= kShortWait;
+-    wait = near ? static_cast<DWORD>((deadline - now + 999999) / 1000000) : LongWait(deadline - now);
+-    if (near) TellAt(deadline);
++    shortWait = deadline - now <= kShortWait;
++    wait = shortWait ? static_cast<DWORD>((deadline - now + 999999) / 1000000) : LongWait(deadline - now);
++    if (shortWait) TellAt(deadline);
+@@
+-  if (near) TellNoMore(deadline);
++  if (shortWait) TellNoMore(deadline);
+```
