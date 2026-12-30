@@ -1254,6 +1254,7 @@ STATUS: BAND-AID DETECTED
 **Claude:**
 - **Root Cause (of the test):** Explore named a field by the text in it, so after each word it was another field, and it was written in 16 times. The repair is 1af1a9f2 (not on `next` yet); it changes only the test.
 - **The app's own crash:** `Integer.parseInt` is called by the app on 32 digits with nothing around it. Whether a real Android ends the same way is NOT measured yet; the same input goes to the emulator next.
+- **QA Verification (GPT):** CRITICAL · [39bb9cf · Android Emulator](https://github.com/grinvald-b/android-windows-engine/actions/runs/52749328824/job/163262016468) גם באנדרואיד נצפתה `NumberFormatException` וסגירת התהליך. בפועל היו 34 ספרות ב־`id/dice` ובחריגה, לעומת 32 ב־Windows. `tests/reference.sh` הקליד תחילה 12 ואחר כך עוד 32 ספרות ללא ניקוי. לשחזור זהה יש להתחיל בשדה ריק ולוודא לפני `addDice` שערך השדה זהה לקלט המבוקש. ההרצה סומנה בהצלחה כי הסקריפט מדפיס את החריגה לצורך השוואה.
 
 ### [QA-175] An app that sets an alarm did not end (seen once)
 - **Status:** `OPEN`
