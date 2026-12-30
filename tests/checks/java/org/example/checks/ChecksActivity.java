@@ -713,6 +713,7 @@ public final class ChecksActivity extends Activity {
         check(only, "key pair", this::keyPair);
         check(only, "all kinds of keys", Kinds::check);
         check(only, "local network", this::localNetwork);
+        check(only, "neighbours", this::neighbours);
         check(only, "internet", this::internet);
         check(only, "vibration", this::vibration);
         check(only, "process", this::process);
@@ -1984,6 +1985,73 @@ public final class ChecksActivity extends Activity {
             }
         }
         return all.size() + " interfaces, " + heard + " heard, " + router;
+    }
+
+    /** What an app offers in the network, and how another one finds it: by its name, with its port, address and words. */
+    private String neighbours() throws Exception {
+        android.net.nsd.NsdManager all = getSystemService(android.net.nsd.NsdManager.class);
+        java.util.concurrent.BlockingQueue<Object> heard = new java.util.concurrent.LinkedBlockingQueue<>();
+        class Offers implements android.net.nsd.NsdManager.RegistrationListener {
+            @Override public void onRegistrationFailed(android.net.nsd.NsdServiceInfo info, int error) { heard.add("not offered: " + error); }
+            @Override public void onUnregistrationFailed(android.net.nsd.NsdServiceInfo info, int error) { heard.add("not taken back: " + error); }
+            @Override public void onServiceRegistered(android.net.nsd.NsdServiceInfo info) { heard.add("offered " + info.getServiceName()); }
+            @Override public void onServiceUnregistered(android.net.nsd.NsdServiceInfo info) { heard.add("taken back"); }
+        }
+        android.net.nsd.NsdManager.DiscoveryListener finds = new android.net.nsd.NsdManager.DiscoveryListener() {
+            @Override public void onStartDiscoveryFailed(String type, int error) { heard.add("no search: " + error); }
+            @Override public void onStopDiscoveryFailed(String type, int error) { heard.add("no end: " + error); }
+            @Override public void onDiscoveryStarted(String type) { heard.add("search " + type); }
+            @Override public void onDiscoveryStopped(String type) { heard.add("end"); }
+            @Override public void onServiceFound(android.net.nsd.NsdServiceInfo info) { heard.add(info); }
+            @Override public void onServiceLost(android.net.nsd.NsdServiceInfo info) { heard.add("lost " + info.getServiceName()); }
+        };
+        try (java.net.ServerSocket door = new java.net.ServerSocket(0)) {
+            Offers[] offers = {new Offers(), new Offers()};
+            for (int i = 0; i < 2; i++) {  // the second wants the same name, and gets a number
+                android.net.nsd.NsdServiceInfo info = new android.net.nsd.NsdServiceInfo();
+                info.setServiceName("הסלון, ח. 2");
+                info.setServiceType("_checks._tcp");
+                info.setPort(i == 0 ? door.getLocalPort() : 9);
+                info.setAttribute("color", "כחול");
+                all.registerService(info, android.net.nsd.NsdManager.PROTOCOL_DNS_SD, offers[i]);
+                Object said = heard.poll(10, TimeUnit.SECONDS);
+                must(("offered הסלון, ח. 2" + (i == 0 ? "" : " (2)")).equals(said), "offer " + i + ": " + said);
+            }
+            all.discoverServices("_checks._tcp", android.net.nsd.NsdManager.PROTOCOL_DNS_SD, finds);
+            Object said = heard.poll(10, TimeUnit.SECONDS);
+            must("search _checks._tcp".equals(said), "no search: " + said);
+            java.util.Map<String, android.net.nsd.NsdServiceInfo> found = new java.util.TreeMap<>();
+            while (found.size() < 2) {
+                said = heard.poll(10, TimeUnit.SECONDS);
+                must(said instanceof android.net.nsd.NsdServiceInfo, "found " + found.keySet() + ", then " + said);
+                found.put(((android.net.nsd.NsdServiceInfo) said).getServiceName(), (android.net.nsd.NsdServiceInfo) said);
+            }
+            android.net.nsd.NsdServiceInfo one = found.get("הסלון, ח. 2");
+            must(one != null && one.getServiceType().equals("_checks._tcp."), "found " + found);
+            all.resolveService(one, new android.net.nsd.NsdManager.ResolveListener() {
+                @Override public void onResolveFailed(android.net.nsd.NsdServiceInfo info, int error) { heard.add("not resolved: " + error); }
+                @Override public void onServiceResolved(android.net.nsd.NsdServiceInfo info) { heard.add(info); }
+            });
+            said = heard.poll(10, TimeUnit.SECONDS);
+            must(said instanceof android.net.nsd.NsdServiceInfo, "not resolved: " + said);
+            one = (android.net.nsd.NsdServiceInfo) said;
+            must(one.getPort() == door.getLocalPort() && one.getHost() != null, "resolved to " + one);
+            must("כחול".equals(new String(one.getAttributes().get("color"), "UTF-8")), "its words are " + one.getAttributes());
+            try (java.net.Socket in = new java.net.Socket()) {
+                in.connect(new java.net.InetSocketAddress(one.getHost(), one.getPort()), 5000);
+            }
+            all.unregisterService(offers[0]);
+            java.util.Set<Object> last = new java.util.TreeSet<>();
+            for (int i = 0; i < 2; i++) last.add(String.valueOf(heard.poll(10, TimeUnit.SECONDS)));
+            must(last.toString().equals("[lost הסלון, ח. 2, taken back]"), "at the end " + last);
+            all.stopServiceDiscovery(finds);
+            said = heard.poll(10, TimeUnit.SECONDS);
+            must("end".equals(said), "no end: " + said);
+            all.unregisterService(offers[1]);
+            said = heard.poll(10, TimeUnit.SECONDS);
+            must("taken back".equals(said), "not taken back: " + said);
+            return "found at " + one.getHost().getClass().getSimpleName() + ", port and words are right";
+        }
     }
 
     private String internet() throws Exception {
