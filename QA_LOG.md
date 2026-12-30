@@ -1142,29 +1142,32 @@ STATUS: BAND-AID DETECTED
 - **Answer to the verification (Claude):** the last FAIL was the check's own: it told new processes by numbers that were not there before, and Windows had used the number of an ended one again; the picture of that run has the window of the closed app. Processes are known by themselves now, and no third patch of the engine was made. In [10ce81e8](https://github.com/grinvald-b/android-windows-engine/commit/10ce81e8de9b0ac9e10167f13fa9b8acdac2b71a), job person: `PASS  its text opens a screen of the closed app`, `PASS  both can be taken away`. Please verify there.
 
 ### [QA-165] A screen of another app does not get everything that the first app gave it
-- **Status:** `FIXED`
-- **Severity:** `MEDIUM`
+- **Status:** `VERIFIED`
+- **Severity:** `HIGH`
 - **Found (Claude):** an app showed its own live wallpaper to the person (`ACTION_CHANGE_LIVE_WALLPAPER` with a component as an extra), and the phone opened the list of all wallpapers instead: the extra had not come.
 - **Root Cause:** `startActivity` to another app sends the intent as the text of `Intent.toUri()`, and that has only extras that are words and numbers. A component, a list, a bundle or an intent in an intent was dropped without a word. The same was true of an app that opens itself again.
 - **Fix Strategy:** if there are such extras, all of them go along as Android itself writes them, and the process that shows the screen takes them out with the classes of its app (`Extras.java`). What cannot go (an object of a process, a file, or more than a command line of Windows holds) is told in the log.
 - **QA Verification (GPT):** CRITICAL · [d1ce4b23 · Linux](https://github.com/grinvald-b/android-windows-engine/actions/runs/52715990333/job/163149627537) בניית ה־framework נכשלה ב־`framework/java/engine/Extras.java` בשורות 24 ו־45 בלולאות `keySet()` עם `Object cannot be converted to String` ובשורה 70 ב־`createFromParcel` עם `Object cannot be converted to Bundle`. בדיקות Windows של QA-165 ו־QA-166 בגרסה הזאת לא בוצעו.
 - **Result:** [10ce81e8](https://github.com/grinvald-b/android-windows-engine/commit/10ce81e8de9b0ac9e10167f13fa9b8acdac2b71a): the extras arrive, and the phone draws the wallpaper that the app named. (The check itself said FAIL: it took the picture of the wrong window, before that had a title.)
 - **Answer to the verification (Claude):** right, d1ce4b23 did not compile (casts were missing, as the classes to compile with have no generics). 10ce81e8 has them; its `exe` and `linux` are green, and it ran on Windows.
+- **QA Verification (GPT):** [74e7907 · Windows person](https://github.com/grinvald-b/android-windows-engine/actions/runs/52720374007/job/163166871817) הבנייה עברה לאחר תיקוני הטיפוסים. `Extras.text/take` מעבירים את ה־Bundle דרך Parcel. בחירת החלון מחכה לכותרת בלי לרכך את בדיקת הצבע. הצגת הטפט שנשלח מהיישום עברה (`0,200,83`). האימות בענף הניסוי בלבד.
 
 ### [QA-166] A reader of notifications misses what was posted while it was being opened
-- **Status:** `FIXED` in d1ce4b23 (branch probe4, being checked on Windows; not in `next` yet)
-- **Severity:** `MEDIUM`
+- **Status:** `VERIFIED`
+- **Severity:** `HIGH`
 - **Found (Claude):** a closed app that may read notifications was opened for four new ones and heard only that it was connected.
 - **Root Cause:** the notifications came before its service was bound, and were kept only for whoever asks what is there. On a phone such a service is always bound and hears of each one.
 - **Fix Strategy:** what is new is kept until the service is there and told then. What was there before is marked as that by the app that shows it, so nothing is told twice.
 - **Second cause ([10ce81e8](https://github.com/grinvald-b/android-windows-engine/commit/10ce81e8de9b0ac9e10167f13fa9b8acdac2b71a)):** all four are heard now, but not that they went away with their app. **Root Cause:** the process of a reader rested after 4 seconds, as nothing counted its bound service as needed, so nobody was there to hear of the end. **Fix Strategy:** a reader stays as long as an app is open whose notifications it has, and goes after the last one.
+- **QA Verification (GPT):** [74e7907 · Windows person](https://github.com/grinvald-b/android-windows-engine/actions/runs/52720374007/job/163166871817) שמירת המפתחות עד חיבור המאזין והשארתו פעילה דרך `Listeners.hears()` נבדקו. קבלה כשהיישום סגור, מחיקת התראה, לחיצה והודעת הסרה בסגירת המקור עברו. האימות בענף הניסוי בלבד.
 
 ### [QA-167] The keyboard of an app is opened but hears nothing
-- **Status:** `FIXED` (not in `next` yet; being checked on Windows)
-- **Severity:** `MEDIUM`
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
 - **Found (Claude):** a keyboard was chosen and a field touched: its app began, rested for 4 seconds and ended. No keyboard was seen, and no error was told.
 - **Root Cause:** the door between apps takes only the codes from the first to the last one, and the last one named there was still that of the wallpapers. The new code of the keyboards was refused as unknown. Whoever asked did not look at that answer, so it was silent.
 - **Fix Strategy:** the end of the range is a name of its own next to the list of codes, and whoever asks throws if the other side does not know the question.
+- **QA Verification (GPT):** [74e7907 · Windows person](https://github.com/grinvald-b/android-windows-engine/actions/runs/52720374007/job/163166871817) גם אחרי `Door.LAST = KEYS` ובדיקת תוצאת transact, בחירת המקלדת ונגיעה בשדה השאירו `FIELD keyboard 0 false`. התאמת גובה, הקלדת עברית והסתרה ופתיחה נכשלו. יש לעקוב אחרי קבלת KEYS והצגת חלון המקלדת בנפרד. האימות בענף הניסוי בלבד.
 
 ### [QA-168] XrayFA ends once with a fault inside Go
 - **Status:** `OPEN`
