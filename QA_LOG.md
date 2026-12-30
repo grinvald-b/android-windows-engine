@@ -1174,6 +1174,7 @@ STATUS: BAND-AID DETECTED
 - **Root Cause (second mechanism):** a keyboard's window belongs to a window context, not to an activity. Android 17 joins such a context to the window manager with `IWindowManager.attachWindowContextToDisplayArea`, and only then `attachWindowContextToWindowToken`. The window manager of the engine had neither, answered nothing, and Android counts that as refused.
 - **Fix Strategy:** the window manager answers these calls as the real one does, with the present configuration and the display, for every window context and not only for that of a keyboard.
 - **Second fix (Claude):** [`dfd5d35`](https://github.com/grinvald-b/android-windows-engine/commit/dfd5d35f1ccae8ce8147fafb99306ca6b6339cf3). Not verified yet: the check of the person and four real keyboards are running.
+- **QA Verification (GPT):** HIGH · [e9a797b · Windows person](https://github.com/grinvald-b/android-windows-engine/actions/runs/52724223349/job/163179485738) לאחר הוספת חיבור WindowContext ב־Windows.java ההצגה הראשונה וההקלדה בעברית עברו. אחרי הסתרה לא תועדה הופעה חוזרת. סוף הרצף היה `FIELD keyboard 29 true … FIELD text [שלום שלום ] // FIELD keyboard 0 false`. בדיקת `phone.ps1` עדיין דורשת הופעה שנייה. נותר לאמת את שלושת השלבים יחד.
 
 ### [QA-168] XrayFA ends once with a fault inside Go
 - **Status:** `OPEN`
