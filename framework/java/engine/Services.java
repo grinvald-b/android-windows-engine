@@ -41,8 +41,13 @@ final class Services {
 
     /** Makes `work` do methods of an interface.  Several objects can share one interface. */
     static void add(String descriptor, Object work) {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (sLast != 0 && now - sLast > 1000) Main.step("it took " + (now - sLast) + " ms to make " + descriptor);
+        sLast = now;
         sWork.computeIfAbsent(descriptor, d -> new ArrayList<>()).add(work);
     }
+
+    private static long sLast;  // when the service before was added
 
     /** Asked only for the services of sMissing. */
     private static final class Missing {

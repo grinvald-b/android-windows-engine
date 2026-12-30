@@ -55,6 +55,7 @@ final class Shell {
     /** A question to Windows that has an answer. */
     static String ask(String... words) {
         byte[] bytes = String.join("\0", words).getBytes(StandardCharsets.UTF_8), answer = new byte[256];
+        long began = android.os.SystemClock.uptimeMillis();
         try {
             FileDescriptor shell = Os.open("/dev/engine/shell", OsConstants.O_RDWR, 0);
             try {
@@ -65,6 +66,9 @@ final class Shell {
             }
         } catch (Exception e) {
             throw new IllegalStateException(String.join(" ", words), e);
+        } finally {
+            long took = android.os.SystemClock.uptimeMillis() - began;
+            if (took > 1000) Main.step("Windows answered \"" + words[0] + "\" after " + took + " ms");
         }
     }
 
