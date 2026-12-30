@@ -11,9 +11,15 @@ $apps = @(Get-Content "$PSScriptRoot/use_apps.txt" | Where-Object { $_.Trim() } 
 $apps | Out-File names.txt
 Get-Content "$PSScriptRoot/use_apps.txt" | Where-Object { ($_ -split '[ :]')[0] -in $apps } | Out-File mine.txt
 # What is on the phone of a person: folders, a folder of Windows that was chosen (/storage/picked), and music in it.
-$folders = 'Documents', 'Recordings', 'Music', 'Podcasts' | ForEach-Object { "$Root/storage/emulated/0/$_" }
+$folders = 'Documents', 'Recordings', 'Music', 'Podcasts', 'Pictures' | ForEach-Object { "$Root/storage/emulated/0/$_" }
 New-Item -ItemType Directory -Force ($folders + "$Root/storage/picked/1/Documents" + "$Root/storage/picked/1/Music") | Out-Null
 python "$PSScriptRoot/fake_net.py" --music "$Root/storage/picked/1/Music"
+# A picture, a song and a letter where a phone has them.
+Add-Type -AssemblyName System.Drawing
+$sea = [Drawing.Bitmap]::new(1200, 800); $g = [Drawing.Graphics]::FromImage($sea); $g.Clear([Drawing.Color]::SkyBlue); $g.FillRectangle([Drawing.Brushes]::DarkBlue, 0, 500, 1200, 300); $g.FillEllipse([Drawing.Brushes]::Gold, 850, 120, 160, 160); $g.Dispose()
+$sea.Save("$Root/storage/emulated/0/Pictures/ים.png"); $sea.Dispose()
+Copy-Item "$Root/storage/picked/1/Music/*" "$Root/storage/emulated/0/Music"
+[IO.File]::WriteAllText("$Root/storage/emulated/0/Documents/letter.rtf", '{\rtf1\ansi\deff0 {\fonttbl {\f0 Arial;}}\f0\fs32 A letter to Dana\par\fs24 We meet at five.\par}')
 if ($LASTEXITCODE) { 'FAIL  no music was made'; exit 1 }
 $env:FETCH_ABI = 'x86_64,arm64-v8a'
 if (-not (Test-Path more)) { python "$PSScriptRoot/fetch_apps.py" names.txt more }
