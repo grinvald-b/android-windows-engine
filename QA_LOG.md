@@ -1437,6 +1437,10 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **Root Cause:** an app that only gives content ended after 3 seconds without a window, though another app was still using it, and the app that used it was not told, so it kept a dead connection. On a phone the system keeps the giver while its content is used, and tells the user of it when it has ended.
 **Fix Strategy:** the same two rules, for all apps: a connection that Android gives back (`removeContentProvider`) or that ends with its app; and `handleUnstableProviderDied` when the giver ends. Commit 65623a7a; being measured in jobs people and home.
 
+**Found in 138a042a (job people), two more causes:**
+**Root Cause:** (1) a keeper told of a change only those apps that had asked this very process for something and that have a window known to the engine. The keeper ends when nobody uses it, and the next one knows nobody, so an open list of contacts did not change after a person was saved. (2) It ended 4 seconds after the last question, also in the middle of one, so each screen waited 2 seconds for it to begin again.
+**Fix Strategy:** (1) the keepers ask the phone process for the apps that are open now, and tell all of them; the app itself knows what it wants to hear. (2) A keeper stays while its content is used, and up to two minutes after that while the app that asked is still open, as a phone keeps such a process. For every app and every provider. Being measured in 7cad44c9.
+
 
 ### [QA-192] A new file that the person saves is not there until the app writes it
 - **Status:** `OPEN`
@@ -1465,7 +1469,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **QA Verification (GPT):** [9c7db081 · Windows apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52841964597/job/163580046270) נבדק diff של 107d0d41. פעולות הלוח עוברות דרך התהליך שמחוץ ל־AppContainer, כולל בדיקת חלון בחזית לקריאה. נשמרו בדיקות PNG בגודל 300×200 וצבעי הפינות. עברו 5/5 כולל תמונות בשני הכיוונים, טקסט רגיל ו־Unicode מ־Windows ועברית בכיוון החוזר. המשימה הכוללת נכשלה בבקרי מדיה QA-194. אימות תפקודי בלבד, קריאה ברקע לא נבדקה כאן.
 
 ### [QA-194] What an app plays cannot be controlled from outside its own buttons
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Found by:** Claude, from the ranking of calls that are not done (34 real apps).
 - **Steps:** a player that uses MediaSession with MediaController; press "play" in its screen, in its notification or on a keyboard with media keys.
 - **Expected:** the player hears it; Windows shows what plays in its media controls.
@@ -1476,3 +1480,15 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **QA Verification (GPT):** a0feac69 · [phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52839049169/job/163570716527) ‏Playing.session בשורה 111 נכשל ב־`NullPointerException` בקריאה ל־`MediaMetadata.getString` אחרי `session.setMetadata(song())`. ב־apart נרשם `FAIL the controls of Windows have what plays`. כשל בדיקה, אין ראיה לקריסת נגן אמיתי. ב־9e139759 נשמרה בדיקת הכותרת ונוספה בדיקת null. ממתין לתוצאה.
 
 **QA Verification (GPT):** [9e139759 · phone](https://github.com/grinvald-b/android-windows-engine/actions/runs/52841284722/job/163578044411) הבדיקה המפורשת נכשלה עם `the player told of its song, and the screen hears of none`. ב־[9c7db081 · apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52841964597/job/163580046270) עדיין נכשלו הצגת פרטי המדיה, פקודות הנגן ומקש השיר הבא.
+
+**Second root cause:** the session is asked for with one value more in Android 17 (`overridePackageName`), so the call never reached the work that was written for it, and the engine answered with an empty object, without a word. The error of the check at `Playing.session` was that.
+**Fix Strategy:** the shapes of the calls are those of Android 17, and the mechanism is watched for all 63 services: the step `shapes` of the engine compares every method for which there is work with the interface of this Android, and job linux now fails if one is asked for with other values. It found this one, three of INetworkStatsService and two old forms of `startActivity`; all are corrected.
+**Measured:** [715cf75e](https://github.com/grinvald-b/android-windows-engine/commit/715cf75ebe314a4438eed2d96e5f9f25286c67b6/checks), job apart, 28 of 28 PASS: Windows shows title, artist and cover; its button, a media key and "next" reach the player once; the screen stays on while it plays and no longer than that. A card for it in the notification panel of the home screen is being measured in job phone.
+
+### [QA-195] An app reads the contacts of the person without their permission
+- **Status:** `OPEN`
+- **Severity:** `CRITICAL` (only on branches after 70d0aa9: no released version has contacts)
+- **Found by:** Claude, from `org.example.checks:people-closed` in job people of 138a042a: the person said no, and the app could read and write contacts and appointments.
+- **Expected:** `SecurityException`, as on a phone.
+- **Root Cause:** a provider asks the service `permission_checker` about the chain of those for whom the data is. The engine's answer to it was written for recordings, where the app asks about itself, and looked only at the permission of the process that asks. That process was the keeper, which may do everything.
+- **Fix Strategy:** every app of the chain needs the permission, as in Android's PermissionCheckerService; only the one that gives the data does not. It holds for all providers, for recordings and for the camera. The check `people-closed` was right and is not changed. Being measured in 7cad44c9.
