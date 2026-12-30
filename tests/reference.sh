@@ -31,7 +31,6 @@ run() {  # <seconds> [names]
 }
 echo "######## pages"; run 180 "what it keeps,what a key is not for,web page,web layers,web drawings,android itself,shared libraries"
 echo "######## without a lock"; run 120 "who it is,for the eye only,performance hints,where it is,what a phone says"
-adb shell input keyevent KEYCODE_HOME; sleep 5; adb logcat -d -s System.out | grep -o "stopped: running.*" || echo "FAIL it did not stop"
 # The system of the emulator itself ends at times and starts again; until it is there again it knows no lock, and until
 # the person of the phone is let in, which comes later, no app.
 there() {
@@ -45,6 +44,7 @@ there() {
   done
   echo "the emulator's own system did not come back"; return 1
 }
+there; adb shell input keyevent KEYCODE_HOME; sleep 5; adb logcat -d -s System.out | grep -o "stopped: running.*" || echo "FAIL it did not stop"
 there; adb shell locksettings set-pin 2580
 echo "######## with a code"; run 60 "who it is"
 there; adb shell locksettings clear --old 2580
