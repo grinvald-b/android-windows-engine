@@ -193,15 +193,19 @@ int main(void) {
   Repeat(0, 0);
   printf("a timer is heard\n");
   heard = 0;
-  struct timespec from, now;
+  struct timespec from, now, worked[2];
   clock_gettime(CLOCK_MONOTONIC, &from);
+  clock_gettime(CLOCK_THREAD_CPUTIME_ID, &worked[0]);
   Repeat(5, 5);
   do clock_gettime(CLOCK_MONOTONIC, &now);
   while ((now.tv_sec - from.tv_sec) * 1000 + (now.tv_nsec - from.tv_nsec) / 1000000 < 500);
   Repeat(0, 0);
-  // (With the clock of Windows it would be 32 times at most, and fewer if the ring had to wait for a processor.)
-  if (heard > 45) printf("and in time\n");
-  else printf("%d times in half a second\n", (int)heard);
+  clock_gettime(CLOCK_THREAD_CPUTIME_ID, &worked[1]);
+  // While others have its processor it can hear nothing, and what came meanwhile is one signal.  But as long as it
+  // works, the ring may not wait: neither for the clock of Windows nor for a processor.
+  const int ms = (int)((worked[1].tv_sec - worked[0].tv_sec) * 1000 + (worked[1].tv_nsec - worked[0].tv_nsec) / 1000000);
+  if (ms > 0 && heard * 5 * 10 > ms * 7) printf("and in time\n");
+  else printf("%d times in half a second, with %d ms of work\n", (int)heard, ms);
 
   Undisturbed();
   Mended();
