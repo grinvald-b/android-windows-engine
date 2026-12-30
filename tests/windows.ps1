@@ -63,6 +63,9 @@ public static class W {
   public static string Title(IntPtr w) { var s = new StringBuilder(200); GetWindowText(w, s, 200); return s.ToString(); }
   public static void Move(int x, int y) { SetCursorPos(x, y); mouse_event(1, 0, 0, 0, IntPtr.Zero); }
   public static void Button(bool down) { mouse_event(down ? 2u : 4u, 0, 0, 0, IntPtr.Zero); }
+  public static void Right(bool down) { mouse_event(down ? 8u : 16u, 0, 0, 0, IntPtr.Zero); }
+  public static void Wheel(int by) { mouse_event(0x800, 0, 0, by, IntPtr.Zero); }
+  public static void Hold(byte k, bool down) { keybd_event(k, 0, down ? 0u : 2u, IntPtr.Zero); }
   public static void Key(byte k) { keybd_event(k, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(30); keybd_event(k, 0, 2, IntPtr.Zero); System.Threading.Thread.Sleep(30); }
   public static void Hebrew(IntPtr w) { IntPtr r; SendMessageTimeout(w, 0x50, IntPtr.Zero, LoadKeyboardLayout("0000040D", 0), 2, 2000, out r); }
 }

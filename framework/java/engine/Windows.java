@@ -542,6 +542,156 @@ final class Windows {
         dispatch(w, event);
     }
 
+    /** A finger on a screen of Windows, or one of a pinch. */
+    private static final class Finger {
+        final int number, id;
+        float x, y;
+
+        Finger(int number, int id) {
+            this.number = number;
+            this.id = id;
+        }
+    }
+
+    private static final List<Finger> sFingers = new ArrayList<>();  // by their id in Android, which begins with 0
+
+    private static void fingers(int action, long time) {
+        Window w = sTouched;
+        if (w == null) return;
+        int count = sFingers.size();
+        MotionEvent.PointerProperties[] names = new MotionEvent.PointerProperties[count];
+        MotionEvent.PointerCoords[] places = new MotionEvent.PointerCoords[count];
+        for (int i = 0; i < count; i++) {
+            Finger one = sFingers.get(i);
+            names[i] = new MotionEvent.PointerProperties();
+            names[i].id = one.id;
+            names[i].toolType = MotionEvent.TOOL_TYPE_FINGER;
+            places[i] = new MotionEvent.PointerCoords();
+            places[i].x = one.x - w.frame.left;
+            places[i].y = one.y - w.frame.top;
+            places[i].pressure = places[i].size = 1;
+        }
+        MotionEvent event = MotionEvent.obtain(sDown, time, action, count, names, places, 0, 0, 1, 1, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+        if (w.over()) Walls.touched(event);
+        dispatch(w, event);
+    }
+
+    /** One of several fingers.  The first says which window has them all, as on a phone.  On the main thread. */
+    static void finger(int action, int number, float x, float y, long time) {
+        int at = 0;
+        while (at < sFingers.size() && sFingers.get(at).number != number) at++;
+        if (action == MotionEvent.ACTION_DOWN) {
+            if (sTouched == null && !sFingers.isEmpty()) {  // (a keyboard takes one after the other)
+                Finger before = sFingers.remove(0);
+                touch(MotionEvent.ACTION_UP, before.x, before.y, time);
+            }
+            int id = 0;
+            while (id < sFingers.size() && sFingers.get(id).id == id) id++;
+            Finger one = new Finger(number, id);
+            one.x = x;
+            one.y = y;
+            sFingers.add(id, one);
+            if (sFingers.size() == 1) touch(action, x, y, time);
+            else fingers(MotionEvent.ACTION_POINTER_DOWN | id << MotionEvent.ACTION_POINTER_INDEX_SHIFT, time);
+            return;
+        }
+        if (at == sFingers.size()) return;
+        if (action != MotionEvent.ACTION_CANCEL) {
+            sFingers.get(at).x = x;
+            sFingers.get(at).y = y;
+        }
+        boolean last = action == MotionEvent.ACTION_CANCEL || sFingers.size() == 1;
+        if (sTouched == null) touch(action, x, y, time);
+        else if (action == MotionEvent.ACTION_UP && !last) fingers(MotionEvent.ACTION_POINTER_UP | at << MotionEvent.ACTION_POINTER_INDEX_SHIFT, time);
+        else fingers(action, time);
+        if (action == MotionEvent.ACTION_MOVE) return;
+        if (last) sTouched = null;
+        if (action == MotionEvent.ACTION_CANCEL) sFingers.clear();
+        else sFingers.remove(at);
+    }
+
+    private static final int LEFT = -1, RIGHT = -2;  // (numbers that Windows does not give)
+    private static float sX, sY, sHalf;  // the middle of a pinch, and how far from it each finger is
+
+    private static void spread(float half, long time) {
+        sHalf = half;
+        for (Finger one : sFingers) one.x = one.number == LEFT ? sX - half : sX + half;
+        fingers(MotionEvent.ACTION_MOVE, time);
+    }
+
+    private static final Runnable sUnpinch = () -> {
+        if (sFingers.size() != 2 || sFingers.get(0).number != LEFT || sTouched == null) return;
+        long time = SystemClock.uptimeMillis();
+        fingers(MotionEvent.ACTION_MOVE, time);  // (they rest, so nothing flies on)
+        finger(MotionEvent.ACTION_UP, RIGHT, sX + sHalf, sY, time);
+        finger(MotionEvent.ACTION_UP, LEFT, sX - sHalf, sY, time);
+    };
+
+    /**
+     * The wheel with Ctrl: larger or smaller around the mouse.  Apps of a phone know two fingers for that, and so two fingers
+     * it is; they stay for a moment, because a person turns the wheel by several steps.  On the main thread.
+     */
+    static void pinch(float x, float y, float steps, long time) {
+        android.os.Handler handler = Main.handler();
+        handler.removeCallbacks(sUnpinch);
+        float dot = Screen.sDensity / 160f;
+        boolean on = sFingers.size() == 2 && sFingers.get(0).number == LEFT;
+        double next = sHalf * Math.pow(1.25, steps);
+        if (on && (next < 12 * dot || next > 260 * dot)) {  // no more room: they begin again
+            sUnpinch.run();
+            on = false;
+        }
+        if (!on) {
+            if (!sFingers.isEmpty() || sTouched != null) return;
+            sX = x;
+            sY = y;
+            sHalf = 50 * dot;
+            finger(MotionEvent.ACTION_DOWN, LEFT, x - sHalf, y, time);
+            if (sTouched == null) {  // a keyboard, or nothing
+                finger(MotionEvent.ACTION_CANCEL, LEFT, x, y, time);
+                return;
+            }
+            finger(MotionEvent.ACTION_DOWN, RIGHT, x + sHalf, y, time);
+            // An app believes that it is a pinch only after they went some way (ViewConfiguration.getScaledTouchSlop(), twice).
+            spread(sHalf + Math.signum(steps) * 14 * dot, time);
+        }
+        spread((float) (sHalf * Math.pow(1.25, steps)), time);
+        handler.postDelayed(sUnpinch, 250);
+    }
+
+    private static long sHeld;
+    private static Runnable sLift;
+
+    /** The right button: a finger that stays until the app has seen that it does, however short the click was.  On the main thread. */
+    static void hold(int action, float x, float y, long time) {
+        long left = sHeld + android.view.ViewConfiguration.getLongPressTimeout() + 150 - time;
+        if (action == MotionEvent.ACTION_DOWN) {
+            lift();
+            sHeld = time;
+            touch(action, x, y, time);
+        } else if (action == MotionEvent.ACTION_UP && left > 0) {
+            sLift = () -> {
+                sLift = null;
+                touch(MotionEvent.ACTION_UP, x, y, SystemClock.uptimeMillis());
+            };
+            Main.handler().postDelayed(sLift, left);
+        } else if (action != MotionEvent.ACTION_MOVE || left <= 0) {  // (a hand is never quite still)
+            touch(action, x, y, time);
+        }
+    }
+
+    /** Before something else touches the screen. */
+    static void lift() {
+        if (!sFingers.isEmpty() && sFingers.get(0).number == LEFT) {
+            Main.handler().removeCallbacks(sUnpinch);
+            sUnpinch.run();
+        }
+        Runnable lift = sLift;
+        if (lift == null) return;
+        Main.handler().removeCallbacks(lift);
+        lift.run();
+    }
+
     private static Window sKey;
 
     /** The person touches this app where it is the keyboard of another one.  On the main thread. */

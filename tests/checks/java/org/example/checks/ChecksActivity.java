@@ -256,6 +256,10 @@ public final class ChecksActivity extends Activity {
             say("waits until there is hardly any memory", Color.BLACK);
             return;
         }
+        if ("hands".equals(only)) {  // (tests/hands.ps1 has a mouse and fingers)
+            setContentView(new Hands(this));
+            return;
+        }
         if ("enter".equals(only)) {  // (tests/home.txt: Enter in fields that wait for the key of a keyboard on the screen)
             Typing.enter(this);
             return;

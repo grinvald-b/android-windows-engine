@@ -1,0 +1,115 @@
+# Copyright 2026 The android-windows-engine authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# The mouse of a computer and the fingers on its screen, in an app that knows only the gestures of a phone: the right button
+# is a long press, the wheel with Ctrl is two fingers that make larger or smaller, and real fingers are as many as there are.
+#   hands.ps1 <android-run.exe> <Android folder> <where to put pictures>
+param([string]$Exe, [string]$Root, [string]$Out)
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+. "$PSScriptRoot/windows.ps1"
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class Hand {
+  [StructLayout(LayoutKind.Sequential)] public struct P { public int X, Y; }
+  [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, R_, B; }
+  [StructLayout(LayoutKind.Sequential)] public struct Finger {
+    public int Type; public uint Id, Frame, Flags; public IntPtr Device, Window; public P At, Himetric, Raw, RawHimetric;
+    public uint Time, History; public int Data; public uint Keys; public ulong Counter; public int Button;
+    public uint TouchFlags, Mask; public R Contact, RawContact; public uint Orientation, Pressure;
+  }
+  [DllImport("user32", SetLastError = true)] static extern bool InitializeTouchInjection(uint most, uint seen);
+  [DllImport("user32", SetLastError = true)] static extern bool InjectTouchInput(uint count, [In] Finger[] all);
+  static void Must(bool good, string what) { if (!good) throw new Exception(what + ": error " + Marshal.GetLastWin32Error()); }
+  public static void Begin() { Must(InitializeTouchInjection(4, 3), "InitializeTouchInjection"); }
+  // at: x, y of each finger.  flags: what it does.
+  public static void Touch(int[] at, uint[] flags) {
+    var all = new Finger[flags.Length];
+    for (int i = 0; i < all.Length; i++) {
+      int x = at[2 * i], y = at[2 * i + 1];
+      all[i] = new Finger { Type = 2, Id = (uint)i, Flags = flags[i], At = new P { X = x, Y = y }, Mask = 7, Orientation = 90, Pressure = 1000,
+        Contact = new R { L = x - 2, T = y - 2, R_ = x + 2, B = y + 2 } };
+    }
+    Must(InjectTouchInput((uint)all.Length, all), "InjectTouchInput");
+  }
+}
+'@
+$Exe = Resolve-Path $Exe; $Root = "$(Resolve-Path $Root)"; New-Item -ItemType Directory -Force $Out | Out-Null
+$boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
+$image = if (Test-Path "$Root/data/boot/x86_64/boot.art") { '/data/boot/boot.art' } else { '/none' }
+$lines = [Collections.Concurrent.ConcurrentQueue[string]]::new()
+function Open-App([string[]]$Words) {
+  $info = [Diagnostics.ProcessStartInfo]::new($Exe)
+  @($Root, '/apex/com.android.art/bin/dalvikvm64', "-Xbootclasspath:$boot", "-Xbootclasspath-locations:$boot", '-Xusejit:false',
+    "-Ximage:$image", '-Xmx512m', '-XX:HeapGrowthLimit=256m', '-XX:LargeObjectSpace=map', 'engine.Main', '--verbose') + $Words | ForEach-Object { $info.ArgumentList.Add($_) }
+  $info.RedirectStandardOutput = $info.RedirectStandardError = $true
+  $info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
+  $p = [Diagnostics.Process]::Start($info)
+  Register-ObjectEvent $p OutputDataReceived -MessageData $lines -Action { if ($EventArgs.Data) { $Event.MessageData.Enqueue($EventArgs.Data.Trim()) } } | Out-Null
+  $p.BeginOutputReadLine()
+  [pscustomobject]@{ Process = $p; Log = $p.StandardError.ReadToEndAsync() }
+}
+# What the app says of the next gesture.
+function Read-Hands([scriptblock]$Do, [string]$Until = '^HANDS (up|cancel)') {
+  $before = $lines.Count
+  & $Do
+  foreach ($i in 1..50) { $new = @($lines | Select-Object -Skip $before) -match '^HANDS'; if ($new -match $Until) { break }; Start-Sleep -Milliseconds 100 }
+  @($lines | Select-Object -Skip $before) -match '^HANDS' -join '; '
+}
+# How much larger the app was told to be, as a number.
+function Get-Scale([string]$Said) { if ($Said -match 'fingers 2, scale ([\d.]+)') { [double]::Parse($Matches[1], [cultureinfo]::InvariantCulture) } else { 0 } }
+$a = $null
+try {
+  $first = Open-App '/data/checks.apk', 'quit'
+  Check 'the app is installed' ($first.Process.WaitForExit(60000) -and $first.Process.ExitCode -eq 0)
+  $a = Open-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=hands;end', 'org.example.checks'
+  $w = [IntPtr]::Zero
+  foreach ($i in 1..200) { $w = [W]::Started('AndroidEngineWindow', $a.Process.Id); if ($w -ne [IntPtr]::Zero -or $a.Process.HasExited) { break }; Start-Sleep -Milliseconds 200 }
+  Check 'the app has a window' ($w -ne [IntPtr]::Zero)
+  Start-Sleep -Seconds 5
+  Check 'it is in front' (Set-Front $w)
+  $c = [W]::Client($w); $x = [int](($c.L + $c.R) / 2); $y = [int](($c.T + $c.B) / 2)
+  [W]::Move($x, $y)
+  $said = Read-Hands { [W]::Button($true); Start-Sleep -Milliseconds 60; [W]::Button($false) }
+  Check 'the left button taps' ($said -match 'HANDS tap.*fingers 1' -and $said -notmatch 'long') $said
+  $said = Read-Hands { [W]::Right($true); Start-Sleep -Milliseconds 60; [W]::Right($false) }
+  Check 'a short click with the right button is a long press' ($said -match 'HANDS long at .*fingers 1' -and $said -notmatch 'tap') $said
+  $said = Read-Hands { [W]::Right($true); Start-Sleep -Milliseconds 40; [W]::Right($false); Start-Sleep -Milliseconds 40; [W]::Button($true); Start-Sleep -Milliseconds 60; [W]::Button($false) } '^HANDS up.*'
+  Start-Sleep -Milliseconds 800
+  Check 'and the next click does not wait for it' (@($lines | Select-Object -Last 3) -match 'HANDS tap') (@($lines | Select-Object -Last 4) -join '; ')
+  $said = Read-Hands { [W]::Wheel(120) } '^HANDS wheel'
+  Check 'the wheel goes up' ($said -match 'wheel 0\.0 1\.0') $said
+  $said = Read-Hands { [W]::Hold(0x10, $true); Start-Sleep -Milliseconds 50; [W]::Wheel(-120); Start-Sleep -Milliseconds 50; [W]::Hold(0x10, $false) } '^HANDS wheel'
+  Check 'with Shift it goes to the side' ($said -match 'wheel 1\.0 0\.0') $said
+  foreach ($way in 1, -1) {
+    $said = Read-Hands { [W]::Hold(0x11, $true); Start-Sleep -Milliseconds 50; foreach ($i in 1..3) { [W]::Wheel(120 * $way); Start-Sleep -Milliseconds 50 }; [W]::Hold(0x11, $false) }
+    $scale = Get-Scale $said
+    # (Three steps of 1.25; what the app does not count is the way that shows it that this is a pinch.)
+    Check "with Ctrl it makes $(if ($way -gt 0) { 'larger' } else { 'smaller' })" ($(if ($way -gt 0) { $scale -gt 1.6 -and $scale -lt 2.4 } else { $scale -gt 0.4 -and $scale -lt 0.65 }) -and $said -match 'wrong:$') $said
+    Check 'around the mouse' ($said -match 'around (\d+),(\d+)' -and [Math]::Abs([int]$Matches[1] - ($x - $c.L)) -le 3 -and [Math]::Abs([int]$Matches[2] - ($y - $c.T)) -le 60) "$said; the mouse at $($x - $c.L),$($y - $c.T)"
+  }
+  [Hand]::Begin()
+  $down = [uint32]0x10006; $move = [uint32]0x20006; $up = [uint32]0x40000
+  $said = Read-Hands { [Hand]::Touch(($x, $y), ([uint32[]]$down)); Start-Sleep -Milliseconds 60; [Hand]::Touch(($x, $y), ([uint32[]]$up)) }
+  Check 'a finger taps, once' (([regex]::Matches($said, 'HANDS tap')).Count -eq 1 -and $said -match 'fingers 1') $said
+  $said = Read-Hands {
+    [Hand]::Touch((($x - 30), $y, ($x + 30), $y), ([uint32[]]($down, $down)))
+    foreach ($i in 1..12) { Start-Sleep -Milliseconds 20; [Hand]::Touch((($x - 30 - 6 * $i), $y, ($x + 30 + 6 * $i), $y), ([uint32[]]($move, $move))) }
+    Start-Sleep -Milliseconds 20
+    [Hand]::Touch((($x - 102), $y, ($x + 102), $y), ([uint32[]]($up, $up)))
+  }
+  $scale = Get-Scale $said
+  Check 'two fingers make larger' ($scale -gt 1.8 -and $scale -lt 3.5 -and $said -match 'wrong:$') $said
+} catch {
+  $_; $_.ScriptStackTrace; $script:failed++
+} finally {
+  if ($a) {
+    $b = if ($w -ne [IntPtr]::Zero) { Get-Picture $w }; if ($b) { $b.Save("$(Resolve-Path $Out)/hands.png"); $b.Dispose() }
+    if (-not $a.Process.HasExited) { $a.Process.Kill($true) }
+    if ($failed) { '==== log'; $lines | Select-Object -Last 40; $a.Log.Result -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch '^[VDI]/|not done|Aconfig|hiddenapi' } | Select-Object -Last 60 }
+  }
+}
+"$failed failed"
+if ($failed) { exit 1 }
+exit 0

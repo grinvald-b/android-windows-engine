@@ -19,7 +19,7 @@
 
 namespace {
 
-enum { kSize = 1, kTouch, kWheel, kKey, kText, kClose, kFocus, kOpen, kCopied, kNotice, kShown, kChanged };  // Event::kind
+enum { kSize = 1, kTouch, kWheel, kKey, kText, kClose, kFocus, kOpen, kCopied, kNotice, kShown, kChanged, kHold, kFinger, kPinch };  // Event::kind
 enum { kPicture = 1, kTitle, kIcon, kMinimize, kPost, kSecret };       // Message::kind
 enum { kDown, kUp, kMove, kCancel };                              // MotionEvent.ACTION_*
 
@@ -183,6 +183,13 @@ class Window : public File {
     {
       Lock lock(&lock_);
       // A slow app gets the newest place, and not every one on the way.
+      if (kind == kFinger && a == kMove) {
+        for (auto e = events_.rbegin(); e != events_.rend() && e->kind == kFinger && e->a == kMove; ++e) {
+          if (e->b != b) continue;
+          *e = event;
+          return;
+        }
+      }
       if (!events_.empty() && events_.back().kind == kind &&
           (kind == kSize || (kind == kTouch && a == kMove && events_.back().a == kMove))) {
         events_.back() = event;
@@ -642,33 +649,55 @@ class Window : public File {
       case WM_SETFOCUS: Tell(kFocus, 1); return 0;
       case WM_KILLFOCUS: Tell(kFocus, 0); return 0;
 
+      // The left button is a finger.  The right one is a finger that stays: that opens the menus of a phone.
       case WM_LBUTTONDOWN:
+      case WM_RBUTTONDOWN:
+        if (touching_) return 0;
         SetCapture(window_);
-        touching_ = true;
-        Tell(kTouch, kDown, x, y);
+        touching_ = message == WM_LBUTTONDOWN ? kTouch : kHold;
+        Tell(touching_, kDown, x, y);
         return 0;
       case WM_MOUSEMOVE:
-        if (touching_) Tell(kTouch, kMove, x, y);
+        if (touching_) Tell(touching_, kMove, x, y);
         return 0;
       case WM_LBUTTONUP:
-        if (touching_) {
-          touching_ = false;
-          Tell(kTouch, kUp, x, y);
+      case WM_RBUTTONUP:
+        if (touching_ == (message == WM_LBUTTONUP ? kTouch : kHold)) {
+          Tell(touching_, kUp, x, y);
+          touching_ = 0;
           ReleaseCapture();
         }
         return 0;
       case WM_CAPTURECHANGED:
-        if (touching_) {
-          touching_ = false;
-          Tell(kTouch, kCancel);
-        }
+        if (touching_) Tell(touching_, kCancel);
+        touching_ = 0;
         return 0;
+
+      // A screen that is touched: each finger is one of the app.  (Of a pen Windows makes a mouse.)
+      case WM_POINTERDOWN:
+      case WM_POINTERUPDATE:
+      case WM_POINTERUP: {
+        const UINT32 id = GET_POINTERID_WPARAM(w);
+        POINTER_INPUT_TYPE type = PT_POINTER;
+        if (!GetPointerType(id, &type) || type != PT_TOUCH) break;
+        POINT p = {x, y};
+        ScreenToClient(window_, &p);
+        const bool gone = IS_POINTER_CANCELED_WPARAM(w);
+        if (message == WM_POINTERUPDATE && !gone && !IS_POINTER_INCONTACT_WPARAM(w)) return 0;
+        Tell(kFinger, gone ? kCancel : message == WM_POINTERDOWN ? kDown : message == WM_POINTERUP ? kUp : kMove, id, p.x, p.y);
+        return 0;
+      }
+      case WM_POINTERCAPTURECHANGED: Tell(kFinger, kCancel, GET_POINTERID_WPARAM(w)); return 0;
       case WM_MOUSEWHEEL:
       case WM_MOUSEHWHEEL: {
         POINT p = {x, y};
         ScreenToClient(window_, &p);
         const int by = GET_WHEEL_DELTA_WPARAM(w);
-        Tell(kWheel, p.x, p.y, message == WM_MOUSEWHEEL ? by : 0, message == WM_MOUSEHWHEEL ? by : 0);
+        // As in other programs: with Ctrl it makes larger (so do two fingers on a touchpad), with Shift it goes sideways.
+        const bool sideways = message == WM_MOUSEHWHEEL;
+        if (!sideways && (w & MK_CONTROL)) Tell(kPinch, p.x, p.y, by);
+        else if (!sideways && (w & MK_SHIFT)) Tell(kWheel, p.x, p.y, 0, -by);
+        else Tell(kWheel, p.x, p.y, sideways ? 0 : by, sideways ? by : 0);
         return 0;
       }
       case WM_XBUTTONUP:
@@ -810,7 +839,8 @@ class Window : public File {
 
   HWND window_ = nullptr;
   HANDLE ready_;
-  bool placed_ = false, moving_ = false, touching_ = false;
+  bool placed_ = false, moving_ = false;
+  int touching_ = 0;  // kTouch or kHold while a button of the mouse is down
   int closing_ = 0, resting_ = 0;  // seconds since it was closed, and how many of them without work
   uint64_t worked_ = 0;
   wchar_t high_ = 0;
