@@ -1436,3 +1436,12 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **Repro (GPT):** ב־tests/hands.ps1 להעתיק תמונת בדיקה בגודל 300×200 ללוח Windows, להדביק ביישום, להחליף את תוכן הלוח בטקסט ולהעתיק תמונה מהיישום בחזרה. צפויים PNG ופיקסלים תואמים. בפועל `FileNotFoundException: content://engine.clipboard/9.png: java.io.FileNotFoundException: Windows has something else in the clipboard now`. בכיוון החוזר התקבלו רק `UnicodeText,System.String,Text`.
 
 **QA Verification (GPT):** כשל ב־1/1 הרצות שנבדקו בגרסה זו. יש לבדוק כל כיוון עם תמונת מקור עצמאית ולתעד את סדר שינויי הלוח ללא תוכנו. טרם נקבע אם הכשל השני תלוי בראשון.
+
+### [QA-193] What an app plays cannot be controlled from outside its own buttons
+- **Status:** `OPEN`
+- **Found by:** Claude, from the ranking of calls that are not done (34 real apps).
+- **Steps:** a player that uses MediaSession with MediaController; press "play" in its screen, in its notification or on a keyboard with media keys.
+- **Expected:** the player hears it; Windows shows what plays in its media controls.
+- **Actual:** nothing happens. `ISessionManager.createSession` gives an empty object, so there is no controller, no state, no queue and no media key.
+- **Root Cause:** the media session service of Android's system_server had no counterpart in the engine; every method of ISession and ISessionController was answered by the empty proxy.
+- **Fix Strategy:** build the service itself (Sessions.java: sessions, controllers, callbacks, queue, media keys, order of the active ones) and join it to the system media controls of Windows (runtime/media.cc), so that every player gets it with nothing made for a single app.
