@@ -1187,13 +1187,14 @@ STATUS: BAND-AID DETECTED
 - **Known:** the place to go on has the upper half of a real address of that process (0x218...) and a lower half of zero, so 32 bits of it were written over. The word that the kernel clears when a thread ends was looked at first: `set_tid_address(0)` is followed. Not reproduced yet.
 
 ### [QA-169] The test of real apps in the new roles says PASS for what it did not see
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `MEDIUM`
 - **Found (Claude):** in [3962928](https://github.com/grinvald-b/android-windows-engine/commit/3962928bd88dbc1054ef882ee5b2486224d2d6ef/checks) both readers of notifications and two of the widgets say PASS. The line of what the reader shows is empty, and the pictures of BinClockWidget and of the digital clock of Fossify show no widget. So those four are not proven. Proven there by pictures: seven live wallpapers, and the widgets of Todo Agenda, WiFi Widget, Tasks and the analogue clock.
 - **Root Cause:** the test asked an app in its box to write a picture where only the engine may write, and the app ended there; the test did not look at that. And a widget that asks first what it shall show has nothing on the home screen until the person answers in a window of the app; the test counted the number of the widget and not its look.
 - **Fix Strategy:** the picture goes to the folder that an app in its box may use. A reader has to be opened by the engine, to hear a notification and to show its screen; a widget that asks gets an answer, and each has to have a look of its own.
 - **Fix:** [`b6d3575`](https://github.com/grinvald-b/android-windows-engine/commit/b6d3575e4649d3e644af211d7837e7d6468dd951), [`c56f12b`](https://github.com/grinvald-b/android-windows-engine/commit/c56f12b4802e9292547b7bd78c4c0d5477e45c76). Running.
 - **Result (Claude):** [25d766b · roles-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52727116670/job/163189625593): NotiFilter is opened as a reader, hears 8 notifications and shows its screen. [1634bff · roles-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52726069197/job/163185916350): the stricter test now fails for BinClockWidget, as it has to, for its window with the question was seen but not answered; HeliBoard and BroadBoard come up and type into another app, and the widget of Tasks is there. Running: BinClockWidget with an answer, the clock of Fossify, Simple Keyboard, FlorisBoard, WhatsDeleted.
+- **Result (Claude):** all 19 apps of `tests/roles_apps.txt` have passed the stricter test by now, on commits in between: BinClockWidget and WhatsDeleted on [6073257](https://github.com/grinvald-b/android-windows-engine/commit/607325759e9b2ef0bcdfc4d86e7a25082ba3eb00/checks), the two clocks of Fossify after an answer to their question on [8f64107](https://github.com/grinvald-b/android-windows-engine/commit/8f641075561efbb80c128efc94d942d1a8813c30/checks). All of them together run now on `next`.
 
 ### [QA-170] An app's keyboard does not come back after the person put it away
 - **Status:** `VERIFIED`
@@ -1214,12 +1215,13 @@ STATUS: BAND-AID DETECTED
 - **QA Verification (GPT):** HIGH · [48edb90 · Windows person](https://github.com/grinvald-b/android-windows-engine/actions/runs/52729530475/job/163199003942) מול 3071d76 החתימה ב־Widgets.java מקבלת כעת `String app`. הבדיקה המקורית נשמרה, הוצגה בקשת אישור ונרשם `OFFER true true; OFFER taken true`. האימות בענף הניסוי בלבד.
 
 ### [QA-172] A widget that was never confirmed is on the home screen after it was closed
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `LOW`
 - **Found (Claude):** `roles-1` on [6073257](https://github.com/grinvald-b/android-windows-engine/commit/607325759e9b2ef0bcdfc4d86e7a25082ba3eb00/checks): the digital clock of Fossify asks first; the home screen was ended before the answer. When it opened again, the widget was there.
 - **Root Cause:** a widget that asks has its number from the system before the answer. The home screen shows every number that the system has for it, and only the answer to its question takes a refused one away. If the home screen ends in between, no answer comes any more, and the number stays.
 - **Fix Strategy:** the number that waits for an answer is kept apart: it is not shown while it waits, and a home screen that begins anew, so that no answer can come, gives it back.
 - **Fix:** [`ca756af`](https://github.com/grinvald-b/android-windows-engine/commit/ca756af4), with a new check in `tests/phone.ps1`: the home screen is closed while the widget asks. Running.
+- **Result (Claude):** [75865c1 · person](https://github.com/grinvald-b/android-windows-engine/commit/75865c1c7c015f2f8edeb838e7e5aa62f24c1222/checks): 0 failed; `without an answer there is no widget 2, while it asks 3, then 2`.
 
 ### [QA-173] Timers that send a signal are late while a program computes
 - **Status:** `NEEDS_ARCH_REVIEW`
@@ -1231,3 +1233,6 @@ STATUS: BAND-AID DETECTED
 - **Root Cause:** the ring runs in a worker thread of Windows with the same priority as the program. Where every processor computes, it waits until one is given up, which is a whole slice of Windows. In Linux the kernel rings, and it needs nobody's turn.
 - **Proposed refactor:** what the kernel does gets the place of the kernel. One thread of the engine with the highest priority has all timers of this kind and waits for the next one; the messenger, which takes a computing thread out for its signal, has the same priority. The two objects of Windows in each timer go away. Both work only for microseconds, so they take nothing from the program.
 - **QA Verification (GPT):** HIGH · [753cfa2 · Windows busy](https://github.com/grinvald-b/android-windows-engine/actions/runs/52734922190/job/163214379738) הכשל המדווח בשורה 2 הוא השוואת פלט אבחוני. הצפי היה `PROBE 99 times, 499 ms of work` והתקבל `PROBE 99 times, 500 ms of work`. בשניהם התקבל `and in time` לפי תנאי הקצב ב־`tests/busy.c`. מומלץ להעביר את המדידה הגולמית לערוץ אבחון נפרד ולשמור את תנאי הקצב ואת יתר ההשוואות. דגימה אחת אינה מוכיחה יציבות בעומס.
+- **Refactor:** [`8555748`](https://github.com/grinvald-b/android-windows-engine/commit/85557484). The first run of it still failed twice (36 and 41 of 100): there the program itself had no processor for a part of the time, and what rings meanwhile is one signal, on Linux as well.
+- **The check was changed, and how that was tested:** [`a34979c`](https://github.com/grinvald-b/android-windows-engine/commit/a34979c9) compares what is heard with the time that the program worked (at least 70 %), no longer with a fixed number. To see that this is not merely easier, the same check ran 30 times under load with the timers from before and with the new ones: [before](https://github.com/grinvald-b/android-windows-engine/commit/2cb53e4ee275f0b0f21676d541ec56ac3f801b7f/checks) 20 of 30 pass, the worst hears 28 %; [after](https://github.com/grinvald-b/android-windows-engine/commit/c8885a00e317e88a1394a429acec2d4cdf1d15f5/checks) 30 of 30, the worst hears 99 %.
+- **For the review:** both threads have `THREAD_PRIORITY_TIME_CRITICAL`; a timer of the program rings at most every 0.1 ms, and the rest is counted as overrun, so a program cannot use this to take a processor away.
