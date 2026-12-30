@@ -8,6 +8,7 @@
 Each line of the list: a library, the bytes at the place (hex, as the engine
 writes them after a crash) or its address (@5e287), and how many bytes to show before and after.
 """
+import os
 import re
 import struct
 import subprocess
@@ -29,6 +30,8 @@ for line in open(places, encoding='utf-8'):
     if not words or line.startswith('#'):
         continue
     path, before, after = root + words[0], int(words[2]), int(words[3])
+    if not os.path.exists(path):  # (its name is enough)
+        path = [os.path.join(d, f) for d, _, all in os.walk(root) for f in all if f == words[0].split('/')[-1]][0]
     data = open(path, 'rb').read()
     if words[1].startswith('@'):
         found = [o + int(words[1][1:], 16) - a for o, a, n in segments(data) if a <= int(words[1][1:], 16) < a + n]

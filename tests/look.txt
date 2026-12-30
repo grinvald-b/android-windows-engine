@@ -1,4 +1,4 @@
-/apex/com.android.runtime/lib64/bionic/libc.so @5e287 40 20
+libc.so @5e287 40 20
 /system/lib64/libhwui.so @32d2e3 600 200
 /system/lib64/libhwui.so @38ec3f 200 40
 /system/lib64/libhwui.so @3f745c 400 60
