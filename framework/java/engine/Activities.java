@@ -390,6 +390,7 @@ final class Activities {
     }
 
     private void tellAll() {
+        Windows.tellContexts();
         if (mApp == null || mRecords.isEmpty() && !Walls.draws() && !Keyboards.serves()) return;
         send(new ConfigurationChangeItem(Screen.configuration(), 0));
         // A screen that is not seen hears of it when it is seen again.

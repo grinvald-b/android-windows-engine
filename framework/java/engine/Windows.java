@@ -123,6 +123,61 @@ final class Windows {
         int getBaseDisplayDensity(int display) {
             return Screen.sDensity;
         }
+
+        // A window that belongs to no activity, such as a keyboard or one over other apps, has a context of its own
+        // (android.window.WindowContext).  It hears here what the screen is like; without an answer it counts as refused.
+        android.window.WindowContextInfo attachWindowContextToDisplayArea(android.app.IApplicationThread app, IBinder context, int type, int display, android.os.Bundle options) {
+            return joins(context);
+        }
+
+        android.window.WindowContextInfo attachWindowContextToDisplayContent(android.app.IApplicationThread app, IBinder context, int display) {
+            return joins(context);
+        }
+
+        android.window.WindowContextInfo attachWindowContextToWindowToken(android.app.IApplicationThread app, IBinder context, IBinder token) {
+            return joins(context);
+        }
+
+        boolean reparentWindowContextToDisplayArea(android.app.IApplicationThread app, IBinder context, int display) {
+            return display == android.view.Display.DEFAULT_DISPLAY;
+        }
+
+        void detachWindowContext(IBinder context) {
+            synchronized (sContexts) {
+                sContexts.remove(context);
+            }
+        }
+
+        private android.window.WindowContextInfo joins(IBinder context) {
+            synchronized (sContexts) {
+                sContexts.add(context);
+            }
+            return screen();
+        }
+
+        int getImeDisplayId() {
+            return android.view.Display.DEFAULT_DISPLAY;
+        }
+
+        /** Going back is a key and a movement here, and no row of buttons over the app. */
+        boolean hasNavigationBar(int display) {
+            return false;
+        }
+    }
+
+    private static final java.util.Set<IBinder> sContexts = new java.util.HashSet<>();
+
+    private static android.window.WindowContextInfo screen() {
+        return new android.window.WindowContextInfo(Screen.configuration(), android.view.Display.DEFAULT_DISPLAY);
+    }
+
+    /** Tells the contexts of windows without an activity what the screen is like now. */
+    static void tellContexts() {
+        List<IBinder> contexts;
+        synchronized (sContexts) {
+            contexts = new ArrayList<>(sContexts);
+        }
+        for (IBinder one : contexts) android.window.WindowTokenClientController.getInstance().onWindowContextInfoChanged(one, screen());
     }
 
     // ---------------------------------------------------------------- IWindowSession
