@@ -36,6 +36,8 @@ $asks = powershell.exe -NoProfile -File "$PSScriptRoot/fetch.ps1" $Setup
 "$asks"
 Check 'a server that is busy for a moment is asked again' ("$asks" -match 'busy: 3 asks, InvalidDataException') "$asks"
 Check 'and one that says no is asked once' ("$asks" -match 'no: 1 asks, WebException') "$asks"
+$size = [regex]::Match([IO.File]::ReadAllText("$PSScriptRoot/../setup/Work.cs"), 'PagesSize = (\d+)').Groups[1].Value
+Check 'the browser engine comes from a server that was busy twice' ($size -and "$asks" -match "good: 3 asks, nothing, $size bytes") "$asks"
 
 $watch = [Diagnostics.Stopwatch]::StartNew()
 $code = Run-Setup '/quiet', "/image:$Image", "/folder:$folder"
