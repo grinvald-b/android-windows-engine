@@ -1,0 +1,29 @@
+<resources>
+  <string name="find_person">חיפוש באנשי הקשר</string>
+  <string name="new_person">איש קשר חדש</string>
+  <string name="edit_person">עריכת איש קשר</string>
+  <string name="choose_person">בחירת איש קשר</string>
+  <string name="no_people">עוד אין כאן אנשי קשר.\nמה שנכתב כאן יראו גם האפליקציות שנתת להן הרשאה.</string>
+  <string name="nobody_found">לא נמצא אף אחד.</string>
+  <string name="no_name">ללא שם</string>
+  <string name="person_name">שם</string>
+  <string name="person_phone">טלפון</string>
+  <string name="person_mail">דוא״ל</string>
+  <string name="person_note">הערה</string>
+  <string name="one_more_phone">טלפון נוסף</string>
+  <string name="one_more_mail">דוא״ל נוסף</string>
+  <string name="save">שמירה</string>
+  <string name="edit">עריכה</string>
+  <string name="share">שיתוף</string>
+  <string name="message">הודעה</string>
+  <string name="delete_person">למחוק את \"%1$s\"? אי אפשר לשחזר אחר כך, וגם האפליקציות האחרות כבר לא יראו אותו.</string>
+  <string name="bring_people">הבאה מקובץ (vCard)</string>
+  <string name="keep_people">שמירת כולם בקובץ (vCard)</string>
+  <string name="bring_sure">להוסיף %1$d אנשי קשר מהקובץ הזה?</string>
+  <string name="brought">נוספו %1$d אנשי קשר.</string>
+  <string name="kept_people">נשמרו %1$d אנשי קשר.</string>
+  <string name="no_cards">אין בקובץ הזה אנשי קשר.</string>
+  <string name="not_done">זה לא הצליח: %1$s</string>
+  <string name="write_something">צריך לכתוב שם, טלפון או דוא״ל.</string>
+  <string name="person_gone">איש הקשר הזה כבר לא כאן.</string>
+</resources>

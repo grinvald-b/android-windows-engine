@@ -81,6 +81,7 @@ public class Typing extends InputMethodService {
         });
         EditText letter = one(all, android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE, EditorInfo.IME_ACTION_SEND);
         letter.setOnEditorActionListener((v, action, event) -> {
+            System.err.println("ENTER in the letter: action " + action + ", " + event + (event == null ? "" : ", letter " + event.getUnicodeChar()));
             if (action == EditorInfo.IME_ACTION_SEND) says.accept("sends a letter that is not finished");
             return false;
         });

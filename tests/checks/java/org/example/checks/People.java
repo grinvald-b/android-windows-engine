@@ -32,6 +32,23 @@ final class People {
         }, "people").start();
     }
 
+    static final int PICKED = 80;
+
+    /** The person chooses one phone of theirs for this app, which may not see the others. */
+    static void pick(Activity activity) {
+        activity.startActivityForResult(new android.content.Intent(android.content.Intent.ACTION_PICK).setType(Phone.CONTENT_TYPE), PICKED);
+    }
+
+    static void picked(Activity activity, int code, android.content.Intent data) {
+        new Thread(() -> {
+            Uri one = data == null ? null : data.getData();
+            say("picked", () -> code + " " + (one == null ? "nobody" : numbers(activity.getContentResolver(), one)));
+            say("the others", () -> numbers(activity.getContentResolver(), Phone.CONTENT_URI));
+            say("the next one", () -> numbers(activity.getContentResolver(), ContentUris.withAppendedId(Phone.CONTENT_URI, ContentUris.parseId(one) + 1)));
+            say("writing", () -> "changed " + activity.getContentResolver().delete(ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, ContentUris.parseId(one)), null, null));
+        }, "picked").start();
+    }
+
     private interface Work {
         String run() throws Exception;
     }

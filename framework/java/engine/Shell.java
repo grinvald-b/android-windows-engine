@@ -382,8 +382,11 @@ final class Shell {
     /** Opens a page or an address in the program that Windows has for it. */
     static boolean web(Uri address) {
         String scheme = String.valueOf(address.getScheme()).toLowerCase(java.util.Locale.ROOT);
+        if (scheme.equals("smsto")) {  // (Windows knows the shorter one)
+            address = Uri.fromParts(scheme = "sms", address.getSchemeSpecificPart(), null);
+        }
         long began = android.os.SystemClock.uptimeMillis();
-        boolean opened = java.util.Set.of("http", "https", "mailto", "ms-settings", "ms-settings-connectabledevices", "ms-screenclip").contains(scheme) && send("web", address.toString());
+        boolean opened = java.util.Set.of("http", "https", "mailto", "tel", "sms", "ms-settings", "ms-settings-connectabledevices", "ms-screenclip").contains(scheme) && send("web", address.toString());
         Main.step("windows opens " + scheme + ": " + opened + ", " + (android.os.SystemClock.uptimeMillis() - began) + " ms");
         return opened;
     }

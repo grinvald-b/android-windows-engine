@@ -99,6 +99,26 @@ final class Process {
         return Permissions.check(uid, permission);
     }
 
+    int checkUriPermission(android.net.Uri uri, int pid, int uid, int mode, int user, android.os.IBinder caller) {
+        return Grants.check(uri, uid, mode);
+    }
+
+    int[] checkUriPermissions(java.util.List<android.net.Uri> uris, int pid, int uid, int mode, int user, android.os.IBinder caller) {
+        return uris.stream().mapToInt(uri -> Grants.check(uri, uid, mode)).toArray();
+    }
+
+    int checkContentUriPermissionFull(android.net.Uri uri, int pid, int uid, int mode, int user) {
+        return Grants.check(uri, uid, mode);
+    }
+
+    void grantUriPermission(android.app.IApplicationThread caller, String to, android.net.Uri uri, int mode, int user) {
+        Grants.pass(to, uri, mode);
+    }
+
+    void revokeUriPermission(android.app.IApplicationThread caller, String to, android.net.Uri uri, int mode, int user) {
+        Grants.take(to, uri, mode);
+    }
+
     private void onlySystem() {
         if (!Installed.get(mPackages.mApp.packageName).system) throw new SecurityException("not a part of the system");
     }

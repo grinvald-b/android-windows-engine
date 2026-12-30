@@ -548,7 +548,7 @@ final class Activities {
         ActivityInfo info = found.activityInfo;
         ComponentName name = new ComponentName(info.packageName, info.name);
         intent.setComponent(name);
-        if (Door.leadsTo(info.packageName)) {
+        if (Door.leadsTo(info.packageName) || request >= 0 && Door.answers(info.packageName)) {
             Door.open(info, intent, type, (code, data) -> giveResult(caller, who, request, code, data));
             return ActivityManager.START_SUCCESS;
         }

@@ -756,7 +756,9 @@ final class Windows {
         if (field == null || field.getHandler() == null || !field.getHandler().getLooper().isCurrentThread() || !listens(field)) return false;
         int action = Keyboards.corner(field);
         android.view.inputmethod.InputConnection words = action == 0 ? null : field();
-        return words != null && words.performEditorAction(action);
+        boolean done = words != null && words.performEditorAction(action);
+        Main.step("Enter: action " + action + (done ? "" : ", an ordinary key"));
+        return done;
     }
 
     /** Whether the app itself does something there.  Without that Android's own Enter is right. */

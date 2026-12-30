@@ -44,13 +44,13 @@ final class Guests {
     private static List<Installed> sAll = List.of();
     private static long sLooked;
 
-    /** Those that are installed.  Of the apps of the engine itself only the home screen needs them, for the accounts in its settings. */
+    /** Those that are installed.  Of the apps of the engine itself only two need them: the home screen, for the accounts in its settings, and the contacts. */
     static synchronized List<Installed> all() {
         long now = SystemClock.uptimeMillis();
         if (sLooked != 0 && now - sLooked < 5000 || Packages.sThis == null) return sAll;
         sLooked = now;
         String own = Packages.sThis.mPackage.packageName;
-        if (own.startsWith("engine.") && !own.equals("engine.home")) return sAll;
+        if (own.startsWith("engine.") && !own.equals("engine.home") && !own.equals("engine.contacts")) return sAll;
         List<Installed> found = new ArrayList<>();
         for (String name : new String[] {SERVICES, STORE}) {
             Installed app = name.equals(own) ? null : Installed.get(name);
@@ -75,6 +75,11 @@ final class Guests {
     /** Whether it is one of Android's own keepers.  They are where no app can write. */
     static boolean keeps(Installed app) {
         return app != null && app.system && KEEPERS.contains(app.app.packageName);
+    }
+
+    /** Android's own keepers, and our app for the people that they keep: what these may do is not asked. */
+    static boolean ofPhone(Installed app) {
+        return keeps(app) || app != null && app.system && app.app.packageName.equals("engine.contacts");
     }
 
     /** Only microG itself gets this place, and not whoever takes its name. */

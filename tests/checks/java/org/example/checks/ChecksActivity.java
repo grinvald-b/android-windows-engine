@@ -260,6 +260,10 @@ public final class ChecksActivity extends Activity {
             People.begin(this);
             return;
         }
+        if ("person".equals(only)) {  // (tests/phone.ps1 chooses somebody)
+            mList.postDelayed(() -> People.pick(this), 1500);
+            return;
+        }
         if ("hands".equals(only)) {  // (tests/hands.ps1 has a mouse and fingers)
             setContentView(new Hands(this));
             return;
@@ -1242,6 +1246,10 @@ public final class ChecksActivity extends Activity {
                 mSettings = 2;
                 startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));
             }, 1500);
+            return;
+        }
+        if (request == People.PICKED) {
+            People.picked(this, code, data);
             return;
         }
         if (request == Admin.ASKED && mAdminAsked < Admin.NONE.length) {

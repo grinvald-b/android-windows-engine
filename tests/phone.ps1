@@ -237,6 +237,22 @@ try {
   Check 'the answer comes when the person leaves the settings' ($answers -match 'PASS settings: the answer') (($answers -split "`n" -match 'settings:') -join ' ')
   Check 'and an app that wants none goes on then' ($answers -match 'PASS settings: goes on') (($answers -split "`n" -match 'settings:') -join ' ')
   [IO.File]::WriteAllText($may, $could)
+  # The contacts: somebody new, and then an app that may not see them asks for one phone.
+  $phone = Start-App '--window', 'engine.contacts', 'wait=6000', 'press=איש_קשר_חדש', 'wait=2000', 'field=1', 'type=אבי כהן', 'wait=300', 'field=2', 'type=052-0000000', 'wait=300', 'shot=/data/n20.png', 'press=שמירה', 'wait=4000',
+    'press=איש_קשר_חדש', 'wait=2000', 'field=1', 'type=דנה לוי', 'wait=300', 'field=2', 'type=050-0000000', 'wait=300', 'press=שמירה', 'wait=4000', 'shot=/data/n21.png', 'texts', 'quit'
+  $mine += $phone.Id; [void]$phone.WaitForExit(80000); if (-not $phone.HasExited) { $phone.Kill() }
+  $seen = [string](@([string]$said[-1].Result -split "`n" -match '^texts at')[0])
+  Check 'new people are in the contacts, by their names' ($seen -match 'אבי.כהן.*052-0000000.*דנה.לוי.*050-0000000') $seen
+  $app = Start-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=person;end', 'org.example.checks'; $mine += $app.Id; $answers = $logs.Count - 1
+  $a = Wait-For 30 { Get-Window $app.Id }
+  $there = Wait-For 30 { Get-Others | ForEach-Object { Get-Window $_.Id } | Where-Object { $_ -ne $a -and [W]::Title($_) -match 'אנשי קשר' } | Select-Object -First 1 }
+  Check 'the contacts come when an app asks for somebody' ($null -ne $there)
+  if ($there) { Start-Sleep -Seconds 4; Save (Wait-Quiet $there) 'contacts-pick'; Set-Front $there; Click $there 200 150 }
+  [void](Wait-For 10 { -not $there -or -not [W]::IsWindowVisible($there) }); Start-Sleep -Seconds 5
+  [void][W]::PostMessage($a, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); if (-not $app.WaitForExit(15000)) { $app.Kill($true) }
+  $people = [string]$logs[$answers].Result -split "`n" -match '^PEOPLE' | ForEach-Object Trim
+  Check 'the app gets the one that was chosen' (($people -join ', ') -match 'picked: -1 אבי.כהן.*052-0000000') ($people -join ', ')
+  Check 'and nobody else, and may not change it' (($people -join ', ') -match 'the others: not allowed, PEOPLE the next one: not allowed, PEOPLE writing: not allowed') ($people -join ', ')
   $looks = @($told -split "`n" -match '^LOOK' | ForEach-Object Trim)
   Check 'an open app hears at once of bold and larger text' (($looks -join ', ') -match 'weight 300 size 1\.0.*weight 0 size 1\.0.*weight 0 size 1\.2.*weight 0 size 1\.0') ($looks -join ', ')
   Check 'and of words with a high contrast' (($looks -join ', ') -match 'strong words true.*strong words false') ($looks -join ', ')

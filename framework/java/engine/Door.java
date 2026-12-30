@@ -45,7 +45,7 @@ final class Door extends Binder {
             ACCOUNTS = FIRST_CALL_TRANSACTION + 9, WIDGET = FIRST_CALL_TRANSACTION + 10,
             HEARD = FIRST_CALL_TRANSACTION + 11, LISTEN = FIRST_CALL_TRANSACTION + 12, WALL = FIRST_CALL_TRANSACTION + 13,
             TOUCH = FIRST_CALL_TRANSACTION + 14, KEYS = FIRST_CALL_TRANSACTION + 15,
-            CHANGED = FIRST_CALL_TRANSACTION + 16, LAST = CHANGED;
+            CHANGED = FIRST_CALL_TRANSACTION + 16, GRANT = FIRST_CALL_TRANSACTION + 17, LAST = GRANT;
     private static final String ANSWER = "engine.Door.Answer";
     /** What the list of apps is asked.  (Numbers above those of interfaces: Android does not ask then who made the object.) */
     private static final int PUT = 0x01000001, FIND = 0x01000002, WHOSE = 0x01000003, ALL = 0x01000004;
@@ -272,6 +272,11 @@ final class Door extends Binder {
         return Guests.has(app);
     }
 
+    /** Whether a screen of this app gives a result to the app that opened it: also our own contacts, where the person chooses somebody for it. */
+    static boolean answers(String app) {
+        return leadsTo(app) || app.equals("engine.contacts") && !Packages.sThis.mPackage.packageName.equals(app);
+    }
+
     /** Whether this app may speak to that one: any app to Google's services, and those to any app. */
     static boolean reaches(String app) {
         String own = Packages.sThis.mPackage.packageName;
@@ -315,6 +320,12 @@ final class Door extends Binder {
         if (answer == null) return;
         Intent result = data == null ? null : new Intent(data);
         other(app).work.execute(() -> {
+            // (It hears of an address when it may already read it.)
+            if (result != null && result.getData() != null) try {
+                Grants.pass(app, result.getData(), result.getFlags());
+            } catch (RuntimeException e) {
+                System.err.println("engine: " + app + " may not read " + result.getData() + ": " + e);
+            }
             Parcel in = Parcel.obtain(), out = Parcel.obtain();
             try {
                 in.writeInterfaceToken(ANSWER);
@@ -368,6 +379,19 @@ final class Door extends Binder {
             Main.step("an intent of an app that has ended: " + e);
             if (answer != null) answer.done(Activity.RESULT_CANCELED, null);
             return ActivityManager.START_CANCELED;
+        }
+    }
+
+    /** This app lets another one read, or change, one address of what `keeper` keeps. */
+    static void grant(String keeper, String to, android.net.Uri uri, int mode) {
+        try {
+            other(keeper).ask(GRANT, in -> {
+                in.writeString(to);
+                in.writeTypedObject(uri, 0);
+                in.writeInt(mode);
+            });
+        } catch (RemoteException e) {
+            System.err.println("engine: " + keeper + " does not hear that " + to + " may use " + uri + ": " + e);
         }
     }
 
@@ -650,6 +674,7 @@ final class Door extends Binder {
         ProviderInfo info = Packages.sThis.resolveContentProvider(name, 0, 0);
         if (info == null || !info.packageName.equals(Packages.sThis.mPackage.packageName)) return null;
         boolean parts = info.pathPermissions != null && info.pathPermissions.length > 0;
+        parts |= Grants.any(app, name);
         for (String one : new String[] {info.readPermission, info.writePermission}) {
             parts |= one == null || Permissions.check(app, one) == PackageManager.PERMISSION_GRANTED;
         }
@@ -716,6 +741,8 @@ final class Door extends Binder {
             result = Walls.touchedBy(app, (android.view.MotionEvent) in.readTypedObject(android.view.MotionEvent.CREATOR));
         } else if (code == KEYS) {
             result = Keyboards.asked(app, in.readInt(), in);
+        } else if (code == GRANT) {
+            Grants.give(app, in.readString(), (android.net.Uri) in.readTypedObject(android.net.Uri.CREATOR), in.readInt());
         } else if (code == CHANGED) {
             Content.sThis.heard(app, (android.net.Uri[]) in.createTypedArray(android.net.Uri.CREATOR), in.readInt());
         } else if (code == BROADCAST) {

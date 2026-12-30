@@ -1,0 +1,29 @@
+<resources>
+  <string name="find_person">Search in contacts</string>
+  <string name="new_person">New contact</string>
+  <string name="edit_person">Edit contact</string>
+  <string name="choose_person">Choose a contact</string>
+  <string name="no_people">No contacts yet.\nWhat is written here is seen also by the apps that you allow.</string>
+  <string name="nobody_found">Nobody was found.</string>
+  <string name="no_name">No name</string>
+  <string name="person_name">Name</string>
+  <string name="person_phone">Phone</string>
+  <string name="person_mail">Email</string>
+  <string name="person_note">Note</string>
+  <string name="one_more_phone">Another phone</string>
+  <string name="one_more_mail">Another email</string>
+  <string name="save">Save</string>
+  <string name="edit">Edit</string>
+  <string name="share">Share</string>
+  <string name="message">Message</string>
+  <string name="delete_person">Delete \"%1$s\"? It cannot be brought back, and the other apps will not see it either.</string>
+  <string name="bring_people">Bring from a file (vCard)</string>
+  <string name="keep_people">Save all to a file (vCard)</string>
+  <string name="bring_sure">Add %1$d contacts from this file?</string>
+  <string name="brought">%1$d contacts were added.</string>
+  <string name="kept_people">%1$d contacts were saved.</string>
+  <string name="no_cards">There are no contacts in this file.</string>
+  <string name="not_done">It did not work: %1$s</string>
+  <string name="write_something">Write a name, a phone or an email.</string>
+  <string name="person_gone">This contact is no longer there.</string>
+</resources>
