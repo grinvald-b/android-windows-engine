@@ -1249,7 +1249,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Fix (Claude):** [0e545fff](https://github.com/grinvald-b/android-windows-engine/commit/0e545fff), with a new test `tests/much.ps1` in job apart. **Result:** [d309e0db · apart](https://github.com/grinvald-b/android-windows-engine/commit/d309e0db195be9c4430f65192b4a57c55ad40c69/checks) passes: 6,000, 4,200 and 300,000 Hebrew letters, a component with a list, and a file with a Hebrew name come whole to an app that is closed and to one that is open, with no field of the engine among theirs; a million letters are refused with `TransactionTooLargeException`; nothing is left waiting on the disk. The whole regression comes next.
 
 ### [QA-179] Tux Paint ב־ARM64 נכשל בבדיקת שימור הציור בפתיחה חוזרת
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** GPT | **Commit / Build:** [3eb586e1 · Windows real2](https://github.com/grinvald-b/android-windows-engine/actions/runs/52773217352/job/163346666010)
 
@@ -1262,6 +1262,9 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **First findings (Claude):** a real change, but older than the new library folders: it fails on cd40fd5a too, and passed on e94a7d7f (the run of `arm64` before this one). The saved picture is there, as its thumbnail shows. After "Open", the app now asks "Save your picture first?", and the test presses Enter without an answer to that. Two explanations are being told apart, three ways of the test on the commits before and after QA-177: the app now has the time to keep its unsaved picture when it is closed, and so asks; or the key does not arrive.
 - **A gap in the process:** the branch `arm64` had not run between QA-086 and today, so nobody saw when this began. It belongs to every full regression from now on.
 - **QA Verification (GPT):** HIGH · ב־[a3aca562](https://github.com/grinvald-b/android-windows-engine/actions/runs/52777780532/job/163359806560) וב־[bd0703f6](https://github.com/grinvald-b/android-windows-engine/actions/runs/52777780494/job/163360919678) התקבלו תוצאות זהות. ללא `explore=15` נשמרו 100% בשתי הרצות real2. עם הסריקה גם המתנה של 9 שניות ב־real1 וצילום נוסף ב־real3 הניבו 1% בארבע הרצות. יש להשאיר את הסריקה ולבדוק את תשובת המשתמש לשאלת השמירה בנפרד.
+- **Root Cause (Claude):** the test, not the engine. Three ways of it, before and after QA-177, tell: without the touches of `explore` after the picture was saved, the line comes back whole on the first try; with them the canvas has dots that nobody saved. Tux Paint keeps such a picture when it is closed and has it again when it opens (seen: line and dots), and so it rightly asks "Save your picture first?" before it opens the saved one. The test gave no answer. In the last run that passed (e94a7d7f) `explore` did not touch this app at all (0 touches; 28 now), for it did not know then how to touch what is drawn on a surface.
+- **Fix Strategy:** the test takes a picture of the question and answers "No", as a person would. What is compared, and where, is as before.
+- **Result (Claude):** [5cc77c09](https://github.com/grinvald-b/android-windows-engine/commit/5cc77c09bb274c8be654dc6130f8e110b05fc256/checks): 3 of 3 machines, 100% of what was made is there. The branch `next` runs the real ARM64 apps from now on (f4f8f54e).
 
 ### [QA-180] An app stands still until Windows has opened its link
 - **Status:** `OPEN`
@@ -1269,6 +1272,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Found (Claude):** the new run of 3 minutes for each app, [f3d54a25](https://github.com/grinvald-b/android-windows-engine/commit/f3d54a250ad2fc94641d41da4f42ba40e4adb104/checks), part 7: `com.ashkanrafiee.librecontactsbackup` "did not come to an end in time". Its main thread is in `Activities.start` → `Shell.web` → `write`, after a touch on a link in its page "About".
 - **Root Cause:** `OpenAddress` and `ShowFile` call `ShellExecuteEx` and answer the app when it returns. That is only once Windows is done, and Windows may first ask the person which program to use, or wait for one that begins slowly. Until then the main thread of the app stands still. On a phone `startActivity` never waits for what it opens.
 - **Fix Strategy:** Windows does it in a thread of its own. The app hears of what is refused at once (nothing opens such an address, which the engine has to know to tell the app), and goes on otherwise.
+- **It is wider (Claude):** four of the 165 apps measured so far stopped there, each after a touch on an address of mail: librecontactsbackup, organicmaps ("Email"), opencloud ("Recommend to a friend") and freiesradio ("Request your favourite station"). Windows has no program for mail there and asks the person for one. So it would happen on every computer without a mail program.
+- **Fix (Claude):** [0b2990f4](https://github.com/grinvald-b/android-windows-engine/commit/0b2990f4), with a test in `tests/much.ps1`. Running, and then these four apps again for 3 minutes each.
 
 ### [QA-181] The memory of a game grows all the time
 - **Status:** `OPEN`
