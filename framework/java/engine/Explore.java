@@ -691,7 +691,7 @@ final class Explore {
                 // it has no name
             }
             int before = all.size();
-            add(all, path + kind + id, words(v, 0), place,
+            add(all, path + kind + id, v instanceof EditText ? field(v.getContentDescription(), ((EditText) v).getHint(), id.length() > 0, place) : words(v, 0), place,
                     // (Nothing where a phone number goes: it could be somebody's.)
                     v instanceof EditText && (((EditText) v).getInputType() & 15) != 3);
             // The "yes" of a dialog is tried first: after "no" some apps show nothing more.
@@ -712,9 +712,17 @@ final class Explore {
             node.getBoundsInScreen(place);
             CharSequence words = node.getContentDescription() != null ? node.getContentDescription() : node.getText();
             if (words == null) words = inside(nodes, node, 0);
+            if (node.isEditable()) words = field(node.getContentDescription(), node.getHintText(), false, place);
             add(all, path, words, place, node.isEditable() && (node.getInputType() & 15) != 3);
         }
         for (int i = 0; i < node.getChildCount(); i++) compose(nodes, (int) (node.getChildId(i) >> 32), path, all, known);
+    }
+
+    /** What a field is called: not by what is in it, for then it would be another one after each word. */
+    private static CharSequence field(CharSequence description, CharSequence hint, boolean named, Rect place) {
+        if (description != null && description.length() > 0) return description;
+        if (hint != null && hint.length() > 0) return hint;
+        return named ? null : "field at " + place.left + "," + place.top;
     }
 
     private static String inside(AccessibilityNodeProvider nodes, AccessibilityNodeInfo node, int depth) {
