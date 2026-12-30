@@ -279,7 +279,9 @@ class HostFile : public File {
   ~HostFile() override {
     EndLocks(this);
     CloseHandle(handle_);
+    if (!written_.empty()) WriterLeft(written_);
   }
+  void Writes(const std::string& name) { WriterCame(written_ = name); }
   HANDLE Handle() override { return handle_; }
   int64_t Read(void* data, uint64_t size, int64_t offset) override {
     Lock lock(&lock_);
@@ -357,6 +359,7 @@ class HostFile : public File {
     return o;
   }
   HANDLE handle_;
+  std::string written_;  // its name, if it was opened to write
   SRWLOCK lock_ = SRWLOCK_INIT;
   uint64_t position_ = 0;
 };
@@ -531,11 +534,6 @@ class Console : public File {
 };
 
 // A signal waits for this thread: a call that would wait ends then.
-bool Interrupted() {
-  const Thread* t = CurrentThread();
-  return t && (__atomic_load_n(&t->pending, __ATOMIC_SEQ_CST) & ~t->signal_mask);
-}
-
 struct PipeData {
   SRWLOCK lock = SRWLOCK_INIT;
   std::deque<char> bytes;
@@ -1183,6 +1181,13 @@ FileRef OpenDevice(const std::string& path) {
 
 int64_t File::Seek(int64_t, int) { return -kESPIPE; }
 bool CutsLeft() { return g_cut_count != 0; }
+bool Interrupted() {
+  const Thread* t = CurrentThread();
+  return t && (__atomic_load_n(&t->pending, __ATOMIC_SEQ_CST) & ~t->signal_mask);
+}
+int64_t WholePath(const std::string& name, bool follow, std::string* out) { return Resolve(-100, name, follow, out); }
+std::string ProgramName(const std::wstring& name) { return Narrow(NameWithout(name).c_str()); }
+bool HiddenPath(const std::string& path) { return Foreign(path); }
 
 void TryCuts() {
   Lock lock(&g_cuts_lock);
@@ -1473,7 +1478,9 @@ int64_t OpenPath(int dir, const std::string& name, int flags, int, FileRef* out)
       }
       HANDLE h = OpenHost(host, wanted, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, how, FILE_ATTRIBUTE_NORMAL);
       if (h == INVALID_HANDLE_VALUE) return LastError();
-      f = std::make_shared<HostFile>(h);
+      const auto opened = std::make_shared<HostFile>(h);
+      if (access != 0) opened->Writes(path);
+      f = opened;
     }
   }
   f->path = path;
@@ -1622,7 +1629,12 @@ int64_t RemovePath(int dir, const std::string& name, bool directory) {
     if (!directory && g_links.erase(path)) return 0;
   }
   const std::wstring host = HostPath(path);
-  if (directory) return RemoveHostFolder(host) ? 0 : LastError();
+  if (directory) {
+    FolderLeaves(path);
+    const int64_t e = RemoveHostFolder(host) ? 0 : LastError();
+    FolderLeft(path, e ? path : "");
+    return e;
+  }
   const DWORD what = HostAttributes(host);
   if (what != INVALID_FILE_ATTRIBUTES && (what & FILE_ATTRIBUTE_DIRECTORY)) return -kEISDIR;
   if (DeleteHost(host)) return 0;
@@ -1630,6 +1642,18 @@ int64_t RemovePath(int dir, const std::string& name, bool directory) {
   const DWORD error = GetLastError();
   if (error == ERROR_ACCESS_DENIED && SetWritable(host) && DeleteHost(host)) return 0;
   if (g_verbose && error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND) Log("%s is not deleted: Windows error %lu", path.c_str(), error);
+  SetLastError(error);
+  return LastError();
+}
+
+static int64_t MoveTo(const std::string& a, const std::wstring& host_a, const std::wstring& host_b, bool folder, bool onto_folder) {
+  // Linux replaces an empty folder; Windows wants it to be gone.
+  if (onto_folder && !RemoveHostFolder(host_b)) return LastError();
+  if (MoveHost(host_a, host_b)) return 0;
+  const DWORD error = GetLastError();
+  if (error == ERROR_ACCESS_DENIED && SetWritable(host_b) && MoveHost(host_a, host_b)) return 0;
+  if (onto_folder) MakeHostFolder(host_b);
+  if (folder) Log("rename: Windows moves no folder with an open file in it: %s, error %lu", a.c_str(), error);
   SetLastError(error);
   return LastError();
 }
@@ -1670,17 +1694,12 @@ int64_t RenamePath(int from_dir, const std::string& from, int to_dir, const std:
     }
     return MoveHost(aside, host_b) ? 0 : LastError();
   }
-  // Linux replaces an empty folder; Windows wants it to be gone.
-  if (onto_folder && !same && !RemoveHostFolder(host_b)) return LastError();
-  if (!MoveHost(host_a, host_b)) {
-    const DWORD error = GetLastError();
-    if (error != ERROR_ACCESS_DENIED || !SetWritable(host_b) || !MoveHost(host_a, host_b)) {
-      if (onto_folder && !same) MakeHostFolder(host_b);
-      if (folder) Log("rename: Windows moves no folder with an open file in it: %s, error %lu", a.c_str(), error);
-      SetLastError(error);
-      return LastError();
-    }
-  }
+  if (folder) FolderLeaves(a);
+  MoveBegins(a, b);
+  const int64_t moved = MoveTo(a, host_a, host_b, folder, onto_folder && !same);
+  if (moved) MoveFailed(a, b);
+  if (folder) FolderLeft(a, moved ? a : b);
+  if (moved) return moved;
   if (folder) {  // whoever stands in it goes with it
     Lock lock(&g_lock);
     const auto go = [&](std::string* cwd) {

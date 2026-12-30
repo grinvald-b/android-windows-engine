@@ -813,6 +813,19 @@ int64_t Dispatch(Thread* t) {
       memcpy(reinterpret_cast<void*>(c), value.data(), n);
       return n;
     }
+    case 253:
+    case 294:
+      if (r.rax == 294 && (static_cast<uint32_t>(a) & ~02004000u)) return -kEINVAL;
+      file = NewNotify();
+      file->flags = r.rax == 294 ? a & 04000 : 0;
+      return AddFile(file, r.rax == 294 && (a & 02000000));
+    case 254:
+      file = GetFile(fd);
+      if (file == nullptr) return -kEBADF;
+      return ReadString(b, &path) ? AddWatch(file.get(), path, static_cast<uint32_t>(c)) : -kEFAULT;
+    case 255:
+      file = GetFile(fd);
+      return file ? RemoveWatch(file.get(), static_cast<int>(b)) : -kEBADF;
     case 213:
     case 291:
       if (r.rax == 291 && (static_cast<uint32_t>(a) & ~02000000u)) return -kEINVAL;

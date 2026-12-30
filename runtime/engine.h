@@ -436,6 +436,20 @@ void* CopyFds(const struct Child* owner);  // the file table and the folder, for
 void DropFds(void* fds);
 void CloseFds();  // all of the program itself, whose children go on
 FileRef NewMemoryFile(const std::string& name);
+// watch.cc: who hears what changes in a folder.
+FileRef NewNotify();
+int64_t AddWatch(File* notify, const std::string& path, uint32_t mask);
+int64_t RemoveWatch(File* notify, int number);
+void WriterCame(const std::string& path);  // this program opened the file to write, or closed it
+void WriterLeft(const std::string& path);
+void MoveBegins(const std::string& from, const std::string& to);
+void MoveFailed(const std::string& from, const std::string& to);
+void FolderLeaves(const std::string& path);  // Windows neither moves nor deletes a folder in which somebody listens
+void FolderLeft(const std::string& path, const std::string& to);  // to: where it is now, or empty: it is deleted
+int64_t WholePath(const std::string& name, bool follow, std::string* out);
+std::string ProgramName(const std::wstring& name);  // of one in a folder of Windows
+bool HiddenPath(const std::string& path);           // it belongs to another app
+bool Interrupted();                                  // a signal has come for this thread
 FileRef NewEpoll();
 int64_t EpollControl(File* epoll, int operation, int fd, uint64_t event);
 int64_t EpollWait(Thread* t, File* epoll, uint64_t events, int most, uint64_t deadline);

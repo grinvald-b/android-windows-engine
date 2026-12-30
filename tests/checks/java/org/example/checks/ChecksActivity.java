@@ -609,6 +609,7 @@ public final class ChecksActivity extends Activity {
         check(only, "alarm", this::alarm);
         check(only, "work on a change", this::watcher);
         check(only, "clipboard", this::clipboard);
+        check(only, "folder that is watched", this::watched);
         check(only, "notification", this::notification);
         check(only, "power", this::power);
         check(only, "telephone", this::telephone);
@@ -1554,6 +1555,34 @@ public final class ChecksActivity extends Activity {
             jobs.cancel(6);
         }
         return "it ran 3 times";
+    }
+
+    /** Android's FileObserver hears of files that come, change their name and go. */
+    private String watched() throws Exception {
+        java.io.File folder = new java.io.File(getFilesDir(), "Watched");
+        folder.mkdirs();
+        java.util.concurrent.BlockingQueue<String> told = new java.util.concurrent.LinkedBlockingQueue<>();
+        android.os.FileObserver observer = new android.os.FileObserver(folder, android.os.FileObserver.CREATE | android.os.FileObserver.CLOSE_WRITE
+                | android.os.FileObserver.MOVED_TO | android.os.FileObserver.DELETE) {
+            @Override public void onEvent(int event, String name) {
+                told.add((event & ALL_EVENTS) + " " + name);
+            }
+        };
+        observer.startWatching();
+        java.io.File first = new java.io.File(folder, "First"), second = new java.io.File(folder, "second");
+        java.nio.file.Files.write(first.toPath(), new byte[] {1, 2, 3});
+        String[] wanted = {"256 First", "8 First", "128 second", "512 second"};
+        String all = "";
+        for (int i = 0; i < wanted.length; i++) {
+            if (i == 2) must(first.renameTo(second), "not renamed");
+            if (i == 3) must(second.delete(), "not deleted");
+            String one = told.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+            all += one + ", ";
+            must(wanted[i].equals(one), "told " + all + "and not " + wanted[i]);
+        }
+        observer.stopWatching();
+        folder.delete();
+        return all + "nothing else";
     }
 
     private String clipboard() throws Exception {

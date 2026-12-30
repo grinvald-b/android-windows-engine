@@ -394,7 +394,7 @@ int64_t Files(const std::vector<std::string>& words, HANDLE* handle, std::string
   if (!Given(place, there)) return SharedFile(words, place, words.size() > 3 ? Letters(words[3]) : L"", handle, answer);
   if (what == "open" && words.size() == 7) {
     constexpr DWORD kMay = GENERIC_READ | GENERIC_WRITE | FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES | DELETE;
-    const DWORD flags = number(6) & (FILE_FLAG_BACKUP_SEMANTICS | 0xFFFF);
+    const DWORD flags = number(6) & (FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED | 0xFFFF);
     *handle = CreateFileW(place.c_str(), number(3) & kMay, number(4), nullptr, number(5), flags, nullptr);
     if (*handle == INVALID_HANDLE_VALUE) *handle = nullptr;
     return *handle != nullptr;

@@ -37,3 +37,4 @@ nterp-memory	/apex/com.android.art/bin/dalvikvm64 @boot -Xusejit:false -Ximage:/
 nterp-files	/apex/com.android.art/bin/dalvikvm64 @boot -Xusejit:false -Ximage:/none -cp /data/check.jar Check files
 network	/apex/com.android.art/bin/dalvikvm64 @boot -Xusejit:false -Xint -Ximage:/none -cp /data/check.jar Check network
 nterp-network	/apex/com.android.art/bin/dalvikvm64 @boot -Xusejit:false -Ximage:/none -cp /data/check.jar Check network
+watch	/data/watch
