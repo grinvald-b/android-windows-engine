@@ -479,6 +479,9 @@ public final class Main {
                     case "texts":
                         OUT.println("texts at " + System.currentTimeMillis() + ": " + Explore.texts());
                         break;
+                    case "memory":
+                        Explore.measure();
+                        break;
                     case "web":  // what the web pages of the app hold
                         Explore.web();
                         break;

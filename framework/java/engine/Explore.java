@@ -78,6 +78,14 @@ final class Explore {
     private Map<String, Long> mSizes;
     private int mMeasured;
 
+    private static Explore sMeasured;
+
+    /** The step "memory": the same for an app that nobody touches, or between two parts of a test. */
+    static void measure() {
+        if (sMeasured == null) sMeasured = new Explore(0, null, null);
+        sMeasured.memory();
+    }
+
     /** In a long run: what became larger since the beginning, by what is in the memory. */
     private void memory() {
         for (int i = 0; i < 2; i++) {  // (what belongs to an object that is gone is given back on another thread)
