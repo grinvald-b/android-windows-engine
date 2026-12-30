@@ -885,6 +885,10 @@ final class Activities {
                     told |= gone > 10_000;
                     continue;
                 }
+                if (!mHurry && Door.stays() > 0) {
+                    quiet = 0;
+                    continue;
+                }
                 if (tooLong()) break;
                 if (!mHurry && Alarms.soon()) continue;  // (it would be opened again at once)
                 if (quiet >= 2 && after >= (mHurry ? 2 * LOOK : Web.used() ? PAGES : opens() ? 30_000 : mWoken ? 4000 : 2000) || (mHurry ? gone > 4000 : after > (serves ? mWoken ? 600_000 : 60_000 : mWoken ? 30_000 : 10_000))) break;
@@ -974,12 +978,12 @@ final class Activities {
             if (!sThis.mAway || sThis.mRest != null) return;
             Main.handler().removeCallbacks(sEnd);
             // (Music that stands still may go on in a while.)
-            Main.handler().postDelayed(sEnd, Workers.sThis.any() ? 600_000 : 3000);
+            Main.handler().postDelayed(sEnd, Workers.sThis.any() ? 600_000 : Math.max(3000, Door.stays()));
         });
     }
 
     private static final Runnable sEnd = () -> {
-        if (sThis.mAway && !Door.used() && !Workers.sThis.known() && !Messages.stay() && !(sThis.mWoken && Notices.waits())) sThis.close(true);
+        if (sThis.mAway && Door.stays() == 0 && !Workers.sThis.known() && !Messages.stay() && !(sThis.mWoken && Notices.waits())) sThis.close(true);
     };
 
     /** The window is minimized, or back. */

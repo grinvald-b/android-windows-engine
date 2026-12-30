@@ -438,7 +438,10 @@ final class Door extends Binder {
     /** Another app uses content of this one. */
     private static final class Use extends Binder implements IBinder.DeathRecipient {
         static final int DONE = FIRST_CALL_TRANSACTION;
+        private static final long KEPT = 120_000;
         private static final java.util.Set<Use> sAll = new java.util.HashSet<>();
+        private static final java.util.Set<IBinder> sOpen = new java.util.HashSet<>();  // the apps of those, until they end
+        private static long sLast;
         private final IBinder mWho;
 
         Use(IBinder who) throws RemoteException {
@@ -446,7 +449,14 @@ final class Door extends Binder {
             who.linkToDeath(this, 0);
             synchronized (sAll) {
                 sAll.add(this);
+                if (!sOpen.add(who)) return;
             }
+            who.linkToDeath(() -> {
+                synchronized (sAll) {
+                    sOpen.remove(who);
+                }
+                Activities.idle();
+            }, 0);
         }
 
         @Override protected boolean onTransact(int code, Parcel in, Parcel out, int flags) {
@@ -458,16 +468,22 @@ final class Door extends Binder {
 
         @Override public void binderDied() {
             synchronized (sAll) {
-                if (!sAll.remove(this) || !sAll.isEmpty()) return;
+                if (!sAll.remove(this)) return;
+                sLast = android.os.SystemClock.uptimeMillis();
+                if (!sAll.isEmpty()) return;
             }
             Activities.idle();
         }
     }
 
-    /** Whether another app uses content of this one now. */
-    static boolean used() {
+    /**
+     * How long this app still stays for others, in milliseconds.  As on a phone it stays while another one uses its content, and
+     * for a while after that if the other is still open: a person who looks at one contact will look at the next.
+     */
+    static long stays() {
         synchronized (Use.sAll) {
-            return !Use.sAll.isEmpty();
+            if (!Use.sAll.isEmpty()) return Use.KEPT;
+            return Use.sOpen.isEmpty() ? 0 : Math.max(0, Use.sLast + Use.KEPT - android.os.SystemClock.uptimeMillis());
         }
     }
 
@@ -761,6 +777,7 @@ final class Door extends Binder {
             parts |= one == null || Permissions.check(app, one) == PackageManager.PERMISSION_GRANTED;
         }
         if (!info.exported || !parts) throw new SecurityException(name + " is not for " + app);
+        Dates.begin();
         IContentProvider provider = Activities.sThis.published(name);
         if (provider == null) System.err.println("engine: " + app + " asks for " + name + ", which is not there");
         return provider == null ? null : provider.asBinder();
