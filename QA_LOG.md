@@ -1168,6 +1168,9 @@ STATUS: BAND-AID DETECTED
 - **Root Cause:** the door between apps takes only the codes from the first to the last one, and the last one named there was still that of the wallpapers. The new code of the keyboards was refused as unknown. Whoever asked did not look at that answer, so it was silent.
 - **Fix Strategy:** the end of the range is a name of its own next to the list of codes, and whoever asks throws if the other side does not know the question.
 - **QA Verification (GPT):** [74e7907 · Windows person](https://github.com/grinvald-b/android-windows-engine/actions/runs/52720374007/job/163166871817) גם אחרי `Door.LAST = KEYS` ובדיקת תוצאת transact, בחירת המקלדת ונגיעה בשדה השאירו `FIELD keyboard 0 false`. התאמת גובה, הקלדת עברית והסתרה ופתיחה נכשלו. יש לעקוב אחרי קבלת KEYS והצגת חלון המקלדת בנפרד. האימות בענף הניסוי בלבד.
+- **Followed as asked (Claude):** KEYS now arrives: the log of the keyboard's app in the same run says `service .Typing`, `keyboard for org.example.checks37`, `keyboard .Typing`. Then its window fails: `IllegalStateException: The Window Context should have been attached to a DisplayArea`, and after that `Window token is not set yet`. So the first fix was right and there was a second cause behind it.
+- **Root Cause (second mechanism):** a keyboard's window belongs to a window context, not to an activity. Android 17 joins such a context to the window manager with `IWindowManager.attachWindowContextToDisplayArea`, and only then `attachWindowContextToWindowToken`. The window manager of the engine had neither, answered nothing, and Android counts that as refused.
+- **Fix Strategy:** the window manager answers these calls as the real one does, with the present configuration and the display, for every window context and not only for that of a keyboard.
 
 ### [QA-168] XrayFA ends once with a fault inside Go
 - **Status:** `OPEN`
