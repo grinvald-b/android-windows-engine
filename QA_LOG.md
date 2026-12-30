@@ -1542,6 +1542,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 **QA Verification (GPT):** [b4e2109d · linux](https://github.com/grinvald-b/android-windows-engine/actions/runs/52851101535/job/163608668780) קריסה באתחול לפני יצירת התמונות. `NullPointerException: Application.getPackageName()` ב־`engine.Downloads.begin(Downloads.java:93)` מתוך `Activities.attachApplication(Activities.java:97)`. יציאה 1, משימת Windows דולגה. יש לאמת את סדר אתחול Application לפני הפעלת Downloads ובדיקה חוזרת של יצירת התמונות.
 
+**QA Verification (GPT):** ב־ab1dae97 הועברה הקריאה ל־Downloads.begin ב־Activities.java לתור הראשי באמצעות Main.post. [Linux ב־c4ad170a](https://github.com/grinvald-b/android-windows-engine/actions/runs/52852943375/job/163614915130) עבר. ב־Windows נבחרו רק apart ו־people. חסר אימות `org.example.checks:loads` מתוך `tests/home.txt` ב־Windows באותה גרסה. יש לבדוק חידוש מהיסט חיובי לאחר ניתוק, התאמת כל 300000 הבתים, דחיית יעד זר ומחיקת הקובץ והרשומה. הרצה חוזרת של אותן שתי משימות לא תכסה את התרחיש.
+
 ### [QA-198] There is no picture in picture: a film ends when its window is put away
 - **Status:** `OPEN`
 - **Severity:** `HIGH`
