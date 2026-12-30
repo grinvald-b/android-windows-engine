@@ -8,6 +8,7 @@
 #include "engine.h"
 
 #include <algorithm>
+#include <set>
 #include <type_traits>
 
 extern "C" void HostGate();  // enter.S
@@ -46,6 +47,18 @@ struct Doomed {
   bool surface;
 };
 std::vector<Doomed> g_doomed;  // destroyed while current somewhere
+// Programs for drawing that were linked, and may still be made: ANGLE does that on threads of its own.
+struct Making {
+  EGLContext context;
+  unsigned program;
+};
+std::vector<Making> g_making;
+std::set<uint64_t> g_of_program;  // the functions whose first word is a program, and which wait until it is made
+void(WINAPI* g_link_program)(unsigned);
+void(WINAPI* g_program_value)(unsigned, unsigned, int*);
+uint8_t(WINAPI* g_is_program)(unsigned);
+const uint8_t*(WINAPI* g_words)(unsigned);
+constexpr unsigned kCompletionStatus = 0x91B1, kExtensions = 0x1F03;  // GL_KHR_parallel_shader_compile
 EGLBoolean(WINAPI* g_make_current)(EGLDisplay, EGLSurface, EGLSurface, EGLContext);
 EGLBoolean(WINAPI* g_destroy_surface)(EGLDisplay, EGLSurface);
 EGLBoolean(WINAPI* g_destroy_context)(EGLDisplay, EGLContext);
@@ -146,9 +159,49 @@ EGLBoolean WINAPI DestroySurface(EGLDisplay display, EGLSurface surface) {
 }
 
 EGLBoolean WINAPI DestroyContext(EGLDisplay display, EGLContext context) {
+  std::erase_if(g_making, [context](const Making& m) { return m.context == context; });
   if (!InUse(context)) return g_destroy_context(display, context);
   g_doomed.push_back({display, context, false});
   return 1;
+}
+
+void WINAPI LinkProgram(unsigned program) {
+  g_link_program(program);
+  static const bool tells = [] {
+    const char* all = reinterpret_cast<const char*>(g_words(kExtensions));
+    const bool has = all != nullptr && strstr(all, "GL_KHR_parallel_shader_compile") != nullptr;
+    if (!has) Log("OpenGL does not tell when a program is made");
+    return has;
+  }();
+  const auto it = g_current.find(GetCurrentThreadId());
+  if (!tells || it == g_current.end()) return;
+  for (const Making& m : g_making) {
+    if (m.program == program && m.context == it->second.context) return;
+  }
+  g_making.push_back({it->second.context, program});
+}
+
+// Whether this call would wait for a program that is still made.  Windows may need minutes for a large one, and
+// whoever waits must not have the device in that time: everything else that the app draws would wait too.
+bool MustWait(uint64_t function, const uint64_t* words) {
+  if (g_making.empty() || g_of_program.count(function) == 0) return false;
+  const unsigned program = static_cast<unsigned>(words[0]);
+  if (function == reinterpret_cast<uint64_t>(g_program_value) && static_cast<unsigned>(words[1]) == kCompletionStatus) return false;
+  const auto current = g_current.find(GetCurrentThreadId());
+  if (current == g_current.end()) return false;
+  bool asked = false, waits = false;
+  std::erase_if(g_making, [&](const Making& m) {
+    if (m.program != program) return false;
+    if (!asked) {
+      asked = true;
+      // (The number may be of a program that this context does not know, and to ask about that one is an error.)
+      int made = 1;
+      if (g_is_program(program)) g_program_value(program, kCompletionStatus, &made);
+      waits = !made;
+    }
+    return !waits && m.context == current->second.context;
+  });
+  return waits;
 }
 
 // ---------------------------------------------------------------- what is kept
@@ -245,6 +298,15 @@ FARPROC Ours(const std::string& name, FARPROC real) {
   if (name == "eglReleaseThread") return take(&g_release_thread, &ReleaseThread);
   if (name == "eglDestroySurface") return take(&g_destroy_surface, &DestroySurface);
   if (name == "eglDestroyContext") return take(&g_destroy_context, &DestroyContext);
+  if (name == "glLinkProgram") {
+    const auto find = [](auto* to, const char* which) {
+      *to = reinterpret_cast<std::remove_pointer_t<decltype(to)>>(reinterpret_cast<void*>(GetProcAddress(g_gles, which)));
+      return *to != nullptr;
+    };
+    if (find(&g_program_value, "glGetProgramiv") && find(&g_is_program, "glIsProgram") && find(&g_words, "glGetString")) {
+      return take(&g_link_program, &LinkProgram);
+    }
+  }
   return real;
 }
 
@@ -302,6 +364,16 @@ bool Start() {
   return false;
 }
 
+bool OfProgram(const char* name) {
+  if (strncmp(name, "glCreate", 8) == 0 || strcmp(name, "glIsProgram") == 0) return false;
+  if (strncmp(name, "gl", 2) == 0 && strstr(name, "Program") != nullptr && strstr(name, "Pipeline") == nullptr) return true;
+  for (const char* one : {"glGetActive", "glGetUniform", "glGetnUniform", "glGetAttribLocation", "glGetFragData", "glGetAttachedShaders",
+                          "glAttachShader", "glDetachShader", "glBindAttribLocation", "glUniformBlockBinding", "glTransformFeedbackVaryings"}) {
+    if (strncmp(name, one, strlen(one)) == 0) return true;
+  }
+  return false;
+}
+
 // mov $function, %r11; mov $HostGate, %r10; jmp *%r10
 uint64_t Stub(const char* name) {
   static SRWLOCK lock_of = SRWLOCK_INIT;
@@ -317,6 +389,10 @@ uint64_t Stub(const char* name) {
     {
       Lock names(&g_names_lock);
       g_names[reinterpret_cast<uint64_t>(function)] = name;
+    }
+    if (OfProgram(name)) {
+      Lock card(&g_card);
+      g_of_program.insert(reinterpret_cast<uint64_t>(function));
     }
     if (end - page < 32) {
       constexpr size_t kSize = 65536;
@@ -363,20 +439,15 @@ class Gl : public File {
 
 }  // namespace
 
-// Before and after each call of ANGLE (enter.S).
-extern "C" void GateEnter(uint64_t function, const uint64_t* words) {
-  ComesIn(CurrentThread());
-  t_function = function;
+// The device is of this thread after this, with its context.
+static void TakeCard() {
   const int64_t second = g_second;
   const DWORD me = GetCurrentThreadId();
   for (int turns = 0;; turns++) {
     AcquireSRWLockExclusive(&g_card);
     const int64_t now = g_entered = Ticks();
     g_inside = me;
-    if (g_owner == me) {
-      g_calls[g_call_count++ % kCalls] = {function, me, {words[0], words[1], words[2], words[3]}};
-      return;
-    }
+    if (g_owner == me) return;
     // Changing takes long, so whoever draws keeps the device for a while.
     if (g_owner != 0 && now - g_last < second / 10000 && now - g_since < second / 250) {
       g_inside = 0;
@@ -389,7 +460,6 @@ extern "C" void GateEnter(uint64_t function, const uint64_t* words) {
       continue;
     }
     g_owner = me;
-    g_calls[g_call_count++ % kCalls] = {function, me, {words[0], words[1], words[2], words[3]}};
     g_since = g_last = now;
     if (const auto it = g_current.find(me); it != g_current.end()) {
       const Current c = it->second;
@@ -399,6 +469,23 @@ extern "C" void GateEnter(uint64_t function, const uint64_t* words) {
     }
     return;
   }
+}
+
+// Before and after each call of ANGLE (enter.S).
+extern "C" void GateEnter(uint64_t function, const uint64_t* words) {
+  ComesIn(CurrentThread());
+  t_function = function;
+  TakeCard();
+  for (int64_t began = 0; MustWait(function, words); TakeCard()) {
+    const int64_t now = Ticks();
+    if (began == 0) began = now;
+    g_last = 0;  // (whoever draws need not leave it to this thread for a while)
+    g_inside = 0;
+    ReleaseSRWLockExclusive(&g_card);
+    Waits waits;
+    Sleep(now - began < g_second / 500 ? 0 : now - began < g_second ? 1 : 10);  // (most are made at once)
+  }
+  g_calls[g_call_count++ % kCalls] = {function, GetCurrentThreadId(), {words[0], words[1], words[2], words[3]}};
 }
 
 extern "C" void GateLeave() {
