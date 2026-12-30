@@ -2,11 +2,11 @@ name: arm64
 # Apps that have native code for ARM64 only, on Linux and on Windows.
 on:
   push:
-    branches: [arm64]
+    branches: [arm64, next]
 permissions:
   contents: read
 concurrency:
-  group: arm64
+  group: arm64-${{ github.ref }}
   cancel-in-progress: true
 defaults:
   run:
