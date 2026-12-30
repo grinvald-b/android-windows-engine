@@ -3,12 +3,12 @@ name: table
 # opened again.  It goes to the branch "compat", which has only the newest one.
 on:
   push:
-    branches: [table]
+    branches: [table, deep]  # (deep: each app is used for three minutes, and nothing is published)
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: table
+  group: table-${{ github.ref }}
   cancel-in-progress: true
 defaults:
   run:
@@ -122,7 +122,7 @@ jobs:
   windows:
     needs: [exe, linux]
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       max-parallel: 12
@@ -154,6 +154,7 @@ jobs:
         run: |
           $run = 'תיקייה שלי/android-run.exe', 'תיקייה שלי/root'
           ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 4
+          if ('${{ github.ref_name }}' -eq 'deep') { $env:TABLE_SECONDS = 180 }
           ./tests/table.ps1 @run mine.txt apps "report-${{ matrix.part }}.jsonl" pictures/table
           $code = $LASTEXITCODE
           # What a person has to look at is in the log too.

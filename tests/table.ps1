@@ -6,7 +6,8 @@
 # there says yes to every question.  A line of JSON for each app goes to the report, from which
 # make_table.py makes COMPATIBILITY.md.  What was not downloaded or not reached is told as that.
 #   table.ps1 <android-run.exe> <Android folder> <list> <folder with APKs> <report> <where to put pictures>
-param([string]$Exe, [string]$Root, [string]$List, [string]$Apks, [string]$Report, [string]$Out, [int]$Together = 2)
+param([string]$Exe, [string]$Root, [string]$List, [string]$Apks, [string]$Report, [string]$Out, [int]$Together = 2,
+      [int]$Seconds = $(if ($env:TABLE_SECONDS) { $env:TABLE_SECONDS } else { 20 }))  # how long each is used
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $Exe = Resolve-Path $Exe; $Root = "$(Resolve-Path $Root)"
 New-Item -ItemType Directory -Force $Out, "$Root/data/apps", "$Root/data/sent/table" | Out-Null
@@ -50,7 +51,7 @@ $names = @(Get-Content $List -Encoding utf8 | Where-Object { $_.Trim() } | ForEa
 $wordy = @(if (Test-Path "$PSScriptRoot/table_only.txt") { '-verbose:jni' })
 $kinds = "${function:Get-Kind}"; $unlike = "${function:Get-Unlike}"
 $results = $names | ForEach-Object -ThrottleLimit $Together -Parallel {
-  $app = $_; $Root = $using:Root; $Exe = $using:Exe; $boot = $using:boot; $image = $using:image; $wordy = $using:wordy; $text = [scriptblock]::Create($using:reads)
+  $app = $_; $Seconds = $using:Seconds; $Root = $using:Root; $Exe = $using:Exe; $boot = $using:boot; $image = $using:image; $wordy = $using:wordy; $text = [scriptblock]::Create($using:reads)
   ${function:Get-Kind} = $using:kinds; ${function:Get-Unlike} = $using:unlike
   if (-not (Test-Path "$using:Apks/$app.apk")) { return [pscustomobject]@{ App = $app; There = $false } }
   $open = { param([string[]]$words, [int]$most)
@@ -59,13 +60,17 @@ $results = $names | ForEach-Object -ThrottleLimit $Together -Parallel {
       '-XX:NativeBridge=libengine_bridge.so', '-Xforce-nb-testing', "-Ximage:$image", '-Xmx512m') + $wordy + @('engine.Main', '--verbose') + $words | ForEach-Object { $info.ArgumentList.Add($_) }
     $info.RedirectStandardOutput = $info.RedirectStandardError = $true
     $info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
-    $info.Environment['ANDROID_RUN_LOG'] = '1'; $info.Environment['ANDROID_RUN_STUCK'] = '100'  # (then every thread tells where it is)
+    $info.Environment['ANDROID_RUN_LOG'] = '1'; $info.Environment['ANDROID_RUN_STUCK'] = "$($Seconds + 80)"  # (then every thread tells where it is)
     $watch = [Diagnostics.Stopwatch]::StartNew()
     $process = [Diagnostics.Process]::Start($info); $all = [Together]::new($process)
     $said = [Follower]::new($process.StandardOutput, "`n"); $log = [Follower]::new($process.StandardError, ' goes on without a window')
-    $asked = 0; $away = $null; $files = 0; $crash = $false; $box = $false
+    $asked = 0; $away = $null; $files = 0; $crash = $false; $box = $false; $memory = [Collections.Generic.List[int]]::new(); $next = 60
     while (-not $process.WaitForExit(400) -and $watch.Elapsed.TotalSeconds -lt $most) {
-      if (-not $box) { $box = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($process.Id) AND Name='android-run.exe'").Count -gt 0 }
+      if (-not $box) { $inside = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($process.Id) AND Name='android-run.exe'" | Select-Object -First 1; $box = [bool]$inside }
+      if ($box -and $watch.Elapsed.TotalSeconds -gt $next) {  # (what it has of the memory, in MB, once in half a minute)
+        $next += 30; $its = Get-Process -Id $inside.ProcessId -ErrorAction Ignore
+        if ($its) { $memory.Add([int]($its.PrivateMemorySize64 / 1MB)) }
+      }
       $dialog = [W]::Dialog($process.Id)
       if ($dialog -eq [IntPtr]::Zero) {
         # Its window was closed, and it plays or waits for something: that is an end too, as on a phone.  (A crash of
@@ -82,7 +87,7 @@ $results = $names | ForEach-Object -ThrottleLimit $Together -Parallel {
     $ended = $process.HasExited; $goes = -not $ended -and $away -and -not $crash
     if (-not $ended) { $all.End(); $process.WaitForExit() }  # (all at once: an app that outlives the process outside tells of errors)
     $all.Dispose()
-    [pscustomobject]@{ Code = if ($ended) { $process.ExitCode } elseif ($goes) { 0 } else { "too long" }; Goes = $goes; Asked = $asked; Files = $files; Crash = $crash; Box = $box
+    [pscustomobject]@{ Code = if ($ended) { $process.ExitCode } elseif ($goes) { 0 } else { "too long" }; Goes = $goes; Asked = $asked; Files = $files; Crash = $crash; Box = $box; Memory = $memory
                        Seconds = $watch.Elapsed.TotalSeconds; Said = & $text $said.Whole; Log = & $text $log.Whole }
   }
   Copy-Item "$using:Apks/$app.apk" "$Root/data/apps/"
@@ -109,7 +114,7 @@ $results = $names | ForEach-Object -ThrottleLimit $Together -Parallel {
   }
   if ($there) {
     $at = "/data/sent/table/$app"
-    $one = & $openIt @('--window', $app, "shot=$at-1.png", "explore=20:$at-x", 'quit') 150
+    $one = & $openIt @('--window', $app, "shot=$at-1.png", "explore=${Seconds}:$at-x", 'quit') ($Seconds + 130)
     $two = & $openIt @('--window', $app, "shot=$at-again.png", "explore=5:$at-again-x", 'quit') 120
   }
   Remove-Item "$Root/data/apps/$app.apk"
@@ -170,6 +175,7 @@ $rows = foreach ($r in $results | Sort-Object App) {
       if (-not $row.again -and (& $left $r.Two) -and (Test-Picture "$at-again.png") -and -not [Pictures]::Empty("$at-again.png")) { $row.again = $true }
       $row.used = $row.again
     }
+    if ($Seconds -gt 60) { $row.seconds = $Seconds; $row.memory = @($r.One.Memory) }
     $row.boxed = $r.One.Box -and $r.Two.Box; $row.asked = $r.One.Asked
     $row.look = [bool]($v.Error -or $w.Error -or $v.Wrong)  # (it told an error, or hardly changed: a person has to look)
     if ($row.look) {
@@ -228,6 +234,7 @@ $rows = foreach ($r in $results | Sort-Object App) {
 }
 @($rows | ForEach-Object { $_ | ConvertTo-Json -Compress }) | Out-File $Report -Encoding utf8
 $rows | Format-Table app, code, installed, opened, used, again, boxed, asked, first -AutoSize | Out-String -Width 200
+if ($Seconds -gt 60) { 'Memory in MB, every 30 seconds from the first minute on:'; $rows | Where-Object { $_.memory } | ForEach-Object { "MEMORY $($_.app) $($_.memory -join ' ')" } }
 "$($names.Count) apps in the list, $(@($rows).Count) in the report"
 # An app that fails is a result and not a mistake of this test; a missing line is.
 if (@($rows).Count -ne $names.Count) { exit 1 }
