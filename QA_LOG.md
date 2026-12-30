@@ -471,7 +471,7 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **התוצאה (Claude):** בהרצה המלאה של `953ef65` החלק `stress` עבר, עם מדידה של התהליך שמחזיק בחלון.
 
 ### [QA-108] אפליקציה שהמתינה ברקע לא חוזרת אחרי הפעלה מחדש של המחשב
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Reported by:** Claude | **Commit / Build:** קריאת הקוד ב־[db4a60e](https://github.com/grinvald-b/android-windows-engine/commit/db4a60ec4f338951ad4041d2c51de8abdb4912cd), אחרי QA-104
 - **Root Cause (Claude):** בטלפון המערכת שולחת `BOOT_COMPLETED` אחרי שהמכשיר עלה, ואפליקציה עם שירות בחזית (למשל דואר שממתין לשרת) מתחילה אותו מחדש. כאן איש לא שולח את ההודעה: המשימה ב־Windows מכירה רק מועדים (`due.txt`), ולא אפליקציות שעבדו כשהמחשב נכבה. עד המועד הבא שלה האפליקציה לא מקבלת דבר.
@@ -482,6 +482,11 @@ QA-067, QA-060, QA-082, QA-084, QA-080, QA-087, QA-086, QA-040, QA-054, QA-068
 - **התוצאה (Claude):** ב־[5bf0b34, compat](https://github.com/grinvald-b/android-windows-engine/commit/5bf0b344e632f60944e18feb72525f82d7e9a05f) `letters.ps1` עברה, 0 כישלונות: אחרי כניסה מדומה למחשב K-9 חזרה להמתין בלי חלון, והתראה על מכתב חדש הגיעה. הכניסה למחשב מדומה (מחיקת המפתח הזמני והרצת הפקודה שרשומה בהפעלה), ולא הפעלה מחדש אמיתית של Windows.
 - **QA Verification (GPT):** HIGH · נפתח מחדש בעקבות [b1337f1 · Windows use-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52655848225/job/162954547285). ב־tests/letters.ps1 לאחר כניסה מדומה K-9 חזרה להמתין ללא חלון, אך אחרי Send-Letter ו־Test-Told 120 התקבל `FAIL  and the person is told of a letter  told False, window False`. נשארה רק הודעת ההמתנה. כשל אחד בניסיון אחד, קוד יציאה 1. התרחיש הנפרד של התעוררות מתוזמנת אחרי סגירה עבר. [e0bb80f באותו מסלול](https://github.com/grinvald-b/android-windows-engine/actions/runs/52650440467/job/162936690454) עבר. טרם הוברר אם הכשל במנוע, בשרת הדמה או בתזמון. יש להשוות את מועד החיבור מחדש לשרת למועד שליחת המכתב ולהצגת ההתראה.
 - **QA Verification (GPT):** HIGH · המשך המעקב ב־QA-153, אותו אירוע. ב־[6eb6eed · use-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52660169619/job/162968592647) עבר ניסיון אחד אחרי כניסה מדומה. בדקתי את ההפרש מול b1337f1. ב־tests/letters.ps1 נוספה דרישה ל־IDLE חדש בשרת לפני השליחה, ונשמרו דרישות ההתראה בתוך 120 שניות וללא חלון. הלוג מציג `0.0 s after that` ו־`told True, window False`. אין כאן אימות לקבלת מכתב שנשלח לפני IDLE. כדי להבחין בין תזמון הבדיקה לאובדן התראה, יש לשלוח בשרת הדמה גם בין הסנכרון הראשוני ל־IDLE ולהשוות מול Android באותו סדר אירועים.
+- **ההשוואה שהתבקשה נעשתה, ואותו דבר קורה בשני הצדדים.** שרת ביניים (`tests/mail_between.py`) שולח מכתב ברגע מדויק: אחרי ש־K-9 חיפשה מכתבים, ולפני שהיא פותחת את התיקייה כדי לחכות.
+  - **Android 17 באמולטור של Google** ([`6a334f0`](https://github.com/grinvald-b/android-windows-engine/commit/6a334f0c21a1545e2f8250253c23e00c6babc318/checks), `tests/mail_reference.py`): `open, open, letter, open, idle`. במשך 120 שניות אין הודעה על המכתב. כשמגיע מכתב נוסף, מודיעים על שניהם.
+  - **המנוע** ([`f3f1190`](https://github.com/grinvald-b/android-windows-engine/commit/f3f1190cea439167c24b9199ab443ab9034e48e5/checks), `use-1`): `open, open, letter, open, idle`. במשך 120 שניות אין הודעה, וכשמגיע מכתב נוסף מודיעים על שניהם.
+  - לכן זו התנהגות של K-9 עצמה, ולא של המנוע, והבדיקה ממתינה ל־`IDLE` לפני שהיא שולחת. השלב הזה נשאר בבדיקות הקבועות ([`b74a9fb`](https://github.com/grinvald-b/android-windows-engine/commit/b74a9fb816cbbe6ba949d020da6ce52168c1ff4f)).
+- **הבדל אחד שנמצא בדרך:** ב־Android אמיתי K-9 לא מחכה למכתבים עד שהאדם מאשר לה בהגדרות "שעונים מעוררים ותזכורות" (`SCHEDULE_EXACT_ALARM`). המנוע מרשה את זה לכל אפליקציה בלי לשאול. באמולטור האישור ניתן לפני הבדיקה.
 
 ## ביקורת 8 — סף 80 אימותים
 QA-063, QA-075, QA-092, QA-095, QA-096, QA-094, QA-098, QA-099, QA-097, QA-100
