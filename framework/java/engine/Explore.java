@@ -236,6 +236,14 @@ final class Explore {
         }
         StringBuilder names = new StringBuilder(screen);
         for (Target t : all) names.append(t.name);
+        names.append(" look ").append(look());  // (a game, a page of the web or an introduction has the same parts on all its screens)
+        mMoves = false;
+        if (mStill < 3) {  // what changes with no touch at all is no other screen
+            mStill++;
+            mMoves = true;
+            Main.handler().postDelayed(this::step, PAUSE);
+            return;
+        }
         if (mScreens.add(names.toString()) && mPictures != null && mPictureCount < MOST_PICTURES && mCount % 3 == 0) picture();
 
         Target best = null;
@@ -341,6 +349,7 @@ final class Explore {
 
     private void swipe() {
         Main.step("explore: scroll");
+        mMoves = true;
         float x = Screen.sWidth / 2f, from = Screen.sHeight * 0.75f, far = Screen.sHeight * 0.5f;
         for (int i = 0; i <= 10; i++) {
             int n = i;
@@ -348,6 +357,41 @@ final class Explore {
                     : MotionEvent.ACTION_MOVE, x, from - far * Math.min(n, 9) / 9, SystemClock.uptimeMillis()), 16 * i);
         }
         Main.handler().postDelayed(this::step, 160 + PAUSE);
+    }
+
+    private static final int WIDE = 16, HIGH = 24, MOST_LOOKS = 60;
+    private final List<int[]> mLooks = new ArrayList<>();
+    private final List<Integer> mSame = new ArrayList<>();  // for each of them, of which screen it is
+    private int mLook, mStill;
+    private boolean mMoves = true;  // what is new now is of the screen before: it was scrolled, or moves by itself
+
+    /** Which of the pictures seen until now this one is like: the same but for a clock, a mark or a message. */
+    private int look() {
+        int[] sums = new int[WIDE * HIGH], counts = new int[WIDE * HIGH];
+        synchronized (Layers.class) {
+            Bitmap all = Windows.sPicture;
+            if (all == null) return -1;
+            int[] line = new int[all.getWidth()];
+            for (int y = 0; y < all.getHeight(); y += 3) {
+                all.getPixels(line, 0, line.length, 0, y, line.length, 1);
+                for (int x = 0; x < line.length; x += 3) {
+                    int at = y * HIGH / all.getHeight() * WIDE + x * WIDE / line.length, c = line[x];
+                    sums[at] += (c >> 16 & 255) + (c >> 8 & 255) + (c & 255);
+                    counts[at]++;
+                }
+            }
+        }
+        for (int i = 0; i < sums.length; i++) sums[i] /= 3 * Math.max(1, counts[i]);
+        for (int i = 0; i < mLooks.size(); i++) {
+            int other = 0;
+            for (int j = 0; j < sums.length; j++) if (Math.abs(sums[j] - mLooks.get(i)[j]) > 12) other++;
+            if (other * 8 < sums.length) return mLook = mSame.get(i);
+        }
+        if (mLooks.size() >= MOST_LOOKS) return mLook;
+        if (!mMoves) mLook = mLooks.size();
+        mLooks.add(sums);
+        mSame.add(mLook);
+        return mLook;
     }
 
     private void picture() {
@@ -602,7 +646,11 @@ final class Explore {
         String kind = v.getClass().getSimpleName();
         boolean game = v instanceof android.view.SurfaceView || v instanceof android.view.TextureView;
         if (v instanceof WebView || game) {
-            // (only its own drawing: some places in it)
+            // (only its own drawing: some places in it, and first down the middle, where a menu is)
+            for (int i = 0; i < 4; i++) {
+                int x = place.centerX(), y = place.top + place.height() * new int[] {54, 40, 62, 70}[i] / 100;
+                add(all, path + kind + "middle" + i, null, new Rect(x - 4, y - 4, x + 4, y + 4), false);
+            }
             for (int i = 0; i < 6; i++) {
                 int x = place.left + place.width() * (1 + i % 2 * 2) / 4, y = place.top + place.height() * (1 + i / 2) / 4;
                 add(all, path + kind + i, null, new Rect(x - 4, y - 4, x + 4, y + 4), false);
