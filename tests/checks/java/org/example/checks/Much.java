@@ -43,6 +43,18 @@ final class Much {
         }
     }
 
+    /** Windows may ask the person which program to use, and the app does not wait for that. */
+    static void link(Activity a) {
+        long began = android.os.SystemClock.uptimeMillis();
+        String result = "opened";
+        try {
+            a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(a.getIntent().getStringExtra("link"))));
+        } catch (android.content.ActivityNotFoundException e) {
+            result = "nobody opens it";
+        }
+        System.out.println("LINK " + (android.os.SystemClock.uptimeMillis() - began) + " ms " + result);
+    }
+
     static void got(Activity a) {
         Intent intent = a.getIntent();
         int letters = intent.getIntExtra("letters", -1);

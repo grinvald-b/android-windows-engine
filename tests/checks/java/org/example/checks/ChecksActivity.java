@@ -219,6 +219,10 @@ public final class ChecksActivity extends Activity {
             mList.postDelayed(() -> Much.give(this), 1000);
             return;
         }
+        if ("a link".equals(only)) {  // (tests/much.ps1)
+            mList.postDelayed(() -> Much.link(this), 1000);
+            return;
+        }
         if ("much".equals(only)) {
             Much.got(this);
             return;

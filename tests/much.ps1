@@ -50,6 +50,15 @@ $from = Start-App '--window', '--intent=intent:#Intent;component=org.example.che
 $all += $from; if (-not $from.Process.WaitForExit(45000)) { $from.Process.Kill() }
 $said = @($from.Said.Result -split '\r?\n' -match '^MUCH') -join '; '
 Check 'a million letters are refused, as on a phone' ($said -match '^MUCH refused 1000000 android\.os\.TransactionTooLargeException') $said
+# An app goes on while Windows opens what it asked for, also if Windows first asks the person which program to use.
+$known = @(Get-Process | ForEach-Object Id)
+foreach ($link in 'mailto:someone@example.org', 'https://localhost:9/', 'mailto:other@example.org') {
+  $from = Start-App '--window', "--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=a%20link;S.link=$([uri]::EscapeDataString($link));end", 'org.example.checks', 'wait=8000', 'quit'
+  $all += $from; $ended = $from.Process.WaitForExit(45000); if (-not $ended) { $from.Process.Kill() }
+  $said = @($from.Said.Result -split '\r?\n' -match '^LINK') -join '; '
+  Check "an app does not wait for Windows: $link" ($ended -and $said -match '^LINK (\d+) ms' -and [int]$Matches[1] -lt 3000) $said
+}
+Get-Process | Where-Object { $_.Id -notin $known -and $_.Name -match '^(OpenWith|msedge|chrome|firefox)$' } | Stop-Process -Force -ErrorAction Ignore
 Check 'nothing is left waiting' (@(Get-ChildItem "$Root.waiting" -Force -ErrorAction Ignore).Count -eq 0)
 Stop-Apps; $env:ANDROID_RUN_NOTES = $null
 if ($failed) {

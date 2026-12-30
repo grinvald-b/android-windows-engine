@@ -322,6 +322,40 @@ int64_t OpenApp(const std::vector<std::string>& request) {
   return StartApp(request);
 }
 
+// Gives something to the program that Windows has for it.  Windows may ask the person first which one to use, or wait for
+// one that begins slowly, so it has a thread of its own: the app goes on, as on a phone, and hears of what is refused at once.
+int64_t GiveToWindows(const std::wstring& what) {
+  struct Gift {
+    std::wstring what;
+    std::atomic<int> users = 2;
+    bool taken = false;
+  };
+  auto* gift = new Gift{what};
+  const HANDLE thread = CreateThread(nullptr, 1 << 20, [](void* arg) -> DWORD {
+    auto* it = static_cast<Gift*>(arg);
+    const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE));
+    SHELLEXECUTEINFOW info = {};
+    info.cbSize = sizeof info;
+    info.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+    info.lpFile = it->what.c_str();
+    info.nShow = SW_SHOWNORMAL;
+    it->taken = ShellExecuteExW(&info);
+    if (com) CoUninitialize();
+    if (it->users.fetch_sub(1) == 1) delete it;
+    return 0;
+  }, gift, 0, nullptr);
+  if (!thread) {
+    delete gift;
+    return -kENOMEM;
+  }
+  Waits waits;
+  const bool done = WaitForSingleObject(thread, 1500) == WAIT_OBJECT_0;
+  CloseHandle(thread);
+  const int64_t result = !done || gift->taken ? 0 : -kEINVAL;
+  if (gift->users.fetch_sub(1) == 1) delete gift;
+  return result;
+}
+
 int64_t OpenAddress(const std::string& address) {
   // Only what a web browser, a mail program or the settings of Windows open: never
   // a program or a file.
@@ -330,14 +364,7 @@ int64_t OpenAddress(const std::string& address) {
     good |= _strnicmp(address.c_str(), scheme, strlen(scheme)) == 0;
   }
   for (unsigned char c : address) good &= c > ' ' && c != '"';
-  if (!good) return -kEINVAL;
-  SHELLEXECUTEINFOW info = {};
-  info.cbSize = sizeof info;
-  info.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
-  const std::wstring wide = Wide(address);
-  info.lpFile = wide.c_str();
-  info.nShow = SW_SHOWNORMAL;
-  return ShellExecuteExW(&info) ? 0 : -kEINVAL;
+  return good ? GiveToWindows(Wide(address)) : -kEINVAL;
 }
 
 std::string g_app;  // the package of this process, or outside of a box that of the box
@@ -547,12 +574,7 @@ int64_t ShowFile(const std::string& path) {
     WriteFile(h, zone, sizeof zone - 1, &n, nullptr);
     CloseHandle(h);
   }
-  SHELLEXECUTEINFOW info = {};
-  info.cbSize = sizeof info;
-  info.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
-  info.lpFile = place.c_str();
-  info.nShow = SW_SHOWNORMAL;
-  return ShellExecuteExW(&info) ? 0 : -kEINVAL;
+  return GiveToWindows(place);
 }
 
 // This process is the app from now on.  The answer is what was chosen for it before.
