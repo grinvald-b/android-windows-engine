@@ -235,6 +235,30 @@ public final class ChecksActivity extends Activity {
             mList.postDelayed(() -> { if (mAsked != 0) say("FAIL ask: no answer came", Color.RED); }, 14_000);
             return;
         }
+        if ("turned".equals(only)) {  // (tests/home.txt: buttons whose corner 0,0 is not the upper left one)
+            android.widget.LinearLayout buttons = new android.widget.LinearLayout(this);
+            buttons.setOrientation(android.widget.LinearLayout.VERTICAL);
+            buttons.setPadding(120, 60, 0, 0);
+            java.util.Set<String> pressed = new java.util.TreeSet<>();
+            for (String name : new String[] {"half", "mirror", "small", "quarter"}) {
+                android.widget.Button one = new android.widget.Button(this);
+                one.setText("turned " + name);
+                one.setOnClickListener(v -> {
+                    pressed.add(name);
+                    System.out.println("TURNED " + pressed);
+                    System.out.flush();
+                });
+                if (name.equals("half")) one.setRotation(180);
+                if (name.equals("mirror")) one.setScaleX(-1);
+                if (name.equals("small")) { one.setScaleX(0.3f); one.setScaleY(0.3f); }
+                if (name.equals("quarter")) one.setRotation(90);
+                android.widget.LinearLayout.LayoutParams size = new android.widget.LinearLayout.LayoutParams(120, 48);
+                size.topMargin = 60;
+                buttons.addView(one, size);
+            }
+            setContentView(buttons);
+            return;
+        }
         String who = getIntent().getStringExtra("certificate");
         if (who != null) {  // (tests/certificates.ps1)
             android.security.KeyChain.choosePrivateKeyAlias(this, alias -> {

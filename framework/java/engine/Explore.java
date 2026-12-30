@@ -486,13 +486,12 @@ final class Explore {
         boolean says = v instanceof TextView && (!button || v.isClickable()) && words.contentEquals(((TextView) v).getText())
                 || v.isClickable() && v.getContentDescription() != null && words.contentEquals(v.getContentDescription());  // (a picture)
         if (says) {
-            int[] at = new int[2];
-            v.getLocationOnScreen(at);
             android.graphics.Rect seen = new android.graphics.Rect();
             // Nobody can press what is outside of the part that a page shows.
             // (The place is told in what the view scrolls, and a line from right to left is scrolled to its start.)
             if (v.getLocalVisibleRect(seen) && seen.contains(v.getScrollX() + v.getWidth() / 2, v.getScrollY() + v.getHeight() / 2)) {
-                return new int[] {at[0] + v.getWidth() / 2, at[1] + v.getHeight() / 2};
+                Rect place = place(v);
+                return new int[] {place.centerX(), place.centerY()};
             }
         }
         AccessibilityNodeProvider nodes = nodes(v);
@@ -652,11 +651,19 @@ final class Explore {
         return all;
     }
 
+    /**
+     * Where a view is on the screen, as it is seen.  (getLocationOnScreen tells where its corner 0,0 came
+     * to, and that is another corner in one that is turned or mirrored, as arrows are in Hebrew.)
+     */
+    private static Rect place(View v) {
+        Rect place = new Rect();
+        v.getBoundsOnScreen(place);
+        return place;
+    }
+
     private static void collect(View v, String path, List<Target> all, int depth) {
         if (v.getVisibility() != View.VISIBLE || v.getWidth() == 0 || v.getHeight() == 0 || depth > 60) return;
-        int[] at = new int[2];
-        v.getLocationOnScreen(at);
-        Rect place = new Rect(at[0], at[1], at[0] + v.getWidth(), at[1] + v.getHeight());
+        Rect place = place(v);
         String kind = v.getClass().getSimpleName();
         boolean game = v instanceof android.view.SurfaceView || v instanceof android.view.TextureView;
         if (v instanceof WebView || game) {
