@@ -150,7 +150,7 @@ final class Explore {
         kinds.sort(java.util.Comparator.comparingLong(one -> -copies.get(one)));
         all.append("\n  copies of files:");
         for (String one : kinds.subList(0, Math.min(14, kinds.size()))) all.append(' ').append(one).append(' ').append(copies.get(one)).append(';');
-        all.append("\n  may be written, in all: ").append(whole).append(" KB");
+        all.append("\n  may be written, in all: ").append(whole).append(" KB, and the heap has ").append(machine.maxMemory() >> 20).append(" MB at most");
         all.append("\n  objects: layers ").append(Layers.count());
         sizes.forEach((one, count) -> {
             if (one.startsWith("#") || one.startsWith("(large")) all.append(' ').append(one.substring(1)).append(' ').append(count).append(" (").append(count - mSizes.getOrDefault(one, 0L)).append(')');
