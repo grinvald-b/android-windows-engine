@@ -150,7 +150,9 @@ $rows = foreach ($r in $results | Sort-Object App) {
     $w = Get-Verdict $r.Two @("$at-again.png") @(Get-ChildItem "$at-again-x*.png" -ErrorAction Ignore | ForEach-Object FullName) $true ''
     $shown = @(@("$at-1.png") + $touched | Where-Object { (Test-Picture $_) -and -not [Pictures]::Empty($_) }).Count -gt 0
     $row.opened = $shown; $row.used = [bool]($v.Ok -and -not $r.One.Crash); $row.again = [bool]($w.Ok -and -not $r.Two.Crash)
-    $closed = -not $row.used -and $shown -and $r.One.Code -eq 0 -and -not $r.One.Crash -and $r.One.Said -notmatch '(?m)^explored: '
+    # (Games end with Process.killProcess of themselves: on a phone that is no crash either.)
+    $left = { param($Run) -not $Run.Crash -and ($Run.Code -eq 0 -or $Run.Log -match '\] the app ended itself') -and $Run.Said -notmatch '(?m)^explored: ' }
+    $closed = -not $row.used -and $shown -and (& $left $r.One)
     # Some apps start themselves again once they are set up.  That is no fault, but the test does not see
     # what becomes of it: the second opening shows whether it works, and a person has to look.
     $starts = "(?m)^engine: \d+ open again $([regex]::Escape($r.App)) "
@@ -159,6 +161,12 @@ $rows = foreach ($r in $results | Sort-Object App) {
       $row.again = $restarted = $true
     }
     if ($restarted) { $row.used = $row.again }
+    # The test touches whatever is there, and so the "quit" of an app too.  What is behind it was not seen: a person has to look.
+    $quit = $closed -and -not $restarted -and $r.One.Log -match '(?m)^engine: \d+ explore: (?!back|scroll)'
+    if ($quit) {
+      if (-not $row.again -and (& $left $r.Two) -and (Test-Picture "$at-again.png") -and -not [Pictures]::Empty("$at-again.png")) { $row.again = $true }
+      $row.used = $row.again
+    }
     $row.boxed = $r.One.Box -and $r.Two.Box; $row.asked = $r.One.Asked
     $row.look = [bool]($v.Error -or $w.Error -or $v.Wrong)  # (it told an error, or hardly changed: a person has to look)
     if ($row.look) {
@@ -166,8 +174,9 @@ $rows = foreach ($r in $results | Sort-Object App) {
       $row.note = if ($error1) { "it says: $($error1.Substring(0, [Math]::Min(120, $error1.Length)))" } else { 'few different screens were seen' }
     }
     if ($restarted) { $row.look = $true; $row.note = 'it started itself again while it was used' }
+    if ($quit) { $row.look = $true; $row.note = 'it closed itself after a touch, without an error' }
     if ($r.One.Log -match 'the first picture came after (\d+) ms') { $row.first = [int]$Matches[1] }
-    $row.why = if ($closed -and -not $restarted) { 'closed itself while it was used, without an error' } elseif ($restarted -and -not $row.again) { "the second time: $(Get-Why $r.Two)" } elseif (-not $row.used) { if ($v.Wrong) { "$($v.Wrong)".ToLower() } else { Get-Why $r.One } } elseif (-not $row.again) { "the second time: $(Get-Why $r.Two)" } elseif (-not $row.boxed) { 'it ran outside of a box' } else { '' }
+    $row.why = if ($closed -and -not $restarted -and -not $row.used) { 'closed itself while it was used, without an error' } elseif ($restarted -and -not $row.again) { "the second time: $(Get-Why $r.Two)" } elseif (-not $row.used) { if ($v.Wrong) { "$($v.Wrong)".ToLower() } else { Get-Why $r.One } } elseif (-not $row.again) { "the second time: $(Get-Why $r.Two)" } elseif (-not $row.boxed) { 'it ran outside of a box' } else { '' }
     $last = $touched | Sort-Object { [int][regex]::Match($_, '(\d+)\.png$').Groups[1].Value } | Select-Object -Last 1  # (at the end of its use)
     foreach ($file in "$at-1.png", $last, "$at-again.png") {
       if (-not $file -or -not (Test-Path $file)) { continue }
