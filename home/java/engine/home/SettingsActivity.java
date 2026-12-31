@@ -61,6 +61,7 @@ public final class SettingsActivity extends Activity {
         actions("storage", "INTERNAL_STORAGE_SETTINGS", "MEMORY_CARD_SETTINGS");
         actions("time", "DATE_SETTINGS", "LOCALE_SETTINGS", "HARD_KEYBOARD_SETTINGS");
         actions("keyboards", "INPUT_METHOD_SETTINGS", "INPUT_METHOD_SUBTYPE_SETTINGS");
+        actions("passwords", "REQUEST_SET_AUTOFILL_SERVICE");
         actions("language", "APP_LOCALE_SETTINGS");
         actions("listeners", "ACTION_NOTIFICATION_LISTENER_SETTINGS", "NOTIFICATION_LISTENER_DETAIL_SETTINGS");
         actions("files", "MANAGE_ALL_FILES_ACCESS_PERMISSION", "MANAGE_APP_ALL_FILES_ACCESS_PERMISSION");
@@ -89,7 +90,7 @@ public final class SettingsActivity extends Activity {
         String page = intent.getStringExtra(PAGE);
         String asked = ACTIONS.get(String.valueOf(intent.getAction()));
         if ("language".equals(asked) && mApp == null) asked = "apps";
-        boolean ofApp = "language".equals(asked) || "files".equals(asked);  // (pages that one app has too)
+        boolean ofApp = "language".equals(asked) || "files".equals(asked) || "passwords".equals(asked);  // (pages that one app has too)
         mPage = page != null ? page : mApp != null && !ofApp ? "app" : asked != null ? asked : "main";
         // (Another app asks to remove it.  The person decides in the question that comes.)
         if (state == null && mApp != null && intent.getBooleanExtra("engine.remove", false)) {
@@ -122,6 +123,7 @@ public final class SettingsActivity extends Activity {
             case "past": past(); break;
             case "listeners": listeners(); break;
             case "keyboards": keyboards(); break;
+            case "passwords": passwords(); break;
             case "time": time(); break;
             case "about": about(); break;
             case "accounts": accounts(); break;
@@ -238,6 +240,7 @@ public final class SettingsActivity extends Activity {
             {R.string.past, R.string.find_past, R.drawable.clock, 0xFFD64C8B, "past"},
             {R.string.listeners, R.string.find_listeners, R.drawable.bell, 0xFF2A9BB5, "listeners"},
             {R.string.keyboards, R.string.find_keyboards, R.drawable.keyboard, 0xFF6C5CE7, "keyboards"},
+            {R.string.passwords, R.string.find_passwords, R.drawable.lock, 0xFF0F9D77, "passwords"},
             {R.string.battery, R.string.find_battery, R.drawable.battery, 0xFF1E8E5A, "battery"},
             {R.string.battery_saver, R.string.find_battery, R.drawable.battery, 0xFF55607A, "ms-settings:batterysaver"},
             {R.string.storage, R.string.find_storage, R.drawable.storage, 0xFFB9791B, "storage"},
@@ -847,6 +850,45 @@ public final class SettingsActivity extends Activity {
         line(none, Ui.item(this, Ui.tile(this, R.drawable.keyboard, 0xFF55607A, 38), getText(R.string.keyboards_computer),
                 getText(any ? R.string.keyboards_too : R.string.keyboards_only), null, null));
         if (list == null) note(getText(R.string.keyboards_none));
+    }
+
+    /** The apps that keep passwords, of which one can fill them into other apps.  (framework/java/engine/Autofill.java) */
+    private void passwords() {
+        page(R.string.passwords);
+        note(getText(R.string.passwords_note));
+        PackageManager packages = getPackageManager();
+        String kept = Settings.Secure.getString(getContentResolver(), "autofill_service");
+        android.content.ComponentName chosen = kept == null ? null : android.content.ComponentName.unflattenFromString(kept);
+        LinearLayout list = null;
+        for (android.content.pm.ResolveInfo one : packages.queryIntentServices(
+                new Intent(android.service.autofill.AutofillService.SERVICE_INTERFACE), PackageManager.GET_META_DATA)) {
+            if (!android.Manifest.permission.BIND_AUTOFILL_SERVICE.equals(one.serviceInfo.permission)) continue;
+            android.content.ComponentName name = new android.content.ComponentName(one.serviceInfo.packageName, one.serviceInfo.name);
+            boolean on = name.equals(chosen);
+            String label = one.loadLabel(packages).toString(), app = one.serviceInfo.applicationInfo.loadLabel(packages).toString();
+            Runnable ask = () -> Ui.dialog(this).setTitle(label).setMessage(R.string.passwords_ask).setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.passwords_use, (d, which) -> passwords(name.flattenToShortString())).show();
+            if (list == null) list = card();
+            line(list, Ui.item(this, picture(one.serviceInfo.applicationInfo), label, app.equals(label) ? null : app, toggle(on), v -> {
+                if (on) passwords(null);
+                else ask.run();
+            }));
+            if (on) setResult(name.getPackageName().equals(mApp) ? RESULT_OK : RESULT_CANCELED);
+            else if (name.getPackageName().equals(mApp) && !mAsked) {  // (that app sent the person here for it)
+                mAsked = true;
+                ask.run();
+            }
+        }
+        if (list == null) note(getText(R.string.passwords_none));
+    }
+
+    private boolean mAsked;
+
+    /** Null: none. */
+    private void passwords(String name) {
+        Settings.Secure.putString(getContentResolver(), "autofill_service", name);
+        setResult(RESULT_CANCELED);
+        fill();
     }
 
     /** Null: only that of the computer. */
@@ -1482,6 +1524,7 @@ public final class SettingsActivity extends Activity {
                     v -> openWindows(this, windowsPage(group))));
         }
         note(getText(R.string.windows_allows_note));
+        go(card(), R.drawable.lock, 0xFF0F9D77, R.string.passwords, getText(R.string.passwords_short), "passwords");
         boolean set = getSystemService(android.app.KeyguardManager.class).isDeviceSecure();
         TextView hello = Ui.text(this, getText(set ? R.string.hello_set : R.string.hello_not_set), 14, Tones.of(this, set ? R.color.good : R.color.soft));
         hello.setTypeface(Ui.MEDIUM);

@@ -219,6 +219,10 @@ public final class ChecksActivity extends Activity {
             Typing.field(this);
             return;
         }
+        if ("sign".equals(only)) {  // (tests/passwords.ps1)
+            Vault.sign(this);
+            return;
+        }
         if ("gives much".equals(only)) {  // (tests/much.ps1)
             mList.postDelayed(() -> Much.give(this), 1000);
             return;

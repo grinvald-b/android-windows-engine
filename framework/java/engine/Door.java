@@ -45,7 +45,8 @@ final class Door extends Binder {
             ACCOUNTS = FIRST_CALL_TRANSACTION + 9, WIDGET = FIRST_CALL_TRANSACTION + 10,
             HEARD = FIRST_CALL_TRANSACTION + 11, LISTEN = FIRST_CALL_TRANSACTION + 12, WALL = FIRST_CALL_TRANSACTION + 13,
             TOUCH = FIRST_CALL_TRANSACTION + 14, KEYS = FIRST_CALL_TRANSACTION + 15,
-            CHANGED = FIRST_CALL_TRANSACTION + 16, GRANT = FIRST_CALL_TRANSACTION + 17, LAST = GRANT;
+            CHANGED = FIRST_CALL_TRANSACTION + 16, GRANT = FIRST_CALL_TRANSACTION + 17,
+            FILLS = FIRST_CALL_TRANSACTION + 18, LAST = FILLS;
     private static final String ANSWER = "engine.Door.Answer";
     /** What the list of apps is asked.  (Numbers above those of interfaces: Android does not ask then who made the object.) */
     private static final int PUT = 0x01000001, FIND = 0x01000002, WHOSE = 0x01000003, ALL = 0x01000004;
@@ -650,6 +651,21 @@ final class Door extends Binder {
         });
     }
 
+    /** The app that keeps passwords, by the choice of the person.  (Autofill.java) */
+    static void fill(String app, int what, Words words) {
+        Other other = other(app);
+        other.work.execute(() -> {
+            try {
+                other.ask(FILLS, in -> {
+                    in.writeInt(what);
+                    words.to(in);
+                });
+            } catch (RemoteException | RuntimeException e) {
+                System.err.println("engine: " + app + " does not hear of fields: " + e);
+            }
+        });
+    }
+
     /** This app reads notifications and wants another one to clear one of its own. */
     static void clear(IBinder clears, String app, String key) {
         other(app).work.execute(() -> {
@@ -846,6 +862,8 @@ final class Door extends Binder {
             result = Walls.touchedBy(app, (android.view.MotionEvent) in.readTypedObject(android.view.MotionEvent.CREATOR));
         } else if (code == KEYS) {
             result = Keyboards.asked(app, in.readInt(), in);
+        } else if (code == FILLS) {
+            result = Autofill.asked(app, in.readInt(), in);
         } else if (code == GRANT) {
             Grants.give(app, in.readString(), (android.net.Uri) in.readTypedObject(android.net.Uri.CREATOR), in.readInt());
         } else if (code == CHANGED) {

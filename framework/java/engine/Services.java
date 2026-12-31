@@ -31,7 +31,7 @@ import java.util.Set;
  */
 final class Services {
     /** Services that are better missing: code that asks for them can do without. */
-    private static final Set<String> sMissing = Set.of("content_capture", "autofill", "graphicsstats",
+    private static final Set<String> sMissing = Set.of("content_capture", "graphicsstats",
             "game", "credential", "search_ui", "app_prediction", "ambient_context",
             "content_suggestions");
     private static final Map<String, List<Object>> sWork = new HashMap<>();

@@ -368,6 +368,13 @@
   <string name="keyboards_only">Works in every app</string>
   <string name="keyboards_none">No app here is a keyboard. The store has some.</string>
   <string name="find_keyboards">keyboard input method type language emoji</string>
+  <string name="passwords">Filling in passwords</string>
+  <string name="passwords_short">An app that keeps your passwords fills them into others</string>
+  <string name="passwords_note">An app that keeps passwords can offer them in the fields of other apps, and ask whether it should keep a new one.</string>
+  <string name="passwords_ask">This app will see which fields are on the screens of your other apps, and what you type there when you let it keep that. Choose it only if you trust it.</string>
+  <string name="passwords_use">Use it</string>
+  <string name="passwords_none">No app here keeps passwords. The store has some.</string>
+  <string name="find_passwords">passwords autofill fill in sign in password manager</string>
   <string name="admin">Device admin</string>
   <string name="admin_note">May lock the screen of this computer</string>
 </resources>

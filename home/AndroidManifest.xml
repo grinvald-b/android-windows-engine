@@ -99,6 +99,7 @@
         <action android:name="android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
         <action android:name="android.settings.APP_LOCALE_SETTINGS" />
         <action android:name="android.settings.APP_OPEN_BY_DEFAULT_SETTINGS" />
+        <action android:name="android.settings.REQUEST_SET_AUTOFILL_SERVICE" />
         <category android:name="android.intent.category.DEFAULT" />
         <data android:scheme="package" />
       </intent-filter>

@@ -368,6 +368,13 @@
   <string name="keyboards_only">עובדת בכל אפליקציה</string>
   <string name="keyboards_none">אין כאן אפליקציה שהיא מקלדת. יש כאלה בחנות.</string>
   <string name="find_keyboards">מקלדת הקלדה שיטת קלט שפה אמוג\'י</string>
+  <string name="passwords">מילוי סיסמאות</string>
+  <string name="passwords_short">אפליקציה ששומרת סיסמאות ממלאת אותן באפליקציות אחרות</string>
+  <string name="passwords_note">אפליקציה ששומרת סיסמאות יכולה להציע אותן בשדות של אפליקציות אחרות, ולשאול אם לשמור סיסמה חדשה.</string>
+  <string name="passwords_ask">האפליקציה הזאת תראה אילו שדות יש במסכים של שאר האפליקציות, וגם מה שמקלידים בהם כשמאשרים לה לשמור. כדאי לבחור בה רק אם סומכים עליה.</string>
+  <string name="passwords_use">להשתמש בה</string>
+  <string name="passwords_none">אין כאן אפליקציה ששומרת סיסמאות. יש כאלה בחנות.</string>
+  <string name="find_passwords">סיסמאות סיסמה מילוי אוטומטי כניסה מנהל</string>
   <string name="admin">מנהלת המכשיר</string>
   <string name="admin_note">יכולה לנעול את המסך של המחשב</string>
 </resources>
