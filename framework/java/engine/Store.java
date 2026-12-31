@@ -35,6 +35,7 @@ final class Store {
         if (stamp == sStamp) return;
         sStamp = stamp;
         sTables.clear();
+        put("global", "mode_ringer", Integer.toString(android.media.AudioManager.RINGER_MODE_NORMAL));
         put("global", "device_provisioned", "1");
         put("global", "development_settings_enabled", "0");
         put("secure", "user_setup_complete", "1");
