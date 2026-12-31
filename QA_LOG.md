@@ -1684,6 +1684,11 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 **QA Verification (GPT):** [c38f75ac · Windows people](https://github.com/grinvald-b/android-windows-engine/actions/runs/52877140015/job/163700585693) הפעם זיהוי האפליקציה המבקשת, אישור שמירה, שמירה, הצעה חוזרת ואי־הצעה לאפליקציה אחרת עברו. `FAIL  and fills both fields` פעם אחת. חסרה הוכחה ששני שדות הדמה מולאו ונמסרו לטופס. יש להבחין בין קבלת הבחירה לעדכון השדות ושליחת הטופס, בלי לרשום את ערכיהם.
 
+**Measured with the whole log and pictures ([1f1bb832](https://github.com/grinvald-b/android-windows-engine/commit/1f1bb83234319b6e1bf00a94618a5720edd17c9c)):** the list is on the screen in its place, and the touch on it makes no click at all (no sound of a click either).
+
+- **Root Cause:** On every first touch in a window, `ViewRootImpl` asks the `AutofillManager` of that window's context to close the list. On a phone the list is a window of the system's process, so a touch on it never goes there. Here it is drawn in the app's process with the app's context, so the touch on the list closed the list, and the finger went up on nothing.
+- **Fix Strategy:** The list gets a context without an `AutofillManager`, which is what a window outside of the app has. Any list of any password app is meant, and a touch elsewhere in the app closes it as before. (The two attempts before were about how the two apps reach each other, another cause.)
+
 
 ### [QA-206] A program that an app starts has only three of its open files
 - **Status:** `FIXED`
@@ -1743,6 +1748,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 **QA Verification (GPT):** ב־7a5d466 נוספה ב־Permissions.java דחייה לפי התחילית BIND_. הבדיקה ב־buttons מאמתת checkSelfPermission עבור BIND_QUICK_SETTINGS_TILE בלבד. כדי לאמת את גבול הבידוד יש לבדוק גם ששירות דמה מוגן באפליקציה שנייה אינו מקבל חיבור מאפליקציית בדיקה רגילה, ושחיבור מורשה של המערכת עדיין עובד. חיבור חוצה אפליקציות לא אומת.
 
+**The check that was asked for** is in e9e3dea: an app that names `BIND_QUICK_SETTINGS_TILE` in its manifest tries to bind the button of another app and has to be refused (`people`), and the panel of the home screen has to reach the same button (`phone`). Running.
+
 
 ### [QA-210] Apps cannot have a button in the quick panel
 - **Status:** `OPEN`
@@ -1751,6 +1758,9 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Root Cause:** the service "statusbar" had no answer at all, and the panel did not know Android's protocol for buttons (`IQSService`, `IQSTileService`).
 - **Fix Strategy:** the whole protocol (`Tiles.java`): the person chooses buttons in the panel, or is asked outside of the box when an app wants one. The app runs for it only while the panel is open.
 - **Fix:** [7a5d466](https://github.com/grinvald-b/android-windows-engine/commit/7a5d466). Measured by `shade-apps` in `tests/home.txt` and by real windows in `tests/phone.ps1`; not measured yet.
+
+**Seen before the measurement:** the home screen could reach only services of Google's package and of keepers, so no button of an ordinary app. Repaired in e9e3dea at the two places that decide it, only for that action and only for the system's own home screen; the app still looks itself whether the service is open and which permission it wants.
+
 
 ### [QA-211] Syncthing says that it does not run although every condition is met
 - **Status:** `OPEN`
@@ -1767,3 +1777,4 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Root Cause:** the engine writes its own words to stderr of the process. For a program that an app starts, this is the pipe of the app. On a phone the report about a fall goes to Android's log, and the pipe has only what the program wrote.
 - **Fix Strategy:** a program that is started gets the log of the one that starts it as one more handle, by its number on the command line. The engine and Android's log write there; stderr is the program's alone.
 - **Fix:** [c0d5800](https://github.com/grinvald-b/android-windows-engine/commit/c0d5800), with a check in "process" (a program that falls ends with 139 and says nothing of its own; `ps` shows the processes of the app). Not measured yet.
+
