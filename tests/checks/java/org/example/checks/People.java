@@ -104,13 +104,22 @@ final class People {
 
                     @Override public void onServiceDisconnected(android.content.ComponentName name) {}
                 };
-                boolean finds = activity.bindService(new android.content.Intent("android.service.quicksettings.action.QS_TILE")
-                        .setClassName("org.example.checks", "org.example.checks.Lamp"), side, android.content.Context.BIND_AUTO_CREATE);
-                if (!finds) return "no";
+                android.content.ComponentName lamp = new android.content.ComponentName(
+                        "org.example.checks", "org.example.checks.Lamp");
+                android.content.pm.ServiceInfo info = activity.getPackageManager().getServiceInfo(lamp, 0);
+                String required = "android.permission.BIND_QUICK_SETTINGS_TILE";
+                if (!info.exported || !info.enabled || !required.equals(info.permission)
+                        || activity.checkSelfPermission(required) != android.content.pm.PackageManager.PERMISSION_DENIED)
+                    return "invalid fixture";
+                try {
+                    if (!activity.bindService(new android.content.Intent("android.service.quicksettings.action.QS_TILE")
+                            .setComponent(lamp), side, android.content.Context.BIND_AUTO_CREATE)) return "denied";
+                } catch (SecurityException denied) {
+                    return "denied";
+                }
+                // A successful bind without a callback is a timeout, not evidence of isolation.
                 try {
                     return got.get(6, java.util.concurrent.TimeUnit.SECONDS);
-                } catch (java.util.concurrent.TimeoutException e) {
-                    return "no";
                 } finally {
                     activity.unbindService(side);
                 }
