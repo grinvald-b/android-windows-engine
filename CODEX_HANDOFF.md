@@ -750,10 +750,22 @@ Each entry records the commit in its title. **Problem / Root Cause** Preserve pr
 - **Risk / Regression Notes** 53038739519 pinned to dc934b62.
 - **Status** Ready to merge
 
-### HEAD · docs: record 38606337 [skip ci]
+### e57706b7 · docs: record 38606337 [skip ci]
 - **Problem / Root Cause** Checkpoint after 38606337.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Check 53038490206 missingProjection and 53038739519 missingEffects. Once green, target actual Demodulate Settings → Audio effects and DisplayMirror Sunshine via isolated Windows probes. One 235 comparison at batch end.
+### 6db94b8a · ci(compat): install checks APK for isolated audio panel probe
+- **Problem / Root Cause** 53038739519 job 164234954732 NOT TESTED. Colon suffix requires an installed package. Select fresh install without changing assertions. 53038490206 job 164234458307 PASS projection cancelled without token.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Temporary selector only.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 6db94b8a [skip ci]
+- **Problem / Root Cause** Checkpoint after 6db94b8a.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Restore app.yml after 6db94b8a. Verify actual audio panel callback before real APK probes.
