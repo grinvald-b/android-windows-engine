@@ -54,4 +54,5 @@ Check 'another app is offered nothing of it' ($said -match 'knows something for 
 [IO.File]::WriteAllLines($settings, @([IO.File]::ReadAllLines($settings) -notmatch '\tautofill_service'))
 $said = Start-Steps 'after' ((Get-Sign 'reads') + 'field=1', 'wait=3000', 'texts')
 Check 'and nobody is asked after the person has turned it off' ($said -match 'FILLING is off' -and $said -notmatch 'Vault: dana') $last
+foreach ($one in 'fill-save', 'fill-list') { if (Test-Path "$Out/$one.png") { Show $one } }
 exit $script:failed
