@@ -20,6 +20,7 @@ import java.util.Map;
 final class NotHere {
     private static final String[] CONTACTS = {"אפליקציית אנשי קשר", "app for contacts"},
             WALLPAPERS = {"רקעים חיים", "live wallpapers"}, CERTIFICATES = {"תעודות אישיות", "personal certificates"},
+            PROJECTION = {"שיתוף מסך", "screen sharing"},
             VPN = {"VPN של אפליקציות", "VPN by apps"}, BLUETOOTH = {"Bluetooth", "Bluetooth"};
     private static final Map<String, String[]> ACTIONS = Map.ofEntries(
             Map.entry("android.service.wallpaper.CHANGE_LIVE_WALLPAPER", WALLPAPERS),
@@ -32,6 +33,10 @@ final class NotHere {
 
     private static String[] what(Intent intent) {
         ComponentName part = intent.getComponent();
+        // MediaProjectionManager requests consent through this explicit SystemUI component.
+        if (part != null && "com.android.systemui".equals(part.getPackageName())
+                && "com.android.systemui.mediaprojection.permission.MediaProjectionPermissionActivity".equals(part.getClassName()))
+            return PROJECTION;
         if (part != null) return part.getPackageName().equals("com.android.vpndialogs") ? VPN : null;
         String action = String.valueOf(intent.getAction());
         String[] what = ACTIONS.get(action);

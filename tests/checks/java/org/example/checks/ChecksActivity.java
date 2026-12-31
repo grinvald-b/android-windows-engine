@@ -852,6 +852,7 @@ public final class ChecksActivity extends Activity {
         check(only, "priority of threads", this::priorities);
         check(only, "memory", this::memory);
         check(only, "made anew", this::madeAnew);
+        if ("missingProjection".equals(only)) check(only, only, this::missingProjection);
         check(only, "not here", this::notHere);
         check(only, "pictures", this::pictures);
         check(only, "settings", this::settings);
@@ -1385,6 +1386,32 @@ public final class ChecksActivity extends Activity {
         return said;
     }
 
+    private java.util.concurrent.CompletableFuture<Boolean> mUnavailable;
+
+    private void expectUnavailable(Intent intent) throws Exception {
+        must(getPackageManager().resolveActivity(intent, 0) == null, "unexpected handler for " + intent);
+        mUnavailable = new java.util.concurrent.CompletableFuture<>();
+        onScreen(() -> { startActivityForResult(intent, 76); return null; });
+        agree(mUnavailable);
+        must(get(mUnavailable, "cancellation"), "expected cancellation without data");
+    }
+
+    private String missingProjection() throws Exception {
+        android.media.projection.MediaProjectionManager manager =
+                getSystemService(android.media.projection.MediaProjectionManager.class);
+        expectUnavailable(manager.createScreenCaptureIntent());
+        boolean rejected = onScreen(() -> {
+            try {
+                startActivity(new Intent().setClassName("com.android.systemui", "com.android.systemui.MissingActivity"));
+                return false;
+            } catch (android.content.ActivityNotFoundException expected) {
+                return true;
+            }
+        });
+        must(rejected, "unrelated missing component was handled");
+        return "cancelled without token";
+    }
+
     /** What every phone has and this one does not: the app hears "no", as if the person had left that screen. */
     private String notHere() throws Exception {
         Intent pick = new Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE);
@@ -1534,6 +1561,7 @@ public final class ChecksActivity extends Activity {
         }
         if (request == Person.REQUEST) Person.answered(code);
         else if (request == 78) mFolder.complete(code == RESULT_OK ? data : null);
+        else if (request == 76) mUnavailable.complete(code == RESULT_CANCELED && data == null);
         else if (request == 77) mGiven.complete(code); else super.onActivityResult(request, code, data);
     }
 

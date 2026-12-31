@@ -1,0 +1,1 @@
+org.example.checks intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=missingProjection;end wait=12500 logged=not.here:.screen.sharing said=PASS.missingProjection:.cancelled.without.token said=CHECKS.1.passed,.0.failed
