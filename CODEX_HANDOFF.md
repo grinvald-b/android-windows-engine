@@ -859,10 +859,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** 53031340628 pinned to 0437ab18.
 - **Status** Ready to merge
 
-### HEAD · docs: record 3b53a116 [skip ci]
+### 50648b6a · docs: record 3b53a116 [skip ci]
 - **Problem / Root Cause** Checkpoint after 3b53a116.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Inspect 53030933655 redirected typing baseline and 53031340628 channel removal. If redirect reproduced recheck native field focus at delivery then retest. Check channel group deletion before batch regression.
+### 65822e6c · test(explore): place redirect control below the window title [skip ci]
+- **Problem / Root Cause** 53030933655 job 164209639405 first frame x1 shows only Control and Phone. Redirect was under the title, with no callback. Move form below the overlay.
+- **Files Modified** tests/checks/java/org/example/checks/ChecksActivity.java
+- **Risk / Regression Notes** Keep redirect and mixed-text requirements and wrong-field failure. No inference about actual input yet.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 65822e6c [skip ci]
+- **Problem / Root Cause** Checkpoint after 65822e6c.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Retest padded focus baseline. Inspect 53031340628.
