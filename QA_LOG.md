@@ -1799,6 +1799,9 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Repro (GPT):** Windows people, להריץ tests/alarm.ps1. לקבוע דרך אפליקציית הבדיקה טיימר ושעון חד־פעמי, לעצור את הטיימר ולהמתין עד 170 שניות לחלון השעון. לבדוק את מצב ההפעלה השמור לאחר מכן.
 - **QA Verification (GPT):** ב־[ae294001](https://github.com/grinvald-b/android-windows-engine/actions/runs/52880731104/job/163711195930) וב־[7061024c](https://github.com/grinvald-b/android-windows-engine/actions/runs/52881913150/job/163714596714) נכשלו 2/2 עם `FAIL  the clock comes by itself: alarm  197 s after the app was opened` וגם `FAIL  the alarm rang once and is off`. בגרסה השנייה חלון הטיימר הופיע אחרי 23 שניות והטיימר הוסר. יש להשוות זמן יעד, מסירת אירוע ופתיחת חלון. טרם הוכרע אם הכשל בתזמון או בזיהוי החלון. צליל לא נבדק.
 
+**QA Verification (GPT):** [580271ae · Windows people](https://github.com/grinvald-b/android-windows-engine/actions/runs/52882111282/job/163715664633) כשל גם אחרי 199 שניות. בשלוש הגרסאות ae294001, 7061024c ו־580271ae, בקובץ המצב בסוף הבדיקה נותר השעון החד־פעמי עם `days=0, on=true, snoozed=0` ורשימת הטיימרים ריקה. לפיכך גם קריאה ישירה של המצב השמור אינה מראה כיבוי. יש לעקוב אחר מסירת האירוע ועדכון המצב בנוסף לבדיקת החלון. התוצאה שהועתקה לניסיון החוזר לא נספרה כהרצה חדשה.
+
+
 ### [QA-214] בקשת מיקום חוסמת את בדיקת הגלריה בשתי פתיחות
 - **Status:** `OPEN`
 - **Severity:** `HIGH`
