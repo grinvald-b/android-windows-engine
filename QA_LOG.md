@@ -1682,6 +1682,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Fix Strategy:** the server's part (`Autofill.Session.name`) writes the screen of the asking process, which the engine knows itself, before anything is handed over. The check stays as it is.
 - **Fix:** [9b69923](https://github.com/grinvald-b/android-windows-engine/commit/9b69923). Being measured by `tests/passwords.ps1`.
 
+**QA Verification (GPT):** [c38f75ac · Windows people](https://github.com/grinvald-b/android-windows-engine/actions/runs/52877140015/job/163700585693) הפעם זיהוי האפליקציה המבקשת, אישור שמירה, שמירה, הצעה חוזרת ואי־הצעה לאפליקציה אחרת עברו. `FAIL  and fills both fields` פעם אחת. חסרה הוכחה ששני שדות הדמה מולאו ונמסרו לטופס. יש להבחין בין קבלת הבחירה לעדכון השדות ושליחת הטופס, בלי לרשום את ערכיהם.
+
 
 ### [QA-206] A program that an app starts has only three of its open files
 - **Status:** `FIXED`
@@ -1730,11 +1732,14 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 ### [QA-209] Any app may use what Android keeps for itself
 - **Status:** `OPEN`
-- **Severity:** `HIGH` (security between apps)
+- **Severity:** `CRITICAL` (security between apps)
 - **Seen:** in review. An app that writes `BIND_NOTIFICATION_LISTENER_SERVICE` (or another `BIND_...`) into its manifest has the permission here, and could so bind the keyboard, the reader of notifications or a button of another app. On a phone nobody but the system has these.
 - **Root Cause:** a permission of Android that asks nobody was given to whoever declares it, except for a list of names. The list had one `BIND_...` out of all.
 - **Fix Strategy:** by the rule and not by names: every `android.permission.BIND_...` is of the system, and no other app gets one.
 - **Fix:** [7a5d466](https://github.com/grinvald-b/android-windows-engine/commit/7a5d466), with a check in "buttons". Not measured yet.
+
+**QA Verification (GPT):** ב־7a5d466 נוספה ב־Permissions.java דחייה לפי התחילית BIND_. הבדיקה ב־buttons מאמתת checkSelfPermission עבור BIND_QUICK_SETTINGS_TILE בלבד. כדי לאמת את גבול הבידוד יש לבדוק גם ששירות דמה מוגן באפליקציה שנייה אינו מקבל חיבור מאפליקציית בדיקה רגילה, ושחיבור מורשה של המערכת עדיין עובד. חיבור חוצה אפליקציות לא אומת.
+
 
 ### [QA-210] Apps cannot have a button in the quick panel
 - **Status:** `OPEN`
