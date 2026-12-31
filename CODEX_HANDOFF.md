@@ -463,10 +463,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Separate CI group, restore selector after dispatch.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 9e919401 [skip ci]
+### b3bc34d1 · docs: record 9e919401 [skip ci]
 - **Problem / Root Cause** Checkpoint after 9e919401.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Restore app.yml and check foreground 9e919401 and push 53013281971.
+### 0fed90fe · ci: restore standard workflow after foreground dispatch [skip ci]
+- **Problem / Root Cause** Remove temporary foreground selector.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** 53013816950 and 53013281971 pinned separately.
+- **Status** Ready to merge
+
+### HEAD · docs: record 0fed90fe [skip ci]
+- **Problem / Root Cause** Checkpoint after 0fed90fe.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Inspect 53013281971 push and 53013816950 foreground Windows test. Verify shared ID and detach controls before finalizing new notification batch.
