@@ -871,10 +871,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Keep redirect and mixed-text requirements and wrong-field failure. No inference about actual input yet.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 65822e6c [skip ci]
+### 20e8a985 · docs: record 65822e6c [skip ci]
 - **Problem / Root Cause** Checkpoint after 65822e6c.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Retest padded focus baseline. Inspect 53031340628.
+### fde47a15 · ci(explore): check focus redirect on the visible form
+- **Problem / Root Cause** 53031340628 job 164211005078 PASS noticeRemoval, expiry, tags and all nine PLAYER states. Run only the adjusted redirect fixture.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Temporary selector only.
+- **Status** Needs Claude review
+
+### HEAD · docs: record fde47a15 [skip ci]
+- **Problem / Root Cause** Checkpoint after fde47a15.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Restore app.yml after fde47a15. Inspect redirection and control output.
