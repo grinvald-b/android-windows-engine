@@ -637,10 +637,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Temporary selector.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 99612246 [skip ci]
+### fa4eee15 · docs: record 99612246 [skip ci]
 - **Problem / Root Cause** Checkpoint after 99612246.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Restore app.yml after dispatch 99612246.
+### 561b1f40 · ci: restore standard app workflow after expiry test dispatch [skip ci]
+- **Problem / Root Cause** Remove selector. Previous batch cb138711 [53019602086](https://github.com/grinvald-b/android-windows-engine/actions/runs/53019602086/job/164176732793) strict FAIL 232/235 vs 231. No newly flagged IDs. FontStylr and DisplayMirror passed this run.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Onloc/MeshCore low screen diversity. 164169801980 smsecure import_sms timeout, missing mms-sms again. No stability claim.
+- **Status** Ready to merge
+
+### HEAD · docs: record 561b1f40 [skip ci]
+- **Problem / Root Cause** Checkpoint after 561b1f40.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Inspect 53021864243 (99612246) noticeExpiry, tags and nine PLAYER states. Check foreground auto-cancel handling before closing new batch. Do not repeat 53019602086.
