@@ -295,10 +295,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** One run. No assertion of device security or certification. Ringer job 164034677312 failed because stdout was checked as logcat.
 - **Status** Ready to merge
 
-### HEAD · docs: record 7981e149 [skip ci]
+### 29b01de5 · docs: record 7981e149 [skip ci]
 - **Problem / Root Cause** Checkpoint after 7981e149.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-Next: Match exact ringer transitions via said= and rerun only that fixture.
+### 87a15e5f · test(settings): assert exact ringer transitions on app stdout
+- **Problem / Root Cause** ChecksActivity.say writes stdout. more.ps1 logged= reads a separate stream. Match stdout plus count and retain negative log checks.
+- **Files Modified** tests/ringer.txt
+- **Risk / Regression Notes** Require 2→0→1→2→2 over separate launches.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 87a15e5f [skip ci]
+- **Problem / Root Cause** Checkpoint after 87a15e5f.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
+- **Status** Ready to merge
+
+Next: Dispatch corrected ringer fixture only.
