@@ -781,10 +781,16 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Onloc recovered, FontStylr returned to low screen diversity alongside MeshCore. DisplayMirror passed. Same smsecure import_sms timeout + missing mms-sms (164183961226). Product run predates classifier commits.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 7d23cbdc [skip ci]
+### 9359747e · docs: record 7d23cbdc [skip ci]
 - **Problem / Root Cause** Checkpoint after 7d23cbdc.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Compare FontStylr and Onloc interaction evidence across 53019602086 and 53023844949. No repeat sweep.
+### HEAD · triage: distinguish variable form coverage from verified input [skip ci]
+- **Problem / Root Cause** Same versions across both batches. FontStylr v1.3 job 164183961190 x2 shows empty “Type here”. Onloc 1.3.1 job 164169802007 x3 shows “URL is required”. Opposite runs 164169801925 and 164183961173 passed the generic checks without equivalent screen evidence.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Neither proves successful typing or login. Compare focus and text injection on synthetic fields before attributing a regression to the engine.
+- **Status** Needs Claude review
+
+Next: Review Explore.java field recognition and focus timing against the existing Windows text-input fixtures. Use targeted tests only. Both notification sweeps complete.
