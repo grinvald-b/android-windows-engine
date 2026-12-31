@@ -304,7 +304,7 @@ final class Autofill {
             synchronized (mScreens) {
                 mScreens.put(ticket, structure -> {
                     if (structure == null) return;
-                    structure.sanitizeForParceling(true);  // (what the person has typed goes there only to be kept)
+                    structure.sanitizeForParceling(true, null);  // (what the person has typed goes there only to be kept)
                     Main.post(() -> {
                         if (mEnded) return;
                         mContexts.add(new FillContext(request, structure, field));
@@ -484,7 +484,7 @@ final class Autofill {
             card.setStroke(Math.max(1, (int) dp), dark ? 0x33FFFFFF : 0x22000000);
             all.setBackground(card);
             all.setClipToOutline(true);
-            Rect screen = context.getSystemService(WindowManager.class).getCurrentWindowMetrics().getBounds();
+            Rect screen = ((WindowManager) context.getSystemService(WindowManager.class)).getCurrentWindowMetrics().getBounds();
             int widest = screen.width() * 9 / 10;
             all.measure(View.MeasureSpec.makeMeasureSpec(widest, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(screen.height() / 2, View.MeasureSpec.AT_MOST));
             int width = Math.min(widest, Math.max(all.getMeasuredWidth(), (int) (240 * dp))), height = all.getMeasuredHeight();
@@ -610,7 +610,7 @@ final class Autofill {
         private void keep(Activity front) {
             AutofillId[] ids = mNow.keySet().toArray(new AutofillId[0]);
             for (FillContext one : mContexts) {
-                one.getStructure().sanitizeForParceling(false);
+                one.getStructure().sanitizeForParceling(false, null);
                 AssistStructure.ViewNode[] nodes = one.findViewNodesByAutofillIds(ids);
                 for (int i = 0; i < ids.length; i++) if (nodes[i] != null) nodes[i].updateAutofillValue(mNow.get(ids[i]));
             }
@@ -652,7 +652,7 @@ final class Autofill {
     /** The app says where the list belongs, and here it is put there.  (The keys stay with the field.) */
     private static final class Presenter extends IAutofillWindowPresenter.Stub {
         private final View mLook;
-        private final WindowManager mWindows = ActivityThread.currentApplication().getSystemService(WindowManager.class);
+        private final WindowManager mWindows = (WindowManager) ActivityThread.currentApplication().getSystemService(WindowManager.class);
         private boolean mThere, mAway;
 
         Presenter(View look) {
