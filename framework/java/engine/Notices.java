@@ -643,7 +643,18 @@ final class Notices {
     }
 
     void deleteNotificationChannel(String name, String id) {
-        if (id != null) sChannels.remove(id);
+        if (id == null) return;
+        synchronized (Notices.class) {
+            NotificationChannel removed = sChannels.get(id);
+            if (removed == null) return;
+            // Notify listeners while the deleted channel's metadata is still available.
+            for (String key : new ArrayList<>(sNotices.keySet())) {
+                Shown shown = sNotices.get(key);
+                if (shown != null && !shown.foreground && channel(shown.notice) == removed)
+                    gone(key, NotificationListenerService.REASON_CHANNEL_REMOVED);
+            }
+            sChannels.remove(id, removed);
+        }
     }
 
     void deleteNotificationChannelGroup(String name, String id) {

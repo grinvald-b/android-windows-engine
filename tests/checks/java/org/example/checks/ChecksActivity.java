@@ -739,6 +739,33 @@ public final class ChecksActivity extends Activity {
         setContentView(form);
     }
 
+    private String notificationChannelRemoval() {
+        android.app.NotificationManager manager = getSystemService(android.app.NotificationManager.class);
+        int id = 44;
+        try {
+            for (String channel : new String[]{"discard", "keep"}) {
+                manager.createNotificationChannel(new android.app.NotificationChannel(channel, channel,
+                        android.app.NotificationManager.IMPORTANCE_LOW));
+                manager.notify(channel, id, new android.app.Notification.Builder(this, channel)
+                        .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(channel).build());
+            }
+            java.util.Set<String> tags = new java.util.HashSet<>();
+            for (android.service.notification.StatusBarNotification entry : manager.getActiveNotifications())
+                if (entry.getId() == id) tags.add(entry.getTag());
+            must(tags.equals(new java.util.HashSet<>(Arrays.asList("discard", "keep"))), "missing initial notices");
+            manager.deleteNotificationChannel("discard");
+            must(manager.getNotificationChannel("discard") == null, "channel still present");
+            tags.clear();
+            for (android.service.notification.StatusBarNotification entry : manager.getActiveNotifications())
+                if (entry.getId() == id) tags.add(entry.getTag());
+            must(tags.equals(java.util.Collections.singleton("keep")), "wrong remaining notices " + tags);
+            return "removed only matching notices";
+        } finally {
+            manager.cancel("discard", id);
+            manager.cancel("keep", id);
+        }
+    }
+
     private String notificationExpiry() {
         android.app.NotificationManager manager = getSystemService(android.app.NotificationManager.class);
         manager.createNotificationChannel(new android.app.NotificationChannel("expiry", "Expiry",
@@ -772,6 +799,7 @@ public final class ChecksActivity extends Activity {
     }
 
     private void runAll(String only) {
+        if ("noticeRemoval".equals(only)) check(only, only, this::notificationChannelRemoval);
         if ("noticeExpiry".equals(only)) check(only, only, this::notificationExpiry);
         if ("noticeTags".equals(only)) check(only, only, this::notificationTags);
         if (only != null && Arrays.asList("ringerSilent", "ringerVibrate", "ringerRestore", "ringerAgain").contains(only))
