@@ -823,10 +823,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** 53030933655 pinned to 8f853f9d.
 - **Status** Ready to merge
 
-### HEAD · docs: record d283da21 [skip ci]
+### d29e0e6d · docs: record d283da21 [skip ci]
 - **Problem / Root Cause** Checkpoint after d283da21.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Inspect 53030933655 Windows people for FOCUS redirected, FAIL unexpected input and FOCUS control. If confirmed, revalidate native EditText focus and input type at delivery, retest same fixture.
+### 86a69c6f · fix(notifications): remove ordinary notices when their channel is deleted [skip ci]
+- **Problem / Root Cause** Channel deletion only removed metadata. Clear matching non-foreground notices via gone before dropping metadata so tray and listeners receive removal.
+- **Files Modified** framework/java/engine/Notices.java, tests/checks/java/org/example/checks/ChecksActivity.java, tests/foreground.txt
+- **Risk / Regression Notes** Verify two channels sharing an ID with different tags. Existing foreground ownership and group deletion behavior left unchanged.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 86a69c6f [skip ci]
+- **Problem / Root Cause** Checkpoint after 86a69c6f.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Dispatch tests/foreground.txt with noticeRemoval. Check independent baseline 53030933655.
