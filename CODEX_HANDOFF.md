@@ -883,10 +883,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Temporary selector only.
 - **Status** Needs Claude review
 
-### HEAD · docs: record fde47a15 [skip ci]
+### 3bc5dc21 · docs: record fde47a15 [skip ci]
 - **Problem / Root Cause** Checkpoint after fde47a15.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Restore app.yml after fde47a15. Inspect redirection and control output.
+### ed276815 · ci: restore app workflow after visible focus baseline dispatch [skip ci]
+- **Problem / Root Cause** Remove temporary selector.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** 53032452788 pinned to fde47a15.
+- **Status** Ready to merge
+
+### HEAD · docs: record ed276815 [skip ci]
+- **Problem / Root Cause** Checkpoint after ed276815.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Inspect 53032452788 for redirected typing. Check channel group cleanup before closing this batch.
