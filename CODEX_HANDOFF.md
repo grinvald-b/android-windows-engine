@@ -211,10 +211,16 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Run 52976537560 pinned to 534873d5.
 - **Status** Ready to merge
 
-### HEAD · docs: record 6e2840df [skip ci]
+### e898b392 · docs: record 6e2840df [skip ci]
 - **Problem / Root Cause** Checkpoint after 6e2840df.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-Next: Inspect 52976537560 VolumeLockr, 52974923820 people job 164024408739 and 52974923788 reference. Then compare three low-diversity app screenshots. Broad check only at batch end.
+### HEAD · triage: verify panel permissions and inspect three review captures [skip ci]
+- **Problem / Root Cause** 45f670ff [Windows PASS](https://github.com/grinvald-b/android-windows-engine/actions/runs/52974923820/job/164024408739) reads denied after tile grant and unrelated listener denial assertions. Reference 52974923788 green, no claim of identical fixture. 52919892268 captures: FontStylr empty input (163837834907), Onloc rejects synthetic non-URL (163837834713), MeshCore selector responds but disconnected (163837834624).
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** All reopen visibly. Styling, login and device I/O unverified. Keep review flags.
+- **Status** Needs Claude review
+
+Next: Inspect VolumeLockr 52976537560 job 164025811364, then verify saved ringer mode overrides in focused fixture before batch comparison.
