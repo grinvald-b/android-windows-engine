@@ -14,7 +14,8 @@
 | אפליקציות אמיתיות | כל אפליקציה בחלון משלה, עם כרטיס המסך, רשת, קול, מיקרופון, וידאו והקלדה בעברית |
 | מסך בית | כל האפליקציות, חיפוש, הגדרות כמו בטלפון, מצב כהה, הרשאות, שפה ומידע על כל אפליקציה |
 | אפליקציות ל־ARM64 | מתורגמות תוך כדי ריצה לקוד של המחשב, בעזרת Digitalis (קוד פתוח). אנדרואיד עצמו נשאר x86-64 |
-| מצלמה | תצוגה מקדימה, תמונה, סרטון וסריקת קודים, דרך המצלמה של Windows |
+| מצלמה | תצוגה מקדימה, תמונה, סרטון וסריקת קודים, דרך המצלמה של Windows. אפליקציית מצלמה עם צילום, סרטון וטיימר, שגם אפליקציות אחרות מבקשות ממנה תמונה |
+| שעון | שעון מעורר, טיימר, סטופר ושעות בערים אחרות. מצלצל גם כשהוא סגור, ואפליקציות אחרות יכולות לקבוע בו |
 | מיקום | מהמיקום של Windows, רק אם המשתמש אישר לאפליקציה וגם ב־Windows |
 | בידוד | כל אפליקציה בקופסה משלה של Windows (AppContainer), ומחוץ לה תהליך ששואל את המשתמש על כל הרשאה |
 | חנות | הקטלוג של F-Droid, ובו גם Aurora Store, ואפליקציות מהאתר הרשמי שלהן (טלגרם, סיגנל, וואטסאפ): חיפוש, התקנה, עדכון, הסרה, ושמירה כקובץ APK |
@@ -58,7 +59,7 @@
 - אפליקציות שמתעקשות על בדיקת המכשיר של Google (Play Integrity). המנוע אינו עוקף אותה. לא כל אפליקציית בנק דורשת אותה, ואת אלה של הבנקים בישראל עוד לא בדקנו כאן, כי הן נמצאות רק ב־Google Play. לאפליקציה שמבקשת טביעת אצבע או קוד, המנוע מציג את החלון של Windows Hello. אתר של בנק אפשר להוסיף מהדפדפן למסך הבית.
 - מסך, ספק נתונים או מקלט הודעות שאפליקציה מבקשת להריץ בתהליך נפרד: כאן הם רצים בתהליך הראשי שלה. שירותים בתהליכים נפרדים, כמו ב־Firefox, עובדים.
 - הודעות דחיפה (push) מ־Google נבדקו רק מול שרת בדיקה, ולא עם חשבון אמיתי. הן מגיעות גם לאפליקציה סגורה, בלי לפתוח חלון, כל עוד שירותי Google (microG) מותקנים ואפליקציה כלשהי ביקשה הודעות. תזכורות, שעון מעורר ובדיקת דואר תקופתית פועלים גם הם באפליקציה סגורה. מה שאינו לזמן מדויק נעשה לכל היותר פעם בשעה, כדי לא להעמיס על המחשב.
-- אפליקציות שנשענות על אפליקציות אחרות של הטלפון: אנשי קשר, יומן, טפטים חיים ו־VPN. הן נפתחות, ומקבלות תשובה שאין כאן כזאת.
+- אפליקציות שנשענות על VPN או על טפטים חיים של אפליקציה אחרת. הן נפתחות, ומקבלות תשובה שאין כאן כזה.
 - סרטוני HDR.
 - הידור בזמן ריצה (JIT). הקוד של האפליקציה מהודר אחרי ההתקנה, אבל קוד שהיא טוענת או מורידה תוך כדי ריצה נשאר במפרש ואיטי יותר מאשר בטלפון.
 
@@ -85,7 +86,7 @@
 | `CMakeLists.txt` | Build definition, following Android's own `Android.bp` files |
 | `runtime/` | `android-run.exe`: loads Android's programs, answers their Linux system calls, and has the window |
 | `framework/` | `engine.jar` and `libengine.so`: the services of a phone's system, inside the app's process |
-| `home/`, `browser/`, `devices/`, `files/`, `contacts/`, `calendar/` | The apps of the phone: home screen with settings and store, browser, smart devices, files, contacts and calendar |
+| `home/`, `browser/`, `devices/`, `files/`, `contacts/`, `calendar/`, `camera/`, `clock/` | The apps of the phone: home screen with settings and store, browser, smart devices, files, contacts, calendar, camera and clock |
 | `store/` | Makes the catalog of the store |
 | `setup/` | The installer for Windows |
 | `compat/` | Windows layer for the tools compiled from AOSP |
