@@ -733,10 +733,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Temporary Windows selector. No app sweep.
 - **Status** Needs Claude review
 
-### HEAD · docs: record ffa80993 [skip ci]
+### ee73f5db · docs: record ffa80993 [skip ci]
 - **Problem / Root Cause** Checkpoint after ffa80993.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Restore app.yml after ffa80993, check fixture logs and 53023844949.
+### a98f2f29 · ci: restore app workflow after Windows restart fixtures [skip ci]
+- **Problem / Root Cause** Remove selector. 53024222537 job 164184635638 passed parsing + all eight Windows verdict fixtures for 00204d98.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Synthetic checks only. No product changes or new sweep for classifier.
+- **Status** Ready to merge
+
+### HEAD · docs: record a98f2f29 [skip ci]
+- **Problem / Root Cause** Checkpoint after a98f2f29.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Inspect 53023844949 TOTAL/CHANGE and per-app traces vs 53019602086 (232/235). Check any restart verdicts manually as this comparison predates 00204d98.
