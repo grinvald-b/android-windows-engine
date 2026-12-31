@@ -63,10 +63,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Temporary selection only. Restore original workflow.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 8633aec9 [skip ci]
+### 5ef517eb · docs: record 8633aec9 [skip ci]
 - **Problem / Root Cause** Checkpoint after 8633aec9.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-Next: QA-209 strict bind result.
+### 4b8d1208 · test(permissions): reject missing tile and bind timeout as proof of denial (QA-209)
+- **Problem / Root Cause** Timeout used to pass. Check exported protected target and unprivileged caller before requiring synchronous refusal.
+- **Files Modified** tests/checks/java/org/example/checks/People.java, tests/people.txt
+- **Risk / Regression Notes** Verify Windows reads fixture. False bind is not proof of the precise rejection reason.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 4b8d1208 [skip ci]
+- **Problem / Root Cause** Checkpoint after 4b8d1208.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
+- **Status** Ready to merge
+
+Next: Group 63 cases and compare baseline.
