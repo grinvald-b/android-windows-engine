@@ -1,7 +1,7 @@
 # Codex handoff · 4 Jan 2027
 
 Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (table, includes runtime-check `580271ae`).
-[Baseline](https://github.com/grinvald-b/android-windows-engine/actions/runs/52882334610/job/163724464598) · 300 tested, 235 basic passes, 43 review, 20 failures, 2 without UI. Compare the same 235 package IDs after each fix.
+[Baseline](https://github.com/grinvald-b/android-windows-engine/actions/runs/52882334610/job/163724464598) · 300 tested, 235 basic passes, 43 review, 20 failures, 2 without UI. Compare the same 235 package IDs once at batch end.
 
 ## Approved order
 1. QA-215 · isolate Go fault handling vs GC stack scan. Run the expanded test on both builds. Defer core changes.
@@ -121,10 +121,16 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Compare final tree against e59743e5.
 - **Status** Ready to merge
 
-### HEAD · docs: record 020c3e1b [skip ci]
+### 61250687 · docs: record 020c3e1b [skip ci]
 - **Problem / Root Cause** Checkpoint after 020c3e1b.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-Next: Inspect runs 52919099901, 52919783203, 52919892268.
+### HEAD · docs: checkpoint targeted Windows evidence [skip ci]
+- **Problem / Root Cause** QA-216 ff1e034b [PASS](https://github.com/grinvald-b/android-windows-engine/actions/runs/52919099901/job/163837330614) mock delivered exactly 1,2,3,5. QA-209 4b8d1208 [PASS](https://github.com/grinvald-b/android-windows-engine/actions/runs/52919783203/job/163838958474) org.example.reads denied. [Earlier panel control](https://github.com/grinvald-b/android-windows-engine/actions/runs/52882111282/job/163715664593) both buttons passed before cancellation.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** No live FCM claim. Review framework/java/engine/Permissions.java engine.home blanket BIND_ exception against a non-tile permission. No production changes.
+- **Status** Needs Claude review
+
+Next: Compare 52919892268 against baseline, then Claude to capture QA-215 first fault.
