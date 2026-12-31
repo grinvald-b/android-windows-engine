@@ -243,7 +243,9 @@ final class Permissions {
         if (Guests.ofPhone(Installed.get(app.pkg.packageName))) return PackageManager.PERMISSION_GRANTED;  // (a part of Android)
         if (!permission.startsWith(ANDROID) && kept(app, permission)) return PackageManager.PERMISSION_DENIED;
         // Android asks for each of these itself, so that nobody else gets to a keyboard, a reader of notifications or a button of the panel.
-        if (permission.startsWith(ANDROID + "BIND_")) return PackageManager.PERMISSION_DENIED;
+        // (The home screen is the one with the panel.)
+        Installed asks = permission.startsWith(ANDROID + "BIND_") ? Installed.get(app.pkg.packageName) : null;
+        if (asks != null) return asks.system && asks.app.packageName.equals("engine.home") ? PackageManager.PERMISSION_GRANTED : PackageManager.PERMISSION_DENIED;
         String group = group(permission);
         if (group == null) group = page(permission);
         boolean yes = group != null ? app.said.getOrDefault(group, false)

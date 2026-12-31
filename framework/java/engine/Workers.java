@@ -255,6 +255,10 @@ final class Workers {
 
     /** The app that the service is of, if that one runs in a process of its own. */
     private String elsewhere(Intent intent, String type) {
+        // The home screen has the buttons of any app in its panel.  (The app itself looks whether it may: Door.mayUse.)
+        ComponentName to = intent.getComponent();
+        String own = mPackages.mPackage.packageName;
+        if (own.equals("engine.home") && to != null && !to.getPackageName().equals(own) && Installed.get(to.getPackageName()) != null) return to.getPackageName();
         ComponentName name = name(intent, type);
         return name != null && Door.leadsTo(name.getPackageName()) ? name.getPackageName() : null;
     }

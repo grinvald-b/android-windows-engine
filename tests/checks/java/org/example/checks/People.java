@@ -94,6 +94,27 @@ final class People {
                 return all.update(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, 999_999), title, null, null) + " changed";
             });
             say("deletes events", () -> all.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, 999_999), null, null) + " deleted");
+            // (Its manifest says that it wants the permission of this service, as the other app's does.)
+            say("reaches a button of another app", () -> {
+                java.util.concurrent.CompletableFuture<String> got = new java.util.concurrent.CompletableFuture<>();
+                android.content.ServiceConnection side = new android.content.ServiceConnection() {
+                    @Override public void onServiceConnected(android.content.ComponentName name, android.os.IBinder service) {
+                        got.complete("yes");
+                    }
+
+                    @Override public void onServiceDisconnected(android.content.ComponentName name) {}
+                };
+                boolean finds = activity.bindService(new android.content.Intent("android.service.quicksettings.action.QS_TILE")
+                        .setClassName("org.example.checks", "org.example.checks.Lamp"), side, android.content.Context.BIND_AUTO_CREATE);
+                if (!finds) return "no";
+                try {
+                    return got.get(6, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (java.util.concurrent.TimeoutException e) {
+                    return "no";
+                } finally {
+                    activity.unbindService(side);
+                }
+            });
             System.err.println("PEOPLE that is all");
             System.err.flush();
         }, "rights").start();
