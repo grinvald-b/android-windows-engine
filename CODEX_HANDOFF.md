@@ -595,10 +595,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Read-only workflow, no publication. APK versions can drift.
 - **Status** Needs Claude review
 
-### HEAD · docs: record cb138711 [skip ci]
+### 7761f6bf · docs: record cb138711 [skip ci]
 - **Problem / Root Cause** Checkpoint after cb138711.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Restore table after dispatch, inspect cb138711
+### 15828068 · ci: restore standard table workflow after notification batch dispatch [skip ci]
+- **Problem / Root Cause** Remove temporary comparison selector.
+- **Files Modified** .github/workflows/table.yml
+- **Risk / Regression Notes** 53019602086 pinned to cb138711. No second sweep.
+- **Status** Ready to merge
+
+### HEAD · docs: record 15828068 [skip ci]
+- **Problem / Root Cause** Checkpoint after 15828068.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Inspect 53019602086 TOTAL/CHANGE and per-app traces vs 53010704145 (231/235, SMS timeout and three review cases). Check DisplayMirror Go stability.
