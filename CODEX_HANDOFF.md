@@ -697,10 +697,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** One read-only comparison for fae12545 + 2af2abe7. Baseline 52882334610, APK versions may drift.
 - **Status** Needs Claude review
 
-### HEAD · docs: record fbd6a583 [skip ci]
+### 05619856 · docs: record fbd6a583 [skip ci]
 - **Problem / Root Cause** Checkpoint after fbd6a583.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Restore table.yml after dispatch and inspect fbd6a583 vs 232/235.
+### eee00670 · ci: restore standard table workflow after expiry batch dispatch [skip ci]
+- **Problem / Root Cause** Remove temporary comparison selector.
+- **Files Modified** .github/workflows/table.yml
+- **Risk / Regression Notes** 53023844949 pinned to fbd6a583. No duplicate sweep.
+- **Status** Ready to merge
+
+### HEAD · docs: record eee00670 [skip ci]
+- **Problem / Root Cause** Checkpoint after eee00670.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Inspect 53023844949 TOTAL/CHANGE and Windows traces vs 53019602086 (232/235, smsecure timeout and Onloc/MeshCore review).
