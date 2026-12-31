@@ -1669,6 +1669,10 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Root Cause:** the service "autofill" was on the list of those that this phone does not have (`Services.sMissing`). So no app says which fields are on its screen, and nobody binds the `AutofillService` of the app with the passwords.
 - **Fix Strategy:** Android's own protocol from end to end (`Autofill.java`): the app with the fields holds the session and gives the structure of its screen; the app with the passwords is asked through the same door as a keyboard, and checks there that the screen belongs to the app that truly asks. The person chooses in the settings, sees a warning first, and is asked before something is kept. Nothing depends on a certain password manager.
 - **Fix:** `b6fd71f` (measured by the new `tests/passwords.ps1` in the job `people`; not measured yet).
+- **First measurement, failed:** [69b3fb17](https://github.com/grinvald-b/android-windows-engine/commit/69b3fb1719e38654d6087b32766354d48c203547/checks): the settings ask and keep the choice, but the app with the passwords is never asked: `org.example.checks is not there: -13`.
+- **Root Cause of that:** two places decide who may call whom: the door of each app (`Door.java`) and, outside of all boxes, `MayFind` in `runtime/phone.cc`. The second one knows the chosen keyboard, but not the app that was chosen for passwords, and refuses.
+- **Fix Strategy:** the same rule as for a keyboard: every app may call the one that the person chose in the settings (`secure/autofill_service`), and only as long as it is chosen. Two checks also looked for lines that the test app wrote where nobody reads them.
+
 
 ### [QA-206] A program that an app starts has only three of its open files
 - **Status:** `FIXED`
@@ -1690,3 +1694,4 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Severity:** `HIGH`
 - **Repro (GPT):** [6a9bad7a · Windows use-2](https://github.com/grinvald-b/android-windows-engine/actions/runs/52871388857/job/163679938484), x86_64. בהפעלה ראשונה של org.videolan.vlc לפי tests/use_apps.txt להמתין 6 שניות, ללחוץ clip, הבא פעמיים וסגירה.
 - **QA Verification (GPT):** בפתיחה ראשונה 1/1 התקבל `FAIL press: nothing says clip` ובצילום הטקסט הבא הופיע מסך ברוכים הבאים. לאחר שני צעדי הבא התקבל `FAIL press: nothing says סגירה` במסך ערכת העיצוב. יציאה 0, פתיחה שנייה עברה. פער בבדיקה. יש להשלים את ההיכרות לפי המסך המוצג ולוודא שהספרייה נטענה לפני בחירת הסרט. הניגון וסנכרון הקול לא אומתו. זהו מסלול נפרד מ־ACTION_VIEW של STRESS-004.
+
