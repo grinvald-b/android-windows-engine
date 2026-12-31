@@ -164,12 +164,9 @@ $rows = foreach ($r in $results | Sort-Object App) {
     $closed = -not $row.used -and $shown -and (& $left $r.One)
     # Some apps start themselves again once they are set up.  That is no fault, but the test does not see
     # what becomes of it: the second opening shows whether it works, and a person has to look.
-    $starts = "(?m)^engine: \d+ open again $([regex]::Escape($r.App)) "
-    $restarted = -not $row.used -and $shown -and -not $r.One.Crash -and $r.One.Log -match $starts
-    if (-not $row.again -and -not $r.Two.Crash -and $r.Two.Log -match $starts -and (Test-Picture "$at-again.png") -and -not [Pictures]::Empty("$at-again.png")) {
-      $row.again = $restarted = $true
+    $restarted = Update-TableRestart $row $r $shown {
+      (Test-Picture "$at-again.png") -and -not [Pictures]::Empty("$at-again.png")
     }
-    if ($restarted) { $row.used = $row.again }
     # The test touches whatever is there, and so the "quit" of an app too.  What is behind it was not seen: a person has to look.
     # (Or it asked for a file and got none, and has nothing else to show.)  The same for each of the two openings.
     $told = { param($Run) (& $left $Run) -and ($Run.Files -gt 0 -or $Run.Log -match '(?m)^engine: \d+ explore: (?!back|scroll)') }

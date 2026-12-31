@@ -101,3 +101,16 @@ function Get-Loaded([string]$Name, [string]$Log) {
     if ($_.Groups[1].Value -match '/(arm64|arm64-v8a)/[^/]+$') { 'arm64-v8a' } else { 'x86_64' }
   } | Select-Object -Unique)
 }
+
+# A restart on the second launch cannot explain a failure on the first.
+function Test-TableRestart($Run, $App) {
+  if ($Run.Crash -or $Run.Code -eq 'too long') { return $false }
+  $Run.Log -match "(?m)^engine: \d+ open again $([regex]::Escape($App)) "
+}
+function Update-TableRestart($Row, $Result, [bool]$Shown, [scriptblock]$SecondVisible) {
+  $first = -not $Row.used -and $Shown -and (Test-TableRestart $Result.One $Result.App)
+  $second = -not $Row.again -and (Test-TableRestart $Result.Two $Result.App) -and (& $SecondVisible)
+  if ($second) { $Row.again = $true }
+  if ($first) { $Row.used = $Row.again }
+  return ($first -or $second)
+}
