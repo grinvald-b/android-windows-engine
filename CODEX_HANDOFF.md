@@ -187,10 +187,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Saved silent/vibrate should override. Suppress default full matrix, run only VolumeLockr via dedicated table selector.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 456231f8 [skip ci]
+### 076bc778 · docs: record 456231f8 [skip ci]
 - **Problem / Root Cause** Checkpoint after 456231f8.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-Next: Dispatch single-app VolumeLockr comparison. Check QA-209 jobs.
+### 534873d5 · ci(settings): isolate VolumeLockr from baseline reports on Windows
+- **Problem / Root Cause** Prove mode_ringer failure in original report, require successful use and reopen.
+- **Files Modified** .github/workflows/table.yml
+- **Risk / Regression Notes** Temporary one-app workflow, no publish. Restore original after dispatch.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 534873d5 [skip ci]
+- **Problem / Root Cause** Checkpoint after 534873d5.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
+- **Status** Ready to merge
+
+Next: Check VolumeLockr run on 534873d5 and permission runs 52974923820/52974923788.
