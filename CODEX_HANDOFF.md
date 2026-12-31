@@ -199,10 +199,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Temporary one-app workflow, no publish. Restore original after dispatch.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 534873d5 [skip ci]
+### f104c4c2 · docs: record 534873d5 [skip ci]
 - **Problem / Root Cause** Checkpoint after 534873d5.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-Next: Check VolumeLockr run on 534873d5 and permission runs 52974923820/52974923788.
+### 6e2840df · ci: restore table workflow after VolumeLockr dispatch [skip ci]
+- **Problem / Root Cause** Temporary selector no longer needed.
+- **Files Modified** .github/workflows/table.yml
+- **Risk / Regression Notes** Run 52976537560 pinned to 534873d5.
+- **Status** Ready to merge
+
+### HEAD · docs: record 6e2840df [skip ci]
+- **Problem / Root Cause** Checkpoint after 6e2840df.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
+- **Status** Ready to merge
+
+Next: Inspect 52976537560 VolumeLockr, 52974923820 people job 164024408739 and 52974923788 reference. Then compare three low-diversity app screenshots. Broad check only at batch end.
