@@ -1694,7 +1694,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Measured:** [3a6af195](https://github.com/grinvald-b/android-windows-engine/commit/3a6af195a89e14f4de82b9b022c3479cd17ab7c1/checks), the tests of the runtime: `fork` 6 of 6 and `forks` 30 of 30, each the same as on Linux, with the new lines (files, a folder, pipes both ways, and that a reader hears the end). DuckDuckGo itself is not run again yet.
 
 ### [QA-207] "Take a photo" of another app says that there is no camera app
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH` (forms, chats, notes and web pages ask the camera app of the phone for a photo with `ACTION_IMAGE_CAPTURE` or `ACTION_VIDEO_CAPTURE` and have no camera screen of their own)
 - **Seen:** `NotHere.java` answers both with a message, and the app hears that the person left the screen. The person has no camera on the home screen either.
 - **Root Cause:** the camera service is whole (cameras, photos, films: checks "camera", "camera film"), but every phone also has an app on top of it, which answers these two intents. This phone lacks it.
@@ -1711,6 +1711,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Root Cause of these:** the session with the camera is made both when the camera is ready and when the screen is. If both come at once the second ends the first, and Android tells the first one so. The app took that for "the camera is busy" and its button stayed dead. A real phone does the same.
 - **Fix Strategy:** each session has a number, and what an earlier one says is not heard any more. In the test the app that asks waits before it asks again, or the camera goes and comes back between two looks.
 - **Fix:** [cbccd68](https://github.com/grinvald-b/android-windows-engine/commit/cbccd68). Being measured. (The path of the permission file, above, was mended in 7583839.)
+- **Measured, passed:** [464a6d23](https://github.com/grinvald-b/android-windows-engine/commit/464a6d23054dd08d309567f8b31bcf7ff13b8975/checks) (job `camera`): the camera app by itself twice, and all of `tests/photos.ps1`: a small photo, a whole one in the file of the app, one in MediaStore, a film that ends in time, none taken, and an app that was refused the camera is refused here too.
 
 
 ### [STRESS-008] בדיקת VLC מחפשת סרט לפני השלמת מסכי ההיכרות
@@ -1723,12 +1724,14 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Scouted:** 2f6e89e7: when the library is loaded, a touch on `clip` opens the player at once, and the advice with "הבא" comes over the film and not before it. So the order of the steps was wrong. The new line waits for the library, plays `clip`, closes the advice and then asks whether the picture moves (`film=20`). Being measured.
 
 ### [QA-208] A game that lies on its side is drawn squashed
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH` (many games ask for a wide screen, and read its size once)
 - **Seen:** `com.github.m374lx.alexvsbus`: the same screen on Google's emulator and here differs, here everything is narrow and high.
 - **Root Cause:** the window was turned only after the screen of the app had begun. The app had read the size of a high window by then, and later sizes came to its surface but not to what it had already computed. Android decides about the orientation before the screen is made.
 - **Fix Strategy:** the same order as Android: when a screen begins, or comes back, the window turns first and says its new size, and only then the screen is made with that configuration. Nothing depends on a certain app.
 - **Fix:** [96a9600](https://github.com/grinvald-b/android-windows-engine/commit/96a9600), [d350b87](https://github.com/grinvald-b/android-windows-engine/commit/d350b87). Measured by the new check "wide", by a real window in `tests/phone.ps1` and by the game itself; not measured yet.
+- **Measured, passed:** [72d4c1cc](https://github.com/grinvald-b/android-windows-engine/commit/72d4c1cc80688b0563487072f7ec8a5f6a8d4734/checks): check "wide" (size, configuration and surface are 720x400 from the first moment) in the job `phone`, and the game itself in `use-1` is drawn in its right proportions both times.
+
 
 ### [QA-209] Any app may use what Android keeps for itself
 - **Status:** `OPEN`
@@ -1754,3 +1757,13 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Severity:** `HIGH`
 - **Repro:** 2f6e89e7, `com.github.catfriend1.syncthingfork`: after the first pages, 15 seconds on the page "מצב". It says that the app may run on this Wi-Fi, and that it does not run.
 - **Root Cause:** not known yet. The app starts a program of its own (`libsyncthingnative.so`), and the log of the test ends before that. A run with the whole log is on its way.
+- **Measured:** 72d4c1cc with the whole log: `Syncthing exited unexpectedly. Exit code = 139`. The program makes its keys and tells its number (two starts that end well), and the third start, the server itself, falls with SIGSEGV after 0.4 seconds. The app then shows "does not run".
+- **Why the place was not seen:** the report of the engine about a program that falls goes into its stderr, and this one is read by the app. See QA-212. The place comes with the next run.
+
+### [QA-212] Words of the engine come into what an app reads from its program
+- **Status:** `OPEN`
+- **Severity:** `MEDIUM` (an app that reads the answer of a program can take a line of the engine for a part of it; and what happened to the program is seen by nobody)
+- **Seen:** in review, while QA-211 was looked at.
+- **Root Cause:** the engine writes its own words to stderr of the process. For a program that an app starts, this is the pipe of the app. On a phone the report about a fall goes to Android's log, and the pipe has only what the program wrote.
+- **Fix Strategy:** a program that is started gets the log of the one that starts it as one more handle, by its number on the command line. The engine and Android's log write there; stderr is the program's alone.
+- **Fix:** [c0d5800](https://github.com/grinvald-b/android-windows-engine/commit/c0d5800), with a check in "process" (a program that falls ends with 139 and says nothing of its own; `ps` shows the processes of the app). Not measured yet.
