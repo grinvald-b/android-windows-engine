@@ -656,7 +656,32 @@ public final class ChecksActivity extends Activity {
         return task.get(20, TimeUnit.SECONDS);
     }
 
+    private void verifyRinger(AudioManager audio, int expected) throws Exception {
+        int setting = android.provider.Settings.Global.getInt(getContentResolver(), "mode_ringer");
+        int actual = audio.getRingerMode();
+        must(setting == expected && actual == expected,
+                "expected " + expected + ", settings " + setting + ", audio " + actual);
+    }
+
+    /** tests/ringer.txt uses a fresh disposable root and a new process for each step. */
+    private String ringer(String step) throws Exception {
+        AudioManager audio = getSystemService(AudioManager.class);
+        int normal = AudioManager.RINGER_MODE_NORMAL;
+        int silent = AudioManager.RINGER_MODE_SILENT;
+        int vibrate = AudioManager.RINGER_MODE_VIBRATE;
+        int before = step.equals("ringerVibrate") ? silent : step.equals("ringerRestore") ? vibrate : normal;
+        int after = step.equals("ringerSilent") ? silent : step.equals("ringerVibrate") ? vibrate : normal;
+        verifyRinger(audio, before);
+        if (before != after) {
+            audio.setRingerMode(after);
+            verifyRinger(audio, after);
+        }
+        return before + " to " + after;
+    }
+
     private void runAll(String only) {
+        if (only != null && Arrays.asList("ringerSilent", "ringerVibrate", "ringerRestore", "ringerAgain").contains(only))
+            check(only, only, () -> ringer(only));
         check(only, "files", this::files);
         check(only, "mapped file", this::mapped);
         check(only, "atomic file", this::atomic);

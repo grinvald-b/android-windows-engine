@@ -1,0 +1,4 @@
+org.example.checks intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=ringerSilent;end wait=8000 logged=PASS.ringerSilent: unlogged=FAIL.ringerSilent:
+org.example.checks:ringerVibrate intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=ringerVibrate;end wait=8000 logged=PASS.ringerVibrate: unlogged=FAIL.ringerVibrate:
+org.example.checks:ringerRestore intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=ringerRestore;end wait=8000 logged=PASS.ringerRestore: unlogged=FAIL.ringerRestore:
+org.example.checks:ringerAgain intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=ringerAgain;end wait=8000 logged=PASS.ringerAgain: unlogged=FAIL.ringerAgain:
