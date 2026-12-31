@@ -3,10 +3,15 @@
 #
 # How an opening of an app went, for more.ps1 and table.ps1.  (It needs pictures.ps1.)
 # Whether a picture is there as a whole: it is not if the app ended while it was written.  Every PNG ends with IEND.
+# (And one that has its end but cannot be read is as bad: it counts as broken, and the log says which one it is.)
 function Test-Picture([string]$File) {
   if (-not (Test-Path $File)) { return $false }
-  $bytes = [IO.File]::ReadAllBytes((Resolve-Path $File).ProviderPath)
-  $bytes.Count -gt 20 -and [Text.Encoding]::ASCII.GetString($bytes, $bytes.Count - 8, 4) -ceq 'IEND'
+  $place = (Resolve-Path $File).ProviderPath
+  $bytes = [IO.File]::ReadAllBytes($place)
+  if ($bytes.Count -le 20 -or [Text.Encoding]::ASCII.GetString($bytes, $bytes.Count - 8, 4) -cne 'IEND') { return $false }
+  $wrong = [Pictures]::Broken($place)
+  if ($wrong) { Write-Host "a picture that cannot be read: $File, $($bytes.Count) bytes, $wrong" }
+  -not $wrong
 }
 # What pictures and touches say about an app that did not stop by itself: nothing, or what is wrong.
 function Get-Doubt([string[]]$Pictures, [string]$Said) {

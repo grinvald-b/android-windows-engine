@@ -574,6 +574,15 @@ final class Notices {
         return new ParceledListSlice(new ArrayList<>(mGroups.values()));
     }
 
+    ParceledListSlice getNotificationChannelGroupsWithoutChannels(String name) {
+        return getNotificationChannelGroups(name);  // (NotificationManager puts the channels into them)
+    }
+
+    /** What comes over the whole screen: post() opens it for alarm clocks and calls, and those are who may ask for the right. */
+    boolean canUseFullScreenIntent(android.content.AttributionSource who) {
+        return Permissions.check("android.permission.USE_FULL_SCREEN_INTENT") == 0;
+    }
+
     void deleteNotificationChannel(String name, String id) {
         if (id != null) sChannels.remove(id);
     }

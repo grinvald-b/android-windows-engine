@@ -13,6 +13,10 @@ public static class Pictures {
       Marshal.Copy(d.Scan0, all, 0, all.Length); b.UnlockBits(d); return all;
     }
   }
+  /** What is wrong with a picture, or null. */
+  public static string Broken(string file) {
+    try { Size s; Read(file, out s); return null; } catch (Exception e) { return e.GetType().Name + ": " + e.Message; }
+  }
   /** How many pixels differ; -1 if the sizes do. */
   public static int Different(string one, string two) {
     Size s, t; var a = Read(one, out s); var b = Read(two, out t); if (s != t) return -1;
