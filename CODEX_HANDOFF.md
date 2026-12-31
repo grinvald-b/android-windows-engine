@@ -787,10 +787,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-### HEAD · triage: distinguish variable form coverage from verified input [skip ci]
+### 231fd037 · triage: distinguish variable form coverage from verified input [skip ci]
 - **Problem / Root Cause** Same versions across both batches. FontStylr v1.3 job 164183961190 x2 shows empty “Type here”. Onloc 1.3.1 job 164169802007 x3 shows “URL is required”. Opposite runs 164169801925 and 164183961173 passed the generic checks without equivalent screen evidence.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Neither proves successful typing or login. Compare focus and text injection on synthetic fields before attributing a regression to the engine.
 - **Status** Needs Claude review
 
-Next: Review Explore.java field recognition and focus timing against the existing Windows text-input fixtures. Use targeted tests only. Both notification sweeps complete.
+### acdad6da · test(explore): detect delayed typing after a tap redirects focus [skip ci]
+- **Problem / Root Cause** Explore schedules typing 250 ms after tap, while Windows.type uses the current input connection. Exercise a redirect to a synthetic phone field and a normal Hebrew/Latin control.
+- **Files Modified** tests/checks/java/org/example/checks/ChecksActivity.java, tests/explore_focus.txt
+- **Risk / Regression Notes** Local test form only. Require redirect and positive control. Any text outside the control emits FAIL.
+- **Status** Needs Claude review
+
+### HEAD · docs: record acdad6da [skip ci]
+- **Problem / Root Cause** Checkpoint after acdad6da.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Run tests/explore_focus.txt on Windows before changing Explore.java.
