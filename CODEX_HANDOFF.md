@@ -283,10 +283,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** One-app probe. Restore workflow after dispatch.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 341da079 [skip ci]
+### 4fc7ff84 · docs: record 341da079 [skip ci]
 - **Problem / Root Cause** Checkpoint after 341da079.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-Next: Check 341da079 and ringer 52978600339.
+### 7981e149 · ci: restore table workflow after Athena verification [skip ci]
+- **Problem / Root Cause** Athena 2.0.3 x86-64 [PASS](https://github.com/grinvald-b/android-windows-engine/actions/runs/52979027458/job/164034139984) installed, used, reopened and boxed after 1a4bbee7.
+- **Files Modified** .github/workflows/table.yml
+- **Risk / Regression Notes** One run. No assertion of device security or certification. Ringer job 164034677312 failed because stdout was checked as logcat.
+- **Status** Ready to merge
+
+### HEAD · docs: record 7981e149 [skip ci]
+- **Problem / Root Cause** Checkpoint after 7981e149.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
+- **Status** Ready to merge
+
+Next: Match exact ringer transitions via said= and rerun only that fixture.
