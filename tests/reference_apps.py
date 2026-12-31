@@ -89,6 +89,8 @@ def main():
         else:
             print(f"######## {app}: not installed: {told.strip()[-200:]}", flush=True)
             continue
+        for name in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+            adb("shell", "settings", "put", "global", name, "0")
         count, touches, said, fatal, errors = use(app, seconds)
         print(f"######## {app}: {count} screens, {touches} touches{', FAILS' if fatal else ''} {' // '.join(dict.fromkeys(errors))[:400]}")
         print("   " + " | ".join(" ".join(s.split())[:60] for s in said)[:600], flush=True)

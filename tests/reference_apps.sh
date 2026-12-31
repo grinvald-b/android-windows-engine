@@ -20,5 +20,5 @@ python3 "$here/fetch_apps.py" mine.txt fetched || true
 emulator -avd reference -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
 timeout 600 adb wait-for-device
 for _ in $(seq 120); do [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && break; sleep 5; done
-adb shell 'getprop ro.build.fingerprint; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0'
+adb shell getprop ro.build.fingerprint
 python3 "$here/reference_apps.py" fetched 45
