@@ -349,10 +349,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Temporary read-only matrix, exact package IDs, not APK hashes.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 14269a99 [skip ci]
+### 000f5a30 · docs: record 14269a99 [skip ci]
 - **Problem / Root Cause** Checkpoint after 14269a99.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Restore table.yml after dispatch. Inspect batch 14269a99 without relaunching.
+### a671faff · ci: restore standard table after combined batch dispatch [skip ci]
+- **Problem / Root Cause** Remove temporary regression selector.
+- **Files Modified** .github/workflows/table.yml
+- **Risk / Regression Notes** Run 53010704145 pinned to 14269a99. No additional sweep.
+- **Status** Ready to merge
+
+### HEAD · docs: record a671faff [skip ci]
+- **Problem / Root Cause** Checkpoint after a671faff.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Read [53010704145](https://github.com/grinvald-b/android-windows-engine/actions/runs/53010704145) final TOTAL/CHANGE. Compare with 52919892268 five flags, inspect new failures and prioritize isolated fixes.
