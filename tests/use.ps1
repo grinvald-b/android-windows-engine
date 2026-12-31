@@ -46,7 +46,7 @@ if ($apps -contains 'com.fsck.k9') {
 }
 $net = Start-Process python -ArgumentList "`"$PSScriptRoot/fake_net.py`"", 'net.txt' -PassThru -NoNewWindow
 try {
-  & "$PSScriptRoot/more.ps1" $Exe $Root mine.txt more $Out -Together 1 -Lines 60 -Twice -Limit 360
+  & "$PSScriptRoot/more.ps1" $Exe $Root mine.txt more $Out -Together 1 -Lines 500 -Twice -Limit 360
   $bad = $LASTEXITCODE
   if ($mail) {
     $there = try { @(Invoke-RestMethod 'http://127.0.0.1:8080/api/user/ron@mail.test/messages' -TimeoutSec 10) } catch { "$_" }
