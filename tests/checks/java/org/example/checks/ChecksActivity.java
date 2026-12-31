@@ -715,6 +715,8 @@ public final class ChecksActivity extends Activity {
     private void exploreFocus() {
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
+        // Keep the first target below the overlaid window title.
+        form.setPadding(0, Math.round(80 * getResources().getDisplayMetrics().density), 0, 0);
         android.widget.EditText tapped = new android.widget.EditText(this);
         android.widget.EditText control = new android.widget.EditText(this);
         android.widget.EditText phone = new android.widget.EditText(this);
