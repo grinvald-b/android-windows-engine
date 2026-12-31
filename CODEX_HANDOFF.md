@@ -625,10 +625,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Test 1.2s expiry alongside zero-timeout update and same-key repost. In-process only, uptime excludes sleep.
 - **Status** Needs Claude review
 
-### HEAD · docs: record fae12545 [skip ci]
+### fa24c180 · docs: record fae12545 [skip ci]
 - **Problem / Root Cause** Checkpoint after fae12545.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Dispatch tests/foreground.txt via ff0ab30f selector. Inspect previous batch 53019602086 separately (predates expiry).
+### 99612246 · ci(notifications): exercise timed expiry alongside tag and ownership controls
+- **Problem / Root Cause** Verify fae12545 on Windows, separate from pending 53019602086.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Temporary selector.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 99612246 [skip ci]
+- **Problem / Root Cause** Checkpoint after 99612246.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Restore app.yml after dispatch 99612246.
