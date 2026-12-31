@@ -363,6 +363,7 @@ final class Activities {
 
     private void launch(Record r) {
         Main.step("open " + r.info.name);
+        if (settle(r)) turned();
         mRecords.add(r);
         r.config = Screen.configuration();
         send(new LaunchActivityItem(r.token, r.intent, System.identityHashCode(r.token),
@@ -370,11 +371,18 @@ final class Activities {
                 null, true, null, new Binder(), Services.of(IActivityClientController.class), new Binder(), false,
                 new Binder(), new Binder(), new ActivityWindowInfo(), Display.DEFAULT_DISPLAY),
                 new ResumeActivityItem(r.token, true, false));
-        Main.post(this::turn);
+    }
+
+    /** The app hears of another size before the screen that wanted it. */
+    private void turned() {
+        Windows.tellContexts();
+        if (mApp != null) send(new ConfigurationChangeItem(Screen.configuration(), 0));
+        Main.post(Windows::tellSize);
     }
 
     /** Shows a screen that was there before, with all that waited for it. */
     private void resume(Record r) {
+        if (r == top() && settle(r)) turned();
         List<ClientTransactionItem> items = new ArrayList<>();
         configure(r, items);
         if (!r.results.isEmpty()) items.add(new ActivityResultItem(r.token, r.results));
@@ -385,7 +393,6 @@ final class Activities {
         // (One in a small window is seen, and another one has what the person does.)
         items.add(r == mSmall ? new PauseActivityItem(r.token) : new ResumeActivityItem(r.token, true, false));
         send(items);
-        Main.post(this::turn);
     }
 
     /** Tells a screen the size of the window, if that changed. */
@@ -412,14 +419,20 @@ final class Activities {
 
     /** The window has another size: the app gets it as a phone's app does when the phone is turned. */
     void resize(int width, int height, int density) {
-        if (width == Screen.sWidth && height == Screen.sHeight && density == Screen.sDensity) return;
+        if (!measure(width, height, density)) return;
+        tellAll();
+        Main.post(Windows::tellSize);
+    }
+
+    /** Whether it is another size. */
+    private static boolean measure(int width, int height, int density) {
+        if (width == Screen.sWidth && height == Screen.sHeight && density == Screen.sDensity) return false;
         Screen.sWidth = width;
         Screen.sHeight = height;
         Screen.sDensity = density;
         Windows.resized();
         Screen.changed();
-        tellAll();
-        Main.post(Windows::tellSize);
+        return true;
     }
 
     /** The app gets what changed in Screen.configuration(). */
@@ -1380,19 +1393,37 @@ final class Activities {
 
     private boolean mWide;  // the window is turned for a screen
 
-    /** A screen that wants to be wide gets it, as on a phone that turns.  One that wants to be narrow leaves the window as the person made it. */
+    /** The screen in front wants something else, or it was not in front before. */
     private void turn() {
-        int at = mRecords.indexOf(top());
-        if (at < 0) return;
-        while (at > 0 && mRecords.get(at).turn == ActivityInfo.SCREEN_ORIENTATION_BEHIND) at--;
-        int turn = mRecords.get(at).turn;
-        if (turn == ActivityInfo.SCREEN_ORIENTATION_LOCKED) return;
+        Record top = top();
+        if (top == null || !settle(top)) return;
+        tellAll();
+        Main.post(Windows::tellSize);
+    }
+
+    /**
+     * A screen that wants to be wide gets it, as on a phone that turns.  One that wants to be narrow leaves the window as
+     * the person made it.  A new screen is `r` before it is made: a phone makes it wide from the start, and an app may ask
+     * for its size only once.  Says whether the size is another one now, which nobody has heard of yet.
+     */
+    private boolean settle(Record r) {
+        int turn = r.turn, at = mRecords.indexOf(r);
+        if (at < 0) at = mRecords.size();
+        while (--at >= 0 && turn == ActivityInfo.SCREEN_ORIENTATION_BEHIND) turn = mRecords.get(at).turn;
+        if (turn == ActivityInfo.SCREEN_ORIENTATION_LOCKED) return false;
         boolean wide = turn == ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE || turn == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 || turn == ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE || turn == ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE;
-        if (wide == mWide) return;
+        if (wide == mWide) return false;
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {  // (an app may open a screen from any thread, and the window belongs to one)
+            Main.post(this::turn);
+            return false;
+        }
         mWide = wide;
         Main.step("the screen turns " + (wide ? "wide" : "back"));
-        if (Desktop.there()) Desktop.turn(wide);
-        else if (wide == Screen.sWidth < Screen.sHeight) resize(Screen.sHeight, Screen.sWidth, Screen.sDensity);
+        if (Desktop.there()) {
+            int[] size = Desktop.turn(wide);
+            return measure(size[0], size[1], size[2]);
+        }
+        return wide == Screen.sWidth < Screen.sHeight && measure(Screen.sHeight, Screen.sWidth, Screen.sDensity);
     }
 }

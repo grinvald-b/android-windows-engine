@@ -157,7 +157,9 @@ class Window : public File {
       MediaNow(window_, m.width, m.height, part[0], part[1], at < m.size ? std::string(text + at, m.size - at) : std::string(),
                [](void* self, int button) { static_cast<Window*>(self)->Tell(kMedia, button); }, this);
     } else if (m.kind == kTurn) {
-      PostMessageW(window_, kTurned, m.width, 0);
+      // Not only posted: when the app goes on, the window has its new size and has said it.
+      DWORD_PTR done = 0;
+      if (!SendMessageTimeoutW(window_, kTurned, m.width, 0, SMTO_NORMAL, 2000, &done)) Log("the window does not turn: %lu", GetLastError());
     } else if (m.kind == kShrink) {
       PostMessageW(window_, kSmaller, static_cast<WPARAM>(m.width), m.height);
     } else if (m.kind == kAwake) {

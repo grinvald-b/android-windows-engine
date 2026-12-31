@@ -55,8 +55,19 @@ final class Desktop {
 
     // ---------------------------------------------------------------- what the person does
     private static void read() throws ErrnoException, InterruptedIOException {
+        late();
         byte[] bytes = new byte[EVENT * 64];
-        int size = Os.read(sWindow, bytes, 0, bytes.length);
+        take(bytes, Os.read(sWindow, bytes, 0, bytes.length));
+    }
+
+    /** What came while turn() waited. */
+    private static void late() {
+        for (byte[] bytes; (bytes = sLate.poll()) != null;) take(bytes, bytes.length);
+    }
+
+    private static final java.util.ArrayDeque<byte[]> sLate = new java.util.ArrayDeque<>();  // on the main thread
+
+    private static void take(byte[] bytes, int size) {
         ByteBuffer in = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
         for (int at = 0; at + EVENT <= size; at += EVENT) {
             in.position(at);
@@ -205,9 +216,36 @@ final class Desktop {
         if (sWindow != null) send(SMALL, wide, high, 0, null);
     }
 
-    /** The window gets wide as a phone that is turned, or as it was before. */
-    static void turn(boolean wide) {
+    /**
+     * The window gets wide as a phone that is turned, or as it was before.  Gives its width, height and density after that:
+     * it has turned when send() is done (kTurn in runtime/window.cc).  Everything else that the person did waits for the
+     * next time, because this is in the middle of what an app does.
+     */
+    static int[] turn(boolean wide) {
         send(TURN, wide ? 1 : 0, 0, 0, null);
+        int width = sWidth, height = sHeight, density = sDensity;
+        try {
+            android.system.StructPollfd ready = new android.system.StructPollfd();
+            ready.fd = sWindow;
+            ready.events = (short) OsConstants.POLLIN;
+            while (Os.poll(new android.system.StructPollfd[] {ready}, 0) > 0) {
+                byte[] bytes = new byte[EVENT * 64];
+                int size = Os.read(sWindow, bytes, 0, bytes.length);
+                bytes = java.util.Arrays.copyOf(bytes, size);
+                ByteBuffer in = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+                for (int at = 0; at + EVENT <= size; at += EVENT) {
+                    if (in.getInt(at) != SIZE) continue;
+                    width = in.getInt(at + 4);
+                    height = in.getInt(at + 8);
+                    density = in.getInt(at + 12) * 160 / 96;
+                }
+                sLate.add(bytes);
+            }
+        } catch (ErrnoException | InterruptedIOException e) {
+            throw new IllegalStateException(e);
+        }
+        if (!sLate.isEmpty()) Main.post(Desktop::late);
+        return new int[] {width, height, density};
     }
 
     /** The app's name and picture, for the title and the task bar. */

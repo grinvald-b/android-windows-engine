@@ -711,6 +711,7 @@ public final class ChecksActivity extends Activity {
         check(only, "notification", this::notification);
         check(only, "power", this::power);
         check(only, "telephone", this::telephone);
+        check(only, "wide", this::wide);
         check(only, "secret key", this::secretKey);
         check(only, "what it keeps", this::whatItKeeps);
         check(only, "what a key is not for", Limits::check);
@@ -2598,6 +2599,27 @@ public final class ChecksActivity extends Activity {
         } finally {
             runOnUiThread(() -> ((ViewGroup) view[0].getParent()).removeView(view[0]));
         }
+    }
+
+    /** A screen that wants to be wide is never anything else, and after it the window is as it was, without a new start. */
+    private String wide() throws Exception {
+        android.graphics.Rect before = getWindowManager().getCurrentWindowMetrics().getBounds();
+        WideActivity.sSeen.clear();
+        WideActivity.sShown = new java.util.concurrent.CompletableFuture<>();
+        runOnUiThread(() -> startActivity(new Intent(this, WideActivity.class)));
+        WideActivity wide = get(WideActivity.sShown, "the wide screen");
+        SystemClock.sleep(1000);
+        String seen = String.join(", ", WideActivity.sSeen);
+        must(seen.contains("surface wide") && !seen.contains("high"), "it saw " + seen);
+        must(seen.split("made").length == 2, "made more than once: " + seen);
+        runOnUiThread(wide::finish);
+        android.graphics.Rect after = null;
+        for (int i = 0; i < 40 && !(before.equals(after) && hasWindowFocus()); i++) {
+            SystemClock.sleep(100);
+            after = getWindowManager().getCurrentWindowMetrics().getBounds();
+        }
+        must(before.equals(after) && !isDestroyed(), "after it the window is " + after + " and not " + before + (isDestroyed() ? ", and made anew" : ""));
+        return seen;
     }
 
     /** A dialog of this screen that comes when another screen is already over it: seen only when that one is gone. */

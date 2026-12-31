@@ -453,6 +453,12 @@ try {
   }
   Get-Others | Stop-Process -Force -ErrorAction Ignore; [IO.File]::WriteAllText($settings, $kept)
 
+  # A game that lies on its side, in a true window: the window has turned before the game asks for its size.
+  $app = Start-App '--window', '--intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=wide;end', 'org.example.checks', 'wait=9000', 'quit'; $mine += $app.Id
+  if (-not $app.WaitForExit(60000)) { $app.Kill($true) }
+  $told = (@([string]$said[-1].Result -split "`n" -match '^(PASS|FAIL) ') + 'it said nothing')[0].Trim()
+  Check 'a screen that wants to be wide is wide from the start' ($told -match '^PASS wide') $told
+
   # A person comes into a bank: the app opens a site in the browser, they say yes there, and are in the app again.
   . "$PSScriptRoot/place.ps1"
   $env:ANDROID_RUN_WHO = "$Out/who"
