@@ -1818,6 +1818,9 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 - **QA Verification (GPT):** נקודת השוואה [3a6af195 · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52871913463/job/163680258051). באותה קבוצת בדיקות עברו go, ארבע הרצות go, shaken וסיכום go של 6/6. ב־[השוואה ל־580271ae](https://github.com/grinvald-b/android-windows-engine/compare/3a6af195...580271ae) השתנו בין השאר runtime/signal.cc, runtime/process.cc ו־runtime/syscall.cc. ביומן הניסיון השני לא הופיעה הודעת `no room for the handler`. מומלץ לצמצם את טווח הרגרסיה מול נקודת ההשוואה באותה תצורה. אין ייחוס של הכשל לקובץ מסוים.
 
+**QA Verification (GPT):** תיקון להשוואה הקודמת. [580271ae](https://github.com/grinvald-b/android-windows-engine/commit/580271ae) שינה רק את tests/go/main.go לעומת ההורה. ב־3a6af195 חסר שלב caught החדש עם 18,000 ניסיונות. לכן ההצלחה הקודמת אינה מוכיחה רגרסיה במנוע. הכשל בתרחיש המורחב שוחזר פעמיים. כדי לקבוע מתי התחיל יש לבדוק את אותה בדיקה מורחבת גם על המנוע הקודם.
+
+
 ### [QA-216] הודעות כפולות והודעות שלא היו אמורות להימסר בבדיקת דחיפה
 - **Status:** `OPEN`
 - **Severity:** `HIGH`
