@@ -284,6 +284,10 @@ public final class ChecksActivity extends Activity {
             People.reminds(this);
             return;
         }
+        if ("alarms".equals(only)) {  // (tests/alarm.ps1 hears them)
+            Alarming.ask(this);
+            return;
+        }
         if ("photos".equals(only)) {  // (tests/photos.ps1 takes them)
             mList.postDelayed(() -> Photos.ask(this, Photos.SMALL), 1500);
             return;

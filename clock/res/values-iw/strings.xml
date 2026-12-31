@@ -1,0 +1,36 @@
+<resources>
+  <string name="clock">שעון</string>
+  <string name="alarms">שעון מעורר</string>
+  <string name="timers">טיימר</string>
+  <string name="stopwatch">סטופר</string>
+  <string name="new_alarm">שעון מעורר חדש</string>
+  <string name="no_alarms">עוד לא הוגדר שעון מעורר.</string>
+  <string name="alarm">שעון מעורר</string>
+  <string name="timer">טיימר</string>
+  <string name="once">פעם אחת</string>
+  <string name="each_day">כל יום</string>
+  <string name="label">שם</string>
+  <string name="no_sound">בלי צליל</string>
+  <string name="rings_in">יצלצל בעוד %1$s</string>
+  <string name="hours_minutes">%1$d שע׳ ו-%2$d דק׳</string>
+  <string name="only_minutes">%1$d דק׳</string>
+  <string name="snoozed_until">נודניק עד %1$s</string>
+  <string name="snooze">נודניק</string>
+  <string name="end_it">עצירה</string>
+  <string name="start_it">התחלה</string>
+  <string name="hold_it">השהיה</string>
+  <string name="go_on">המשך</string>
+  <string name="lap">הקפה</string>
+  <string name="zero">איפוס</string>
+  <string name="one_minute_more">עוד דקה</string>
+  <string name="hours_word">שעות</string>
+  <string name="minutes_word">דקות</string>
+  <string name="seconds_word">שניות</string>
+  <string name="add_city">הוספת עיר</string>
+  <string name="find_city">חיפוש עיר</string>
+  <string name="time_is_up">הזמן נגמר</string>
+  <string name="missed">השעון המעורר של %1$s צלצל ולא נענה</string>
+  <string name="change_time">שינוי השעה</string>
+  <string name="change_name">שינוי השם</string>
+  <string name="alarm_set">השעון המעורר נקבע לשעה %1$s</string>
+</resources>

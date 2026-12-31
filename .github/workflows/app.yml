@@ -2,7 +2,7 @@ name: app
 on:
   push:
     branches-ignore: [table, deep, arm64, reference, apps, letters]  # (they test the same commit in ways of their own)
-    paths: ['setup/**', 'framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/*.ps1', 'tests/*_apps.txt', 'tests/home.txt', 'tests/people.txt', 'tests/panel.txt', 'tests/fake_*.py', 'tests/mail_between.py', 'tests/ready*', 'tests/checks/**', 'tests/speed/**', 'tests/apart/**', 'tests/tokens/**', 'tests/arm/**', 'tests/sync.c', 'home/**', 'browser/**', 'devices/**', 'files/**', 'contacts/**', 'compat/utf8.*', '.github/workflows/app.yml']
+    paths: ['setup/**', 'framework/**', 'runtime/**', 'tools/**', 'tests/app/**', 'tests/app.ps1', 'tests/apps*', 'tests/fetch_apps.py', 'tests/*.ps1', 'tests/*_apps.txt', 'tests/home.txt', 'tests/people.txt', 'tests/panel.txt', 'tests/fake_*.py', 'tests/mail_between.py', 'tests/ready*', 'tests/checks/**', 'tests/speed/**', 'tests/apart/**', 'tests/tokens/**', 'tests/arm/**', 'tests/sync.c', 'home/**', 'browser/**', 'devices/**', 'files/**', 'contacts/**', 'calendar/**', 'camera/**', 'clock/**', 'compat/utf8.*', '.github/workflows/app.yml']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -190,7 +190,7 @@ jobs:
   windows:
     needs: [exe, linux]
     runs-on: windows-2025
-    timeout-minutes: ${{ (startsWith(matrix.what, 'hard') || matrix.what == 'long') && 90 || startsWith(matrix.what, 'use') && 60 || (matrix.what == 'keysmany' || matrix.what == 'signin') && 40 || 20 }}
+    timeout-minutes: ${{ (startsWith(matrix.what, 'hard') || matrix.what == 'long') && 90 || startsWith(matrix.what, 'use') && 60 || (matrix.what == 'keysmany' || matrix.what == 'signin') && 40 || (matrix.what == 'people' || matrix.what == 'home') && 30 || 20 }}
     strategy:
       fail-fast: false
       matrix:
@@ -400,6 +400,7 @@ jobs:
               ./tests/more.ps1 @run tests/people.txt more pictures/people -Lines 120 -Together 1; $bad += $LASTEXITCODE
               ./tests/reminded.ps1 @run; $bad += $LASTEXITCODE
               ./tests/passwords.ps1 @run pictures/people; $bad += $LASTEXITCODE
+              ./tests/alarm.ps1 @run pictures/people; $bad += $LASTEXITCODE
               if ($bad) { Get-ChildItem notes | Select-Object -Last 8 | ForEach-Object { "==== note $($_.Name)"; Get-Content $_ -Encoding utf8 | Where-Object { $_ -match '^engine: |Calendar|xception|^\s+at engine' -and $_ -notmatch 'not done|aconfig' } | Select-Object -Last 40 } }
             }
             'person' {
@@ -436,8 +437,8 @@ jobs:
               $env:ANDROID_RUN_CAMERA = "$PWD/camera.raw"
               # (The question whether an app may use the camera is in the test "home".)
               New-Item -ItemType Directory -Force "$($run[1])/data/system/permissions" | Out-Null
-              Get-Content tests/camera_apps.txt | Where-Object { $_.Trim() } | ForEach-Object { 'camera=true', 'files=true', 'microphone=true' | Out-File "$($run[1])/data/system/permissions/$(($_ -split ' ')[0])" }
-              ./tests/more.ps1 @run tests/camera_apps.txt more pictures/camera -Lines 120; $bad += $LASTEXITCODE
+              Get-Content tests/camera_apps.txt | Where-Object { $_.Trim() } | ForEach-Object { 'camera=true', 'files=true', 'microphone=true' | Out-File "$($run[1])/data/system/permissions/$(($_ -split ' ')[0] -replace ':.*')" }
+              ./tests/more.ps1 @run tests/camera_apps.txt more pictures/camera -Lines 120 -Together 1; $bad += $LASTEXITCODE
               ./tests/photos.ps1 @run pictures/camera; $bad += $LASTEXITCODE
             }
             'print' { ./tests/print.ps1 @run 'תיקייה שלי/root/data/checks.apk' pictures/print; $bad += $LASTEXITCODE }

@@ -40,4 +40,5 @@ app engine.files files "$all/files/java" "$all/home/java/engine/home/Ui.java" "$
 app engine.contacts contacts "$all/contacts/java" "$all/home/java/engine/home/Ui.java" "$all/home/java/engine/home/Tones.java"
 app engine.calendar calendar "$all/calendar/java" "$all/home/java/engine/home/Ui.java" "$all/home/java/engine/home/Tones.java"
 app engine.camera camera "$all/camera/java" "$all/home/java/engine/home/Ui.java" "$all/home/java/engine/home/Tones.java"
+app engine.clock clock "$all/clock/java" "$all/home/java/engine/home/Ui.java" "$all/home/java/engine/home/Tones.java"
 rm -rf "$tmp"

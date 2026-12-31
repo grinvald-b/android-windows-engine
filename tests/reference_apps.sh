@@ -5,7 +5,7 @@
 # Apps of the store in Google's emulator, on a screen like the engine's window:  reference_apps.sh <list> <part/parts>
 set -euo pipefail
 here=$(dirname "$(realpath "$0")")
-pkg="system-images;android-37.0;default;x86_64"  # (the system of google_apis, which also runs apps for ARM64, ends again and again here)
+pkg="system-images;android-36;default;x86_64"  # (the systems for 37 end again and again here, with and without google_apis)
 "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" emulator platform-tools "$pkg" < /dev/null > sdk.log 2>&1 || { tail -5 sdk.log; exit 1; }
 PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
 echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules > /dev/null

@@ -5,6 +5,7 @@ package engine;
 import android.app.AlarmManager;
 import android.app.IAlarmListener;
 import android.app.PendingIntent;
+import android.content.Intent;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.SystemClock;
@@ -262,6 +263,22 @@ final class Alarms {
         Alarm first = null;
         for (Alarm alarm : mAlarms.values()) if (alarm.clock != null && (first == null || alarm.at < first.at)) first = alarm;
         return first == null ? null : first.clock;
+    }
+
+    static final String CLOCK = "engine.clock";
+
+    /** An app sets an alarm in our clock (android.provider.AlarmClock) and wants no screen for it: false where there is one to see. */
+    static boolean asked(Intent intent, android.content.pm.ActivityInfo screen) {
+        String own = Packages.sThis.mPackage.packageName;
+        if (own.equals(CLOCK) || screen.permission == null) return false;
+        if (Permissions.check(own, screen.permission) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            throw new SecurityException("Permission Denial: starting " + intent + " from " + own + " requires " + screen.permission);
+        }
+        boolean whole = android.provider.AlarmClock.ACTION_SET_ALARM.equals(intent.getAction()) ? intent.hasExtra(android.provider.AlarmClock.EXTRA_HOUR)
+                : !android.provider.AlarmClock.ACTION_SET_TIMER.equals(intent.getAction()) || intent.hasExtra(android.provider.AlarmClock.EXTRA_LENGTH);
+        if (!whole || !intent.getBooleanExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, false)) return false;
+        Door.tell(CLOCK, new Intent(intent).setComponent(new android.content.ComponentName(CLOCK, "engine.home.Asked")), null);
+        return true;
     }
 
     boolean canScheduleExactAlarms(String name) {

@@ -588,6 +588,7 @@ final class Activities {
         }
         ActivityInfo info = found.activityInfo;
         ComponentName name = new ComponentName(info.packageName, info.name);
+        if (info.packageName.equals(Alarms.CLOCK) && Alarms.asked(intent, info)) return ActivityManager.START_SUCCESS;
         intent.setComponent(name);
         if (Door.leadsTo(info.packageName) || request >= 0 && Door.answers(info.packageName)) {
             Door.open(info, intent, type, (code, data) -> giveResult(caller, who, request, code, data));

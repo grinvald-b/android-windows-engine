@@ -1,0 +1,36 @@
+<resources>
+  <string name="clock">Clock</string>
+  <string name="alarms">Alarms</string>
+  <string name="timers">Timer</string>
+  <string name="stopwatch">Stopwatch</string>
+  <string name="new_alarm">New alarm</string>
+  <string name="no_alarms">No alarms yet.</string>
+  <string name="alarm">Alarm</string>
+  <string name="timer">Timer</string>
+  <string name="once">Once</string>
+  <string name="each_day">Every day</string>
+  <string name="label">Name</string>
+  <string name="no_sound">Without a sound</string>
+  <string name="rings_in">Rings in %1$s</string>
+  <string name="hours_minutes">%1$d h %2$d min</string>
+  <string name="only_minutes">%1$d min</string>
+  <string name="snoozed_until">Snoozed until %1$s</string>
+  <string name="snooze">Snooze</string>
+  <string name="end_it">Stop</string>
+  <string name="start_it">Start</string>
+  <string name="hold_it">Pause</string>
+  <string name="go_on">Resume</string>
+  <string name="lap">Lap</string>
+  <string name="zero">Reset</string>
+  <string name="one_minute_more">+1 minute</string>
+  <string name="hours_word">hours</string>
+  <string name="minutes_word">minutes</string>
+  <string name="seconds_word">seconds</string>
+  <string name="add_city">Add a city</string>
+  <string name="find_city">Search for a city</string>
+  <string name="time_is_up">Time is up</string>
+  <string name="missed">The alarm of %1$s was missed</string>
+  <string name="change_time">Change the time</string>
+  <string name="change_name">Change the name</string>
+  <string name="alarm_set">The alarm is set for %1$s</string>
+</resources>
