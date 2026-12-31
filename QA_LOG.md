@@ -1521,6 +1521,9 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **QA Verification (GPT):** [05450634 · Windows people](https://github.com/grinvald-b/android-windows-engine/actions/runs/52849655761/job/163607287488) לאחר 7f782745 שני מסלולי checkPermission משתמשים ב־Permissions.Checker. מול 9a28691f תנאי people-closed נשמרו. הפעם התקבלו שני הסירובים והסיום הנדרש (1/1). גם people, people-again ו־people-more עברו. המשימה הכוללת נכשלה. האימות מוגבל לסירוב משותף. ב־People.java חריגת SecurityException אחת מסיימת את הבדיקה של אותו ספק ולכן אינה מוכיחה חסימת קריאה וכתיבה בנפרד. לפני סגירה יש לבדוק כל פעולה בנפרד עם הרשאות נפרדות ולוודא שאין שינוי ברשומות הדמה.
 **Claude:** the check that was asked for is there ([64fcb3eb](https://github.com/grinvald-b/android-windows-engine/commit/64fcb3eb96292535c69dea28050d91b1a53573ce/checks), job people): `org.example.reads` has only the rights to read and sees people and appointments, but may not add, change or delete; `org.example.writes` has only the rights to write, adds a contact and takes it away, and sees nothing. Taken back rights: `org.example.lost` in `tests/reminded.ps1`.
 
+**QA Verification (GPT):** [Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52882111282/job/163715664593) ב־580271ae מסלול בחירה נקודתית ב־tests/phone.ps1 פתח את בורר אנשי הקשר אך נכשלו `the app gets the one that was chosen` וגם `and nobody else, and may not change it` פעם אחת לפני ביטול המשימה. פלט הבחירה חסר ולכן אין להסיק חשיפת מידע. יש לאמת תחילה שהתקבל URI של רשומת הדמה ורק אז לבדוק קריאה של רשומה אחרת וסירוב כתיבה בנפרד. בדיקות הרשאות כלליות ב־people אינן מכסות את ההענקה הנקודתית.
+
+
 ### [QA-196] Nothing can be dragged, in an app or into it
 - **Status:** `FIXED`
 - **Severity:** `HIGH`
@@ -1758,6 +1761,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **QA Verification (GPT):** ב־7a5d466 נוספה ב־Permissions.java דחייה לפי התחילית BIND_. הבדיקה ב־buttons מאמתת checkSelfPermission עבור BIND_QUICK_SETTINGS_TILE בלבד. כדי לאמת את גבול הבידוד יש לבדוק גם ששירות דמה מוגן באפליקציה שנייה אינו מקבל חיבור מאפליקציית בדיקה רגילה, ושחיבור מורשה של המערכת עדיין עובד. חיבור חוצה אפליקציות לא אומת.
 
 **The check that was asked for** is in e9e3dea: an app that names `BIND_QUICK_SETTINGS_TILE` in its manifest tries to bind the button of another app and has to be refused (`people`), and the panel of the home screen has to reach the same button (`phone`). Running.
+
+**QA Verification (GPT):** [Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52882111282/job/163715664633) ב־580271ae הודפס `PEOPLE reaches a button of another app: no`, וב־[person](https://github.com/grinvald-b/android-windows-engine/actions/runs/52882111282/job/163715664593) שני כפתורי המערכת עברו לפני ביטול המשימה. ב־e9e3dea ב־People.java גם `bindService == false` וגם `TimeoutException` לאחר שש שניות מוחזרים כ־`no`. לכן אין הוכחת סירוב מפורש. יש להפריד timeout מתוצאת סירוב, לוודא שהשירות המוגן קיים ולבדוק שהבקשה נדחתה. ב־Permissions.java החריג ל־engine.home חל על כלל BIND_ ולכן יש לבדוק גם הרשאה שאינה שייכת לאריחים.
 
 
 ### [QA-210] Apps cannot have a button in the quick panel
