@@ -583,10 +583,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Windows run 53017646918 pinned to ff0ab30f.
 - **Status** Ready to merge
 
-### HEAD · docs: record 3a25c6a6 [skip ci]
+### 9b951d6b · docs: record 3a25c6a6 [skip ci]
 - **Problem / Root Cause** Checkpoint after 3a25c6a6.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Inspect 53017646918 Windows people job for nine PLAYER states and PASS noticeTags. Then dispatch 235 comparison once at notification batch end.
+### cb138711 · ci(regression): compare 235 baseline passes after notification lifecycle fixes
+- **Problem / Root Cause** 53017646918 job 164165032431 PASS all nine PLAYER states and four independent tags. Compare the 235 baseline IDs once for this batch.
+- **Files Modified** .github/workflows/table.yml
+- **Risk / Regression Notes** Read-only workflow, no publication. APK versions can drift.
+- **Status** Needs Claude review
+
+### HEAD · docs: record cb138711 [skip ci]
+- **Problem / Root Cause** Checkpoint after cb138711.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Restore table after dispatch, inspect cb138711
