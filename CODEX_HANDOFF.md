@@ -547,10 +547,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Separate Windows jobs 53015486419 and 53015953876.
 - **Status** Ready to merge
 
-### HEAD · docs: record f7594ef9 [skip ci]
+### 8916d69b · docs: record f7594ef9 [skip ci]
 - **Problem / Root Cause** Checkpoint after f7594ef9.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Check 53015486419 shared and 53015953876 protection logs. Review null vs literal null notification keys before batch close.
+### 7266053d · fix(notifications): distinguish absent tags from literal null for app operations [skip ci]
+- **Problem / Root Cause** String concatenation aliased null and "null" for the same ID. Prefix with numeric ID, adding separator only for present tags.
+- **Files Modified** framework/java/engine/Notices.java, tests/checks/java/org/example/checks/ChecksActivity.java, tests/foreground.txt
+- **Risk / Regression Notes** 53015486419 and 53015953876 PASS shared, cancel, cancelAll, detach. Verify 4 tags and foreground on new build. Framework listener key format unchanged.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 7266053d [skip ci]
+- **Problem / Root Cause** Checkpoint after 7266053d.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Dispatch foreground.txt with notifications granted only on tags case.
