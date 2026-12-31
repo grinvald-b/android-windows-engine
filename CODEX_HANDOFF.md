@@ -133,10 +133,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** No live FCM claim. Review framework/java/engine/Permissions.java engine.home blanket BIND_ exception against a non-tile permission. No production changes.
 - **Status** Needs Claude review
 
-### HEAD · docs: record five baseline deviations and next repro [skip ci]
+### 9224270b · docs: record five baseline deviations and next repro [skip ci]
 - **Problem / Root Cause** [52919892268](https://github.com/grinvald-b/android-windows-engine/actions/runs/52919892268/job/163844575054) 20/20 Windows shards completed, strict comparison FAILED. 230/235 works. Review only (few screens): com.fontstylr, cz.kyblsoft.meshcore.signaltester, app.onloc.android. Timeout after open: org.jimvixx.smsecure. SIGABRT on reopen: io.github.jqssun.displaymirror.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Package IDs pinned, identical APK bytes not verified. No engine delta vs e59743e5. Causality unknown. QA-215 still blocked.
 - **Status** Needs Claude review
 
-Next: Replay io.github.jqssun.displaymirror twice on e59743e5 and branch with same APK hash, capture first abort stack. Then isolate smsecure timeout and compare three screenshot sets.
+### 8d955765 · ci(permissions): probe a non-tile request in a disposable home build [skip ci]
+- **Problem / Root Cause** Probe extra declared BIND right on runner only.
+- **Files Modified** .github/workflows/app.yml, .github/workflows/runtime.yml
+- **Risk / Regression Notes** Restore workflows after dispatch. DisplayMirror 0.0.36 job 163837834881: x86_64 libgojni loaded, Go trace tail before SIGABRT at base.apk+0x282ef01. No first panic, QA-215 link unproven.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 8d955765 [skip ci]
+- **Problem / Root Cause** Checkpoint after 8d955765.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
+- **Status** Ready to merge
+
+Next: Restrict home BIND grants to its panel and check both permissions.
