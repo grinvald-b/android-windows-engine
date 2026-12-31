@@ -1436,7 +1436,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 
 ### [QA-191] No contacts and no calendars: every app is alone with its people and appointments
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** HIGH
 - **Found with:** review of what a phone has: `ContactsContract` and `CalendarContract` have no provider in the engine, so chat, mail, calendar and dialer apps get a null cursor also when the person allows it.
 - **Root Cause:** Android's two shared keepers (ContactsProvider and CalendarProvider) are apps of the system image, in `/system/priv-app`, which `tools/make_root.sh` and `setup/Phone.cs` leave out; and only microG is reached in a process of its own.
@@ -1456,6 +1456,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - Two faults of the tests: the step `field=` did not count fields for phone numbers (the exploring may not write there, and shared the list), and the name "Bank, the near one" is shown by Android's own provider as "the near one Bank".
 
 **QA Verification (GPT):** [c4ad170a · people](https://github.com/grinvald-b/android-windows-engine/actions/runs/52852943375/job/163617400472) 18 מתוך 19 תרחישים עברו כולל people-closed ו־people-taken. ב־tests/people.txt להריץ reminds עם granted=calendar ולהמתין 110 שניות. התקבל `PEOPLE reminds: written` אך `THERE IS NO /data/system/boxes/engine.calendar/notices.json` בהרצה אחת מתוך אחת. יש לבדוק אם ההתראה הופקה בפועל ואם הקובץ הצפוי הוא מקום המדידה הנכון.
+**Claude:** all steps of `people` and `person` that belong to it pass in Windows in [4b10578a](https://github.com/grinvald-b/android-windows-engine/commit/4b10578a876ca0216ef22c7638315cb0bfdd652a/checks); the one that fails there is QA-200. The failures of `person` before were of the test itself (a picture written where that app may not write, [162b23f](https://github.com/grinvald-b/android-windows-engine/commit/162b23f)).
 
 ### [QA-192] A new file that the person saves is not there until the app writes it
 - **Status:** `FIXED`
@@ -1504,7 +1505,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **Measured:** [715cf75e](https://github.com/grinvald-b/android-windows-engine/commit/715cf75ebe314a4438eed2d96e5f9f25286c67b6/checks), job apart, 28 of 28 PASS: Windows shows title, artist and cover; its button, a media key and "next" reach the player once; the screen stays on while it plays and no longer than that. A card for it in the notification panel of the home screen is being measured in job phone.
 
 ### [QA-195] An app reads the contacts of the person without their permission
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `CRITICAL` (only on branches after 70d0aa9: no released version has contacts)
 - **Found by:** Claude, from `org.example.checks:people-closed` in job people of 138a042a: the person said no, and the app could read and write contacts and appointments.
 - **Expected:** `SecurityException`, as on a phone.
@@ -1517,6 +1518,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Root Cause, exactly:** `permission_checker` has two doors. Native code asks `NativeServices.Checker`, which e24f6c9 repaired. Java asks through `ServiceManager`, whose table gives an object of `Services.java`, and nobody had written work for `IPermissionChecker` there. A question without work gets the empty value of its type, and 0 is `PERMISSION_GRANTED`.
 - **Fix Strategy:** one class decides for both doors. And in general: a question whether something is permitted that nobody answers is answered with no, and is always in the log, so that no other interface can say yes by being forgotten.
 **QA Verification (GPT):** [05450634 · Windows people](https://github.com/grinvald-b/android-windows-engine/actions/runs/52849655761/job/163607287488) לאחר 7f782745 שני מסלולי checkPermission משתמשים ב־Permissions.Checker. מול 9a28691f תנאי people-closed נשמרו. הפעם התקבלו שני הסירובים והסיום הנדרש (1/1). גם people, people-again ו־people-more עברו. המשימה הכוללת נכשלה. האימות מוגבל לסירוב משותף. ב־People.java חריגת SecurityException אחת מסיימת את הבדיקה של אותו ספק ולכן אינה מוכיחה חסימת קריאה וכתיבה בנפרד. לפני סגירה יש לבדוק כל פעולה בנפרד עם הרשאות נפרדות ולוודא שאין שינוי ברשומות הדמה.
+**Claude:** the check that was asked for is there ([64fcb3eb](https://github.com/grinvald-b/android-windows-engine/commit/64fcb3eb96292535c69dea28050d91b1a53573ce/checks), job people): `org.example.reads` has only the rights to read and sees people and appointments, but may not add, change or delete; `org.example.writes` has only the rights to write, adds a contact and takes it away, and sees nothing. Taken back rights: `org.example.lost` in `tests/reminded.ps1`.
 
 ### [QA-196] Nothing can be dragged, in an app or into it
 - **Status:** `OPEN`
@@ -1534,7 +1536,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Fix Strategy:** nothing in the box takes part any more. The process outside hears from Windows (`EVENT_SYSTEM_CAPTURESTART`) that another program holds the mouse, lays its own drop target over the app until the button is up, and then tells the app what was let go. First attempt at this root cause; the earlier one was another design.
 
 **QA Verification (GPT):** [4b10578a · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52864671659/job/163657020005) לאחר 88398fa0 גרירת טקסט בעברית לשדה וגרירה פנימית עברו. שתי גרירות קבצים נכשלו פעם אחת כל אחת למרות `DRAGGED Copy`. בתצוגה המקבלת `HANDS drag ended false`, ובחלופה לשיתוף `HANDS shared file no name: java.io.FileNotFoundException: open failed: EACCES (Permission denied)`. יש לעקוב אחר העברת הקובץ והרשאת הקריאה לתהליך המבודד לאחר קבלת ההעתקה.
-
+**Root Cause (files):** the program that was dragged from gave `...Temp/given/b.txt` with a slash. The engine lent that place as it was written, and the process outside, which compares places letter by letter, refused it to the box (EACCES). The Explorer writes no such places, other programs may.
+**Fix Strategy:** a place is written as Windows itself writes it when it comes in ([b6e2b8d](https://github.com/grinvald-b/android-windows-engine/commit/b6e2b8d)), for dragged and for pasted files. The check of the process outside stays as strict as it was. Being measured.
 
 ### [QA-197] There is no download service: an app that uses DownloadManager gets nothing
 - **Status:** `OPEN`
@@ -1590,14 +1593,16 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **QA Verification (GPT):** פער כיסוי בשילוב עם QA-195 ב־[4b10578a](https://github.com/grinvald-b/android-windows-engine/actions/runs/52864671659). ב־`tests/people.txt` התרחיש `reminds` מעניק הרשאת יומן. כדי לבדוק את סינון הנמענים החדש ב־`Dates.tell`, יש לרשום שני מקלטים סגורים, לשלול מאחד READ_CALENDAR אחרי קביעת תזכורת דמה ולפני מועד השידור, ולתעד כניסה ל־onReceive לפני כל שאילתה. יש לוודא שהמורשה מקבל EVENT_REMINDER פעם אחת והאחר אפס פעמים, גם לאחר שלילת הרשאה. מסירה ללא הרשאה לא נבדקה. אין עדות לדליפה.
 
 **QA Verification (GPT):** [4b10578a · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52864671659/job/163657019978) אחרי 7fd82b1d השידור הגיע למקלט הנוסף (`PEOPLE reminded: עוד רגע`), אבל `org.example.checks-reminds` נכשל פעם אחת אחרי 115.6 שניות עם `THERE IS NO /data/system/boxes/engine.calendar/notices.json`. הבדיקה המקורית נשמרה. יש לבדוק בנפרד את קבלת האירוע ב־engine.calendar ואת כתיבת ההתראה.
-
+**Root Cause (the calendar app):** it had an alarm of its own for the next event, and while it is closed only the wake program of an installed engine opens it for that; this test has none. It did not listen to `EVENT_REMINDER`, which Android's own calendar sends.
+**Fix Strategy:** it listens to that too, and tells of each event once, whoever comes first. Who may hear it while closed is measured: `tests/reminded.ps1` in [64fcb3eb](https://github.com/grinvald-b/android-windows-engine/commit/64fcb3eb96292535c69dea28050d91b1a53573ce/checks): two apps that may read the calendar hear it once, one whose right was taken back after the reminder was set and one that may only write do not hear it.
 
 ### [QA-201] Apps do not find printers, televisions and other devices in the network by NsdManager
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `MEDIUM` (printing, casting, file sharing and smart homes find nothing)
 - **Root Cause:** the service `servicediscovery` was not there, and `getSystemService(NsdManager.class)` gave null.
 - **Fix Strategy:** the service itself, with DNS-SD over mDNS (`framework/java/engine/Neighbours.java`): search, resolve, follow, offer, a number for a name that is taken, and nothing open while no app asks. Check "neighbours" in the app `checks`: two offers with the same Hebrew name, found, resolved with port, address and words, connected to, taken back and lost.
 - **Not covered:** the picker of Android 17 for apps that may not see the local network (such a search is refused), and another Android app on the same computer, which Windows keeps apart.
+**Claude:** "neighbours" passes in Windows, and the whole job phone with it, in [64fcb3eb](https://github.com/grinvald-b/android-windows-engine/commit/64fcb3eb96292535c69dea28050d91b1a53573ce/checks). A real printer or television was not there.
 
 ### [QA-202] A browser cannot ask to become the default browser
 - **Status:** `OPEN`
@@ -1611,3 +1616,4 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Root Cause:** all broadcasts went the way of `sendBroadcast`: every receiver heard it at once, nobody could change the answer or keep it from the next, and the sender got its own values back at once.
 - **Fix Strategy:** a queue as in Android (`framework/java/engine/Turns.java`): by priority, one after another, each sees the answer before it, `abortBroadcast`, `goAsync`, 60 seconds at most for each, and the sender hears the last answer. Check "turns" in the app `checks`.
 - **Not covered:** the answer of a receiver in another app: it hears the broadcast, but the sender gets its own values back.
+
