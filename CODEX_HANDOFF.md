@@ -907,10 +907,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Check two members plus an unrelated channel sharing the notice ID. Preserve direct removal assertions. Active foreground deletion policy needs separate review.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 24338238 [skip ci]
+### 4c327dc2 · docs: record 24338238 [skip ci]
 - **Problem / Root Cause** Checkpoint after 24338238.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Dispatch tests/foreground.txt with noticeGroup. Inspect focus baseline 53032452788.
+### b201c738 · ci(notifications): verify group cleanup and single-channel isolation
+- **Problem / Root Cause** Exercise 24338238 with lifecycle, tags and timeout controls.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Temporary selector only.
+- **Status** Needs Claude review
+
+### HEAD · docs: record b201c738 [skip ci]
+- **Problem / Root Cause** Checkpoint after b201c738.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Restore app.yml after b201c738. Inspect group test and 53032452788 focus baseline.
