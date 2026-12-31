@@ -71,6 +71,23 @@ func (t *tree) count() int {
 	return 1 + t.left.count() + t.right.count()
 }
 
+type part struct {
+	name string
+	of   *part
+}
+
+//go:noinline
+func nothing(p *part, work int) (caught bool) {
+	defer func() { caught = recover() != nil }()
+	x := uint64(work + 1)
+	for n := 0; n < 3000; n++ {
+		x ^= x << 13
+		x ^= x >> 7
+		x ^= x << 17
+	}
+	return p.of.name == fmt.Sprint(x)
+}
+
 // A line that cannot be written is a mistake too, and not a silent one.
 func say(what ...any) {
 	if _, err := fmt.Println(what...); err != nil {
@@ -148,6 +165,28 @@ func main() {
 		}()
 	}
 	all.Wait()
+
+	// A mistake that the program catches: the runtime makes it a panic of the thread, also of the first one,
+	// while it stops the others that work with signals.
+	var caught atomic.Int64
+	for i := 0; i < 8; i++ {
+		all.Add(1)
+		go func() {
+			defer all.Done()
+			for n := 0; n < 2000; n++ {
+				if nothing(nil, n) {
+					caught.Add(1)
+				}
+			}
+		}()
+	}
+	for n := 0; n < 2000; n++ {
+		if nothing(nil, n) {
+			caught.Add(1)
+		}
+	}
+	all.Wait()
+	say("caught:", caught.Load())
 	close(stop)
 	<-collected
 	say("busy:", turns.Load())
