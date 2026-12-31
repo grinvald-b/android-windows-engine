@@ -835,10 +835,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Verify two channels sharing an ID with different tags. Existing foreground ownership and group deletion behavior left unchanged.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 86a69c6f [skip ci]
+### 16ca943a · docs: record 86a69c6f [skip ci]
 - **Problem / Root Cause** Checkpoint after 86a69c6f.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Dispatch tests/foreground.txt with noticeRemoval. Check independent baseline 53030933655.
+### 0437ab18 · ci(notifications): check channel removal and retained notification controls
+- **Problem / Root Cause** Verify 86a69c6f with foreground, expiry and tag controls. Separate focus baseline 53030933655.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Temporary selector.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 0437ab18 [skip ci]
+- **Problem / Root Cause** Checkpoint after 0437ab18.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Restore app.yml after dispatch 0437ab18.
