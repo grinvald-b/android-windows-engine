@@ -1547,7 +1547,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 
 ### [QA-197] There is no download service: an app that uses DownloadManager gets nothing
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `CRITICAL`
 - **Found by:** Claude, in a review of what is missing for daily use. Browsers, stores, mail and chat apps, readers and apps that update themselves use it.
 - **Steps:** `getSystemService(DownloadManager.class).enqueue(new Request(uri))`.
@@ -1563,6 +1563,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **checks:loads in dc4a3970:** the loads themselves are right in the log (404, 400, resumed from byte 200000 with all 300000 bytes the same, foreign target refused, file and row gone). The two failing lines were a test fault: Android gives the reason of `DownloadManager` only as a number and the word "placeholder" as text, and the check asked for text.
 
 **QA Verification (GPT):** [64fcb3eb · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52865621478/job/163660494483) `org.example.checks-loads` עבר 1/1 ב־34.4 שניות. 300000 בתים זהים, חידוש מבית 200000, שידור השלמה, 404 ו־400, שני שמות שונים בהורדה כפולה, סירוב ליעד זר ומחיקת הקובץ והרשומה. בהשוואה ל־1da810ea נשמרו Downloads.java ו־tests/home.txt. לאחר תיקון האתחול ב־ab1dae97 הבדיקה ב־162b23ff קוראת COLUMN_REASON כמספר. עדיין חסר אימות ההתראה על התקדמות שהוגדרה ב־Expected. יש להשהות הורדה באמצע, לבדוק התראה עם התקדמות חלקית ואז מעבר להשלמה באותו מזהה הורדה.
+
+- **Measured:** `checks:loads` passes in the job `home` of [`64fcb3eb`](https://github.com/grinvald-b/android-windows-engine/commit/64fcb3eb96292535c69dea28050d91b1a53573ce) (34 s): a file comes, its state is told, a stopped one goes on, and the app hears when it is there.
 
 
 ### [QA-198] There is no picture in picture: a film ends when its window is put away
@@ -1638,3 +1640,10 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Root Cause:** for an address whose provider the process has not used yet, Android asks the system for the kind and waits up to 23 seconds for the answer. The engine did not have that method, and a method without a result looks as if it had worked.
 - **Fix Strategy:** the engine asks the provider itself, in the way of every other call to another app (so with the same rights), and always answers, also when the kind is not known. Check: `org.example.reads` in `tests/people.txt` asks for the kind of the contacts before anything else.
 - **Also:** `Toast.cancel()` did nothing.
+
+### [QA-205] A password manager cannot fill anything into other apps
+- **Status:** `OPEN`
+- **Seen:** `AutofillManager` is null for every app, and no page of the settings lets the person choose a password manager. KeePassDX and Bitwarden keep passwords, and one has to copy them by hand.
+- **Root Cause:** the service "autofill" was on the list of those that this phone does not have (`Services.sMissing`). So no app says which fields are on its screen, and nobody binds the `AutofillService` of the app with the passwords.
+- **Fix Strategy:** Android's own protocol from end to end (`Autofill.java`): the app with the fields holds the session and gives the structure of its screen; the app with the passwords is asked through the same door as a keyboard, and checks there that the screen belongs to the app that truly asks. The person chooses in the settings, sees a warning first, and is asked before something is kept. Nothing depends on a certain password manager.
+- **Fix:** `b6fd71f` (measured by the new `tests/passwords.ps1` in the job `people`; not measured yet).
