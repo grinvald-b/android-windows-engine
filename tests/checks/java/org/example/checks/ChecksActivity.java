@@ -718,6 +718,7 @@ public final class ChecksActivity extends Activity {
         check(only, "all kinds of keys", Kinds::check);
         check(only, "local network", this::localNetwork);
         check(only, "neighbours", this::neighbours);
+        check(only, "turns", () -> Parts.turns(this));
         check(only, "internet", this::internet);
         check(only, "vibration", this::vibration);
         check(only, "process", this::process);

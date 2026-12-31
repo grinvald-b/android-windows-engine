@@ -41,6 +41,7 @@ final class Broadcasts {
     static Broadcasts sThis;
     private final Packages mPackages;
     private final List<Listener> mListeners = new ArrayList<>();
+    private final Turns mTurns = new Turns();
 
     Broadcasts(Packages packages) {
         mPackages = packages;
@@ -78,19 +79,29 @@ final class Broadcasts {
         synchronized (mListeners) {
             mListeners.removeIf(l -> l.house == house);
         }
+        mTurns.gone(house);
     }
 
     int broadcastIntentWithFeature(IApplicationThread caller, String feature, Intent intent, String type,
             IIntentReceiver last, int code, String data, Bundle extras, String[] permissions, String[] without,
             String[] withoutPackages, int op, Bundle options, boolean serialized, boolean sticky, int user)
             throws RemoteException {
-        say(intent, type, last, Kin.of(caller), code, data, extras, permissions);
+        say(intent, type, last, Kin.of(caller), code, data, extras, permissions, serialized);
         return ActivityManager.BROADCAST_SUCCESS;
+    }
+
+    void finishReceiver(IBinder who, int code, String data, Bundle extras, boolean kept, int flags) {
+        mTurns.answered(who, code, data, extras, kept);
+    }
+
+    /** Whether somebody has still to hear something. */
+    boolean busy() {
+        return mTurns.busy();
     }
 
     /** For this app, or for another one that it names.  permissions: what those that hear it must have. */
     private void say(Intent intent, String type, IIntentReceiver last, Kin.House from, int code, String data, Bundle extras,
-            String[] permissions) throws RemoteException {
+            String[] permissions, boolean turns) throws RemoteException {
         String whom = intent.getComponent() != null ? intent.getComponent().getPackageName() : intent.getPackage();
         if (Door.reaches(whom)) {
             for (String one : permissions == null ? new String[0] : permissions) {
@@ -101,13 +112,13 @@ final class Broadcasts {
             if (last != null) finish(from, last, intent, code, data, extras, mPackages.mApp.uid, mPackages.mApp.packageName);
             return;
         }
-        send(intent, type, last, from, code, data, extras, null);
+        send(intent, type, last, from, code, data, extras, null, turns);
     }
 
     /** Tells the app about something, as the system does. */
     void tell(Intent intent) {
         try {
-            send(intent, null, null, null, 0, null, null, null);
+            send(intent, null, null, null, 0, null, null, null, false);
         } catch (RemoteException e) {
             throw new IllegalStateException(e);
         }
@@ -115,7 +126,7 @@ final class Broadcasts {
 
     /** What another app says to this one. */
     void hear(String app, Intent intent, String type) throws RemoteException {
-        send(intent, type, null, null, 0, null, null, app);
+        send(intent, type, null, null, 0, null, null, app, false);
         // Those of the main process hear it on its main thread, so now it is at its end when this has its turn.
         java.util.concurrent.CountDownLatch heard = new java.util.concurrent.CountDownLatch(1);
         Main.post(heard::countDown);
@@ -132,15 +143,63 @@ final class Broadcasts {
         return by == null || exported && (permission == null || Permissions.check(by, permission) == PackageManager.PERMISSION_GRANTED);
     }
 
-    private static void finish(Kin.House from, IIntentReceiver last, Intent intent, int code, String data, Bundle extras, int uid, String name)
+    static void finish(Kin.House from, IIntentReceiver last, Intent intent, int code, String data, Bundle extras, int uid, String name)
             throws RemoteException {
         from.tell(to -> to.scheduleRegisteredReceiver(last, new Intent(intent), code, data, extras, false, false,
                 true, 0, Activities.TOP, uid, name));
     }
 
-    /** `from`: the process of `last`, which hears it after all others.  by: another app that says it, or null. */
-    private void send(Intent intent, String type, IIntentReceiver last, Kin.House from, int code, String data, Bundle extras, String by)
+    /** One that the running code of the app has registered, for a broadcast in turns. */
+    private static final class Listens implements Turns.Ear {
+        private final Listener mOne;
+
+        Listens(Listener one) {
+            mOne = one;
+        }
+
+        @Override public IBinder hear(Turns.Turn t) throws RemoteException {
+            mOne.house.tell(to -> to.scheduleRegisteredReceiver(mOne.receiver, new Intent(t.intent), t.code, t.data, t.extras,
+                    true, false, false, 0, Activities.TOP, t.uid, t.name));
+            return mOne.receiver.asBinder();
+        }
+
+        @Override public Kin.House house() {
+            return mOne.house;
+        }
+
+        @Override public int priority() {
+            return mOne.filter.getPriority();
+        }
+    }
+
+    /** And one of the manifest. */
+    private static final class Named implements Turns.Ear {
+        private final ResolveInfo mOne;
+
+        Named(ResolveInfo one) {
+            mOne = one;
+        }
+
+        @Override public IBinder hear(Turns.Turn t) throws RemoteException {
+            IApplicationThread app = Activities.app();
+            app.scheduleReceiver(new Intent(t.intent).setComponent(new ComponentName(mOne.activityInfo.packageName, mOne.activityInfo.name)), mOne.activityInfo,
+                    CompatibilityInfo.DEFAULT_COMPATIBILITY_INFO, t.code, t.data, t.extras, true, false, 0, Activities.TOP, t.uid, t.name);
+            return app.asBinder();
+        }
+
+        @Override public Kin.House house() {
+            return Kin.FIRST;
+        }
+
+        @Override public int priority() {
+            return mOne.priority;
+        }
+    }
+
+    /** `from`: the process of `last`, which hears it after all others.  by: another app that says it, or null.  turns: one after another. */
+    private void send(Intent intent, String type, IIntentReceiver last, Kin.House from, int code, String data, Bundle extras, String by, boolean turns)
             throws RemoteException {
+        List<Turns.Ear> ears = turns ? new ArrayList<>() : null;
         String only = intent.getPackage();
         IApplicationThread app = Activities.app();
         int uid = by != null ? Installed.user(by) : mPackages.mApp.uid;
@@ -154,7 +213,8 @@ final class Broadcasts {
                 if (only != null && l.owner != null && !only.equals(l.owner) || !may(by, l.exported, l.permission)) continue;
                 if (l.filter.match(intent.getAction(), type, intent.getScheme(), intent.getData(),
                         intent.getCategories(), "engine") < 0) continue;
-                l.house.tell(to -> to.scheduleRegisteredReceiver(l.receiver, new Intent(intent), code, data, extras,
+                if (turns) ears.add(new Listens(l));
+                else l.house.tell(to -> to.scheduleRegisteredReceiver(l.receiver, new Intent(intent), code, data, extras,
                         false, false, true, 0, Activities.TOP, uid, name));
             }
         }
@@ -164,13 +224,32 @@ final class Broadcasts {
                 if (by != null && !found.activityInfo.packageName.equals(mPackages.mApp.packageName)
                         || !may(by, found.activityInfo.exported, found.activityInfo.permission)) continue;
                 if (Door.leadsTo(found.activityInfo.packageName)) continue;  // (it hears what is for it: broadcastIntentWithFeature)
+                if (turns) {
+                    ears.add(new Named(found));
+                    continue;
+                }
                 Intent one = new Intent(intent)
                         .setComponent(new ComponentName(found.activityInfo.packageName, found.activityInfo.name));
                 app.scheduleReceiver(one, found.activityInfo, CompatibilityInfo.DEFAULT_COMPATIBILITY_INFO, code,
                         data, extras, false, true, 0, Activities.TOP, uid, name);
             }
         }
-        if (last != null) finish(from, last, intent, code, data, extras, uid, name);
+        if (turns) {
+            ears.sort((a, b) -> b.priority() - a.priority());  // (those of the running code before those of the manifest, if both say the same)
+            Turns.Turn turn = new Turns.Turn();
+            turn.intent = new Intent(intent);
+            turn.ears = ears;
+            turn.last = last;
+            turn.from = from;
+            turn.code = code;
+            turn.data = data;
+            turn.extras = extras;
+            turn.uid = uid;
+            turn.name = name;
+            mTurns.add(turn);
+        } else if (last != null) {
+            finish(from, last, intent, code, data, extras, uid, name);
+        }
         if (by == null && only == null && android.provider.CalendarContract.ACTION_EVENT_REMINDER.equals(intent.getAction())) Dates.tell(intent);
     }
 
@@ -324,7 +403,7 @@ final class Broadcasts {
         Intent intent = take(sender, more);
         String of = type != null ? type : sender.types == null ? null : sender.types[sender.types.length - 1];
         if (sender.kind == ActivityManager.INTENT_SENDER_BROADCAST) {
-            say(intent, of, finished, from, code, null, null, null);
+            say(intent, of, finished, from, code, null, null, null, finished != null);
             return 0;
         } else if (sender.kind == ActivityManager.INTENT_SENDER_ACTIVITY) {
             return Activities.sThis.start(null, intent, of, null, null, -1);

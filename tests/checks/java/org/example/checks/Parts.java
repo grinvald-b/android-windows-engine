@@ -64,6 +64,60 @@ public final class Parts {
         }
     }
 
+    /** One of those that hear something in turns (turns()): it answers later, from another thread. */
+    public static final class Turn extends BroadcastReceiver {
+        @Override public void onReceive(Context context, Intent intent) {
+            boolean turns = isOrderedBroadcast();
+            PendingResult result = goAsync();
+            new Thread(() -> {
+                android.os.SystemClock.sleep(200);
+                if (turns) result.setResult(result.getResultCode() + 1, result.getResultData() + "M", result.getResultExtras(true));
+                if (turns && intent.hasExtra("stop")) result.abortBroadcast();
+                result.finish();
+            }, "turn").start();
+        }
+    }
+
+    /** sendOrderedBroadcast: those that hear it do so by their priority, each sees the answer of the one before, and one may keep it. */
+    static String turns(Context context) throws Exception {
+        java.util.concurrent.BlockingQueue<String> ends = new java.util.concurrent.LinkedBlockingQueue<>();
+        class One extends BroadcastReceiver {
+            private final String mName;
+
+            One(String name) {
+                mName = name;
+            }
+
+            @Override public void onReceive(Context c, Intent intent) {
+                if (isOrderedBroadcast()) setResult(getResultCode() + 1, getResultData() + mName, getResultExtras(true));
+                else ends.add(mName + " hears it out of turn");
+            }
+        }
+        BroadcastReceiver low = new One("Z"), high = new One("A"), last = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent intent) {
+                ends.add(getResultCode() + " " + getResultData());
+            }
+        };
+        android.content.IntentFilter first = new android.content.IntentFilter("org.example.checks.TURN"), after = new android.content.IntentFilter("org.example.checks.TURN");
+        first.setPriority(5);
+        after.setPriority(1);
+        context.registerReceiver(low, after, Context.RECEIVER_NOT_EXPORTED);
+        context.registerReceiver(high, first, Context.RECEIVER_NOT_EXPORTED);
+        try {
+            Intent intent = new Intent("org.example.checks.TURN").setPackage(context.getPackageName());
+            context.sendOrderedBroadcast(intent, null, last, null, 10, "", null);
+            context.sendOrderedBroadcast(new Intent(intent).putExtra("stop", true), null, last, null, 0, "", null);  // (it waits for the first)
+            PendingIntent.getBroadcast(context, 9, intent, PendingIntent.FLAG_IMMUTABLE).send(context, 20, null,
+                    (sent, i, code, data, extras) -> ends.add(code + " " + data), null);
+            String all = ends.poll(15, java.util.concurrent.TimeUnit.SECONDS) + ", " + ends.poll(15, java.util.concurrent.TimeUnit.SECONDS) + ", " + ends.poll(15, java.util.concurrent.TimeUnit.SECONDS);
+            if (!all.equals("13 AMZ, 2 AM, 23 nullAMZ")) throw new IllegalStateException("heard: " + all);
+            return all;
+        } finally {
+            context.unregisterReceiver(low);
+            context.unregisterReceiver(high);
+        }
+    }
+
     /** It calls itself again at once, for ever (tests/background.ps1). */
     static void again(Context context) {
         PendingIntent next = PendingIntent.getBroadcast(context, 6, new Intent(context, Listener.class).setAction("again"), PendingIntent.FLAG_IMMUTABLE);

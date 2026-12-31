@@ -879,7 +879,7 @@ final class Activities {
                     continue;
                 }
                 final long after = SystemClock.uptimeMillis() - Math.max(stopped, given);
-                final boolean serves = Workers.sThis.any() || Jobs.sThis.works(), waits = mWoken && Notices.waits();
+                final boolean serves = Workers.sThis.any() || Jobs.sThis.works() || Broadcasts.sThis.busy(), waits = mWoken && Notices.waits();
                 quiet = given == seen && now - work < WORK && !serves ? quiet + 1 : 0;
                 work = now;
                 seen = given;
