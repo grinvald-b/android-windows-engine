@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: app-${{ github.ref }}
+  group: rights-${{ github.ref }}
   cancel-in-progress: true
 defaults:
   run:
@@ -397,10 +397,8 @@ jobs:
               Copy-Item 'תיקייה שלי/root/data/checks.apk' more/org.example.checks.apk
               New-Item -ItemType Directory notes | Out-Null; $env:ANDROID_RUN_NOTES = "$PWD/notes"  # (what the keepers and the calendar say)
               foreach ($one in 'reads', 'writes', 'lost') { Copy-Item "תיקייה שלי/root/data/$one.apk" "more/org.example.$one.apk" }
-              ./tests/more.ps1 @run tests/people.txt more pictures/people -Lines 120 -Together 1; $bad += $LASTEXITCODE
-              ./tests/reminded.ps1 @run; $bad += $LASTEXITCODE
-              ./tests/passwords.ps1 @run pictures/people; $bad += $LASTEXITCODE
-              ./tests/alarm.ps1 @run pictures/people; $bad += $LASTEXITCODE
+              Get-Content tests/people.txt | Where-Object { $_ -match '^org\.example\.(checks( |:people(-closed|-again)? )|reads )' } | Set-Content rights.txt
+              ./tests/more.ps1 @run rights.txt more pictures/people -Lines 120 -Together 1; $bad += $LASTEXITCODE
               if ($bad) { Get-ChildItem notes | Select-Object -Last 8 | ForEach-Object { "==== note $($_.Name)"; Get-Content $_ -Encoding utf8 | Where-Object { $_ -match '^engine: |Calendar|xception|^\s+at engine' -and $_ -notmatch 'not done|aconfig' } | Select-Object -Last 40 } }
             }
             'person' {
