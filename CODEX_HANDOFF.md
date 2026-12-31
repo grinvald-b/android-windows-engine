@@ -636,10 +636,22 @@ Each entry records the commit in its title. **Problem / Root Cause** Preserve pr
 - **Risk / Regression Notes** Single comparison for 86a69c6f, 24338238 and de3cfb0e. Updated classifier, APK versions may drift.
 - **Status** Needs Claude review
 
-### HEAD · docs: record df4e5105 [skip ci]
+### 3c3fe93d · docs: record df4e5105 [skip ci]
 - **Problem / Root Cause** Checkpoint after df4e5105.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Restore table.yml then inspect df4e5105 vs 232/235.
+### e3319bb1 · ci: restore standard table workflow after channel and focus dispatch [skip ci]
+- **Problem / Root Cause** Remove temporary comparison selector.
+- **Files Modified** .github/workflows/table.yml
+- **Risk / Regression Notes** 53036265864 pinned to df4e5105. No second sweep.
+- **Status** Ready to merge
+
+### HEAD · docs: record e3319bb1 [skip ci]
+- **Problem / Root Cause** Checkpoint after e3319bb1.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Inspect 53036265864 TOTAL/CHANGE and logs vs 53023844949 (232/235, smsecure timeout + FontStylr/MeshCore reviews), including any first-launch crash or focus variation.
