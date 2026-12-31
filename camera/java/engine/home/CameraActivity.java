@@ -103,7 +103,7 @@ public final class CameraActivity extends Activity implements TextureView.Surfac
     private ImageReader mPhotos;
     private volatile Size mSize;
     private Surface mPreview;
-    private int mTime;                      // counts openings: what an earlier one says later is of no use
+    private int mTime, mAsks;               // count openings and sessions: what an earlier one says later is of no use
     private MediaRecorder mRecorder;
     private Uri mFilmUri;
     private ParcelFileDescriptor mFilmFile;
@@ -485,11 +485,12 @@ public final class CameraActivity extends Activity implements TextureView.Surfac
 
     private void session(List<Surface> to, int kind, List<Surface> always, Runnable then) {
         CameraDevice device = mDevice;
+        int ask = ++mAsks;  // (the next session ends this one, maybe before it has begun)
         try {
             mSession = null;
             device.createCaptureSession(to, new CameraCaptureSession.StateCallback() {
                 @Override public void onConfigured(CameraCaptureSession session) {
-                    if (device != mDevice) return;
+                    if (device != mDevice || ask != mAsks) return;
                     mSession = session;
                     try {
                         CaptureRequest.Builder show = device.createCaptureRequest(kind);
@@ -502,7 +503,7 @@ public final class CameraActivity extends Activity implements TextureView.Surfac
                 }
 
                 @Override public void onConfigureFailed(CameraCaptureSession session) {
-                    if (device == mDevice) failed(new IOException("the camera refuses these sizes"));
+                    if (device == mDevice && ask == mAsks) failed(new IOException("the camera refuses these sizes"));
                 }
             }, mWork);
         } catch (CameraAccessException | IllegalStateException e) {

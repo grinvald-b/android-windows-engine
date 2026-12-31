@@ -62,7 +62,7 @@ Check 'an app hears that the person took none' (($photos -join "`n") -match '(?m
 if ($script:failed) { @([string]$errors.Result -split "`n" | Where-Object { $_ -match 'camera|Camera|photo|xception|^\s+at engine' -and $_ -notmatch 'aconfig|not done' }) | Select-Object -Last 60 }
 
 # An app that uses the camera itself, and was refused, does not get to it this way either.
-[IO.File]::WriteAllText($may, $could -replace '(?m)^camera=true', 'camera=false')
+[IO.File]::WriteAllText($may, ($could -replace '(?m)^camera=true', 'camera=false'))
 $app = Start-Asking 'org.example.checks'
 if (-not $app.WaitForExit(20000)) { $app.Kill($true) }
 Check 'an app that was refused the camera is refused here too' ([string]$errors.Result -match 'SecurityException: Permission Denial: starting Intent .*IMAGE_CAPTURE.*android\.permission\.CAMERA')

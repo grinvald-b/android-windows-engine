@@ -73,7 +73,7 @@ final class Photos {
                 said = "FAIL " + e;
             }
             System.out.println("PHOTO " + (which - SMALL + 1) + ": " + said);
-            if (which < NONE) a.runOnUiThread(() -> ask(a, which + 1));
+            if (which < NONE) new android.os.Handler(a.getMainLooper()).postDelayed(() -> ask(a, which + 1), 6000);  // (who tests sees the camera go)
             else System.out.println("PHOTO that is all");
         }, "photo").start();
     }
