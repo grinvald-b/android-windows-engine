@@ -39,10 +39,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Windows push pending. Require 1,2,3,5 exactly and no resend. Production untouched.
 - **Status** Needs Claude review
 
-### HEAD · docs: record ff1e034b [skip ci]
+### cdab6267 · docs: record ff1e034b [skip ci]
 - **Problem / Root Cause** Checkpoint after ff1e034b.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-Next: Check QA-216 Windows push, then QA-209 explicit denial.
+### 66ab3d79 · ci(triage): read pinned Windows reports without publishing
+- **Problem / Root Cause** Recover per-package evidence for 52882334610.
+- **Files Modified** .github/workflows/table.yml
+- **Risk / Regression Notes** Temporary read-only job. Restore after comparison.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 66ab3d79 [skip ci]
+- **Problem / Root Cause** Checkpoint after 66ab3d79.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
+- **Status** Ready to merge
+
+Next: Check push, then permission denial.
