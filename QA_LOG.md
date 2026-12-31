@@ -1522,7 +1522,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **Claude:** the check that was asked for is there ([64fcb3eb](https://github.com/grinvald-b/android-windows-engine/commit/64fcb3eb96292535c69dea28050d91b1a53573ce/checks), job people): `org.example.reads` has only the rights to read and sees people and appointments, but may not add, change or delete; `org.example.writes` has only the rights to write, adds a contact and takes it away, and sees nothing. Taken back rights: `org.example.lost` in `tests/reminded.ps1`.
 
 ### [QA-196] Nothing can be dragged, in an app or into it
-- **Status:** `VERIFIED`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Found by:** Claude, in a review of what is missing for daily use.
 - **Steps:** (1) an app that calls `View.startDragAndDrop`; (2) a file dragged from the Explorer of Windows onto the window of an app.
@@ -1546,6 +1546,9 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **QA Verification (GPT):** [314c6681 · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52866798086/job/163664451688) מסלול השיתוף החלופי של קובץ לוח שנה עבר כעת פעם אחת. הגרירה לתצוגה מקבלת עדיין נכשלת עם `HANDS drag entered; HANDS drag ended false; DRAGGED Copy`.
 
 **QA Verification (GPT):** [aa2e2630 · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52869178318/job/163672423948) ב־ccb445dd מול 017e3bc0 שונה רק Drags.java כדי לזהות מאזין גרירה גם ב־TextView. בדיקות הגרירה נשמרו. עברו גרירה פנימית, קבלת שני קבצים כולל שם ותוכן בעברית, שיתוף חלופי של plan.ics וגרירת מילה בעברית לשדה (1/1 לכל מסלול). מיקום תמונת הגרירה לא נבדק חזותית.
+
+- **Second cause:** the engine passed over every `TextView` when it looked for a view that wants files, also one whose app listens for drags itself. `ccb445d` asks whether there is such a listener.
+- **Measured:** the job `apart` of [`aa2e2630`](https://github.com/grinvald-b/android-windows-engine/commit/aa2e2630f1ec1708a8ede399d8af33aabf4c5768): in an app, files from Windows to a view that wants them (two files, with their words), to one that does not (they come as from another app), and words into a field: all pass.
 
 
 ### [QA-197] There is no download service: an app that uses DownloadManager gets nothing
@@ -1619,7 +1622,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **Claude:** "neighbours" passes in Windows, and the whole job phone with it, in [64fcb3eb](https://github.com/grinvald-b/android-windows-engine/commit/64fcb3eb96292535c69dea28050d91b1a53573ce/checks). A real printer or television was not there.
 
 ### [QA-202] A browser cannot ask to become the default browser
-- **Status:** `VERIFIED`
+- **Status:** `FIXED`
 - **Severity:** `BACKLOG` (the person could choose it only in the settings; "set as default" in browsers did nothing but say that this is not here)
 - **Root Cause:** there was no role service: every role was "not available", and the request was answered with a message.
 - **Fix Strategy:** `IRoleManager` over the setting that decides already who opens links (`framework/java/engine/Roles.java`). In a box the process outside asks the person and writes the setting, so that an app cannot take the role by itself. Roles that nobody can have here (messages, calls) stay unavailable, as on a tablet without a card: `org.fossify.messages` closes itself because of that, which is right. Test: `tests/box.ps1`, "links".
@@ -1628,9 +1631,11 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 **QA Verification (GPT):** [aa2e2630 · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52869178318/job/163672423948) ב־05c750df מול 8ff6d0a7 שונה רק Packages.java. מיון יעדי קישורים לפי התאמה והדפדפן שנבחר חל גם על האפליקציה השואלת. בדיקת links נשמרה ועברה 1/1. הענקה עצמית נדחתה, בסירוב נשאר `0 false engine.browser`, באישור התקבל `-1 true org.example.apart` והבחירה נשמרה בפתיחה חוזרת.
 
+- **Measured:** the job `apart` of [`aa2e2630`](https://github.com/grinvald-b/android-windows-engine/commit/aa2e2630f1ec1708a8ede399d8af33aabf4c5768) passes as a whole: after "no" nothing has changed, after "yes" the browser has the role, and it has it still when it is opened again.
+
 
 ### [QA-203] An ordered broadcast loses what its receivers answer
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH` (apps that pass a message or a notification from one part to another with `sendOrderedBroadcast`, plugins, and `PendingIntent.send` with somebody who waits for the result)
 - **Root Cause:** all broadcasts went the way of `sendBroadcast`: every receiver heard it at once, nobody could change the answer or keep it from the next, and the sender got its own values back at once.
 - **Fix Strategy:** a queue as in Android (`framework/java/engine/Turns.java`): by priority, one after another, each sees the answer before it, `abortBroadcast`, `goAsync`, 60 seconds at most for each, and the sender hears the last answer. Check "turns" in the app `checks`.
@@ -1638,6 +1643,9 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **First build ([959aa669](https://github.com/grinvald-b/android-windows-engine/commit/959aa6696928a5c75dc85d47224bb025e1b404f9/checks)) failed:** the first receiver heard it, the next never did. In Android 17 a receiver says that it is done with the name of its process (`ApplicationThread`), registered ones too; the queue waited for the name of the receiver itself. Now it waits for the process.
 
 **QA Verification (GPT):** [aa2e2630 · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52869178318/job/163672424082) בדיקת turns נכשלה 1/1 עם `FAIL turns: java.lang.Exception: still at it after 30 s (30016 ms)` ואז `FAIL  the checks did not come to their end`. אותה תוצאה גם ב־[959aa669](https://github.com/grinvald-b/android-windows-engine/actions/runs/52868229040/job/163669814810) אחרי 30009 מ״ש. יש לתעד לכל מקלט כניסה, finish ומסירת התוצאה הסופית כדי לזהות היכן נעצר הרצף. סיבת ההמתנה טרם אומתה.
+
+- **Fix:** the queue is `Turns.java` (`f6925ee`). The first measurement hung: in Android 17 a receiver answers with the binder of its process, not with its own; `c8ad9a9` waits for that.
+- **Measured:** `turns` passes in the job `phone` of [`f43f209c`](https://github.com/grinvald-b/android-windows-engine/commit/f43f209c81a3f8f87e0c12cdee114274498aee06) ("13 AMZ, 2 AM, 23 nullAMZ"; 98 passed, 0 failed, both times).
 
 
 ### [QA-204] The kind of a file of another app is asked, and nobody answers
@@ -1654,3 +1662,10 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Root Cause:** the service "autofill" was on the list of those that this phone does not have (`Services.sMissing`). So no app says which fields are on its screen, and nobody binds the `AutofillService` of the app with the passwords.
 - **Fix Strategy:** Android's own protocol from end to end (`Autofill.java`): the app with the fields holds the session and gives the structure of its screen; the app with the passwords is asked through the same door as a keyboard, and checks there that the screen belongs to the app that truly asks. The person chooses in the settings, sees a warning first, and is asked before something is kept. Nothing depends on a certain password manager.
 - **Fix:** `b6fd71f` (measured by the new `tests/passwords.ps1` in the job `people`; not measured yet).
+
+### [QA-206] A program that an app starts has only three of its open files
+- **Status:** `OPEN`
+- **Seen:** DuckDuckGo writes `exception_handler_server.cc: getsockopt: Bad file descriptor` and `Check failed: close(fd)`: its crash reporter (crashpad) is a program of its own, and gets the socket to the app as an open file with a number. The app itself goes on.
+- **Root Cause:** `execve` keeps every open file that has no `FD_CLOEXEC`. The engine starts a new process of Windows and gave it only the files 0, 1 and 2 (`Start` in process.cc). Whatever else a program was given (crash reporters, the job server of `make`, `cat <&3` in a shell) was closed.
+- **Fix Strategy:** the same way that open files already take between the processes of an app (`Pack` and `Unpack` in wire.cc) also for a program that begins: all that are not marked to be closed go there with their numbers, before its first instruction. And a process that becomes another program itself closes its own, so that a reader of a pipe hears the end. Nothing is said of a certain app.
+- **Fix:** `Open files beyond the first three go to the programs that an app starts` (not measured yet; `fork.sh` has new lines, which are compared with Linux).
