@@ -73,11 +73,15 @@ std::string Asleep() {
 
 }  // namespace
 
-// The person lets this app read the notifications of others: <app>/<class>, one after the other.  (Listeners.java)
 bool IsKeyboard(const std::string& app) {
   return Setting("secure", "default_input_method").rfind(app + "%2F", 0) == 0;
 }
 
+bool FillsPasswords(const std::string& app) {
+  return Setting("secure", "autofill_service").rfind(app + "%2F", 0) == 0;
+}
+
+// The person lets this app read the notifications of others: <app>/<class>, one after the other.  (Listeners.java)
 bool ReadsNotices(const std::string& app) {
   return ("%3A" + Setting("secure", "enabled_notification_listeners")).find("%3A" + app + "%2F") != std::string::npos;
 }

@@ -51,7 +51,7 @@ public class Vault extends AutofillService {
         Map<String, AssistStructure.ViewNode> found = new HashMap<>();
         String app = screen(request.getFillContexts(), found).getActivityComponent().getPackageName();
         AssistStructure.ViewNode name = found.get(View.AUTOFILL_HINT_USERNAME), secret = found.get(View.AUTOFILL_HINT_PASSWORD);
-        android.util.Log.i("checks", "VAULT asked by " + app + ", fields " + found.keySet());
+        System.out.println("VAULT asked by " + app + ", fields " + found.keySet());
         if (name == null || secret == null) {
             answer.onSuccess(null);
             return;
@@ -77,7 +77,7 @@ public class Vault extends AutofillService {
             return;
         }
         kept().edit().putString(app + " name", name.getTextValue().toString()).putString(app + " secret", secret.getTextValue().toString()).commit();
-        android.util.Log.i("checks", "VAULT keeps something of " + app);
+        System.out.println("VAULT keeps something of " + app);
         answer.onSuccess();
     }
 
@@ -97,7 +97,7 @@ public class Vault extends AutofillService {
         go.setText("Sign in");
         go.setAllCaps(false);
         go.setOnClickListener(v -> {
-            android.util.Log.i("checks", "SIGNED with " + name.getText() + " and " + secret.getText());
+            System.out.println("SIGNED with " + name.getText() + " and " + secret.getText());
             in.getSystemService(AutofillManager.class).commit();
             all.removeAllViews();
         });
@@ -109,6 +109,6 @@ public class Vault extends AutofillService {
         in.setContentView(all);
         all.requestFocus();
         AutofillManager fills = in.getSystemService(AutofillManager.class);
-        android.util.Log.i("checks", "FILLING is " + (fills != null && fills.isEnabled() ? "on" : "off"));
+        System.out.println("FILLING is " + (fills != null && fills.isEnabled() ? "on" : "off"));
     }
 }

@@ -321,7 +321,7 @@ std::atomic<int> g_clerks, g_idle;
 bool MayFind(const std::string& who, const std::string& whom) {
   // (Any app may ask the person to choose somebody in the contacts, or to take a photo.)
   if (who == "engine.contacts" || whom == "engine.contacts" || who == "engine.camera" || whom == "engine.camera") return true;
-  return who == whom || OfGoogle(whom) || OfGoogle(who) || Keeps(whom) || Keeps(who) || who == "engine.home" || whom == "engine.home" || IsKeyboard(whom);
+  return who == whom || OfGoogle(whom) || OfGoogle(who) || Keeps(whom) || Keeps(who) || who == "engine.home" || whom == "engine.home" || IsKeyboard(whom) || FillsPasswords(whom);
 }
 
 // Every app tells its notifications to those that the person lets read them.  These may ask the ones that are open, and

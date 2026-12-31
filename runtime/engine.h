@@ -630,6 +630,7 @@ int64_t OpenAppWithoutWindow(const std::string& app, const char* why);  // why: 
 // wake.cc: apps that are closed, and want to work later.
 void TellOfDoor(const std::string& app);  // it runs: others want to call it
 bool IsKeyboard(const std::string& app);  // whether the person chose it to type with, in any app
+bool FillsPasswords(const std::string& app);  // whether the person chose it to fill in passwords, in any app
 bool ReadsNotices(const std::string& app);  // whether the person lets it read the notifications of others
 int64_t PlanWakes();                     // reads what all of them want
 int ForgetWakes();                       // an exit code
