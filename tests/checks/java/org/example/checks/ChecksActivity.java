@@ -724,8 +724,11 @@ public final class ChecksActivity extends Activity {
         control.setHint("Control");
         phone.setHint("Phone");
         phone.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
-        tapped.setOnClickListener(v -> {
-            if (phone.requestFocus()) System.out.println("FOCUS redirected");
+        // The first tap on an unfocused EditText may focus it without calling onClick.
+        tapped.setOnTouchListener((v, event) -> {
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP && phone.requestFocus())
+                System.out.println("FOCUS redirected");
+            return true;
         });
         for (android.widget.EditText field : new android.widget.EditText[]{tapped, control, phone}) {
             field.addTextChangedListener(new android.text.TextWatcher() {

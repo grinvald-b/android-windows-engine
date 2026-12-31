@@ -45,6 +45,7 @@ final class Explore {
     private static final class Target {
         String name;
         float x, y;
+        EditText editor;
         boolean text, writes;  // the exploring may write there; it is a place for text at all
     }
 
@@ -369,8 +370,17 @@ final class Explore {
         Windows.touch(MotionEvent.ACTION_DOWN, x, y, SystemClock.uptimeMillis());
         Main.handler().postDelayed(() -> Windows.touch(MotionEvent.ACTION_UP, x, y, SystemClock.uptimeMillis()), 50);
         if (best.text) {
+            EditText editor = best.editor;
             Main.handler().postDelayed(() -> {
-                for (char c : "שלום abc 12".toCharArray()) Windows.type(c, SystemClock.uptimeMillis());
+                for (char c : "שלום abc 12".toCharArray()) {
+                    // The tap or an earlier character can redirect focus to a different field.
+                    if (editor != null && (!editor.isFocused() || !editor.hasWindowFocus() || !editor.isShown()
+                            || !editor.isEnabled() || !mayType(editor.getInputType()))) {
+                        Main.step("skipped typing after editor changed");
+                        return;
+                    }
+                    Windows.type(c, SystemClock.uptimeMillis());
+                }
             }, 250);
         }
         Main.handler().postDelayed(this::step, PAUSE);
@@ -747,6 +757,10 @@ final class Explore {
         return place;
     }
 
+    private static boolean mayType(int inputType) {
+        return (inputType & android.text.InputType.TYPE_MASK_CLASS) != android.text.InputType.TYPE_CLASS_PHONE;
+    }
+
     private static void collect(View v, String path, List<Target> all, int depth) {
         if (v.getVisibility() != View.VISIBLE || v.getWidth() == 0 || v.getHeight() == 0 || depth > 60) return;
         Rect place = place(v);
@@ -786,7 +800,8 @@ final class Explore {
             int before = all.size();
             add(all, path + kind + id, v instanceof EditText ? field(v.getContentDescription(), ((EditText) v).getHint(), id.length() > 0, place) : words(v, 0), place,
                     // (Nothing where a phone number goes: it could be somebody's.)
-                    v instanceof EditText && (((EditText) v).getInputType() & 15) != 3, v instanceof EditText);
+                    v instanceof EditText && mayType(((EditText) v).getInputType()), v instanceof EditText);
+            if (v instanceof EditText && all.size() > before) all.get(before).editor = (EditText) v;
             // The "yes" of a dialog is tried first: after "no" some apps show nothing more.
             if (v.getId() == android.R.id.button1 && all.size() > before) all.add(0, all.remove(before));
         }
@@ -806,7 +821,7 @@ final class Explore {
             CharSequence words = node.getContentDescription() != null ? node.getContentDescription() : node.getText();
             if (words == null) words = inside(nodes, node, 0);
             if (node.isEditable()) words = field(node.getContentDescription(), node.getHintText(), false, place);
-            add(all, path, words, place, node.isEditable() && (node.getInputType() & 15) != 3, node.isEditable());
+            add(all, path, words, place, node.isEditable() && mayType(node.getInputType()), node.isEditable());
         }
         for (int i = 0; i < node.getChildCount(); i++) compose(nodes, (int) (node.getChildId(i) >> 32), path, all, known);
     }
