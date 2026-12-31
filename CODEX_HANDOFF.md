@@ -738,10 +738,22 @@ Each entry records the commit in its title. **Problem / Root Cause** Preserve pr
 - **Risk / Regression Notes** Temporary selector only.
 - **Status** Needs Claude review
 
-### HEAD · docs: record dc934b62 [skip ci]
+### 1af6a6be · docs: record dc934b62 [skip ci]
 - **Problem / Root Cause** Checkpoint after dc934b62.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Restore app.yml after dc934b62. Inspect this run and projection 53038490206.
+### 38606337 · ci: restore app workflow after audio effects test dispatch [skip ci]
+- **Problem / Root Cause** Remove temporary selector.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** 53038739519 pinned to dc934b62.
+- **Status** Ready to merge
+
+### HEAD · docs: record 38606337 [skip ci]
+- **Problem / Root Cause** Checkpoint after 38606337.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Check 53038490206 missingProjection and 53038739519 missingEffects. Once green, target actual Demodulate Settings → Audio effects and DisplayMirror Sunshine via isolated Windows probes. One 235 comparison at batch end.
