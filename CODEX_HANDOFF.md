@@ -762,10 +762,22 @@ Each entry records the commit in its title. **Problem / Root Cause** Preserve pr
 - **Risk / Regression Notes** Temporary selector only.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 6db94b8a [skip ci]
+### c6f269dc · docs: record 6db94b8a [skip ci]
 - **Problem / Root Cause** Checkpoint after 6db94b8a.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Restore app.yml after 6db94b8a. Verify actual audio panel callback before real APK probes.
+### 29ef4881 · ci: restore app workflow after standalone effects dispatch [skip ci]
+- **Problem / Root Cause** Remove temporary selector.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** 53040151508 pinned to 6db94b8a.
+- **Status** Ready to merge
+
+### HEAD · docs: record 29ef4881 [skip ci]
+- **Problem / Root Cause** Checkpoint after 29ef4881.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Inspect 53040151508 missingEffects. Verify real DisplayMirror and Demodulate panel paths via two isolated table jobs. One 235 comparison at batch end.
