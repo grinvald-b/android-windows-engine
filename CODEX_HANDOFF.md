@@ -319,10 +319,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Temporary selector only.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 26615cfb [skip ci]
+### b9959d13 · docs: record 26615cfb [skip ci]
 - **Problem / Root Cause** Checkpoint after 26615cfb.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-Next: Restore app.yml from 3d708968, inspect ringer job on 26615cfb run undefined.
+### 57c1e375 · ci: restore app matrix after corrected ringer dispatch [skip ci]
+- **Problem / Root Cause** Restore original workflow for integration.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Corrected fixture running at 53006703853.
+- **Status** Ready to merge
+
+### HEAD · docs: record 57c1e375 [skip ci]
+- **Problem / Root Cause** Checkpoint after 57c1e375.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
+- **Status** Ready to merge
+
+Next: Inspect 53006703853 Windows people stdout results. If green, run batch-end 235 comparison against 52882334610 once for 45f670ff, 456231f8 and 1a4bbee7 together.
