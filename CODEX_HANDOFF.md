@@ -967,10 +967,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Separate concurrency group. Expect Phone input FAIL only on old explorer.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 51c307c8 [skip ci]
+### 614c9db3 · docs: record 51c307c8 [skip ci]
 - **Problem / Root Cause** Checkpoint after 51c307c8.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Restore app.yml. Compare negative control 51c307c8 with 53034433146.
+### c5fe7767 · ci: restore app workflow after paired focus dispatch [skip ci]
+- **Problem / Root Cause** Remove temporary selector.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** 53034433146 fixed vs 53034514723 negative control (9568a076 explorer only).
+- **Status** Ready to merge
+
+### HEAD · docs: record c5fe7767 [skip ci]
+- **Problem / Root Cause** Checkpoint after c5fe7767.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Compare Windows jobs 53034433146 vs 53034514723 (Phone failure only on control, redirect and mixed input on both). If confirmed compare 235 once for channel/group + Explore batch.
