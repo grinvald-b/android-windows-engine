@@ -241,7 +241,7 @@ final class Desktop {
                 }
                 sLate.add(bytes);
             }
-        } catch (ErrnoException | InterruptedIOException e) {
+        } catch (Exception e) {  // ErrnoException (the classes to compile with do not say what a method throws)
             throw new IllegalStateException(e);
         }
         if (!sLate.isEmpty()) Main.post(Desktop::late);
