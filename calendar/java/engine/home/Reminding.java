@@ -14,7 +14,10 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.provider.CalendarContract;
 
-/** Tells the person of an event in its time, also when no window is open: an alarm for the next one always waits. */
+/**
+ * Tells the person of an event in its time, also when no window is open: an alarm for the next one always waits.  Where
+ * Android keeps the events there is another one, and it says so too (EVENT_REMINDER).  Whoever is first tells of it, once.
+ */
 public final class Reminding extends BroadcastReceiver {
     private static final String CHANNEL = "events", TOLD = "told";
     private static final long DAY = 86400000L, AHEAD = 40 * DAY, AGAIN = 30 * DAY;  // (a reminder may be a week or two before its event)
