@@ -451,10 +451,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Check active IDs [7] → [8] → [] via dedicated Player mode. Shared ownership and detach need separate verification.
 - **Status** Needs Claude review
 
-### HEAD · docs: record f93ea14d [skip ci]
+### 6a721bc3 · docs: record f93ea14d [skip ci]
 - **Problem / Root Cause** Checkpoint after f93ea14d.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Dispatch tests/foreground.txt only on Windows. Inspect 53013281971 push.
+### 9e919401 · ci(notifications): run foreground lifecycle fixture in isolation
+- **Problem / Root Cause** Isolate foreground ID replacement on Windows.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Separate CI group, restore selector after dispatch.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 9e919401 [skip ci]
+- **Problem / Root Cause** Checkpoint after 9e919401.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Restore app.yml and check foreground 9e919401 and push 53013281971.
