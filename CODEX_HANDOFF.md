@@ -535,10 +535,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Separate CI group. Restore after dispatch.
 - **Status** Needs Claude review
 
-### HEAD · docs: record bddba66a [skip ci]
+### d7943095 · docs: record bddba66a [skip ci]
 - **Problem / Root Cause** Checkpoint after bddba66a.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Restore app.yml and inspect bddba66a and 53015486419.
+### f7594ef9 · ci: restore app matrix after protection dispatch [skip ci]
+- **Problem / Root Cause** Remove temporary selector after dispatch.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Separate Windows jobs 53015486419 and 53015953876.
+- **Status** Ready to merge
+
+### HEAD · docs: record f7594ef9 [skip ci]
+- **Problem / Root Cause** Checkpoint after f7594ef9.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Check 53015486419 shared and 53015953876 protection logs. Review null vs literal null notification keys before batch close.
