@@ -217,6 +217,10 @@ public final class ChecksActivity extends Activity {
             Moving.give(this, "live".equals(only));
             return;
         }
+        if ("exploreFocus".equals(only)) {
+            exploreFocus();
+            return;
+        }
         if ("field".equals(only)) {  // (tests/phone.ps1: a keyboard on the screen)
             Typing.field(this);
             return;
@@ -705,6 +709,34 @@ public final class ChecksActivity extends Activity {
         } finally {
             for (String tag : tags) manager.cancel(tag, id);
         }
+    }
+
+    // Redirect a tap before the explorer's delayed typing. Only the control should receive text.
+    private void exploreFocus() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        android.widget.EditText tapped = new android.widget.EditText(this);
+        android.widget.EditText control = new android.widget.EditText(this);
+        android.widget.EditText phone = new android.widget.EditText(this);
+        tapped.setHint("Redirect");
+        control.setHint("Control");
+        phone.setHint("Phone");
+        phone.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
+        tapped.setOnClickListener(v -> {
+            if (phone.requestFocus()) System.out.println("FOCUS redirected");
+        });
+        for (android.widget.EditText field : new android.widget.EditText[]{tapped, control, phone}) {
+            field.addTextChangedListener(new android.text.TextWatcher() {
+                public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                public void onTextChanged(CharSequence s, int start, int before, int count) {}
+                public void afterTextChanged(android.text.Editable s) {
+                    if (field != control && s.length() > 0) System.out.println("FAIL unexpected input in " + field.getHint());
+                    if (field == control && s.toString().equals("שלום abc 12")) System.out.println("FOCUS control received mixed text");
+                }
+            });
+            form.addView(field);
+        }
+        setContentView(form);
     }
 
     private String notificationExpiry() {

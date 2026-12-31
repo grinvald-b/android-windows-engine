@@ -1,0 +1,1 @@
+org.example.checks intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=exploreFocus;end shot explore=3 said=FOCUS.redirected said=FOCUS.control.received.mixed.text
