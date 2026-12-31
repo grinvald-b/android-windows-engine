@@ -690,10 +690,22 @@ Each entry records the commit in its title. **Problem / Root Cause** Preserve pr
 - **Risk / Regression Notes** No screen sharing, grant or token. Check actual framework request, null result data, no advertised handler, and unrelated missing activity still rejected. Distinct from Go failure.
 - **Status** Needs Claude review
 
-### HEAD · docs: record f1390341 [skip ci]
+### 1401bd95 · docs: record f1390341 [skip ci]
 - **Problem / Root Cause** Checkpoint after f1390341.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Dispatch tests/unavailable.txt on Windows. Check 53036265864 final totals.
+### 7a449a10 · ci(permissions): verify unavailable projection consent on Windows
+- **Problem / Root Cause** Test f1390341. Prior batch 53036265864 job 164231517796 strict FAIL 230/235 vs 232. Onloc rejoined FontStylr/MeshCore reviews, smsecure SMS timeout unchanged, DisplayMirror hit missing projection UI.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Temporary selector only.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 7a449a10 [skip ci]
+- **Problem / Root Cause** Checkpoint after 7a449a10.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Restore app.yml after 7a449a10. Verify explicit cancellation and negative control before any screen-sharing compatibility claim.
