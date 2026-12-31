@@ -1649,12 +1649,14 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 
 ### [QA-204] The kind of a file of another app is asked, and nobody answers
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH` (an app that gets a file from another one and asks `ContentResolver.getType()` before it opens it stands still, often on its main thread)
 - **Found by:** the list of what 300 apps ask in vain (`MISSING` in the table of 8fe2a095): `IActivityManager.getMimeTypeFilterAsync`.
 - **Root Cause:** for an address whose provider the process has not used yet, Android asks the system for the kind and waits up to 23 seconds for the answer. The engine did not have that method, and a method without a result looks as if it had worked.
 - **Fix Strategy:** the engine asks the provider itself, in the way of every other call to another app (so with the same rights), and always answers, also when the kind is not known. Check: `org.example.reads` in `tests/people.txt` asks for the kind of the contacts before anything else.
 - **Also:** `Toast.cancel()` did nothing.
+- **Measured:** [f43f209c](https://github.com/grinvald-b/android-windows-engine/commit/f43f209c81a3f8f87e0c12cdee114274498aee06/checks), job people: `org.example.reads` and all 22 lines PASS.
+
 
 ### [QA-205] A password manager cannot fill anything into other apps
 - **Status:** `OPEN`
@@ -1664,8 +1666,16 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Fix:** `b6fd71f` (measured by the new `tests/passwords.ps1` in the job `people`; not measured yet).
 
 ### [QA-206] A program that an app starts has only three of its open files
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Seen:** DuckDuckGo writes `exception_handler_server.cc: getsockopt: Bad file descriptor` and `Check failed: close(fd)`: its crash reporter (crashpad) is a program of its own, and gets the socket to the app as an open file with a number. The app itself goes on.
 - **Root Cause:** `execve` keeps every open file that has no `FD_CLOEXEC`. The engine starts a new process of Windows and gave it only the files 0, 1 and 2 (`Start` in process.cc). Whatever else a program was given (crash reporters, the job server of `make`, `cat <&3` in a shell) was closed.
 - **Fix Strategy:** the same way that open files already take between the processes of an app (`Pack` and `Unpack` in wire.cc) also for a program that begins: all that are not marked to be closed go there with their numbers, before its first instruction. And a process that becomes another program itself closes its own, so that a reader of a pipe hears the end. Nothing is said of a certain app.
 - **Fix:** `Open files beyond the first three go to the programs that an app starts` (not measured yet; `fork.sh` has new lines, which are compared with Linux).
+- **Measured:** [3a6af195](https://github.com/grinvald-b/android-windows-engine/commit/3a6af195a89e14f4de82b9b022c3479cd17ab7c1/checks), the tests of the runtime: `fork` 6 of 6 and `forks` 30 of 30, each the same as on Linux, with the new lines (files, a folder, pipes both ways, and that a reader hears the end). DuckDuckGo itself is not run again yet.
+
+### [QA-207] "Take a photo" of another app says that there is no camera app
+- **Status:** `OPEN`
+- **Severity:** `HIGH` (forms, chats, notes and web pages ask the camera app of the phone for a photo with `ACTION_IMAGE_CAPTURE` or `ACTION_VIDEO_CAPTURE` and have no camera screen of their own)
+- **Seen:** `NotHere.java` answers both with a message, and the app hears that the person left the screen. The person has no camera on the home screen either.
+- **Root Cause:** the camera service is whole (cameras, photos, films: checks "camera", "camera film"), but every phone also has an app on top of it, which answers these two intents. This phone lacks it.
+- **Fix Strategy:** an app `engine.camera` with Android's public interfaces only (Camera2, MediaRecorder), opened with a result as the contacts are, and which may write only to the address that the asking app gives it (the grant that Android puts in the intent). An app that declares the camera and was refused it gets `SecurityException`, as on a phone.
