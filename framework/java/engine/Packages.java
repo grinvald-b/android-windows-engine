@@ -277,11 +277,13 @@ final class Packages {
             others.removeIf(r -> r.filter != null && r.filter.countDataAuthorities() > 0 && !Links.opens(r.activityInfo.packageName, wanted.getData().getHost()));
         }
         String browser = java.util.Objects.requireNonNullElse(Roles.browser(), "engine.browser");
-        others.sort((a, b) -> a.match != b.match ? b.match - a.match
-                : Boolean.compare(browser.equals(b.activityInfo.packageName), browser.equals(a.activityInfo.packageName)));
+        java.util.Comparator<ResolveInfo> best = (a, b) -> a.match != b.match ? b.match - a.match
+                : Boolean.compare(browser.equals(b.activityInfo.packageName), browser.equals(a.activityInfo.packageName));
+        others.sort(best);
         result.addAll(others);
-        // (An app is asked first about what it can do itself.  But the app of a site is before a browser also when the browser asks.)
-        if (Links.means(wanted)) result.sort((a, b) -> b.match - a.match);
+        // (An app is asked first about what it can do itself.  But the app of a site is before a browser also when the browser
+        // asks, and a browser that is not the chosen one hears so: by this browsers see whether they are.)
+        if (Links.means(wanted)) result.sort(best);
         if (Rings.means(wanted)) result.add(0, Rings.found());
         if (result.isEmpty() && only == null && Pick.chooses(wanted.getAction())) result.add(windows());
         return result;
