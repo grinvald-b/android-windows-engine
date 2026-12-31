@@ -1804,7 +1804,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Repro (GPT):** [580271ae · Windows use-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52882111282/job/163715664840). להריץ את org.fossify.gallery לפי tests/use_apps.txt עם granted=files, ללחוץ לא, מדיה בלבד ואז Pictures ולפתוח שוב.
 - **QA Verification (GPT):** בשתי הפתיחות (2/2) פלט הטקסט הציג בקשה למיקום עם לא ואישור. בראשונה התקבל `FAIL press: nothing says Pictures` ובשנייה `IT DOES NOT SAY Pictures`. שתי היציאות 0. אין עדות לחזרת QA-139. לבדוק את מצב ההרשאה מיד אחרי הסירוב ואחרי בחירת מדיה בלבד, ולתעד אם נפתחת בקשה חדשה. יש לוודא שהגלריה מציגה את תמונות הדמה ללא אישור מיקום. הצגת התוכן לא נבדקה מעבר לדיאלוג.
 
-### [QA-215] בדיקת Go מסתיימת בקריסה גם ללא עומס מקבילי
+### [QA-215] בדיקת Go ב־Windows מסתיימת בקוד 139 ובפלט חלקי
 - **Status:** `OPEN`
 - **Severity:** `CRITICAL`
 - **Repro (GPT):** [580271ae · runtime.yml · Windows 2025](https://github.com/grinvald-b/android-windows-engine/actions/runs/52882111305/job/163714027142). להשוות את פלט go ו־go, shaken מול Android באותה הרצה. להבדיל מ־QA-031 כאן התהליך יצא בקוד שגיאה.
