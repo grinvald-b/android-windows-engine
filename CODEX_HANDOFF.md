@@ -81,7 +81,7 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-### HEAD · triage: group 63 unique Windows exceptions and review cases [skip ci]
+### 941330a8 · triage: group 63 unique Windows exceptions and review cases [skip ci]
 - **Problem / Root Cause** 52882334610 (analysis 52919386445). Evidence groups, not proven engine causes. Exclude 2 screenless services.
   - **20 failures**
   - SIGSEGV at 0xffffffffff600000 (Claude: inspect shared native path) (2): fr.unix_experience.owncloud_sms, st.wow.git.hrm
@@ -103,4 +103,16 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** 10 startup + 10 post-open. Reproduce with valid inputs before blaming runtime.
 - **Status** Needs Claude review
 
-Next: Run one pinned regression of 235 previous passes.
+### 0a57467e · ci(regression): replay only the 235 baseline passes once without publishing
+- **Problem / Root Cause** Require exact package set and original level criteria.
+- **Files Modified** .github/workflows/table.yml
+- **Risk / Regression Notes** Temporary workflow. APK versions fetched live may drift.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 0a57467e [skip ci]
+- **Problem / Root Cause** Checkpoint after 0a57467e.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
+- **Status** Ready to merge
+
+Next: Check targeted runs and comparison, restore workflows.
