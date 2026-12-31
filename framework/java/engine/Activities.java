@@ -542,6 +542,13 @@ final class Activities {
         if (intent.getBooleanExtra("engine.windows", false) && intent.getData() != null && Shell.web(intent.getData())) {
             return ActivityManager.START_SUCCESS;
         }
+        if (Capture.is(intent)) {
+            if (request >= 0) {
+                Capture.open(intent, (code, data) -> giveResult(caller, who, request, code, data));
+                return ActivityManager.START_SUCCESS;
+            }
+            intent.setPackage(Capture.APP);
+        }
         ComponentName part = intent.getComponent();
         if (far != null && Stage.means(part)) {
             launch(record(Stage.info(mPackages.mApp), intent), far);

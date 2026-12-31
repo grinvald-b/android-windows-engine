@@ -1,0 +1,17 @@
+<resources>
+  <string name="photo">תמונה</string>
+  <string name="film">וידאו</string>
+  <string name="take_photo">לצלם</string>
+  <string name="begin_film">התחלת הקלטה</string>
+  <string name="end_film">סיום הקלטה</string>
+  <string name="other_camera">החלפת מצלמה</string>
+  <string name="last_one">הצילום האחרון</string>
+  <string name="use_it">שימוש בצילום</string>
+  <string name="take_again">צילום מחדש</string>
+  <string name="timer_off">טיימר: כבוי</string>
+  <string name="timer_on">טיימר: %1$d שניות</string>
+  <string name="no_camera">אין מצלמה שמחוברת למחשב הזה.</string>
+  <string name="camera_not_allowed">לאפליקציית המצלמה אין הרשאה להשתמש במצלמה. אפשר לאשר בהגדרות, בדף של האפליקציה.</string>
+  <string name="camera_busy">אי אפשר לפתוח עכשיו את המצלמה. אולי תוכנה אחרת משתמשת בה, או ש-Windows לא מרשה.</string>
+  <string name="not_kept">הצילום לא נשמר: %1$s</string>
+</resources>

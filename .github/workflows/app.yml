@@ -431,12 +431,14 @@ jobs:
             }
             'camera' {
               if (-not (Test-Path more)) { python tests/fetch_apps.py tests/camera_apps.txt more }
+              Copy-Item 'תיקייה שלי/root/data/checks.apk' more/org.example.checks.apk
               python -m pip install --quiet segno==1.6.6; python tests/make_camera.py camera.raw engine-sees-this
               $env:ANDROID_RUN_CAMERA = "$PWD/camera.raw"
               # (The question whether an app may use the camera is in the test "home".)
               New-Item -ItemType Directory -Force "$($run[1])/data/system/permissions" | Out-Null
               Get-Content tests/camera_apps.txt | Where-Object { $_.Trim() } | ForEach-Object { 'camera=true', 'files=true', 'microphone=true' | Out-File "$($run[1])/data/system/permissions/$(($_ -split ' ')[0])" }
               ./tests/more.ps1 @run tests/camera_apps.txt more pictures/camera -Lines 120; $bad += $LASTEXITCODE
+              ./tests/photos.ps1 @run pictures/camera; $bad += $LASTEXITCODE
             }
             'print' { ./tests/print.ps1 @run 'תיקייה שלי/root/data/checks.apk' pictures/print; $bad += $LASTEXITCODE }
             '^web\d' {

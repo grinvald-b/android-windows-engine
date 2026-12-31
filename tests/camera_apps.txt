@@ -1,3 +1,6 @@
+engine.camera wait=6000 shot texts said=תמונה.*וידאו press=לצלם wait=4000 shot texts said=הצילום.האחרון press=וידאו wait=3000 press=התחלת_הקלטה wait=5000 shot texts said=סיום.הקלטה press=סיום_הקלטה wait=5000 shot texts said=התחלת.הקלטה
+engine.camera:again wait=6000 texts said=הצילום.האחרון press=החלפת_מצלמה wait=3000 shot size=1000x700 wait=3000 shot
+org.example.checks intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=files;end wait=8000
 de.markusfisch.android.binaryeye wait=3000 press=Simple wait=2500 threads wait=6500 shot texts said=engine-sees-this
 com.secuso.privacyFriendlyCodeScanner wait=9000 shot texts tap=200,640 wait=6000 shot texts explore=10
 net.sourceforge.opencamera wait=6000 press=אישור wait=2000 shot texts wait=2000 shot explore=15 changes=1,2

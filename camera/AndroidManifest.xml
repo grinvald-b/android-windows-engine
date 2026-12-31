@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="engine.camera" android:versionCode="1" android:versionName="1.0">
+  <uses-sdk android:minSdkVersion="35" android:targetSdkVersion="36" />
+  <uses-permission android:name="android.permission.CAMERA" />
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+  <application android:label="@string/camera" android:icon="@drawable/camera_icon" android:supportsRtl="true"
+      android:theme="@style/App" android:enableOnBackInvokedCallback="false">
+    <activity android:name="engine.home.CameraActivity" android:exported="true"
+        android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboard|keyboardHidden|uiMode">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.media.action.STILL_IMAGE_CAMERA" />
+        <action android:name="android.media.action.VIDEO_CAMERA" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+      <!-- Another app wants one photo or film (framework/java/engine/Capture.java). -->
+      <intent-filter>
+        <action android:name="android.media.action.IMAGE_CAPTURE" />
+        <action android:name="android.media.action.VIDEO_CAPTURE" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

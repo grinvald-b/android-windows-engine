@@ -202,6 +202,10 @@ public final class Parts {
 
         /** What Much shares. */
         @Override public android.os.ParcelFileDescriptor openFile(Uri uri, String mode) throws java.io.FileNotFoundException {
+            if ("photo".equals(uri.getLastPathSegment())) {  // (Photos: a place for the camera app)
+                return android.os.ParcelFileDescriptor.open(new java.io.File(getContext().getCacheDir(), "photo.jpg"),
+                        android.os.ParcelFileDescriptor.parseMode(mode) | android.os.ParcelFileDescriptor.MODE_CREATE);
+            }
             java.io.File file = new java.io.File(getContext().getCacheDir(), "shelf.txt");
             try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
                 out.write(("תוכן של " + uri.getLastPathSegment()).getBytes("UTF-8"));

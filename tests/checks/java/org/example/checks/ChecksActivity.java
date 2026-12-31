@@ -284,6 +284,10 @@ public final class ChecksActivity extends Activity {
             People.reminds(this);
             return;
         }
+        if ("photos".equals(only)) {  // (tests/photos.ps1 takes them)
+            mList.postDelayed(() -> Photos.ask(this, Photos.SMALL), 1500);
+            return;
+        }
         if ("person".equals(only)) {  // (tests/phone.ps1 chooses somebody)
             mList.postDelayed(() -> People.pick(this), 1500);
             return;
@@ -1335,6 +1339,10 @@ public final class ChecksActivity extends Activity {
                 mSettings = 2;
                 startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));
             }, 1500);
+            return;
+        }
+        if (Photos.is(request)) {
+            Photos.taken(this, request, code, data);
             return;
         }
         if (request == People.PICKED) {

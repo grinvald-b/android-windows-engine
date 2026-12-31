@@ -20,8 +20,7 @@ import java.util.Map;
 final class NotHere {
     private static final String[] CONTACTS = {"אפליקציית אנשי קשר", "app for contacts"},
             WALLPAPERS = {"רקעים חיים", "live wallpapers"}, CERTIFICATES = {"תעודות אישיות", "personal certificates"},
-            VPN = {"VPN של אפליקציות", "VPN by apps"}, CAMERA = {"אפליקציית מצלמה של הטלפון", "camera app of its own"},
-            BLUETOOTH = {"Bluetooth", "Bluetooth"};
+            VPN = {"VPN של אפליקציות", "VPN by apps"}, BLUETOOTH = {"Bluetooth", "Bluetooth"};
     private static final Map<String, String[]> ACTIONS = Map.ofEntries(
             Map.entry("android.service.wallpaper.CHANGE_LIVE_WALLPAPER", WALLPAPERS),
             Map.entry("android.service.wallpaper.LIVE_WALLPAPER_CHOOSER", WALLPAPERS),
@@ -29,9 +28,7 @@ final class NotHere {
             Map.entry("android.credentials.INSTALL", CERTIFICATES),
             Map.entry("android.bluetooth.adapter.action.REQUEST_ENABLE", BLUETOOTH),
             Map.entry("android.bluetooth.adapter.action.REQUEST_DISABLE", BLUETOOTH),
-            Map.entry("android.bluetooth.adapter.action.REQUEST_DISCOVERABLE", BLUETOOTH),
-            Map.entry("android.media.action.IMAGE_CAPTURE", CAMERA),
-            Map.entry("android.media.action.VIDEO_CAPTURE", CAMERA));
+            Map.entry("android.bluetooth.adapter.action.REQUEST_DISCOVERABLE", BLUETOOTH));
 
     private static String[] what(Intent intent) {
         ComponentName part = intent.getComponent();

@@ -1,0 +1,17 @@
+<resources>
+  <string name="photo">Photo</string>
+  <string name="film">Video</string>
+  <string name="take_photo">Take a photo</string>
+  <string name="begin_film">Start recording</string>
+  <string name="end_film">Stop recording</string>
+  <string name="other_camera">Switch camera</string>
+  <string name="last_one">The last one</string>
+  <string name="use_it">Use it</string>
+  <string name="take_again">Take again</string>
+  <string name="timer_off">Timer: off</string>
+  <string name="timer_on">Timer: %1$d seconds</string>
+  <string name="no_camera">No camera is connected to this computer.</string>
+  <string name="camera_not_allowed">The camera app may not use the camera. It can be allowed in the settings, in the page of this app.</string>
+  <string name="camera_busy">The camera cannot be opened now. Perhaps another program uses it, or Windows does not allow it.</string>
+  <string name="not_kept">It was not saved: %1$s</string>
+</resources>
