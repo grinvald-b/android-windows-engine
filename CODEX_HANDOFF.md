@@ -672,10 +672,16 @@ Each entry records the commit in its title. **Problem / Root Cause** Preserve pr
 - **Risk / Regression Notes** 53036608152 pinned to 7a01bafc. No product changes.
 - **Status** Ready to merge
 
-### HEAD · docs: record 7b01fa76 [skip ci]
+### fa4004b4 · docs: record 7b01fa76 [skip ci]
 - **Problem / Root Cause** Checkpoint after 7b01fa76.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Inspect 53036608152 Linux reference and Windows gocheck, run_android.ps1 hashes, normal/shaken traces. Compare 53036265864 TOTAL/CHANGE vs 232/235, no other sweep.
+### HEAD · triage(go): reproduce QA-215 on both snapshots with identical binary [skip ci]
+- **Problem / Root Cause** [53036608152](https://github.com/grinvald-b/android-windows-engine/actions/runs/53036608152) Linux 164225694712 caught 18000, 0 wrong. Same gocheck 9950505a92d2 + harness 6d77b527ecdc. Windows 3a6af195 (164226007680) and current (164226007685) both fail 5/5 before caught. Normal runs both exit 139 at gocheck+0x165075, signal 11 address 0x10.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Current logs second fault at +0x192800 during handling, one shaken timeout 40s. Earlier green predates stress. Claude: inspect nested fault delivery and GC unwind separately. No proven shared cause or core edits.
+- **Status** Blocked - architectural
+
+Next: Inspect 53036265864 TOTAL/CHANGE and Windows logs vs 53023844949 (232/235). Do not repeat either Go comparison or sweep.
