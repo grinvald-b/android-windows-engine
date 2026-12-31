@@ -1699,7 +1699,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Measured:** [3a6af195](https://github.com/grinvald-b/android-windows-engine/commit/3a6af195a89e14f4de82b9b022c3479cd17ab7c1/checks), the tests of the runtime: `fork` 6 of 6 and `forks` 30 of 30, each the same as on Linux, with the new lines (files, a folder, pipes both ways, and that a reader hears the end). DuckDuckGo itself is not run again yet.
 
 ### [QA-207] "Take a photo" of another app says that there is no camera app
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH` (forms, chats, notes and web pages ask the camera app of the phone for a photo with `ACTION_IMAGE_CAPTURE` or `ACTION_VIDEO_CAPTURE` and have no camera screen of their own)
 - **Seen:** `NotHere.java` answers both with a message, and the app hears that the person left the screen. The person has no camera on the home screen either.
 - **Root Cause:** the camera service is whole (cameras, photos, films: checks "camera", "camera film"), but every phone also has an app on top of it, which answers these two intents. This phone lacks it.
@@ -1718,6 +1718,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Fix:** [cbccd68](https://github.com/grinvald-b/android-windows-engine/commit/cbccd68). Being measured. (The path of the permission file, above, was mended in 7583839.)
 - **Measured, passed:** [464a6d23](https://github.com/grinvald-b/android-windows-engine/commit/464a6d23054dd08d309567f8b31bcf7ff13b8975/checks) (job `camera`): the camera app by itself twice, and all of `tests/photos.ps1`: a small photo, a whole one in the file of the app, one in MediaStore, a film that ends in time, none taken, and an app that was refused the camera is refused here too.
 
+**QA Verification (GPT):** [464a6d23 · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52878464452/job/163703570007) ב־7583839 הוסר תג התרחיש מנתיב ההרשאות. ב־cbccd68 מול קודמו CameraActivity מסנן תשובות מהפעלות קודמות לפי מזהה הפעלה ומכשיר. הבדיקה ממתינה בין בקשות ושומרת את דרישות הפלט והסירוב. ב־Windows עברו שתי פתיחות המצלמה וכל תרחישי photos.ps1 פעם אחת, כולל תמונה ממוזערת, קובץ פרטי, MediaStore, וידאו מוגבל בזמן, ביטול וסירוב הרשאה. מצלמה פיזית במחשב משתמש לא נבדקה.
+
 
 ### [STRESS-008] בדיקת VLC מחפשת סרט לפני השלמת מסכי ההיכרות
 - **Status:** `OPEN`
@@ -1727,6 +1729,9 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 **QA Verification (GPT):** [7bf54618 · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52874302738/job/163689324260) סדר הלחיצות השתנה ב־tests/use_apps.txt. לאחר הבא התקבל `FAIL press: nothing says סיום` ובהמשך `FAIL press: nothing says clip`. בשלוש דגימות הטקסט נשאר המסך ״זיהוי אוטומטי של המדיה שלך״. פתיחה שנייה עברה. ההרצה הראשונה נכשלה 1/1 לפני בחירת הסרט.
 - **Scouted:** 2f6e89e7: when the library is loaded, a touch on `clip` opens the player at once, and the advice with "הבא" comes over the film and not before it. So the order of the steps was wrong. The new line waits for the library, plays `clip`, closes the advice and then asks whether the picture moves (`film=20`). Being measured.
+
+**QA Verification (GPT):** [72d4c1cc · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52878473547/job/163703328290) ב־x86_64 לאחר הקדמת בחירת הסרט למסכי העזרה נכשלה הפתיחה הראשונה עם `FAIL press: nothing says clip` ואחריה `FAIL film: none plays after 20190 ms`. הפתיחה השנייה עברה ללא בדיקת תנועה חוזרת. יש להמתין להופעת clip בספרייה עם מגבלת זמן לפני הלחיצה. הכשל אינו מוכיח תקלה בפענוח וידאו.
+
 
 ### [QA-208] A game that lies on its side is drawn squashed
 - **Status:** `FIXED`
