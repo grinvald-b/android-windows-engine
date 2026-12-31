@@ -307,10 +307,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Require 2→0→1→2→2 over separate launches.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 87a15e5f [skip ci]
+### dcca6db8 · docs: record 87a15e5f [skip ci]
 - **Problem / Root Cause** Checkpoint after 87a15e5f.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-Next: Dispatch corrected ringer fixture only.
+### 26615cfb · ci(settings): verify corrected stdout assertions in isolation
+- **Problem / Root Cause** Verify corrected four-phase stdout contract.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Temporary selector only.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 26615cfb [skip ci]
+- **Problem / Root Cause** Checkpoint after 26615cfb.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
+- **Status** Ready to merge
+
+Next: Restore app.yml from 3d708968, inspect ringer job on 26615cfb run undefined.
