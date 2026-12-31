@@ -1523,6 +1523,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 **QA Verification (GPT):** [Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52882111282/job/163715664593) ב־580271ae מסלול בחירה נקודתית ב־tests/phone.ps1 פתח את בורר אנשי הקשר אך נכשלו `the app gets the one that was chosen` וגם `and nobody else, and may not change it` פעם אחת לפני ביטול המשימה. פלט הבחירה חסר ולכן אין להסיק חשיפת מידע. יש לאמת תחילה שהתקבל URI של רשומת הדמה ורק אז לבדוק קריאה של רשומה אחרת וסירוב כתיבה בנפרד. בדיקות הרשאות כלליות ב־people אינן מכסות את ההענקה הנקודתית.
 
+**QA Verification (GPT):** [בדיקה חוזרת עצמאית 580271ae · Windows person](https://github.com/grinvald-b/android-windows-engine/actions/runs/52882111282/job/163767309427) בשני הניסיונות הבורר הופיע, אך נכשלו שתי בדיקות הבחירה ללא פלט PEOPLE לפני ביטול המשימה. ב־tests/phone.ps1 הלחיצה היא בנקודה קבועה (200,150), תוצאת Wait-For לסגירת הבורר נזרקת ואז נסגרת האפליקציה המבקשת. יש לוודא שהרשומה נבחרה ושהתקבל callback לפני הסגירה ולדווח בנפרד על אי־חזרה מהבורר. אין ראיה לגישה לא מורשית. הרשאות כלליות ובחירה נקודתית הן תרחישים שונים.
 
 ### [QA-196] Nothing can be dragged, in an app or into it
 - **Status:** `FIXED`
@@ -1819,3 +1820,9 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Severity:** `HIGH`
 - **Repro (GPT):** [580271ae · Windows push](https://github.com/grinvald-b/android-windows-engine/actions/runs/52882111282/job/163767309557). להריץ tests/push.ps1 מול שרת הדמה. לשלוח הודעות לאפליקציה פתוחה וסגורה, להמתין לשמירת שלושה קבצים ולבדוק את סדר המסירה אחרי חידוש הפעילות.
 - **QA Verification (GPT):** במשימה שנבדקה (1/1) ציפינו ל־1,2,3,5 ומתקבל 1,2,3,5,1,2,4,6. נכשלו `each came once, in order, and none that was too old` וגם `the server had no need to send them again`. בניגוד ל־QA-116 מסירה לאפליקציה סגורה עברה. להשוות את רשומות sent מול אישורי הקבלה והפלט של Get-Heard בכל חיבור, כדי להפריד בין שידור חוזר של שרת הדמה למסירה כפולה במנוע. שרת Google אמיתי לא נבדק.
+
+### [QA-217] בדיקת השתקת התראות לא הגיעה לבחירת ההשתקה
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Repro (GPT):** [580271ae · Windows person](https://github.com/grinvald-b/android-windows-engine/actions/runs/52882111282/job/163767309427). ב־tests/phone.ps1 לפתוח את לוח ההתראות, ללחוץ לחיצה ארוכה על התראת הדמה ולבחור השתקה.
+- **QA Verification (GPT):** בניסיון החוזר 1/1 התקבלו `FAIL long: nothing says` ולאחריו כשל בלחיצה על אפשרות ההשתקה. `FAIL  then all of its notifications are silent  1 before, 1 now`. המשימה בוטלה לאחר הדיווח. יש לוודא שההתראה מוצגת ושתפריט הפעולות נפתח לפני מדידת השינוי. לא הוכח כשל בהשתקה עצמה.
