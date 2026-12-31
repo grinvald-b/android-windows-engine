@@ -175,10 +175,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-### HEAD · triage: trace DisplayMirror unwind and SMS import timeout [skip ci]
+### 97619723 · triage: trace DisplayMirror unwind and SMS import timeout [skip ci]
 - **Problem / Root Cause** Correction to 8d955765 notes: [Go block](https://github.com/grinvald-b/android-windows-engine/actions/runs/52919892268/job/163837834881) shows sigpanic → panicmem → nextFrame → finishInternal (traceback.go:566), fatal error: traceback did not unwind completely. QA-215 related symptom, panic path not proven GC. [smsecure](https://github.com/grinvald-b/android-windows-engine/actions/runs/52919892268/job/163837834935) timed out after ImportExportActivity#import_sms confirmation.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Claude: capture fault PC before sigpanic. No proof of SMS deadlock. Replay only with dummy empty SMS store.
 - **Status** Blocked - architectural
 
-Next: Check missing global mode_ringer default, pending 52974923820 and 52974923788.
+### 456231f8 · fix(settings): seed global ringer mode before loading saved overrides [skip ci]
+- **Problem / Root Cause** VolumeLockr Settings.Global.getInt threw SettingNotFoundException (job 163714895621). Seed same normal mode as Audio before persisted values.
+- **Files Modified** framework/java/engine/Store.java
+- **Risk / Regression Notes** Saved silent/vibrate should override. Suppress default full matrix, run only VolumeLockr via dedicated table selector.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 456231f8 [skip ci]
+- **Problem / Root Cause** Checkpoint after 456231f8.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
+- **Status** Ready to merge
+
+Next: Dispatch single-app VolumeLockr comparison. Check QA-209 jobs.
