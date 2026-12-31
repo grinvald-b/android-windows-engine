@@ -433,10 +433,16 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Repeated timeout predates product changes. No proven deadlock.
 - **Status** Ready to merge
 
-### HEAD · docs: record 1ce36021 [skip ci]
+### 3e1b7dfc · docs: record 1ce36021 [skip ci]
 - **Problem / Root Cause** Checkpoint after 1ce36021.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Check 53013281971 Windows push, then inspect SMS provider and lifecycle on empty SMS import. Do not repeat combined regression.
+### HEAD · triage: isolate missing SMS authority in both migration timeouts [skip ci]
+- **Problem / Root Cause** Both 163837834935 and 164140200222 log ApplicationMigrationService → Failed to find provider info for mms-sms → DatabaseMigrationActivity closed. Reopen succeeded in latest run.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Missing provider confirmed, timeout causality unproven. Claude: inspect service lifetime with empty authorized test data. Avoid synthetic successful imports or bypassing provider permissions.
+- **Status** Needs Claude review
+
+Next: Inspect 53013281971 Windows push after parser fix. Check service stop path in framework/java/engine/Workers.java.
