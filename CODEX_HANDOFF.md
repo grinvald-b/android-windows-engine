@@ -721,10 +721,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Classification only. Eight synthetic PowerShell cases cover crash, timeout, missing picture and restart controls. No claim old reports contain this combination.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 00204d98 [skip ci]
+### 1d6b58b3 · docs: record 00204d98 [skip ci]
 - **Problem / Root Cause** Checkpoint after 00204d98.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Run tests/table_restart.ps1 in isolation. Check 53023844949 separately, pinned before classifier change.
+### ffa80993 · ci: check Windows restart verdicts without launching APKs
+- **Problem / Root Cause** Parse both PowerShell scripts and run eight restart fixtures.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Temporary Windows selector. No app sweep.
+- **Status** Needs Claude review
+
+### HEAD · docs: record ffa80993 [skip ci]
+- **Problem / Root Cause** Checkpoint after ffa80993.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Restore app.yml after ffa80993, check fixture logs and 53023844949.
