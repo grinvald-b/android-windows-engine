@@ -1,15 +1,14 @@
 name: table
-# The compatibility table: hundreds of apps of the store, each installed, opened in its box, used and
-# opened again.  It goes to the branch "compat", which has only the newest one.
 on:
   push:
-    branches: [table, deep]  # (deep: each app is used for three minutes, and nothing is published)
-  workflow_dispatch:
+    branches: [codex-temp-fixes]
+    paths: ['.github/workflows/table.yml']
 permissions:
+  actions: read
   contents: read
 concurrency:
-  group: table-${{ github.ref }}
-  cancel-in-progress: true
+  group: codex-panels-${{ github.ref }}
+  cancel-in-progress: false
 defaults:
   run:
     shell: bash
@@ -55,7 +54,44 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: bash tests/same_start.sh
-      - run: python3 tests/pick_apps.py 300 picked.txt
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52882334610
+          name: picked
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52882334610
+          pattern: report-*
+          path: baseline
+      - shell: python
+        run: |
+          import glob,json
+          def level(row):
+              if not row["downloaded"]:
+                  return "not tested"
+              if not row["installed"]:
+                  return "not installed"
+              if not row.get("screen", True):
+                  return "no screen of its own"
+              if not row["opened"]:
+                  return "does not open"
+              if not row["used"]:
+                  return "look at it" if row["why"].startswith("closed itself") else "opens, then fails"
+              if not row["again"]:
+                  return "fails the second time"
+              return "look at it" if row["look"] or not row["boxed"] else "works"
+          def read(folder):
+              return {r['app']:r for f in glob.glob(folder+'/**/*.jsonl',recursive=True) for line in open(f,encoding='utf-8-sig') if line.strip() for r in [json.loads(line)]}
+          base=read('baseline')
+          assert len(base)==300 and sum(level(r)=='works' for r in base.values())==235
+          from pathlib import Path
+          f=Path('picked.txt')
+          passed={'io.github.jqssun.displaymirror','dev.mateusznowak.demodulate'}
+          lines=[l for l in f.read_text().splitlines() if l.split('\t')[0] in passed]
+          assert len(lines)==len({l.split('\t')[0] for l in lines})==2
+          f.write_text('\n'.join(lines)+'\n')
       # As many parts as there is work for: at most 20, and none without an app.
       - id: parts
         run: |
@@ -149,44 +185,42 @@ jobs:
           cp -r overlay/. 'תיקייה שלי/root/'; cp -r android-run.exe angle 'תיקייה שלי/'
           awk -v part=${{ matrix.part }} -v parts=${{ needs.linux.outputs.count }} 'NR % parts == part % parts { print $1 }' picked.txt > mine.txt; cat mine.txt
           PYTHONUTF8=1 FETCH_ABI=x86_64,arm64-v8a python tests/fetch_apps.py mine.txt apps
+      - name: Trace unavailable dialogs without changing verdicts
+        shell: python
+        run: |
+          from pathlib import Path
+          src=Path("tests/table.ps1").read_text()
+          label="  $row = [ordered]@{ app = $r.App;"
+          assert src.count(label)==1
+          trace="""  foreach ($line in ($r.One.Log -split "`n")) {
+              if ($line -match '(?m)^engine: [0-9]+ explore: [^ ]+.*(Start Sunshine Server|Audio effects)') { Write-Host "PANEL ACTION $($Matches[1])" }
+            }
+            if ($r.One.Log -match '(?m)^engine: [0-9]+ not here: (screen sharing|audio effects control panel),') {
+              "UNAVAILABLE $($r.App) $($Matches[1])" | Tee-Object -FilePath panel-output.txt | Out-Host
+            }
+          """
+          Path("tests/probe_panels.ps1").write_text(src.replace(label,trace+label))
       - name: Test
         shell: pwsh
         run: |
           $run = 'תיקייה שלי/android-run.exe', 'תיקייה שלי/root'
           ./tests/aot.ps1 @run pictures/aot -Make | Select-Object -Last 4
           if ('${{ github.ref_name }}' -eq 'deep') { $env:TABLE_SECONDS = 180 }
-          ./tests/table.ps1 @run mine.txt apps "report-${{ matrix.part }}.jsonl" pictures/table
+          ./tests/probe_panels.ps1 @run mine.txt apps "report-${{ matrix.part }}.jsonl" pictures/table
           $code = $LASTEXITCODE
           # What a person has to look at is in the log too.
           Get-Content "report-${{ matrix.part }}.jsonl" | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.look -or -not $_.used -or -not $_.again } | ForEach-Object {
             foreach ($file in Get-ChildItem "pictures/table/$($_.app)-*.png") { "PNG $($file.Name) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($file)) }
           }
-          exit $code
+          if ($code) { exit $code }
+          $row = Get-Content "report-${{ matrix.part }}.jsonl" | ConvertFrom-Json
+          if (-not $row.downloaded -or -not $row.installed -or -not $row.opened -or -not $row.used -or -not $row.again -or -not $row.boxed -or $row.look) { throw "App verdict failed or needs review: $($row.why) $($row.note)" }
+          $expected = if ($row.app -eq 'io.github.jqssun.displaymirror') { 'screen sharing' } else { 'audio effects control panel' }
+          if (-not (Test-Path panel-output.txt)) { throw 'Requested dialog not reached on first launch' }
+          if (-not (Select-String -Path panel-output.txt -SimpleMatch "UNAVAILABLE $($row.app) $expected" -Quiet)) { throw 'Requested dialog not reached on first launch' }
       - uses: actions/upload-artifact@v7
         if: success() || failure()
         with: {name: 'report-${{ matrix.part }}', path: '*.jsonl', retention-days: 14}
       - uses: actions/upload-artifact@v7
         if: success() || failure()
         with: {name: 'pictures-${{ matrix.part }}', path: pictures, retention-days: 14}
-  table:
-    needs: windows
-    if: success() || failure()
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with: {name: picked}
-      - uses: actions/download-artifact@v8
-        with: {pattern: 'report-*', path: reports}
-      - run: python3 tests/make_table.py picked.txt reports "$GITHUB_SHA" out
-      - name: Publish
-        if: github.ref_name == 'table' && hashFiles('tests/table_only.txt', 'tests/table_after.txt') == ''  # (a trial of a few apps is not the table)
-        run: |
-          cd out
-          git init -q -b compat .
-          git add .
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Compatibility table"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" compat
