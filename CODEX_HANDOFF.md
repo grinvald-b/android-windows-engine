@@ -235,10 +235,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Disposable clean root only. Require normal initially, restore normal and reopen. Dispatch dedicated Windows subset.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 290e5b93 [skip ci]
+### 519e30fc · docs: record 290e5b93 [skip ci]
 - **Problem / Root Cause** Checkpoint after 290e5b93.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-Next: Run tests/ringer.txt with more.ps1 -Together 1, inspect four PASS records.
+### c70c36fa · ci(settings): dispatch isolated ringer persistence checks
+- **Problem / Root Cause** Run only four ringer phases on a clean Windows runner.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Temporary selector, restore on dispatch.
+- **Status** Needs Claude review
+
+### HEAD · docs: record c70c36fa [skip ci]
+- **Problem / Root Cause** Checkpoint after c70c36fa.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
+- **Status** Ready to merge
+
+Next: Inspect Windows people job for c70c36fa, restore app.yml.
