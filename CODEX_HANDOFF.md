@@ -955,10 +955,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Temporary selector only.
 - **Status** Needs Claude review
 
-### HEAD · docs: record e89a3a95 [skip ci]
+### fe9a68d2 · docs: record e89a3a95 [skip ci]
 - **Problem / Root Cause** Checkpoint after e89a3a95.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Restore app.yml after e89a3a95. Check redirection, successful normal typing and no unexpected input.
+### 51c307c8 · ci(explore): run identical redirect fixture against pre-fix explorer
+- **Problem / Root Cause** Negative control uses 9568a076 Explore.java in disposable Linux build, unchanged new test and assertions.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Separate concurrency group. Expect Phone input FAIL only on old explorer.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 51c307c8 [skip ci]
+- **Problem / Root Cause** Checkpoint after 51c307c8.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Restore app.yml. Compare negative control 51c307c8 with 53034433146.
