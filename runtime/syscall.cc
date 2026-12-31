@@ -309,6 +309,8 @@ int64_t Prctl(Thread* t, int option, uint64_t a, uint64_t b, uint64_t c, uint64_
       std::string name;
       if (!ReadString(a, &name)) return -kEFAULT;
       snprintf(t->name, sizeof t->name, "%s", name.c_str());
+      std::string words;  // (Android writes the name of the app over the words of the program just before)
+      if (t->tid == g_pid && ReadString(g_words_start, &words)) SayName(words);
       return 0;
     }
     case 16: return WriteGuest(a, t->name) ? 0 : -kEFAULT;

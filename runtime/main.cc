@@ -267,6 +267,7 @@ int main() {
   TlsSetValue(kSlotThread, t);
   SignalsInit();
   JoinFamily();
+  SayName(arguments[0]);
   for (int i = 0; i < 3; i++) {
     if (terminals[i].empty()) continue;
     FileRef file = terminals[i][0] == '=' ? GetFile(terminals[i][1] - '0') : TakeTerminal(atoi(terminals[i].c_str()));

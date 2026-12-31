@@ -4,6 +4,7 @@
 // The files that Android programs see.  "/" is a Windows folder, plus the
 // parts of /dev, /proc and /sys that programs need, made here.
 
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -1041,7 +1042,38 @@ Memory MemoryOfProcess() {
           c.WorkingSetSize > c.PrivateUsage ? c.WorkingSetSize - c.PrivateUsage : 0};
 }
 
+// /proc/<number>/<what> of another process of this app.  (Those of other apps are not seen, as on a phone.)
+bool TextOfRelative(const std::string& path, std::string* out) {
+  const size_t slash = path.find('/', 6);
+  if (path.compare(0, 6, "/proc/") != 0 || slash == std::string::npos || !isdigit(static_cast<uint8_t>(path[6]))) return false;
+  const int pid = atoi(path.c_str() + 6);
+  const std::string what = path.substr(slash + 1);
+  for (const Relative& one : Relatives()) {
+    if (one.pid != pid) continue;
+    const size_t last = one.name.rfind('/');
+    const std::string name = one.name.substr(last == std::string::npos ? 0 : last + 1).substr(0, 15);
+    const char state = one.stopped ? 'T' : 'S';
+    char text[320];
+    if (what == "cmdline") {
+      *out = one.name + '\0';
+    } else if (what == "stat") {
+      snprintf(text, sizeof text, "%d (%s) %c %d %d %d %d %d 0 0 0 0 0 1 1 0 0 20 0 1 0 1 0 0 18446744073709551615 0 0 0 0 0 0 0 0 0 0 0 0 17 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n",
+               pid, name.c_str(), state, one.parent, one.group, one.session, one.terminal < 0 ? 0 : 0x8800 | one.terminal, ForegroundOf(one.terminal));
+      *out = text;
+    } else if (what == "status") {
+      snprintf(text, sizeof text, "Name:\t%s\nState:\t%c (%s)\nTgid:\t%d\nPid:\t%d\nPPid:\t%d\nTracerPid:\t0\nUid:\t%u\t%u\t%u\t%u\nGid:\t%u\t%u\t%u\t%u\nThreads:\t1\n",
+               name.c_str(), state, one.stopped ? "stopped" : "sleeping", pid, pid, one.parent, g_user, g_user, g_user, g_user, g_group, g_group, g_group, g_group);
+      *out = text;
+    } else {
+      return false;
+    }
+    return true;
+  }
+  return false;
+}
+
 bool SystemText(const std::string& path, std::string* out) {
+  if (TextOfRelative(path, out)) return true;
   const int self = ProcessOf(CurrentThread());
   if (path == "/proc/self/maps") {
     *out = MemoryMaps();
@@ -1119,6 +1151,25 @@ bool SystemText(const std::string& path, std::string* out) {
 
 // What is in a folder that only we have.
 bool ListOwn(const std::string& path, std::vector<DirEntry>* out) {
+  if (path == "/proc") {
+    for (const Relative& one : Relatives()) out->push_back({std::to_string(one.pid), 4});
+    for (const char* one : {"self", "thread-self"}) out->push_back({one, 10});
+    for (const char* one : {"cpuinfo", "meminfo", "mounts"}) out->push_back({one, 8});
+    return true;
+  }
+  if (path.size() > 6 && path.compare(0, 6, "/proc/") == 0 && (path == "/proc/self" || path.find_first_not_of("0123456789", 6) == std::string::npos)) {
+    const int pid = atoi(path.c_str() + 6);
+    if (path == "/proc/self") {
+      for (const char* one : {"fd", "task"}) out->push_back({one, 4});
+      for (const char* one : {"maps", "statm", "oom_score_adj"}) out->push_back({one, 8});
+    } else {
+      bool there = false;
+      for (const Relative& one : Relatives()) there |= one.pid == pid;
+      if (!there) return false;
+    }
+    for (const char* one : {"cmdline", "stat", "status"}) out->push_back({one, 8});
+    return true;
+  }
   if (path == "/proc/self/task") {
     for (int tid : ThreadsHere()) out->push_back({std::to_string(tid), 4});
     return true;
@@ -1429,7 +1480,7 @@ int64_t OpenPath(int dir, const std::string& name, int flags, int, FileRef* out)
   if (f == nullptr) {
     std::string text;
     std::vector<DirEntry> entries;
-    if (path.compare(0, 6, "/proc/") == 0 || path.compare(0, 5, "/sys/") == 0) {
+    if (path == "/proc" || path.compare(0, 6, "/proc/") == 0 || path.compare(0, 5, "/sys/") == 0) {
       if (SystemText(path, &text)) {
         f = std::make_shared<MemoryFile>(text, kReg | 0444);
       } else if (ListOwn(path, &entries)) {
@@ -1529,7 +1580,7 @@ static int64_t StatResolved(int dir, const std::string& name, const std::string&
     return StatSpecial(0140000 | 0222, out);  // a socket
   }
   std::string text;
-  if (path == "/proc/self" || path == "/proc/self/fd" || path == "/proc/self/task") {
+  if (path == "/proc" || path == "/proc/self" || path == "/proc/self/fd" || path == "/proc/self/task") {
     return StatSpecial(kDirMode | 0555, out);
   }
   if (path.compare(0, 6, "/proc/") == 0 || path.compare(0, 5, "/sys/") == 0) {

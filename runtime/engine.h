@@ -665,6 +665,13 @@ int64_t RemoveAttribute(int dir, const std::string& path, bool follow, const std
 // ---------------------------------------------------------------- family.cc
 // The number of a process, its group, its session and signals to others.  `host` is its process of Windows.
 void JoinFamily();
+struct Relative {
+  int pid, parent, group, session, terminal;
+  bool stopped;
+  std::string name;
+};
+std::vector<Relative> Relatives();  // the processes of this app that live, and this one
+void SayName(const std::string& name);  // of this process, for the others
 DWORD FirstProcess();  // of Windows, that runs the first one of our family; 0: it has ended
 int NewProcess(int parent);  // a child is born; its number, or an error
 void HandOver(int pid, DWORD host);  // from now on it runs there, or (0) has ended

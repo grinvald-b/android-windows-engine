@@ -10,6 +10,7 @@
 // of four, and those are not.
 #include "engine.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include <atomic>
@@ -26,6 +27,7 @@ struct Entry {
   int killed_by;   // the signal that ended it
   int stopped_by;  // it stands still because of this one
   int news;        // what no wait has told yet: kStopped or kGoesOn
+  char name[80];   // the first of its words, for the others
 };
 struct Shared {
   int last;  // number that was given
@@ -122,8 +124,8 @@ void WakeProcess(DWORD host) {
 }
 
 void JoinFamily() {
-  g_mutex = CreateMutexW(nullptr, FALSE, L"Local\\engine-family-lock-1");
-  const HANDLE memory = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(Shared), L"Local\\engine-family-1");
+  g_mutex = CreateMutexW(nullptr, FALSE, L"Local\\engine-family-lock-2");
+  const HANDLE memory = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(Shared), L"Local\\engine-family-2");
   g_shared = memory ? static_cast<Shared*>(MapViewOfFile(memory, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(Shared))) : nullptr;
   if (g_mutex == nullptr || g_shared == nullptr) Die("no memory that processes share: error %lu", GetLastError());
   const DWORD host = GetCurrentProcessId();
@@ -140,6 +142,23 @@ void JoinFamily() {
   }
   HANDLE wait;
   RegisterWaitForSingleObject(&wait, g_event, Arrived, nullptr, INFINITE, WT_EXECUTEDEFAULT);
+}
+
+void SayName(const std::string& name) {
+  Table table;
+  if (Entry* e = Find(g_pid)) snprintf(e->name, sizeof e->name, "%s", name.c_str());
+}
+
+std::vector<Relative> Relatives() {
+  Table table;
+  std::vector<Relative> all;
+  const Entry* me = Find(g_pid);
+  if (me == nullptr) return all;
+  for (const Entry& e : g_shared->all) {
+    if (e.pid == 0 || e.family != me->family || e.host == 0 || !ProcessLives(e.host)) continue;
+    all.push_back({e.pid, e.parent, e.group, e.session, e.terminal, e.stopped_by != 0, e.name});
+  }
+  return all;
 }
 
 DWORD FirstProcess() {
@@ -159,6 +178,7 @@ int NewProcess(int parent) {
     last = last < 1002 || last > 4000000 ? 1002 : last + 4;
   } while (Find(last));
   *e = {last, p->family, parent, p->group, p->session, p->terminal, GetCurrentProcessId()};
+  memcpy(e->name, p->name, sizeof e->name);  // (until it begins with its own program)
   return last;
 }
 
