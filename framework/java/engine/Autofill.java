@@ -624,7 +624,7 @@ final class Autofill {
                         if (next != null) Main.post(() -> {
                             try {
                                 front.startIntentSender(next, null, 0, 0, 0);
-                            } catch (IntentSender.SendIntentException e) {
+                            } catch (Exception e) {  // (IntentSender.SendIntentException, which the stubs do not name)
                                 System.err.println("engine: the question of " + mKeeper.flattenToShortString() + " is not there any more");
                             }
                         });
