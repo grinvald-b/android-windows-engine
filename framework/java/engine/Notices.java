@@ -43,6 +43,11 @@ final class Notices {
         }
     }
 
+    /** An absent tag differs from every string, including "" and "null". */
+    private static String noticeKey(String tag, int id) {
+        return tag == null ? Integer.toString(id) : id + "|" + tag;
+    }
+
     private static final Map<String, Shown> sNotices = new LinkedHashMap<>();
     private static final Map<String, NotificationChannel> sChannels = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<String, NotificationChannelGroup> mGroups = new java.util.concurrent.ConcurrentHashMap<>();
@@ -70,7 +75,7 @@ final class Notices {
     }
 
     static synchronized void demote(int id) {
-        Shown shown = sNotices.get("null|" + id);
+        Shown shown = sNotices.get(noticeKey(null, id));
         if (shown == null || !shown.foreground) return;
         shown.foreground = false;
         shown.notice.flags &= ~Notification.FLAG_FOREGROUND_SERVICE;
@@ -79,7 +84,7 @@ final class Notices {
     }
 
     private static synchronized void post(String tag, int id, Notification original, boolean foreground) {
-        String key = tag + '|' + id;
+        String key = noticeKey(tag, id);
         Shown shown = sNotices.get(key);
         boolean known = shown != null;
         if (!known) sNotices.put(key, shown = new Shown(tag, id, ++sLast));
@@ -207,7 +212,7 @@ final class Notices {
                 StatusBarNotification one = of(shown);
                 if (!one.getKey().equals(key) || !one.isClearable()) continue;
                 told = shown.notice.deleteIntent;
-                gone(shown.tag + '|' + shown.id, NotificationListenerService.REASON_LISTENER_CANCEL);
+                gone(noticeKey(shown.tag, shown.id), NotificationListenerService.REASON_LISTENER_CANCEL);
             }
         }
         if (told != null) try {
@@ -380,11 +385,11 @@ final class Notices {
     }
 
     static void remove(String tag, int id) {
-        remove(tag + '|' + id);
+        remove(noticeKey(tag, id));
     }
 
     static synchronized boolean seen(String tag, int id) {
-        Shown shown = sNotices.get(tag + '|' + id);
+        Shown shown = sNotices.get(noticeKey(tag, id));
         if (shown == null) return false;
         NotificationChannel channel = channel(shown.notice);
         return channel == null || channel.getImportance() != 0;
@@ -449,7 +454,7 @@ final class Notices {
                     : action != null ? action.actionIntent : null;
             if (clears && stays) continue;
             if (clears || what == OPENED && (notice.flags & Notification.FLAG_AUTO_CANCEL) != 0) {
-                gone(shown.tag + '|' + shown.id, what == ALL_GONE ? NotificationListenerService.REASON_CANCEL_ALL
+                gone(noticeKey(shown.tag, shown.id), what == ALL_GONE ? NotificationListenerService.REASON_CANCEL_ALL
                         : what == GONE ? NotificationListenerService.REASON_CANCEL : NotificationListenerService.REASON_CLICK);
             }
             if (intent != null) Activities.given();
@@ -486,7 +491,7 @@ final class Notices {
 
     void cancelNotificationWithTag(String name, String caller, String tag, int id, int user) {
         synchronized (Notices.class) {
-            String key = tag + '|' + id;
+            String key = noticeKey(tag, id);
             Shown shown = sNotices.get(key);
             if (shown != null && !shown.foreground) remove(key);
         }

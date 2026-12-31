@@ -681,7 +681,34 @@ public final class ChecksActivity extends Activity {
         return before + " to " + after;
     }
 
+    private String notificationTags() {
+        android.app.NotificationManager manager = getSystemService(android.app.NotificationManager.class);
+        manager.createNotificationChannel(new android.app.NotificationChannel("tags", "Tags",
+                android.app.NotificationManager.IMPORTANCE_LOW));
+        int id = 42;
+        String[] tags = {null, "null", "", "a|b"};
+        try {
+            for (String tag : tags) manager.notify(tag, id, new android.app.Notification.Builder(this, "tags")
+                    .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Tag test").build());
+            java.util.Set<String> expected = new java.util.HashSet<>(Arrays.asList(tags));
+            for (String tag : new String[] {"null", null, "a|b", ""}) {
+                java.util.Set<String> actual = new java.util.HashSet<>();
+                for (android.service.notification.StatusBarNotification entry : manager.getActiveNotifications())
+                    if (entry.getId() == id) actual.add(entry.getTag());
+                must(actual.equals(expected), "wrong notification tags: " + actual);
+                manager.cancel(tag, id);
+                expected.remove(tag);
+            }
+            for (android.service.notification.StatusBarNotification entry : manager.getActiveNotifications())
+                must(entry.getId() != id, "uncancelled tag");
+            return "four independent tags";
+        } finally {
+            for (String tag : tags) manager.cancel(tag, id);
+        }
+    }
+
     private void runAll(String only) {
+        if ("noticeTags".equals(only)) check(only, only, this::notificationTags);
         if (only != null && Arrays.asList("ringerSilent", "ringerVibrate", "ringerRestore", "ringerAgain").contains(only))
             check(only, only, () -> ringer(only));
         check(only, "files", this::files);
