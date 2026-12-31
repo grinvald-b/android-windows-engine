@@ -709,10 +709,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** 53023844949 pinned to fbd6a583. No duplicate sweep.
 - **Status** Ready to merge
 
-### HEAD · docs: record eee00670 [skip ci]
+### 7b787ba7 · docs: record eee00670 [skip ci]
 - **Problem / Root Cause** Checkpoint after eee00670.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Inspect 53023844949 TOTAL/CHANGE and Windows traces vs 53019602086 (232/235, smsecure timeout and Onloc/MeshCore review).
+### 00204d98 · fix(ci): preserve first-launch failures when only the second launch restarts [skip ci]
+- **Problem / Root Cause** Second restart set both used and again, masking a prior crash as review. Require independent first restart evidence to promote used and exclude timeouts.
+- **Files Modified** tests/table.ps1, tests/judge.ps1, tests/table_restart.ps1
+- **Risk / Regression Notes** Classification only. Eight synthetic PowerShell cases cover crash, timeout, missing picture and restart controls. No claim old reports contain this combination.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 00204d98 [skip ci]
+- **Problem / Root Cause** Checkpoint after 00204d98.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Run tests/table_restart.ps1 in isolation. Check 53023844949 separately, pinned before classifier change.
