@@ -21,6 +21,9 @@
 | דפדפן | WebView (Chromium) עם כרטיסיות, הורדות ומסך מלא |
 | הדפסה | למדפסות של Windows, מכל אפליקציה ומהדפדפן, עם חלון ההדפסה של Windows |
 | הודעות של Windows | מה שאפליקציה מודיעה קופץ כהודעה של Windows, עם השם, הסמל ותמונת השולח, עם הכפתורים שלה ועם מקום לענות. "נא לא להפריע" של Windows והגדרות ההודעות שלו חלים גם עליהן |
+| אנשי קשר ויומן | משותפים לכל האפליקציות שהמשתמש אישר להן, עם תזכורות גם כשהיומן סגור, וקבלת קובצי vcf ו־ics |
+| עבודה עם Windows | גרירת קבצים וטקסט מ־Windows לאפליקציה, הדבקה, הורדות ופתיחה ושמירה של קבצים בכל תיקייה |
+| חלון קטן | סרט או שיחה ממשיכים בחלון קטן מעל שאר החלונות (picture in picture) |
 | מכשירים חכמים | Shelly, Tasmota ו-WLED ברשת הביתית, בלי ענן |
 | חשבון Google | דרך microG, תחליף חופשי לחלק משירותי Google Play, בתהליך אחד נפרד שמשרת את כל האפליקציות |
 | מפתחות וסודות | נשמרים מחוץ לאפליקציה, סגורים על ידי Windows. ההגבלות שהאפליקציה קבעה למפתח נאכפות. רמת האבטחה שהיא שומעת היא "software", כי אין כאן שבב מפתחות |
@@ -82,7 +85,7 @@
 | `CMakeLists.txt` | Build definition, following Android's own `Android.bp` files |
 | `runtime/` | `android-run.exe`: loads Android's programs, answers their Linux system calls, and has the window |
 | `framework/` | `engine.jar` and `libengine.so`: the services of a phone's system, inside the app's process |
-| `home/`, `browser/`, `devices/`, `files/` | The home screen with settings and store, the browser, smart devices at home, and the files of the phone |
+| `home/`, `browser/`, `devices/`, `files/`, `contacts/`, `calendar/` | The apps of the phone: home screen with settings and store, browser, smart devices, files, contacts and calendar |
 | `store/` | Makes the catalog of the store |
 | `setup/` | The installer for Windows |
 | `compat/` | Windows layer for the tools compiled from AOSP |
