@@ -943,10 +943,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Keep wrong-field FAIL and Hebrew/Latin control. Virtual editors unchanged. 53032731613 job 164214945181 PASS group + direct channel removal, tags, expiry and nine PLAYER states.
 - **Status** Needs Claude review
 
-### HEAD · docs: record de3cfb0e [skip ci]
+### f271bba8 · docs: record de3cfb0e [skip ci]
 - **Problem / Root Cause** Checkpoint after de3cfb0e.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Retest tests/explore_focus.txt. Compare identical touch fixture on pre-fix explorer to exclude test-only success.
+### e89a3a95 · ci(explore): verify native focus guard with mixed Hebrew input
+- **Problem / Root Cause** Run synthetic edit controls on de3cfb0e.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Temporary selector only.
+- **Status** Needs Claude review
+
+### HEAD · docs: record e89a3a95 [skip ci]
+- **Problem / Root Cause** Checkpoint after e89a3a95.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Restore app.yml after e89a3a95. Check redirection, successful normal typing and no unexpected input.
