@@ -475,10 +475,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** 53013816950 and 53013281971 pinned separately.
 - **Status** Ready to merge
 
-### HEAD · docs: record 0fed90fe [skip ci]
+### 5e8a75c8 · docs: record 0fed90fe [skip ci]
 - **Problem / Root Cause** Checkpoint after 0fed90fe.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Inspect 53013281971 push and 53013816950 foreground Windows test. Verify shared ID and detach controls before finalizing new notification batch.
+### a4d7e8c8 · test(notifications): cover shared foreground IDs and explicit detach [skip ci]
+- **Problem / Root Cause** 53013281971 PASS reconnect IDs 1–6, sent each 1–7 once, heard 1,2,3,5,7. 53013816950 PASS [7]→[8]→[]. Add second owner replacing shared ID 9, detach and explicit cleanup.
+- **Files Modified** tests/checks/java/org/example/checks/Parts.java, tests/checks/AndroidManifest.xml, tests/foreground.txt
+- **Risk / Regression Notes** Require both [9,10] then [9] after replacement and detach, [] after cancel.
+- **Status** Needs Claude review
+
+### HEAD · docs: record a4d7e8c8 [skip ci]
+- **Problem / Root Cause** Checkpoint after a4d7e8c8.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Dispatch foreground-only test with two services.
