@@ -661,10 +661,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Background fixture requests auto-cancel, checks tray after click and second close. Verify Windows tray, window reopening and service shutdown.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 2af2abe7 [skip ci]
+### 413a47c7 · docs: record 2af2abe7 [skip ci]
 - **Problem / Root Cause** Checkpoint after 2af2abe7.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Run background.ps1 alone on Windows. Also inspect expiry run 53021864243 pinned before this change.
+### 7cad2e0b · ci(notifications): verify foreground tray clicks and background lifecycle
+- **Problem / Root Cause** Run background.ps1 in a dedicated Windows group.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Temporary selector, independent expiry run 53021864243.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 7cad2e0b [skip ci]
+- **Problem / Root Cause** Checkpoint after 7cad2e0b.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Restore app.yml after dispatch 7cad2e0b and inspect both jobs.
