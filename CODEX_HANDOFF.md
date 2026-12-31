@@ -714,10 +714,22 @@ Each entry records the commit in its title. **Problem / Root Cause** Preserve pr
 - **Risk / Regression Notes** 53038490206 pinned to 7a449a10.
 - **Status** Ready to merge
 
-### HEAD · docs: record f9452ca6 [skip ci]
+### bb48c41c · docs: record f9452ca6 [skip ci]
 - **Problem / Root Cause** Checkpoint after f9452ca6.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Inspect projection fixture 53038490206. Review Demodulate missing audio panel through the same NotHere path. No repeat of 53036265864.
+### 21306224 · fix(compat): handle missing Android audio effects control panel [skip ci]
+- **Problem / Root Cause** Demodulate job 163714895562 Settings → Audio effects crashed mqt_native_modules with ActivityNotFoundException. Route unresolved platform panel action through visible NotHere cancellation.
+- **Files Modified** framework/java/engine/NotHere.java, tests/checks/java/org/example/checks/ChecksActivity.java, tests/unavailable.txt
+- **Risk / Regression Notes** No audio effects emulated. Verify unresolved intent, user message and null cancellation. Real app flow still unverified.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 21306224 [skip ci]
+- **Problem / Root Cause** Checkpoint after 21306224.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Run missingEffects only on Windows, inspect projection 53038490206.
