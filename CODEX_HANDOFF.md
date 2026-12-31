@@ -702,10 +702,22 @@ Each entry records the commit in its title. **Problem / Root Cause** Preserve pr
 - **Risk / Regression Notes** Temporary selector only.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 7a449a10 [skip ci]
+### 50b474e9 · docs: record 7a449a10 [skip ci]
 - **Problem / Root Cause** Checkpoint after 7a449a10.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Restore app.yml after 7a449a10. Verify explicit cancellation and negative control before any screen-sharing compatibility claim.
+### f9452ca6 · ci: restore app workflow after unavailable projection dispatch [skip ci]
+- **Problem / Root Cause** Remove temporary selector.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** 53038490206 pinned to 7a449a10.
+- **Status** Ready to merge
+
+### HEAD · docs: record f9452ca6 [skip ci]
+- **Problem / Root Cause** Checkpoint after f9452ca6.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Inspect projection fixture 53038490206. Review Demodulate missing audio panel through the same NotHere path. No repeat of 53036265864.
