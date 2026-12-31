@@ -157,10 +157,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Verify tile grant, unrelated listener denial even if declared, and reads refusal. Current home manifest only requests tile.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 45f670ff [skip ci]
+### 30590fae · docs: record 45f670ff [skip ci]
 - **Problem / Root Cause** Checkpoint after 45f670ff.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-Next: Restore CI selectors, inspect Windows people on 45f670ff.
+### 95589dfd · ci: restore standard workflows after permission probe [skip ci]
+- **Problem / Root Cause** Remove temporary fixture and selectors after 45f670ff dispatch.
+- **Files Modified** .github/workflows/app.yml, .github/workflows/runtime.yml
+- **Risk / Regression Notes** CI only. Pending Windows app 52974923820 and reference 52974923788.
+- **Status** Ready to merge
+
+### HEAD · docs: record 95589dfd [skip ci]
+- **Problem / Root Cause** Checkpoint after 95589dfd.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
+- **Status** Ready to merge
+
+Next: Inspect 52974923820 Windows people denial and 52974923788. Continue DisplayMirror first panic investigation. Defer broad comparison to batch end.
