@@ -256,7 +256,7 @@ public final class Parts {
             getSystemService(NotificationManager.class).createNotificationChannel(
                     new NotificationChannel("music", "Music", NotificationManager.IMPORTANCE_LOW));
             startForeground(7, new Notification.Builder(this, "music").setSmallIcon(android.R.drawable.ic_media_play)
-                    .setContentTitle("שיר").setContentText("זמר").build());
+                    .setAutoCancel(true).setContentTitle("שיר").setContentText("זמר").build());
             if (intent != null && intent.getBooleanExtra("rotateNotice", false)) {
                 NotificationManager manager = getSystemService(NotificationManager.class);
                 System.out.println("PLAYER initial " + ids(manager));

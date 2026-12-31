@@ -43,6 +43,8 @@ try {
   Check 'pressing it brings the window back' (Wait-For { [W]::IsWindowVisible($w) } 5)
   [void][W]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
   Check 'and it can be closed again' (Wait-For { -not [W]::IsWindowVisible($w) } 3)
+  Start-Sleep -Milliseconds 500
+  Check 'opening an auto-cancel foreground notification keeps it in the tray' ([bool][W]::Tray($w, 1)) ([W]::Tray($w, 1))
   $again = Start-App 'org.example.checks'
   Check 'opening the app again brings the window back' (Wait-For { [W]::IsWindowVisible($w) } 10)
   Check 'and there is only one app' ($again.Process.WaitForExit(10000) -and -not $process.HasExited)

@@ -475,8 +475,13 @@ final class Notices {
                     : action != null ? action.actionIntent : null;
             if (clears && stays) continue;
             if (clears || what == OPENED && (notice.flags & Notification.FLAG_AUTO_CANCEL) != 0) {
-                gone(noticeKey(shown.tag, shown.id), what == ALL_GONE ? NotificationListenerService.REASON_CANCEL_ALL
-                        : what == GONE ? NotificationListenerService.REASON_CANCEL : NotificationListenerService.REASON_CLICK);
+                synchronized (Notices.class) {
+                    String key = noticeKey(shown.tag, shown.id);
+                    // A click may open a running service, but must not discard its notification.
+                    if (sNotices.get(key) == shown && shown.notice == notice && !shown.foreground)
+                        gone(key, what == ALL_GONE ? NotificationListenerService.REASON_CANCEL_ALL
+                                : what == GONE ? NotificationListenerService.REASON_CANCEL : NotificationListenerService.REASON_CLICK);
+                }
             }
             if (intent != null) Activities.given();
             try {
