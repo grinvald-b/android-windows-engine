@@ -1665,6 +1665,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 ### [QA-205] A password manager cannot fill anything into other apps
 - **Status:** `OPEN`
+- **Severity:** `HIGH`
 - **Seen:** `AutofillManager` is null for every app, and no page of the settings lets the person choose a password manager. KeePassDX and Bitwarden keep passwords, and one has to copy them by hand.
 - **Root Cause:** the service "autofill" was on the list of those that this phone does not have (`Services.sMissing`). So no app says which fields are on its screen, and nobody binds the `AutofillService` of the app with the passwords.
 - **Fix Strategy:** Android's own protocol from end to end (`Autofill.java`): the app with the fields holds the session and gives the structure of its screen; the app with the passwords is asked through the same door as a keyboard, and checks there that the screen belongs to the app that truly asks. The person chooses in the settings, sees a warning first, and is asked before something is kept. Nothing depends on a certain password manager.
@@ -1672,6 +1673,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **First measurement, failed:** [69b3fb17](https://github.com/grinvald-b/android-windows-engine/commit/69b3fb1719e38654d6087b32766354d48c203547/checks): the settings ask and keep the choice, but the app with the passwords is never asked: `org.example.checks is not there: -13`.
 - **Root Cause of that:** two places decide who may call whom: the door of each app (`Door.java`) and, outside of all boxes, `MayFind` in `runtime/phone.cc`. The second one knows the chosen keyboard, but not the app that was chosen for passwords, and refuses.
 - **Fix Strategy:** the same rule as for a keyboard: every app may call the one that the person chose in the settings (`secure/autofill_service`), and only as long as it is chosen. Two checks also looked for lines that the test app wrote where nobody reads them.
+
+**QA Verification (GPT):** [69b3fb17 · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52871379815/job/163679684701) בדיקת tests/passwords.ps1 עם נתוני דמה נכשלה 1/1. הכשל הראשון `FAIL  nobody fills anything before the person chooses`. בהמשך נראה רק Checks בשלב הפנייה לספק, ואז `FAIL press: nothing says שמירה`. שמירה ומילוי חוזר לא אומתו. יש לוודא שהטופס והשדות נטענו לפני בדיקת בחירת הספק. אין ראיה למילוי ללא אישור.
 
 
 ### [QA-206] A program that an app starts has only three of its open files
@@ -1688,6 +1691,15 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Seen:** `NotHere.java` answers both with a message, and the app hears that the person left the screen. The person has no camera on the home screen either.
 - **Root Cause:** the camera service is whole (cameras, photos, films: checks "camera", "camera film"), but every phone also has an app on top of it, which answers these two intents. This phone lacks it.
 - **Fix Strategy:** an app `engine.camera` with Android's public interfaces only (Camera2, MediaRecorder), opened with a result as the contacts are, and which may write only to the address that the asking app gives it (the grant that Android puts in the intent). An app that declares the camera and was refused it gets `SecurityException`, as on a phone.
+
+**QA Verification (GPT):** [9b6f13aa · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52874261428/job/163689285625) כשל הכנת בדיקה 1/1 לפני הפעלת המצלמה. בשורה 180 של שלב Test מועבר השדה הראשון המלא מ־tests/camera_apps.txt לשם קובץ ההרשאות. בשורה השנייה מופיע `engine.camera:again` ולכן Out-File מפרש את הקידומת ככונן ומחזיר `Cannot find drive` עבור הנתיב המסתיים ב־permissions/engine.camera. יש להסיר את תג התרחיש רק ביצירת שם קובץ ההרשאות ולשמור את שני התרחישים בהרצה. צילום, וידאו והחזרה לאפליקציה לא נבדקו במשימה זו.
+
+**Suggested Diff**
+```diff
+-$(($_ -split ' ')[0])
++$(($_.Trim() -split '[:\s]', 2)[0])
+```
+
 
 ### [STRESS-008] בדיקת VLC מחפשת סרט לפני השלמת מסכי ההיכרות
 - **Status:** `OPEN`
