@@ -685,10 +685,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** 53021864243 and 53022292543 pinned to separate commits.
 - **Status** Ready to merge
 
-### HEAD · docs: record 4044f70c [skip ci]
+### 9f78b04f · docs: record 4044f70c [skip ci]
 - **Problem / Root Cause** Checkpoint after 4044f70c.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Inspect expiry 53021864243 (noticeExpiry, tags, nine PLAYER states) and tray 53022292543 (background.ps1). Resolve failures, then compare 235 once for fae12545 + 2af2abe7 at batch end.
+### fbd6a583 · ci(regression): compare 235 prior passes after expiry and tray fixes
+- **Problem / Root Cause** Windows 53021864243 job 164179232110 PASS expiry (1229 ms), replacements, tags and nine PLAYER states. 53022292543 job 164180481598 PASS tray click, retained notice and clean exit (30.9 s), 0 failures.
+- **Files Modified** .github/workflows/table.yml
+- **Risk / Regression Notes** One read-only comparison for fae12545 + 2af2abe7. Baseline 52882334610, APK versions may drift.
+- **Status** Needs Claude review
+
+### HEAD · docs: record fbd6a583 [skip ci]
+- **Problem / Root Cause** Checkpoint after fbd6a583.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Restore table.yml after dispatch and inspect fbd6a583 vs 232/235.
