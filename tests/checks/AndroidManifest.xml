@@ -49,7 +49,7 @@
         <data android:mimeType="text/calendar" />
       </intent-filter>
       <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
-      <meta-data android:name="android.app.default_searchable" android:value=".SearchActivity" />
+      <meta-data android:name="android.app.default_searchable" android:value="org.example.checks.SearchActivity" />
     </activity>
     <activity android:name=".ChecksActivity$Back" android:exported="false" android:enableOnBackInvokedCallback="true" />
     <activity android:name=".Bank$Back" android:exported="true" android:launchMode="singleTask">
