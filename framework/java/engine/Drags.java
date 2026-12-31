@@ -261,7 +261,17 @@ final class Drags {
 
     /** A field takes all that is dropped, but of a file it would only write the address, if the app does nothing with files there. */
     private static boolean wants(View taker) {
-        return !(taker instanceof TextView) || taker.getReceiveContentMimeTypes() != null;
+        return !(taker instanceof TextView) || taker.getReceiveContentMimeTypes() != null || hears(taker);
+    }
+
+    /** Whether the app itself listens to what is dragged over a view (View.setOnDragListener). */
+    private static boolean hears(View view) {
+        try {
+            Object all = Native.field(View.class, "mListenerInfo").get(view);
+            return all != null && Native.field(all.getClass(), "mOnDragListener").get(all) != null;
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static String common(ClipDescription types) {
