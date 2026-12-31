@@ -94,21 +94,7 @@ try {
   Check 'the phone reconnects after restart' ($login -ne '') $login
   Send "7 $app 3600 -"
   Check 'a new message arrives after restart' (Wait-For { (Get-Heard) -contains 'message 7' } 60) $took
-  $sent = @(Get-Content $told) -match '^sent [0-9]+
-  Close-App $p
-} finally {
-  Get-Engines | Stop-Process -Force
-  Stop-Stranger $stranger
-  if ($failed) {
-    '==== what the servers heard'; Get-Content $told -Tail 60 -ErrorAction Ignore; '==== the server'; Get-Content "$work/server.txt" -Tail 20 -ErrorAction Ignore
-    '==== the app'; $first -split "`n" | Select-String 'push|Firebase|FirebaseM|engine: |Exception|Rpc' | Select-Object -Last 60
-    if ($env:ANDROID_RUN_NOTES) { foreach ($n in Get-ChildItem $env:ANDROID_RUN_NOTES) { "==== note $($n.Name)"; Get-Content $n | Select-String 'engine: |Gcm|Checkin|Push|Exception|phone:' | Select-Object -Last 60 } }
-  }
-  Stop-Process -Id $server.Id -ErrorAction Ignore; [void]$server.WaitForExit(5000)
-}
-if ($failed) { "$failed failed"; exit 1 }
-exit 0
-
+  $sent = @(Get-Content $told) -match '^sent [0-9]+$'
   Check 'the server had no need to send them again' (($sent -join ', ') -eq 'sent 1, sent 2, sent 3, sent 4, sent 5, sent 6, sent 7') ($sent -join ', ')
   Check 'only the new message followed the saved ones' ((Get-Heard) -join ', ' -eq 'message 1, message 2, message 3, message 5, message 7') ((Get-Heard) -join ', ')
   Close-App $p
