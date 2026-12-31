@@ -175,7 +175,7 @@ $rows = foreach ($r in $results | Sort-Object App) {
     $told = { param($Run) (& $left $Run) -and ($Run.Files -gt 0 -or $Run.Log -match '(?m)^engine: \d+ explore: (?!back|scroll)') }
     $quit = $closed -and -not $restarted -and (& $told $r.One)
     if (-not $row.again -and ($quit -or $row.used) -and (& $told $r.Two) -and
-        ($r.Two.Files -gt 0 -and $r.Two.Log -match 'the first picture came after' -or (Test-Picture "$at-again.png") -and -not [Pictures]::Empty("$at-again.png"))) {
+        ($r.Two.Files -gt 0 -and $r.Two.Log -match 'the first picture came after' -or ((Test-Picture "$at-again.png") -and -not [Pictures]::Empty("$at-again.png")))) {
       $row.again = $quit = $true
     }
     if ($quit -and -not $row.used) { $row.used = $row.again }
