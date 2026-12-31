@@ -67,7 +67,7 @@ final class Permissions {
             "WRITE_SETTINGS", "WRITE_SECURE_SETTINGS", "REQUEST_INSTALL_PACKAGES", "INSTALL_PACKAGES",
             "DELETE_PACKAGES", "PACKAGE_USAGE_STATS", "SCHEDULE_EXACT_ALARM", "READ_LOGS", "DUMP",
             "INTERACT_ACROSS_USERS", "INTERACT_ACROSS_USERS_FULL", "MANAGE_USERS", "READ_PRIVILEGED_PHONE_STATE",
-            "BIND_DEVICE_ADMIN", "UPDATE_DEVICE_STATS", "BATTERY_STATS", "MANAGE_MEDIA", "ACCESS_NOTIFICATIONS", "REBOOT");
+            "UPDATE_DEVICE_STATS", "BATTERY_STATS", "MANAGE_MEDIA", "ACCESS_NOTIFICATIONS", "REBOOT");
 
     /** What the person said about one app.  Its file is shared by all windows of the phone. */
     private static final class Answers {
@@ -242,6 +242,8 @@ final class Permissions {
         if (!app.pkg.requestedPermissions.contains(permission)) return PackageManager.PERMISSION_DENIED;
         if (Guests.ofPhone(Installed.get(app.pkg.packageName))) return PackageManager.PERMISSION_GRANTED;  // (a part of Android)
         if (!permission.startsWith(ANDROID) && kept(app, permission)) return PackageManager.PERMISSION_DENIED;
+        // Android asks for each of these itself, so that nobody else gets to a keyboard, a reader of notifications or a button of the panel.
+        if (permission.startsWith(ANDROID + "BIND_")) return PackageManager.PERMISSION_DENIED;
         String group = group(permission);
         if (group == null) group = page(permission);
         boolean yes = group != null ? app.said.getOrDefault(group, false)

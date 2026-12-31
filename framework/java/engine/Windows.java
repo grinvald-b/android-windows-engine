@@ -208,6 +208,7 @@ final class Windows {
                 }
                 sWindows.add(at, w);
             }
+            if (attrs.type == WindowManager.LayoutParams.TYPE_QS_DIALOG) Tiles.dialog(true);
             fill(result, w, attrs, -1, -1, insets);
             return WindowManagerGlobal.ADD_FLAG_IN_TOUCH_MODE | WindowManagerGlobal.ADD_FLAG_APP_VISIBLE;
         }
@@ -264,6 +265,7 @@ final class Windows {
                 sWindows.remove(w);
             }
             if (w != null) show(w, 0);
+            if (w != null && w.attrs.type == WindowManager.LayoutParams.TYPE_QS_DIALOG) Tiles.dialog(false);
             Drags.gone(client);
             focus();
             compose();

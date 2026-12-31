@@ -195,6 +195,25 @@ try {
   $hours = @([string]$said[-1].Result -split "`n" -match '^texts at')
   Check 'do not disturb begins by its hours, and ends by hand' ($hours.Count -eq 2 -and $hours[0] -match 'נא לא להפריע \| פועל' -and $hours[1] -match 'נא לא להפריע \| כבוי') ($hours -join ' // ')
   [IO.File]::WriteAllLines($settings, @(Get-Content $settings -Encoding utf8 | Where-Object { $_ -notmatch '\tengine_quiet_' }))
+  # Buttons of an app that is closed: one shows a dialog, and one opens a screen of its app.
+  $name = 'org.example.checks%2Forg.example.checks.Lamp%24'
+  [IO.File]::AppendAllText($settings, "global`tengine_tiles`t${name}Asks%20${name}Opens`n")
+  foreach ($which in 'כמה_אור', 'פתיחה') {
+    $phone = Start-App '--window', 'engine.home', 'wait=5000', 'swipe=200,8,200,520', 'wait=2500', "press=$([char]0x2068)$which$([char]0x2069)", 'wait=20000', 'quit'
+    $mine += $phone.Id
+    $a = Wait-For 40 { Get-Others | ForEach-Object { Get-Window $_.Id } | Where-Object { [W]::IsWindowVisible($_) } | Select-Object -First 1 }
+    Check "a button in the panel brings its app: $which" ($null -ne $a)
+    if ($a) {
+      $front = Wait-For 10 { [W]::GetForegroundWindow() -eq $a }
+      Check "and to the front: $which" ([bool]$front) "in front: $([W]::Title([W]::GetForegroundWindow()))"
+      Start-Sleep -Seconds 2; Save (Wait-Quiet $a) "tile-$($which.Length)"
+      [void][W]::PostMessage($a, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+      Check "and its window goes: $which" ([bool](Wait-For 15 { -not [W]::IsWindowVisible($a) }))
+    }
+    [void]$phone.WaitForExit(40000); if (-not $phone.HasExited) { $phone.Kill() }
+    [void](Wait-For 20 { (Get-Others).Count -eq 0 })
+  }
+  [IO.File]::WriteAllLines($settings, @(Get-Content $settings -Encoding utf8 | Where-Object { $_ -notmatch '\tengine_tiles\t' }))
   $phone = Start-App '--window', '--intent=intent:#Intent;component=engine.home/.SettingsActivity;S.page=screen;end', 'engine.home', 'wait=2500', 'shot=/data/n8.png', 'texts', 'quit'
   $mine += $phone.Id; [void]$phone.WaitForExit(30000); if (-not $phone.HasExited) { $phone.Kill() }
   $times = @([string]$said[-1].Result -split "`n" -match '^texts at')[0]; $kept = Get-Content "$Root/data/system/boxes/org.example.checks/front.txt" -ErrorAction Ignore | Select-Object -Last 1

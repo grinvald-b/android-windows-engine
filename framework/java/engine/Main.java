@@ -166,6 +166,7 @@ public final class Main {
         Services.add("android.net.wifi.IWifiManager", new Wifi());
         Services.add("android.net.nsd.INsdManager", new Neighbours());
         Services.add("android.app.role.IRoleManager", new Roles());
+        Services.add("com.android.internal.statusbar.IStatusBarService", new Tiles.Bar());
         Services.add("android.media.metrics.IMediaMetricsManager", new Media());
         Audio audio = new Audio();
         Services.add("android.media.IAudioService", audio);

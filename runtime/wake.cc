@@ -73,6 +73,20 @@ std::string Asleep() {
 
 }  // namespace
 
+std::string StoredValue(const std::string& table, const std::string& what) {
+  const std::string text = Setting(table, what);
+  std::string out;
+  for (size_t i = 0; i < text.size(); i++) {
+    if (text[i] == '%' && i + 2 < text.size()) {
+      out += static_cast<char>(strtol(text.substr(i + 1, 2).c_str(), nullptr, 16));
+      i += 2;
+    } else {
+      out += text[i];
+    }
+  }
+  return out;
+}
+
 bool IsKeyboard(const std::string& app) {
   return Setting("secure", "default_input_method").rfind(app + "%2F", 0) == 0;
 }

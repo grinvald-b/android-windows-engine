@@ -273,6 +273,11 @@ final class Shell {
         return quiet("browser", hebrew ? "iw" : "en", label.replace('\0', ' '));
     }
 
+    /** From a box: the person is asked whether this app may add its button to the panel of the home screen.  (Tiles.java) */
+    static boolean tile(boolean hebrew, String label, String part) {
+        return quiet("tile", hebrew ? "iw" : "en", label.replace('\0', ' '), part);
+    }
+
     /** From a box: the app wants that no more. */
     static void giveUp(String group) {
         quiet("giveup", group);

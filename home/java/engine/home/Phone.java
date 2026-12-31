@@ -47,6 +47,32 @@ final class Phone {
                 new Class<?>[] {String.class}, app) < ActivityManager.RunningAppProcessInfo.IMPORTANCE_GONE;
     }
 
+    // ---- The buttons of apps in the panel (framework/java/engine/Tiles.java).
+    static void tilesOpen(Context c, String[] names, Runnable changed, Runnable away) {
+        call(tiles(), null, "open", new Class<?>[] {Context.class, String[].class, Runnable.class, Runnable.class}, c, names, changed, away);
+    }
+
+    static void tilesClose() {
+        call(tiles(), null, "close", new Class<?>[0]);
+    }
+
+    static void tileClick(String name) {
+        call(tiles(), null, "click", new Class<?>[] {String.class}, name);
+    }
+
+    /** Its name, the line below it, its state (Tile.STATE_...) and its picture; or null, if it is gone. */
+    static Object[] tileLook(String name) {
+        return (Object[]) call(tiles(), null, "look", new Class<?>[] {String.class}, name);
+    }
+
+    private static Class<?> tiles() {
+        try {
+            return Class.forName("engine.Tiles");
+        } catch (ClassNotFoundException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private static Object call(Class<?> type, Object target, String name, Class<?>[] types, Object... values) {
         try {
             return type.getMethod(name, types).invoke(target, values);

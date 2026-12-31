@@ -711,6 +711,7 @@ public final class ChecksActivity extends Activity {
         check(only, "notification", this::notification);
         check(only, "power", this::power);
         check(only, "telephone", this::telephone);
+        check(only, "buttons", this::buttons);
         check(only, "wide", this::wide);
         check(only, "secret key", this::secretKey);
         check(only, "what it keeps", this::whatItKeeps);
@@ -1737,6 +1738,22 @@ public final class ChecksActivity extends Activity {
     }
 
     /** There is no SIM card, and apps that ask get the answers that Android's documentation promises. */
+    /** What an app hears at once when it wants a button in the panel that cannot be there.  (tests/phone.ps1 has the ones that can.) */
+    private String buttons() throws Exception {
+        android.app.StatusBarManager bar = getSystemService(android.app.StatusBarManager.class);
+        android.graphics.drawable.Icon icon = android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.btn_star);
+        int[] want = {android.app.StatusBarManager.TILE_ADD_REQUEST_ERROR_MISMATCHED_PACKAGE, android.app.StatusBarManager.TILE_ADD_REQUEST_ERROR_BAD_COMPONENT};
+        ComponentName[] of = {new ComponentName("org.example.other", "org.example.other.Tile"), new ComponentName(this, Vault.class)};
+        for (int i = 0; i < want.length; i++) {
+            java.util.concurrent.CompletableFuture<Integer> said = new java.util.concurrent.CompletableFuture<>();
+            bar.requestAddTileService(of[i], "nothing", icon, Runnable::run, said::complete);
+            int got = said.get(5, java.util.concurrent.TimeUnit.SECONDS);
+            must(got == want[i], of[i] + ": " + got);
+        }
+        must(checkSelfPermission("android.permission.BIND_QUICK_SETTINGS_TILE") == PackageManager.PERMISSION_DENIED, "it may use the buttons of others");
+        return "none";
+    }
+
     private String telephone() {
         android.telephony.TelephonyManager t = getSystemService(android.telephony.TelephonyManager.class);
         must("".equals(t.getNetworkCountryIso()), "country " + t.getNetworkCountryIso());

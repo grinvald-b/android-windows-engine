@@ -135,6 +135,15 @@
       </intent-filter>
       <meta-data android:name="android.view.im" android:resource="@xml/typing" />
     </service>
+    <service android:name=".Lamp" android:exported="true" android:label="מנורה" android:icon="@android:drawable/btn_star" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+    </service>
+    <service android:name=".Lamp$Asks" android:exported="true" android:label="כמה אור" android:icon="@android:drawable/btn_star" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+    </service>
+    <service android:name=".Lamp$Opens" android:exported="true" android:label="פתיחה" android:icon="@android:drawable/btn_star" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+    </service>
     <service android:name=".Vault" android:exported="true" android:label="Vault" android:permission="android.permission.BIND_AUTOFILL_SERVICE">
       <intent-filter>
         <action android:name="android.service.autofill.AutofillService" />

@@ -791,7 +791,7 @@ class Shell : public File {
     if (request[0] == "boxed") result = Boxed() ? 0 : -kENOENT;
     if (request[0] == "giveup" && request.size() == 2 && Boxed()) result = AskOutside(request);
     if (request[0] == "lock" && request.size() == 1) result = Boxed() ? AskOutside(request) : ShellAnswers(request, &answer_);
-    if ((request[0] == "allow" || request[0] == "setting" || request[0] == "agree" || request[0] == "folder" || request[0] == "browser") && Boxed()) {
+    if ((request[0] == "allow" || request[0] == "setting" || request[0] == "agree" || request[0] == "folder" || request[0] == "browser" || request[0] == "tile") && Boxed()) {
       AllowSetForegroundWindow(ASFW_ANY);
       Waits waits;
       result = AskOutside(request);
@@ -1705,6 +1705,44 @@ int64_t BecomeBrowser(bool hebrew, const std::string& label) {
   return Write("global", "engine_links", g_app);
 }
 
+// The value of a setting, as Uri.encode() of Android writes it.
+std::string Encoded(const std::string& value) {
+  std::string out;
+  for (const char c : value) {
+    if (c == ' ') out += "%20";
+    else if (c == '/') out += "%2F";
+    else if (c == '$') out += "%24";
+    else out += c;  // (names of apps and of their parts have nothing else)
+  }
+  return out;
+}
+
+// The app of this box has a button for the quick panel of the home screen, and wants it there (Tiles.java).
+int64_t AddTile(bool hebrew, const std::string& label, const std::string& part) {
+  static SRWLOCK one = SRWLOCK_INIT;  // question at a time
+  static int refused = 0;
+  Lock lock(&one);
+  const auto good = [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '$'; };
+  if (part.empty() || part.size() > 300 || !std::all_of(part.begin(), part.end(), good)) return -kEINVAL;
+  std::string all = StoredValue("global", "engine_tiles");
+  const std::string name = g_app + "/" + part;
+  if ((" " + all + " ").find(" " + name + " ") != std::string::npos) return 0;
+  if (refused >= 3) return -kEPERM;
+  const std::wstring shown = Said(Wide(label), hebrew, 60);
+  CrashNote q;
+  q.title = hebrew ? L"כפתור בלוח המהיר" : L"Button in the quick panel";
+  q.words = hebrew ? L"להוסיף ללוח שלמעלה את הכפתור " + shown + L"?" : L"Add the button " + shown + L" to the panel at the top?";
+  q.words += L"\n\n" + Wide(g_app);
+  q.yes = hebrew ? L"הוספה" : L"Add";
+  q.no = hebrew ? L"לא" : L"Don't add";
+  if (const int64_t answer = AskPerson(&q)) {
+    refused++;
+    return answer;
+  }
+  all = StoredValue("global", "engine_tiles");  // (the person may have changed it meanwhile)
+  return Write("global", "engine_tiles", Encoded(all.empty() ? name : all + " " + name));
+}
+
 }  // namespace
 
 // The process outside answers whoever is in the box, and that may be bad code: only for the
@@ -1850,6 +1888,7 @@ int64_t ShellAnswers(const std::vector<std::string>& words, std::string* answer)
   if (what == "lock" && words.size() == 1) return LockComputer();
   if (what == "allow" && words.size() == 4) return Allow(words[1], words[2] == "iw", words[3]);
   if (what == "browser" && words.size() == 3) return BecomeBrowser(words[1] == "iw", words[2]);
+  if (what == "tile" && words.size() == 4) return AddTile(words[1] == "iw", words[2], words[3]);
   if (what == "setting" && words.size() == 4) return ChangeSetting(words[1], words[2], words[3]);
   if (what == "crashed" && words.size() == 3) {
     AskToOpenAgain(g_app, words[1], words[2]);

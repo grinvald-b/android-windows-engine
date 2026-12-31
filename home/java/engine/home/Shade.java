@@ -10,14 +10,18 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.drawable.Icon;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.os.BatteryManager;
 import android.provider.Settings;
 import android.service.notification.StatusBarNotification;
+import android.service.quicksettings.TileService;
 import android.text.format.DateFormat;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -299,8 +303,35 @@ final class Shade extends FrameLayout {
     }
 
     // ---------------------------------------------------------------- the switches
-    /** act: what a touch on the picture does; open: what one on the rest does, or null if that is the same. */
-    private record Tile(String id, int icon, CharSequence title, CharSequence more, boolean on, Runnable act, Runnable open) {}
+    /** act: what a touch on the picture does (null: nothing now); open: what one on the rest does, or null if that is the same; picture: of an app. */
+    private record Tile(String id, int icon, CharSequence title, CharSequence more, boolean on, Runnable act, Runnable open, Icon picture) {
+        Tile(String id, int icon, CharSequence title, CharSequence more, boolean on, Runnable act, Runnable open) {
+            this(id, icon, title, more, on, act, open, null);
+        }
+    }
+
+    /** The buttons of apps that the person has in the panel, <app>/<class>.  An app can ask for one too, so it is a setting. */
+    private static final String APPS = "engine_tiles";
+
+    private Set<String> chosenOfApps() {
+        String all = Settings.Global.getString(mActivity.getContentResolver(), APPS);
+        return all == null || all.isEmpty() ? new LinkedHashSet<>() : new LinkedHashSet<>(List.of(all.split(" ")));
+    }
+
+    private Tile ofApp(String name) {
+        Object[] look = Phone.tileLook(name);
+        if (look == null) return null;
+        int state = (int) look[2];
+        CharSequence more = look[1] != null && !look[1].toString().isBlank() ? "\u2068" + look[1] + "\u2069"
+                : text(state == android.service.quicksettings.Tile.STATE_ACTIVE ? R.string.on : R.string.off);
+        return new Tile(name, 0, "\u2068" + look[0] + "\u2069", more, state == android.service.quicksettings.Tile.STATE_ACTIVE,
+                state == android.service.quicksettings.Tile.STATE_UNAVAILABLE ? null : () -> Phone.tileClick(name), null, (Icon) look[3]);
+    }
+
+    /** The apps with buttons in the panel hear that it is open, and what they say comes into it. */
+    private void apps() {
+        Phone.tilesOpen(mActivity, chosenOfApps().toArray(new String[0]), this::tiles, () -> settle(false));
+    }
 
     private CharSequence text(int words) {
         return mActivity.getText(words);
@@ -416,18 +447,38 @@ final class Shade extends FrameLayout {
     }
 
     private void choose() {
-        CharSequence[] names = {text(R.string.internet), text(R.string.bluetooth_short), text(R.string.quiet), text(R.string.dark),
+        PackageManager packages = mActivity.getPackageManager();
+        List<ResolveInfo> apps = packages.queryIntentServices(new Intent(TileService.ACTION_QS_TILE), 0);
+        apps.removeIf(one -> !"android.permission.BIND_QUICK_SETTINGS_TILE".equals(one.serviceInfo.permission));
+        List<CharSequence> names = new ArrayList<>(List.of(text(R.string.internet), text(R.string.bluetooth_short), text(R.string.quiet), text(R.string.dark),
                 text(R.string.flight), text(R.string.location), text(R.string.devices), text(R.string.storage_files),
-                text(R.string.tile_shot), text(R.string.tile_cast), text(R.string.hotspot), text(R.string.night_light)};
-        boolean[] on = new boolean[ALL.length];
+                text(R.string.tile_shot), text(R.string.tile_cast), text(R.string.hotspot), text(R.string.night_light)));
+        boolean[] on = new boolean[ALL.length + apps.size()];
         for (int i = 0; i < ALL.length; i++) on[i] = chosen().contains(ALL[i]);
-        Ui.dialog(mActivity).setTitle(R.string.tiles_choose).setMultiChoiceItems(names, on, (dialog, which, yes) -> on[which] = yes)
+        for (int i = 0; i < apps.size(); i++) {
+            ResolveInfo one = apps.get(i);
+            String label = one.loadLabel(packages).toString(), app = one.serviceInfo.applicationInfo.loadLabel(packages).toString();
+            names.add("\u2068" + label + "\u2069" + (label.equals(app) ? "" : " (\u2068" + app + "\u2069)"));
+            on[ALL.length + i] = chosenOfApps().contains(name(one));
+        }
+        Ui.dialog(mActivity).setTitle(R.string.tiles_choose).setMultiChoiceItems(names.toArray(new CharSequence[0]), on, (dialog, which, yes) -> on[which] = yes)
                 .setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.tiles_save, (dialog, which) -> {
                     Set<String> now = new LinkedHashSet<>();
                     for (int i = 0; i < ALL.length; i++) if (on[i]) now.add(ALL[i]);
                     mKept.edit().putStringSet(TILES, now).apply();
+                    Set<String> ofApps = chosenOfApps();  // (those stay where they are, and new ones come after them)
+                    for (int i = 0; i < apps.size(); i++) {
+                        if (on[ALL.length + i]) ofApps.add(name(apps.get(i)));
+                        else ofApps.remove(name(apps.get(i)));
+                    }
+                    Settings.Global.putString(mActivity.getContentResolver(), APPS, ofApps.isEmpty() ? null : String.join(" ", ofApps));
                     tiles();
+                    apps();
                 }).show();
+    }
+
+    private static String name(ResolveInfo one) {
+        return new android.content.ComponentName(one.serviceInfo.packageName, one.serviceInfo.name).flattenToString();
     }
 
     private void tiles() {
@@ -437,6 +488,10 @@ final class Shade extends FrameLayout {
         List<Tile> all = new ArrayList<>();
         for (String id : ALL) {
             Tile one = chosen.contains(id) ? tile(id) : null;
+            if (one != null) all.add(one);
+        }
+        for (String name : chosenOfApps()) {
+            Tile one = ofApp(name);
             if (one != null) all.add(one);
         }
         int across = width() >= Ui.dp(a, 560) ? 3 : 2;
@@ -455,7 +510,8 @@ final class Shade extends FrameLayout {
         // One that is on is another colour and also another shape.
         tile.setBackground(Ui.touch(a, Tones.of(a, t.on ? R.color.accent : R.color.card), t.on ? 20 : 34));
         ImageView icon = new ImageView(a);
-        icon.setImageResource(t.icon);
+        if (t.picture == null) icon.setImageResource(t.icon);
+        else icon.setImageDrawable(t.picture.loadDrawable(a));
         icon.setImageTintList(ColorStateList.valueOf(ink));
         int inside = Ui.dp(a, 11);
         icon.setPadding(inside, inside, inside, inside);
@@ -474,7 +530,8 @@ final class Shade extends FrameLayout {
         tile.addView(words, Ui.margin(Ui.rest(), a, 0, 0, 10, 0));
         tile.setFocusable(true);
         tile.setContentDescription(t.title + (t.more == null ? "" : ", " + t.more));
-        tile.setOnClickListener(v -> (t.open != null ? t.open : t.act).run());
+        if (t.act != null) tile.setOnClickListener(v -> (t.open != null ? t.open : t.act).run());
+        tile.setAlpha(t.act != null ? 1 : 0.5f);
         return tile;
     }
 
@@ -557,6 +614,7 @@ final class Shade extends FrameLayout {
         android.view.inputmethod.InputMethodManager keys = mActivity.getSystemService(android.view.inputmethod.InputMethodManager.class);
         keys.hideSoftInputFromWindow(getWindowToken(), 0);
         tick();
+        apps();
         tiles();
         notes();
         computer();
@@ -582,6 +640,7 @@ final class Shade extends FrameLayout {
         if (mPanel.getVisibility() != VISIBLE) return;
         mPanel.setVisibility(INVISIBLE);
         mNotes.closed();
+        Phone.tilesClose();
         page("");
         mScroll.setScrollY(0);
         removeCallbacks(mLook);

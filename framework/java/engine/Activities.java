@@ -793,6 +793,10 @@ final class Activities {
             String who, int request, int flags, ProfilerInfo profiler, Bundle options) {
         Kin.notIsolated("startActivity");
         Record r = find(from);
+        if (r == null && (mAway || top() == null) && Workers.sThis.fromPanel()) {  // the person touched its button in the panel
+            Main.post(() -> open(intent, type));
+            return ActivityManager.START_SUCCESS;
+        }
         return start(r, intent, type, r, who, request);
     }
 
@@ -1130,7 +1134,7 @@ final class Activities {
         if (mClosing > 0) return;  // (activityStopped() goes on)
         Record front = top();
         if (front == null) {
-            if (seen) first();
+            if (seen && !Tiles.talks()) first();
             return;
         }
         if (seen) {

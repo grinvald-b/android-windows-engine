@@ -323,6 +323,7 @@ final class Workers {
         boolean found = false;
         for (Worker worker : new ArrayList<>(mWorkers.values())) {
             boolean here = false;
+            if (panel(worker)) mPanel = android.os.SystemClock.uptimeMillis();
             for (Bond bond : worker.bonds.values()) {
                 if (!bond.connections.removeIf(link -> link.connection.asBinder() == connection.asBinder())) continue;
                 here = true;
@@ -396,6 +397,20 @@ final class Workers {
             for (Bond bond : w.bonds.values()) for (Link link : bond.connections) if (link.from == Kin.ELSEWHERE) return w.name;
         }
         return null;
+    }
+
+    private long mPanel;  // when the panel of the home screen let go of a button of this app
+
+    /** Whether the panel of the home screen has a button of this app now, or had it a moment ago. */
+    synchronized boolean fromPanel() {
+        for (Worker w : mWorkers.values()) if (panel(w)) return true;
+        return mPanel != 0 && android.os.SystemClock.uptimeMillis() - mPanel < 5000;
+    }
+
+    private static boolean panel(Worker w) {
+        if (!Tiles.RIGHT.equals(w.info.permission)) return false;
+        for (Bond bond : w.bonds.values()) for (Link link : bond.connections) if (link.from == Kin.ELSEWHERE) return true;
+        return false;
     }
 
     synchronized boolean any() {
