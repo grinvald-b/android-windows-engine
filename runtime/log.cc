@@ -8,6 +8,16 @@
 
 int g_verbose = 0;
 
+static HANDLE g_log = nullptr;
+
+HANDLE LogHandle() {
+  return g_log ? g_log : GetStdHandle(STD_ERROR_HANDLE);
+}
+
+void LogTo(HANDLE where) {
+  g_log = where;
+}
+
 static void Print(const char* format, va_list args) {
   char text[2048];
   int n = snprintf(text, sizeof text, "[engine %lu] ", GetCurrentThreadId());
@@ -17,7 +27,7 @@ static void Print(const char* format, va_list args) {
   if (n > static_cast<int>(sizeof text) - 2) n = sizeof text - 2;
   text[n++] = '\n';
   DWORD written;
-  WriteFile(GetStdHandle(STD_ERROR_HANDLE), text, n, &written, nullptr);
+  WriteFile(LogHandle(), text, n, &written, nullptr);
 }
 
 void Log(const char* format, ...) {

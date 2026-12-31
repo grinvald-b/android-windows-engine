@@ -975,7 +975,7 @@ void WriteLog(const char* p, uint64_t size) {
   const std::string line = std::string(1, priority < 9 ? kLetters[priority] : '?') + "/" + tag +
                            ": " + message + "\n";
   DWORD n;
-  WriteFile(GetStdHandle(STD_ERROR_HANDLE), line.data(), static_cast<DWORD>(line.size()), &n, nullptr);
+  WriteFile(LogHandle(), line.data(), static_cast<DWORD>(line.size()), &n, nullptr);
 }
 
 struct Pieces {  // what one side wrote and the other has not read

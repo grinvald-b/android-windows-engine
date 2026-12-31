@@ -251,9 +251,9 @@ int main() {
   std::vector<std::string> arguments, environment;
   std::string program_path, terminals[3];
   if (words[2][0] == L'@') {
-    bool ours = false;  // a part of the app itself: what it says to the log is for whoever reads ours
+    if (count > 3 && words[3][0] == L'+') LogTo(reinterpret_cast<HANDLE>(static_cast<uintptr_t>(_wcstoui64(words[3] + 1, nullptr, 10))));
+    bool ours = false;
     if (!ReadTask(words[2] + 1, &program_path, &arguments, &environment, terminals, &ours)) Die("no task in %s", Utf8(words[2] + 1).c_str());
-    if (terminals[2].empty() && !ours) SetEnvironmentVariableW(L"ANDROID_RUN_LOG", nullptr);  // the app reads what this program writes
   } else {
     for (int i = 2; i < count; i++) arguments.push_back(Utf8(words[i]));
     program_path = arguments[0];

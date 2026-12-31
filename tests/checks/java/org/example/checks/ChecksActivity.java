@@ -4033,6 +4033,14 @@ public final class ChecksActivity extends Activity {
         p = Runtime.getRuntime().exec(new String[] {"getprop", "ro.build.version.sdk"});
         String sdk = new String(p.getInputStream().readAllBytes()).trim();
         must(sdk.equals(String.valueOf(android.os.Build.VERSION.SDK_INT)), "getprop said " + sdk);
+        // The app sees which processes it has (some end their old ones so).
+        p = new ProcessBuilder("ps").redirectErrorStream(true).start();
+        String list = new String(p.getInputStream().readAllBytes());
+        must(p.waitFor() == 0 && list.contains(" " + android.os.Process.myPid() + " "), "ps: " + p.waitFor() + " " + list);
+        // One that falls says so by its end alone: what it writes is for the app, and nobody else may write there.
+        p = new ProcessBuilder("sh", "-c", "echo before; kill -SEGV $$; echo after").redirectErrorStream(true).start();
+        String said = new String(p.getInputStream().readAllBytes());
+        must(p.waitFor() == 128 + 11 && said.equals("before\n"), "it fell with " + p.waitFor() + " and said " + said);
         return "ok";
     }
 

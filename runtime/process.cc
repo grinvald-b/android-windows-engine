@@ -395,12 +395,16 @@ int64_t Start(std::string program, std::vector<std::string> words, std::vector<s
     }
     if (std_handles[i]) close.push_back(std_handles[i]);
   }
+  // What the engine and Android's log say of it is for who reads ours, and not for the app that reads what it writes.
+  const HANDLE log = LogHandle() ? Shared(LogHandle()) : nullptr;
+  if (log) close.push_back(log);
 
   wchar_t own[MAX_PATH * 4];
   GetModuleFileNameW(nullptr, own, MAX_PATH * 4);
   std::wstring root = HostRoot();
   while (!root.empty() && root.back() == L'\\') root.pop_back();
   std::wstring line = L"\"" + std::wstring(own) + L"\" \"" + root + L"\" \"@" + name + L"\"";
+  if (log) line += L" +" + std::to_wstring(reinterpret_cast<uintptr_t>(log));
 
   STARTUPINFOEXW info = {};
   info.StartupInfo.cb = sizeof info;

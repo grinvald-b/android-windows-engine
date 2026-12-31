@@ -40,6 +40,8 @@ inline uint64_t PageUp(uint64_t v) { return (v + kPage - 1) & ~(kPage - 1); }
 extern int g_verbose;  // ANDROID_RUN_VERBOSE: 1 what is missing, 2 every call
 void Log(const char* format, ...) __attribute__((format(printf, 1, 2)));
 [[noreturn]] void Die(const char* format, ...) __attribute__((format(printf, 1, 2)));
+HANDLE LogHandle();  // where Log writes
+void LogTo(HANDLE where);  // instead of our own stderr: that of a program is for the app that started it
 
 class Lock {
  public:
