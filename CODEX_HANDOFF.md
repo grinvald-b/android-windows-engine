@@ -337,10 +337,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-### HEAD · triage: separate legacy x86 clock faults from Go stack failures [skip ci]
+### 6290ce95 · triage: separate legacy x86 clock faults from Go stack failures [skip ci]
 - **Problem / Root Cause** 52882334610: owncloud_sms job 163714895532 RIP=0xffffffffff600000 stack+0 libgojni.so+0x175f13, hrm 163714895571 same RIP stack+0 libgio.so+0x172013. Consistent with Linux x86-64 vsyscall gettimeofday. runtime/syscall.cc case 96 supports direct syscall, no matching legacy entry found in runtime/signal.cc.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Claude: verify with a legacy clock probe before considering guest fault dispatch changes. Keep Boxcars 163714895562 (different RIP), DisplayMirror panic and QA-215 GC separate.
 - **Status** Blocked - architectural
 
-Next: Inspect 53006703853, then run single batch-end comparison for all three product fixes.
+### 14269a99 · ci(regression): verify 235 baseline packages after panel, audio and device fixes
+- **Problem / Root Cause** [Ringer PASS](https://github.com/grinvald-b/android-windows-engine/actions/runs/53006703853/job/164129065239) 2→0→1→2→2. Check 45f670ff, 456231f8 and 1a4bbee7 together once.
+- **Files Modified** .github/workflows/table.yml
+- **Risk / Regression Notes** Temporary read-only matrix, exact package IDs, not APK hashes.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 14269a99 [skip ci]
+- **Problem / Root Cause** Checkpoint after 14269a99.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Restore table.yml after dispatch. Inspect batch 14269a99 without relaunching.
