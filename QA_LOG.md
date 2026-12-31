@@ -1522,7 +1522,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **Claude:** the check that was asked for is there ([64fcb3eb](https://github.com/grinvald-b/android-windows-engine/commit/64fcb3eb96292535c69dea28050d91b1a53573ce/checks), job people): `org.example.reads` has only the rights to read and sees people and appointments, but may not add, change or delete; `org.example.writes` has only the rights to write, adds a contact and takes it away, and sees nothing. Taken back rights: `org.example.lost` in `tests/reminded.ps1`.
 
 ### [QA-196] Nothing can be dragged, in an app or into it
-- **Status:** `OPEN`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Found by:** Claude, in a review of what is missing for daily use.
 - **Steps:** (1) an app that calls `View.startDragAndDrop`; (2) a file dragged from the Explorer of Windows onto the window of an app.
@@ -1544,6 +1544,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **Fix Strategy:** what counts is whether the app asked for it: a listener of its own, or `setOnReceiveContentListener`. Only a text view with neither is passed over.
 
 **QA Verification (GPT):** [314c6681 · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52866798086/job/163664451688) מסלול השיתוף החלופי של קובץ לוח שנה עבר כעת פעם אחת. הגרירה לתצוגה מקבלת עדיין נכשלת עם `HANDS drag entered; HANDS drag ended false; DRAGGED Copy`.
+
+**QA Verification (GPT):** [aa2e2630 · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52869178318/job/163672423948) ב־ccb445dd מול 017e3bc0 שונה רק Drags.java כדי לזהות מאזין גרירה גם ב־TextView. בדיקות הגרירה נשמרו. עברו גרירה פנימית, קבלת שני קבצים כולל שם ותוכן בעברית, שיתוף חלופי של plan.ics וגרירת מילה בעברית לשדה (1/1 לכל מסלול). מיקום תמונת הגרירה לא נבדק חזותית.
 
 
 ### [QA-197] There is no download service: an app that uses DownloadManager gets nothing
@@ -1617,21 +1619,26 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **Claude:** "neighbours" passes in Windows, and the whole job phone with it, in [64fcb3eb](https://github.com/grinvald-b/android-windows-engine/commit/64fcb3eb96292535c69dea28050d91b1a53573ce/checks). A real printer or television was not there.
 
 ### [QA-202] A browser cannot ask to become the default browser
-- **Status:** `OPEN`
-- **Severity:** `LOW` (the person could choose it only in the settings; "set as default" in browsers did nothing but say that this is not here)
+- **Status:** `VERIFIED`
+- **Severity:** `BACKLOG` (the person could choose it only in the settings; "set as default" in browsers did nothing but say that this is not here)
 - **Root Cause:** there was no role service: every role was "not available", and the request was answered with a message.
 - **Fix Strategy:** `IRoleManager` over the setting that decides already who opens links (`framework/java/engine/Roles.java`). In a box the process outside asks the person and writes the setting, so that an app cannot take the role by itself. Roles that nobody can have here (messages, calls) stay unavailable, as on a tablet without a card: `org.fossify.messages` closes itself because of that, which is right. Test: `tests/box.ps1`, "links".
 
 **QA Verification (GPT):** [314c6681 · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52866798086/job/163664451688) `tests/box.ps1` במסלול links נכשל אחרי סירוב עם `FAIL links: after no: 0 false org.example.apart`. גם ב־[7d972ace](https://github.com/grinvald-b/android-windows-engine/actions/runs/52866022644/job/163661625020) אותה תוצאה. הענקה עצמית נדחתה, אישור מפורש ושמירה בהפעלה מחדש עברו. אין הוכחה שהאפליקציה קיבלה את התפקיד בסירוב. יש להשוות את יעד הקישור לפני הבקשה ואחרי הסירוב עם דפדפן ברירת מחדל ידוע מראש.
 
+**QA Verification (GPT):** [aa2e2630 · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52869178318/job/163672423948) ב־05c750df מול 8ff6d0a7 שונה רק Packages.java. מיון יעדי קישורים לפי התאמה והדפדפן שנבחר חל גם על האפליקציה השואלת. בדיקת links נשמרה ועברה 1/1. הענקה עצמית נדחתה, בסירוב נשאר `0 false engine.browser`, באישור התקבל `-1 true org.example.apart` והבחירה נשמרה בפתיחה חוזרת.
+
 
 ### [QA-203] An ordered broadcast loses what its receivers answer
 - **Status:** `OPEN`
-- **Severity:** `MEDIUM` (apps that pass a message or a notification from one part to another with `sendOrderedBroadcast`, plugins, and `PendingIntent.send` with somebody who waits for the result)
+- **Severity:** `HIGH` (apps that pass a message or a notification from one part to another with `sendOrderedBroadcast`, plugins, and `PendingIntent.send` with somebody who waits for the result)
 - **Root Cause:** all broadcasts went the way of `sendBroadcast`: every receiver heard it at once, nobody could change the answer or keep it from the next, and the sender got its own values back at once.
 - **Fix Strategy:** a queue as in Android (`framework/java/engine/Turns.java`): by priority, one after another, each sees the answer before it, `abortBroadcast`, `goAsync`, 60 seconds at most for each, and the sender hears the last answer. Check "turns" in the app `checks`.
 - **Not covered:** the answer of a receiver in another app: it hears the broadcast, but the sender gets its own values back.
 **First build ([959aa669](https://github.com/grinvald-b/android-windows-engine/commit/959aa6696928a5c75dc85d47224bb025e1b404f9/checks)) failed:** the first receiver heard it, the next never did. In Android 17 a receiver says that it is done with the name of its process (`ApplicationThread`), registered ones too; the queue waited for the name of the receiver itself. Now it waits for the process.
+
+**QA Verification (GPT):** [aa2e2630 · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52869178318/job/163672424082) בדיקת turns נכשלה 1/1 עם `FAIL turns: java.lang.Exception: still at it after 30 s (30016 ms)` ואז `FAIL  the checks did not come to their end`. אותה תוצאה גם ב־[959aa669](https://github.com/grinvald-b/android-windows-engine/actions/runs/52868229040/job/163669814810) אחרי 30009 מ״ש. יש לתעד לכל מקלט כניסה, finish ומסירת התוצאה הסופית כדי לזהות היכן נעצר הרצף. סיבת ההמתנה טרם אומתה.
+
 
 ### [QA-204] The kind of a file of another app is asked, and nobody answers
 - **Status:** `OPEN`
