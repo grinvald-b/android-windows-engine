@@ -624,10 +624,22 @@ Each entry records the commit in its title. **Problem / Root Cause** Preserve pr
 
 </details>
 
-### HEAD · docs: condense repetitive handoff checkpoints and index verified work [skip ci]
+### 793d2054 · docs: condense repetitive handoff checkpoints and index verified work [skip ci]
 - **Problem / Root Cause** Repeated checkpoint boilerplate crowded out verification results.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only. Every commit title retained. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-Next: Compare 53034433146 vs 53034514723 (Phone failure only on pre-fix, redirect and mixed text on both). If confirmed compare 235 once for channel/group + Explore batch.
+### df4e5105 · ci(regression): compare 235 baseline passes after channel cleanup and focus guard
+- **Problem / Root Cause** Paired Windows probe 53034433146 job 164220574754 PASS vs 53034514723 job 164220855850 FAIL unexpected input in Phone with only Explore.java reverted. Both redirected and received Hebrew/Latin control input.
+- **Files Modified** .github/workflows/table.yml
+- **Risk / Regression Notes** Single comparison for 86a69c6f, 24338238 and de3cfb0e. Updated classifier, APK versions may drift.
+- **Status** Needs Claude review
+
+### HEAD · docs: record df4e5105 [skip ci]
+- **Problem / Root Cause** Checkpoint after df4e5105.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Restore table.yml then inspect df4e5105 vs 232/235.
