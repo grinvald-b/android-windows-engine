@@ -28,5 +28,10 @@ sh -c '(sleep 0.3; echo "after the end of its parent") &' | cat
 trap 'echo bye' EXIT
 (trap 'echo child' EXIT; echo leaves)
 /system/bin/no-such-program 2> /dev/null; echo $?
+# Open files beyond the first three go to a program that is started: files, a folder, and pipes both ways.
+sh -c 'cat <&3; echo more >&4' 3< fork.txt 4> four.txt; cat four.txt; rm four.txt
+echo 'through a pipe' | sh -c 'cat <&5' 5<&0 < /dev/null
+sh -c 'echo "into a pipe" >&6' 6>&1 > /dev/null | cat
+{ sh -c 'sleep 0.3; echo "and its end is heard" >&7' 7>&1 > /dev/null; } | { cat; echo end; }
 rm fork.txt busy.txt busy.sh; [ -e fork.txt ] || echo gone
 cd ..; rmdir $mine; [ -e $mine ] || echo "its folder too"

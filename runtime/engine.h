@@ -387,6 +387,10 @@ bool Served();      // this thread does it: it may not wait for anything
 inline bool MayWait(const File& file) { return !(file.flags & 04000) && !Served(); }  // O_NONBLOCK
 bool AskProcess(DWORD host, const Packet& question, Packet* answer);
 FileRef AskForBinder(DWORD host, int pid);
+// The open files, with their numbers, that a program gets from the one that starts it: what that one writes for it, and
+// what the new one does with it.
+std::string GiveFiles(DWORD host, const std::vector<std::pair<int, FileRef>>& files);
+void TakeFiles(const std::string& all);
 SECURITY_ATTRIBUTES* RightsOfFamily(PSID box);  // for what the processes of one app may open; box: theirs, or null
 SECURITY_ATTRIBUTES* FamilyRights();            // the same, for this process
 FileRef FromHandle(HANDLE handle);    // file.cc: a file of Windows

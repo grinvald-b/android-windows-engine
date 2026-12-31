@@ -609,6 +609,58 @@ bool AskProcess(DWORD host, const Packet& question, Packet* answer) {
   return true;
 }
 
+std::string GiveFiles(DWORD host, const std::vector<std::pair<int, FileRef>>& files) {
+  std::string all;
+  const std::shared_ptr<Peer> peer = files.empty() ? nullptr : PeerOf(host);
+  if (peer == nullptr) return all;
+  for (const auto& [fd, file] : files) {
+    Stat s;
+    Wired w = {};
+    if (file->GetStat(&s) == 0 && (s.mode & 0170000) == 0040000) {
+      w.kind = 3;  // a folder: it is opened again
+      w.flags = file->flags;
+      w.path = static_cast<uint32_t>(file->path.size());
+    } else {
+      w = Pack(file, peer.get());
+    }
+    if (w.kind == 0) continue;
+    all.append(reinterpret_cast<const char*>(&fd), sizeof fd);
+    all.append(reinterpret_cast<const char*>(&w), sizeof w);
+    all += file->path;
+  }
+  return all;
+}
+
+void TakeFiles(const std::string& all) {
+  WireServes();
+  for (size_t at = 0; at + sizeof(int) + sizeof(Wired) <= all.size();) {
+    int fd;
+    Wired w;
+    memcpy(&fd, all.data() + at, sizeof fd);
+    memcpy(&w, all.data() + at + sizeof fd, sizeof w);
+    at += sizeof fd + sizeof w;
+    const std::string path = all.substr(at, w.path);
+    at += w.path;
+    FileRef file;
+    if (w.kind == 3) {
+      if (OpenPath(-100, path, w.flags, 0, &file) != 0) file = nullptr;
+    } else {
+      file = Unpack(w, path);
+    }
+    if (file == nullptr) {
+      Log("the open file %d, %s, did not come over", fd, path.c_str());
+      continue;
+    }
+    // (What happened to it before this process listened, nobody could tell it.  Each answer has the news.)
+    Stat s;
+    if (w.kind == 2) file->GetStat(&s);
+    const int here = AddFile(file, false);
+    if (here == fd) continue;
+    DupFile(here, fd, false);
+    CloseFile(here);
+  }
+}
+
 FileRef AskForBinder(DWORD host, int pid) {
   Packet question, answer;
   question.Put(kBinder);

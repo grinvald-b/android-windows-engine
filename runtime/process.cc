@@ -274,12 +274,7 @@ HANDLE Shared(HANDLE h) {
   return DuplicateHandle(me, h, me, &out, 0, TRUE, DUPLICATE_SAME_ACCESS) ? out : nullptr;
 }
 
-// What main() reads: the program, the folder, who it is, its words and its environment.
-bool WriteTask(const std::vector<std::string>& all, std::wstring* name) {
-  static std::atomic<int> number = 0;
-  const std::wstring file = TemporaryFolder() + L"run" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(number++) + L".tmp";
-  std::string text;
-  for (const std::string& s : all) text += s + '\0';
+bool WriteTemporary(const std::wstring& file, const std::string& text) {
   HANDLE h = CreateFileW(file.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_TEMPORARY, nullptr);
   if (h == INVALID_HANDLE_VALUE) {
     Log("no file for a new program: error %lu", GetLastError());
@@ -288,8 +283,17 @@ bool WriteTask(const std::vector<std::string>& all, std::wstring* name) {
   DWORD n;
   const bool good = WriteFile(h, text.data(), static_cast<DWORD>(text.size()), &n, nullptr);
   CloseHandle(h);
-  *name = file;
   return good;
+}
+
+// What main() reads: the program, the folder, who it is, its words and its environment.
+bool WriteTask(const std::vector<std::string>& all, std::wstring* name) {
+  static std::atomic<int> number = 0;
+  const std::wstring file = TemporaryFolder() + L"run" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(number++) + L".tmp";
+  std::string text;
+  for (const std::string& s : all) text += s + '\0';
+  *name = file;
+  return WriteTemporary(file, text);
 }
 
 // self: the process that becomes this program; null if it is a new one, or the program itself.
@@ -436,6 +440,14 @@ int64_t Start(std::string program, std::vector<std::string> words, std::vector<s
   }
   const HANDLE event = ProcessEvent(made.dwProcessId);
   HandOver(pid, made.dwProcessId);
+  if (!ours) {  // (a part of the app itself begins as one that the zygote makes)
+    std::vector<std::pair<int, FileRef>> open;
+    for (int fd : OpenFds()) {
+      if (fd > 2 && !(GetFdFlags(fd) & 1)) open.push_back({fd, GetFile(fd)});
+    }
+    const std::string all = GiveFiles(made.dwProcessId, open);
+    if (!all.empty()) WriteTemporary(name + L".files", all);
+  }
   for (int i = 0; i < 3; i++) {
     if (!terminals[i].empty() && terminals[i][0] != '=') GiveTerminal(files[i]->Terminal(), made.dwProcessId);
   }
@@ -637,6 +649,10 @@ int64_t Execute(Thread* t, const std::string& program, uint64_t words_at, uint64
   if (t->child) {
     DropFds(t->child->fds);
     Gone(t);
+  }
+  // (What the new one did not get is closed, and what it got it has itself: who reads from a pipe hears its end.)
+  for (int fd : OpenFds()) {
+    if (fd > 2) CloseFile(fd);
   }
   // The program becomes another one, which has its number and gets its signals.
   int status = 0;

@@ -174,15 +174,22 @@ std::vector<std::string> Environment() {
   return out;
 }
 
+// A file that is read once, and then it is not there any more.
+bool ReadAway(const std::wstring& name, std::string* text) {
+  HANDLE h = CreateFileW(name.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return false;
+  text->resize(GetFileSize(h, nullptr));
+  DWORD n = 0;
+  ReadFile(h, text->data(), static_cast<DWORD>(text->size()), &n, nullptr);
+  CloseHandle(h);
+  return true;
+}
+
 // What process.cc wrote for a program that another one starts.
 bool ReadTask(const wchar_t* name, std::string* program, std::vector<std::string>* arguments,
               std::vector<std::string>* environment, std::string* terminals, bool* ours) {
-  HANDLE h = CreateFileW(name, GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_FLAG_DELETE_ON_CLOSE, nullptr);
-  if (h == INVALID_HANDLE_VALUE) return false;
-  std::string text(GetFileSize(h, nullptr), 0);
-  DWORD n = 0;
-  ReadFile(h, text.data(), static_cast<DWORD>(text.size()), &n, nullptr);
-  CloseHandle(h);
+  std::string text;
+  if (!ReadAway(name, &text)) return false;
   std::vector<std::string> all;
   for (size_t at = 0, end; (end = text.find('\0', at)) != std::string::npos; at = end + 1) {
     all.push_back(text.substr(at, end - at));
@@ -268,6 +275,7 @@ int main() {
     DupFile(fd, i, false);
     CloseFile(fd);
   }
+  if (std::string open; words[2][0] == L'@' && ReadAway(std::wstring(words[2] + 1) + L".files", &open)) TakeFiles(open);
   SignalsArrive();  // what was sent while it began
 
   const Loaded program = Load(program_path);
