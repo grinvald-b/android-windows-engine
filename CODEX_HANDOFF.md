@@ -169,10 +169,16 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** CI only. Pending Windows app 52974923820 and reference 52974923788.
 - **Status** Ready to merge
 
-### HEAD · docs: record 95589dfd [skip ci]
+### 2ab49d87 · docs: record 95589dfd [skip ci]
 - **Problem / Root Cause** Checkpoint after 95589dfd.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-Next: Inspect 52974923820 Windows people denial and 52974923788. Continue DisplayMirror first panic investigation. Defer broad comparison to batch end.
+### HEAD · triage: trace DisplayMirror unwind and SMS import timeout [skip ci]
+- **Problem / Root Cause** Correction to 8d955765 notes: [Go block](https://github.com/grinvald-b/android-windows-engine/actions/runs/52919892268/job/163837834881) shows sigpanic → panicmem → nextFrame → finishInternal (traceback.go:566), fatal error: traceback did not unwind completely. QA-215 related symptom, panic path not proven GC. [smsecure](https://github.com/grinvald-b/android-windows-engine/actions/runs/52919892268/job/163837834935) timed out after ImportExportActivity#import_sms confirmation.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Claude: capture fault PC before sigpanic. No proof of SMS deadlock. Replay only with dummy empty SMS store.
+- **Status** Blocked - architectural
+
+Next: Check missing global mode_ringer default, pending 52974923820 and 52974923788.
