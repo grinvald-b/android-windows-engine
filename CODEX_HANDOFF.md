@@ -607,10 +607,16 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** 53019602086 pinned to cb138711. No second sweep.
 - **Status** Ready to merge
 
-### HEAD · docs: record 15828068 [skip ci]
+### 7a168478 · docs: record 15828068 [skip ci]
 - **Problem / Root Cause** Checkpoint after 15828068.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Inspect 53019602086 TOTAL/CHANGE and per-app traces vs 53010704145 (231/235, SMS timeout and three review cases). Check DisplayMirror Go stability.
+### HEAD · triage: narrow two post-launch NPEs to lifecycle and selection steps [skip ci]
+- **Problem / Root Cause** 52882334610 job 163714895579 Torchlight 1.3.5: cbPause → Main → Tutorial → MainActivity.onStop:15 NPE. Job 163714895621 Imagepipe 0.78: Gallery → Share 464 ms later → ImageReceiver.onOptionsItemSelected:111 → e0:18 → l0:16 null URI owner.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** App frames only. Compare Tutorial with cbPause toggled vs unchanged, Share with confirmed picker result vs cancelled. No evidence yet to change permission grants or fabricate a URI.
+- **Status** Needs Claude review
+
+Next: Inspect 53019602086 TOTAL/CHANGE and traces vs 53010704145 (231/235). Check DisplayMirror. Do not repeat sweep.
