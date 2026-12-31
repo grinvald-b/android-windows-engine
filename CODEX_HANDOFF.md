@@ -919,10 +919,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Temporary selector only.
 - **Status** Needs Claude review
 
-### HEAD · docs: record b201c738 [skip ci]
+### 70d0d50c · docs: record b201c738 [skip ci]
 - **Problem / Root Cause** Checkpoint after b201c738.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Restore app.yml after b201c738. Inspect group test and 53032452788 focus baseline.
+### a0c024b4 · ci: restore app workflow after channel group test dispatch [skip ci]
+- **Problem / Root Cause** Remove temporary selector.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** 53032731613 pinned to b201c738.
+- **Status** Ready to merge
+
+### HEAD · docs: record a0c024b4 [skip ci]
+- **Problem / Root Cause** Checkpoint after a0c024b4.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Inspect 53032452788 redirected typing baseline and 53032731613 group removal. If redirect reproduced recheck native editor focus at delivery and retest. Compare 235 once at batch end.
