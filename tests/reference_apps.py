@@ -77,8 +77,16 @@ def main():
     seconds = int(sys.argv[2]) if len(sys.argv) > 2 else 45
     for file in sorted(pathlib.Path(sys.argv[1]).glob("*.apk")):
         app = file.stem
-        told = adb("install", "-g", str(file), limit=180)
-        if "Success" not in told:
+        for turn in range(3):  # (the system of the emulator ends at times and starts again)
+            for _ in range(40):
+                if "package:" in adb("shell", "pm", "path", "android") and "found" in adb("shell", "service", "check", "activity").replace("not found", ""):
+                    break
+                time.sleep(3)
+            told = adb("push", str(file), "/data/local/tmp/one.apk", limit=180) + adb("shell", "pm", "install", "-g", "/data/local/tmp/one.apk", limit=240)
+            if "Success" in told:
+                break
+            time.sleep(5)
+        else:
             print(f"######## {app}: not installed: {told.strip()[-200:]}", flush=True)
             continue
         count, touches, said, fatal, errors = use(app, seconds)
