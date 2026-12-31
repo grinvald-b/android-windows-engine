@@ -1676,6 +1676,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 **QA Verification (GPT):** [69b3fb17 · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52871379815/job/163679684701) בדיקת tests/passwords.ps1 עם נתוני דמה נכשלה 1/1. הכשל הראשון `FAIL  nobody fills anything before the person chooses`. בהמשך נראה רק Checks בשלב הפנייה לספק, ואז `FAIL press: nothing says שמירה`. שמירה ומילוי חוזר לא אומתו. יש לוודא שהטופס והשדות נטענו לפני בדיקת בחירת הספק. אין ראיה למילוי ללא אישור.
 
+**QA Verification (GPT):** [9b6f13aa · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52874261428/job/163689285657) בבדיקת הדמה כעת עבר שלב טרום הבחירה עם `FILLING is off`. אחרי הבחירה נצפה `FILLING is on`, אך בדיקת זיהוי היישום המבקש נכשלה ולא נמצא כפתור שמירה. יש לבודד את שלב מסירת בקשת המילוי לספק לפני בדיקת השמירה.
+
 
 ### [QA-206] A program that an app starts has only three of its open files
 - **Status:** `FIXED`
@@ -1706,4 +1708,6 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Severity:** `HIGH`
 - **Repro (GPT):** [6a9bad7a · Windows use-2](https://github.com/grinvald-b/android-windows-engine/actions/runs/52871388857/job/163679938484), x86_64. בהפעלה ראשונה של org.videolan.vlc לפי tests/use_apps.txt להמתין 6 שניות, ללחוץ clip, הבא פעמיים וסגירה.
 - **QA Verification (GPT):** בפתיחה ראשונה 1/1 התקבל `FAIL press: nothing says clip` ובצילום הטקסט הבא הופיע מסך ברוכים הבאים. לאחר שני צעדי הבא התקבל `FAIL press: nothing says סגירה` במסך ערכת העיצוב. יציאה 0, פתיחה שנייה עברה. פער בבדיקה. יש להשלים את ההיכרות לפי המסך המוצג ולוודא שהספרייה נטענה לפני בחירת הסרט. הניגון וסנכרון הקול לא אומתו. זהו מסלול נפרד מ־ACTION_VIEW של STRESS-004.
+
+**QA Verification (GPT):** [7bf54618 · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52874302738/job/163689324260) סדר הלחיצות השתנה ב־tests/use_apps.txt. לאחר הבא התקבל `FAIL press: nothing says סיום` ובהמשך `FAIL press: nothing says clip`. בשלוש דגימות הטקסט נשאר המסך ״זיהוי אוטומטי של המדיה שלך״. פתיחה שנייה עברה. ההרצה הראשונה נכשלה 1/1 לפני בחירת הסרט.
 
