@@ -238,6 +238,17 @@ public final class Parts {
         }
 
         @Override public int onStartCommand(Intent intent, int flags, int id) {
+            if (intent != null && intent.getBooleanExtra("detachNotice", false)) {
+                NotificationManager manager = getSystemService(NotificationManager.class);
+                stopForeground(STOP_FOREGROUND_DETACH);
+                startForeground(11, musicNotice(this));
+                stopForeground(STOP_FOREGROUND_REMOVE);
+                System.out.println("PLAYER detached " + ids(manager));
+                manager.cancel(9);
+                System.out.println("PLAYER cleared " + ids(manager));
+                stopSelf();
+                return START_NOT_STICKY;
+            }
             getSystemService(NotificationManager.class).createNotificationChannel(
                     new NotificationChannel("music", "Music", NotificationManager.IMPORTANCE_LOW));
             startForeground(7, new Notification.Builder(this, "music").setSmallIcon(android.R.drawable.ic_media_play)
@@ -250,7 +261,8 @@ public final class Parts {
                 System.out.println("PLAYER replaced " + ids(manager));
                 stopForeground(STOP_FOREGROUND_REMOVE);
                 System.out.println("PLAYER removed " + ids(manager));
-                stopSelf();
+                startForeground(9, musicNotice(this));
+                startForegroundService(new Intent(this, SecondPlayer.class));
                 return START_NOT_STICKY;
             }
             new Handler().postDelayed(this::stopSelf, 30_000);
@@ -260,6 +272,27 @@ public final class Parts {
         @Override public IBinder onBind(Intent intent) {
             return null;
         }
+    }
+
+    private static Notification musicNotice(Service owner) {
+        return new Notification.Builder(owner, "music").setSmallIcon(android.R.drawable.ic_media_play)
+                .setContentTitle("Shared").build();
+    }
+
+    public static final class SecondPlayer extends Service {
+        @Override public int onStartCommand(Intent intent, int flags, int id) {
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            startForeground(9, musicNotice(this));
+            startForeground(10, musicNotice(this));
+            System.out.println("PLAYER shared " + Player.ids(manager));
+            stopForeground(STOP_FOREGROUND_REMOVE);
+            System.out.println("PLAYER retained " + Player.ids(manager));
+            startService(new Intent(this, Player.class).putExtra("detachNotice", true));
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+
+        @Override public IBinder onBind(Intent intent) { return null; }
     }
 
     /** Makes accounts. */

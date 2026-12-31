@@ -76,6 +76,7 @@
     <service android:name=".Far" android:process=":far" />
     <service android:name=".Far$Alone" android:process=":alone" android:isolatedProcess="true" />
     <service android:name=".Parts$Player" android:foregroundServiceType="mediaPlayback" />
+    <service android:name=".Parts$SecondPlayer" android:foregroundServiceType="mediaPlayback" />
     <service android:name=".Parts$Keeper" android:exported="false">
       <intent-filter>
         <action android:name="android.accounts.AccountAuthenticator" />
