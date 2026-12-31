@@ -78,7 +78,7 @@ final class Capture {
             if (file != null) {
                 try {
                     file.close();
-                } catch (IOException e) {
+                } catch (Exception e) {
                     System.err.println("engine: the file of a photo did not close: " + e);
                 }
             }

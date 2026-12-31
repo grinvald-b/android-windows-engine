@@ -66,9 +66,14 @@ def use(app, seconds):
         else:
             adb("shell", "input", "keyevent", "4")
         time.sleep(1.2)
+    # (The lines of one crash have the number of its process in common; those of other programs are not the app's.)
     log = adb("logcat", "-d", "-s", "AndroidRuntime:E", "DEBUG:F")
+    mine = {m.group(1) for m in re.finditer(r"\s(\d+)\s+\d+ E AndroidRuntime: Process: " + re.escape(app) + r"\b", log)}
+    native = f">>> {app}" in log
+    log = "\n".join(line for line in log.splitlines() if re.search(r"\s(\d+)\s+\d+ E AndroidRuntime", line)
+                    and re.search(r"\s(\d+)\s+\d+ E AndroidRuntime", line).group(1) in mine)
     errors = [m.group(1) for m in re.finditer(r"AndroidRuntime: ((?:Caused by: )?[\w.$]+(?:Exception|Error)\b.*)", log)]
-    fatal = "FATAL EXCEPTION" in log or "signal " in log
+    fatal = "FATAL EXCEPTION" in log or native
     adb("shell", "am", "force-stop", app)
     return len(screens), len(touched), said, fatal, errors
 
