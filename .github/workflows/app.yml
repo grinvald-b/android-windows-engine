@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: codex-focus-${{ github.ref }}
+  group: codex-control-focus-${{ github.ref }}
   cancel-in-progress: false
 defaults:
   run:
@@ -55,6 +55,12 @@ jobs:
       key: ${{ steps.packed.outputs.cache-primary-key }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 8
+      - name: Use pre-fix explorer with the same updated test APK
+        run: |
+          git show 9568a0766c1536396611570f76bb99954a62cd58:framework/java/engine/Explore.java > framework/java/engine/Explore.java
+          git diff --stat
       - id: cache
         uses: actions/cache/restore@v6
         with:
