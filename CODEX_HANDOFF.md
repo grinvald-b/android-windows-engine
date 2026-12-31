@@ -726,10 +726,22 @@ Each entry records the commit in its title. **Problem / Root Cause** Preserve pr
 - **Risk / Regression Notes** No audio effects emulated. Verify unresolved intent, user message and null cancellation. Real app flow still unverified.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 21306224 [skip ci]
+### 7257a365 · docs: record 21306224 [skip ci]
 - **Problem / Root Cause** Checkpoint after 21306224.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Run missingEffects only on Windows, inspect projection 53038490206.
+### dc934b62 · ci(compat): verify unavailable audio effects panel on Windows
+- **Problem / Root Cause** Run only the missingEffects fixture in a separate group.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Temporary selector only.
+- **Status** Needs Claude review
+
+### HEAD · docs: record dc934b62 [skip ci]
+- **Problem / Root Cause** Checkpoint after dc934b62.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Restore app.yml after dc934b62. Inspect this run and projection 53038490206.
