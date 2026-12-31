@@ -786,10 +786,22 @@ Each entry records the commit in its title. **Problem / Root Cause** Preserve pr
 - **Risk / Regression Notes** No capture or effects grant. Unreached path is not a pass. Independent synthetic audio test 53040151508.
 - **Status** Needs Claude review
 
-### HEAD · docs: record cab1379e [skip ci]
+### bd01ed0b · docs: record cab1379e [skip ci]
 - **Problem / Root Cause** Checkpoint after cab1379e.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Restore table.yml after cab1379e. Inspect both jobs plus 53040151508.
+### 1e0f7581 · ci: restore table workflow after real panel probes [skip ci]
+- **Problem / Root Cause** Remove temporary two-app selector.
+- **Files Modified** .github/workflows/table.yml
+- **Risk / Regression Notes** 53040325177 pinned to cab1379e. No broad run yet for this batch.
+- **Status** Ready to merge
+
+### HEAD · docs: record 1e0f7581 [skip ci]
+- **Problem / Root Cause** Checkpoint after 1e0f7581.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Check 53040151508 missingEffects and 53040325177 PANEL ACTION / UNAVAILABLE plus actual app verdicts. Resolve unreached paths separately. Then one 235 comparison.
