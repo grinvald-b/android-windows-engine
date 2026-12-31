@@ -757,10 +757,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Classification only. Test Windows access violation, fatal log, failed assertion and legitimate self-exit.
 - **Status** Needs Claude review
 
-### HEAD · docs: record fb6c9c9c [skip ci]
+### e61b07f9 · docs: record fb6c9c9c [skip ci]
 - **Problem / Root Cause** Checkpoint after fb6c9c9c.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Run expanded table_restart.ps1 via ffa80993 workflow. Check 53023844949 separately (older classifier).
+### ba6fab3e · ci: verify fatal and voluntary exits on Windows
+- **Problem / Root Cause** Run Windows parser and the expanded table_restart.ps1 cases.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Temporary unit-test selector only.
+- **Status** Needs Claude review
+
+### HEAD · docs: record ba6fab3e [skip ci]
+- **Problem / Root Cause** Checkpoint after ba6fab3e.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Restore app.yml after ba6fab3e, inspect tests and pending 53023844949.
