@@ -127,10 +127,16 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-### HEAD · docs: checkpoint targeted Windows evidence [skip ci]
+### 305919b4 · docs: checkpoint targeted Windows evidence [skip ci]
 - **Problem / Root Cause** QA-216 ff1e034b [PASS](https://github.com/grinvald-b/android-windows-engine/actions/runs/52919099901/job/163837330614) mock delivered exactly 1,2,3,5. QA-209 4b8d1208 [PASS](https://github.com/grinvald-b/android-windows-engine/actions/runs/52919783203/job/163838958474) org.example.reads denied. [Earlier panel control](https://github.com/grinvald-b/android-windows-engine/actions/runs/52882111282/job/163715664593) both buttons passed before cancellation.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** No live FCM claim. Review framework/java/engine/Permissions.java engine.home blanket BIND_ exception against a non-tile permission. No production changes.
 - **Status** Needs Claude review
 
-Next: Compare 52919892268 against baseline, then Claude to capture QA-215 first fault.
+### HEAD · docs: record five baseline deviations and next repro [skip ci]
+- **Problem / Root Cause** [52919892268](https://github.com/grinvald-b/android-windows-engine/actions/runs/52919892268/job/163844575054) 20/20 Windows shards completed, strict comparison FAILED. 230/235 works. Review only (few screens): com.fontstylr, cz.kyblsoft.meshcore.signaltester, app.onloc.android. Timeout after open: org.jimvixx.smsecure. SIGABRT on reopen: io.github.jqssun.displaymirror.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Package IDs pinned, identical APK bytes not verified. No engine delta vs e59743e5. Causality unknown. QA-215 still blocked.
+- **Status** Needs Claude review
+
+Next: Replay io.github.jqssun.displaymirror twice on e59743e5 and branch with same APK hash, capture first abort stack. Then isolate smsecure timeout and compare three screenshot sets.
