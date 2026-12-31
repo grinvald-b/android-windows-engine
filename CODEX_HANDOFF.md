@@ -271,10 +271,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** No vendor, kernel or attestation claims. Battery job 163714895580 parses Unknown without sensor. Do not fabricate temperature. Camera 163714895634 calls permission callback from Activity.requestPermissions in onCreate, no engine frame in direct path.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 1a4bbee7 [skip ci]
+### 24640327 · docs: record 1a4bbee7 [skip ci]
 - **Problem / Root Cause** Checkpoint after 1a4bbee7.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-Next: Run Athena only via table and inspect ringer 52978600339.
+### 341da079 · ci(device): isolate Athena launch and reopen on Windows
+- **Problem / Root Cause** Require original globalSecurityState failure before replay.
+- **Files Modified** .github/workflows/table.yml
+- **Risk / Regression Notes** One-app probe. Restore workflow after dispatch.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 341da079 [skip ci]
+- **Problem / Root Cause** Checkpoint after 341da079.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
+- **Status** Ready to merge
+
+Next: Check 341da079 and ringer 52978600339.
