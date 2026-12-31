@@ -745,10 +745,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Synthetic checks only. No product changes or new sweep for classifier.
 - **Status** Ready to merge
 
-### HEAD · docs: record a98f2f29 [skip ci]
+### 34ade6df · docs: record a98f2f29 [skip ci]
 - **Problem / Root Cause** Checkpoint after a98f2f29.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Inspect 53023844949 TOTAL/CHANGE and per-app traces vs 53019602086 (232/235). Check any restart verdicts manually as this comparison predates 00204d98.
+### fb6c9c9c · fix(ci): reject fatal exits when classifying restarts and voluntary closes [skip ci]
+- **Problem / Root Cause** Crash only records a Windows dialog. A restart request could hide a native nonzero exit or explicit FAIL. Require clean exit or documented self-exit 137, and reject fatal markers in both review paths.
+- **Files Modified** tests/table.ps1, tests/judge.ps1, tests/table_restart.ps1
+- **Risk / Regression Notes** Classification only. Test Windows access violation, fatal log, failed assertion and legitimate self-exit.
+- **Status** Needs Claude review
+
+### HEAD · docs: record fb6c9c9c [skip ci]
+- **Problem / Root Cause** Checkpoint after fb6c9c9c.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Run expanded table_restart.ps1 via ffa80993 workflow. Check 53023844949 separately (older classifier).
