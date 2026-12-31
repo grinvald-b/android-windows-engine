@@ -385,10 +385,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Restore workflow immediately after dispatch.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 3466e0fb [skip ci]
+### b721b957 · docs: record 3466e0fb [skip ci]
 - **Problem / Root Cause** Checkpoint after 3466e0fb.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Restore app.yml and inspect 3466e0fb push plus 53010704145 table.
+### c8cea5f9 · ci: restore app workflow after push control dispatch [skip ci]
+- **Problem / Root Cause** Temporary push-only selector removed.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** No application changes since combined regression dispatch.
+- **Status** Ready to merge
+
+### HEAD · docs: record c8cea5f9 [skip ci]
+- **Problem / Root Cause** Checkpoint after c8cea5f9.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Inspect 53010704145 table TOTAL/CHANGE vs 52919892268 five flags, then 53011211227 Windows push login and sent 1–7; fix any fixture failure without weakening checks.
