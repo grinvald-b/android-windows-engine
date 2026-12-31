@@ -109,10 +109,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Temporary workflow. APK versions fetched live may drift.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 0a57467e [skip ci]
+### 0ea646f8 · docs: record 0a57467e [skip ci]
 - **Problem / Root Cause** Checkpoint after 0a57467e.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-Next: Check targeted runs and comparison, restore workflows.
+### 020c3e1b · ci: restore original workflows after isolated dispatches [skip ci]
+- **Problem / Root Cause** Remove temporary CI selectors once jobs have pinned commits.
+- **Files Modified** .github/workflows/app.yml, .github/workflows/runtime.yml, .github/workflows/table.yml
+- **Risk / Regression Notes** Compare final tree against e59743e5.
+- **Status** Ready to merge
+
+### HEAD · docs: record 020c3e1b [skip ci]
+- **Problem / Root Cause** Checkpoint after 020c3e1b.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
+- **Status** Ready to merge
+
+Next: Inspect runs 52919099901, 52919783203, 52919892268.
