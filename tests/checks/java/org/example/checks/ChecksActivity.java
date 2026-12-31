@@ -741,30 +741,40 @@ public final class ChecksActivity extends Activity {
         setContentView(form);
     }
 
-    private String notificationChannelRemoval() {
+    private String notificationChannelRemoval(boolean grouped) {
         android.app.NotificationManager manager = getSystemService(android.app.NotificationManager.class);
-        int id = 44;
+        int id = grouped ? 45 : 44;
+        String[] channels = grouped ? new String[]{"first", "second", "keep"} : new String[]{"discard", "keep"};
+        if (grouped) manager.createNotificationChannelGroup(new android.app.NotificationChannelGroup("remove", "Remove"));
         try {
-            for (String channel : new String[]{"discard", "keep"}) {
-                manager.createNotificationChannel(new android.app.NotificationChannel(channel, channel,
-                        android.app.NotificationManager.IMPORTANCE_LOW));
+            for (String channel : channels) {
+                android.app.NotificationChannel item = new android.app.NotificationChannel(channel, channel,
+                        android.app.NotificationManager.IMPORTANCE_LOW);
+                if (grouped && !channel.equals("keep")) item.setGroup("remove");
+                manager.createNotificationChannel(item);
                 manager.notify(channel, id, new android.app.Notification.Builder(this, channel)
                         .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(channel).build());
             }
             java.util.Set<String> tags = new java.util.HashSet<>();
             for (android.service.notification.StatusBarNotification entry : manager.getActiveNotifications())
                 if (entry.getId() == id) tags.add(entry.getTag());
-            must(tags.equals(new java.util.HashSet<>(Arrays.asList("discard", "keep"))), "missing initial notices");
-            manager.deleteNotificationChannel("discard");
-            must(manager.getNotificationChannel("discard") == null, "channel still present");
+            must(tags.equals(new java.util.HashSet<>(Arrays.asList(channels))), "missing initial notices");
+            if (grouped) {
+                must(manager.getNotificationChannelGroup("remove") != null, "missing group");
+                manager.deleteNotificationChannelGroup("remove");
+                must(manager.getNotificationChannelGroup("remove") == null, "group still present");
+            } else {
+                manager.deleteNotificationChannel("discard");
+            }
+            for (String channel : channels)
+                must((manager.getNotificationChannel(channel) != null) == channel.equals("keep"), "wrong channel " + channel);
             tags.clear();
             for (android.service.notification.StatusBarNotification entry : manager.getActiveNotifications())
                 if (entry.getId() == id) tags.add(entry.getTag());
             must(tags.equals(java.util.Collections.singleton("keep")), "wrong remaining notices " + tags);
             return "removed only matching notices";
         } finally {
-            manager.cancel("discard", id);
-            manager.cancel("keep", id);
+            for (String channel : channels) manager.cancel(channel, id);
         }
     }
 
@@ -801,7 +811,8 @@ public final class ChecksActivity extends Activity {
     }
 
     private void runAll(String only) {
-        if ("noticeRemoval".equals(only)) check(only, only, this::notificationChannelRemoval);
+        if ("noticeRemoval".equals(only)) check(only, only, () -> notificationChannelRemoval(false));
+        if ("noticeGroup".equals(only)) check(only, only, () -> notificationChannelRemoval(true));
         if ("noticeExpiry".equals(only)) check(only, only, this::notificationExpiry);
         if ("noticeTags".equals(only)) check(only, only, this::notificationTags);
         if (only != null && Arrays.asList("ringerSilent", "ringerVibrate", "ringerRestore", "ringerAgain").contains(only))

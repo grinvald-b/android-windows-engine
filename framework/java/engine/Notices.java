@@ -658,7 +658,13 @@ final class Notices {
     }
 
     void deleteNotificationChannelGroup(String name, String id) {
-        if (id != null) mGroups.remove(id);
+        if (id == null) return;
+        synchronized (Notices.class) {
+            if (mGroups.remove(id) == null) return;
+            for (NotificationChannel member : new ArrayList<>(sChannels.values())) {
+                if (id.equals(member.getGroup())) deleteNotificationChannel(name, member.getId());
+            }
+        }
     }
 
     // ---------------------------------------------------------------- toasts
