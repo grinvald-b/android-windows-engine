@@ -1677,6 +1677,10 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **QA Verification (GPT):** [69b3fb17 · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52871379815/job/163679684701) בדיקת tests/passwords.ps1 עם נתוני דמה נכשלה 1/1. הכשל הראשון `FAIL  nobody fills anything before the person chooses`. בהמשך נראה רק Checks בשלב הפנייה לספק, ואז `FAIL press: nothing says שמירה`. שמירה ומילוי חוזר לא אומתו. יש לוודא שהטופס והשדות נטענו לפני בדיקת בחירת הספק. אין ראיה למילוי ללא אישור.
 
 **QA Verification (GPT):** [9b6f13aa · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52874261428/job/163689285657) בבדיקת הדמה כעת עבר שלב טרום הבחירה עם `FILLING is off`. אחרי הבחירה נצפה `FILLING is on`, אך בדיקת זיהוי היישום המבקש נכשלה ולא נמצא כפתור שמירה. יש לבודד את שלב מסירת בקשת המילוי לספק לפני בדיקת השמירה.
+- **Second measurement, failed:** 9b6f13aa: the app with the passwords is called now, and refuses: `SecurityException: org.example.reads asks for the passwords of null`.
+- **Review of the whole path** (two attempts failed at one item, so not the next line was looked at but every step, against Android's `AutofillManagerService` and `Session`): the first one was the wrong side of a door, this one is something that Android's server does and this one did not. Before the structure of a screen goes to the app with the passwords, the server writes into it whose screen it is (`setActivityComponent`, `taskId`). It does not come from the app, so that the app cannot say another name. The check at the door was right to refuse: there was no name.
+- **Fix Strategy:** the server's part (`Autofill.Session.name`) writes the screen of the asking process, which the engine knows itself, before anything is handed over. The check stays as it is.
+- **Fix:** [9b69923](https://github.com/grinvald-b/android-windows-engine/commit/9b69923). Being measured by `tests/passwords.ps1`.
 
 
 ### [QA-206] A program that an app starts has only three of its open files
@@ -1701,6 +1705,10 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 -$(($_ -split ' ')[0])
 +$(($_.Trim() -split '[:\s]', 2)[0])
 ```
+- **Measured:** 46f19424: another app gets a small photo, a whole one in a file of its own, one in MediaStore, a film with sound that ends in time, and hears when the person takes none. Two lines of the camera app by itself fail.
+- **Root Cause of these:** the session with the camera is made both when the camera is ready and when the screen is. If both come at once the second ends the first, and Android tells the first one so. The app took that for "the camera is busy" and its button stayed dead. A real phone does the same.
+- **Fix Strategy:** each session has a number, and what an earlier one says is not heard any more. In the test the app that asks waits before it asks again, or the camera goes and comes back between two looks.
+- **Fix:** [cbccd68](https://github.com/grinvald-b/android-windows-engine/commit/cbccd68). Being measured. (The path of the permission file, above, was mended in 7583839.)
 
 
 ### [STRESS-008] בדיקת VLC מחפשת סרט לפני השלמת מסכי ההיכרות
@@ -1710,4 +1718,34 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **QA Verification (GPT):** בפתיחה ראשונה 1/1 התקבל `FAIL press: nothing says clip` ובצילום הטקסט הבא הופיע מסך ברוכים הבאים. לאחר שני צעדי הבא התקבל `FAIL press: nothing says סגירה` במסך ערכת העיצוב. יציאה 0, פתיחה שנייה עברה. פער בבדיקה. יש להשלים את ההיכרות לפי המסך המוצג ולוודא שהספרייה נטענה לפני בחירת הסרט. הניגון וסנכרון הקול לא אומתו. זהו מסלול נפרד מ־ACTION_VIEW של STRESS-004.
 
 **QA Verification (GPT):** [7bf54618 · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52874302738/job/163689324260) סדר הלחיצות השתנה ב־tests/use_apps.txt. לאחר הבא התקבל `FAIL press: nothing says סיום` ובהמשך `FAIL press: nothing says clip`. בשלוש דגימות הטקסט נשאר המסך ״זיהוי אוטומטי של המדיה שלך״. פתיחה שנייה עברה. ההרצה הראשונה נכשלה 1/1 לפני בחירת הסרט.
+- **Scouted:** 2f6e89e7: when the library is loaded, a touch on `clip` opens the player at once, and the advice with "הבא" comes over the film and not before it. So the order of the steps was wrong. The new line waits for the library, plays `clip`, closes the advice and then asks whether the picture moves (`film=20`). Being measured.
 
+### [QA-208] A game that lies on its side is drawn squashed
+- **Status:** `OPEN`
+- **Severity:** `HIGH` (many games ask for a wide screen, and read its size once)
+- **Seen:** `com.github.m374lx.alexvsbus`: the same screen on Google's emulator and here differs, here everything is narrow and high.
+- **Root Cause:** the window was turned only after the screen of the app had begun. The app had read the size of a high window by then, and later sizes came to its surface but not to what it had already computed. Android decides about the orientation before the screen is made.
+- **Fix Strategy:** the same order as Android: when a screen begins, or comes back, the window turns first and says its new size, and only then the screen is made with that configuration. Nothing depends on a certain app.
+- **Fix:** [96a9600](https://github.com/grinvald-b/android-windows-engine/commit/96a9600), [d350b87](https://github.com/grinvald-b/android-windows-engine/commit/d350b87). Measured by the new check "wide", by a real window in `tests/phone.ps1` and by the game itself; not measured yet.
+
+### [QA-209] Any app may use what Android keeps for itself
+- **Status:** `OPEN`
+- **Severity:** `HIGH` (security between apps)
+- **Seen:** in review. An app that writes `BIND_NOTIFICATION_LISTENER_SERVICE` (or another `BIND_...`) into its manifest has the permission here, and could so bind the keyboard, the reader of notifications or a button of another app. On a phone nobody but the system has these.
+- **Root Cause:** a permission of Android that asks nobody was given to whoever declares it, except for a list of names. The list had one `BIND_...` out of all.
+- **Fix Strategy:** by the rule and not by names: every `android.permission.BIND_...` is of the system, and no other app gets one.
+- **Fix:** [7a5d466](https://github.com/grinvald-b/android-windows-engine/commit/7a5d466), with a check in "buttons". Not measured yet.
+
+### [QA-210] Apps cannot have a button in the quick panel
+- **Status:** `OPEN`
+- **Severity:** `MEDIUM`
+- **Seen:** `StatusBarManager.requestAddTileService` never answers (3 of 300 apps ask), and the panel offers only the engine's own buttons, though apps bring `TileService`s.
+- **Root Cause:** the service "statusbar" had no answer at all, and the panel did not know Android's protocol for buttons (`IQSService`, `IQSTileService`).
+- **Fix Strategy:** the whole protocol (`Tiles.java`): the person chooses buttons in the panel, or is asked outside of the box when an app wants one. The app runs for it only while the panel is open.
+- **Fix:** [7a5d466](https://github.com/grinvald-b/android-windows-engine/commit/7a5d466). Measured by `shade-apps` in `tests/home.txt` and by real windows in `tests/phone.ps1`; not measured yet.
+
+### [QA-211] Syncthing says that it does not run although every condition is met
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Repro:** 2f6e89e7, `com.github.catfriend1.syncthingfork`: after the first pages, 15 seconds on the page "מצב". It says that the app may run on this Wi-Fi, and that it does not run.
+- **Root Cause:** not known yet. The app starts a program of its own (`libsyncthingnative.so`), and the log of the test ends before that. A run with the whole log is on its way.
