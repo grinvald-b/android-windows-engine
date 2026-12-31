@@ -463,7 +463,7 @@ final class Autofill {
             // a touch on one of those closes the list before it is a click: ViewRootImpl asks the window's own context.)
             Context theme = new android.view.ContextThemeWrapper(context, dark ? android.R.style.Theme_DeviceDefault : android.R.style.Theme_DeviceDefault_Light) {
                 @Override public Object getSystemService(String name) {
-                    return name.equals(Context.AUTOFILL_MANAGER_SERVICE) ? null : super.getSystemService(name);
+                    return name.equals("autofill") ? null : super.getSystemService(name);
                 }
             };
             float dp = context.getResources().getDisplayMetrics().density;
