@@ -409,10 +409,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** No assertion removed. Combined regression [53010704145](https://github.com/grinvald-b/android-windows-engine/actions/runs/53010704145/job/164147369627) strict FAIL 231/235, DisplayMirror passed this time. Same smsecure timeout and Onloc, MeshCore, FontStylr reviews. Zero newly flagged IDs.
 - **Status** Needs Claude review
 
-### HEAD · docs: record ec97f2e9 [skip ci]
+### 4e1f704d · docs: record ec97f2e9 [skip ci]
 - **Problem / Root Cause** Checkpoint after ec97f2e9.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Dispatch push-only verification and compare smsecure traces with job 163837834935.
+### b87320e7 · ci(push): verify QA-216 control after parser repair
+- **Problem / Root Cause** Exercise corrected script on Windows.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Temporary push selector only.
+- **Status** Needs Claude review
+
+### HEAD · docs: record b87320e7 [skip ci]
+- **Problem / Root Cause** Checkpoint after b87320e7.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Restore app.yml after dispatch b87320e7.
