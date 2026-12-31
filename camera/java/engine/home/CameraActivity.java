@@ -620,8 +620,8 @@ public final class CameraActivity extends Activity implements TextureView.Surfac
         android.graphics.Matrix as = new android.graphics.Matrix();
         as.postScale(by, by);
         try {
-            int turn = new android.media.ExifInterface(new java.io.ByteArrayInputStream(data)).getRotationDegrees();
-            as.postRotate(turn);
+            int says = new android.media.ExifInterface(new java.io.ByteArrayInputStream(data)).getAttributeInt("Orientation", 1);
+            as.postRotate(says == 6 ? 90 : says == 3 ? 180 : says == 8 ? 270 : 0);
         } catch (IOException e) {
             System.err.println("camera: a photo without facts: " + e);
         }
