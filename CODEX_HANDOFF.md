@@ -799,10 +799,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Local test form only. Require redirect and positive control. Any text outside the control emits FAIL.
 - **Status** Needs Claude review
 
-### HEAD · docs: record acdad6da [skip ci]
+### 0c9564fb · docs: record acdad6da [skip ci]
 - **Problem / Root Cause** Checkpoint after acdad6da.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Run tests/explore_focus.txt on Windows before changing Explore.java.
+### 8f853f9d · ci(explore): reproduce redirected input on a synthetic Windows form
+- **Problem / Root Cause** Establish baseline for acdad6da, one Windows fixture.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Temporary selector only.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 8f853f9d [skip ci]
+- **Problem / Root Cause** Checkpoint after 8f853f9d.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Restore app.yml and inspect 8f853f9d for redirect, wrong input and positive control.
