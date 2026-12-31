@@ -439,10 +439,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-### HEAD · triage: isolate missing SMS authority in both migration timeouts [skip ci]
+### a420e088 · triage: isolate missing SMS authority in both migration timeouts [skip ci]
 - **Problem / Root Cause** Both 163837834935 and 164140200222 log ApplicationMigrationService → Failed to find provider info for mms-sms → DatabaseMigrationActivity closed. Reopen succeeded in latest run.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Missing provider confirmed, timeout causality unproven. Claude: inspect service lifetime with empty authorized test data. Avoid synthetic successful imports or bypassing provider permissions.
 - **Status** Needs Claude review
 
-Next: Inspect 53013281971 Windows push after parser fix. Check service stop path in framework/java/engine/Workers.java.
+### f93ea14d · fix(notifications): retire superseded foreground IDs and retain shared notices [skip ci]
+- **Problem / Root Cause** Workers overwrote the old foreground ID, leaving it active after stop. Remove it only when no other service in the package owns it.
+- **Files Modified** framework/java/engine/Workers.java, tests/checks/java/org/example/checks/Parts.java, tests/checks/java/org/example/checks/ChecksActivity.java, tests/foreground.txt
+- **Risk / Regression Notes** Check active IDs [7] → [8] → [] via dedicated Player mode. Shared ownership and detach need separate verification.
+- **Status** Needs Claude review
+
+### HEAD · docs: record f93ea14d [skip ci]
+- **Problem / Root Cause** Checkpoint after f93ea14d.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Dispatch tests/foreground.txt only on Windows. Inspect 53013281971 push.
