@@ -167,6 +167,12 @@ void Dump(Thread* t, int signal, uint64_t address) {
 
 [[noreturn]] void Fatal(Thread* t, int signal, uint64_t address) {
   if (t->fault != 0) {  // Android's handler has run since; what happened is of more use
+    if (t->r.rip != t->fault_at.rip) {
+      Log("thread %d (%s): signal %d, address %llx, at %s%s, while it dealt with this:", t->tid, t->name, signal, address,
+          Describe(t->r.rip).c_str(), Symbol(t->r.rip).c_str());
+      Log("rax %llx rbx %llx rcx %llx rdx %llx rsi %llx rdi %llx rsp %llx, its other stack %llx+%llx", t->r.rax, t->r.rbx, t->r.rcx,
+          t->r.rdx, t->r.rsi, t->r.rdi, t->r.rsp, t->alt_stack, t->alt_size);
+    }
     t->r = t->fault_at;
     signal = t->fault;
     address = t->fault_address;
@@ -319,7 +325,10 @@ void Deliver(Thread* t, int signal, const uint8_t* info, uint64_t trap, uint64_t
   static const size_t wide_size = WideSize(WideParts());
   const uint64_t fp = (sp - (wide ? wide_size + 4 : 512)) & ~63ull;
   const uint64_t frame_at = ((fp - sizeof(Frame)) & ~15ull) - 8;
-  if (!Usable(frame_at, sp - frame_at, kProtWrite)) Fatal(t, signal, address);
+  if (!Usable(frame_at, sp - frame_at, kProtWrite)) {
+    Log("no room for the handler of signal %d at %llx, its other stack %llx+%llx", signal, frame_at, t->alt_stack, t->alt_size);
+    Fatal(t, signal, address);
+  }
   CommitMapping(frame_at);
   Frame f = {};
   if (wide) {
