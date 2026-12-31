@@ -223,10 +223,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** All reopen visibly. Styling, login and device I/O unverified. Keep review flags.
 - **Status** Needs Claude review
 
-### HEAD · docs: verify VolumeLockr use and reopen on Windows [skip ci]
+### 3d708968 · docs: verify VolumeLockr use and reopen on Windows [skip ci]
 - **Problem / Root Cause** 456231f8 [PASS](https://github.com/grinvald-b/android-windows-engine/actions/runs/52976537560/job/164025811364) VolumeLockr 1.10.0 installed, opened, used, reopened and boxed. Baseline Settings.Global.getInt mode_ringer exception absent.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** One Windows sample. APK bytes and exact historical interaction not verified.
 - **Status** Ready to merge
 
-Next: Add focused settings fixture comparing Settings.Global with AudioManager after silent/vibrate overrides and reopen. Preserve initial state. One 235 comparison at batch end.
+### 290e5b93 · test(settings): check ringer state through four separate launches [skip ci]
+- **Problem / Root Cause** VolumeLockr did not exercise saved silent and vibrate overrides. Compare Global and AudioManager before and after transitions.
+- **Files Modified** tests/checks/java/org/example/checks/ChecksActivity.java, tests/ringer.txt
+- **Risk / Regression Notes** Disposable clean root only. Require normal initially, restore normal and reopen. Dispatch dedicated Windows subset.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 290e5b93 [skip ci]
+- **Problem / Root Cause** Checkpoint after 290e5b93.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
+- **Status** Ready to merge
+
+Next: Run tests/ringer.txt with more.ps1 -Together 1, inspect four PASS records.
