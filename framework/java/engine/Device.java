@@ -220,10 +220,6 @@ final class Device {
         }
     }
 
-    /**
-     * ITelephony of a phone without a SIM card and out of reach of any network.  (Most of its
-     * methods may say null then, and that is what a method says that is not here.)
-     */
     /** IUsageStatsManager: no app is put to sleep. */
     static final class Usage {
         int getAppStandbyBucket(String app, String caller, int user) {
@@ -231,6 +227,67 @@ final class Device {
         }
     }
 
+    /** ISub, the list of SIM cards: there is none.  (0 would be the number of a card, and that of its slot.) */
+    static final class Sims {
+        private static final int NONE = -1;  // SubscriptionManager.INVALID_SUBSCRIPTION_ID, INVALID_SIM_SLOT_INDEX and INVALID_PHONE_INDEX
+
+        int getDefaultSubId() {
+            return NONE;
+        }
+
+        int getDefaultSubIdAsUser(int user) {
+            return NONE;
+        }
+
+        int getDefaultDataSubId() {
+            return NONE;
+        }
+
+        int getDefaultVoiceSubId() {
+            return NONE;
+        }
+
+        int getDefaultVoiceSubIdAsUser(int user) {
+            return NONE;
+        }
+
+        int getDefaultSmsSubId() {
+            return NONE;
+        }
+
+        int getDefaultSmsSubIdAsUser(int user) {
+            return NONE;
+        }
+
+        int getActiveDataSubscriptionId() {
+            return NONE;
+        }
+
+        int getPreferredDataSubscriptionId() {
+            return NONE;
+        }
+
+        int getEnabledSubscriptionId(int slot) {
+            return NONE;
+        }
+
+        int getSubId(int slot) {
+            return NONE;
+        }
+
+        int getSlotIndex(int card) {
+            return NONE;
+        }
+
+        int getPhoneId(int card) {
+            return NONE;
+        }
+    }
+
+    /**
+     * ITelephony of a phone without a SIM card and out of reach of any network.  (Most of its
+     * methods may say null then, and that is what a method says that is not here.)
+     */
     static final class Radio {
         String getNetworkCountryIsoForPhone(int slot) {
             return "";  // "or empty string if not available", never null

@@ -1741,6 +1741,10 @@ public final class ChecksActivity extends Activity {
         must("".equals(t.getNetworkCountryIso()), "country " + t.getNetworkCountryIso());
         must("".equals(t.getSimCountryIso()) && "".equals(t.getNetworkOperator()) && "".equals(t.getNetworkOperatorName())
                 && "".equals(t.getSimOperator()) && "".equals(t.getSimOperatorName()), "a network");
+        int[] cards = {android.telephony.SubscriptionManager.getDefaultSubscriptionId(), android.telephony.SubscriptionManager.getDefaultDataSubscriptionId(),
+                android.telephony.SubscriptionManager.getDefaultSmsSubscriptionId(), android.telephony.SubscriptionManager.getDefaultVoiceSubscriptionId(),
+                android.telephony.SubscriptionManager.getActiveDataSubscriptionId(), android.telephony.SubscriptionManager.getSlotIndex(1)};
+        for (int card : cards) must(card == android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID, "a card: " + java.util.Arrays.toString(cards));
         return "none";
     }
 

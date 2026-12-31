@@ -197,6 +197,7 @@ public final class Main {
         Services.add("com.android.internal.app.IBatteryStats", new Battery());
         Services.add("android.os.IDeviceIdentifiersPolicyService", new Device.Number());
         Services.add("com.android.internal.telephony.ITelephony", new Device.Radio());
+        Services.add("com.android.internal.telephony.ISub", new Device.Sims());
         Services.add("android.net.INetworkStatsService", new Device.Traffic());
         Services.add("android.content.IClipboard", new Clipboard());
         Services.add("android.content.IContentService", new Content());
