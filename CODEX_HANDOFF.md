@@ -75,10 +75,32 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Verify Windows reads fixture. False bind is not proof of the precise rejection reason.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 4b8d1208 [skip ci]
+### 0908de5f · docs: record 4b8d1208 [skip ci]
 - **Problem / Root Cause** Checkpoint after 4b8d1208.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-Next: Group 63 cases and compare baseline.
+### HEAD · triage: group 63 unique Windows exceptions and review cases [skip ci]
+- **Problem / Root Cause** 52882334610 (analysis 52919386445). Evidence groups, not proven engine causes. Exclude 2 screenless services.
+  - **20 failures**
+  - SIGSEGV at 0xffffffffff600000 (Claude: inspect shared native path) (2): fr.unix_experience.owncloud_sms, st.wow.git.hrm
+  - Other signal 11 (1): com.rocket9labs.boxcars
+  - Loader: ARM64 Flutter in x86 process / missing libgdx respectively (2): com.trapplab.nfc_radio, ru.hyst329.openfool
+  - Framework: missing mode_ringer / effects activity / null security state (3): com.klee.volumelockr, dev.mateusznowak.demodulate, dev.sebaubuntu.athena
+  - Null permission handler / torch NPE / null URI owner (3): com.opencamera_sensors.app, com.secuso.torchlight2, de.kaffeemitkoffein.imagepipe
+  - Parse Unknown / unresolved address / invalid injected host / missing token fields (4): barilyuk.batterytemperature, com.github.vgaj.proxy, de.chaosdorf.meteroid, org.mosad.teapod
+  - Clean exit before visible UI (3): fr.dzx.audiosource, ink.papercraft.app, me.hackerchick.raisetoanswer
+  - Empty frames / timeout (2): S.N.A.K.E, net.basov.omn.fdroid
+  - **43 review**
+  - Low screen diversity only (31): ac.ella.peerpop, app.local1st.files, ca.fuwafuwa.kaku, com.aidinhut.simpletextcrypt, com.anysoftkeyboard.languagepack.danish, com.example.notificationalerter, com.iTrack.app, com.illusionman1212.lyricsgrabbr, com.jvillalba.apod.md, com.kitsumed.shizucallrecorder, com.mathi_amorim.emmanuel.metrictime, com.rk.xededitor, com.rosan.dhizuku, com.siddarthkay.nullpointer, com.synsound.app, com.tallydigital.oomdroid, com.tunefriend.app, com.wordtracer.app, dev.armbat, dev.hloth.zaragoza_tarjeta_bus, eu.ryuu.screeps, fr.s2009.shutapp, helium314.keyboard, inc.flide.vi8, io.github.dorumrr.privacyflip, me.robbyblue.mylauncher, org.noise_planet.noisecapture, org.pixeldroid.app, org.thayyil.spring.launcher, player.efis.pfd.uni, site.aroy.phosphor
+  - Self-close (3): ai.agent1c.hitomi.open, io.github.davidchilin.werewolves_game, nodomain.hoopdraw
+  - Restart (2): com.libopenmw.openmw, de.nulide.findmydevice
+  - Requires Nextcloud Files (2): com.polar.nextcloudservices, de.micmun.android.nextcloudcookbook
+  - Root / Vulkan requirements (2): dev.ukanth.ufirewall, net.ygingras.minutemaze
+  - TLS chain / invalid user / synthetic hostname (3): app.tice.TICE.production, im.voyage.app, lu.knaff.alain.saf_sftp
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** 10 startup + 10 post-open. Reproduce with valid inputs before blaming runtime.
+- **Status** Needs Claude review
+
+Next: Run one pinned regression of 235 previous passes.
