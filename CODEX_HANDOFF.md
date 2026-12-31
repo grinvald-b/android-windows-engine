@@ -487,10 +487,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Require both [9,10] then [9] after replacement and detach, [] after cancel.
 - **Status** Needs Claude review
 
-### HEAD · docs: record a4d7e8c8 [skip ci]
+### b5c3b962 · docs: record a4d7e8c8 [skip ci]
 - **Problem / Root Cause** Checkpoint after a4d7e8c8.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Dispatch foreground-only test with two services.
+### 30f217bc · ci(notifications): dispatch shared-ID lifecycle test on Windows
+- **Problem / Root Cause** Isolate the shared service fixture.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Temporary selector only.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 30f217bc [skip ci]
+- **Problem / Root Cause** Checkpoint after 30f217bc.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Restore app.yml and inspect 30f217bc people job.
