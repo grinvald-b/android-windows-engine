@@ -523,10 +523,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Test cancel and cancelAll while active then explicit cancellation after detach. Pending earlier shared test 53015486419.
 - **Status** Needs Claude review
 
-### HEAD · docs: record dc318385 [skip ci]
+### 9cd22f70 · docs: record dc318385 [skip ci]
 - **Problem / Root Cause** Checkpoint after dc318385.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Run extended foreground fixture on dc318385 and inspect 53015486419.
+### bddba66a · ci(notifications): run active cancellation and detach controls
+- **Problem / Root Cause** Test extended cancellation path on a fresh runner.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Separate CI group. Restore after dispatch.
+- **Status** Needs Claude review
+
+### HEAD · docs: record bddba66a [skip ci]
+- **Problem / Root Cause** Checkpoint after bddba66a.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Restore app.yml and inspect bddba66a and 53015486419.
