@@ -1593,7 +1593,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **QA Verification (GPT):** בדיקת diff של 5e2ee747 מול ab1dae97 ובדיקת לוג [c4ad170a · Windows people](https://github.com/grinvald-b/android-windows-engine/actions/runs/52852943375/job/163617400472). Dates.java מקצה מזהה לסדרות מקומיות חסרות מזהה. app.yml הוסיף אבחון. ב־people.txt הוחלפה הדרישה השגויה להיעדר הטיסה מכל החודש בבדיקה מפורשת של שלושת הימים. בפלט engine.calendar-one לאחר ״רק את זה״ ב־2 בינואר 2030 הטיסה נעדרה מה־2 ונשמרה ב־3 וב־4. התרחיש עבר פעם אחת, המשימה הכוללת נכשלה בנפרד.
 
 ### [QA-200] An event that another app writes does not remind anybody while the calendar is closed
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH` (a missed appointment)
 - **Found by:** `org.example.checks-reminds` in 05450634 and c4ad170a.
 - **Root Cause:** the calendar app is opened for the news ("the way to engine.calendar is open"), but `Broadcasts.send` gives receivers of the manifest only what names the app. On a phone the system marks such news with `FLAG_RECEIVER_INCLUDE_BACKGROUND`, and here nobody marked it. For the same reason other calendars never heard `EVENT_REMINDER`.
@@ -1604,6 +1604,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **QA Verification (GPT):** [4b10578a · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52864671659/job/163657019978) אחרי 7fd82b1d השידור הגיע למקלט הנוסף (`PEOPLE reminded: עוד רגע`), אבל `org.example.checks-reminds` נכשל פעם אחת אחרי 115.6 שניות עם `THERE IS NO /data/system/boxes/engine.calendar/notices.json`. הבדיקה המקורית נשמרה. יש לבדוק בנפרד את קבלת האירוע ב־engine.calendar ואת כתיבת ההתראה.
 **Root Cause (the calendar app):** it had an alarm of its own for the next event, and while it is closed only the wake program of an installed engine opens it for that; this test has none. It did not listen to `EVENT_REMINDER`, which Android's own calendar sends.
 **Fix Strategy:** it listens to that too, and tells of each event once, whoever comes first. Who may hear it while closed is measured: `tests/reminded.ps1` in [64fcb3eb](https://github.com/grinvald-b/android-windows-engine/commit/64fcb3eb96292535c69dea28050d91b1a53573ce/checks): two apps that may read the calendar hear it once, one whose right was taken back after the reminder was set and one that may only write do not hear it.
+**Claude:** passes in Windows in [314c6681](https://github.com/grinvald-b/android-windows-engine/commit/314c668165792137abeb0bae42c2a3bbfbac1a62/checks), job people: `notices.json` of `engine.calendar` has the event with its time, and `checks-reminds` is unchanged. Two closed apps that may read the calendar hear of it once each; the one that lost the right, and the one that may only write, do not.
 
 ### [QA-201] Apps do not find printers, televisions and other devices in the network by NsdManager
 - **Status:** `FIXED`
@@ -1628,4 +1629,12 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Root Cause:** all broadcasts went the way of `sendBroadcast`: every receiver heard it at once, nobody could change the answer or keep it from the next, and the sender got its own values back at once.
 - **Fix Strategy:** a queue as in Android (`framework/java/engine/Turns.java`): by priority, one after another, each sees the answer before it, `abortBroadcast`, `goAsync`, 60 seconds at most for each, and the sender hears the last answer. Check "turns" in the app `checks`.
 - **Not covered:** the answer of a receiver in another app: it hears the broadcast, but the sender gets its own values back.
+**First build ([959aa669](https://github.com/grinvald-b/android-windows-engine/commit/959aa6696928a5c75dc85d47224bb025e1b404f9/checks)) failed:** the first receiver heard it, the next never did. In Android 17 a receiver says that it is done with the name of its process (`ApplicationThread`), registered ones too; the queue waited for the name of the receiver itself. Now it waits for the process.
 
+### [QA-204] The kind of a file of another app is asked, and nobody answers
+- **Status:** `OPEN`
+- **Severity:** `HIGH` (an app that gets a file from another one and asks `ContentResolver.getType()` before it opens it stands still, often on its main thread)
+- **Found by:** the list of what 300 apps ask in vain (`MISSING` in the table of 8fe2a095): `IActivityManager.getMimeTypeFilterAsync`.
+- **Root Cause:** for an address whose provider the process has not used yet, Android asks the system for the kind and waits up to 23 seconds for the answer. The engine did not have that method, and a method without a result looks as if it had worked.
+- **Fix Strategy:** the engine asks the provider itself, in the way of every other call to another app (so with the same rights), and always answers, also when the kind is not known. Check: `org.example.reads` in `tests/people.txt` asks for the kind of the contacts before anything else.
+- **Also:** `Toast.cancel()` did nothing.
