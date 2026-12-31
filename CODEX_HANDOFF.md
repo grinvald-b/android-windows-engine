@@ -259,10 +259,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Run 52978600339 pinned to c70c36fa.
 - **Status** Ready to merge
 
-### HEAD · docs: record 1baa7e77 [skip ci]
+### 74a336ad · docs: record 1baa7e77 [skip ci]
 - **Problem / Root Cause** Checkpoint after 1baa7e77.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-Next: Inspect 52978600339 Windows people for four ringer passes. Check battery temperature and security state logs for isolated fixes before batch regression.
+### 1a4bbee7 · fix(device): report guest system patch metadata through SecurityStateManager [skip ci]
+- **Problem / Root Cause** Athena job 163714895581: missing getGlobalSecurityState returned null, triggering Kotlin NPE. Return image Build.VERSION.SECURITY_PATCH if available.
+- **Files Modified** framework/java/engine/Device.java, framework/java/engine/Main.java
+- **Risk / Regression Notes** No vendor, kernel or attestation claims. Battery job 163714895580 parses Unknown without sensor. Do not fabricate temperature. Camera 163714895634 calls permission callback from Activity.requestPermissions in onCreate, no engine frame in direct path.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 1a4bbee7 [skip ci]
+- **Problem / Root Cause** Checkpoint after 1a4bbee7.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
+- **Status** Ready to merge
+
+Next: Run Athena only via table and inspect ringer 52978600339.
