@@ -1,1 +1,2 @@
 org.example.checks intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=missingProjection;end wait=12500 logged=not.here:.screen.sharing said=PASS.missingProjection:.cancelled.without.token said=CHECKS.1.passed,.0.failed
+org.example.checks:effects intent=intent:#Intent;component=org.example.checks/.ChecksActivity;S.only=missingEffects;end wait=12500 logged=not.here:.audio.effects.control.panel said=PASS.missingEffects:.cancelled.without.panel said=CHECKS.1.passed,.0.failed

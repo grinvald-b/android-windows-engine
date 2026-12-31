@@ -20,6 +20,7 @@ import java.util.Map;
 final class NotHere {
     private static final String[] CONTACTS = {"אפליקציית אנשי קשר", "app for contacts"},
             WALLPAPERS = {"רקעים חיים", "live wallpapers"}, CERTIFICATES = {"תעודות אישיות", "personal certificates"},
+            EFFECTS = {"לוח בקרה לאפקטים קוליים", "audio effects control panel"},
             PROJECTION = {"שיתוף מסך", "screen sharing"},
             VPN = {"VPN של אפליקציות", "VPN by apps"}, BLUETOOTH = {"Bluetooth", "Bluetooth"};
     private static final Map<String, String[]> ACTIONS = Map.ofEntries(
@@ -27,6 +28,7 @@ final class NotHere {
             Map.entry("android.service.wallpaper.LIVE_WALLPAPER_CHOOSER", WALLPAPERS),
             Map.entry("android.intent.action.SET_WALLPAPER", WALLPAPERS),
             Map.entry("android.credentials.INSTALL", CERTIFICATES),
+            Map.entry(android.media.audiofx.AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL, EFFECTS),
             Map.entry("android.bluetooth.adapter.action.REQUEST_ENABLE", BLUETOOTH),
             Map.entry("android.bluetooth.adapter.action.REQUEST_DISABLE", BLUETOOTH),
             Map.entry("android.bluetooth.adapter.action.REQUEST_DISCOVERABLE", BLUETOOTH));

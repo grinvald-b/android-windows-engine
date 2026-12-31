@@ -852,6 +852,11 @@ public final class ChecksActivity extends Activity {
         check(only, "priority of threads", this::priorities);
         check(only, "memory", this::memory);
         check(only, "made anew", this::madeAnew);
+        if ("missingEffects".equals(only)) check(only, only, () -> {
+            expectUnavailable(new Intent(android.media.audiofx.AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL)
+                    .putExtra(android.media.audiofx.AudioEffect.EXTRA_AUDIO_SESSION, 1));
+            return "cancelled without panel";
+        });
         if ("missingProjection".equals(only)) check(only, only, this::missingProjection);
         check(only, "not here", this::notHere);
         check(only, "pictures", this::pictures);
