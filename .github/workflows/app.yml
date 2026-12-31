@@ -8,8 +8,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: foreground-${{ github.ref }}
-  cancel-in-progress: false
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
 defaults:
   run:
     shell: bash
@@ -194,7 +194,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: ${{ fromJSON(github.ref_name == 'codex-temp-fixes' && (contains(github.event.head_commit.message, 'QA-216') && '["push"]' || '["people"]') || '["apps","phone","window","browser","install","home","people","person","more1","more2","more3","more4","more5","more6","chats","hard","hardarm","google","signin","web1","web2","web3","print","camera","aot","stress","speed","apart","keys","keysmany","engines","webstate","push","proxy","certificates","clock","film","use-1","use-2","use-3","roles-1","roles-2","long"]') }}
+        what: [apps, phone, window, browser, install, home, people, person, more1, more2, more3, more4, more5, more6, chats, hard, hardarm, google, signin, web1, web2, web3, print, camera, aot, stress, speed, apart, keys, keysmany, engines, webstate, push, proxy, certificates, clock, film, use-1, use-2, use-3, roles-1, roles-2, long]
     env:
       MSYS_NO_PATHCONV: 1
       MSYS2_ARG_CONV_EXCL: '*'
@@ -397,7 +397,10 @@ jobs:
               Copy-Item 'תיקייה שלי/root/data/checks.apk' more/org.example.checks.apk
               New-Item -ItemType Directory notes | Out-Null; $env:ANDROID_RUN_NOTES = "$PWD/notes"  # (what the keepers and the calendar say)
               foreach ($one in 'reads', 'writes', 'lost') { Copy-Item "תיקייה שלי/root/data/$one.apk" "more/org.example.$one.apk" }
-              ./tests/more.ps1 @run tests/foreground.txt more pictures/people -Lines 120 -Together 1; $bad += $LASTEXITCODE
+              ./tests/more.ps1 @run tests/people.txt more pictures/people -Lines 120 -Together 1; $bad += $LASTEXITCODE
+              ./tests/reminded.ps1 @run; $bad += $LASTEXITCODE
+              ./tests/passwords.ps1 @run pictures/people; $bad += $LASTEXITCODE
+              ./tests/alarm.ps1 @run pictures/people; $bad += $LASTEXITCODE
               if ($bad) { Get-ChildItem notes | Select-Object -Last 8 | ForEach-Object { "==== note $($_.Name)"; Get-Content $_ -Encoding utf8 | Where-Object { $_ -match '^engine: |Calendar|xception|^\s+at engine' -and $_ -notmatch 'not done|aconfig' } | Select-Object -Last 40 } }
             }
             'person' {
@@ -488,7 +491,6 @@ jobs:
         with: {name: 'pictures-${{ matrix.what }}', path: pictures, retention-days: 14}
   # What people download.  It has nothing of Google: that is downloaded by whoever accepts its terms.
   setup:
-    if: github.ref_name != 'codex-temp-fixes'
     needs: [exe, linux]
     runs-on: windows-2025
     timeout-minutes: 25
@@ -524,7 +526,6 @@ jobs:
         with: {name: pictures-setup, path: pictures, retention-days: 14}
   # The stable version, made again from its tag: what a person has who installs this one over it.
   before:
-    if: github.ref_name != 'codex-temp-fixes'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -622,7 +623,7 @@ jobs:
   # What a person can rely on every day, by what all of these have written.
   ready:
     needs: [windows, setup, upgrade]
-    if: ${{ !cancelled() && github.ref_name != 'codex-temp-fixes' }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
