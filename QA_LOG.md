@@ -1722,7 +1722,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 
 ### [STRESS-008] בדיקת VLC מחפשת סרט לפני השלמת מסכי ההיכרות
-- **Status:** `OPEN`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Repro (GPT):** [6a9bad7a · Windows use-2](https://github.com/grinvald-b/android-windows-engine/actions/runs/52871388857/job/163679938484), x86_64. בהפעלה ראשונה של org.videolan.vlc לפי tests/use_apps.txt להמתין 6 שניות, ללחוץ clip, הבא פעמיים וסגירה.
 - **QA Verification (GPT):** בפתיחה ראשונה 1/1 התקבל `FAIL press: nothing says clip` ובצילום הטקסט הבא הופיע מסך ברוכים הבאים. לאחר שני צעדי הבא התקבל `FAIL press: nothing says סגירה` במסך ערכת העיצוב. יציאה 0, פתיחה שנייה עברה. פער בבדיקה. יש להשלים את ההיכרות לפי המסך המוצג ולוודא שהספרייה נטענה לפני בחירת הסרט. הניגון וסנכרון הקול לא אומתו. זהו מסלול נפרד מ־ACTION_VIEW של STRESS-004.
@@ -1731,6 +1731,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Scouted:** 2f6e89e7: when the library is loaded, a touch on `clip` opens the player at once, and the advice with "הבא" comes over the film and not before it. So the order of the steps was wrong. The new line waits for the library, plays `clip`, closes the advice and then asks whether the picture moves (`film=20`). Being measured.
 
 **QA Verification (GPT):** [72d4c1cc · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52878473547/job/163703328290) ב־x86_64 לאחר הקדמת בחירת הסרט למסכי העזרה נכשלה הפתיחה הראשונה עם `FAIL press: nothing says clip` ואחריה `FAIL film: none plays after 20190 ms`. הפתיחה השנייה עברה ללא בדיקת תנועה חוזרת. יש להמתין להופעת clip בספרייה עם מגבלת זמן לפני הלחיצה. הכשל אינו מוכיח תקלה בפענוח וידאו.
+
+**QA Verification (GPT):** [bbe857e2 · Windows use-1](https://github.com/grinvald-b/android-windows-engine/actions/runs/52879985313/job/163709288976) בהשוואה ל־72d4c1cc ב־tests/use_apps.txt הושלמה ההיכרות לפני בחירת clip והופרדו עצות הנגן שאחריה. בדיקת film=20 נשמרה. ב־x86_64 נצפו הספרייה, עצות הנגן ואז `the film plays after 1008 ms`. שתי הפתיחות עברו, בדיקת הניגון בוצעה בראשונה בלבד. אומת תיקון תרחיש ההיכרות. סנכרון שמע ו־ARM64 לא נבדקו כאן. המשימה הכוללת נכשלה ב־Mastodon.
 
 
 ### [QA-208] A game that lies on its side is drawn squashed
