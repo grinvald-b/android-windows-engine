@@ -244,8 +244,12 @@ final class Permissions {
         if (!permission.startsWith(ANDROID) && kept(app, permission)) return PackageManager.PERMISSION_DENIED;
         // Android asks for each of these itself, so that nobody else gets to a keyboard, a reader of notifications or a button of the panel.
         // (The home screen is the one with the panel.)
-        Installed asks = permission.startsWith(ANDROID + "BIND_") ? Installed.get(app.pkg.packageName) : null;
-        if (asks != null) return asks.system && asks.app.packageName.equals("engine.home") ? PackageManager.PERMISSION_GRANTED : PackageManager.PERMISSION_DENIED;
+        if (permission.startsWith(ANDROID + "BIND_")) {
+            Installed asks = Installed.get(app.pkg.packageName);
+            boolean panel = permission.equals(ANDROID + "BIND_QUICK_SETTINGS_TILE")
+                    && asks != null && asks.system && asks.app.packageName.equals("engine.home");
+            return panel ? PackageManager.PERMISSION_GRANTED : PackageManager.PERMISSION_DENIED;
+        }
         String group = group(permission);
         if (group == null) group = page(permission);
         boolean yes = group != null ? app.said.getOrDefault(group, false)

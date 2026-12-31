@@ -108,6 +108,12 @@ final class People {
                         "org.example.checks", "org.example.checks.Lamp");
                 android.content.pm.ServiceInfo info = activity.getPackageManager().getServiceInfo(lamp, 0);
                 String required = "android.permission.BIND_QUICK_SETTINGS_TILE";
+                android.content.pm.PackageManager pm = activity.getPackageManager();
+                if (pm.checkPermission(required, "engine.home") != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    return "panel missing tile permission";
+                if (pm.checkPermission("android.permission.BIND_NOTIFICATION_LISTENER_SERVICE", "engine.home")
+                        != android.content.pm.PackageManager.PERMISSION_DENIED)
+                    return "panel granted notification listener permission";
                 if (!info.exported || !info.enabled || !required.equals(info.permission)
                         || activity.checkSelfPermission(required) != android.content.pm.PackageManager.PERMISSION_DENIED)
                     return "invalid fixture";
