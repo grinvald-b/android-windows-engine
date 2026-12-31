@@ -511,10 +511,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** 53015486419 pinned to 30f217bc.
 - **Status** Ready to merge
 
-### HEAD · docs: record a58c6742 [skip ci]
+### 21130c9e · docs: record a58c6742 [skip ci]
 - **Problem / Root Cause** Checkpoint after a58c6742.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Inspect 53015486419 for seven PLAYER states. If green check remaining notification edge cases before one end-of-batch comparison.
+### dc318385 · fix(notifications): protect live foreground notices from app cancellation until demotion [skip ci]
+- **Problem / Root Cause** cancel(id) removed active foreground notices unconditionally and cancelAll trusted caller flags. Track service ownership across updates and release on last demotion.
+- **Files Modified** framework/java/engine/Workers.java, framework/java/engine/Notices.java, tests/checks/java/org/example/checks/Parts.java, tests/foreground.txt
+- **Risk / Regression Notes** Test cancel and cancelAll while active then explicit cancellation after detach. Pending earlier shared test 53015486419.
+- **Status** Needs Claude review
+
+### HEAD · docs: record dc318385 [skip ci]
+- **Problem / Root Cause** Checkpoint after dc318385.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Run extended foreground fixture on dc318385 and inspect 53015486419.
