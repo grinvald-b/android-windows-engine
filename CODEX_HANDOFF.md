@@ -331,10 +331,16 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Corrected fixture running at 53006703853.
 - **Status** Ready to merge
 
-### HEAD · docs: record 57c1e375 [skip ci]
+### 45b62b31 · docs: record 57c1e375 [skip ci]
 - **Problem / Root Cause** Checkpoint after 57c1e375.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-Next: Inspect 53006703853 Windows people stdout results. If green, run batch-end 235 comparison against 52882334610 once for 45f670ff, 456231f8 and 1a4bbee7 together.
+### HEAD · triage: separate legacy x86 clock faults from Go stack failures [skip ci]
+- **Problem / Root Cause** 52882334610: owncloud_sms job 163714895532 RIP=0xffffffffff600000 stack+0 libgojni.so+0x175f13, hrm 163714895571 same RIP stack+0 libgio.so+0x172013. Consistent with Linux x86-64 vsyscall gettimeofday. runtime/syscall.cc case 96 supports direct syscall, no matching legacy entry found in runtime/signal.cc.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Claude: verify with a legacy clock probe before considering guest fault dispatch changes. Keep Boxcars 163714895562 (different RIP), DisplayMirror panic and QA-215 GC separate.
+- **Status** Blocked - architectural
+
+Next: Inspect 53006703853, then run single batch-end comparison for all three product fixes.
