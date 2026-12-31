@@ -559,10 +559,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** 53015486419 and 53015953876 PASS shared, cancel, cancelAll, detach. Verify 4 tags and foreground on new build. Framework listener key format unchanged.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 7266053d [skip ci]
+### 92d16b85 · docs: record 7266053d [skip ci]
 - **Problem / Root Cause** Checkpoint after 7266053d.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Dispatch foreground.txt with notifications granted only on tags case.
+### ff0ab30f · ci(notifications): verify tag separation and foreground lifecycle
+- **Problem / Root Cause** Run both scenarios sequentially on a fresh Windows machine.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Temporary selector.
+- **Status** Needs Claude review
+
+### HEAD · docs: record ff0ab30f [skip ci]
+- **Problem / Root Cause** Checkpoint after ff0ab30f.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Restore app.yml after dispatch ff0ab30f.
