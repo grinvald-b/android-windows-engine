@@ -499,10 +499,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Temporary selector only.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 30f217bc [skip ci]
+### 9393a97f · docs: record 30f217bc [skip ci]
 - **Problem / Root Cause** Checkpoint after 30f217bc.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Restore app.yml and inspect 30f217bc people job.
+### a58c6742 · ci: restore default app matrix after shared-ID dispatch [skip ci]
+- **Problem / Root Cause** Remove temporary selector after dispatch.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** 53015486419 pinned to 30f217bc.
+- **Status** Ready to merge
+
+### HEAD · docs: record a58c6742 [skip ci]
+- **Problem / Root Cause** Checkpoint after a58c6742.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Inspect 53015486419 for seven PLAYER states. If green check remaining notification edge cases before one end-of-batch comparison.
