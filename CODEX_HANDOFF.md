@@ -571,10 +571,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Temporary selector.
 - **Status** Needs Claude review
 
-### HEAD · docs: record ff0ab30f [skip ci]
+### 5070626e · docs: record ff0ab30f [skip ci]
 - **Problem / Root Cause** Checkpoint after ff0ab30f.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Restore app.yml after dispatch ff0ab30f.
+### 3a25c6a6 · ci: restore standard app workflow after tag test dispatch [skip ci]
+- **Problem / Root Cause** Remove temporary CI selector.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Windows run 53017646918 pinned to ff0ab30f.
+- **Status** Ready to merge
+
+### HEAD · docs: record 3a25c6a6 [skip ci]
+- **Problem / Root Cause** Checkpoint after 3a25c6a6.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Inspect 53017646918 Windows people job for nine PLAYER states and PASS noticeTags. Then dispatch 235 comparison once at notification batch end.
