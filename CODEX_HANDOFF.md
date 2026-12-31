@@ -145,10 +145,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Restore workflows after dispatch. DisplayMirror 0.0.36 job 163837834881: x86_64 libgojni loaded, Go trace tail before SIGABRT at base.apk+0x282ef01. No first panic, QA-215 link unproven.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 8d955765 [skip ci]
+### 3323789a · docs: record 8d955765 [skip ci]
 - **Problem / Root Cause** Checkpoint after 8d955765.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-Next: Restrict home BIND grants to its panel and check both permissions.
+### 45f670ff · fix(permissions): restrict home service binding grants to quick settings tiles (QA-209)
+- **Problem / Root Cause** Home exception allowed any declared BIND_ permission. Deny missing package metadata and limit this exception to the system panel tile.
+- **Files Modified** framework/java/engine/Permissions.java, tests/checks/java/org/example/checks/People.java
+- **Risk / Regression Notes** Verify tile grant, unrelated listener denial even if declared, and reads refusal. Current home manifest only requests tile.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 45f670ff [skip ci]
+- **Problem / Root Cause** Checkpoint after 45f670ff.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
+- **Status** Ready to merge
+
+Next: Restore CI selectors, inspect Windows people on 45f670ff.
