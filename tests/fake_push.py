@@ -105,7 +105,10 @@ class Line(socketserver.BaseRequestHandler):
             self.request.do_handshake()
             self.read(1)  # (which form of all this)
             tag, data = self.part()
-            had = {v.decode() for n, v in fields(data) if n == 10}
+            # Clients may repeat received_persistent_id or join IDs in one field.
+            # Our mock issues decimal IDs, so "|" is never part of an ID.
+            had = {item for n, value in fields(data) if n == 10
+                   for item in value.decode('utf-8').split('|') if item}
             tell(f'login had {" ".join(sorted(had)) or "-"}')
             self.request.sendall(bytes([41]))
             self.send(WELCOME, field(1, 'x') + field(8, int(time.time() * 1000)))
