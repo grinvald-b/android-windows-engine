@@ -217,10 +217,16 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-### HEAD · triage: verify panel permissions and inspect three review captures [skip ci]
+### 15458aad · triage: verify panel permissions and inspect three review captures [skip ci]
 - **Problem / Root Cause** 45f670ff [Windows PASS](https://github.com/grinvald-b/android-windows-engine/actions/runs/52974923820/job/164024408739) reads denied after tile grant and unrelated listener denial assertions. Reference 52974923788 green, no claim of identical fixture. 52919892268 captures: FontStylr empty input (163837834907), Onloc rejects synthetic non-URL (163837834713), MeshCore selector responds but disconnected (163837834624).
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** All reopen visibly. Styling, login and device I/O unverified. Keep review flags.
 - **Status** Needs Claude review
 
-Next: Inspect VolumeLockr 52976537560 job 164025811364, then verify saved ringer mode overrides in focused fixture before batch comparison.
+### HEAD · docs: verify VolumeLockr use and reopen on Windows [skip ci]
+- **Problem / Root Cause** 456231f8 [PASS](https://github.com/grinvald-b/android-windows-engine/actions/runs/52976537560/job/164025811364) VolumeLockr 1.10.0 installed, opened, used, reopened and boxed. Baseline Settings.Global.getInt mode_ringer exception absent.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** One Windows sample. APK bytes and exact historical interaction not verified.
+- **Status** Ready to merge
+
+Next: Add focused settings fixture comparing Settings.Global with AudioManager after silent/vibrate overrides and reopen. Preserve initial state. One 235 comparison at batch end.
