@@ -361,10 +361,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Run 53010704145 pinned to 14269a99. No additional sweep.
 - **Status** Ready to merge
 
-### HEAD · docs: record a671faff [skip ci]
+### 347774a1 · docs: record a671faff [skip ci]
 - **Problem / Root Cause** Checkpoint after a671faff.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Read [53010704145](https://github.com/grinvald-b/android-windows-engine/actions/runs/53010704145) final TOTAL/CHANGE. Compare with 52919892268 five flags, inspect new failures and prioritize isolated fixes.
+### 8225ec65 · test(push): require a fresh connection and verify every replay count (QA-216) [skip ci]
+- **Problem / Root Cause** A single sent 3 could pass with only local replay. Require post-restart login, a fresh control message and exact send and receive sequences.
+- **Files Modified** tests/push.ps1
+- **Risk / Regression Notes** Keep original 1,2,3,5 assertion. Mock only. Broad run 53010704145 remains separate.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 8225ec65 [skip ci]
+- **Problem / Root Cause** Checkpoint after 8225ec65.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Dispatch Windows push only. Inspect 53010704145 when complete.
