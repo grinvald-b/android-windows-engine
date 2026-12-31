@@ -1533,6 +1533,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Root Cause (measured in dc4a3970 and c4ad170a):** the window of the app lives in an AppContainer, and OLE of the program that drags cannot call an object in there. The line "something of another program is dragged over the window" was never written in either run, so `DragEnter` never arrived and the process outside was never asked.
 - **Fix Strategy:** nothing in the box takes part any more. The process outside hears from Windows (`EVENT_SYSTEM_CAPTURESTART`) that another program holds the mouse, lays its own drop target over the app until the button is up, and then tells the app what was let go. First attempt at this root cause; the earlier one was another design.
 
+**QA Verification (GPT):** [4b10578a · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52864671659/job/163657020005) לאחר 88398fa0 גרירת טקסט בעברית לשדה וגרירה פנימית עברו. שתי גרירות קבצים נכשלו פעם אחת כל אחת למרות `DRAGGED Copy`. בתצוגה המקבלת `HANDS drag ended false`, ובחלופה לשיתוף `HANDS shared file no name: java.io.FileNotFoundException: open failed: EACCES (Permission denied)`. יש לעקוב אחר העברת הקובץ והרשאת הקריאה לתהליך המבודד לאחר קבלת ההעתקה.
+
 
 ### [QA-197] There is no download service: an app that uses DownloadManager gets nothing
 - **Status:** `OPEN`
@@ -1552,7 +1554,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 
 ### [QA-198] There is no picture in picture: a film ends when its window is put away
-- **Status:** `OPEN`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Found by:** Claude, in a review of what is missing for daily use. Film, video call and map apps use it.
 - **Steps:** an app with `supportsPictureInPicture` calls `enterPictureInPictureMode()`, or the person puts away the window of one with `setAutoEnterEnabled(true)`.
@@ -1565,6 +1567,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 - **Two failures of c4ad170a, Root Cause:** (1) moving: Windows measures from where the mouse is when the moving begins, and what it went until then was lost (17,12 pixels, exactly one step). (2) the cross: a screen learns its mode from the configuration of the whole process, and closing sent only the one of the screen, so `onPictureInPictureModeChanged(false)` was not called after `onStop()`.
 - **Fix Strategy:** the window first makes up for the way of the mouse; the process hears the new configuration before the screen does.
+
+**QA Verification (GPT):** [4b10578a · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52864671659/job/163657020005) השוואת 88398fa0 מול 7fd82b1d מראה תיקון תזוזת העכבר ב־window.cc והעברת ConfigurationChangeItem לתהליך ב־Activities.java ללא שינוי בבדיקה או בתצורת ההרצה באותו תיקון. בתרחיש Windows נצפו חלון עליון, כפתור, הזזה מ־648,501 ל־448,351, חזרה לגודל מלא, מעבר אוטומטי וסגירה עם `HANDS small stopped; HANDS small False` (1/1). המשימה הכוללת נכשלה בגרירה. ניגון באפליקציית וידאו ממשית לא נבדק כאן.
 
 
 ### [QA-199] One time of a repeating event is taken out, and all the others go instead of it
@@ -1584,6 +1588,9 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Fix Strategy:** the flag means here what it means in Android, only from the phone's own parts; `PROVIDER_CHANGED` and `EVENT_REMINDER` go to every calendar that has a receiver for it and may read events. The test now also has a second calendar that must hear the reminder.
 
 **QA Verification (GPT):** פער כיסוי בשילוב עם QA-195 ב־[4b10578a](https://github.com/grinvald-b/android-windows-engine/actions/runs/52864671659). ב־`tests/people.txt` התרחיש `reminds` מעניק הרשאת יומן. כדי לבדוק את סינון הנמענים החדש ב־`Dates.tell`, יש לרשום שני מקלטים סגורים, לשלול מאחד READ_CALENDAR אחרי קביעת תזכורת דמה ולפני מועד השידור, ולתעד כניסה ל־onReceive לפני כל שאילתה. יש לוודא שהמורשה מקבל EVENT_REMINDER פעם אחת והאחר אפס פעמים, גם לאחר שלילת הרשאה. מסירה ללא הרשאה לא נבדקה. אין עדות לדליפה.
+
+**QA Verification (GPT):** [4b10578a · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52864671659/job/163657019978) אחרי 7fd82b1d השידור הגיע למקלט הנוסף (`PEOPLE reminded: עוד רגע`), אבל `org.example.checks-reminds` נכשל פעם אחת אחרי 115.6 שניות עם `THERE IS NO /data/system/boxes/engine.calendar/notices.json`. הבדיקה המקורית נשמרה. יש לבדוק בנפרד את קבלת האירוע ב־engine.calendar ואת כתיבת ההתראה.
+
 
 ### [QA-201] Apps do not find printers, televisions and other devices in the network by NsdManager
 - **Status:** `OPEN`
