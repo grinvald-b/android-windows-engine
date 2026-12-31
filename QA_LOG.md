@@ -1241,7 +1241,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **QA Verification (GPT):** HIGH · [deep · f3d54a25](https://github.com/grinvald-b/android-windows-engine/actions/runs/52773850127/job/163350659585) שני התרחישים `turned` ו־`turned-explored` נכשלו. נרשם `FAIL press: nothing says turned_half` וכן mirror, small ו־quarter. מול 5cc87d0d ב־home.txt הוחלף `said` ב־`logged` ונותר אותו רצף לחיצות. יש לאמת שהמסך המתאים נטען ושארבע הלחיצות נרשמות גם עם בדיקת הלוג החדשה. לא הוכח כשל במנוע.
 
 ### [ARCH-016] העברת Intent בין תהליכים עלולה לחרוג ממגבלת שורת הפקודה בגלל שכפול הנתונים
-- **Status:** `OPEN`
+- **Status:** `FIXED`
 - **Severity:** `HIGH`
 - **Pattern Observed:** בעקבות QA-165, [Extras.java בשורות 24–40](https://github.com/grinvald-b/android-windows-engine/blob/1cd8e034/framework/java/engine/Extras.java#L24-L40) אורז את כל השדות ב־Parcel כשיש גם שדה מורכב. ה־URI נבנה מעותק שבו עדיין נמצאים השדות הפשוטים. המגבלה של 24,000 תווים נבדקת רק על ה־Base64. [Shell.java](https://github.com/grinvald-b/android-windows-engine/blob/1cd8e034/framework/java/engine/Shell.java#L331) מעביר את שניהם יחד, ו־[shell.cc](https://github.com/grinvald-b/android-windows-engine/blob/1cd8e034/runtime/shell.cc#L208) מחזיר E2BIG החל מ־32,767 יחידות UTF-16 לשורה כולה. בדיקת קוד בלבד. תרחיש לאימות מול יישום סגור: מחרוזת בת 4,200 אותיות א׳ ו־ComponentName נוסף. קידוד ה־URI של המחרוזת לבדו דורש 25,200 תווים והעותק ב־Base64 עוד כ־11,200. כל אחד בנפרד נכנס, אך יחד הם חורגים עוד לפני יתר הארגומנטים.
 - **Recommended Action:** לרכז את בניית ה־URI ב־Extras.text כך שכל שדה יישלח פעם אחת בלבד, תוך שימור השדות שנחוצים למיפוי קבצים ב־Pick.received. לאמת בפתיחה קרה שהטקסט העברי והרכיב מגיעים בשלמותם וששיתוף קובץ ממשיך לעבוד. לשמור את בדיקת גודל השורה הסופית ב־Windows.
@@ -1255,6 +1255,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **QA Verification (GPT):** [894c7bd7 · apart](https://github.com/grinvald-b/android-windows-engine/actions/runs/52848391446/job/163601818799) ב־tests/much.ps1 תרחיש 4200 תווים ורכיב נשמר מול 2d108c02. כל שבע ההעברות נכשלו, כולל `FAIL  4200 letters come to an app that is closed`. דחיית מיליון תווים עברה. נפתח מחדש לתרחיש. גם העברות קצרות נכשלו, ולכן אין ראיה שהגורם הוא שוב גודל שורת הפקודה.
 
 **QA Verification (GPT):** ב־[dc4a3970](https://github.com/grinvald-b/android-windows-engine/actions/runs/52851845778/job/163613591177) וב־[c4ad170a](https://github.com/grinvald-b/android-windows-engine/actions/runs/52852943375/job/163617400419) כל שבע ההעברות עברו, לרבות דחיית מיליון תווים וניקוי הקבצים כבדיקות נוספות. tests/much.ps1 לא השתנה מול 894c7bd7. הכשל לא חזר, אך סיבתו טרם בודדה.
+**Claude, why all seven failed in 894c7bd7:** the test app, not the engine. In that build `ChecksActivity` had a new question for `tests/hands.ps1` that caught every `ACTION_SEND`, also those of `tests/much.ps1`, and ended before `Much.got` ran. The log of 894c7bd7 shows it: each receiving app starts, opens `ChecksActivity` and finishes it about 30 ms later, without `MUCH got`. Since [0f5834e](https://github.com/grinvald-b/android-windows-engine/commit/0f5834e) that question leaves alone what has the field `only`, and the same `much.ps1` passes in dc4a3970, c4ad170a, 4b10578a and 7d972ace.
 
 ### [QA-179] Tux Paint ב־ARM64 נכשל בבדיקת שימור הציור בפתיחה חוזרת
 - **Status:** `VERIFIED`
