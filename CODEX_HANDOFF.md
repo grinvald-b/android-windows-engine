@@ -769,10 +769,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Temporary unit-test selector only.
 - **Status** Needs Claude review
 
-### HEAD · docs: record ba6fab3e [skip ci]
+### 6920b5c5 · docs: record ba6fab3e [skip ci]
 - **Problem / Root Cause** Checkpoint after ba6fab3e.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Restore app.yml after ba6fab3e, inspect tests and pending 53023844949.
+### 7d23cbdc · ci: restore app workflow after exit classification checks [skip ci]
+- **Problem / Root Cause** Windows 53026057838 job 164190724336 PASS parsing + 13 checks. Restore app.yml. Product run [53023844949](https://github.com/grinvald-b/android-windows-engine/actions/runs/53023844949/job/164190856509) strict FAIL 232/235, unchanged count. No restart verdicts.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Onloc recovered, FontStylr returned to low screen diversity alongside MeshCore. DisplayMirror passed. Same smsecure import_sms timeout + missing mms-sms (164183961226). Product run predates classifier commits.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 7d23cbdc [skip ci]
+- **Problem / Root Cause** Checkpoint after 7d23cbdc.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Compare FontStylr and Onloc interaction evidence across 53019602086 and 53023844949. No repeat sweep.
