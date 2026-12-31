@@ -5,6 +5,7 @@
 For each: how many different screens there were, what was written on them, and with what it failed.  An app that shows one
 screen there too, or fails with the same error, says nothing about the engine.
 """
+import base64
 import pathlib
 import re
 import subprocess
@@ -39,10 +40,18 @@ def look(app):
     return things
 
 
+def picture(app, which):
+    """What a person sees, for a look at both side by side."""
+    done = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60)
+    if done.stdout.startswith(b"\x89PNG"):
+        print(f"PNG pictures/{app}-{which}.png {base64.b64encode(done.stdout).decode()}")
+
+
 def use(app, seconds):
     adb("logcat", "-c")
     adb("shell", "monkey", "-p", app, "-c", "android.intent.category.LAUNCHER", "1")
     time.sleep(8)
+    picture(app, "1")
     screens, touched, said, away, end = set(), set(), [], 0, time.monotonic() + seconds
     while time.monotonic() < end:
         things = look(app)
@@ -66,6 +75,7 @@ def use(app, seconds):
         else:
             adb("shell", "input", "keyevent", "4")
         time.sleep(1.2)
+    picture(app, "x")
     # (The lines of one crash have the number of its process in common; those of other programs are not the app's.)
     log = adb("logcat", "-d", "-s", "AndroidRuntime:E", "DEBUG:F")
     mine = {m.group(1) for m in re.finditer(r"\s(\d+)\s+\d+ E AndroidRuntime: Process: " + re.escape(app) + r"\b", log)}
