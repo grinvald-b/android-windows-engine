@@ -214,7 +214,12 @@ std::vector<std::wstring> PlacesOf(HGLOBAL memory) {
   std::vector<std::wstring> places;
   for (UINT i = 0; i < count; i++) {
     std::wstring place(DragQueryFileW(all, i, nullptr, 0), 0);
-    if (!place.empty() && DragQueryFileW(all, i, place.data(), static_cast<UINT>(place.size()) + 1)) places.push_back(place);
+    if (place.empty() || !DragQueryFileW(all, i, place.data(), static_cast<UINT>(place.size()) + 1)) continue;
+    // As Windows itself writes it: another program may give "a/b" or "a\.\b", and what is lent to a box (Given) is compared letter by letter.
+    std::wstring whole(GetFullPathNameW(place.c_str(), 0, nullptr, nullptr), 0);
+    if (whole.empty()) continue;
+    whole.resize(GetFullPathNameW(place.c_str(), static_cast<DWORD>(whole.size()), whole.data(), nullptr));
+    if (!whole.empty()) places.push_back(whole);
   }
   return places;
 }
