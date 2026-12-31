@@ -373,10 +373,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Keep original 1,2,3,5 assertion. Mock only. Broad run 53010704145 remains separate.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 8225ec65 [skip ci]
+### 37d722fb · docs: record 8225ec65 [skip ci]
 - **Problem / Root Cause** Checkpoint after 8225ec65.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Dispatch Windows push only. Inspect 53010704145 when complete.
+### 3466e0fb · ci(push): run QA-216 reconnect control on Windows only
+- **Problem / Root Cause** Isolate the new push control from other suites.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Restore workflow immediately after dispatch.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 3466e0fb [skip ci]
+- **Problem / Root Cause** Checkpoint after 3466e0fb.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Restore app.yml and inspect 3466e0fb push plus 53010704145 table.
