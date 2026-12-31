@@ -593,10 +593,20 @@ final class Notices {
 
     // ---------------------------------------------------------------- toasts
     private Runnable mHide;
+    private IBinder mShows;  // the toast that is there, or was the last one
+
+    /** Toast.cancel() */
+    void cancelToast(String name, IBinder token) {
+        Main.post(() -> {
+            if (mHide != null && token != null && token.equals(mShows)) mHide.run();
+        });
+    }
+
 
     /** Shows one toast in the place of the toast before it. */
-    private void show(Runnable show, Runnable hide, int duration) {
+    private void show(IBinder token, Runnable show, Runnable hide, int duration) {
         Main.post(() -> {
+            mShows = token;
             if (mHide != null) mHide.run();
             boolean[] gone = new boolean[1];
             Runnable once = () -> {
@@ -615,7 +625,7 @@ final class Notices {
         if (app == null) return false;
         WindowManager windows = (WindowManager) app.getSystemService("window");
         View[] view = new View[1];
-        show(() -> {
+        show(token, () -> {
             view[0] = ToastPresenter.getTextToastView(app, text);
             WindowManager.LayoutParams place = new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,
                     WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.TYPE_TOAST,
@@ -637,7 +647,7 @@ final class Notices {
 
     boolean enqueueToast(String name, IBinder token, ITransientNotification toast, int duration, boolean context,
             int display) {
-        show(() -> {
+        show(token, () -> {
             try {
                 toast.show(new Binder());
             } catch (Exception e) {

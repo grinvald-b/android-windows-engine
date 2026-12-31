@@ -64,6 +64,12 @@ final class People {
     static void rights(Activity activity) {
         new Thread(() -> {
             ContentResolver all = activity.getContentResolver();
+            // (Before anything else is asked of that provider: Android then has another way to ask.)
+            say("the kind of contacts", () -> {
+                long since = android.os.SystemClock.elapsedRealtime();
+                String kind = all.getType(ContactsContract.Contacts.CONTENT_URI);
+                return kind + (android.os.SystemClock.elapsedRealtime() - since < 15_000 ? " soon" : " late");
+            });
             say("sees contacts", () -> numbers(all, Phone.CONTENT_URI).isEmpty() ? "none" : "some");
             say("adds a contact", () -> {
                 ContentValues one = new ContentValues();

@@ -157,6 +157,24 @@ final class Activities {
         return holder;
     }
 
+    /**
+     * ContentResolver.getType() of an address whose provider this process has not used yet, such as a file that another app
+     * shares.  The app waits for the answer, for 23 seconds, so there has to be one, also if the provider says nothing.
+     */
+    void getMimeTypeFilterAsync(android.net.Uri uri, int user, android.os.RemoteCallback result) {
+        new Thread(() -> {
+            String type = null;
+            try (android.content.ContentProviderClient client = ActivityThread.currentApplication().getContentResolver().acquireUnstableContentProviderClient(uri)) {
+                if (client != null) type = client.getType(uri);
+            } catch (Exception e) {  // (as in Android, the app hears only that the kind is not known)
+                Main.step("the kind of " + uri.getAuthority() + " is not known: " + e);
+            }
+            android.os.Bundle said = new android.os.Bundle();
+            if (type != null) said.putString(android.content.ContentResolver.REMOTE_CALLBACK_RESULT, type);
+            result.sendResult(said);
+        }, "kind of content").start();
+    }
+
     void removeContentProvider(android.os.IBinder connection, boolean stable) {
         Door.release(connection);
     }
