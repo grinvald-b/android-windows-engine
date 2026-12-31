@@ -459,7 +459,13 @@ final class Autofill {
             }
             Context context = ActivityThread.currentApplication();
             boolean dark = (context.getResources().getConfiguration().uiMode & 0x30) == 0x20;
-            Context theme = new android.view.ContextThemeWrapper(context, dark ? android.R.style.Theme_DeviceDefault : android.R.style.Theme_DeviceDefault_Light);
+            // (On a phone the list is in another process.  Here Android would take the list for a window of the app, and
+            // a touch on one of those closes the list before it is a click: ViewRootImpl asks the window's own context.)
+            Context theme = new android.view.ContextThemeWrapper(context, dark ? android.R.style.Theme_DeviceDefault : android.R.style.Theme_DeviceDefault_Light) {
+                @Override public Object getSystemService(String name) {
+                    return name.equals(Context.AUTOFILL_MANAGER_SERVICE) ? null : super.getSystemService(name);
+                }
+            };
             float dp = context.getResources().getDisplayMetrics().density;
             LinearLayout list = new LinearLayout(theme);
             list.setOrientation(LinearLayout.VERTICAL);
