@@ -34,6 +34,7 @@ final class Notices {
         final int id, number;
         final long time = System.currentTimeMillis();
         Notification notice;
+        boolean foreground;
 
         Shown(String tag, int id, int number) {
             this.tag = tag;
@@ -60,12 +61,35 @@ final class Notices {
     static final String CHOSEN = "engine.NOTICE";
 
     /** Next to the clock of Windows, which also shows it for some seconds if it is a new one. */
-    static synchronized void post(String tag, int id, Notification notice) {
+    static void post(String tag, int id, Notification notice) {
+        post(tag, id, notice, false);
+    }
+
+    static void postForeground(int id, Notification notice) {
+        post(null, id, notice, true);
+    }
+
+    static synchronized void demote(int id) {
+        Shown shown = sNotices.get("null|" + id);
+        if (shown == null || !shown.foreground) return;
+        shown.foreground = false;
+        shown.notice.flags &= ~Notification.FLAG_FOREGROUND_SERVICE;
+        changed();
+        Listeners.posted(of(shown), channel(shown.notice));
+    }
+
+    private static synchronized void post(String tag, int id, Notification original, boolean foreground) {
         String key = tag + '|' + id;
         Shown shown = sNotices.get(key);
         boolean known = shown != null;
         if (!known) sNotices.put(key, shown = new Shown(tag, id, ++sLast));
         String before = known ? text(shown.notice, Notification.EXTRA_TITLE) + '\n' + words(shown.notice) : null;
+        // Only the service lifecycle grants foreground status. Keep it across notify() updates.
+        shown.foreground |= foreground;
+        Notification notice = shown.foreground || (original.flags & Notification.FLAG_FOREGROUND_SERVICE) != 0
+                ? original.clone() : original;
+        if (shown.foreground) notice.flags |= Notification.FLAG_FOREGROUND_SERVICE;
+        else if (notice != original) notice.flags &= ~Notification.FLAG_FOREGROUND_SERVICE;
         shown.notice = notice;
         changed();
         String title = text(notice, Notification.EXTRA_TITLE), text = words(notice);
@@ -461,13 +485,17 @@ final class Notices {
     }
 
     void cancelNotificationWithTag(String name, String caller, String tag, int id, int user) {
-        remove(tag + '|' + id);
+        synchronized (Notices.class) {
+            String key = tag + '|' + id;
+            Shown shown = sNotices.get(key);
+            if (shown != null && !shown.foreground) remove(key);
+        }
     }
 
     void cancelAllNotifications(String name, int user) {
         synchronized (Notices.class) {
             for (String key : new ArrayList<>(sNotices.keySet())) {
-                if ((sNotices.get(key).notice.flags & Notification.FLAG_FOREGROUND_SERVICE) == 0 && !Downloads.CHANNEL.equals(sNotices.get(key).tag)) remove(key);
+                if (!sNotices.get(key).foreground && !Downloads.CHANNEL.equals(sNotices.get(key).tag)) remove(key);
             }
         }
     }

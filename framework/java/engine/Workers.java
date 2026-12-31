@@ -123,20 +123,24 @@ final class Workers {
     }
 
     /** Foreground services in one app can share a notification ID. */
-    private void removeNotice(Worker worker) {
+    private void releaseNotice(Worker worker, boolean remove) {
         if (worker.notice == 0) return;
+        boolean shared = false;
         for (Worker other : mWorkers.values()) {
-            if (other != worker && other.notice == worker.notice
-                    && other.name.getPackageName().equals(worker.name.getPackageName())) return;
+            if (other == worker || other.notice != worker.notice
+                    || !other.name.getPackageName().equals(worker.name.getPackageName())) continue;
+            if (other.known) return;
+            shared = true;
         }
-        Notices.remove(null, worker.notice);
+        if (remove && !shared) Notices.remove(null, worker.notice);
+        else Notices.demote(worker.notice);
     }
 
     private void stopIfIdle(Worker worker) throws RemoteException {
         if (worker.started) return;
         for (Bond bond : worker.bonds.values()) if (!bond.connections.isEmpty()) return;
         mWorkers.remove(worker.name);
-        removeNotice(worker);
+        releaseNotice(worker, true);
         Activities.idle();
         worker.house.tell(app -> app.scheduleStopService(worker.token));
         if (!any(worker.house)) worker.house.rest();
@@ -167,7 +171,7 @@ final class Workers {
                     continue;
                 }
                 mWorkers.remove(worker.name);
-                removeNotice(worker);
+                releaseNotice(worker, true);
                 worker.notice = 0;
                 worker.known = false;
                 worker.started &= worker.stays;
@@ -359,12 +363,12 @@ final class Workers {
         worker.known = id != 0;
         Alarms.changed();
         if (id != 0) {
-            if (worker.notice != id) removeNotice(worker);
+            if (worker.notice != id) releaseNotice(worker, true);
             worker.notice = id;
-            if (notice != null) Notices.post(null, id, notice);
+            if (notice != null) Notices.postForeground(id, notice);
             return;
         }
-        if ((flags & 1) != 0) removeNotice(worker);  // STOP_FOREGROUND_REMOVE
+        releaseNotice(worker, (flags & 1) != 0);  // STOP_FOREGROUND_REMOVE
         if ((flags & 3) != 0) worker.notice = 0;  // (or STOP_FOREGROUND_DETACH: it stays, on its own)
         Activities.idle();
     }

@@ -240,6 +240,10 @@ public final class Parts {
         @Override public int onStartCommand(Intent intent, int flags, int id) {
             if (intent != null && intent.getBooleanExtra("detachNotice", false)) {
                 NotificationManager manager = getSystemService(NotificationManager.class);
+                manager.cancel(9);
+                System.out.println("PLAYER protected " + ids(manager));
+                manager.cancelAll();
+                System.out.println("PLAYER protectedAll " + ids(manager));
                 stopForeground(STOP_FOREGROUND_DETACH);
                 startForeground(11, musicNotice(this));
                 stopForeground(STOP_FOREGROUND_REMOVE);
