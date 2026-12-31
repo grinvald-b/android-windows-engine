@@ -11,6 +11,7 @@ $Exe = "$(Resolve-Path $Exe)"; $Root = "$(Resolve-Path $Root)"; New-Item -ItemTy
 $boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
 'notifications=true' | Out-File "$Root/data/system/permissions/engine.clock" -Encoding ascii
 $kept = "$Root/data/user/0/engine.clock/shared_prefs/clock.xml"
+Remove-Item $kept -ErrorAction Ignore  # (a timer that an earlier test left would ring first)
 function Get-Kept { if (Test-Path $kept) { [Net.WebUtility]::HtmlDecode([IO.File]::ReadAllText($kept)) } else { '' } }
 function Get-Clock {
   Get-Process android-run -ErrorAction Ignore | ForEach-Object { [W]::Own('AndroidEngineWindow', $_.Id) } |
