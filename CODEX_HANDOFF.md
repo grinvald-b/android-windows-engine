@@ -51,10 +51,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Temporary read-only job. Restore after comparison.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 66ab3d79 [skip ci]
+### 6dfc8d48 · docs: record 66ab3d79 [skip ci]
 - **Problem / Root Cause** Checkpoint after 66ab3d79.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-Next: Check push, then permission denial.
+### 8633aec9 · ci(permissions): isolate rights fixture from alarm and clock jobs [skip ci]
+- **Problem / Root Cause** Run rights with its seed cases independently of push.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Temporary selection only. Restore original workflow.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 8633aec9 [skip ci]
+- **Problem / Root Cause** Checkpoint after 8633aec9.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
+- **Status** Ready to merge
+
+Next: QA-209 strict bind result.
