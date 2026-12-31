@@ -247,10 +247,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Temporary selector, restore on dispatch.
 - **Status** Needs Claude review
 
-### HEAD · docs: record c70c36fa [skip ci]
+### b5b2fd08 · docs: record c70c36fa [skip ci]
 - **Problem / Root Cause** Checkpoint after c70c36fa.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-Next: Inspect Windows people job for c70c36fa, restore app.yml.
+### 1baa7e77 · ci: restore app workflow after ringer dispatch [skip ci]
+- **Problem / Root Cause** Remove temporary Windows selector after dispatch.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Run 52978600339 pinned to c70c36fa.
+- **Status** Ready to merge
+
+### HEAD · docs: record 1baa7e77 [skip ci]
+- **Problem / Root Cause** Checkpoint after 1baa7e77.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
+- **Status** Ready to merge
+
+Next: Inspect 52978600339 Windows people for four ringer passes. Check battery temperature and security state logs for isolated fixes before batch regression.
