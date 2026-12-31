@@ -648,10 +648,22 @@ Each entry records the commit in its title. **Problem / Root Cause** Preserve pr
 - **Risk / Regression Notes** 53036265864 pinned to df4e5105. No second sweep.
 - **Status** Ready to merge
 
-### HEAD · docs: record e3319bb1 [skip ci]
+### fe2a6fc6 · docs: record e3319bb1 [skip ci]
 - **Problem / Root Cause** Checkpoint after e3319bb1.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Inspect 53036265864 TOTAL/CHANGE and logs vs 53023844949 (232/235, smsecure timeout + FontStylr/MeshCore reviews), including any first-launch crash or focus variation.
+### 7a01bafc · ci(go): isolate QA-215 with one shared Go probe on two runtime snapshots
+- **Problem / Root Cause** Earlier green 3a6af195 used a weaker probe. Build unchanged expanded tests/go/main.go once, require 18000 recoveries on Linux and compare both Windows binaries with identical run_android.ps1.
+- **Files Modified** .github/workflows/runtime.yml
+- **Risk / Regression Notes** Diagnostic only. No runtime changes. Independent of 53036265864, no publication.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 7a01bafc [skip ci]
+- **Problem / Root Cause** Checkpoint after 7a01bafc.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Restore runtime.yml after dispatch 7a01bafc. Check hashes, normal + shaken runs and 53036265864.
