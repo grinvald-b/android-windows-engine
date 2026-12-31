@@ -1664,7 +1664,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 
 ### [QA-205] A password manager cannot fill anything into other apps
-- **Status:** `OPEN`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH`
 - **Seen:** `AutofillManager` is null for every app, and no page of the settings lets the person choose a password manager. KeePassDX and Bitwarden keep passwords, and one has to copy them by hand.
 - **Root Cause:** the service "autofill" was on the list of those that this phone does not have (`Services.sMissing`). So no app says which fields are on its screen, and nobody binds the `AutofillService` of the app with the passwords.
@@ -1688,6 +1688,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 - **Root Cause:** On every first touch in a window, `ViewRootImpl` asks the `AutofillManager` of that window's context to close the list. On a phone the list is a window of the system's process, so a touch on it never goes there. Here it is drawn in the app's process with the app's context, so the touch on the list closed the list, and the finger went up on nothing.
 - **Fix Strategy:** The list gets a context without an `AutofillManager`, which is what a window outside of the app has. Any list of any password app is meant, and a touch elsewhere in the app closes it as before. (The two attempts before were about how the two apps reach each other, another cause.)
+
+**QA Verification (GPT):** [7061024c · Windows people](https://github.com/grinvald-b/android-windows-engine/actions/runs/52881913150/job/163714596714) בהשוואה ל־ae294001 שונה ההקשר של חלון ההצעות ב־Autofill.java כדי למנוע סגירת הרשימה לפני הבחירה. tests/passwords.ps1 לא השתנה. כל שבע הבדיקות עברו, כולל מילוי שני שדות הדמה ומניעת הצעה לאפליקציה אחרת. זהו ספק דמה בלבד. במשימה היה כשל נפרד בשעון.
 
 
 ### [QA-206] A program that an app starts has only three of its open files
@@ -1785,3 +1787,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Fix Strategy:** a program that is started gets the log of the one that starts it as one more handle, by its number on the command line. The engine and Android's log write there; stderr is the program's alone.
 - **Fix:** [c0d5800](https://github.com/grinvald-b/android-windows-engine/commit/c0d5800), with a check in "process" (a program that falls ends with 139 and says nothing of its own; `ps` shows the processes of the app). Not measured yet.
 
+### [QA-213] חלון שעון מעורר חד־פעמי לא הופיע לאחר סיום הטיימר
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Repro (GPT):** Windows people, להריץ tests/alarm.ps1. לקבוע דרך אפליקציית הבדיקה טיימר ושעון חד־פעמי, לעצור את הטיימר ולהמתין עד 170 שניות לחלון השעון. לבדוק את מצב ההפעלה השמור לאחר מכן.
+- **QA Verification (GPT):** ב־[ae294001](https://github.com/grinvald-b/android-windows-engine/actions/runs/52880731104/job/163711195930) וב־[7061024c](https://github.com/grinvald-b/android-windows-engine/actions/runs/52881913150/job/163714596714) נכשלו 2/2 עם `FAIL  the clock comes by itself: alarm  197 s after the app was opened` וגם `FAIL  the alarm rang once and is off`. בגרסה השנייה חלון הטיימר הופיע אחרי 23 שניות והטיימר הוסר. יש להשוות זמן יעד, מסירת אירוע ופתיחת חלון. טרם הוכרע אם הכשל בתזמון או בזיהוי החלון. צליל לא נבדק.
