@@ -160,7 +160,7 @@ $rows = foreach ($r in $results | Sort-Object App) {
     $shown = @(@("$at-1.png") + $touched | Where-Object { (Test-Picture $_) -and -not [Pictures]::Empty($_) }).Count -gt 0
     $row.opened = $shown; $row.used = [bool]($v.Ok -and -not $r.One.Crash); $row.again = [bool]($w.Ok -and -not $r.Two.Crash)
     # (Games end with Process.killProcess of themselves: on a phone that is no crash either.)
-    $left = { param($Run) -not $Run.Crash -and ($Run.Code -eq 0 -or $Run.Log -match '\] the app ended itself') -and $Run.Said -notmatch '(?m)^explored: ' }
+    $left = { param($Run) (Test-TableCleanExit $Run) -and $Run.Said -notmatch '(?m)^explored: ' }
     $closed = -not $row.used -and $shown -and (& $left $r.One)
     # Some apps start themselves again once they are set up.  That is no fault, but the test does not see
     # what becomes of it: the second opening shows whether it works, and a person has to look.

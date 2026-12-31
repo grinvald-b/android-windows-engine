@@ -102,9 +102,17 @@ function Get-Loaded([string]$Name, [string]$Log) {
   } | Select-Object -Unique)
 }
 
+# Restart and voluntary close are review cases only when the process ended cleanly.
+function Test-TableCleanExit($Run) {
+  if ($Run.Crash -or $Run.Code -eq 'too long') { return $false }
+  if ($Run.Code -ne 0 -and -not ($Run.Code -eq 137 -and $Run.Log -match '\] the app ended itself')) { return $false }
+  if ($Run.Said -match '(?m)^FAIL ') { return $false }
+  $Run.Log -notmatch '(?m)^(FAIL |engine: the app stopped, thread |E/AndroidRuntime: FATAL EXCEPTION)'
+}
+
 # A restart on the second launch cannot explain a failure on the first.
 function Test-TableRestart($Run, $App) {
-  if ($Run.Crash -or $Run.Code -eq 'too long') { return $false }
+  if (-not (Test-TableCleanExit $Run)) { return $false }
   $Run.Log -match "(?m)^engine: \d+ open again $([regex]::Escape($App)) "
 }
 function Update-TableRestart($Row, $Result, [bool]$Shown, [scriptblock]$SecondVisible) {
