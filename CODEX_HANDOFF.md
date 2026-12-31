@@ -847,10 +847,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Temporary selector.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 0437ab18 [skip ci]
+### 65c9dd98 · docs: record 0437ab18 [skip ci]
 - **Problem / Root Cause** Checkpoint after 0437ab18.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Restore app.yml after dispatch 0437ab18.
+### 3b53a116 · ci: restore app workflow after channel removal dispatch [skip ci]
+- **Problem / Root Cause** Remove temporary selector.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** 53031340628 pinned to 0437ab18.
+- **Status** Ready to merge
+
+### HEAD · docs: record 3b53a116 [skip ci]
+- **Problem / Root Cause** Checkpoint after 3b53a116.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Inspect 53030933655 redirected typing baseline and 53031340628 channel removal. If redirect reproduced recheck native field focus at delivery then retest. Check channel group deletion before batch regression.
