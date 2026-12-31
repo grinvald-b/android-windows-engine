@@ -43,6 +43,7 @@ $kept = if (Test-Path $file) { [IO.File]::ReadAllText($file) } else { '' }
 Check 'and it is kept for that app' ($kept -match 'org\.example\.reads name">dana<' -and $kept -match 'org\.example\.reads secret">open-sesame<') "$kept`n$last"
 
 $said = Start-Steps 'the second time' ((Get-Sign 'reads') + 'field=1', 'wait=9000', 'texts', 'shot=/data/sent/fill-list.png', 'press=Vault:_dana', 'wait=2000', 'press=Sign_in', 'wait=3000', 'texts')
+"==== whole log"; ($said -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch 'aconfig|hiddenapi' } | Select-Object -Last 330 | ForEach-Object { $_.Substring(0, [Math]::Min(260, $_.Length)) }) -join "`n"
 Check 'the next time it is offered' ([bool]($said -match 'texts at .*Vault: dana')) $last
 Check 'and fills both fields' ([bool]($said -match 'SIGNED with dana and open-sesame')) $last
 Check 'and what is known already is not asked for again' ($said -notmatch 'texts at .*לשמור את הסיסמה') $last
