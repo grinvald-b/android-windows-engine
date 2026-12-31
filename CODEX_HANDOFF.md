@@ -613,10 +613,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-### HEAD · triage: narrow two post-launch NPEs to lifecycle and selection steps [skip ci]
+### 9be78f0c · triage: narrow two post-launch NPEs to lifecycle and selection steps [skip ci]
 - **Problem / Root Cause** 52882334610 job 163714895579 Torchlight 1.3.5: cbPause → Main → Tutorial → MainActivity.onStop:15 NPE. Job 163714895621 Imagepipe 0.78: Gallery → Share 464 ms later → ImageReceiver.onOptionsItemSelected:111 → e0:18 → l0:16 null URI owner.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** App frames only. Compare Tutorial with cbPause toggled vs unchanged, Share with confirmed picker result vs cancelled. No evidence yet to change permission grants or fabricate a URI.
 - **Status** Needs Claude review
 
-Next: Inspect 53019602086 TOTAL/CHANGE and traces vs 53010704145 (231/235). Check DisplayMirror. Do not repeat sweep.
+### fae12545 · fix(notifications): expire timed notices without removing replacements [skip ci]
+- **Problem / Root Cause** No timeout handling for Notification.getTimeoutAfter(). Schedule on main handler, invalidate old timers on cancel/update and guard foreground owners.
+- **Files Modified** framework/java/engine/Notices.java, tests/checks/java/org/example/checks/ChecksActivity.java, tests/foreground.txt
+- **Risk / Regression Notes** Test 1.2s expiry alongside zero-timeout update and same-key repost. In-process only, uptime excludes sleep.
+- **Status** Needs Claude review
+
+### HEAD · docs: record fae12545 [skip ci]
+- **Problem / Root Cause** Checkpoint after fae12545.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Dispatch tests/foreground.txt via ff0ab30f selector. Inspect previous batch 53019602086 separately (predates expiry).
