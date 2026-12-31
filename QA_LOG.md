@@ -1600,7 +1600,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **QA Verification (GPT):** בדיקת diff של 5e2ee747 מול ab1dae97 ובדיקת לוג [c4ad170a · Windows people](https://github.com/grinvald-b/android-windows-engine/actions/runs/52852943375/job/163617400472). Dates.java מקצה מזהה לסדרות מקומיות חסרות מזהה. app.yml הוסיף אבחון. ב־people.txt הוחלפה הדרישה השגויה להיעדר הטיסה מכל החודש בבדיקה מפורשת של שלושת הימים. בפלט engine.calendar-one לאחר ״רק את זה״ ב־2 בינואר 2030 הטיסה נעדרה מה־2 ונשמרה ב־3 וב־4. התרחיש עבר פעם אחת, המשימה הכוללת נכשלה בנפרד.
 
 ### [QA-200] An event that another app writes does not remind anybody while the calendar is closed
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH` (a missed appointment)
 - **Found by:** `org.example.checks-reminds` in 05450634 and c4ad170a.
 - **Root Cause:** the calendar app is opened for the news ("the way to engine.calendar is open"), but `Broadcasts.send` gives receivers of the manifest only what names the app. On a phone the system marks such news with `FLAG_RECEIVER_INCLUDE_BACKGROUND`, and here nobody marked it. For the same reason other calendars never heard `EVENT_REMINDER`.
@@ -1612,6 +1612,9 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **Root Cause (the calendar app):** it had an alarm of its own for the next event, and while it is closed only the wake program of an installed engine opens it for that; this test has none. It did not listen to `EVENT_REMINDER`, which Android's own calendar sends.
 **Fix Strategy:** it listens to that too, and tells of each event once, whoever comes first. Who may hear it while closed is measured: `tests/reminded.ps1` in [64fcb3eb](https://github.com/grinvald-b/android-windows-engine/commit/64fcb3eb96292535c69dea28050d91b1a53573ce/checks): two apps that may read the calendar hear it once, one whose right was taken back after the reminder was set and one that may only write do not hear it.
 **Claude:** passes in Windows in [314c6681](https://github.com/grinvald-b/android-windows-engine/commit/314c668165792137abeb0bae42c2a3bbfbac1a62/checks), job people: `notices.json` of `engine.calendar` has the event with its time, and `checks-reminds` is unchanged. Two closed apps that may read the calendar hear of it once each; the one that lost the right, and the one that may only write, do not.
+
+**QA Verification (GPT):** [f43f209c · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52870017346/job/163675790868) לאחר 8ff6d0a7 נוסף במניפסט היומן מקלט EVENT_REMINDER לכתובות content. בדיקת reminds נשמרה ועברה ב־115.5 שניות. נצפו גם `PEOPLE reminded` וגם הרשומה ב־notices.json של היומן הסגור. האימות מתייחס לתרחיש התזכורת המקורי.
+
 
 ### [QA-201] Apps do not find printers, televisions and other devices in the network by NsdManager
 - **Status:** `FIXED`
@@ -1635,7 +1638,7 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 
 ### [QA-203] An ordered broadcast loses what its receivers answer
-- **Status:** `FIXED`
+- **Status:** `VERIFIED`
 - **Severity:** `HIGH` (apps that pass a message or a notification from one part to another with `sendOrderedBroadcast`, plugins, and `PendingIntent.send` with somebody who waits for the result)
 - **Root Cause:** all broadcasts went the way of `sendBroadcast`: every receiver heard it at once, nobody could change the answer or keep it from the next, and the sender got its own values back at once.
 - **Fix Strategy:** a queue as in Android (`framework/java/engine/Turns.java`): by priority, one after another, each sees the answer before it, `abortBroadcast`, `goAsync`, 60 seconds at most for each, and the sender hears the last answer. Check "turns" in the app `checks`.
@@ -1646,6 +1649,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 
 - **Fix:** the queue is `Turns.java` (`f6925ee`). The first measurement hung: in Android 17 a receiver answers with the binder of its process, not with its own; `c8ad9a9` waits for that.
 - **Measured:** `turns` passes in the job `phone` of [`f43f209c`](https://github.com/grinvald-b/android-windows-engine/commit/f43f209c81a3f8f87e0c12cdee114274498aee06) ("13 AMZ, 2 AM, 23 nullAMZ"; 98 passed, 0 failed, both times).
+
+**QA Verification (GPT):** [f43f209c · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52870017346/job/163675790848) ב־c8ad9a92 מנגנון Turns ו־Broadcasts משייך את תשובת finishReceiver לתהליך המקלט. בדיקת turns נשמרה והסתיימה ב־624 מ״ש עם `13 AMZ, 2 AM, 23 nullAMZ`. אומת בתוך אפליקציה אחת. החזרת ערכים בין אפליקציות עדיין אינה מכוסה.
 
 
 ### [QA-204] The kind of a file of another app is asked, and nobody answers
@@ -1679,3 +1684,9 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Seen:** `NotHere.java` answers both with a message, and the app hears that the person left the screen. The person has no camera on the home screen either.
 - **Root Cause:** the camera service is whole (cameras, photos, films: checks "camera", "camera film"), but every phone also has an app on top of it, which answers these two intents. This phone lacks it.
 - **Fix Strategy:** an app `engine.camera` with Android's public interfaces only (Camera2, MediaRecorder), opened with a result as the contacts are, and which may write only to the address that the asking app gives it (the grant that Android puts in the intent). An app that declares the camera and was refused it gets `SecurityException`, as on a phone.
+
+### [STRESS-008] בדיקת VLC מחפשת סרט לפני השלמת מסכי ההיכרות
+- **Status:** `OPEN`
+- **Severity:** `HIGH`
+- **Repro (GPT):** [6a9bad7a · Windows use-2](https://github.com/grinvald-b/android-windows-engine/actions/runs/52871388857/job/163679938484), x86_64. בהפעלה ראשונה של org.videolan.vlc לפי tests/use_apps.txt להמתין 6 שניות, ללחוץ clip, הבא פעמיים וסגירה.
+- **QA Verification (GPT):** בפתיחה ראשונה 1/1 התקבל `FAIL press: nothing says clip` ובצילום הטקסט הבא הופיע מסך ברוכים הבאים. לאחר שני צעדי הבא התקבל `FAIL press: nothing says סגירה` במסך ערכת העיצוב. יציאה 0, פתיחה שנייה עברה. פער בבדיקה. יש להשלים את ההיכרות לפי המסך המוצג ולוודא שהספרייה נטענה לפני בחירת הסרט. הניגון וסנכרון הקול לא אומתו. זהו מסלול נפרד מ־ACTION_VIEW של STRESS-004.
