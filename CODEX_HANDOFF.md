@@ -931,10 +931,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** 53032731613 pinned to b201c738.
 - **Status** Ready to merge
 
-### HEAD · docs: record a0c024b4 [skip ci]
+### 9568a076 · docs: record a0c024b4 [skip ci]
 - **Problem / Root Cause** Checkpoint after a0c024b4.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Inspect 53032452788 redirected typing baseline and 53032731613 group removal. If redirect reproduced recheck native editor focus at delivery and retest. Compare 235 once at batch end.
+### de3cfb0e · fix(explore): stop delayed typing when a native editor loses focus [skip ci]
+- **Problem / Root Cause** 53032452788 job 164214495628: after redirect, Phone received 12. Recheck the original native editor per character. Test redirects on every touch-up because first focus can skip onClick.
+- **Files Modified** framework/java/engine/Explore.java, tests/checks/java/org/example/checks/ChecksActivity.java
+- **Risk / Regression Notes** Keep wrong-field FAIL and Hebrew/Latin control. Virtual editors unchanged. 53032731613 job 164214945181 PASS group + direct channel removal, tags, expiry and nine PLAYER states.
+- **Status** Needs Claude review
+
+### HEAD · docs: record de3cfb0e [skip ci]
+- **Problem / Root Cause** Checkpoint after de3cfb0e.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Retest tests/explore_focus.txt. Compare identical touch fixture on pre-fix explorer to exclude test-only success.
