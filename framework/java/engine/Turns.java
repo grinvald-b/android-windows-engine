@@ -23,8 +23,8 @@ final class Turns {
 
     /** Somebody who hears it. */
     interface Ear {
-        /** Tells it.  The result: what it calls itself in finishReceiver(). */
-        IBinder hear(Turn turn) throws RemoteException;
+        /** Tells it. */
+        void hear(Turn turn) throws RemoteException;
 
         Kin.House house();
 
@@ -39,8 +39,7 @@ final class Turns {
         int code, uid;
         String data, name;
         Bundle extras;
-        private IBinder waits;
-        private Kin.House where;
+        private Kin.House where;  // the process that has still to answer
         private int heard;
     }
 
@@ -59,13 +58,13 @@ final class Turns {
     private void next() {
         while (!mTurns.isEmpty()) {
             Turn turn = mTurns.peek();
-            turn.waits = null;
+            turn.where = null;
             while (!turn.ears.isEmpty()) {
                 Ear ear = turn.ears.remove(0);
                 int number = ++turn.heard;
                 try {
                     turn.where = ear.house();
-                    turn.waits = ear.hear(turn);
+                    ear.hear(turn);
                 } catch (RemoteException e) {
                     Main.step("a process that should hear " + turn.intent + " is gone");
                     continue;
@@ -89,10 +88,10 @@ final class Turns {
         next();
     }
 
-    /** IActivityManager.finishReceiver. */
+    /** IActivityManager.finishReceiver.  who: the process of the receiver (its ApplicationThread), not the receiver. */
     synchronized void answered(IBinder who, int code, String data, Bundle extras, boolean kept) {
         Turn turn = mTurns.peek();
-        if (turn == null || turn.waits != who) return;  // (it was too late)
+        if (turn == null || turn.where != Kin.of(android.app.IApplicationThread.Stub.asInterface(who))) return;  // (it was too late)
         turn.code = code;
         turn.data = data;
         turn.extras = extras;
@@ -105,6 +104,6 @@ final class Turns {
         Turn turn = mTurns.peek();
         if (turn == null) return;
         for (Turn one : mTurns) one.ears.removeIf(ear -> ear.house() == house);
-        if (turn.where == house && turn.waits != null) next();
+        if (turn.where == house) next();
     }
 }

@@ -157,10 +157,9 @@ final class Broadcasts {
             mOne = one;
         }
 
-        @Override public IBinder hear(Turns.Turn t) throws RemoteException {
+        @Override public void hear(Turns.Turn t) throws RemoteException {
             mOne.house.tell(to -> to.scheduleRegisteredReceiver(mOne.receiver, new Intent(t.intent), t.code, t.data, t.extras,
                     true, false, false, 0, Activities.TOP, t.uid, t.name));
-            return mOne.receiver.asBinder();
         }
 
         @Override public Kin.House house() {
@@ -180,11 +179,9 @@ final class Broadcasts {
             mOne = one;
         }
 
-        @Override public IBinder hear(Turns.Turn t) throws RemoteException {
-            IApplicationThread app = Activities.app();
-            app.scheduleReceiver(new Intent(t.intent).setComponent(new ComponentName(mOne.activityInfo.packageName, mOne.activityInfo.name)), mOne.activityInfo,
+        @Override public void hear(Turns.Turn t) throws RemoteException {
+            Activities.app().scheduleReceiver(new Intent(t.intent).setComponent(new ComponentName(mOne.activityInfo.packageName, mOne.activityInfo.name)), mOne.activityInfo,
                     CompatibilityInfo.DEFAULT_COMPATIBILITY_INFO, t.code, t.data, t.extras, true, false, 0, Activities.TOP, t.uid, t.name);
-            return app.asBinder();
         }
 
         @Override public Kin.House house() {
