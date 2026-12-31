@@ -895,10 +895,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** 53032452788 pinned to fde47a15.
 - **Status** Ready to merge
 
-### HEAD · docs: record ed276815 [skip ci]
+### a4220589 · docs: record ed276815 [skip ci]
 - **Problem / Root Cause** Checkpoint after ed276815.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Inspect 53032452788 for redirected typing. Check channel group cleanup before closing this batch.
+### 24338238 · fix(notifications): remove member channels when deleting a channel group [skip ci]
+- **Problem / Root Cause** Deleting a group left member channels and notifications registered. Reuse single-channel cleanup per matching member.
+- **Files Modified** framework/java/engine/Notices.java, tests/checks/java/org/example/checks/ChecksActivity.java, tests/foreground.txt
+- **Risk / Regression Notes** Check two members plus an unrelated channel sharing the notice ID. Preserve direct removal assertions. Active foreground deletion policy needs separate review.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 24338238 [skip ci]
+- **Problem / Root Cause** Checkpoint after 24338238.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Dispatch tests/foreground.txt with noticeGroup. Inspect focus baseline 53032452788.
