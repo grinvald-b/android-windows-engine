@@ -397,10 +397,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** No application changes since combined regression dispatch.
 - **Status** Ready to merge
 
-### HEAD · docs: record c8cea5f9 [skip ci]
+### 263d14ec · docs: record c8cea5f9 [skip ci]
 - **Problem / Root Cause** Checkpoint after c8cea5f9.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Inspect 53010704145 table TOTAL/CHANGE vs 52919892268 five flags, then 53011211227 Windows push login and sent 1–7; fix any fixture failure without weakening checks.
+### ec97f2e9 · fix(test): restore push send pattern terminator and single cleanup [skip ci]
+- **Problem / Root Cause** 8225ec65 generated a duplicated tail inside the regex. 164143588759 failed parsing before any push assertions.
+- **Files Modified** tests/push.ps1
+- **Risk / Regression Notes** No assertion removed. Combined regression [53010704145](https://github.com/grinvald-b/android-windows-engine/actions/runs/53010704145/job/164147369627) strict FAIL 231/235, DisplayMirror passed this time. Same smsecure timeout and Onloc, MeshCore, FontStylr reviews. Zero newly flagged IDs.
+- **Status** Needs Claude review
+
+### HEAD · docs: record ec97f2e9 [skip ci]
+- **Problem / Root Cause** Checkpoint after ec97f2e9.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Dispatch push-only verification and compare smsecure traces with job 163837834935.
