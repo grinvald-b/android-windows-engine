@@ -673,10 +673,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Temporary selector, independent expiry run 53021864243.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 7cad2e0b [skip ci]
+### 50c9e3cf · docs: record 7cad2e0b [skip ci]
 - **Problem / Root Cause** Checkpoint after 7cad2e0b.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Restore app.yml after dispatch 7cad2e0b and inspect both jobs.
+### 4044f70c · ci: restore standard workflow after background lifecycle dispatch [skip ci]
+- **Problem / Root Cause** Remove temporary selector.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** 53021864243 and 53022292543 pinned to separate commits.
+- **Status** Ready to merge
+
+### HEAD · docs: record 4044f70c [skip ci]
+- **Problem / Root Cause** Checkpoint after 4044f70c.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Inspect expiry 53021864243 (noticeExpiry, tags, nine PLAYER states) and tray 53022292543 (background.ps1). Resolve failures, then compare 235 once for fae12545 + 2af2abe7 at batch end.
