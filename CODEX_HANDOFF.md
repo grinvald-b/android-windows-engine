@@ -811,10 +811,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Temporary selector only.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 8f853f9d [skip ci]
+### 755c1c23 · docs: record 8f853f9d [skip ci]
 - **Problem / Root Cause** Checkpoint after 8f853f9d.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Restore app.yml and inspect 8f853f9d for redirect, wrong input and positive control.
+### d283da21 · ci: restore app workflow after redirected typing baseline [skip ci]
+- **Problem / Root Cause** Remove temporary selector.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** 53030933655 pinned to 8f853f9d.
+- **Status** Ready to merge
+
+### HEAD · docs: record d283da21 [skip ci]
+- **Problem / Root Cause** Checkpoint after d283da21.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Inspect 53030933655 Windows people for FOCUS redirected, FAIL unexpected input and FOCUS control. If confirmed, revalidate native EditText focus and input type at delivery, retest same fixture.
