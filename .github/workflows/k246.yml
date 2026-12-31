@@ -1,0 +1,19 @@
+name: reference apps
+on:
+  push:
+    branches: [probe23]
+permissions:
+  contents: read
+concurrency:
+  group: refapps-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: {part: [1, 2, 3, 4]}
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash tests/reference_apps.sh tests/reference_apps.txt ${{ matrix.part }}/4
