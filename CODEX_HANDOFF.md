@@ -649,10 +649,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Onloc/MeshCore low screen diversity. 164169801980 smsecure import_sms timeout, missing mms-sms again. No stability claim.
 - **Status** Ready to merge
 
-### HEAD · docs: record 561b1f40 [skip ci]
+### 1fc96f2c · docs: record 561b1f40 [skip ci]
 - **Problem / Root Cause** Checkpoint after 561b1f40.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Inspect 53021864243 (99612246) noticeExpiry, tags and nine PLAYER states. Check foreground auto-cancel handling before closing new batch. Do not repeat 53019602086.
+### 2af2abe7 · fix(notifications): keep live foreground notices when clicked in the Windows tray [skip ci]
+- **Problem / Root Cause** NIN_SELECT → OpenNotice → chosen honored AUTO_CANCEL even for a live service. Check ownership and current post under lock before removal, still deliver the click.
+- **Files Modified** framework/java/engine/Notices.java, tests/checks/java/org/example/checks/Parts.java, tests/background.ps1
+- **Risk / Regression Notes** Background fixture requests auto-cancel, checks tray after click and second close. Verify Windows tray, window reopening and service shutdown.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 2af2abe7 [skip ci]
+- **Problem / Root Cause** Checkpoint after 2af2abe7.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Run background.ps1 alone on Windows. Also inspect expiry run 53021864243 pinned before this change.
