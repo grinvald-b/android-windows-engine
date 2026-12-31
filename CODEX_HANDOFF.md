@@ -421,10 +421,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Temporary push selector only.
 - **Status** Needs Claude review
 
-### HEAD · docs: record b87320e7 [skip ci]
+### 9ea49f7c · docs: record b87320e7 [skip ci]
 - **Problem / Root Cause** Checkpoint after b87320e7.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Restore app.yml after dispatch b87320e7.
+### 1ce36021 · ci: restore app workflow after push parser retest dispatch [skip ci]
+- **Problem / Root Cause** Remove temporary selector. smsecure 164140200222 again timed out after import_sms → confirm → back, same main thread libc.so+0x5dfea as 163837834935.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Repeated timeout predates product changes. No proven deadlock.
+- **Status** Ready to merge
+
+### HEAD · docs: record 1ce36021 [skip ci]
+- **Problem / Root Cause** Checkpoint after 1ce36021.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Check 53013281971 Windows push, then inspect SMS provider and lifecycle on empty SMS import. Do not repeat combined regression.
