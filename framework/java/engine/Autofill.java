@@ -304,6 +304,7 @@ final class Autofill {
             synchronized (mScreens) {
                 mScreens.put(ticket, structure -> {
                     if (structure == null) return;
+                    name(structure);
                     structure.sanitizeForParceling(true, null);  // (what the person has typed goes there only to be kept)
                     Main.post(() -> {
                         if (mEnded) return;
@@ -333,6 +334,14 @@ final class Autofill {
             } catch (Exception e) {
                 throw new IllegalStateException(e);  // (it is in this process)
             }
+        }
+
+        /** What an app says of its screen does not say which screen that is.  Android's system knows, and writes it there. */
+        private void name(AssistStructure structure) {
+            Activity screen = ActivityThread.currentActivityThread().getActivity(token);
+            if (screen != null) structure.setTaskId(screen.getTaskId());
+            structure.setActivityComponent(mScreen);
+            structure.setHomeActivity(false);
         }
 
         private void tell(Telling words) {
