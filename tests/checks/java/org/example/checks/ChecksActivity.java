@@ -707,7 +707,40 @@ public final class ChecksActivity extends Activity {
         }
     }
 
+    private String notificationExpiry() {
+        android.app.NotificationManager manager = getSystemService(android.app.NotificationManager.class);
+        manager.createNotificationChannel(new android.app.NotificationChannel("expiry", "Expiry",
+                android.app.NotificationManager.IMPORTANCE_LOW));
+        int id = 43;
+        String[] tags = {"updated", "reposted", "short"};
+        android.app.Notification.Builder builder = new android.app.Notification.Builder(this, "expiry")
+                .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Expiry test");
+        try {
+            long started = SystemClock.uptimeMillis();
+            for (String tag : tags) manager.notify(tag, id, builder.setTimeoutAfter(1200).build());
+            manager.notify("updated", id, builder.setTimeoutAfter(0).build());
+            manager.cancel("reposted", id);
+            manager.notify("reposted", id, builder.setTimeoutAfter(0).build());
+            java.util.Set<String> active = new java.util.HashSet<>();
+            do {
+                active.clear();
+                for (android.service.notification.StatusBarNotification entry : manager.getActiveNotifications())
+                    if (entry.getId() == id) active.add(entry.getTag());
+                must(active.contains("updated") && active.contains("reposted"), "stale expiry: " + active);
+                if (!active.contains("short")) {
+                    must(SystemClock.uptimeMillis() - started >= 1200, "expired too soon");
+                    return "expired only current timer";
+                }
+                SystemClock.sleep(50);
+            } while (SystemClock.uptimeMillis() - started < 4500);
+            throw new AssertionError("notification did not expire");
+        } finally {
+            for (String tag : tags) manager.cancel(tag, id);
+        }
+    }
+
     private void runAll(String only) {
+        if ("noticeExpiry".equals(only)) check(only, only, this::notificationExpiry);
         if ("noticeTags".equals(only)) check(only, only, this::notificationTags);
         if (only != null && Arrays.asList("ringerSilent", "ringerVibrate", "ringerRestore", "ringerAgain").contains(only))
             check(only, only, () -> ringer(only));

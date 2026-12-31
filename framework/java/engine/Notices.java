@@ -35,6 +35,7 @@ final class Notices {
         final long time = System.currentTimeMillis();
         Notification notice;
         boolean foreground;
+        Runnable expiry;
 
         Shown(String tag, int id, int number) {
             this.tag = tag;
@@ -83,6 +84,24 @@ final class Notices {
         Listeners.posted(of(shown), channel(shown.notice));
     }
 
+    // Called under the same lock as post and gone. A dequeued timer can race a replacement.
+    private static void scheduleExpiry(String key, Shown shown, long delay) {
+        if (shown.expiry != null) Main.handler().removeCallbacks(shown.expiry);
+        shown.expiry = null;
+        if (delay <= 0) return;
+        shown.expiry = new Runnable() {
+            @Override public void run() {
+                synchronized (Notices.class) {
+                    if (shown.expiry != this || sNotices.get(key) != shown) return;
+                    shown.expiry = null;
+                    if (!shown.foreground) gone(key, NotificationListenerService.REASON_TIMEOUT);
+                }
+            }
+        };
+        long now = android.os.SystemClock.uptimeMillis();
+        Main.handler().postAtTime(shown.expiry, now + Math.min(delay, Long.MAX_VALUE - now));
+    }
+
     private static synchronized void post(String tag, int id, Notification original, boolean foreground) {
         String key = noticeKey(tag, id);
         Shown shown = sNotices.get(key);
@@ -96,6 +115,7 @@ final class Notices {
         if (shown.foreground) notice.flags |= Notification.FLAG_FOREGROUND_SERVICE;
         else if (notice != original) notice.flags &= ~Notification.FLAG_FOREGROUND_SERVICE;
         shown.notice = notice;
+        scheduleExpiry(key, shown, notice.getTimeoutAfter());
         changed();
         String title = text(notice, Notification.EXTRA_TITLE), text = words(notice);
         if (!(title + '\n' + text).equals(before)) remember(notice, title, text);
@@ -229,6 +249,7 @@ final class Notices {
     private static synchronized void gone(String key, int reason) {
         Shown shown = sNotices.remove(key);
         if (shown == null) return;
+        scheduleExpiry(key, shown, 0);
         Listeners.removed(of(shown), channel(shown.notice), reason);
         Desktop.post(shown.number, 2, "");
         Shell.own(FACE + shown.number + ".png").delete();
