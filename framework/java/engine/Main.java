@@ -182,6 +182,7 @@ public final class Main {
         Services.add("android.app.IActivityClientController", activities);
         Services.add("android.system.keystore2.IKeystoreService", new Keys());
         Services.add("android.app.IUriGrantsManager", new Documents.Grants(app.app.packageName));
+        Services.add("android.os.ISecurityStateManager", new Device.SecurityState());
         Services.add("android.os.IThermalService", new Device.Thermal());
         Services.add("android.view.accessibility.IAccessibilityManager", new Device.Marks());
         Services.add("android.net.ITetheringConnector", new Connection.Tether());

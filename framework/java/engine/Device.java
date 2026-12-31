@@ -66,6 +66,17 @@ final class Device {
         }
     }
 
+    /** Report only the Android image's own patch level. Windows has no Android vendor or kernel SPL. */
+    static final class SecurityState {
+        android.os.Bundle getGlobalSecurityState() {
+            android.os.Bundle state = new android.os.Bundle();
+            String patch = android.os.Build.VERSION.SECURITY_PATCH;
+            if (patch != null && !patch.isEmpty())
+                state.putString(android.os.SecurityStateManager.KEY_SYSTEM_SPL, patch);
+            return state;
+        }
+    }
+
     /** IThermalService: Windows looks after the heat. */
     static final class Thermal {
         boolean registerThermalStatusListener(IThermalStatusListener listener) {
