@@ -1543,6 +1543,9 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **Root Cause (files to a view):** the engine asks no plain text view to take files, since that one would only write their address. It took every `TextView` for such a one, also one where the app itself listens (`setOnDragListener`). The view heard `ENTERED` and then `ENDED false`, and never `DROP`.
 **Fix Strategy:** what counts is whether the app asked for it: a listener of its own, or `setOnReceiveContentListener`. Only a text view with neither is passed over.
 
+**QA Verification (GPT):** [314c6681 · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52866798086/job/163664451688) מסלול השיתוף החלופי של קובץ לוח שנה עבר כעת פעם אחת. הגרירה לתצוגה מקבלת עדיין נכשלת עם `HANDS drag entered; HANDS drag ended false; DRAGGED Copy`.
+
+
 ### [QA-197] There is no download service: an app that uses DownloadManager gets nothing
 - **Status:** `OPEN`
 - **Severity:** `CRITICAL`
@@ -1558,6 +1561,8 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 **QA Verification (GPT):** ב־ab1dae97 הועברה הקריאה ל־Downloads.begin ב־Activities.java לתור הראשי באמצעות Main.post. [Linux ב־c4ad170a](https://github.com/grinvald-b/android-windows-engine/actions/runs/52852943375/job/163614915130) עבר. ב־Windows נבחרו רק apart ו־people. חסר אימות `org.example.checks:loads` מתוך `tests/home.txt` ב־Windows באותה גרסה. יש לבדוק חידוש מהיסט חיובי לאחר ניתוק, התאמת כל 300000 הבתים, דחיית יעד זר ומחיקת הקובץ והרשומה. הרצה חוזרת של אותן שתי משימות לא תכסה את התרחיש.
 
 - **checks:loads in dc4a3970:** the loads themselves are right in the log (404, 400, resumed from byte 200000 with all 300000 bytes the same, foreign target refused, file and row gone). The two failing lines were a test fault: Android gives the reason of `DownloadManager` only as a number and the word "placeholder" as text, and the check asked for text.
+
+**QA Verification (GPT):** [64fcb3eb · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52865621478/job/163660494483) `org.example.checks-loads` עבר 1/1 ב־34.4 שניות. 300000 בתים זהים, חידוש מבית 200000, שידור השלמה, 404 ו־400, שני שמות שונים בהורדה כפולה, סירוב ליעד זר ומחיקת הקובץ והרשומה. בהשוואה ל־1da810ea נשמרו Downloads.java ו־tests/home.txt. לאחר תיקון האתחול ב־ab1dae97 הבדיקה ב־162b23ff קוראת COLUMN_REASON כמספר. עדיין חסר אימות ההתראה על התקדמות שהוגדרה ב־Expected. יש להשהות הורדה באמצע, לבדוק התראה עם התקדמות חלקית ואז מעבר להשלמה באותו מזהה הורדה.
 
 
 ### [QA-198] There is no picture in picture: a film ends when its window is put away
@@ -1613,6 +1618,9 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Severity:** `LOW` (the person could choose it only in the settings; "set as default" in browsers did nothing but say that this is not here)
 - **Root Cause:** there was no role service: every role was "not available", and the request was answered with a message.
 - **Fix Strategy:** `IRoleManager` over the setting that decides already who opens links (`framework/java/engine/Roles.java`). In a box the process outside asks the person and writes the setting, so that an app cannot take the role by itself. Roles that nobody can have here (messages, calls) stay unavailable, as on a tablet without a card: `org.fossify.messages` closes itself because of that, which is right. Test: `tests/box.ps1`, "links".
+
+**QA Verification (GPT):** [314c6681 · Windows](https://github.com/grinvald-b/android-windows-engine/actions/runs/52866798086/job/163664451688) `tests/box.ps1` במסלול links נכשל אחרי סירוב עם `FAIL links: after no: 0 false org.example.apart`. גם ב־[7d972ace](https://github.com/grinvald-b/android-windows-engine/actions/runs/52866022644/job/163661625020) אותה תוצאה. הענקה עצמית נדחתה, אישור מפורש ושמירה בהפעלה מחדש עברו. אין הוכחה שהאפליקציה קיבלה את התפקיד בסירוב. יש להשוות את יעד הקישור לפני הבקשה ואחרי הסירוב עם דפדפן ברירת מחדל ידוע מראש.
+
 
 ### [QA-203] An ordered broadcast loses what its receivers answer
 - **Status:** `OPEN`
