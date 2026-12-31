@@ -660,10 +660,22 @@ Each entry records the commit in its title. **Problem / Root Cause** Preserve pr
 - **Risk / Regression Notes** Diagnostic only. No runtime changes. Independent of 53036265864, no publication.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 7a01bafc [skip ci]
+### ed082457 · docs: record 7a01bafc [skip ci]
 - **Problem / Root Cause** Checkpoint after 7a01bafc.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Restore runtime.yml after dispatch 7a01bafc. Check hashes, normal + shaken runs and 53036265864.
+### 7b01fa76 · ci: restore runtime workflow after paired Go dispatch [skip ci]
+- **Problem / Root Cause** Remove temporary Go selector.
+- **Files Modified** .github/workflows/runtime.yml
+- **Risk / Regression Notes** 53036608152 pinned to 7a01bafc. No product changes.
+- **Status** Ready to merge
+
+### HEAD · docs: record 7b01fa76 [skip ci]
+- **Problem / Root Cause** Checkpoint after 7b01fa76.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Inspect 53036608152 Linux reference and Windows gocheck, run_android.ps1 hashes, normal/shaken traces. Compare 53036265864 TOTAL/CHANGE vs 232/235, no other sweep.
