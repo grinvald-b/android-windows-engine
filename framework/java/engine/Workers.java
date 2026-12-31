@@ -122,11 +122,21 @@ final class Workers {
         return null;
     }
 
+    /** Foreground services in one app can share a notification ID. */
+    private void removeNotice(Worker worker) {
+        if (worker.notice == 0) return;
+        for (Worker other : mWorkers.values()) {
+            if (other != worker && other.notice == worker.notice
+                    && other.name.getPackageName().equals(worker.name.getPackageName())) return;
+        }
+        Notices.remove(null, worker.notice);
+    }
+
     private void stopIfIdle(Worker worker) throws RemoteException {
         if (worker.started) return;
         for (Bond bond : worker.bonds.values()) if (!bond.connections.isEmpty()) return;
         mWorkers.remove(worker.name);
-        if (worker.notice != 0) Notices.remove(null, worker.notice);
+        removeNotice(worker);
         Activities.idle();
         worker.house.tell(app -> app.scheduleStopService(worker.token));
         if (!any(worker.house)) worker.house.rest();
@@ -157,7 +167,7 @@ final class Workers {
                     continue;
                 }
                 mWorkers.remove(worker.name);
-                if (worker.notice != 0) Notices.remove(null, worker.notice);
+                removeNotice(worker);
                 worker.notice = 0;
                 worker.known = false;
                 worker.started &= worker.stays;
@@ -349,11 +359,12 @@ final class Workers {
         worker.known = id != 0;
         Alarms.changed();
         if (id != 0) {
+            if (worker.notice != id) removeNotice(worker);
             worker.notice = id;
             if (notice != null) Notices.post(null, id, notice);
             return;
         }
-        if ((flags & 1) != 0 && worker.notice != 0) Notices.remove(null, worker.notice);  // STOP_FOREGROUND_REMOVE
+        if ((flags & 1) != 0) removeNotice(worker);  // STOP_FOREGROUND_REMOVE
         if ((flags & 3) != 0) worker.notice = 0;  // (or STOP_FOREGROUND_DETACH: it stays, on its own)
         Activities.idle();
     }

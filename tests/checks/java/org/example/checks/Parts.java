@@ -230,11 +230,29 @@ public final class Parts {
 
     /** As an app that plays music: it goes on for a while. */
     public static final class Player extends Service {
+        private static String ids(NotificationManager manager) {
+            java.util.Set<Integer> ids = new java.util.TreeSet<>();
+            for (android.service.notification.StatusBarNotification notice : manager.getActiveNotifications())
+                ids.add(notice.getId());
+            return ids.toString();
+        }
+
         @Override public int onStartCommand(Intent intent, int flags, int id) {
             getSystemService(NotificationManager.class).createNotificationChannel(
                     new NotificationChannel("music", "Music", NotificationManager.IMPORTANCE_LOW));
             startForeground(7, new Notification.Builder(this, "music").setSmallIcon(android.R.drawable.ic_media_play)
                     .setContentTitle("שיר").setContentText("זמר").build());
+            if (intent != null && intent.getBooleanExtra("rotateNotice", false)) {
+                NotificationManager manager = getSystemService(NotificationManager.class);
+                System.out.println("PLAYER initial " + ids(manager));
+                startForeground(8, new Notification.Builder(this, "music").setSmallIcon(android.R.drawable.ic_media_play)
+                        .setContentTitle("Next").build());
+                System.out.println("PLAYER replaced " + ids(manager));
+                stopForeground(STOP_FOREGROUND_REMOVE);
+                System.out.println("PLAYER removed " + ids(manager));
+                stopSelf();
+                return START_NOT_STICKY;
+            }
             new Handler().postDelayed(this::stopSelf, 30_000);
             return START_NOT_STICKY;
         }

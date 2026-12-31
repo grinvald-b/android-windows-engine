@@ -163,6 +163,8 @@ public final class ChecksActivity extends Activity {
             return;
         }
         String only = getIntent().getStringExtra("only");
+        if ("rotateNotice".equals(only))
+            startForegroundService(new Intent(this, Parts.Player.class).putExtra("rotateNotice", true));
         if ("background".equals(only)) startForegroundService(new Intent(this, Parts.Player.class));  // (tests/background.ps1)
         if ("crash".equals(only)) {  // (tests/phone.ps1)
             mList.postDelayed(() -> { throw new IllegalStateException("as asked"); }, 1500);
