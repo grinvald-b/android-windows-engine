@@ -27,10 +27,22 @@ Branch `codex-temp-fixes` · base `e59743e559ba230a838e813b6bd7094ab57b9151` (ta
 - **Risk / Regression Notes** Temporary only. Restore both before handoff.
 - **Status** Needs Claude review
 
-### HEAD · docs: record 0c44f576 [skip ci]
+### 65448269 · docs: record 0c44f576 [skip ci]
 - **Problem / Root Cause** Checkpoint after 0c44f576.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
 - **Status** Ready to merge
 
-Next: QA-216 fake_push.py ID parsing and Windows push.
+### ff1e034b · fix(test): parse grouped MCS acknowledgements on reconnect (QA-216)
+- **Problem / Root Cause** Mock treated pipe-joined field 10 as one ID, replaying acknowledged messages.
+- **Files Modified** tests/fake_push.py
+- **Risk / Regression Notes** Windows push pending. Require 1,2,3,5 exactly and no resend. Production untouched.
+- **Status** Needs Claude review
+
+### HEAD · docs: record ff1e034b [skip ci]
+- **Problem / Root Cause** Checkpoint after ff1e034b.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only. HEAD resolves via git log -1 -- CODEX_HANDOFF.md.
+- **Status** Ready to merge
+
+Next: Check QA-216 Windows push, then QA-209 explicit denial.
