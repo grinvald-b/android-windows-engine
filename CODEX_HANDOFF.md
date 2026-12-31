@@ -678,10 +678,22 @@ Each entry records the commit in its title. **Problem / Root Cause** Preserve pr
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-### HEAD · triage(go): reproduce QA-215 on both snapshots with identical binary [skip ci]
+### 22946502 · triage(go): reproduce QA-215 on both snapshots with identical binary [skip ci]
 - **Problem / Root Cause** [53036608152](https://github.com/grinvald-b/android-windows-engine/actions/runs/53036608152) Linux 164225694712 caught 18000, 0 wrong. Same gocheck 9950505a92d2 + harness 6d77b527ecdc. Windows 3a6af195 (164226007680) and current (164226007685) both fail 5/5 before caught. Normal runs both exit 139 at gocheck+0x165075, signal 11 address 0x10.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Current logs second fault at +0x192800 during handling, one shaken timeout 40s. Earlier green predates stress. Claude: inspect nested fault delivery and GC unwind separately. No proven shared cause or core edits.
 - **Status** Blocked - architectural
 
-Next: Inspect 53036265864 TOTAL/CHANGE and Windows logs vs 53023844949 (232/235). Do not repeat either Go comparison or sweep.
+### f1390341 · fix(permissions): report unavailable screen projection and return cancellation [skip ci]
+- **Problem / Root Cause** DisplayMirror 0.0.36 job 164225127487 Start Sunshine Server → startMediaProjectionService → ActivityNotFoundException for the SystemUI consent component. Use the existing visible NotHere dialog and cancellation.
+- **Files Modified** framework/java/engine/NotHere.java, tests/checks/java/org/example/checks/ChecksActivity.java, tests/unavailable.txt
+- **Risk / Regression Notes** No screen sharing, grant or token. Check actual framework request, null result data, no advertised handler, and unrelated missing activity still rejected. Distinct from Go failure.
+- **Status** Needs Claude review
+
+### HEAD · docs: record f1390341 [skip ci]
+- **Problem / Root Cause** Checkpoint after f1390341.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Dispatch tests/unavailable.txt on Windows. Check 53036265864 final totals.
