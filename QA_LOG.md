@@ -1604,3 +1604,10 @@ QA-149, QA-153, QA-155, QA-158, QA-159, QA-160, QA-165, QA-166, QA-167, QA-168
 - **Severity:** `LOW` (the person could choose it only in the settings; "set as default" in browsers did nothing but say that this is not here)
 - **Root Cause:** there was no role service: every role was "not available", and the request was answered with a message.
 - **Fix Strategy:** `IRoleManager` over the setting that decides already who opens links (`framework/java/engine/Roles.java`). In a box the process outside asks the person and writes the setting, so that an app cannot take the role by itself. Roles that nobody can have here (messages, calls) stay unavailable, as on a tablet without a card: `org.fossify.messages` closes itself because of that, which is right. Test: `tests/box.ps1`, "links".
+
+### [QA-203] An ordered broadcast loses what its receivers answer
+- **Status:** `OPEN`
+- **Severity:** `MEDIUM` (apps that pass a message or a notification from one part to another with `sendOrderedBroadcast`, plugins, and `PendingIntent.send` with somebody who waits for the result)
+- **Root Cause:** all broadcasts went the way of `sendBroadcast`: every receiver heard it at once, nobody could change the answer or keep it from the next, and the sender got its own values back at once.
+- **Fix Strategy:** a queue as in Android (`framework/java/engine/Turns.java`): by priority, one after another, each sees the answer before it, `abortBroadcast`, `goAsync`, 60 seconds at most for each, and the sender hears the last answer. Check "turns" in the app `checks`.
+- **Not covered:** the answer of a receiver in another app: it hears the broadcast, but the sender gets its own values back.
