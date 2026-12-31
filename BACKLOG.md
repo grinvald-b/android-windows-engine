@@ -4,28 +4,28 @@ Kept by Claude. Ranked by: apps affected, severity, confidence in the root cause
 
 ## Compatibility matrix
 
-Table of 300 apps, commit [8fe2a095](https://github.com/grinvald-b/android-windows-engine/commit/8fe2a0959e2569ab8540dc36c412190a889f990e), 2026-12-30 (before it [cd40fd5a](https://github.com/grinvald-b/android-windows-engine/commit/cd40fd5a3287faf0edc9c7da3abb9b837f164d19)). One of its 20 machines stopped at a picture that could not be read, a fault of the test that is repaired since: 285 apps were tested, and the 15 others count as not tested, not as good. Apps that fail by a fault of their own are counted as failures here too.
+Table of 300 apps, commit [53cbf10a](https://github.com/grinvald-b/android-windows-engine/commit/53cbf10af612e8fe654397fc9fcc368ff13d54a6), 2026-12-31 (before it [8fe2a095](https://github.com/grinvald-b/android-windows-engine/commit/8fe2a0959e2569ab8540dc36c412190a889f990e)). One of its 20 machines stopped at a picture that was cut off, a fault of the test that is repaired since (d1169ef): 285 apps were tested, and the 15 others count as not tested, not as good. Apps that fail by a fault of their own are counted as failures here too.
 
 | Level | What was measured | Result |
 |---|---|---|
 | Installation | installed from its APK | 300 of 300 |
 | Launch | its own first screen came | 280 of 282 (3 more have no screen of their own) |
-| Rendering and interaction | used 20 s by a program, opened again, no crash and no empty screen | 230 of 285 work (81 %), 43 more have to be looked at by a person, 7 fail after they opened or the second time. The time before: 242 of 300 |
+| Rendering and interaction | used 20 s by a program, opened again, no crash and no empty screen | 235 of 285 work (82 %; 230 the time before), 41 more have to be looked at by a person, 6 fail (none the second time that it is opened; 2 the time before) |
 | Full use of a real task | steps written for that app, with a result that is checked | 38 apps in `tests/use_apps.txt`, each opened twice. The last time that all were run, 35 passed as a whole ([64fcb3eb](https://github.com/grinvald-b/android-windows-engine/commit/64fcb3eb96292535c69dea28050d91b1a53573ce/checks)); in the three others (file manager, notes, gallery) the steps of the test were wrong, and are corrected and not yet run again. 19 lines of phone roles in `tests/roles_apps.txt` |
 | Authentication | a real account | NOT verified: needs the user. Only up to the sign-in or registration page |
 | Sustained operation | 3 minutes in each of the 300 apps, used by a program, with their memory ([f3d54a25](https://github.com/grinvald-b/android-windows-engine/commit/f3d54a250ad2fc94641d41da4f42ba40e4adb104/checks)) | 280 without any fault. Of the other 20: 5 stood still at a link to mail (QA-180, repaired since), 4 have no screen of their own, the others are being told apart. Many hours in one app: job `long` only |
 
-The number to raise is "works" plus a real verdict for the 43, not the launches.
+The number to raise is "works" plus a real verdict for the 41, not the launches.
 
 ## Ranked work
 
 | # | Item | Apps | Severity | Confidence in the cause | Effort | Risk |
 |---|---|---|---|---|---|---|
-| 1 | QA-205: a password manager fills other apps | KeePassDX, Bitwarden and everything where one signs in | HIGH | known gap | written, being measured | medium |
-| 2 | QA-206: open files go to programs that an app starts | crash reporters (DuckDuckGo and others with crashpad), Termux, editors with tools | HIGH | read in the code and seen in a log | written, being measured | medium |
-| 3 | A real verdict for the 43 "look at it": the same apps, touched the same way, in Google's own emulator (`tests/reference_apps.py`) | 43 | - | - | written, running | none |
-| 4 | More real tasks: 15 further apps are being scouted (documents, currencies, calendar, sync, video) | - | - | - | written, running | none |
-| 5 | The table again, now that a broken picture does not stop a machine | 15 not tested | - | - | none | none |
+| 1 | QA-205: a password manager fills other apps | KeePassDX, Bitwarden and everything where one signs in | HIGH | asking, keeping, offering and the border between apps are measured; the touch on the offer fills nothing yet | being measured | medium |
+| 2 | QA-211: the program of Syncthing falls (SIGSEGV) when it begins to serve | Syncthing, perhaps other programs in Go with C | HIGH | seen; the place comes with the next run | unknown | medium |
+| 3 | QA-210: buttons of apps in the quick panel | 3 of 300 ask, many bring one | MEDIUM | known gap | written, being measured | low |
+| 4 | More real tasks: VLC, DuckDuckGo, Mastodon, two shopping lists, CineLog, Seafile, Syncthing | - | - | - | being scouted | none |
+| 5 | The table again with the repaired test | 15 not tested | - | - | none | none |
 | 6 | QA-051, QA-031, QA-069, QA-047: rare, not reproduced in thousands of runs | seen once or twice each | HIGH | QA-031 perhaps QA-168 | large | - |
 | 7 | Passkeys (Credential Manager) by Windows Hello; Bluetooth for apps, NFC, sensors, recording the screen | sign-in without passwords; few others | MEDIUM | known gaps | large | medium |
 | 8 | QA-059 (XRCB) and QA-181 (Pixel Wheels: 18 to 27 MB are lost each time it is opened again) | 2 | fault of the app, proven in Google's emulator | high | none | - |
@@ -39,3 +39,7 @@ No fault of the engine was seen in 45: they wait at an introduction, a permissio
 ## Failures whose cause is in the app or its server
 
 By the trace: `nextpush`, `projectlaogai` (certificate of its server), `duetto` (takes any text for a host name), `vinylmusicplayer` (random choice from an empty list), `forkyzscanner` (its own build removed a field), `logos` (its manifest lacks the version of Google's services). Proven in Google's emulator: `im.fdx.v2ex` (a colour that its build lacks, on the page of a person with a site), `com.agateau.tinywheels.android` (its memory), `xrcbapp`, `datastopwatch` (the same line with the same steps). `flashlighttiramisu` ends in both without a flash, but at another line.
+
+## The "look at it" of the table, compared with a phone
+
+The 43 of the table of 8fe2a095 were touched in the same way in Google's own emulator (Android 16). Where ours failed the emulator failed too, at the same line. Many showed few screens there too, because they have only one or wait for an account. Three whose screens are pages (1toX, Udderance, What Color Is This) and Mindustry were looked at by their pictures of 53cbf10a: menus, dialogs, the game and the camera are there, and Mindustry closed because its own button "Quit" was pressed. Without a verdict, since the emulator showed no screen of them either: `sshborg`, `schulrechner`, `picocrypt`, `wikisayit`.
