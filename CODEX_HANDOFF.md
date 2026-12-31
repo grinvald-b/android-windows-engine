@@ -774,10 +774,22 @@ Each entry records the commit in its title. **Problem / Root Cause** Preserve pr
 - **Risk / Regression Notes** 53040151508 pinned to 6db94b8a.
 - **Status** Ready to merge
 
-### HEAD · docs: record 29ef4881 [skip ci]
+### 095a3682 · docs: record 29ef4881 [skip ci]
 - **Problem / Root Cause** Checkpoint after 29ef4881.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Inspect 53040151508 missingEffects. Verify real DisplayMirror and Demodulate panel paths via two isolated table jobs. One 235 comparison at batch end.
+### cab1379e · ci(compat): require actual unavailable panel paths in two boxed APKs
+- **Problem / Root Cause** Use two separate Windows table jobs with extra log checks for DisplayMirror projection and Demodulate audio effects. Install/open/use/reopen/box alone cannot prove the dialog path.
+- **Files Modified** .github/workflows/table.yml
+- **Risk / Regression Notes** No capture or effects grant. Unreached path is not a pass. Independent synthetic audio test 53040151508.
+- **Status** Needs Claude review
+
+### HEAD · docs: record cab1379e [skip ci]
+- **Problem / Root Cause** Checkpoint after cab1379e.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Restore table.yml after cab1379e. Inspect both jobs plus 53040151508.
