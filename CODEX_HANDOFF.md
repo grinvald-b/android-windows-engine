@@ -798,10 +798,22 @@ Each entry records the commit in its title. **Problem / Root Cause** Preserve pr
 - **Risk / Regression Notes** 53040325177 pinned to cab1379e. No broad run yet for this batch.
 - **Status** Ready to merge
 
-### HEAD · docs: record 1e0f7581 [skip ci]
+### 502ee20d · docs: record 1e0f7581 [skip ci]
 - **Problem / Root Cause** Checkpoint after 1e0f7581.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Check 53040151508 missingEffects and 53040325177 PANEL ACTION / UNAVAILABLE plus actual app verdicts. Resolve unreached paths separately. Then one 235 comparison.
+### fcfd9f4e · fix(ci): use UTF-8 for the Windows panel probe script
+- **Problem / Root Cause** 53040325177 both probes NOT TESTED. Windows cp1252 failed reading Hebrew in table.ps1 before launch. Specify UTF-8 for both file operations. 53040151508 job 164239834108 PASS audio effects cancellation.
+- **Files Modified** .github/workflows/table.yml
+- **Risk / Regression Notes** Temporary probe only, unchanged assertions.
+- **Status** Needs Claude review
+
+### HEAD · docs: record fcfd9f4e [skip ci]
+- **Problem / Root Cause** Checkpoint after fcfd9f4e.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Restore table.yml after fcfd9f4e and inspect both Windows jobs.
