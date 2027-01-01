@@ -810,10 +810,22 @@ Each entry records the commit in its title. **Problem / Root Cause** Preserve pr
 - **Risk / Regression Notes** Temporary probe only, unchanged assertions.
 - **Status** Needs Claude review
 
-### HEAD · docs: record fcfd9f4e [skip ci]
+### c234550c · docs: record fcfd9f4e [skip ci]
 - **Problem / Root Cause** Checkpoint after fcfd9f4e.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Restore table.yml after fcfd9f4e and inspect both Windows jobs.
+### 13978cbd · ci: restore table workflow after UTF-8 panel probes [skip ci]
+- **Problem / Root Cause** Remove two-app selector.
+- **Files Modified** .github/workflows/table.yml
+- **Risk / Regression Notes** 53094960858 pinned to fcfd9f4e.
+- **Status** Ready to merge
+
+### HEAD · docs: record 13978cbd [skip ci]
+- **Problem / Root Cause** Checkpoint after 13978cbd.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Check 53094960858 for both UNAVAILABLE markers and app verdicts. Also verify more.ps1 partition handling. Compare 235 once after panel batch.
