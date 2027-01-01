@@ -31,6 +31,13 @@
 # -Together 1 is for a list with the same app more than once, which on a phone too is open once.
 param([string]$Exe, [string]$Root, [string]$List, [string]$Apks, [string]$Out, [string]$Part = '1/1', [int]$Limit = 150, [int]$Lines = 45, [int]$Together = 2, [switch]$Twice)
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+# Modulo alone aliases invalid selections such as 0/2 to a real partition.
+if (-not ($Part -match '^([1-9][0-9]*)/([1-9][0-9]*)$')) { throw "Invalid app partition $Part" }
+$which = [int]$Matches[1]; $of = [int]$Matches[2]
+if ($which -gt $of) { throw "Invalid app partition $Part" }
+$at = 0
+$mine = @(Get-Content -LiteralPath $List -Encoding utf8 -ErrorAction Stop | Where-Object { $_.Trim() } | Where-Object { $at++; ($at - $which) % $of -eq 0 })
+if (-not $mine.Count) { throw "Empty app partition $Part" }
 $Exe = Resolve-Path $Exe; $Root = Resolve-Path $Root
 New-Item -ItemType Directory -Force $Out, $Apks, "$Root/data/apps", "$Root/data/system" | Out-Null
 New-Item -ItemType File -Force "$Root/data/system/gl_debug" | Out-Null  # (complaints of OpenGL go to the log)
@@ -39,10 +46,7 @@ New-Item -ItemType File -Force "$Root/data/system/gl_debug" | Out-Null  # (compl
 . "$PSScriptRoot/job.ps1"
 $boot = (Get-Content "$Root/system/etc/boot_class_path.txt" -Raw).Trim() + ':/system/framework/engine.jar'
 $image = if (Test-Path "$Root/data/boot/x86_64/boot.art") { '/data/boot/boot.art' } else { '/none' }  # (aot.ps1 -Make)
-$which, $of = $Part -split '/' | ForEach-Object { [int]$_ }
-$at = 0
-$mine = Get-Content $List -Encoding utf8 | Where-Object { $_.Trim() } | Where-Object { $at++; ($at - $which) % $of -eq 0 }
-$results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
+$results = @($mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   $app, $steps = $_.Trim() -split '\s+'
   $known = @($steps | Where-Object { $_ -like 'known=*' }) -replace '^known='
   $ends = @($steps | Where-Object { $_ -like 'ends=*' }) -replace '^ends='
@@ -107,7 +111,7 @@ $results = $mine | ForEach-Object -ThrottleLimit $Together -Parallel {
   # An app that starts itself again after its first screens is seen in full only now.
   $two = if ($using:Twice) { & $open $later ($first + @("shot=/data/apps/$app-again.png", "explore=$(if ("$known" -match 'open.again') { 25 } else { 5 }):/data/apps/$app-again-x", 'quit')) $using:Limit }
   [pscustomobject]@{ App = $app; Known = "$known"; Ends = if ($ends) { "$ends" } else { '0' }; Pairs = $pairs; LaterPairs = $laterPairs; LaterMust = $laterMust; Must = $must; Logged = $logged; Never = $never; Wrote = $wrote; Shots = $n; Explores = [bool]($steps -like 'explore=*'); Code = $one.Code; Seconds = $one.Seconds; Said = $one.Said; Log = $one.Log; Two = $two }
-}
+})
 $bad = 0
 function Get-Words($v) {
   (@(if ($v.Ok -and $v.Error) { 'PASS, BUT IT SHOWS AN ERROR' } elseif ($v.Ok) { 'PASS' } elseif ($v.Known) { "KNOWN, $($v.Pattern)" } else { "FAIL, $($v.Missing) pictures missing" }) +
