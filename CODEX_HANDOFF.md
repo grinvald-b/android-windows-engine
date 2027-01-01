@@ -822,10 +822,22 @@ Each entry records the commit in its title. **Problem / Root Cause** Preserve pr
 - **Risk / Regression Notes** 53094960858 pinned to fcfd9f4e.
 - **Status** Ready to merge
 
-### HEAD · docs: record 13978cbd [skip ci]
+### 29dfaaaf · docs: record 13978cbd [skip ci]
 - **Problem / Root Cause** Checkpoint after 13978cbd.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Check 53094960858 for both UNAVAILABLE markers and app verdicts. Also verify more.ps1 partition handling. Compare 235 once after panel batch.
+### b89954e1 · fix(ci): reject invalid and empty app partitions before running tests [skip ci]
+- **Problem / Root Cause** Modulo selection treated 0/2 as 2/2 and 3/2 as 1/2. Validate range and reject empty selections. Capture results as an array so a missing single result counts as zero.
+- **Files Modified** tests/more.ps1, tests/more_parts.ps1
+- **Risk / Regression Notes** Synthetic Windows cases for invalid and empty partitions plus valid selection with explicit nofile. No APK launch.
+- **Status** Needs Claude review
+
+### HEAD · docs: record b89954e1 [skip ci]
+- **Problem / Root Cause** Checkpoint after b89954e1.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Run tests/more_parts.ps1 on Windows. Inspect panel jobs 53094960858.
