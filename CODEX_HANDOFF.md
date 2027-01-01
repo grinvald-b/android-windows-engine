@@ -834,10 +834,22 @@ Each entry records the commit in its title. **Problem / Root Cause** Preserve pr
 - **Risk / Regression Notes** Synthetic Windows cases for invalid and empty partitions plus valid selection with explicit nofile. No APK launch.
 - **Status** Needs Claude review
 
-### HEAD · docs: record b89954e1 [skip ci]
+### 27f6adf1 · docs: record b89954e1 [skip ci]
 - **Problem / Root Cause** Checkpoint after b89954e1.
 - **Files Modified** CODEX_HANDOFF.md
 - **Risk / Regression Notes** Docs only.
 - **Status** Ready to merge
 
-Next: Run tests/more_parts.ps1 on Windows. Inspect panel jobs 53094960858.
+### 1258e394 · ci: run Windows partition checks without an Android build
+- **Problem / Root Cause** Parse and run the isolated partition fixture on Windows.
+- **Files Modified** .github/workflows/app.yml
+- **Risk / Regression Notes** Temporary selector only.
+- **Status** Needs Claude review
+
+### HEAD · docs: record 1258e394 [skip ci]
+- **Problem / Root Cause** Checkpoint after 1258e394.
+- **Files Modified** CODEX_HANDOFF.md
+- **Risk / Regression Notes** Docs only.
+- **Status** Ready to merge
+
+Next: Restore app.yml after 1258e394 and inspect six partition cases and pending 53094960858.
