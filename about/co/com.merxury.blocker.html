@@ -1,0 +1,33 @@
+Blocker lets you turn off unwanted components inside installed Android apps (activities, services, broadcast receivers, and content providers) so apps stop running things you don't need.
+
+Most apps ship with far more components than you actually use, from ad and analytics SDKs to background keep-alive services. Blocker shows what is inside each app, explains what known components belong to, and gives you direct control over them.
+
+Component control modes
+• Intent Firewall (IFW): Stops components from starting without marking them disabled, so apps are less likely to crash or re-enable themselves. Broadcast receivers are disabled through Package Manager because IFW cannot filter single-receiver implicit broadcasts.
+• Package Manager (PM): Disables or enables components directly through Android's package manager.
+• IFW + PM: Combines both methods when you want stricter control.
+• Shizuku/Sui: Runs component changes through Shizuku or Sui.
+
+Background activity and wake protection
+• Detects apps that restart after being closed, wake each other up, or keep running with the screen off.
+• Shows wake chains and keep-alive paths so you can block them with Intent Firewall rules or background restrictions.
+
+SDK and tracker catalog
+• Identifies third-party SDKs and displays component descriptions using the open-source blocker-catalog, which updates automatically in the app.
+• Lets you block or re-enable components matched by SDK rules across all apps in one batch.
+• Optional Blocker Extension Pack (via LSPosed or Vector) can also block SDK initialization directly.
+
+Safety, history, and backup
+• Operation history lets you review and undo component changes.
+• Account sync warnings help you avoid blocking sync services that can trigger unlock reboot loops on some devices.
+• Supports multiple users and work profiles.
+• Import and export Blocker backups, raw Intent Firewall XML files, and MyAndroidTools rule backups.
+
+Open source and private
+• 100% open source with no ads, no Firebase, no Google Mobile Services, and no telemetry.
+• Diagnostic and crash logs stay on your device unless you choose to export them.
+• Built with Jetpack Compose and Material 3, supporting dynamic color, dark mode, tablets, and foldables.
+
+Requirements
+• Root access is recommended for full functionality (Intent Firewall, Package Manager, and wake protection).
+• Shizuku started via ADB can only modify test-only apps due to Android restrictions; controlling regular apps requires root or root-backed Shizuku.

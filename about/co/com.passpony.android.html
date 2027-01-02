@@ -1,0 +1,36 @@
+PassPony opens and edits pass (OpenPGP) and passage (age) password
+stores. Your keys, your files, synced with your own git remote.
+There is no server and no account. The store is just files, the
+same format the pass and passage command line tools use, so it
+stays interoperable with desktop clients.
+
+Features:
+
+* Browse and search entries across a pass or passage store
+* One-time codes: scan a QR code, paste an otpauth link, or type
+  the key; live codes with a countdown ring, in the same format
+  pass-otp uses
+* Post-quantum keys for passage stores (age's hybrid ML-KEM-768
+  with X25519), the default for a new store, and a way to move an
+  existing store to them
+* Password generator with length and character-class options
+* An ephemeral clipboard that clears itself after 45 seconds
+* Git sync: clone, push, and per-entry conflict resolution
+* Or keep the store in a folder you pick and let an app like
+  Syncthing sync it, with no git remote
+* Keep a pass store's OpenPGP keys in a key app, PGPony or
+  OpenKeychain, so PassPony holds no key material
+* System Autofill. Only entry names are indexed; nothing decrypts
+  until you fill
+* Biometric unlock with a shared grace window
+* A Diagnostics screen with a copyable report for support
+  requests, with nothing secret in it
+* Localized in English, Spanish, French, German, Simplified
+  Chinese, Brazilian Portuguese, and Russian, with live in-app
+  language switching
+* A first-run tour: pick a language, choose a format, clone an
+  existing store or import keys, add a first entry, and turn on
+  autofill without leaving the app
+
+Open source, Apache-2.0. The crypto core is a separate,
+independently auditable Rust library shared with PassPony iOS.

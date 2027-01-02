@@ -1,0 +1,62 @@
+Ghost is a privacy-first Tor onion search aggregator for Android. It queries 13 public onion search engines in parallel, deduplicates and ranks the results, and opens links externally in the system default browser.
+
+KEY FEATURES
+
+• 13 onion search engines queried in parallel
+• RAM-only session — no queries, results, or history written to disk
+• Three purge triggers: panic wipe, screen lock, app exit
+• Tor gate — blocks queries until a real .onion probe succeeds over Orbot SOCKS5
+• Tor SOCKS5 transport with remote DNS via Tor
+• FLAG_SECURE — blocks screenshots and recents thumbnails
+• No backend, no telemetry, no accounts, no ads
+• Stop button to cancel running searches
+• Consent gate with 18+ verification, shown every session
+• External link handoff to the system default browser
+
+PRIVACY
+
+No data collected, stored, or transmitted to any server. Queries and results exist only in RAM during the active session. Only a small set of non-sensitive settings persists across sessions (engine selection, filters, Tor endpoint, security toggles).
+
+The app never renders remote HTML. Links open externally in the default browser via intent. Screenshots and recent-app previews are blocked.
+
+REQUIREMENTS
+
+• Android 7.0+ (API 24)
+• Orbot running (provides the Tor SOCKS5 endpoint)
+• A Tor-routed browser for opening result links (e.g. via Orbot's VPN app list)
+
+HOW IT WORKS
+
+1. Enter a search query
+2. Ghost queries 13 onion search engines in parallel via Tor
+3. Results are parsed, deduplicated, and ranked
+4. Tap any result to open it in your default browser
+5. When you lock the screen, exit the app, or hit panic — all session data is wiped from RAM
+
+WHO IS THIS FOR
+
+Ghost is built for researchers, journalists, and people who need access to information in restrictive environments. It is a tool for legitimate open-source intelligence (OSINT), investigative journalism, academic study, and censorship circumvention. The app is designed for adults who take personal responsibility for their research activities.
+
+The developer maintains a portfolio of OSINT and security research tools. Ghost is the mobile extension of this research toolchain.
+
+USE CASES
+
+• Journalism and investigative research in restrictive environments
+• Security research and OSINT analysis
+• Academic study of onion services and censorship circumvention
+• Access to information in regions with restricted internet
+• Privacy education and digital rights research
+
+OPEN SOURCE
+
+GPL-3.0 licensed. Source code available for independent security audit:
+https://codeberg.org/sookoothaii/digital-spyglass-android
+
+The developer's other OSINT research projects are publicly available at:
+https://codeberg.org/sookoothaii
+
+DISCLAIMER
+
+This is a research tool. Search results come from public onion search engines and are not filtered. The app does not host, produce, or endorse any content. Users are responsible for complying with their local laws.
+
+The developer is not affiliated with The Tor Project and does not operate any Tor infrastructure.

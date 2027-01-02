@@ -1,0 +1,18 @@
+Zon2 shows the yield of an SMA solar inverter on your phone, from the data SBFspot (https://github.com/SBFspot/SBFspot) collects from the inverter. It plots both DC inputs of the inverter in a single graph, and it works on local data: your own server and database. Nothing is uploaded to a cloud service such as PVOutput.
+
+It is a client for smadataviewer, a self-hosted Django web application that reads the MariaDB or MySQL database SBFspot fills. Zon2 stores no data of its own and talks only to the server you configure.
+
+Tabs:
+* Detail: power curve of one day, with both DC inputs and the AC total in one graph; swipe to another day
+* Day: daily yield, about a month at a time
+* Week and Month: weekly and monthly yield
+* Stats: current power and yield today, yesterday, this month, this year and in total
+
+What you need:
+* a smadataviewer server reachable over HTTPS
+* its base URL, entered in Settings on first start; until then the app contacts no server
+* a per-device API token, created by the server operator with "manage.py apitoken create", unless the server exempts your network
+
+When the server reports a newer app version, Zon2 shows a notice.
+
+Limitations: the Detail tab labels the two DC inputs south-east and south-west and uses the Europe/Amsterdam time zone. The app is in Dutch and English.

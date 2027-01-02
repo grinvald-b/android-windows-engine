@@ -1,0 +1,49 @@
+NetLens is a comprehensive network diagnostics toolkit for Android. Inspect, diagnose, and monitor your network from a single app — no ads, no tracking, open source under AGPL-3.0.
+
+<b>Network Info</b>
+- IP Info — look up your public IPv4 and IPv6 address and geolocation
+- WHOIS — query domain and IP ownership records
+
+<b>Connectivity</b>
+- Ping — test latency and reachability with fixed-count or continuous runs and saved targets
+- DNS Lookup — query A, AAAA, MX, TXT and other records, over plain DNS or DNS over HTTPS, TLS or QUIC, and save queries to rerun
+- Connection Diagnosis — one tap shows your default network, VPN context and Android's validation and captive-portal state; an optional endpoint check tests DNS and TLS to www.google.com:443 only when you run it, and you can preview a report that leaves out Wi-Fi names and IP addresses
+- Traceroute — trace the full network path to any host, then measure loss and delay at each hop
+- Speed Test — measure download, upload, and latency
+- LAN Throughput — measure upload or download speed to an iPerf3 server you run on your own Wi-Fi network (64-bit phones)
+
+<b>Discovery</b>
+- LAN Scan — discover local devices with MAC vendor identification, save scan snapshots and compare them
+- Devices — a persistent inventory of devices you have seen, with your own names, tags, and notes; check ports or wake a device from its page
+- mDNS Browser — find Bonjour and .local services on the network
+- Port Scanner — scan for open TCP ports on any target
+- Wi-Fi Analyzer — nearby networks, channel usage, and coverage surveys you can compare
+
+<b>Security & Web</b>
+- Wi-Fi Audit — check the network you join for weak ciphers and WPS
+- VPN Status and DNS Leak Test — see whether your traffic escapes the tunnel
+- TLS Inspector — inspect SSL/TLS certificates and cipher suites
+- HTTP Tester — send custom HTTP requests and inspect responses
+
+<b>Tools</b>
+- Wake-on-LAN — send magic packets to wake network devices
+- Endpoint Monitor — track uptime and latency of HTTP endpoints over time
+- Network Change Log — timeline of connectivity changes (Wi-Fi/cellular up/down, capabilities); not per-app traffic capture
+- History — browse past scan results with search and filtering
+
+<b>Quick access</b>
+Home screen widget, app shortcuts, a Quick Settings tile that shows your connection status, and Send to NetLens for a host or web address shared from another app.
+
+<b>Built with</b>
+Jetpack Compose, Material 3, and modern Android architecture. Requires Android 10+.
+
+<b>Pro</b>
+Optional Pro unlocks extras such as background watching of your home network and sharing results. The FOSS build has every feature unlocked and no Play Billing.
+
+<b>Privacy</b>
+No accounts, analytics, or ads. Some tools send your public IP, or an address you look up, to third-party services listed in the privacy policy. Connection Diagnosis contacts www.google.com only if you tap Run endpoint check.
+
+<b>Open Source</b>
+Licensed under AGPL-3.0. Source code available on GitHub.
+
+Website: https://bearyjd.github.io/netlens-android/

@@ -1,0 +1,47 @@
+AppVerifier BG verifies that installed Android apps match their expected signing certificate fingerprints. Compare an app's signing hash against shared text, an internal database synced from Privacy Guides, or your own user database. Hashes are checked for valid SHA-256 format; when verification fails, they are labeled Expected vs Found so you can tell which is which. Apps signed with debug certificates are flagged as insecure. Split APK bundles (.apks, .apkm, .xapk) and ZIP files containing a base APK are also accepted.
+
+<b>Status Indicators</b>
+
+Apps show clear icons and chip text for their database result: green when the signing history matches exactly, orange when the app is signed with an older key than the entry records (likely an older version, try updating), orange when the install has signing keys the database does not (possible key rotation, verify another way), and red on a mismatch. A question mark means the app is not in the database yet. The detected install source and the known sources for an entry are shown so you can compare.
+
+<b>App List</b>
+
+Every installed user app shows status icons for internal database matches, user database entries, clipboard verification, and shared text matches at a glance. Sort by name, database status, debug builds, clipboard verified, shared text, or shared signer when enabled; a filter chip hides everything except app mismatches. Pull down to refresh the list after installing or removing apps. Search by name or package name. Long-press an app with a user database entry or clipboard checkmark to remove it individually.
+
+<b>Internal Database</b>
+
+Built-in database of verified app hashes synced from privacyguides/verified-apps, updated with each build. The database download is verified against GitHub attestations before every build. A nightly rotated-keys list for apps whose signing key rotated is also importable.
+
+<b>User Database</b>
+
+Save verification info for later. Add entries individually from the verification screen or bulk-add from shared text. Supports import and export in JSON, text, and YAML formats. Import lets you combine with existing entries or replace them.
+
+<b>Clipboard Verification</b>
+
+Verify from clipboard with a button on the startup screen. Successful clipboard verifications add a blue checkmark in the app list; checkmarks can be toggled or cleared in settings.
+
+<b>Shared Text</b>
+
+Share verification info for several apps at once, or receive it from others. When shared text has multiple entries, the app list filters to show matching apps only. Handles ACTION_SEND and ACTION_VIEW intents so you can share text or APK files directly from other apps.
+
+<b>Hash-Only Verification</b>
+
+Paste or share a SHA-256 hash on its own to find every installed app signed with that certificate. If several installed apps share the same signing key, a picker lets you choose the right one.
+
+<b>Shared Signers</b>
+
+An optional setting groups installed apps that share a signing certificate. A shared signer sort mode puts them together with alternating row colors, and a chip on the verification screen lists the other apps with that signer. A shared signer only identifies the signer, not the app's authenticity. No keys are stored.
+
+<b>Install Source</b>
+
+The app detects which source an app was installed from (Google Play, F-Droid, Aurora Store, Obtainium, and more) and shows it next to the known sources for an entry, so you can compare where the app came from with where the entry was recorded.
+
+<b>Theme</b>
+
+Follow the system theme or pick light, dark, or AMOLED black. On Android 12+, dynamic color can pull from your wallpaper, and primary and secondary colors have preset swatches.
+
+<b>Reproducible Builds</b>
+
+Release builds use SOURCE_DATE_EPOCH and deterministic R8, so the same tag always produces the same APK.
+
+AppVerifier BG is a fork of soupslurpr/AppVerifier with additional features.

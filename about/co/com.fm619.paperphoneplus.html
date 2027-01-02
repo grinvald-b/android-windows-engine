@@ -1,0 +1,25 @@
+PaperPhonePlus is a free and open-source communication client with end-to-end encrypted private and group messaging, voice and video calls, contacts, and moments.
+
+This F-Droid build contains no proprietary push SDK and does not require Google Play Services. Background notification delivery uses the server-provided ntfy topic when available. You can connect to a compatible self-hosted PaperPhonePlus server from the login screen.
+
+Version 2.6.5 refreshes friendships on connection and relationship changes and adds friend request and removal controls to user profiles. Groups use signed Sender Key encryption with server-published member keys. Earlier group messages with text-appearance encryption can still be read with their original password.
+
+Version 2.6.6 adds persistent media caching, offline image reuse and timeline improvements.
+
+Configure automatic account deletion after inactivity or delete your account immediately. Accounts with two-factor authentication can reset their password with an authenticator code. The new features require server version 2.6.7 or later.
+
+Standardized Lucide icons for identity verification, group message status, calls, QR scanning, settings and the emoji picker. Emoji insertion, recent emoji and stickers remain available.
+
+Added federated friends, encrypted cross-server private text, and cross-server group invitations and QR admission. Group attachments are encrypted before upload. The timeline automatically shows sources enabled by the administrator. Voice and video calls remain local.
+
+Updated the shared LiveKit client to 2.26.3 for voice and video calls.
+
+Timeline back navigation restores scroll position. Feed and detail snapshots can be reused for five minutes, with manual refresh available. Media is reused after reconnect, with IndexedDB as a fallback. Unlock text appearance from Message privacy.
+
+Timeline and Moments skip black video frames when generating covers. Videos can still be published with a placeholder if no usable frame is found. Profile highlights locked text appearance with a dismissible reminder. When the server enables federated publishing, new Timeline drafts have public sharing selected by default.
+
+Cross-server contacts now have profiles, private aliases, presence, signed identity verification and safety numbers. Cross-server private chats use the standard conversation screen and support encrypted media, replies, typing indicators, read receipts and synchronized expiry.
+
+Direct voice and video calls and group meetings require end-to-end encrypted media. The app shows encryption status and stops setup when the encrypted connection cannot be established.
+
+After an administrator resets an account’s identity on a compatible server, sign in on one trusted device to enroll fresh keys. Verify contacts again. Messages encrypted to the previous identity may become unreadable.

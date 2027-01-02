@@ -1,0 +1,25 @@
+FullScreendy shows a smart-home dashboard in fullscreen on an Android tablet and connects the tablet to FHEM as a device over MQTT.
+
+<b>Dashboards</b>
+Up to three dashboards, each with its own name, URL, login (HTTP Basic Auth) and certificate setting. The default dashboard is shown at start and after every wake-up. Switch from the side menu or over MQTT.
+
+<b>MQTT</b>
+The tablet reports battery level, charging state, battery temperature, motion, screen state, brightness and volume. FHEM can make it speak text, play sound files, switch the screen, change brightness and volume, load a URL, reload, clear the cache, lock or vibrate.
+
+<b>Screen</b>
+Motion (camera) or sound can wake the display. When idle, the app dims to black with an overlay so that camera and microphone keep working. It can also turn the screen off completely.
+
+<b>Voice control</b>
+The dashboard can be given microphone access for speech recognition. Speech output is available to the page through window.fullscreendy.textToSpeech.
+
+<b>Permissions</b>
+• Camera: motion detection. No image is stored or transmitted.
+• Microphone: wake on sound (loudness only, no recording) or voice control in the dashboard.
+• Device admin: locking the screen and turning it off.
+• Display over other apps: brings the dashboard back after Android has killed the app.
+• Modify system settings: full brightness range.
+• No storage permission. The app only gets access to the sound folder you pick.
+
+The app connects only to your dashboard and your MQTT broker. If you check for updates in the About screen or enable the automatic check (off by default), it also asks api.github.com. It never downloads or installs updates itself.
+
+MIT licensed. Interface in English and German.

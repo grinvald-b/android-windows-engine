@@ -1,0 +1,30 @@
+ShardQuorum protects one high-value secret, such as a password-manager master passphrase, a wallet seed, a disk-encryption key, or another app's backup PIN. It encrypts the secret and splits the key into shards using Shamir's Secret Sharing. You choose how many shards to make (N) and how many are needed to recover (K). Any K shards rebuild the secret exactly; K-1 or fewer reveal nothing at all.
+
+A recovery kit designed to outlive the app can be included with every shard!
+
+<b>Features</b>
+<ul>
+<li>Choose from 3 to 16 shards and a quorum of at least 3 (for example 3 of 5)</li>
+<li>Each shard is a QR code plus a short list of words you can print, photograph, or copy by hand</li>
+<li>Recover by scanning QR codes, typing the words (with spelling suggestions), or importing saved files</li>
+<li>Verify step: re-enter a quorum of shards before distributing them, to prove they really rebuild the secret</li>
+<li>Typo detection on every shard, plus a cryptographic check that catches wrong, mixed, or damaged shards</li>
+<li>Save each shard separately as a recovery kit (ZIP), QR image, or words file</li>
+</ul>
+
+<b>Recovery without the app</b>
+Every shard kit includes a self-contained offline recovery page, a written recovery specification, and test vectors. When enough shards are brought back together, the secret can be rebuilt in any web browser, with no app and no internet connection. The specification is written so a programmer can re-implement recovery from scratch if needed.
+
+<b>Privacy and security</b>
+<ul>
+<li>No INTERNET permission. The app cannot open a network connection, and the build fails if any unreviewed permission appears</li>
+<li>Camera is optional and used only to scan shard QR codes on the device</li>
+<li>Screenshots and screen recording are blocked, and app data is excluded from backups</li>
+<li>No accounts, ads, analytics, or trackers</li>
+</ul>
+
+<b>Open standards</b>
+Shards use SSKR and Bytewords, open standards from Blockchain Commons, implemented clean-room in Kotlin. Other SSKR-compatible tools can recombine the shards into the key; the encrypted recovery envelope holds the secret itself.
+
+<b>Limitations</b>
+While splitting or recovering, the phone sees the whole secret. Shamir's scheme protects the secret at rest and in distribution, not while in use. Send each shard a different way: if one app, account, printer, or person ends up with K shards, they can rebuild the secret.

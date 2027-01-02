@@ -1,0 +1,31 @@
+<p>A simple app to import IM chat histories into Android’s SMS storage.</p>
+
+<b>Features</b>
+<p><b>Easy Import:</b><br/>Import chats directly from an IM app's share menu or by browsing the phone's storage for exported chat files.</p>
+<p><b>Chat Preview:</b><br/>Preview individual chats before importing into SMS.</p>
+<p><b>Material You:</b><br/>The app's theme and icon automatically adapts to the phone's wallpaper and system colours.</p>
+<p><b>Dark Mode:</b><br/>Automatically switches between light and dark themes based on the phone's settings.</p>
+
+<b>Supported Apps</b>
+<p><b>Currently Supported:</b><br/>
+<b>WhatsApp:</b> Use the 'Export chat' option within WhatsApp and share the exported file with IM2SMS. Or browse previously exported chats and view both individual and group chats.</p>
+<b>Telegram:</b> The mobile app does not support exporting a chat backup via the share menu, but can be done using the desktop version, by exporting to JSON format and transferring the export to the phone.</p>
+
+<p><b>Planned Support:</b><br/>
+<b>Facebook Messenger:</b> Support for importing from a Facebook data takeout is planned.<br/>
+<b>Telegram:</b> Future support is planned.<br/>
+<b>Signal:</b> Future support is planned via backup files or secure backups.</p>
+
+<b>FAQ</b>
+<p><b>Will an iOS version be available?</b><br/>No. Due to technical limitations, iOS does not allow third-party apps to write to the SMS database.</p>
+<p><b>Why export to SMS?</b><br/>SMS is a universal, device-native format. By converting chat histories to SMS, you get a durable, open-standard backup that isn't locked into a single proprietary app.</p>
+<p><b>Why the name?</b><br/>The name stands for Instant Messenger to SMS. It reflects the app’s broad support for multiple IM platforms beyond just WhatsApp.</p>
+<p><b>Can group chats be imported?</b><br/>There is basic support for importing group chats, however, there are significant limitations due to how Android and apps like Google Messages handle the legacy SMS/MMS storage. At present, there is no way for third-party apps to programmatically set a group chat name in the system's SMS database that Google Messages will recognise, so the chat name will typically appear as a list of participant numbers. Additionally, a "Mass Text" warning may show if Google Messages cannot verify that all participants are using modern RCS (Rich Communication Services). To fully continue a group chat as a single thread, all members must be using RCS. Once everyone is on RCS, the group chat should automatically "upgrade" and function as a normal group thread.</p>
+<p><b>Can I use IM2SMS to back up my existing SMS messages?</b><br/>The core purpose of IM2SMS is to import Instant Messenger chat histories <b>into</b> the phone's SMS storage. However, before an import, a backup of the current sms storage is made. Under Settings, there is an option to restore the latest snapshot or browse and restore. This feature has been added to comply with Google requirements.</p>
+<p><b>Why does the app have to be set as the default SMS app?</b><br/>Android only allows the current default SMS app to write to the system's message database. To import chats, IM2SMS must <b>temporarily</b> become the default app. After the import process completes, opening the preferred messaging app provides a prompt to restore it as the default.</p>
+
+<b>Contributing</b>
+<p>If you find this app useful, please consider donating via <a href="https://paypal.com/paypalme/goldmastercorp">PayPal</a> or <a href="https://patreon.com/goldmaster">Patreon</a>. If donation is not possible, please visit our source code repository to learn how to contribute through code and testing.</p>
+
+<b>Licence</b>
+<p>This app is released under GPL Licence.</p>

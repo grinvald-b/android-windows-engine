@@ -1,0 +1,31 @@
+Pasteque is the point-of-sale app of a <a href="https://www.pasteque.org">Pasteque</a> server, the free cash register software for shops, associations and events.
+
+The products, prices, taxes, cashiers and registers are managed on the server: the app downloads them, records the sales on the device, then uploads the sessions and tickets back to the server. Sales are kept on the device until the next sync.
+
+<b>Try it without a server</b>
+The demo mode, opened from the login screen, runs a sample till with its own products: nothing is sent anywhere. Leaving the demo asks for a confirmation, then wipes its sales.
+
+<b>Features</b>
+<ul>
+<li>Open and close a register session, with the cash count and the session summary</li>
+<li>Pick the cashier from the users of the server</li>
+<li>Sell from the catalog by category, search products, sell by weight</li>
+<li>Several orders at once, quantities and prices editable per line</li>
+<li>Split an order into several tickets, by whole lines or part of their quantity</li>
+<li>Take payments in cash, card, cheque or any method of the server, split across methods, with the change to give back</li>
+<li>Find past tickets, reprint them, send them by email or as a QR code, give back a ticket's lines</li>
+<li>Kitchen tickets (optional module, off by default): print the order's lines on an ESC/POS network printer</li>
+<li>Phone and tablet layouts: the catalog, the order and the payment side by side on a wide screen</li>
+<li>Change server from the settings, once every sale is uploaded</li>
+</ul>
+
+<b>Requirements</b>
+For real sales: a Pasteque server reachable over HTTPS and a user account on it. The register is set in the settings by its reference or its label.
+
+<b>Network</b>
+<ul>
+<li>The Pasteque server, over HTTPS only: login, download of the catalog and registers, upload of sessions and tickets</li>
+<li>Only if the kitchen tickets module is switched on: a direct TCP connection to the kitchen printer set in the settings (port 9100 by default)</li>
+</ul>
+
+The app is free software, licensed under the GPL-3.0-or-later.

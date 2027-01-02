@@ -1,0 +1,21 @@
+Oblivion is a security-focused Android application that allows a user to lock and wipe a device when a trigger is fired.
+
+The application is intended for high-risk situations such as device loss, forced unlock, or temporary loss of physical control.
+
+Trigger methods:
+    * Panic button (Quick Settings tile)
+    * Remote message containing a secret code
+    * Trigger when the device has not been unlocked for a configurable period of time
+
+Actions:
+    * Perform a factory reset (wipe)
+
+Device control is implemented using the Android Device Administration API. The has full support for GrapheneOS.
+
+Security notes:
+    * Only encrypted (password protected) devices can guarantee that data cannot be recovered
+    * The application does not function in Safe Mode
+
+License
+Free and Open Source Software
+GPL-3.0
